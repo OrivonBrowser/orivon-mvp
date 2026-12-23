@@ -53,3 +53,17 @@ export function endedUnsent<T extends Error> (error: T): T {
 
 /** Whether `error` ends a write the integration said sent and kept nothing (`endedUnsent`), as opposed to any other `unavailable`, which lets the walk go on for a read. */
 export const isEndedUnsent = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[SENT_NOTHING] === true
+
+const ANSWERED_BY_ROW = Symbol('answered by the row')
+
+/**
+ * Marks the error a provider ends a call with when the row itself answered: its function ran and threw, or it says it does not offer what was asked. A row that
+ * fails without this mark could not be asked, which the router tells the rows below it (`ProviderContext.passedOver`).
+ */
+export function answeredByRow<T extends Error> (error: T): T {
+  Object.defineProperty(error, ANSWERED_BY_ROW, { value: true, configurable: true })
+  return error
+}
+
+/** Whether the row the call asked answered it (`answeredByRow`). */
+export const isAnsweredByRow = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[ANSWERED_BY_ROW] === true

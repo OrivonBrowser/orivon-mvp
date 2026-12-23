@@ -149,6 +149,34 @@ export function listsFor (sources: TriageSources, code: string, account?: Compat
   return listVerdicts(sources, code, account).flatMap((verdict) => verdict.ok ? [verdict.list] : [])
 }
 
+/** Where a caller's address for a code may be, and the account it is of when the person chose one. */
+export interface CallerPlace {
+  readonly path: string
+  readonly scheme: string
+  readonly format?: string
+  readonly account?: { readonly entryId: string, readonly id: string }
+}
+
+/**
+ * Where `principal`'s address for `code` may be, told without an account answering: one place for each list that may give it, at the index its group holds. None for a caller whose
+ * group holds no index, which was never given an address; undefined when a list that is on has not described itself, as the address may be on that one.
+ */
+export function placesOfCaller (sources: TriageSources, state: TriageState, principal: string, code: string): readonly CallerPlace[] | undefined {
+  const choice = choiceFor(state, principal, code)
+  const group = groupOf(state, choice?.groupId ?? MAIN_GROUP_ID)
+  const index = group === undefined ? undefined : indexOf(group, code)
+  if (index === undefined) return []
+  const requires = requiresFor(sources, code)
+  const lists = listVerdicts(sources, code)
+  if (requires === undefined || lists.length < entriesOf(sources.entries, 'address-list', code).filter((row) => row.state === 'on').length) return undefined
+  const account = choice?.accountId === undefined || choice.accountEntryId === undefined ? undefined : { entryId: choice.accountEntryId, id: choice.accountId }
+  return lists.flatMap((verdict): CallerPlace[] => {
+    if (!verdict.ok || (choice?.listId !== undefined && verdict.list.id !== choice.listId)) return []
+    const path = pathForIndex(verdict.template, index)
+    return path === null ? [] : [{ path, scheme: requires.scheme, ...(verdict.list.format === undefined ? {} : { format: verdict.list.format }), ...(account === undefined ? {} : { account }) }]
+  })
+}
+
 export interface SiteAddressOptions {
   /** Reads the index on this list instead of the choice's, for a purpose that uses another list at the same index (a Taproot address beside a SegWit one). Nothing is stored. */
   readonly listId?: string

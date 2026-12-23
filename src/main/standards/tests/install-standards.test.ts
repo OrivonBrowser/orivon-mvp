@@ -1,3 +1,5 @@
+import { existsSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { App } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration, WebsiteScore } from '../../../contracts/index.js'
@@ -11,6 +13,7 @@ import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
+import { TRANSFER_DECLARATION } from '../../../packages/wallet/transfer/declaration.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { ENS_PACKET_KEY, ENS_PACKET_PROVIDER, ENS_PACKET_ROW_ID, ensPacketRow } from '../../integrations/tests/ens-packet-row.test-helpers.js'
@@ -60,7 +63,7 @@ function ethNode (): CodeProvider & { readonly call: ReturnType<typeof vi.fn> } 
   return { id: 'integration:fixture-eth#node', name: 'Fixture node', where: 'this computer', codes: ['ETH_NET_0_1'], call: vi.fn(async (_code: string, fn: string) => fn === 'sendRawTransaction' ? HASH : 1) }
 }
 
-function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService, withRegistry = false, withEthNode = true) {
+function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService, withRegistry = false, withEthNode = true, profileFolder?: string) {
   const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
   const standards = createStandardsService()
   publishStandards(ctx, standards)
@@ -73,6 +76,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     expect(integrations.install(installed(BTC_CRYPTO_DECLARATION, 'BTC_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
     expect(integrations.install(installed(ETH_CRYPTO_DECLARATION, 'ETH_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
     expect(integrations.install(installed(NOSTR_CRYPTO_DECLARATION, 'NOSTR_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
+    expect(integrations.install(installed(TRANSFER_DECLARATION, 'payment', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
   }
   const verifier: BuiltinVerifier = {
     verifierCodePartition: vi.fn(() => 'code:test'),
@@ -82,7 +86,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
   }
   const lookup = vi.fn(score)
   const judged = integrationScoresOf()
-  installStandards(ctx, { websiteScore: { websiteScore: lookup }, integrationScores: judged.scores, verifier })
+  installStandards(ctx, { websiteScore: { websiteScore: lookup }, integrationScores: judged.scores, verifier, ...(profileFolder === undefined ? {} : { profileFolder }) })
   const node = ethNode()
   if (withEthNode) standards.providers.add(node)
   return { ctx, standards, verifier, lookup, integrations, judged, node }
@@ -91,6 +95,13 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
 const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => ({ ...topLevel(caller, Date.now(), 10_000), code, fn, args })
 
 describe('installing the standards', () => {
+  it('deletes the record of model calls an earlier version kept, which names the sites that asked, with a write it never finished', () => {
+    const folder = profile()
+    for (const name of ['model-calls.json', 'model-calls.json.4321.tmp', 'history.json']) writeFileSync(join(folder, name), '{}')
+    setup(undefined, undefined, false, true, folder)
+    expect(['model-calls.json', 'model-calls.json.4321.tmp', 'history.json'].map((name) => existsSync(join(folder, name)))).toEqual([false, false, true])
+  })
+
   it('adds the providers of the browser, the code only the browser answers, and rates the nodes', () => {
     const { standards } = setup(undefined, undefined, false, false)
     for (const code of ['WEB3_SCORE_0_1']) {
@@ -216,6 +227,7 @@ describe('installing the standards', () => {
   it('gives the AI agent of the registry the row of the ENS package for a .eth name as it gives any caller, and asks the verifier host for no name itself: an agent follows no offchain gateway at the Ethereum node', async () => {
     const { standards, verifier, integrations } = setup(undefined, undefined, true)
     expect(integrations.install(ensPacketRow()).ok).toBe(true)
+    expect(integrations.install(installed({ type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' }, 'ai-agent', 'https://agent.example')).ok).toBe(true)
     const agent = integrations.entries().find((row) => row.type === 'ai-agent')?.principal
     expect(agent).toMatch(/^integration:/)
     expect(standards.providers.providersFor('NAMES_0_1').map((provider) => provider.id)).toEqual([ENS_PACKET_PROVIDER])
@@ -382,20 +394,5 @@ describe('installing the standards', () => {
       expect(await standards.connectionLevels.refresh('builtin-gnosis')).toBe('not rated')
       expect(judged.asked).toEqual([])
     })
-  })
-})
-
-describe('the files of the built-in agent at a start', () => {
-  it('are read by neither of the two that describe the built-in rows: seeding the registry and installing the standards', () => {
-    const read = vi.fn(() => { throw new Error('the payload was read') })
-    Object.defineProperty(globalThis, '__ORIVON_BUILTIN_AGENT_BUNDLE__', { configurable: true, get: read })
-    vi.stubGlobal('__ORIVON_BUILTIN_AGENT_BUNDLE_HASH__', `sha256:${'e'.repeat(64)}`)
-    try {
-      setup(undefined, undefined, true)
-      expect(read).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllGlobals()
-      delete (globalThis as Record<string, unknown>)['__ORIVON_BUILTIN_AGENT_BUNDLE__']
-    }
   })
 })

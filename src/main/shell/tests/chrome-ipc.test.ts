@@ -30,6 +30,7 @@ const OTHER_FRAME = {}
 
 function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoController {
   return {
+    tunnelPageOf: vi.fn(() => undefined),
     siteSummaryFor: vi.fn(async () => ({ asked: false, warning: false, missing: false })),
     addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
     integrationPathFor: vi.fn((origin: string, id: string) => `/integrations/entry/${encodeURIComponent(`${origin}#${id}`)}`),
@@ -52,7 +53,6 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     turnOn: vi.fn(async () => 'not-registered' as const),
     turnOff: vi.fn(async () => {}),
     revokePickedPath: vi.fn(async () => {}),
-    forgetModelCalls: vi.fn(),
     forgetWebReads: vi.fn(),
     deleteLocalFileData: vi.fn(async () => false),
     applyUpdate: vi.fn(async () => ({ ok: false as const, reason: 'no such offer' })),

@@ -9,7 +9,7 @@ export type RunState = (typeof RUN_STATES)[number]
  * `ask`: its turn came and its checks passed. `signed`: the signed bytes are on disk. `seen`: the network shows the transaction.
  * `finished`: the executor says the leg did what it was for. `broke`: a check, the network or a failed send ended it.
  * `rejected`: the person said no to a signature. `cancelled`: the sheet closed with no answer (its tab left, no window was there).
- * `refund-due`: the leg's funds are locked and come back only by the person's refund signature. `refunded`: they did.
+ * `refund-due`: a step of the person's is due (coins locked by the leg move on only by a signature of theirs). `refunded`: the coins came back, by the person's step or sent back by the facilitator.
  */
 export const RUN_EVENTS = ['ask', 'signed', 'seen', 'finished', 'broke', 'rejected', 'cancelled', 'refund-due', 'refunded'] as const
 export type RunEvent = (typeof RUN_EVENTS)[number]
@@ -17,15 +17,15 @@ export type RunEvent = (typeof RUN_EVENTS)[number]
 /**
  * There is no state between `awaiting-signature` and `broadcast`: the signed bytes are on disk before the first send, so a leg that holds
  * them is `broadcast` and is only ever sent again, and a leg without them is asked again. `refund-pending` leads to `refunded`, and to `done`
- * when the swap was claimed after all (the payee was paid), and to nowhere else, so a resumed refund can never lock funds a second time. A
- * refund signature answered `rejected` or `cancelled` leaves the leg `refund-pending`, and so does a forward signature answered `cancelled`;
+ * when the payee was paid after all or the person's step paid them, and to nowhere else, so a resumed step can never lock funds a second time. A
+ * step's signature answered `rejected` or `cancelled` leaves the leg `refund-pending`, and so does a forward signature answered `cancelled`;
  * only `rejected` on a forward leg ends it.
  */
 const NEXT: Readonly<Record<RunState, Readonly<Partial<Record<RunEvent, RunState>>>>> = {
   quoted: { ask: 'awaiting-signature', broke: 'failed' },
   'awaiting-signature': { signed: 'broadcast', rejected: 'failed', broke: 'failed', cancelled: 'awaiting-signature' },
-  broadcast: { seen: 'confirming', finished: 'done', broke: 'failed', 'refund-due': 'refund-pending' },
-  confirming: { finished: 'done', broke: 'failed', 'refund-due': 'refund-pending' },
+  broadcast: { seen: 'confirming', finished: 'done', broke: 'failed', 'refund-due': 'refund-pending', refunded: 'refunded' },
+  confirming: { finished: 'done', broke: 'failed', 'refund-due': 'refund-pending', refunded: 'refunded' },
   done: {},
   failed: {},
   'refund-pending': { refunded: 'refunded', finished: 'done', rejected: 'refund-pending', cancelled: 'refund-pending' },
@@ -51,11 +51,10 @@ export function step (state: RunState, event: RunEvent): RunState {
 export const canStep = (state: RunState, event: RunEvent): boolean => NEXT[state][event] !== undefined
 
 /**
- * The only way out of `failed`: a leg that failed because its lockup was not on the chain, and whose swap is kept and watched, goes on to its refund when a block
- * shows the coins, or ends paid when the chain shows the service claimed them; a Bitcoin send given up as one that may still arrive goes on confirming when a node shows it.
- * No other `failed` leg takes these moves, and `step` still refuses every one from `failed`.
+ * The only way out of `failed`: a Bitcoin send given up as one that may still arrive goes on confirming when a node shows it. No other `failed` leg takes these moves,
+ * and `step` still refuses every one from `failed`.
  */
-const FROM_WATCHED: Readonly<Partial<Record<RunEvent, RunState>>> = { 'refund-due': 'refund-pending', finished: 'done', seen: 'confirming' }
+const FROM_WATCHED: Readonly<Partial<Record<RunEvent, RunState>>> = { finished: 'done', seen: 'confirming' }
 
 export function stepWatched (event: RunEvent): RunState {
   const next = FROM_WATCHED[event]
@@ -63,9 +62,9 @@ export function stepWatched (event: RunEvent): RunState {
   return next
 }
 
-/** The event a watched leg takes for the phase its executor read the chain into; anything else leaves it as it is. */
+/** The event a kept leg takes for the phase its executor read the chain into; anything else leaves it as it is. */
 export function eventForWatchedPhase (phase: string): RunEvent | undefined {
-  return phase === 'refund-pending' ? 'refund-due' : phase === 'done' ? 'finished' : phase === 'confirming' ? 'seen' : undefined
+  return phase === 'done' ? 'finished' : phase === 'confirming' ? 'seen' : undefined
 }
 
 /** The events an executor's phase stands for, from the state the leg is in. `signed` is not a state: it is `broadcast` with the bytes held. */
@@ -78,7 +77,7 @@ export function eventForPhase (state: RunState, phase: string): RunEvent | undef
     case 'done': return state === 'broadcast' || state === 'confirming' || state === 'refund-pending' ? 'finished' : undefined
     case 'failed': return state === 'refund-pending' ? undefined : 'broke'
     case 'refund-pending': return state === 'broadcast' || state === 'confirming' ? 'refund-due' : undefined
-    case 'refunded': return state === 'refund-pending' ? 'refunded' : undefined
+    case 'refunded': return state === 'broadcast' || state === 'confirming' || state === 'refund-pending' ? 'refunded' : undefined
     default: return undefined
   }
 }

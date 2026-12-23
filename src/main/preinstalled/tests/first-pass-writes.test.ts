@@ -53,6 +53,6 @@ describe('withFirstPassWrites', () => {
   it('is what the first pass of a start runs in, and no other pass', () => {
     const wiring = readFileSync(fileURLToPath(new URL('../../install/integration-install-subsystem.ts', import.meta.url)), 'utf8')
     expect(wiring.match(/\bwithFirstPassWrites\(/g)).toHaveLength(1)
-    expect(wiring).toMatch(/withFirstPassWrites\([^\n]*startPreinstalls\(notForCarried\(listed\.packets\)\)/)
+    expect(wiring).toMatch(/withFirstPassWrites\([^\n]*startPreinstalls\(notForCarried\(startPackets\)\)/)
   })
 })

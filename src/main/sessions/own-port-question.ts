@@ -1,6 +1,7 @@
 // Which loopback ports a page may not reach, and whether a request names one: the question the local-node port gate (`local-node-port-gate.ts`) puts to every session the web-request owner covers
 // and the embedded-page session's own request listener (`../embed/embed-host.ts`) puts first, because that session sets its own listener and the owner never runs a handler there.
 // It imports no `electron` and nothing under `src/loader/`, so the embed directory may ask it. Every port is read at each request: a node, a front or a listener that starts later is covered, one that stops is let go.
+// The one exception is a return pass (`grantReturnPass`): the tab a package's page opened may navigate, once, to a listener of the integration that drew that page.
 
 import { chosenVerifierPorts, heldNodePorts } from '../verifier/loopback-port.js'
 import { reachesLocalNode } from './local-node-ports.js'
@@ -33,6 +34,41 @@ export function gatedPorts (): ReadonlySet<number> {
   if (verifier.size === 0 && theirs.size === 0) return own
   if (own.size === 0 && verifier.size === 0) return theirs
   return new Set([...own, ...verifier, ...theirs])
+}
+
+/** By the id of a tab's webContents: the ports the integration whose page opened the tab listens on, read at the request. */
+const returns = new Map<number, () => ReadonlySet<number>>()
+
+/** A request as the gate sees it, as far as a return pass reads it. */
+export interface ReturnRequest {
+  readonly url: string
+  readonly resourceType?: string
+  readonly webContentsId?: number | undefined
+}
+
+/**
+ * Lets the tab `webContentsId` navigate once to a port `ports` holds at that moment. `ports` answers for one principal's own listeners, and none another also listens on. Returns what
+ * takes the pass back, which whoever granted it calls when the tab ends.
+ */
+export function grantReturnPass (webContentsId: number, ports: () => ReadonlySet<number>): () => void {
+  returns.set(webContentsId, ports)
+  return () => { if (returns.get(webContentsId) === ports) returns.delete(webContentsId) }
+}
+
+/**
+ * Whether `request` is the one a return pass lets through, which spends the pass: the main frame of the tab that holds it, over http or https, to a port its principal holds now.
+ * A port Orivon's own node, verifier or route front listens on is never let through, whatever a listener of the principal shares its number.
+ */
+export function spendReturnPass (request: ReturnRequest): boolean {
+  if (request.resourceType !== 'mainFrame' || request.webContentsId === undefined) return false
+  const ports = returns.get(request.webContentsId)
+  if (ports === undefined) return false
+  const url = new URL(request.url)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  const port = Number(url.port)
+  if (!ports().has(port) || heldNodePorts().has(port) || chosenVerifierPorts().has(port) || gatedFrontPort(port)) return false
+  returns.delete(request.webContentsId)
+  return true
 }
 
 /** Whether a request to `url` is one a page may not make: it names a port Orivon holds on a name of this computer. A question that cannot be answered refuses. */

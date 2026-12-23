@@ -1,10 +1,9 @@
-// The SHA-256 of each mark the build bundles (`src/renderer/assets/integrations/`, and the tunnel list's Nym logo), taken as
+// The SHA-256 of each mark the build bundles (`src/renderer/assets/integrations/`), taken as
 // `digestOf` takes it, so an installed integration whose icon is one of them can be told from its own. A mark added to either
 // folder fails the bundled-marks test in `../tests/icon-vetting.test.ts` until its line is here.
 export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
   'anthropic.png': '9008b9ad94489c9b2f637bde5735dfb8590428afd8019a61e4c29004226cacab',
   'bitcoin.png': '27ee1afd5adbaa1f197c1b6a44e613721307bd9e37b079e99cf24576f02a8641',
-  'boltz.svg': 'ce71ee9a1953ef1c9a381f6fed477dfb12b309b57d46cfd06629710150dc799c',
   'claude.png': '9a12c7934800130d8ea5cb6a8ba9d8af2d73bdc870d248c926438ff64a042598',
   'ens.svg': 'd6eaf4d1c3b4d86ba58f5673ccbf255b29cc5672c7dbeb4c793c18bb4932256b',
   'ethereum.svg': '04931412ffc140e03af1dc3ee8e1efe97b14f20f7795e0cc73d47afe21636a44',
@@ -12,15 +11,12 @@ export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
   'ipfs.svg': '6399e35156bf0b9316fcfb5c6ea5ca5aa6750459ef0ab888d273ab4303c3c230',
   'ledger.png': 'a4c7192fe7f26e2b5f6bcc70c6c7b11be596e3193d036b48a9adfa267f5b3bda',
   'nostr.png': 'b18ed8899e5d28ee2335fa8160c34897ad2e1c42e0e24f38abd1dda7e2384602',
-  'nym.png': '715b71c7fa0beea874ffd688396d4d989a749a3190d3c5f897cfe68719b75a12',
   'ollama.png': '988904c5d27109fc03a7b42fdf94d364767912cf8e2edf4954260eac558dd5e2',
   'openai.png': '975fd5525e27197a742ec071c27d534103e61753d4fff794511f949f19236727',
   'openrouter.png': '23ce7846a43d7bdfe0f5d05811c3aea47709a29f872e20afa6df1d21ecdc82a7',
   'orivon.png':'0cc1ee91f6ae068b71eca7e9ed69bb0f9b3641eadfde78d606a691a8a67c8ac9',
   'sqlite.png': '1f80f228e0069be067ba137701e4c81942b0242c7c47accbd9ef451dbba37c60',
   'swarm.png': '807d53004b481dce76940663b75c6ea4db4ba13679318d2a02b5d3e2d545ed24',
-  'thorchain.png': '3b7c01eea54dd965b2f513f6ce4bbef56bd790eb0915cbf9b7bab465c25d7353',
-  'uniswap.svg': '8486b9a1a0936267f115089de48f6253483c54f2f5d99d5cfbee24db67a48295',
   'xai.png': '49d4174b18af5b25000f41ab689ee7a9bb9d88699fc424571e312c8588cea47d',
 }
 

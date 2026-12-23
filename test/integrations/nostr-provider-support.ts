@@ -3,7 +3,7 @@
 // use the wallet answers it, and the identity handle a page keeps.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, visit } from '../support/qa-helpers.js'
 import { stubNativeDialogs } from '../support/question-support.js'
@@ -56,10 +56,10 @@ export interface NostrRig {
 /**
  * Launches the shell the specs of `window.nostr` run in, and native dialogs are recorded. The Account holds the published test phrase and the pages are served under a name; with `fixtures`
  * the built-in Account holds no account, the only Account is the fixture Account of `test/apps/integrations/test-account/`, the Crypto that answers Nostr is the fixture Crypto of
- * `test/apps/integrations/crypto-fixture/`, both installed before any site connects.
+ * `test/apps/integrations/crypto-fixture/`, both installed before any site connects. `testDoor` (with `fixtures`) gives the Crypto's pages the door `TestProviders.CoinProvider` as well.
  */
-export async function launchNostrRig (options: { readonly fixtures?: boolean } = {}): Promise<NostrRig> {
-  const launched = options.fixtures === true ? await launchFixtureShell() : await launchBuiltInShell()
+export async function launchNostrRig (options: { readonly fixtures?: boolean, readonly testDoor?: boolean } = {}): Promise<NostrRig> {
+  const launched = options.fixtures === true ? await launchFixtureShell(options.testDoor === true) : await launchBuiltInShell()
   const { app, chrome } = launched
   const servers: AppServer[] = []
   const dapp = async (id?: string): Promise<Where> => {
@@ -98,8 +98,8 @@ async function launchBuiltInShell (): Promise<LaunchedShell> {
 }
 
 /** The shell of the fixture wallet, with native dialogs recorded and the pages served under a name: the fixture Account and the fixture Nostr Crypto installed, the Crypto made the one that answers Nostr, and no account in the built-in Account. */
-async function launchFixtureShell (): Promise<LaunchedShell> {
-  const run = await launchAccountRig({ nostrCrypto: true, noBuildAccount: true, args: [NAMED_HOST_RULES] })
+async function launchFixtureShell (testDoor: boolean): Promise<LaunchedShell> {
+  const run = await launchAccountRig({ nostrCrypto: testDoor ? 'door' : true, noBuildAccount: true, args: [NAMED_HOST_RULES] })
   try {
     await stubNativeDialogs(run.app)
     const installed = await installFrom(run.app, KEYS_ORIGIN, ['keys'])

@@ -50,7 +50,7 @@ interface Page {
   readonly draw: () => void
 }
 
-function open (options: { rows?: IntegrationRow[], cards?: PackageCard[], next?: PackageCard[], picture?: string, answer?: unknown } = {}): Page {
+function open (options: { rows?: IntegrationRow[], cards?: PackageCard[], next?: PackageCard[], picture?: string, answer?: unknown, /** Told each request of the page. */ asked?: unknown[] } = {}): Page {
   const root = new FakeNode('div')
   const repaint = vi.fn()
   const navigate = vi.fn()
@@ -86,7 +86,10 @@ function open (options: { rows?: IntegrationRow[], cards?: PackageCard[], next?:
     say: () => {},
     refresh: () => {},
     packages: feed,
-    request: async (type: string) => type === 'entry' ? (options.answer ?? { ok: true, entry: DETAIL }) : undefined
+    request: async (type: string, body?: unknown) => {
+      options.asked?.push([type, body])
+      return type === 'entry' ? (options.answer ?? { ok: true, entry: DETAIL }) : undefined
+    }
   } as unknown as PageContext
   const draw = (): void => { PAGE_VIEWS.entry.render(root as unknown as HTMLElement, { view: 'entry', id: ID }, ctx) }
   draw()
@@ -174,6 +177,25 @@ describe('an integration\'s page', () => {
     expect(page.root.querySelector('.verification')?.textContent).toBe('Verified implementation · 12 tests passed at install')
     expect(page.root.querySelector('.connection')?.textContent).toBe('Integration not rated')
     expect(page.root.querySelectorAll('.pwo-tg')).toHaveLength(3)
+  })
+
+  it('draws an Allow beside a permission that is gone and may be given back, which asks main for it, and Required beside one it holds', async () => {
+    const asked: unknown[] = []
+    const program = { id: 'capability:native.run', words: 'Run Tool, a program on this computer', detail: 'It runs as you.\ntool --serve', icon: 'native.run', risk: 10, optional: false }
+    const page = open({ asked, answer: { ok: true, entry: { ...DETAIL, grants: [{ ...program, on: false, allow: true }] } } })
+    await loaded(page)
+    const row = page.root.querySelector('.row-list')
+    expect(row?.querySelector('.row-detail')?.textContent).toBe('It runs as you.\ntool --serve')
+    const allow = row?.querySelector('.btn')
+    expect(allow?.textContent).toBe('Allow')
+    press(allow)
+    expect(asked).toContainEqual(['setGrant', { id: ID, grant: 'capability:native.run', on: true }])
+
+    PAGE_VIEWS.entry.leave?.()
+    const held = open({ answer: { ok: true, entry: { ...DETAIL, grants: [{ ...program, on: true }] } } })
+    await loaded(held)
+    expect(held.root.querySelector('.row-list')?.querySelector('.btn')).toBeNull()
+    expect(held.root.querySelector('.row-list')?.querySelector('.grant-state')?.textContent).toBe('Required')
   })
 
   it('says the sites that use it as a chip each, with the day they were allowed', async () => {

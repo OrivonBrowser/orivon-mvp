@@ -7,7 +7,7 @@
 // endpoint connected to instead (`watchPinned`): the address it was pinned to, and no other.
 // A caller whose request carries a credential also gives `reach`, the lookup of the name, which runs before anything is sent on the road that leaves by the server.
 // Electron-free: what reports an address, the road of a request and the lookup are handed in by the installers (`session-ledger.ts`,
-// `../../standards/install-web-fetch.ts`, `../install-hosted-roads.ts`).
+// `../../standards/install-web-fetch.ts`).
 import { canonicalAddress, isPublicUnicast } from '../../../broker/policy/address.js'
 import type { PinnedEndpoint } from '../name-relay/pinned-endpoint.js'
 import type { OwnFetch } from '../own-requests.js'

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { THORCHAIN_ROUTERS } from '../../wallet/eth/decoders/thorchain-router.js'
-import { PERMIT2 } from '../../wallet/eth/eth-known.js'
-import { MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
-import { UNISWAP_DEPLOYMENTS } from '../../wallet/eth/uniswap-contracts.js'
 import { readDeclaredLegs } from '../declared-legs.js'
 import type { DeclaredLeg } from '../declared-legs.js'
-import { MAX_QUOTE_AHEAD_MS, readQuotedLeg, wireLeg, wireRequest } from '../facilitator-wire.js'
+import { MAX_QUOTE_AHEAD_MS, MAX_WORST_SECONDS, readQuotedLeg, wireLeg, wireRequest } from '../facilitator-wire.js'
 import type { LegRequest } from '../types.js'
+import { PERMIT2 } from '../../trust/payment-pins.js'
+import { MULTICALL3 } from '../../trust/payment-pins.js'
+import { UNISWAP_DEPLOYMENTS } from '../../../test/support/recorded-coin-pins.js'
+import { THORCHAIN_ROUTERS } from '../../../test/support/recorded-coin-pins.js'
 
 const NOW = 1_800_000_000_000
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }
@@ -97,7 +97,7 @@ describe('a quote an installed facilitator answers', () => {
   it('drops a duration whose worst case is below the expected one, negative or longer than a week', () => {
     expect(dropped({ duration: { expected: 600, worst: 120 } })).toBe('malformed')
     expect(dropped({ duration: { expected: -1, worst: 120 } })).toBe('malformed')
-    expect(dropped({ duration: { expected: 10, worst: 8 * 24 * 3600 } })).toBe('bad-bounds')
+    expect(dropped({ duration: { expected: 10, worst: MAX_WORST_SECONDS + 1 } })).toBe('bad-bounds')
     expect(dropped({ duration: { expected: 10 } })).toBe('malformed')
   })
 
@@ -121,15 +121,17 @@ describe('a quote an installed facilitator answers', () => {
     expect(dropped({ steps: 1.5 })).toBe('malformed')
   })
 
-  it('drops a leg that names as a contract of its own one the browser already knows as someone else\'s: Permit2, a pinned token, a router or a batcher its decoders read', () => {
-    const [uniswap] = UNISWAP_DEPLOYMENTS
-    const [thorchain] = THORCHAIN_ROUTERS
-    const known = [PERMIT2, USDC_CONTRACT, MULTICALL3, uniswap?.router, uniswap?.olderRouters[0], uniswap?.quoter, thorchain?.contract] as string[]
-    expect(known.every((address) => typeof address === 'string')).toBe(true)
-    for (const address of known) {
+  it('drops a leg that names as a contract of its own one no request may call: a pinned token other than the one that goes in, or Multicall3', () => {
+    for (const address of [USDC_CONTRACT, MULTICALL3]) {
       expect(dropped({ contracts: [ROUTER, address] }), address).toBe('bad-contract')
       expect(dropped({ contracts: [address.toLowerCase()], target: address }), address).toBe('bad-contract')
     }
+  })
+
+  it('keeps a leg that names Permit2 or a router the browser\'s decoders read: what a request to it may say is held when it is signed', () => {
+    const [uniswap] = UNISWAP_DEPLOYMENTS
+    const [thorchain] = THORCHAIN_ROUTERS
+    for (const address of [PERMIT2, uniswap?.router, thorchain?.contract] as string[]) expect(dropped({ contracts: [ROUTER, address] }), address).toBe('ok')
   })
 
   it('keeps a leg that names the token that goes in, which the approval of it is asked on, and still drops any other token', () => {
@@ -148,7 +150,7 @@ describe('a quote an installed facilitator answers', () => {
   it('goes back on the wire as the quote read, with the pair and the amount of a request and no more', () => {
     const result = read(wire())
     if (!result.ok) throw new Error('quote did not read')
-    expect(wireLeg(result.quoted.leg, result.quoted.contracts, result.quoted.signs)).toEqual(wire())
+    expect(wireLeg(result.quoted.leg, result.quoted)).toEqual(wire())
     expect(wireRequest(request)).toEqual({ from: { standard: 'ETH_0_1', asset: 'ETH' }, to: { standard: 'ETH_0_1', asset: 'USDC' }, amount: '25000000' })
   })
 })

@@ -2,9 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import type { SubsystemContext } from '../../registry.js'
-import { THIRD_PARTY_PROFILE_ORIGIN } from '../../route/route-hub.js'
-import type { TunnelFallback } from '../../route/route-switch.js'
-import type { ActiveTunnel } from '../../route/third-party-tunnels.js'
 import { entryFor } from '../../route/route-state.js'
 import type { TunnelEntry } from '../../route/route-state.js'
 import { profileOf } from '../../route/site-partition.js'
@@ -12,6 +9,7 @@ import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
+import { NYM_ENTRY, TOR_ENTRY, TOR_KEY } from './tunnel-fixtures.test-helpers.js'
 
 // The tunnel popup of a tab showing a website: the rows set the tab, "Always use for this site" keeps what they show as the website's
 // own entry, and the popup of a tab that has moved on never changes an entry it did not show.
@@ -51,10 +49,8 @@ interface Options {
   entryFailsAfterSaving?: boolean
   /** The tab could not move to the session its new choice calls for: it keeps what it had. */
   tabStuck?: boolean
-  /** The installed tunnel that is active, if any. */
-  active?: ActiveTunnel
-  /** What a page that chose the installed tunnel fell back to when it went away. */
-  fell?: TunnelFallback
+  /** A second installed tunnel is on. `nym` is an installed tunnel too, and always on here. */
+  installed?: boolean
 }
 
 /** A tab 't1', the website entries and the routes around them, kept in memory; every call that changes one is recorded in `calls` in order. */
@@ -64,7 +60,6 @@ function world (options: Options = {}) {
   const tab: { choice: TabTunnelChoice | undefined, address: string | undefined } = { choice: options.choice, address: 'address' in options ? options.address : SITE }
   const everywhere = options.everywhere === true
   const kindOf = (origin: string): Exclude<TunnelEntry, 'off'> | undefined => {
-    if (origin === THIRD_PARTY_PROFILE_ORIGIN) return options.active === undefined ? 'nym' : 'integration'
     const state = entries.get(origin) ?? (everywhere ? 'nym' : 'off')
     return state === 'off' ? undefined : state
   }
@@ -84,12 +79,12 @@ function world (options: Options = {}) {
     },
     store: { entries: () => [...entries], stateOf: (origin: string) => entries.get(origin) },
     routeSwitch: {
-      blockedFor: (_origin: string, kind: 'nym' | 'socks5') => kind === 'socks5' && options.noProxy === true ? 'no-proxy' : undefined,
-      noticeFor: (origin: string, kind: 'nym' | 'socks5' | null) => {
+      blockedFor: (_origin: string, kind: string) => kind === 'socks5' && options.noProxy === true ? 'no-proxy' : undefined,
+      noticeFor: (origin: string, kind: string | null) => {
         const profile = profileOf(entryFor(kind ?? 'off', everywhere))
         return origin === SITE && profile !== undefined && profile !== profileOf(entries.get(origin)) ? profile : undefined
       },
-      choose: vi.fn(async (origin: string, kind: 'nym' | 'socks5' | null) => {
+      choose: vi.fn(async (origin: string, kind: string | null) => {
         calls.push(`choose:${origin}:${String(kind)}`)
         if (options.entryFails === true) throw new Error('could not be saved')
         const entry = entryFor(kind ?? 'off', everywhere)
@@ -97,20 +92,17 @@ function world (options: Options = {}) {
         else entries.set(origin, entry)
         if (options.entryFailsAfterSaving === true) throw new Error('the sessions did not follow')
       }),
-      forget,
-      fallback: () => options.fell
+      forget
     },
-    activeTunnel: () => options.active,
     defaultKind: () => 'nym',
-    targetOf: (kind: 'nym' | 'socks5' | 'integration') => kind === 'socks5' && options.noProxy === true || kind === 'integration' && options.active === undefined ? undefined : { host: '127.0.0.1', port: 9050 },
-    nym: { state: () => ({ state: 'ready' }) }
+    targetOf: (kind: string) => kind === 'socks5' && options.noProxy === true || kind === TOR_KEY && options.installed !== true ? undefined : { host: '127.0.0.1', port: 9050 }
   } as unknown as SubsystemContext['routes']
   const set = vi.fn((_id: string, next: TabTunnelChoice | null) => {
     calls.push(`tab:${String(next)}`)
     if (options.tabStuck !== true) tab.choice = next ?? undefined
   })
   const tabTunnels = { choiceOf: (id: string) => id === 't1' ? { choice: tab.choice, ...(tab.address === undefined ? {} : { address: tab.address }), ...(options.internal === true ? { internal: true } : {}) } : undefined, set }
-  const controller = createSiteInfoController({ broker: createBroker(baseDeps()), routes, privateTunnel: options.privateTunnel ?? null, extensions: { list: () => [] } } as unknown as SubsystemContext, trust(options.allApps === true ? () => true : undefined), undefined, undefined, undefined, tabTunnels)
+  const controller = createSiteInfoController({ broker: createBroker(baseDeps()), routes, privateTunnel: options.privateTunnel ?? null, integrations: { entries: () => options.installed === true ? [NYM_ENTRY, TOR_ENTRY] : [NYM_ENTRY] }, extensions: { list: () => [] } } as unknown as SubsystemContext, trust(options.allApps === true ? () => true : undefined), undefined, undefined, undefined, tabTunnels)
   const info = async () => await controller.tabInfoFor('t1')
   return { controller, calls, entries, tab, info, routes, forget }
 }
@@ -154,40 +146,44 @@ describe('what the popup says of a tab showing a website', () => {
   })
 })
 
-const TOR: ActiveTunnel = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
-
 describe('the installed tunnel in the list of a tab showing a website', () => {
-  it('is offered with its name and the site it came from while one is active, and lit for a tab that chose it', async () => {
-    const offered = (await world({ active: TOR }).info())?.tunnel
-    expect(offered).toMatchObject({ via: null, integration: { name: 'Tor', origin: 'https://tor.example' } })
-    const lit = (await world({ active: TOR, choice: 'integration' }).info())?.tunnel
-    expect(lit).toMatchObject({ via: 'integration', following: false, tabChoice: 'integration', profile: 'integration', integration: { name: 'Tor' } })
+  const listed = async (options: Options) => (await world(options).info())?.tunnel
+
+  it('is offered with its name and the site it came from while it is on, and lit for a tab that chose it', async () => {
+    const offered = await listed({ installed: true })
+    expect(offered?.via).toBeNull()
+    expect(offered?.tunnels[2]).toMatchObject({ key: TOR_KEY, name: 'Tor', from: 'https://tor.example', state: 'idle' })
+    const lit = await listed({ installed: true, choice: TOR_KEY })
+    expect(lit).toMatchObject({ via: TOR_KEY, following: false, tabChoice: TOR_KEY, profile: TOR_KEY })
   })
 
-  it('is not offered while none is active', async () => {
-    expect((await world().info())?.tunnel).not.toHaveProperty('integration')
+  it('is not offered while it is not on', async () => {
+    expect((await listed({}))?.tunnels.map((view) => view.key)).toEqual(['socks5', 'nym'])
   })
 
   it('sets the tab alone, as for the other tunnels, and moves the entry with it while Always is on', async () => {
-    const alone = world({ active: TOR })
-    expect(await alone.controller.setTabTunnel('t1', 'integration', SITE)).toBe(true)
-    expect(alone.calls).toEqual(['tab:integration'])
+    const alone = world({ installed: true })
+    expect(await alone.controller.setTabTunnel('t1', TOR_KEY, SITE)).toBe(true)
+    expect(alone.calls).toEqual([`tab:${TOR_KEY}`])
     expect(alone.entries.size).toBe(0)
-    const always = world({ active: TOR, choice: 'nym', entries: { [SITE]: 'nym' } })
-    expect(await always.controller.setTabTunnel('t1', 'integration', SITE)).toBe(true)
-    expect(always.calls).toEqual(['tab:integration', `choose:${SITE}:integration`])
+    const always = world({ installed: true, choice: 'nym', entries: { [SITE]: 'nym' } })
+    expect(await always.controller.setTabTunnel('t1', TOR_KEY, SITE)).toBe(true)
+    expect(always.calls).toEqual([`tab:${TOR_KEY}`, `choose:${SITE}:${TOR_KEY}`])
   })
 
-  it('cannot be chosen once none is active: nothing is changed', async () => {
+  it('cannot be chosen once it is not on: nothing is changed', async () => {
     const w = world()
-    expect(await w.controller.setTabTunnel('t1', 'integration', SITE)).toBe(false)
+    expect(await w.controller.setTabTunnel('t1', TOR_KEY, SITE)).toBe(false)
     expect(w.calls).toEqual([])
   })
 
-  it('reads as the built-in tunnel that carries the page, with a note naming what went away, for a tab that chose it and none is active now', async () => {
-    const tunnel = (await world({ choice: 'integration', fell: { name: 'Tor', builtIn: 'nym' } }).info())?.tunnel
-    expect(tunnel).toMatchObject({ via: 'nym', removed: { name: 'Tor', builtIn: 'nym' } })
-    expect(tunnel).not.toHaveProperty('integration')
+  it('keeps the page on it, listed by name as stopped, for a tab that chose it and it is gone, and lets another be picked', async () => {
+    await listed({ installed: true })
+    const w = world({ choice: TOR_KEY })
+    const tunnel = (await w.info())?.tunnel
+    expect(tunnel).toMatchObject({ via: TOR_KEY, blocked: { [TOR_KEY]: 'missing' } })
+    expect(tunnel?.tunnels[2]).toMatchObject({ key: TOR_KEY, name: 'Tor', state: 'missing' })
+    expect(await w.controller.setTabTunnel('t1', 'nym', SITE)).toBe(true)
   })
 })
 

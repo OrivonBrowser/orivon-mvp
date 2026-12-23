@@ -8,6 +8,7 @@ import { removeIntegration } from '../../../integrations/registry-edit.js'
 import { createRegistryProviders } from '../../standards/registry-providers.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
 import { createStandardsService } from '../../standards/standards-service.js'
+import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { DetailReply, EntryReply } from '../entry-commands.js'
 import type { DetailFacts } from '../entry-detail.js'
 import { integrationsDomain } from '../integrations-domain.js'
@@ -46,6 +47,68 @@ function withWallet (userData = profile()): IntegrationsService {
   }))
   return service
 }
+
+describe('the Allow of a program an integration may no longer run', () => {
+  const declared = (args: readonly string[]): Integration => ({ type: 'network-node', id: 'runner', name: 'Runner', codes: ['LLM_0_1'], entry: 'node.html', capabilities: { native: { programs: [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: args } }] } } })
+  const RUNNER = `${ORIGIN}#runner`
+  const principal = integrationPrincipal(ORIGIN, 'runner')
+  const allow = { type: 'setGrant', id: RUNNER, grant: 'capability:native.run', on: true }
+
+  function setUp (answer: Partial<QuestionResult> = { response: 1, clicked: true }, over: { extra?: Partial<DetailFacts>, during?: (service: IntegrationsService) => void, privateSession?: boolean } = {}) {
+    const service = open()
+    service.install(installed(declared(['--serve']), 'LLM_0_1'))
+    service.grants.put(grantFor(declared(['--serve']), ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }] }))
+    const allowed: unknown[] = []
+    const asked: QuestionSpec[] = []
+    const detail = facts({ heldKind: () => false, allowPrograms: async (...given) => { allowed.push(given) }, ...over.extra })
+    const domain = integrationsDomain({
+      service: over.privateSession === true ? { ...service, privateSession: true } : service,
+      modules: [],
+      detail,
+      ask: async (_caller, spec) => { asked.push(spec); over.during?.(service); return { response: spec.cancelId, checkboxChecked: false, ...answer } }
+    })
+    return { run: async (command: unknown): Promise<unknown> => await domain.handle(command, caller), asked, allowed }
+  }
+
+  it('asks over the row the install drew, with its second press, and gives back the programs named there', async () => {
+    const { run, asked, allowed } = setUp()
+    expect(await run(allow)).toEqual({ ok: true })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ kind: 'consent', title: 'Let Runner run a program on this computer?', buttons: ['Cancel', 'Allow'], cancelId: 0, guarded: [1], doublePressWhenRisky: [1], choices: [{ risk: 'severe', fixed: true, message: 'Run Tool, a program on this computer', detail: expect.stringContaining('tool --serve') }] })
+    expect(allowed).toEqual([[principal, ['tool']]])
+  })
+
+  it.each([
+    ['the person pressed Cancel', { response: 0, clicked: true as const }],
+    ['the person left the question', { response: 0 }],
+    ['the answer was no press', { response: 1 }]
+  ])('gives nothing when %s', async (_why, answer) => {
+    const { run, allowed } = setUp(answer)
+    expect(await run(allow)).toMatchObject({ ok: false, reason: 'declined' })
+    expect(allowed).toEqual([])
+  })
+
+  it('gives nothing when an update moved what the question listed while it was open', async () => {
+    const { run, allowed } = setUp(undefined, { during: (service) => {
+      service.change((entries) => ({ ok: true, entries: entries.filter((entry) => entry.id !== RUNNER) }))
+      service.install(installed(declared(['--listen']), 'LLM_0_1'))
+    } })
+    expect(await run(allow)).toMatchObject({ ok: false, reason: 'wrong-state' })
+    expect(allowed).toEqual([])
+  })
+
+  it('asks nothing that could not be given: in a private window, for one Orivon turned off, for one that runs no program, and to take it away', async () => {
+    for (const [{ run, asked, allowed }, command] of [
+      [setUp(undefined, { privateSession: true }), allow],
+      [setUp(undefined, { extra: { revocationOf: () => 'It was unsafe.' } }), allow],
+      [setUp(), { ...allow, on: false }]
+    ] as const) {
+      expect(await run(command)).toMatchObject({ ok: false })
+      expect([asked, allowed]).toEqual([[], []])
+    }
+    expect(await ask(withWallet())({ ...allow, id: WALLET_ID })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+})
 
 const ask = (service: IntegrationsService, extra: Partial<DetailFacts> = {}) => {
   const domain = integrationsDomain({ service, modules: [], detail: facts(extra) })

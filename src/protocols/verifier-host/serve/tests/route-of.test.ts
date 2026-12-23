@@ -2,7 +2,9 @@ import type { IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
 import { DIRECT_ROUTE } from '../../../route-pace.js'
 import type { RoutePace } from '../../../route-pace.js'
-import { ListenerRoutes, paceOf, routeOf, TUNNEL_ROUTES } from '../route-of.js'
+import { ListenerRoutes, paceOf, routeOf } from '../route-of.js'
+import { listenOnRoutes } from '../route-listeners.js'
+import { createServer } from 'node:https'
 
 /** A request that arrived on the connection accepted at `port` (undefined: a socket that is already gone). */
 const arrivingOn = (port: number | undefined, headers: Record<string, string> = {}): IncomingMessage => ({ headers, socket: { localPort: port } } as unknown as IncomingMessage)
@@ -54,8 +56,16 @@ describe('the route a request travels', () => {
     expect(routeOf(arrivingOn(4001), listeners)).toBe('nym')
   })
 
-  it('lists every tunnel a front can be on', () => {
-    expect([...TUNNEL_ROUTES].sort()).toEqual(['integration', 'nym', 'socks5'])
+  it('gives every tunnel it is told of a listener of its own, whatever its key', async () => {
+    const listeners = new ListenerRoutes()
+    const server = createServer()
+    const ports = await listenOnRoutes(server, listeners, { 't-0123456789abcdef': 0, socks5: 0 })
+    try {
+      expect(Object.keys(ports).sort()).toEqual(['socks5', 't-0123456789abcdef'])
+      for (const [route, port] of Object.entries(ports)) expect(routeOf(arrivingOn(port), listeners)).toBe(route)
+    } finally {
+      server.emit('close')
+    }
   })
 })
 
@@ -64,7 +74,7 @@ describe('the pace of a route', () => {
     const nym = { id: 'nym' } as RoutePace
     const proxy = { id: 'socks5' } as RoutePace
     const third = { id: 'integration' } as RoutePace
-    const routes = { direct: DIRECT_ROUTE, tunnel: (route: 'nym' | 'socks5' | 'integration') => route === 'nym' ? nym : route === 'socks5' ? proxy : third }
+    const routes = { direct: DIRECT_ROUTE, tunnel: (route: string) => route === 'nym' ? nym : route === 'socks5' ? proxy : third }
     expect(paceOf('direct', routes)).toBe(DIRECT_ROUTE)
     expect(paceOf('nym', routes)).toBe(nym)
     expect(paceOf('socks5', routes)).toBe(proxy)

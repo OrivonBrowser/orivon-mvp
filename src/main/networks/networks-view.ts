@@ -1,15 +1,12 @@
-// What the Available networks popup shows: one card per network node that runs on this computer (each installed row that says it runs here, whoever made it) and one for the Nym tunnel,
-// in words, and under them a card for each installed integration (and the built-in Account) that is failing or waits for the person. Pure: the facts come in (networks-source.ts
+// What the Available networks popup shows: one card per network node that runs on this computer (each installed row that says it runs here, whoever made it), one per installed tunnel in use, in words, and under them a card for each installed integration (and the built-in Account) that is failing or waits for the person. Pure: the facts come in (networks-source.ts
 // gathers them), nothing here reads a process, a setting or a clock.
 
 import type { WayWord } from '../../broker/system-proxy/way.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
-import { rowOf } from '../integrations/builtins/marks.js'
-import { tunnelsSource } from '../integrations/builtins/tunnels.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
-import type { NymState } from '../route/nym-status.js'
+import type { TunnelDescription } from '../route/route-domain.js'
 
-/** `nym`, or the id of the row of a node that runs on this computer. */
+/** The key of an installed tunnel, or the id of the row of a node that runs on this computer. */
 export type NetworkId = string
 export type StatusWord = 'Running' | 'Starting' | 'Syncing' | 'Asleep' | 'Off' | 'Not running' | 'Needs setup' | 'Needs your OK'
 /** How a card counts toward the toolbar dot, and how its status is coloured: `ok` runs, `busy` starts or syncs, `bad` failed while switched on, `idle` is none of those. */
@@ -120,33 +117,11 @@ export interface NetworkFacts {
   readonly integrations: readonly IntegrationFacts[]
   /** Each network node that runs on this computer, one for each declaration, in the registry's order. */
   readonly nodes: readonly NodeFacts[]
-  readonly nym: {
-    /** The person's switch (`network.nym.enabled`). */
-    readonly enabled: boolean
-    /** Whether the default tunnel is Nym, or a site, an app or the node uses it, and it is not only the person's own SOCKS5 address or the tunnel they installed. */
-    readonly inUse: boolean
-    /** With Nym not the default: what the default tunnel is, as a sentence names it ("your own SOCKS5 address"). */
-    readonly instead?: string
-    /** The name of the tunnel integration that is active while it is not the default tunnel: the sites that chose it still go through it. */
-    readonly alongside?: string
-    /** This is a private window that always goes through Nym: the switch is on and cannot be moved. */
-    readonly held?: boolean
-    readonly state: NymState
-    readonly tunnels: { readonly connecting: number, readonly ready: number }
-    readonly process?: ProcessFacts
-  }
+  /** Each installed tunnel that is in use: the default one, or one a site, an app or a tab is set to. */
+  readonly tunnels?: readonly TunnelDescription[]
 }
 
 const ASLEEP = 'Asleep: it starts when a page needs it.'
-
-/** The built-in row a card stands for, which gives the card its mark: the Nym tunnel's. A node's card is drawn from its own row and never from this table. */
-const ROW_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { nym: 'builtin:nym' }
-
-function withMark (card: NetworkCard): NetworkCard {
-  const row = ROW_OF_CARD[card.id]
-  const icon = row === undefined ? undefined : rowOf(tunnelsSource(), row).icon
-  return icon === undefined ? card : { ...card, icon }
-}
 
 const KB = 1024
 
@@ -232,31 +207,20 @@ function nodeCardOf (node: NodeFacts, now: number): NetworkCard {
   }
 }
 
-function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
-  const does = 'Carries the traffic of every site you set to use the tunnel through the Nym mixnet.'
-  const carried = facts.alongside === undefined || !facts.inUse ? '' : ` ${facts.alongside}, the tunnel you installed, carries the sites that chose it.`
-  const base = { id: 'nym', name: 'Nym tunnel', on: facts.enabled, does: `${facts.held === true ? `${does} This private window always goes through Nym, so this switch cannot be changed.` : does}${carried}` } as const
-  if (!facts.inUse) {
-    const note = `Nym is not in use: your tunnel is ${facts.instead ?? 'your own SOCKS5 address'}.${facts.alongside === undefined ? '' : ` ${facts.alongside}, the tunnel you installed, carries the sites that chose it.`} Choose Nym under Tunnels in Settings to use it.`
-    return { ...base, disabled: true, status: 'Off', tone: 'idle', note, metrics: [] }
-  }
-  const movable = { ...base, disabled: facts.held === true } as const
-  if (!facts.enabled) {
-    return { ...movable, status: 'Off', tone: 'idle', note: 'Switched off: every site set to use the tunnel is stopped, not sent directly.', metrics: [] }
-  }
-  const { state, tunnels } = facts
-  const metrics = (): Metric[] => [
-    { label: 'Tunnels open', value: String(tunnels.ready) },
-    ...(tunnels.connecting > 0 ? [{ label: 'Tunnels connecting', value: String(tunnels.connecting) }] : []),
-    ...processMetrics(facts.process, now)
-  ]
-  switch (state.state) {
-    case 'off': return { ...movable, status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a site set to use the tunnel connects.', metrics: [] }
-    case 'idle': return { ...movable, status: 'Running', tone: 'ok', note: 'No tunnel is open now.', metrics: metrics() }
-    case 'connecting': return { ...movable, status: 'Starting', tone: 'busy', metrics: metrics() }
-    case 'ready': return { ...movable, status: 'Running', tone: 'ok', ...(state.reason === undefined ? {} : { note: state.reason }), metrics: metrics() }
-    case 'failed': return { ...movable, status: 'Not running', tone: 'bad', note: `${state.reason}.`, metrics: [] }
-    case 'unavailable': return { ...movable, status: 'Off', tone: 'idle', note: `${state.reason}.`, metrics: [] }
+const STOPPED = 'every site set to use it is stopped, not sent directly.'
+
+/** The card of an installed tunnel in use. One whose row is gone has a switch that cannot move: there is nothing to turn on. */
+export function tunnelCard (tunnel: TunnelDescription): NetworkCard {
+  const base = { id: tunnel.key, name: tunnel.name, on: tunnel.state !== 'off' && tunnel.state !== 'missing', disabled: tunnel.row === undefined, does: 'Carries the traffic of every site you set to use this tunnel.', metrics: [] } as const
+  const because = tunnel.reason === undefined ? '' : `${sentence(tunnel.reason)} `
+  switch (tunnel.state) {
+    case 'ready': return { ...base, status: 'Running', tone: 'ok', metrics: [{ label: 'Connections', value: String(tunnel.connections) }] }
+    case 'connecting': return { ...base, status: 'Starting', tone: 'busy' }
+    case 'failing': return { ...base, status: 'Not running', tone: 'bad', note: `${because}Sites set to use it connect only once it carries a connection again.` }
+    case 'off': return { ...base, status: 'Off', tone: 'idle', note: `${because}Switched off: ${STOPPED}` }
+    case 'missing': return { ...base, on: tunnel.row !== undefined, status: 'Needs setup', tone: 'busy', note: `${because}Not available: ${STOPPED}` }
+    case 'idle':
+    case 'no-address': return { ...base, status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a site set to use the tunnel connects.' }
   }
 }
 
@@ -298,8 +262,8 @@ export function integrationCards (facts: readonly IntegrationFacts[]): Integrati
 export function buildNetworksView (facts: NetworkFacts): NetworksView {
   const cards = [
     ...facts.nodes.map((node) => nodeCard(node, facts.now)),
-    nymCard(facts.nym, facts.now)
-  ].map(withMark)
+    ...(facts.tunnels ?? []).map(tunnelCard)
+  ]
   const integrations = integrationCards(facts.integrations)
   return { cards, integrations, dot: dotOf(cards, integrations) }
 }

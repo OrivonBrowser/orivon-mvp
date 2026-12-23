@@ -54,6 +54,19 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: 'yes' })).toMatchObject({ ok: false })
   })
 
+  it('reads a ready that says an opener of datagram channels is registered too', () => {
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true, datagrams: true })).toEqual({ ok: true, message: { type: 'ready', provides: [], tunnel: true, datagrams: true } })
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true, datagrams: false })).toEqual({ ok: true, message: { type: 'ready', provides: [], tunnel: true } })
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true, datagrams: 'yes' })).toMatchObject({ ok: false })
+  })
+
+  it('reads a tunnel-open of a datagram channel, which names no far end and no other kind', () => {
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, kind: 'udp', isolation: 'ab12' })).toEqual({ ok: true, message: { type: 'tunnel-open', id: 1, kind: 'udp', isolation: 'ab12' } })
+    for (const bad of [{ kind: 'tcp', isolation: 'ab' }, { kind: 'udp' }, { kind: 'udp', isolation: '' }, { kind: 'udp', isolation: 'ab', host: 'a.test' }]) {
+      expect(parseToIntegration({ type: 'tunnel-open', id: 1, ...bad }), JSON.stringify(bad)).toMatchObject({ ok: false, id: 1 })
+    }
+  })
+
   it('reads the request for an AI agent\'s mode as a type and an id, and refuses anything more or less', () => {
     expect(parseFromIntegration({ type: 'mode', id: 4 })).toEqual({ ok: true, message: { type: 'mode', id: 4 } })
     expect(parseFromIntegration({ type: 'mode', id: 4, mode: 'auto' })).toMatchObject({ ok: false, id: 4 })
@@ -171,6 +184,14 @@ describe('what the browser may say, as the host document reads it', () => {
     const plain = parseToIntegration(call)
     expect(plain.ok && 'proof' in plain.message).toBe(false)
     for (const proof of ['always', '', 1, null, true]) expect(parseToIntegration({ ...call, proof }), String(proof)).toMatchObject({ ok: false })
+  })
+
+  it('reads that a row above was passed over when the call says so, and only as true', () => {
+    const call = { type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: 1000 }
+    expect(parseToIntegration({ ...call, passedOver: true })).toMatchObject({ ok: true, message: { passedOver: true } })
+    const plain = parseToIntegration(call)
+    expect(plain.ok && 'passedOver' in plain.message).toBe(false)
+    for (const passedOver of [false, 1, 'true', null]) expect(parseToIntegration({ ...call, passedOver }), String(passedOver)).toMatchObject({ ok: false })
   })
 
   it('carries no caller, origin, declaration or party: a call that names one is refused', () => {

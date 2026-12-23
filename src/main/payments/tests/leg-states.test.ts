@@ -18,6 +18,8 @@ const ALLOWED: ReadonlyArray<readonly [RunState, RunEvent, RunState]> = [
   ['confirming', 'broke', 'failed'],
   ['confirming', 'refund-due', 'refund-pending'],
   ['refund-pending', 'refunded', 'refunded'],
+  ['broadcast', 'refunded', 'refunded'],
+  ['confirming', 'refunded', 'refunded'],
   ['refund-pending', 'finished', 'done'],
   ['refund-pending', 'rejected', 'refund-pending'],
   ['refund-pending', 'cancelled', 'refund-pending']
@@ -77,7 +79,7 @@ describe('the state table of a leg', () => {
   })
 
   it('lets a leg that is already confirming only finish, fail or fall back on its refund', () => {
-    expect(RUN_EVENTS.filter((event) => canStep('confirming', event)).sort()).toEqual(['broke', 'finished', 'refund-due'])
+    expect(RUN_EVENTS.filter((event) => canStep('confirming', event)).sort()).toEqual(['broke', 'finished', 'refund-due', 'refunded'])
   })
 
   it('reads an executor phase as the event it stands for from the state the leg is in, and as nothing from any other', () => {
@@ -89,6 +91,8 @@ describe('the state table of a leg', () => {
     expect(eventForPhase('broadcast', 'failed')).toBe('broke')
     expect(eventForPhase('confirming', 'refund-pending')).toBe('refund-due')
     expect(eventForPhase('refund-pending', 'refunded')).toBe('refunded')
+    // A facilitator may send the coins back with no step of the person's.
+    for (const state of ['broadcast', 'confirming'] as const) expect(eventForPhase(state, 'refunded'), state).toBe('refunded')
     expect(eventForPhase('refund-pending', 'done')).toBe('finished')
     expect(eventForPhase('refund-pending', 'failed')).toBeUndefined()
     expect(eventForPhase('refund-pending', 'broadcast')).toBeUndefined()
@@ -98,19 +102,18 @@ describe('the state table of a leg', () => {
   })
 })
 
-describe('the one way out of failed: a lockup that is watched', () => {
-  it('leaves failed absorbing for every event of the table, and opens only three moves for a leg whose lockup or send is watched', () => {
+describe('the one way out of failed: a send that is watched', () => {
+  it('leaves failed absorbing for every event of the table, and opens only two moves for a leg whose send is watched', () => {
     for (const event of RUN_EVENTS) {
       expect(canStep('failed', event)).toBe(false)
-      if (event === 'refund-due') expect(stepWatched(event)).toBe('refund-pending')
-      else if (event === 'finished') expect(stepWatched(event)).toBe('done')
+      if (event === 'finished') expect(stepWatched(event)).toBe('done')
       else if (event === 'seen') expect(stepWatched(event)).toBe('confirming')
       else expect(() => stepWatched(event), event).toThrow(IllegalMove)
     }
   })
 
   it('reads a phase of the executor as the event a watched leg takes, and as nothing from any other phase', () => {
-    expect(eventForWatchedPhase('refund-pending')).toBe('refund-due')
+    expect(eventForWatchedPhase('refund-pending')).toBeUndefined()
     expect(eventForWatchedPhase('done')).toBe('finished')
     expect(eventForWatchedPhase('confirming')).toBe('seen')
     for (const phase of ['signed', 'broadcast', 'failed', 'refunded']) expect(eventForWatchedPhase(phase), phase).toBeUndefined()

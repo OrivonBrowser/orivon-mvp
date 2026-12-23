@@ -9,7 +9,7 @@ import type { CarriedByBuild } from './carried-checks.js'
 import { checkComponent } from './component-checks.js'
 import { withSiteStandards } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
-import type { ClaimedContract } from '../../wallet/eth/name-call-check.js'
+import type { ClaimedContract } from './name-call-check.js'
 import { templateOfPin } from '../../wallet/address-list.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { InstallPlan, PlanItem } from './install-plan.js'
@@ -36,8 +36,8 @@ export interface CheckDeps {
   readonly extraConformance?: ConformanceDeps['extraConformance']
   /** Starts the host of a page integration for its tests. Absent, a page integration cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
-  /** Reads the contracts a name resolver declares through the person's node; absent, they are installed unchecked. See `ConformanceDeps.chain`. */
-  readonly chain?: ConformanceDeps['chain']
+  /** The addresses the connected sites of an item have now, by the item's id and the coin (`ConformanceDeps.heldAddresses`). Given by an update alone. */
+  readonly heldAddresses?: ReadonlyMap<string, NonNullable<ConformanceDeps['heldAddresses']>> | undefined
   /** The installed integrations, whose declared contracts a new declaration may not repeat and whose Address lists it may not collide with. */
   readonly integrations?: Pick<IntegrationsService, 'entries' | 'grants'>
   /** The declarations the build carries, which start no test host (`ConformanceDeps.carried`). Given only to the pre-install's runner; absent, every declaration is checked as a person's install checks it. */
@@ -96,12 +96,11 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     registry: deps.standards.view,
     invokeFor: deps.invokeFor,
     extraConformance: deps.extraConformance,
-    chain: deps.chain,
     offeredLists: offeredListsOf(deps.integrations, new Set(items.map((item) => item.id))),
-    startNode: nodes === undefined ? undefined : async (declaration, networks) => {
+    startNode: nodes === undefined ? undefined : async (declaration) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
       const pinned = await pin.ensure()
-      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, libraries: items.map((item) => item.declaration).filter((item) => item.type === 'library'), networks }) : { ok: false, reason: pinned.reason }
+      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, libraries: items.map((item) => item.declaration).filter((item) => item.type === 'library') }) : { ok: false, reason: pinned.reason }
     }
   }
   const modules = new Map<string, StandardModule>()
@@ -126,7 +125,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
     const carried = isCarriedByBuild(deps.carriedByBuild, plan.origin, item.declaration.id)
-    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}), ...(carried ? { carried } : {}) } })
+    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], heldAddresses: deps.heldAddresses?.get(item.id), ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}), ...(carried ? { carried } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
     claims.push(...claimsOf(item.declaration))
     if (checked.module !== undefined) {

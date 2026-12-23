@@ -4,7 +4,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRouteService } from '../route-service.js'
 import type { ProxySettings } from '../route-service.js'
-import type { NymSubsystem } from '../nym-subsystem.js'
 import { RouteStore } from '../route-store.js'
 import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged } from '../system-proxy.js'
 
@@ -12,7 +11,6 @@ const NODE_HOST = 'integration:https://nodes.example#btc'
 const NOT_A_NODE = 'integration:https://nodes.example#shop'
 const SITE = 'https://nodes.example'
 
-const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 1, secret: 's' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
 const never = new AbortController().signal
 const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
 
@@ -38,7 +36,7 @@ function world (options: { readonly nodes?: boolean, readonly proxied?: boolean 
     onChange: (listener) => { settings.add(listener); return () => { settings.delete(listener) } }
   }
   const routes = createRouteService({
-    store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: options.nodes ?? true, nym: FAKE_NYM,
+    store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: options.nodes ?? true, 
     integrationBroker: () => ({ revokeIntegrations: async () => {} }),
     nodeHost: (principal) => principal === NODE_HOST,
     onSystemProxyChange: (listener) => { proxy.add(listener); return () => { proxy.delete(listener) } },
@@ -193,11 +191,11 @@ describe('the hosts end when the route they leave by moves', () => {
     expect(toldEnds, 'the move was seen, and ended only the hosts that hold a call').not.toContain('running')
   })
 
-  it('ends every running node host when a tunnel integration becomes active under a choice of the third-party tunnel the nodes follow: the call they began carries the built-in tunnel that stood for it', async () => {
+  it('ends only the node hosts that hold a call when the tunnel the nodes follow comes on: it was that tunnel before, so no call carries another', async () => {
     const { routes, toldEnds, told, hostsListen, setKind } = world()
     let active: { principal: string, name: string } | undefined
     const listeners = new Set<() => void>()
-    routes.followThirdPartyTunnels({ active: () => active, endpoint: async () => { throw new Error('no server') }, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } })
+    routes.followThirdPartyTunnels({ on: () => active === undefined ? [] : [{ ...active, key: 'integration' }], endpoint: async () => { throw new Error('no server') }, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } })
     setKind('integration')
     hostsListen()
     toldEnds.length = 0
@@ -207,7 +205,7 @@ describe('the hosts end when the route they leave by moves', () => {
     for (const listener of [...listeners]) listener()
 
     const ended = (principal: string): string[] => told.flatMap((match, index) => match(principal) ? [toldEnds[index] ?? ''] : [])
-    expect(ended(NODE_HOST), 'the browser now goes through the tunnel integration; the call began on Nym').toEqual(['running'])
+    expect(ended(NODE_HOST), 'the tunnel the browser is on is the same one').toEqual(['holding'])
 
     toldEnds.length = 0
     told.length = 0
@@ -293,7 +291,7 @@ describe('a proxy set on the computer while a network node\'s host holds sockets
   it('ends them within the one change the proxy mirror saw: the answer is asked again and the hosts and their sockets end, with no read of the answer in between', async () => {
     const ended: Array<(principal: string) => boolean> = []
     const routes = createRouteService({
-      store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: false, nym: FAKE_NYM,
+      store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: false, 
       integrationBroker: () => ({ revokeIntegrations: async (match) => { if (match !== undefined) ended.push(match) } }),
       nodeHost: (principal) => principal === NODE_HOST,
       systemProxyApplies: () => systemProxyAppliesNow(),

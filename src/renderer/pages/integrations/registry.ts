@@ -3,7 +3,7 @@
 // line to the list that fits, in order; no other file changes.
 import { AGENT_BLURB } from './agent-words.js'
 import { activityIcon, folderIcon } from '../shared/icons.js'
-import { cpuIcon, libraryIcon, listOrderedIcon } from '../shared/integration-icons.js'
+import { libraryIcon, listOrderedIcon } from '../shared/integration-icons.js'
 import { TYPE_ICONS } from '../shared/type-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
 import { schemeCount } from './link-schemes-model.js'
@@ -16,7 +16,6 @@ import { healthView } from './views/health.js'
 import { indexView } from './views/index-view.js'
 import { loadingView } from './views/loading.js'
 import { nodesView } from './views/nodes.js'
-import { modelsView } from './views/models.js'
 import { packageInfoView } from './views/package-info.js'
 import { packagesView } from './views/packages.js'
 import { unpackedView } from './views/unpacked.js'
@@ -56,7 +55,7 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'network-node', label: 'Nodes', blurb: 'Nodes reach blockchains, storage networks and price feeds for your sites. They are listed by what they do. The first one that answers is used.' },
   { type: 'name-resolution', label: 'Name resolution', blurb: 'Name resolvers turn names such as vitalik.eth into the records that say where a site is. The first one that answers is used. Orivon, the built-in engine, takes whatever no resolver above it answers: it looks the name up on the internet\'s DNS, or, when the site goes through your proxy or a tunnel, lets that proxy or tunnel look it up.' },
   { type: 'web3-score', label: 'Scores', blurb: 'Web3 Score providers judge sites. Their verdicts are the shields you see beside an address.' },
-  { type: 'tunnel', label: 'Tunnel', blurb: 'A tunnel carries a site only once you send the site through it, with the tunnel button in the address bar. The default tunnel is the one that carries everything with no choice of its own, but only while all of Orivon\'s traffic goes through a tunnel (Settings > Tunnels). Make default here sets it, as the Default tunnel choice in Settings > Tunnels does.' },
+  { type: 'tunnel', label: 'Tunnel', blurb: 'A tunnel carries a site once you send the site through it, with the tunnel button in the address bar, which lists them in this order. One that is switched off is offered nowhere. The tunnel for the whole browser is chosen under Browser-wide in that button, or in Settings > Tunnels.' },
   { type: 'catalogue', label: 'Catalogue', blurb: 'Catalogues suggest sites and apps to open. Every one that is on is read.' },
   { type: 'search', label: 'Search', blurb: 'What you type in the address bar that is not an address is searched on the Web3 (sites with Web3 names) or on the Web2 (ordinary search engines). Each has its own engine.' },
   { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
@@ -91,7 +90,6 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
   { ...typeLine('link-scheme'), count: schemeCount },
   typeLine('protocol'),
   typeLine('ai-agent'),
-  { id: 'models', label: 'Models', place: { view: 'models' }, icon: cpuIcon },
   typeLine('payment'),
   typeLine('standard'),
   typeLine('account'),
@@ -154,7 +152,6 @@ export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   package: packageInfoView(INDEX),
   health: healthView,
   loading: loadingView,
-  models: modelsView,
   unpacked: unpackedView
 }
 

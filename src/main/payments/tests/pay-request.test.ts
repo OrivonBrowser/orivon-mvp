@@ -3,8 +3,8 @@ import type { PayBegin, PayGrant } from '../../../broker/transport/pay-host.js'
 import type { PaymentReceipt, PaymentRequest } from '../../../contracts/index.js'
 import { NO_SHEET_WORDS, PAYMENTS_OFF_WORDS, PRIVATE_WORDS, createPayRequests } from '../pay-request.js'
 import type { InternalBegin } from '../pay-request.js'
-import { readOffer } from '../pay-offer.js'
 import { MAX_POLLS_PER_ORIGIN, PAY_STATUS_POLL_MS } from '../pay-records.js'
+import { goodOffer, PAYEES } from './payees.js'
 import type { PaymentEnd, PaymentSheetResult } from '../pay-sheet.js'
 
 const SITE = 'https://shop.example'
@@ -45,7 +45,7 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   /** The person's switches: whether the payments standard is off, what asked to be told of a change, and a way to turn it off or on and tell them. */
   const switches = { off: false, listeners: new Set<() => void>(), turn (off: boolean): void { switches.off = off; for (const listener of Array.from(switches.listeners)) listener() } }
   const requests = createPayRequests({
-    isTab: (sender) => sender === tab,
+payee: () => PAYEES,     isTab: (sender) => sender === tab,
     watchDocument: (watched, onChange) => {
       commits.watched.push(watched)
       listeners.add(onChange)
@@ -438,14 +438,12 @@ describe('a sheet while the person switches the payments standard off', () => {
     expect(w.switches.listeners.size, 'the watch ended with the sheet').toBe(0)
   })
 
-  it('withdraws at once a sheet that opens after the switch went off between the answer and the sheet, and tells the person', async () => {
+  it('draws no sheet when the switch went off between the answer and the sheet, and tells the person', async () => {
     const w = setup()
     const started = await w.begin()
     w.switches.off = true
     await tick()
-    expect(w.shown[0]?.signal.aborted, 'a sheet is only ever drawn told that it has ended').toBe(true)
-    w.close()
-    await tick()
+    expect(w.shown).toEqual([])
     expect(w.notices).toEqual([PAYMENTS_OFF_WORDS])
     await expect(status(w, started.id)).resolves.toEqual({ status: 'denied' })
   })
@@ -657,11 +655,11 @@ describe('pay.status', () => {
   })
 })
 
+const READ = await goodOffer({ amount: { value: '0.0001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' }] }, 1_800_000_000_000)
+
 describe('an offer main built itself passes the same gate', () => {
   function internal (w: ReturnType<typeof setup>, over: Partial<InternalBegin> = {}): InternalBegin {
-    const read = readOffer({ amount: { value: '0.0001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' }] }, 1_800_000_000_000)
-    if (!read.ok) throw new Error(read.message)
-    return { origin: SITE, sender: w.tab, offer: read.offer, ask: read.ask, grant: w.grant, abandoned: w.aborted.signal, ...over }
+    return { origin: SITE, sender: w.tab, offer: READ.offer, ask: READ.ask, grant: w.grant, abandoned: w.aborted.signal, ...over }
   }
 
   it('is refused for a sender that is no tab, a tab with no click, and a tab with a sheet already open, and asks the site\'s right first', async () => {

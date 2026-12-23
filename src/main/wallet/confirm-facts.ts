@@ -2,6 +2,7 @@
 // splits it and nothing more: it adds no word of its own to the payload's, and never reads a line as the decoder's own
 // structure unless the code writes its lines that way. Pure.
 import type { OperationNamed } from '../../trust/operation-mix.js'
+import { MAX_ROWS as MAX_SHEET_ROWS } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ConfirmChip, ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { TORN_SPELLING } from '../../standards/decoders/hidden-characters.js'
 
@@ -14,6 +15,8 @@ const HEADLINE_CHARS = 160
 const ROW_CHARS = 200
 const MAX_ROWS = 12
 const MAX_CHIPS = 4
+/** The label of the browser's own line that says rows were left out. */
+const NOT_SHOWN = 'Not shown'
 const CUT = '...'
 
 /** The decoder gave nothing: the person is told so, and the request is rated for it by the caller. */
@@ -138,17 +141,30 @@ export function withCautions (facts: ConfirmFacts, cautions: readonly string[]):
   return { ...facts, rows, chips }
 }
 
-/** `rows` the shell wrote about the request, after the rows the decoder read: the shell's own words, which are not in the bytes and not the page's, so the sheet draws them as its facts under any label. They never give way: when the strip is full it is the decoder's last rows that do. */
+/** What a Crypto calls the request, as the first of its own rows: its words, drawn in the box that names it. */
+export const withAsks = (facts: ConfirmFacts, asks: string | undefined): ConfirmFacts => asks === undefined ? facts : { ...facts, rows: [{ label: 'Asks you to', value: asks, payload: true }, ...facts.rows] }
+
+/** `facts` within `most` rows: the browser's own rows all stay, the request's fill what is left, and a line of the browser's says how many of those are not shown. */
+export function withinRows (facts: ConfirmFacts, most = MAX_SHEET_ROWS): ConfirmFacts {
+  if (facts.rows.length <= most) return facts
+  const own = facts.rows.filter((row) => row.shell === true).slice(0, most - 1)
+  const read = facts.rows.filter((row) => row.shell !== true)
+  const kept = read.slice(0, most - 1 - own.length)
+  const left = read.length - kept.length
+  return { ...facts, rows: [...kept, ...own, { label: NOT_SHOWN, value: `${String(left)} more ${left === 1 ? 'line' : 'lines'} of this request`, shell: true }] }
+}
+
+/** `rows` the shell wrote about the request, after the rows the decoder read: the shell's own words, which are not in the bytes and not the page's, so the sheet draws them as its facts under any label. They never give way: when the sheet is full it is the request's last rows that do (`withinRows`). */
 export function withRows (facts: ConfirmFacts, rows: readonly ConfirmRow[]): ConfirmFacts {
   if (rows.length === 0) return facts
   const own = rows.slice(0, MAX_ROWS).map((row): ConfirmRow => ({ label: row.label, value: row.value, shell: true }))
-  return { ...facts, rows: [...facts.rows.slice(0, MAX_ROWS - own.length), ...own] }
+  return { ...facts, rows: [...facts.rows, ...own] }
 }
 
-/** `notes` after the rows the decoder read: text that came with the request, drawn as the request's own and never as a fact the bytes state. The notes give way when the strip is full. */
+/** `notes` after the rows the decoder read: text that came with the request, drawn as the request's own and never as a fact the bytes state. They are the first to give way when the sheet is full (`withinRows`). */
 export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): ConfirmFacts {
   if (notes.length === 0) return facts
-  return { ...facts, rows: [...facts.rows, ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))].slice(0, MAX_ROWS) }
+  return { ...facts, rows: [...facts.rows, ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))] }
 }
 
 /** What the provider that judged the spender calls it, and who said so, after the spender's address: `0x27...b4, Name per Provider`. The name is the provider's text, which the sheet cleans like any other. It joins the row the decoder wrote for the spender; where a Crypto's words hold the spender (its rows are its own and never amended), it is a row of the shell's, written over the address the browser read from the request's bytes. */

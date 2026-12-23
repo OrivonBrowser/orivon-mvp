@@ -10,7 +10,7 @@
 import { base64, hex } from '@scure/base'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript, PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript, PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
 import type { EsploraNames } from '../support/esplora-fixture.js'
@@ -84,7 +84,7 @@ it('[app:bitcoin-provider-announces-orivon] lists Orivon in window.btc_providers
   const first = await view.evaluate(() => (window as unknown as { __first: unknown }).__first)
   expect(first).toEqual({
     listed: true, writable: true, configurable: true,
-    entry: { id: 'OrivonProviders.BitcoinProvider', name: 'Orivon', icon: 'data:image/svg+xml;base64,', frozen: true },
+    entry: { id: 'OrivonProviders.BitcoinProvider', name: 'Orivon', icon: expect.stringMatching(/^data:image\//), frozen: true },
     methods: ['request', 'addListener']
   })
   expect(await noNativeDialogs(app)).toEqual([])

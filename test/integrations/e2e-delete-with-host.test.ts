@@ -81,7 +81,7 @@ it('[app:ai-agent-plan-member-is-the-agents-alone] a site whose integration runs
         others.length === 0 && host?.type === 'offscreen' && host.url === `${ORIGIN}/index.html` && host.storagePath !== null && (await liveOf(app)).join() === PRINCIPAL)
       const surface = await seam<{ type: string, keys: string[], version: unknown, provide: string, use: string }>(app, 'surface', PRINCIPAL)
       check(`the host page is handed the integration surface, with no net and no provideTunnel, since its declaration names no socket, and nothing else (${JSON.stringify(surface)})`,
-        surface.type === 'object' && surface.keys.join() === 'condition,limit,onForget,provide,refusal,secrets,unavailable,unsent,use,version' && surface.version === 0 && surface.provide === 'function' && surface.use === 'function')
+        surface.type === 'object' && surface.keys.join() === 'condition,limit,onForget,provide,refusal,report,secrets,unavailable,unsent,use,version' && surface.version === 0 && surface.provide === 'function' && surface.use === 'function')
       check(`the host is no page and no history row: the tracker counts none at its origin and the profile's history holds nothing under it (${JSON.stringify([await seam(app, 'pagesAt', ORIGIN), await seam(app, 'historyUnder', ORIGIN)])})`,
         await seam<number>(app, 'pagesAt', ORIGIN) === 0 && (await seam<string[] | null>(app, 'historyUnder', ORIGIN))?.length === 0)
       const filled = await seam<{ filled?: boolean }>(app, 'call', PRINCIPAL, 'fillStores', TOKEN)

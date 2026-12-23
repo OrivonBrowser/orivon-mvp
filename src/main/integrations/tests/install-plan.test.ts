@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountIntegration, Integration } from '../../../contracts/index.js'
+import { CRYPTO_SEES } from '../door-words.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { BROAD_RISK, integrationGrantRow } from '../../../standards/risk-table.js'
 import type { StandardModule } from '../../../standards/module-format.js'
@@ -642,12 +643,13 @@ describe('a payment facilitator', () => {
 
   it('is refused a route it cannot say in the words the sheet shows, a mechanism the browser does not carry out and an asset it does not know', async () => {
     expect(await wordsOf(payment(['ETH>USDC']))).toEqual(['The route ETH>USDC is not written as mechanism:FROM>TO, for example swap:ETH>USDC.'])
-    expect(await wordsOf(payment(['transfer:ETH>USDC']))).toEqual(['This version of Orivon can carry out swaps, atomic swaps and bridges for a third party, so it cannot offer transfer:ETH>USDC.'])
-    expect(await wordsOf(payment(['atomic-swap:BTC>XMR']))).toEqual(['This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer atomic-swap:BTC>XMR.'])
-    expect(await wordsOf(payment(['swap:ETH>ETH']))).toEqual(['This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer swap:ETH>ETH.'])
+    expect(await wordsOf(payment(['transfer:ETH>USDC']))).toEqual(['This version of Orivon can carry out swaps, atomic swaps, bridges and invoice payments for a third party, so it cannot offer transfer:ETH>USDC.'])
+    expect(await wordsOf(payment(['atomic-swap:BTC>XMR']))).toEqual(['This version of Orivon can pay from a coin or token it knows, into one of those or an invoice, so it cannot offer atomic-swap:BTC>XMR.'])
+    expect(await wordsOf(payment(['swap:ETH>ETH']))).toEqual(['The route swap:ETH>ETH starts and ends in the same asset.'])
     expect(await wordsOf(payment(['swap:USDC>USDC']))).toEqual(['The route swap:USDC>USDC starts and ends in the same asset.'])
     expect(await wordsOf(payment([]))).toEqual(['A payment integration names no route, so it has nothing to offer.'])
-    expect(await refusalsOf(payment(['swap:ETH>USDC', 'swap:BTC>ETH']))).toEqual(['payment-route'])
+    expect(await refusalsOf(payment(['swap:ETH>USDC', 'swap:BTC>XMR']))).toEqual(['payment-route'])
+    expect(await refusalsOf(payment(['swap:ETH>USDC', 'swap:BTC>ETH', 'lightning:BTC>LN']))).toEqual([])
   })
 
   it('is refused every code that reaches the person\'s keys or payments', async () => {
@@ -701,7 +703,10 @@ describe('a Crypto and an Address list', () => {
 
   it('ask a Crypto for what it answers for every site, at the Crypto\'s own level, and a list for the addresses it chooses', async () => {
     const item = await itemOf(crypto(['ETH_0_1', 'NOSTR_0_1']))
-    expect(item.grants).toEqual([{ id: 'crypto', risk: BROAD_RISK, words: 'Answers ETH_0_1 and NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true }])
+    expect(item.grants).toEqual([{ id: 'crypto', risk: BROAD_RISK, words: 'Answers ETH_0_1 and NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true, detail: CRYPTO_SEES }])
+    const door = { title: 'Coin', methods: ['request'], failure: 'throws', asks: ['connect'], declined: { code: 1, message: 'No.' }, absent: { code: 2, message: 'No.' } }
+    const found = await itemOf({ ...crypto(['NOSTR_0_1']), page: [{ ...door, name: 'nostr' }, { ...door, name: 'CoinProviders.Coin' }] } as unknown as Integration)
+    expect(found.grants[0]?.detail).toBe('Sites find it as window.nostr.\nSites find it as window.CoinProviders.Coin.\nIt sees which sites use this coin, and can tell a site you connect what it knows.')
     expect((await itemOf(list())).grants).toEqual([{ id: 'address-list', ...integrationGrantRow('address-list'), optional: false }])
   })
 })

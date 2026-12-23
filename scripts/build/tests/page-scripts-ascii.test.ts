@@ -1,4 +1,4 @@
-// test:changed reads src/packages/ src/builtin-agent/ scripts/build/
+// test:changed reads src/packages/ scripts/build/
 // Every page script the build makes is ASCII, so V8 keeps it at one byte a character. The preloads are the other scripts of that kind: the same step is a plugin of their build and fails it
 // on a character outside ASCII (ascii-output-plugin.test.ts holds both).
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PREINSTALLED_PACKETS } from '../../../src/packages/preinstalled.js'
-import { builtinAgentBundle } from '../bundles/builtin-agent-bundle.js'
+import { buildDataPlugin } from '../bundles/agent-build-data.js'
 import { pageScript } from '../bundles/page-script.js'
 import { PACKAGES_DIR, packetContent } from '../bundles/preinstalled-sites-bundle.js'
 
@@ -49,13 +49,6 @@ describe('every page script the build ships', () => {
 
   it.each(PREINSTALLED_PACKETS.map((listing) => listing.name))('of the package %s is ASCII', async (name) => {
     const content = await packetContent(root, PACKAGES_DIR, name)
-    for (const [path, source] of Object.entries(content.scripts)) ascii(`${name}${path}`, await pageScript(root, source, 'orivonPacket'))
-  }, 240_000)
-
-  it('of the built-in agent is ASCII', async () => {
-    const { files } = await builtinAgentBundle(root)
-    const scripts = Object.entries(files).filter(([path]) => path.endsWith('.js'))
-    expect(scripts.length).toBeGreaterThan(0)
-    for (const [path, code] of scripts) ascii(`agent${path}`, Buffer.from(code as string).toString())
+    for (const [path, source] of Object.entries(content.scripts)) ascii(`${name}${path}`, await pageScript(root, source, 'orivonPacket', [buildDataPlugin(root)]))
   }, 240_000)
 })

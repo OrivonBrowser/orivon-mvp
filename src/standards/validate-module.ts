@@ -23,12 +23,13 @@ export type ModuleValidation =
   | { readonly ok: false, readonly errors: readonly string[] }
 
 const PROFILE_NAME = /^[A-Z][A-Z0-9]{0,31}$/
+const SCHEME = /^[a-z][a-z0-9+.-]{0,31}$/
 const MAX_GROUPS = 16
 const MAX_FUNCTIONS = 64
 const MAX_ARGS = 8
 
 const TOP_REQUIRED = ['format', 'code', 'kind', 'title', 'waitWords', 'description', 'groups', 'functions', 'behaviour']
-const TOP_OPTIONAL = ['browserOnly', 'coreAnswered', 'keyedBy', 'profiles', 'decoder', 'nodeKind']
+const TOP_OPTIONAL = ['browserOnly', 'openToIntegrations', 'coreAnswered', 'keyedBy', 'profiles', 'decoder', 'nodeKind']
 
 /** Checks `input` (parsed JSON) as a module; every problem found is named, with its path. */
 export function validateModule (input: unknown): ModuleValidation {
@@ -44,6 +45,8 @@ export function validateModule (input: unknown): ModuleValidation {
   checkText(module.waitWords, 'waitWords', 80, errors)
   checkText(module.description, 'description', 400, errors)
   checkFlag(module.browserOnly, 'browserOnly', errors)
+  checkFlag(module.openToIntegrations, 'openToIntegrations', errors)
+  if (module.openToIntegrations !== undefined && module.browserOnly !== true) errors.push('openToIntegrations: only a browser-only module is closed to anyone')
   checkFlag(module.coreAnswered, 'coreAnswered', errors)
   checkNodeKind(module, errors)
 
@@ -120,7 +123,7 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
   for (const name of names) {
     const path = `functions.${name}`
     if (!isUsableName(name)) errors.push(`${path}: not a usable function name`)
-    const fn = strictObject((value as Json)[name], path, ['group', 'args', 'result', 'effect'], ['deadlineMs', 'unmetered'], errors)
+    const fn = strictObject((value as Json)[name], path, ['group', 'args', 'result', 'effect'], ['deadlineMs', 'unmetered', 'sends'], errors)
     if (fn === null) continue
     const group = typeof fn.group === 'string' ? groups.get(fn.group) : undefined
     if (group === undefined) errors.push(`${path}.group: ${JSON.stringify(fn.group)} is not a group of this module`)
@@ -129,6 +132,7 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
     const stream = checkResultSpec(fn.result, `${path}.result`, errors)
     checkDeadline(fn, path, stream, errors)
     const args = checkArgs(fn.args, path, errors)
+    checkSends(fn.sends, args, `${path}.sends`, errors)
     argCounts.set(name, { min: args.filter((arg) => arg.optional !== true).length, max: args.length, stream })
     const browserOnly = module.browserOnly === true || group?.browserOnly === true
     if (keyedBy !== null && !browserOnly) checkKeyArgument(args, keyedBy, path, errors)
@@ -138,6 +142,20 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
   }
   checkMetering(groups, value as Json, errors)
   checkConfirmFunctions(groups, value as Json, errors)
+}
+
+/** The arguments `sends` names are arguments of the function that are text, its scheme is a scheme and its receiver is said in words. */
+function checkSends (value: unknown, args: readonly Json[], path: string, errors: string[]): void {
+  if (value === undefined) return
+  const sends = strictObject(value, path, ['address', 'to'], ['path', 'scheme'], errors)
+  if (sends === null) return
+  for (const member of ['address', 'path']) {
+    if (member === 'path' && sends.path === undefined) continue
+    const arg = args.find((each) => each.name === sends[member])
+    if ((arg?.type as Json | undefined)?.kind !== 'string') errors.push(`${path}.${member}: must name an argument of this function that is text`)
+  }
+  if (sends.scheme !== undefined && !(typeof sends.scheme === 'string' && SCHEME.test(sends.scheme))) errors.push(`${path}.scheme: must be a scheme, such as https`)
+  checkText(sends.to, `${path}.to`, 80, errors)
 }
 
 /**

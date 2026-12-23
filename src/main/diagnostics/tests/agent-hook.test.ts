@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { agentReading, agentTaskReading, setAgentReader, setAgentTaskReader } from '../agent-hook.js'
+import { agentReading, setAgentReader } from '../agent-hook.js'
 
 const OFF = { switchOn: false, inUse: null, panelOpen: false, lastEnd: null }
 
-afterEach(() => { setAgentReader(() => OFF); setAgentTaskReader(async () => null) })
+afterEach(() => { setAgentReader(() => OFF) })
 
 describe('reading the AI agent before its panel has filled the hook, or in a unit test', () => {
   it('finds the switch off and no agent in use', () => {
@@ -23,23 +23,5 @@ describe('reading the AI agent once its panel has filled the hook', () => {
   it('never throws into the report that asked, which is still a report without it', () => {
     setAgentReader(() => { throw new Error('the registry is gone') })
     expect(agentReading()).toEqual(OFF)
-  })
-})
-
-describe('reading the built-in agent\'s last task', () => {
-  const TASK = { state: 'done' as const, message: 'hello', answer: null, tokens: 1, steps: [] }
-
-  it('finds none before the agent\'s panel has filled the hook, or in a unit test', async () => {
-    expect(await agentTaskReading()).toBeNull()
-  })
-
-  it('gives what the reader says', async () => {
-    setAgentTaskReader(async () => TASK)
-    expect(await agentTaskReading()).toEqual(TASK)
-  })
-
-  it('never throws into the report that asked, which is still a report without it', async () => {
-    setAgentTaskReader(async () => { throw new Error('the session is gone') })
-    expect(await agentTaskReading()).toBeNull()
   })
 })

@@ -7,7 +7,7 @@ import type { ServeCheckDeps } from '../serve-check.js'
 const SHOP = 'https://shop.example'
 const BLOG = 'https://blog.example'
 
-type Tunnel = 'nym' | 'socks5' | 'integration'
+type Tunnel = string
 
 /** An integration whose own host leaves by `own`, websites `on` a tunnel of their own, and the apps the person `routed`. */
 const deps = (own: Tunnel | undefined, on: Readonly<Record<string, Tunnel>> = {}, routed: readonly string[] = [], gated?: readonly Tunnel[]): ServeCheckDeps => ({

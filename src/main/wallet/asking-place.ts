@@ -3,12 +3,10 @@
 // tab's top frame is still on the site: never on "a tab of that origin". When the tab has gone, left the site, or the
 // page was no tab, nothing is asked. Only a chain with no site at its root, a background integration's own work, has no
 // tab to ask on, and is asked on the wallet's page instead.
-import { AGENT_ORIGIN } from '../../builtin-agent/declaration.js'
 import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import type { ProviderLook } from '../../trust/provider-look.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
-import { AGENT_SHOWN } from '../builtin-agent/shown-origin.js'
 import type { ConfirmAsker } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ServedParties } from '../standards/standard-router.js'
 import { OWN_SEND_ORIGIN, ownSendRootOf } from './own-send-origin.js'
@@ -35,8 +33,11 @@ export const payerOf = (parties: ServedParties): string => parties.onBehalfOf ??
 /** The principal whose request the whole chain serves: the page's site, or the integration that started it; the wallet page for every send it made, whichever send. */
 export const rootOf = (parties: ServedParties): string => ownSendRootOf(payerOf(parties))
 
+/** Whether the call is one of main's own payments, made through the router's internal door: what it asks to be signed was built by the browser, for a site or for the wallet's page. */
+export const isOwnPayment = (parties: ServedParties): boolean => parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true
+
 /** Whether the call is one of main's own payments, made for the send the person started in the wallet's page: the one root that is no principal. */
-export const isOwnSend = (parties: ServedParties): boolean => parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true && rootOf(parties) === OWN_SEND_ORIGIN
+export const isOwnSend = (parties: ServedParties): boolean => isOwnPayment(parties) && rootOf(parties) === OWN_SEND_ORIGIN
 
 /** The tab a chain serves, taken from the page the transport saw or from the sender the router recorded, and asked only while its top frame is on `root`. */
 function tabOf (parties: ServedParties, deps: PlaceDeps, root: string): Place {
@@ -59,7 +60,7 @@ export function placeOf (parties: ServedParties, deps: PlaceDeps): Place {
   if (parsed.kind === 'integration') return { kind: 'anchored', principal: root }
   if (parsed.kind === 'internal') return NONE
   // Only main's own payments caller, told by main that no tab caused this leg: a page's call is never anchored, and a tab that left is not a reason to open one.
-  if (parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true && parties.background === true && parties.sender === undefined && parsed.kind === 'site') return { kind: 'anchored', principal: root, payment: true }
+  if (isOwnPayment(parties) && parties.background === true && parties.sender === undefined && parsed.kind === 'site') return { kind: 'anchored', principal: root, payment: true }
   return tabOf(parties, deps, root)
 }
 
@@ -92,7 +93,7 @@ const shown = (origin: string): string => ADDRESSES.displayOrigin(origin)
 function integrationLabel (principal: string): string {
   const origin = originOf(principal)
   if (origin === undefined) return 'An integration'
-  return origin === AGENT_ORIGIN ? AGENT_SHOWN : `The integration from ${shown(origin)}`
+  return `The integration from ${shown(origin)}`
 }
 
 /**

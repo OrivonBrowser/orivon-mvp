@@ -11,36 +11,34 @@ describe('the counts of the name calls a report tells', () => {
   })
 
   it('count each ending and each finding once as it is told', () => {
-    countNameChange('read')
-    countNameChange('read')
-    countNameChange('dormant')
-    countNameJudgement('now', 'proven')
-    countNameJudgement('unread', 'some-silent')
+    countNameChange('told')
+    countNameChange('told')
+    countNameChange('refused')
     countNameJudgement('landed', 'seen')
     countNameJudgement('landed', 'not-seen-yet')
     countNameJudgement('landed', 'not-seen-yet')
-    expect(nameChangeReading()).toMatchObject({ read: 2, dormant: 1, changed: 0 })
-    expect(nameJudgementReading()).toMatchObject({ now: { proven: 1 }, landed: { seen: 1, 'not-seen-yet': 2 }, unread: { 'some-silent': 1 } })
+    expect(nameChangeReading()).toMatchObject({ told: 2, refused: 1, named: 0 })
+    expect(nameJudgementReading()).toMatchObject({ landed: { seen: 1, 'not-seen-yet': 2 } })
   })
 
   it('are read as copies: a reading kept cannot be moved by the counts after it, nor move them', () => {
     const before = nameChangeReading()
     const judged = nameJudgementReading()
-    countNameChange('changed')
-    countNameJudgement('now', 'none')
-    expect(before.changed).toBe(0)
-    expect(judged.now.none).toBe(0)
-    ;(before as unknown as Record<string, number>)['read'] = 9
-    ;(judged.now as unknown as Record<string, number>)['proven'] = 9
-    expect(nameChangeReading().read).toBe(0)
-    expect(nameJudgementReading().now.proven).toBe(0)
+    countNameChange('named')
+    countNameJudgement('landed', 'not-seen-yet')
+    expect(before.named).toBe(0)
+    expect(judged.landed['not-seen-yet']).toBe(0)
+    ;(before as unknown as Record<string, number>)['told'] = 9
+    ;(judged.landed as unknown as Record<string, number>)['seen'] = 9
+    expect(nameChangeReading().told).toBe(0)
+    expect(nameJudgementReading().landed.seen).toBe(0)
   })
 
   it('are restated word by word, so a reading that knows more cannot put a name, an address or a hash in a report', () => {
     const wider = { ...nameChangeReading(), 'site.eth': 3, transaction: 7 } as never
     expect(Object.keys(nameChangesStated(wider))).toEqual([...NAME_CHANGE_OUTCOMES])
-    const judgements = { ...nameJudgementReading(), name: 'site.eth', now: { proven: 1, unproven: 'x', unread: Number.NaN, none: 2, '0x2553': 5 } } as never
-    expect(nameJudgementsStated(judgements).now).toEqual({ proven: 1, unproven: 0, unread: 0, none: 2 })
+    const judgements = { ...nameJudgementReading(), name: 'site.eth', landed: { seen: 'x', 'not-seen-yet': 2, '0x2553': 5 } } as never
+    expect(nameJudgementsStated(judgements).landed).toEqual({ seen: 0, 'not-seen-yet': 2 })
     expect(JSON.stringify(nameJudgementsStated(judgements))).not.toMatch(/site\.eth|0x2553/)
   })
 })

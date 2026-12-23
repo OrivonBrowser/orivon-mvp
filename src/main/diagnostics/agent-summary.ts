@@ -1,11 +1,10 @@
 // The agent's block of a report: its fields and no others, so a reader that knows more cannot put it in a report. The questions the
-// browser asked the person about an agent's plans and calls are counts by section, and its model calls counts by kind, model and ending: never a call, an
+// browser asked the person about an agent's plans and calls are counts by section: never a call, an
 // argument, an address or a word the person or the agent wrote. The mode each agent is in is one of four fixed words.
 import { SECTIONS } from '../../standards/floors.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { AGENT_MODES, AUTO_ANSWERS, isAgentMode, MODE_ORIGINS } from '../agent-floor/modes.js'
 import type { AgentMode, AutoAnswer, ModeOrigin } from '../agent-floor/modes.js'
-import { modelCallsStated } from './agent-model-calls.js'
-import { builtInStated } from './builtin-agent-reading.js'
 import type { AgentReading } from './diagnostics-facts.js'
 
 /** Counts by the section of the call, for the outcomes of one kind of question. A section that never happened is absent. */
@@ -32,7 +31,7 @@ export interface AgentAsksReading {
   readonly plan: AgentAskOutcomes
   /** The confirmations of single calls. */
   readonly confirm: AgentAskOutcomes
-  /** The addresses the agent composed that the person was asked about, by the kind of read (`page`, `ipfs`, `swarm`), and the calls ended with no question because the address could not be read as one. */
+  /** The addresses the agent composed that the person was asked about, by the kind of read (`page`, or the scheme a module shows the address under; `other` for a scheme no module of the browser's states), and the calls ended with no question because the address could not be read as one. */
   readonly read?: AgentAskOutcomes & { readonly malformed?: Readonly<Record<string, number>>, readonly went?: Readonly<Record<string, number>> }
   /** What each mode answered itself, with no question, by section; only a mode that did. */
   readonly byMode?: Readonly<Partial<Record<AgentMode, AgentModeOutcomes>>>
@@ -54,14 +53,18 @@ function bySection (counts: Readonly<Record<string, number>>): Record<string, nu
 
 const askOutcomesOf = (outcomes: AgentAskOutcomes): AgentAskOutcomes => ({ accepted: bySection(outcomes.accepted), declined: bySection(outcomes.declined), closed: bySection(outcomes.closed) })
 
-const READ_KINDS = ['page', 'ipfs', 'swarm'] as const
+const READ_KINDS = new Set(['page', ...Object.values(OFFICIAL_MODULES).flatMap((module) => Object.values(module.functions).flatMap((fn) => fn.sends?.scheme ?? []))])
 
-/** Counts by the kind of read and nothing else: a key that is not one of the three, and a value that is not a count above zero, is dropped. */
+/** A word shaped like a scheme: what a module of an integration's may show its addresses under, never repeated in a report. */
+const SCHEME_WORD = /^[a-z][a-z0-9+.-]{0,31}$/
+
+/** Counts by the kind of read and nothing else: a key that is no kind, and a value that is not a count above zero, is dropped. */
 function byKind (counts: Readonly<Record<string, number>>): Record<string, number> {
   const kept: Record<string, number> = {}
-  for (const kind of READ_KINDS) {
-    const count = counts[kind]
-    if (typeof count === 'number' && Number.isFinite(count) && count > 0) kept[kind] = count
+  for (const [word, count] of Object.entries(counts)) {
+    if (!SCHEME_WORD.test(word) || !Number.isFinite(count) || count <= 0) continue
+    const kind = READ_KINDS.has(word) ? word : 'other'
+    kept[kind] = (kept[kind] ?? 0) + count
   }
   return kept
 }
@@ -113,15 +116,13 @@ function modesStated (modes: readonly AgentModeReading[]): AgentModeReading[] {
 }
 
 export function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, type, panelOpen, lastEnd, modelCalls, builtIn, asks, modes } = reading
+  const { switchOn, inUse, panelOpen, lastEnd, exports, asks, modes } = reading
   return {
     switchOn,
     inUse,
-    ...(type === 'built-in' || type === 'installed' ? { type } : {}),
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(modelCalls === undefined ? {} : { modelCalls: modelCallsStated(modelCalls) }),
-    ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) }),
+    ...(exports === undefined ? {} : { exports: { saved: exports.saved, cancelled: exports.cancelled, refused: exports.refused, failed: exports.failed } }),
     ...(modes === undefined ? {} : { modes: modesStated(modes) }),
     ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: readAsksOf(asks.read) }), ...(asks.byMode === undefined ? {} : { byMode: byModeStated(asks.byMode) }), ...(asks.modeChanges === undefined ? {} : { modeChanges: modeChangesStated(asks.modeChanges) }), ...(asks.autoAnswers === undefined ? {} : { autoAnswers: autoAnswersStated(asks.autoAnswers) }) } })
   }

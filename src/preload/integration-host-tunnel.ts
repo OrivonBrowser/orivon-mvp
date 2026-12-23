@@ -3,13 +3,15 @@
 // and pipes its stream to the socket built over that port (integration-host-net-world.ts), so the bytes of a connection cross the
 // bridge as a socket's do and are never held here. A page's `TunnelStream` cannot cross `contextBridge` (only functions are proxied
 // and a stream arrives as an inert copy), which is why the main world pumps it. Everything the page writes is hostile: a chunk that
-// is not bytes is refused, the rest is copied out of whatever buffer it sat in and sent a frame at a time.
+// is not bytes is refused, the rest is copied out of whatever buffer it sat in and sent a frame at a time. A datagram channel
+// (`tunnel-open` of kind `udp`) is built the same way, over a UDP socket's bridge, whose far side is the browser.
 import { TUNNEL_STREAM, failureDetailOf, replyCodeOf } from '../integrations/host-protocol.js'
 import type { OrivonErrorCode } from '../contracts/index.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
 import type { PortLike } from './ports/socket.js'
+import { buildUdpBridge } from './surface/bind-bridge-result.js'
 import { toOrivonError } from './orivon-error.js'
-import type { MainWorldSocketBridge } from './surface/main-world-bridges.js'
+import type { MainWorldSocketBridge, MainWorldUdpBridge } from './surface/main-world-bridges.js'
 import { buildSocketBridge } from './surface/socket-bridge-result.js'
 
 /** The target a stream is opened for, as the opener is told. */
@@ -27,9 +29,17 @@ export interface TunnelStreamTarget {
  */
 export type TunnelRun = (socket: MainWorldSocketBridge, target: TunnelStreamTarget, opened: (ok: boolean, code?: unknown, words?: unknown) => void) => Promise<void>
 
+/** `TunnelRun` for a datagram channel: `socket` is its UDP bridge, and `isolation` the identity it is for. */
+export type TunnelDatagramRun = (socket: MainWorldUdpBridge, target: { readonly isolation: string }, opened: (ok: boolean, code?: unknown, words?: unknown) => void) => Promise<void>
+
+/** A `tunnel-open`: a connection to a named far end, or a datagram channel. */
+export type TunnelOpen = Extract<ToIntegration, { type: 'tunnel-open' }>
+
 /** The closure the main-world installer is handed: `provideTunnel` of the page ends here. */
 export interface HostTunnelBridge {
-  readonly provide: (run: TunnelRun) => void
+  /** Whether the declaration's `kinds` holds `udp`, so that `provideTunnel` takes an opener of datagram channels. */
+  readonly datagrams?: boolean
+  readonly provide: (run: TunnelRun, datagramRun?: TunnelDatagramRun) => void
 }
 
 export interface HostTunnelDeps {
@@ -37,12 +47,14 @@ export interface HostTunnelDeps {
   readonly post: (message: FromIntegration) => void
   /** The port the browser delivered for the stream with this id, whenever it arrives. */
   readonly waitForPort: (handleId: string) => Promise<PortLike>
+  /** Whether the declaration's `kinds` holds `udp`; absent means it does not. */
+  readonly datagrams?: boolean
 }
 
 export interface HostTunnel {
   readonly bridge: HostTunnelBridge
   /** A `tunnel-open` the browser sent. */
-  readonly open: (message: Extract<ToIntegration, { type: 'tunnel-open' }>) => void
+  readonly open: (message: TunnelOpen) => void
 }
 
 /** Bytes of any realm: a chunk crosses the bridge as a copy made in the other world, so `instanceof` would name the wrong `Uint8Array`. */
@@ -67,18 +79,32 @@ function guarded (socket: MainWorldSocketBridge): MainWorldSocketBridge {
   }
 }
 
+/** The bridge of a datagram channel with what the page sends made safe to post: bytes copied, a text address and a whole port. */
+function guardedDatagrams (socket: MainWorldUdpBridge): MainWorldUdpBridge {
+  return {
+    ...socket,
+    send: async (datagram) => {
+      const { data, address, port } = (typeof datagram === 'object' && datagram !== null ? datagram : {}) as { data?: unknown, address?: unknown, port?: unknown }
+      if (!isBytes(data) || typeof address !== 'string' || !Number.isInteger(port)) throw toOrivonError('invalid', { message: 'a datagram has bytes, an address and a port' })
+      await socket.send({ data: new Uint8Array(data), address, port: port as number, family: address.includes(':') ? 'IPv6' : 'IPv4' })
+    }
+  }
+}
+
 export function createHostTunnel (deps: HostTunnelDeps): HostTunnel {
   let run: TunnelRun | undefined
+  let datagramRun: TunnelDatagramRun | undefined
 
-  async function open (message: Extract<ToIntegration, { type: 'tunnel-open' }>): Promise<void> {
+  async function open (message: TunnelOpen): Promise<void> {
     let answered = false
     const answer = (ok: boolean, code?: unknown, words?: unknown): void => {
       if (answered) return
       answered = true
       try { deps.post({ type: 'tunnel-opened', id: message.id, ok, ...(ok ? {} : failureOf(code, words)) }) } catch { /* the port is gone */ }
     }
-    const opener = run
-    if (opener === undefined) { answer(false); return }
+    const udp = 'kind' in message
+    // A tunnel that gave no opener of datagram channels refuses one as `denied`.
+    if (udp ? datagramRun === undefined : run === undefined) { answer(false, udp ? 'denied' : undefined); return }
     let port: PortLike
     try {
       port = await deps.waitForPort(String(message.id))
@@ -86,14 +112,16 @@ export function createHostTunnel (deps: HostTunnelDeps): HostTunnel {
       answer(false)
       return
     }
-    const socket = guarded(buildSocketBridge(
-      { id: String(message.id), remoteAddress: message.host, remotePort: message.port, localAddress: '', localPort: 0 },
-      port,
-      // Closing a stream closes its port, which the browser reads as the end; there is no handle to release.
-      async () => undefined
-    ))
+    // Closing a stream closes its port, which the browser reads as the end; there is no handle to release.
+    const release = async (): Promise<undefined> => { try { port.close() } catch { /* already closed */ }; return undefined }
     try {
-      await opener(socket, { host: message.host, port: message.port, isolation: message.isolation }, answer)
+      if ('kind' in message) {
+        const channel = guardedDatagrams(buildUdpBridge({ id: String(message.id), localAddress: '', localPort: 0 }, port, release))
+        await datagramRun!(channel, { isolation: message.isolation }, answer)
+      } else {
+        const socket = guarded(buildSocketBridge({ id: String(message.id), remoteAddress: message.host, remotePort: message.port, localAddress: '', localPort: 0 }, port, async () => undefined))
+        await run!(socket, { host: message.host, port: message.port, isolation: message.isolation }, answer)
+      }
     } catch {
       // The opener failed in a way it did not report.
     }
@@ -105,13 +133,16 @@ export function createHostTunnel (deps: HostTunnelDeps): HostTunnel {
 
   return {
     bridge: {
-      provide: (registered) => {
+      ...(deps.datagrams === true ? { datagrams: true } : {}),
+      provide: (registered, datagrams) => {
         if (run !== undefined) throw toOrivonError('invalid', { message: 'the tunnel opener was registered already' })
         run = registered
+        datagramRun = datagrams
         try {
-          deps.post({ type: 'ready', provides: [], tunnel: true })
+          deps.post({ type: 'ready', provides: [], tunnel: true, ...(datagrams === undefined ? {} : { datagrams: true }) })
         } catch (error) {
           run = undefined
+          datagramRun = undefined
           throw error
         }
       }

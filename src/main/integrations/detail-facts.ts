@@ -3,6 +3,7 @@
 // built-in nodes that can be restarted.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityKind } from '../../contracts/index.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import type { SofteningLookup } from '../consent/score-softening.js'
@@ -25,7 +26,7 @@ export interface DetailFactsSources {
   /** Absent before the broker starts: no site holds a grant then. */
   readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
   /** The broker as it is now, for what is read at each ask: the broker is published after the pages start. Absent, no integration shows a limit. */
-  readonly brokerNow?: () => Pick<Broker, 'use' | 'app'> | undefined
+  readonly brokerNow?: () => Pick<Broker, 'use' | 'app' | 'grant'> | undefined
   readonly softeningFor?: SofteningLookup | undefined
   readonly restarts: RowActionLookup
   readonly clears?: RowActionLookup
@@ -86,6 +87,13 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
         broker.use.granted(origin).map((held) => ({ origin, code: held.code, grantedAt: held.grantedAt })))
     },
     ...(broker === undefined && sources.brokerNow === undefined ? {} : { heldKind: (principal: string, kind: CapabilityKind) => (sources.brokerNow?.() ?? broker)?.app.heldSync(principal, kind) === true }),
+    ...(sources.brokerNow === undefined ? {} : {
+      allowPrograms: async (principal: Principal, programs: readonly string[]) => {
+        const live = sources.brokerNow?.()
+        if (live === undefined) throw new Error('the broker has not started')
+        await live.grant(principal, 'native.run', programs)
+      }
+    }),
     restarts: sources.restarts,
     ...(sources.brokerNow === undefined ? {} : { budgets: budgetSettings(sources.brokerNow, (code) => standards.view.describe(code)?.title) }),
     ...(sources.brokerNow === undefined ? {} : { useGroups: useGroupSettings({ view: standards.view }, sources.brokerNow) }),

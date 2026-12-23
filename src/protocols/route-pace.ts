@@ -33,7 +33,7 @@ const SLOW_SCALE = 2
 export const DIRECT_PROFILE: RouteProfile = { id: 'direct', roundTripMs: REFERENCE_ROUND_TRIP_MS, coldStartMs: 0, bytesPerSecond: 1_000_000 }
 
 /**
- * A route that is the Nym mixnet or a person's own SOCKS5 tunnel: measured against Nym, a fresh request reached its
+ * A route that is a mixnet or a person's own SOCKS5 tunnel: measured against a mixnet, a fresh request reached its
  * first byte in about 3 s, one connection carried 15 to 40 KB a second, and a cold tunnel took up to 95 s to come up.
  */
 export const TUNNEL_PROFILE: RouteProfile = { id: 'tunnel', roundTripMs: 3_000, coldStartMs: 95_000, bytesPerSecond: 20_000 }

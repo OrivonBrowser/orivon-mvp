@@ -25,6 +25,7 @@ cannot, and the agent may be told its mode but never given a way to change it.
 | Call of a `gate` floor whose function's effect is `none` or `local` | a sheet each call | goes | refused, no question | goes |
 | Call of a `gate` floor whose effect is `network` | a sheet each call | a sheet each call | refused, no question | goes |
 | Call of an `own-sheet` floor (the Account, a payment) | plan, then that sheet | plan, then that sheet | refused, no question | that sheet only |
+| Call of an `each-call` floor (a payment or a signature neither of those sheets asks about) | plan, then a sheet each call | plan, then a sheet each call | refused, no question | a sheet each call, no card |
 | Read of an address or a reference the model composed | asks | asks | asks | goes |
 | The browser's question about reading a website | asks | asks | asks | goes, kept nowhere |
 | The sheet before a call of a function its standard marks confirm each call | asks | asks | asks | goes, kept nowhere |
@@ -39,13 +40,15 @@ cannot, and the agent may be told its mode but never given a way to change it.
   declaration as `denied` and the mode stays Plan. *Go ahead, ask each change* accepts the plan and moves the agent to
   Manual. *Go ahead, edit automatically* accepts it and moves the agent to Edit automatically. The press that accepts
   and the change of mode are one step: when the mode cannot be saved, the plan is not accepted.
-- **Auto** asks the person none of the browser's questions about the agent's calls: no plan card, no sheet, no question
+- **Auto** asks the person none of the browser's questions about the agent's calls but those that sign or pay: no plan card, no sheet, no question
   about an address the model composed, none about reading a website and none about publishing.
 
 **What no mode removes** is every question a caller gets whoever it is and that spends or signs: the Account's signing sheet
 and the payment sheet (`src/main/wallet/sign-flow.ts` and `src/main/payments/ask-payment.ts`, reached for an agent call as
 for any other), and the grant of a group (Integrations). Auto lets an `own-sheet` call past the agent floor, and those sheets
-still ask. Auto never signs, pays or grants on the person's behalf.
+still ask. Those sheets are the browser's own wallet's and payments', so a call that signs or pays through anything else (a code a third party
+defines, a record a resolver changes) meets neither: its floor is `each-call`, and the agent's confirmation sheet asks at each call in every mode.
+Auto never signs, pays or grants on the person's behalf.
 
 **What Auto answers in the person's place besides the agent's own questions** is two questions of the providers the
 browser itself ships, each for a caller the registry says is an AI agent and the person put in Auto, and for no other
@@ -73,7 +76,7 @@ from (the frame, the Plan card).
 beside `agent.plan`, only in the host of an AI agent (a request from any other host is refused `denied` and counts against it),
 and takes no argument that matters: nothing in `agent` sets a mode. The contract says in the browser's words what each mode
 means and that the mode can change between two calls, so an agent reads it again at the start of each piece of work. The
-built-in agent does so before each request to its model (`src/builtin-agent/modes.ts`): it tells the model its mode in the
+built-in agent does so before each request to its model (`src/packages/agent/integration/modes.ts`): it tells the model its mode in the
 instructions and on each tool whose calls ask, by the same rule the gate answers a call with
 ([`src/standards/agent-modes.ts`](../../src/standards/agent-modes.ts)), so the words and the questions cannot disagree; the
 tools it offers do not change with the mode. After Go ahead on a Plan card, the plan tool's answer tells the model the plan

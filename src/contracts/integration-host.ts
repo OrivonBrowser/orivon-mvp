@@ -9,8 +9,11 @@
 // resources/wit/orivon-integration.wit.
 
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
+import type { OrivonNative } from './integration-host-native.js'
 import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
+import type { TunnelOpener, TunnelDatagramOpener } from './integration-host-tunnel.js'
+export type { TunnelTarget, TunnelStream, TunnelOpener, TunnelDatagram, TunnelDatagrams, TunnelDatagramOpener } from './integration-host-tunnel.js'
 
 /**
  * What the browser hands a function of a provided code with each call, and
@@ -81,6 +84,13 @@ export interface IntegrationCallContext {
    * - It names nothing else of the caller: not which integration asked, nor the site or request the call serves.
    */
   readonly proof?: 'with' | 'only'
+  /**
+   * Set when a row above the one asked, in the person's order and switched on, could not be asked for this call: it was set aside for failing, its host stopped or
+   * could not be started, its route refused the call, it gave no answer in time, or it never said what it offers. A row whose function ran and answered, with a
+   * value or an error, is not one, and neither is a row that says it does not offer what was asked: a row that means to keep a call from the rows below it ends
+   * it with `OrivonIntegrationHost.limit`. Absent otherwise. It names no row and says nothing of why; a provider that bills for each call may use it to end the call.
+   */
+  readonly passedOver?: true
   /**
    * The "Load sites from" row a `canonical` or `mount` call of `PROTOCOL_0_1` serves, and a `read` of a mount made for a row another integration brought with a server (`CallRow.endpoint`),
    * whose fetch lasts as long as the call that carries it; left out on every other call. It names the row and whether it is this
@@ -165,28 +175,6 @@ export type IntegrationFunction = (
  */
 export type IntegrationImplementation = Readonly<Record<string, IntegrationFunction>>
 
-/** Where a tunnel is asked to reach, and for whom. */
-export interface TunnelTarget {
-  readonly host: string
-  readonly port: number
-  /**
-   * A token that stays the same for every connection of one identity the browser keeps apart (a site, a profile, a temporary
-   * session, a node) and differs between identities, so a tunnel that isolates its circuits by it, as Tor does by a SOCKS
-   * sign-in, gives each identity circuits of its own. It names no origin and cannot be turned back into one; the browser does
-   * not check that the tunnel uses it.
-   */
-  readonly isolation: string
-}
-
-/** One stream of tunnelled traffic, as the plaintext bytes of the connection. */
-export interface TunnelStream {
-  readonly readable: ReadableStream<Uint8Array>
-  readonly writable: WritableStream<Uint8Array>
-}
-
-/** Opens one stream to `target`, through the tunnel the integration runs. */
-export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
-
 /** The most steps one plan may declare, and the most characters of a step's reason. */
 export const AGENT_PLAN_LIMITS = { steps: 16, whyChars: 160 } as const
 
@@ -226,7 +214,7 @@ export interface OrivonAgentHost {
    * agent as `'denied'`, which says no more than that the person did not allow it. A plan ends when the agent declares another, when the person
    * stops the agent and after a time the browser fixes. In `'manual'` mode a call that writes or spends is also confirmed by the person each time,
    * never for the session; the browser's question shows the facts of the call, and beside them this step's `why`. The other modes answer some of
-   * these questions themselves (see `mode`); none answers the Account's or a payment's own sheet.
+   * these questions themselves (see `mode`); none answers for a signature or a payment, which the person confirms each time.
    *
    * In `'plan'` mode every plan ends with a card that has three presses. Go ahead, ask each change and Go ahead, edit automatically resolve, and
    * the agent is in `'manual'` or `'edits'` mode from then on; Keep planning rejects `'denied'` and the agent stays in `'plan'` mode.
@@ -245,7 +233,7 @@ export interface OrivonAgentHost {
    *   same task go on in `'manual'` or `'edits'` mode, or asks for more planning.
    * - `'auto'`: the browser asks the person none of its questions about the agent's calls: no plan card, no confirmation of a call, no question about an
    *   address the agent wrote itself, about reading a website or about publishing. The browser runs no check before publishing: one is the publishing
-   *   integration's own, if it runs one, and what it finds comes back as that integration's answer. The Account's and the payment's own sheets and the
+   *   integration's own, if it runs one, and what it finds comes back as that integration's answer. A signature and a payment, each time, and the
    *   grant of a group the agent does not hold still ask, and the agent acts only on what the person asked.
    *
    * Rejects `'denied'` once the agent has been switched off.
@@ -282,6 +270,9 @@ export interface OrivonRouterPort {
   /** Tells the router to let go of `port` and resolves once it has, or after four seconds. Closing a port that is not open resolves. */
   close(port: number): Promise<void>
 }
+
+/** One fact of a report: a count or a measure, a switch, or one word of letters, digits, `.`, `_` and `-` (at most 48). */
+export type ReportFact = number | boolean | string
 
 /**
  * `window.orivonIntegration`: how a page-hosted integration answers the
@@ -344,6 +335,17 @@ export interface OrivonIntegrationHost {
    * - At most 4 ids hold reports at once, for the whole integration; a report under a fifth is dropped until one is cleared or forgotten.
    */
   condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
+
+  /**
+   * Says what a bug report states of this integration, under its name. Each call replaces the facts of the one before; the browser keeps the last ones while it runs, also while the host sleeps. At most 128 facts; a key
+   * is a lower-case letter, then lower-case letters, digits, `.` and `-`, at most 48 characters. `detail` is plain text of at most 4096 bytes that joins a report only when the person ticks this integration's
+   * box, which is off for each report. The facts of an AI agent are numbers and switches alone, since it holds the person's words, under keys made of short words (at most 16 letters and one digit at the end)
+   * and numbers of at most three digits, between `.` and `-`. Facts that break a rule are dropped whole and the log says so. Never throws, returns nothing, tells no site anything.
+   */
+  report(facts: Readonly<Record<string, ReportFact>>, detail?: string): void
+
+  /** Runs a program the person installed and exchanges lines of text with it. Present only on the page host of a declaration that names `capabilities.native`. */
+  readonly native?: OrivonNative
 
   /**
    * Makes the error for a function of a provided code to throw when it declines the call on purpose, as when the service it stands for will
@@ -453,15 +455,15 @@ export interface OrivonIntegrationHost {
   readonly secrets: OrivonSecrets
 
   /**
-   * Registers the opener the browser calls to carry its own traffic. Present
+   * Registers the openers the browser calls to carry its own traffic. Present
    * only on an integration whose entry declares type `tunnel`; absent on
    * every other. Once: a second call throws `'invalid'`. The browser calls
    * `open` for each connection routed through this tunnel and never with
-   * more than the target and its isolation token. `open` carries the `tcp` kind; a `udp` kind has no
-   * opener on this surface yet (provisional: the first UDP tunnel
-   * integration settles its shape).
+   * more than the target and its isolation token. `open` carries the `tcp` kind and `datagrams` the `udp` kind: `datagrams` is
+   * called only when the entry's `kinds` holds `udp`, and a second argument without it throws `'invalid'`. A tunnel that gives
+   * none refuses datagrams `'denied'`.
    */
-  provideTunnel?(open: TunnelOpener): void
+  provideTunnel?(open: TunnelOpener, datagrams?: TunnelDatagramOpener): void
 
   /**
    * Present only on an integration whose entry is of type `ai-agent`; absent on every other, so no other type can put a plan to the person.

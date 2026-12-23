@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
-import { MAX_PARAM_ROWS } from '../../../../wallet/eth/explained-draw.js'
+import { MAX_PARAM_ROWS } from '../../../../../test/support/recorded-coin-pins.js'
 import { cleanConfirmSpec, cleanLine, cleanPanelName, MAX_EXPLAINED_ITEMS, MAX_EXPLAINED_PARAMS, MAX_ROW_VALUE, MAX_ROWS, needsTwoPresses, viewOf, type ConfirmExplained, type ConfirmSpec } from '../confirm-spec.js'
 import { MAX_EARLIER_LENGTH } from '../payment-body.js'
 import { MAX_SERIES_STEPS, MAX_STEP_CHECKS } from '../series-body.js'

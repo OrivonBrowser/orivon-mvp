@@ -21,10 +21,6 @@ describe('the marks of the built-in rows', () => {
     expect(marks.has('ens')).toBe(false)
     expect(marks.has('ipfs')).toBe(false)
     const own: Readonly<Record<string, string>> = {
-      'builtin:thorchain': 'thorchain',
-      'builtin:boltz-swap': 'boltz',
-      'builtin:uniswap': 'uniswap',
-      'builtin:nym': 'nym',
       'builtin:sqlite3': 'sqlite',
       'builtin:load-owner': ORIVON_MARK,
       'builtin:load-https': ORIVON_MARK,
@@ -34,8 +30,6 @@ describe('the marks of the built-in rows', () => {
       'builtin:featured': ORIVON_MARK,
       'builtin:saved-passwords': ORIVON_MARK,
       'builtin:passwords': ORIVON_MARK,
-      'builtin:direct-transfer': ORIVON_MARK,
-      'builtin:orivon-agent': ORIVON_MARK
     }
     for (const [id, icon] of Object.entries(own)) expect(mark(id), id).toBe(icon)
   })
@@ -49,7 +43,7 @@ describe('the marks of the built-in rows', () => {
     const standIns = rows.filter((row) => row.placeholder === true)
     expect(standIns.map((row) => row.id).sort()).toEqual(['builtin:no-source-arw', 'builtin:no-source-magnet'])
     for (const row of standIns) expect(row.icon, row.id).toBe(ORIVON_MARK)
-    expect([...marks].sort()).toEqual(['boltz', 'nym', ORIVON_MARK, 'sqlite', 'thorchain', 'uniswap'])
+    expect([...marks].sort()).toEqual([ORIVON_MARK, 'sqlite'])
   })
 
   it('describe no search engine, which the package\'s site adds with the icon each carries in its own files', () => {
@@ -65,7 +59,7 @@ describe('the marks of the built-in rows', () => {
 
 describe('the files that read the marks', () => {
   /** What a file of the registry's built-ins imports from the folders of the services the browser still runs. */
-  const SERVICE_FOLDERS = /from '[^']*\/(?:route|payments|builtin-agent|model-providers)\//u
+  const SERVICE_FOLDERS = /from '[^']*\/(?:route|payments|model-providers)\//u
 
   it('import nothing from a service\'s folder: a row names its own mark, and the file that reads them knows none', () => {
     for (const file of ['marks.ts', '../installed-icons.ts']) {

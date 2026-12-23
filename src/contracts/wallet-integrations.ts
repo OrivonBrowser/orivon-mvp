@@ -1,18 +1,12 @@
 // Transcribed from docs/architecture/integrations.md, section "What a manifest may declare".
 //
-// wallet-integrations.ts - The integrations a wallet is made of, but the Account: Cryptos, Address lists and payments
+// wallet-integrations.ts - The integrations a wallet is made of, but the Account and the Cryptos: Address lists and payments
 //
 // Held in its own file so integrations.ts stays under the source-size limit;
 // `Integration` there is the union that lists them.
 
 import type { IntegrationBase } from './integrations.js'
 import type { StandardCode } from './standards.js'
-
-/** The one implementation of each crypto code it lists. */
-export interface CryptoIntegration extends IntegrationBase {
-  readonly type: 'crypto'
-  readonly codes: readonly StandardCode[]
-}
 
 /** One path an Address list derives at. */
 export interface AddressListPath {
@@ -37,7 +31,7 @@ export interface AddressListIntegration extends IntegrationBase {
   readonly paths?: readonly AddressListPath[]
 }
 
-/** The payment legs it carries, each a kind and the two coins it goes between: `atomic-swap:<from>><to>`. */
+/** The payment legs it carries, each `mechanism:FROM>TO`. FROM is a coin or token the browser pins; TO is one of those, or `LN` (an invoice), which only an off-chain leg ends in. A `transfer` leg ends in the asset it starts from, which may be a test network's (`ETH@sepolia`), and the browser sends it itself. */
 export interface PaymentIntegration extends IntegrationBase {
   readonly type: 'payment'
   readonly legs: readonly string[]

@@ -1,4 +1,4 @@
-import type { BrowserTunnel, BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
+import type { BrowserTunnel, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { createSwitch } from '../pages/shared/grant-rows.js'
 import { backIcon, tunnelIcon } from './icons.js'
 import { ALWAYS_FAILED, TAB_TUNNEL_FAILED } from './tab-words.js'
@@ -24,15 +24,15 @@ export const nodeOnlyHint = (integration: string): string => `${integration} loa
 const UNNAMED_INTEGRATION = 'The integration that serves it'
 
 /** What a profile is called to the person: every tunnel's profile is "the tunnel profile", whichever tunnel it is. */
-const PROFILE_WORDS: Readonly<Record<SiteTunnelProfile, string>> = { nym: 'tunnel', socks5: 'tunnel', integration: 'tunnel', direct: 'direct' }
+const profileWords = (profile: SiteTunnelProfile): string => profile === 'direct' ? 'direct' : 'tunnel'
 
 /** Shown before a website first moves into a profile: Confirm makes the change, Cancel leaves everything as it was. */
 export function storageNotice (profile: SiteTunnelProfile, signInsShared = false): string {
-  if (signInsShared) return `This site moves to your ${PROFILE_WORDS[profile]} profile. You'll stay signed in as in normal browsing, and what else it stores stays apart from your normal browsing.`
-  return `This site moves to your ${PROFILE_WORDS[profile]} profile. You'll sign in to it again once, and what it stores stays apart from your normal browsing.`
+  if (signInsShared) return `This site moves to your ${profileWords(profile)} profile. You'll stay signed in as in normal browsing, and what else it stores stays apart from your normal browsing.`
+  return `This site moves to your ${profileWords(profile)} profile. You'll sign in to it again once, and what it stores stays apart from your normal browsing.`
 }
 
-export const UNREADABLE_HINT = 'Orivon could not read your tunnel settings, so every site goes through your default tunnel, or through Nym when that has no address. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
+export const UNREADABLE_HINT = 'Orivon could not read your tunnel settings, so every site goes through your default tunnel, or through the tunnel Orivon starts with when that has no address. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
 
 /**
  * Whether the network nodes serve this site through the tunnel it is on: the whole browser is on a tunnel, the nodes follow it, and the site is on that tunnel. A site with no tunnel of its own yet is not: the hint
@@ -61,7 +61,7 @@ export function tunnelHint (tunnel: SiteTunnel, browser?: BrowserTunnel): string
 export function extensionsHint (names: readonly string[], profile: SiteTunnelProfile | undefined): string | undefined {
   if (profile === undefined || names.length === 0) return undefined
   const when = profile === 'direct' ? ' They run only while a site of this profile is open.' : ''
-  return `Your extensions run in the ${PROFILE_WORDS[profile]} profile too: ${names.join(', ')}.${when} Each profile keeps its own settings for them, and their side panels and keyboard shortcuts work only in your normal browsing.`
+  return `Your extensions run in the ${profileWords(profile)} profile too: ${names.join(', ')}.${when} Each profile keeps its own settings for them, and their side panels and keyboard shortcuts work only in your normal browsing.`
 }
 
 export const TUNNEL_FAILED = 'The tunnel could not be changed for this site.'
@@ -81,11 +81,13 @@ export interface TunnelCallbacks {
   readonly onConfirmAddress: () => void
   readonly onCancelAddress: () => void
   /** Test was pressed on the row of this tunnel. */
-  readonly onTest: (kind: BuiltInTunnelKind) => void
+  readonly onTest: (kind: SiteTunnelKind) => void
   readonly onConfirm: () => void
   readonly onCancel: () => void
   /** A link to Settings > Tunnels; `everywhere` lands on the browser-wide switch. */
   readonly onOpenSettings: (everywhere: boolean) => void
+  /** "Open" was pressed on the row of this tunnel. */
+  readonly onOpenPage: (kind: SiteTunnelKind) => void
   /** A panel was chosen. */
   readonly onPanel: (panel: Panel) => void
   /** The nodes switch was moved: `next` is its position. */
@@ -245,6 +247,12 @@ function renderRow (row: TunnelRowModel, scope: string, callbacks: TunnelCallbac
     text.append(from)
   }
   text.append(state)
+  if (row.openable) {
+    const open = link(`tunnel-open-${row.kind.id}`, 'Open', () => { callbacks.onOpenPage(row.kind.id) })
+    open.classList.add('tunnel-open')
+    open.setAttribute('aria-label', `Open ${row.kind.name}`)
+    text.append(open)
+  }
   const control = createSwitch(row.on, row.disabled, (next) => { callbacks.onToggle(row.kind.id, next) })
   control.id = `tunnel-switch-${row.kind.id}`
   control.setAttribute('aria-label', `Use ${row.kind.who} for ${scope}`)
@@ -292,7 +300,7 @@ export function renderTunnelsPage (container: HTMLElement, info: SiteInfo, model
   for (const row of model.rows) {
     section.append(renderRow(row, scope, callbacks))
     if (row.address !== null) section.append(renderAddress(row.address, callbacks))
-    if (row.canTest && row.kind.id !== 'integration') {
+    if (row.canTest) {
       const tested = row.kind.id
       section.append(button(`tunnel-test-${tested}`, 'link-button', row.testLine?.busy === true ? 'Testing…' : 'Test', () => { callbacks.onTest(tested) }))
     }

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import { DISMISS_GAP_MS } from '../../wallet/dismiss-arm.js'
 import type { LegState, PendingStep } from '../executors/executor.js'
-import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
+import type { HoldNote, PlaceLedger } from '../executors/place-ledger.js'
 import { MAX_PAYMENTS } from '../in-progress-model.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { createPaymentRunner } from '../runner.js'
@@ -23,14 +23,14 @@ function fakeHolds (live: Map<string, HoldNote>) {
   const letGone: string[] = []
   const behinds = new Map<string, number | undefined>()
   const alsos = new Map<string, readonly number[] | undefined>()
-  const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = {
+  const holds: Pick<PlaceLedger, 'holdOn' | 'letGo'> = {
     holdOn: (txid) => live.get(txid),
     letGo: (txid, behind, also) => { letGone.push(txid); behinds.set(txid, behind); alsos.set(txid, also); live.set(txid, { letGo: behind ?? live.get(txid)?.missing ?? 0 }) }
   }
   return { holds, letGone, behinds, alsos }
 }
 
-function runnerOf (executors: Fake[], holds: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs: string[] = []) {
+function runnerOf (executors: Fake[], holds: Pick<PlaceLedger, 'holdOn' | 'letGo'>, logs: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-give-up-'))
   const facilitator = fakeFacilitator()
   const runner = createPaymentRunner({
@@ -233,31 +233,6 @@ describe('the two presses of Dismiss on a payment stuck behind a missing transac
     await later(40)
     expect(letGone).toEqual([])
     popover.stop()
-    runner.stop()
-  })
-})
-
-describe('a THORChain deposit the person lets go of', () => {
-  const APPROVAL = { signedHex: '02', txid: `0x${'ee'.repeat(32)}`, nonce: 2 }
-  const deposit = (state: LegState): LegState => ({
-    ...state, executor: 'thorchain', phase: 'broadcast',
-    swap: { stage: 'deposit', source: 'ETH', payout: { chain: 'BTC', kind: 'bitcoin', destination: 'bc1q', notation: 'BTC.BTC', minimum: '1' }, refundTo: [OWN], approval: APPROVAL }
-  } as LegState)
-
-  it('is let go together with the nonce of the allowance it was signed with, so no later payment is signed at it', async () => {
-    const { runner, letGone, alsos, id } = await stuckPayment(new Map([[HELD, { missing: 1 }]]), waiting({ advance: deposit }))
-    runner.dismiss(id)
-    await until(() => letGone.length > 0)
-    expect(letGone).toEqual([HELD])
-    expect(alsos.get(HELD)).toEqual([APPROVAL.nonce])
-    runner.stop()
-  })
-
-  it('lets go of a payment that signed no allowance with no other nonce', async () => {
-    const { runner, letGone, alsos, id } = await stuckPayment(new Map([[HELD, { missing: 1 }]]))
-    runner.dismiss(id)
-    await until(() => letGone.length > 0)
-    expect(alsos.get(HELD) ?? []).toEqual([])
     runner.stop()
   })
 })

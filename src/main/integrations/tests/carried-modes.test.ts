@@ -183,3 +183,45 @@ describe('the words of the rows that took over, which the declaration holds now'
     for (const each of rows) expect(each.offer?.endsWith('once')).toBe(true)
   })
 })
+
+describe('a payment service a packet took over', () => {
+  const PACKET = { name: 'swapper', address: 'swapper.orivon.eth', ids: ['swap'], publisher: { kind: 'fixed' as const }, carries: [{ payment: 'builtin:swapper', declaration: 'swap', executor: 'swapper', leg: (leg: Record<string, unknown>) => leg }] }
+  const ROW = 'https://swapper.orivon.eth#swap'
+  const stateOf = (service: IntegrationsService): string | undefined => service.entries().find((entry) => entry.id === ROW)?.state
+
+  it('gives the new row the mode the person kept for the earlier one, once', () => {
+    const dir = profile()
+    const before = open(dir)
+    before.seedBuiltIns([builtIn('swapper', 'payment', 'payment', { state: 'on' })])
+    expect(before.change((rows) => setState(rows, { id: 'builtin:swapper', key: 'payment' }, 'off')).ok).toBe(true)
+
+    const now = open(dir)
+    now.seedBuiltIns([])
+    expect(now.install(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['swap:ETH>USDC'] }, 'payment', 'https://swapper.orivon.eth')).ok).toBe(true)
+    expect(stateOf(now)).toBe('on')
+    expect(rowCarriesOf([PACKET])).toEqual([{ from: 'builtin:swapper', entry: 'builtin:swapper', to: ROW }])
+    expect(now.carryModes(rowCarriesOf([PACKET]))).toBe(1)
+    expect(stateOf(now)).toBe('off')
+    expect(now.carryModes(rowCarriesOf([PACKET]))).toBe(0)
+  })
+})
+
+describe('the place of a payment service a packet took over, the order the facilitators are asked in', () => {
+  const CARRY = [{ from: 'builtin:swapper', entry: 'builtin:swapper', to: 'https://swapper.orivon.eth#swap' }]
+  const row = builtIn('swapper', 'payment', 'payment', { state: 'on' })
+  const other = builtIn('other', 'payment', 'payment', { state: 'on' })
+  const order = (service: IntegrationsService): string[] => entriesOfType(service.entries(), 'payment').map((entry) => entry.id)
+
+  it.each([['first', ['builtin:swapper', 'builtin:other'], 0], ['last', ['builtin:other', 'builtin:swapper'], 1]] as const)('puts the new row %s, where the person had the earlier one', (_word, kept, at) => {
+    const dir = profile()
+    const before = open(dir)
+    before.seedBuiltIns(kept[0] === 'builtin:swapper' ? [row, other] : [other, row])
+    expect(before.change((rows) => setState(rows, { id: 'builtin:other', key: 'payment' }, 'off')).ok).toBe(true)
+
+    const now = open(dir)
+    now.seedBuiltIns([other])
+    expect(now.install(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['swap:ETH>USDC'] }, 'payment', 'https://swapper.orivon.eth')).ok).toBe(true)
+    expect(now.carryModes(CARRY)).toBe(1)
+    expect(order(now).indexOf('https://swapper.orivon.eth#swap')).toBe(at)
+  })
+})

@@ -23,6 +23,7 @@ import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 import type {
   AcceptedSecureDialed, CreateBrokerOptions, DialedSocket, FailableSecureTcpServer, ListenedSecureServer
 } from '../broker-contracts.js'
+import { sameWay } from './net-reroute.js'
 
 export interface ListenOptions {
   readonly deps: CreateBrokerOptions
@@ -83,7 +84,8 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const scope = requestedScope(opts.scope, method)
     // A route gives no address others can reach, so a routed app listens on
     // loopback only; its own pages and listeners need nothing more.
-    const routed = deps.routeFor?.(key) !== undefined
+    const route = deps.routeFor?.(key)
+    const routed = route !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const own = !routed && ways?.carries(key) === true ? ways : undefined
     const since = own?.now()
@@ -132,6 +134,13 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         throw heldPortRefusal()
       }
 
+      // A loopback listener hears only this computer, so a route has nothing to say about it.
+      const stillRouted = scope === 'network' ? sameWay(deps.routeFor, key, route) : undefined
+      if (stillRouted?.() === false) {
+        await listened.destroy('revoked')
+        throw fail('revoked', 'the way this origin reaches the network changed while listening')
+      }
+
       // Forgotten from the resource's own teardown, which every close path
       // reaches (`close`, a revoked or narrowed grant, `fail`), so no path
       // can leave a port registered that nothing holds.
@@ -145,7 +154,8 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
           await listened.destroy(reason)
         },
         socketLimit: socketAllowance(key),
-        stillCovered: (patterns) => checkBind(patterns, listened.localPort).allowed
+        stillCovered: (patterns) => checkBind(patterns, listened.localPort).allowed,
+        ...(stillRouted === undefined ? {} : { stillRouted })
       })
       forgets.push(listeners.add(key, listened.localPort, () => { handleTable.fail(key, entry.id, 'denied') }))
       if (track !== undefined) forgets.push(track(listened, scope))

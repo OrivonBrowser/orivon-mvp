@@ -2,8 +2,8 @@
 
 Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
 
-**`NO_BUDGET` is how the page says "the person or the wallet ends this", never "ignore the deadline".** A question (`use.request`, `pay.request`) and a wallet shim's request
-(`compat.ethereum`, `compat.bitcoin`, `compat.nostr`, `compat.webln`) always send it: each waits for a person, and then for an Account, for as long as they take, and a clock here
+**`NO_BUDGET` is how the page says "the person or the wallet ends this", never "ignore the deadline".** A question (`use.request`, `pay.request`) and a page door's call
+(`door.request`) always send it: each waits for a person, and then for an Account, for as long as they take, and a clock here
 would only turn a slow answer into a refusal. [`control-call.ts`](control-call.ts)'s `raceTimeout` arms no timer for a budget that is not finite, because a timer given `Infinity`
 fires at once.
 

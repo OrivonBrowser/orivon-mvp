@@ -1,9 +1,9 @@
 # `src/contracts/`: the durable interface
 
 **What lives here.** The complete `orivon.*` surface that apps program against, as TypeScript
-types. Twenty-seven files, and reading them in order (`errors` -> `handles` -> `datagram` -> `manifest` -> `manifest-net` -> `embed` -> `integrations` ->
-`account-descriptors` -> `integration-protocols` -> `name-gateways` -> `integration-search` -> `wallet-integrations` -> `capability-api` -> `net-options` -> `secure-listen` -> `app` -> `trust` ->
-`fetch` -> `mark` -> `standards` -> `pay` -> `integration-host` -> `devices` -> `bare`) is the fastest way to understand what Orivon actually is.
+types. Thirty-two files, and reading them in order (`errors` -> `handles` -> `datagram` -> `manifest` -> `manifest-net` -> `embed` -> `integrations` ->
+`account-descriptors` -> `integration-protocols` -> `name-gateways` -> `name-calls` -> `integration-search` -> `crypto-integration` -> `wallet-integrations` -> `capability-api` -> `net-options` -> `secure-listen` -> `app` -> `trust` ->
+`fetch` -> `installed` -> `mark` -> `standards` -> `pay` -> `integration-host` -> `integration-host-native` -> `integration-host-tunnel` -> `devices` -> `bare` -> `limits` -> `ipc` -> `index`) is the fastest way to understand what Orivon actually is.
 
 **Changing it.** Beyond the own-PR rule: a change an app would feel needs a line under `### Changed for apps` in
 `CHANGELOG.md`, the snapshot rewritten (`node scripts/guards/contracts-surface.mjs --update`), and
@@ -31,7 +31,7 @@ directory in the same PR as an implementation.
 **Source of truth.** These files are a *transcription* of
 [`capability-api.md`](../../docs/architecture/capability-api.md),
 [`handle-contracts.md`](../../docs/architecture/handle-contracts.md) and, for `integrations.ts`,
-`account-descriptors.ts`, `integration-protocols.ts`, `name-gateways.ts`, `integration-search.ts` and `wallet-integrations.ts`,
+`account-descriptors.ts`, `integration-protocols.ts`, `name-gateways.ts`, `integration-search.ts`, `crypto-integration.ts` and `wallet-integrations.ts`,
 [`integrations.md`](../../docs/architecture/integrations.md) and, for `integration-host.ts`,
 [`integration-hosting.md`](../../docs/architecture/integration-hosting.md). Those documents are the
 specification. If the two disagree, the documents win and this directory is wrong.

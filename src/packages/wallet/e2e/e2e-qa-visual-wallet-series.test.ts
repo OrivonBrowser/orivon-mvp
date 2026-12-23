@@ -7,7 +7,7 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { startEsploraNames } from '../../../../test/support/esplora-fixture.js'
 import type { EsploraNames } from '../../../../test/support/esplora-fixture.js'
 import { verifierListening } from '../../../../test/integrations/code-support.js'

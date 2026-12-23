@@ -8,6 +8,7 @@ import { MAX_CONDITION_ID_CHARS, conditionWordsOf } from '../integrations/condit
 import { MAX_FAILURE_DETAIL, failureDetailOf, isProofAsk, isProvenBlock, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ProofAsk, RowAsk, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
+import { statementOf } from '../integrations/report-facts.js'
 import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
 import { createForgetHearing } from './forget-hearing.js'
 import { toOrivonError } from './orivon-error.js'
@@ -36,7 +37,7 @@ export const STREAM_READ_TIMEOUT_MS = USE_LIMITS.streamIdleMs + 5_000
 const refusal = (code: OrivonErrorCode, message: string, platformCode?: string): ReturnType<typeof toOrivonError> => toOrivonError(code, platformCode === undefined ? { message } : { message, platformCode })
 
 /** What a function of a provided code is run through, in the main world: the answer, `{ ok: true, stream: true }` when it returned an async iterable, or the code it threw. */
-export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: RowAsk, partition?: string, siteId?: string) => Promise<unknown>
+export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: RowAsk, partition?: string, siteId?: string, passedOver?: true) => Promise<unknown>
 /** The next read of the async iterable call `id` returned, in the main world: `{ ok: true, done, value }` or the code it threw. */
 export type HostPull = (id: number) => Promise<unknown>
 
@@ -71,6 +72,8 @@ export interface HostBridge {
    * characters, and the browser judges the id itself. `standing` is true when the page asked for the report to state what is wrong now; any other value is an ordinary report.
    */
   readonly condition: (id: unknown, words: unknown, standing?: unknown) => void
+  /** What a bug report states of the integration. Whatever it is given: it never throws; a statement that breaks a rule is sent empty, which the browser logs and drops. */
+  readonly report: (facts: unknown, detail: unknown) => void
   /**
    * `CallRow.endpoint.fetch` for the call `serving`, which this document is answering: asks the browser to read a path of the server of the call's row, and resolves to the response as plain data
    * (`{ status, statusText, headers, body }`) for the main world to make a `Response` of. Rejects with the code the browser gave, or `closed` for a call that is not in flight.
@@ -240,7 +243,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition, message.siteId) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown, limited?: unknown, unsent?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof, message.row, message.partition, message.siteId, message.passedOver) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown, limited?: unknown, unsent?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }
@@ -342,7 +345,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       case 'tunnel-open':
         if (tunnel !== undefined) { tunnel.open(message); return }
         // A host that is not a tunnel's has nothing to open a stream with.
-        try { post({ type: 'tunnel-opened', id: message.id, ok: false }) } catch { /* the port is gone */ }
+        try { post({ type: 'tunnel-opened', id: message.id, ok: false, ...('kind' in message ? { failure: 'denied' as const } : {}) }) } catch { /* the port is gone */ }
     }
   }
 
@@ -439,6 +442,13 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         if (typeof id !== 'string' || id.length > MAX_CONDITION_ID_CHARS) return
         if (words === undefined) post({ type: 'condition', id })
         else post({ type: 'condition', id, words: conditionWordsOf(words) ?? '', ...(standing === true ? { standing: true as const } : {}) })
+      } catch {
+        // The queue is full or the port is gone: a report is not worth a failure.
+      }
+    },
+    report: (facts, detail) => {
+      try {
+        post({ type: 'report', ...statementOf(facts, detail) })
       } catch {
         // The queue is full or the port is gone: a report is not worth a failure.
       }

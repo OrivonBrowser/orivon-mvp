@@ -14,6 +14,7 @@ import type { RouteProvider } from '../../../broker/route/provider.js'
 import type { Grant } from '../../../contracts/index.js'
 import { setReachFoundNames, setReachRoute } from '../../../loader/electron/reach-route.js'
 import { reachOnlyHandlerFor } from '../../../loader/electron/serve.js'
+import type { FoundNameJudge } from '../found-domain-fence.js'
 import { foundNameJudge } from '../found-domain-reading.js'
 import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
 import type { RouteService } from '../route-service.js'
@@ -27,6 +28,8 @@ const PROXY = '127.0.0.1:9050'
 
 interface World {
   kind: TunnelKind | undefined
+  /** The tunnel of a tab that shows the website, which its script's sockets take over its own. */
+  tab: TunnelKind | undefined
   principal: string | undefined
   /** The hosts the system's proxy was asked about. */
   proxyAsked: string[]
@@ -38,7 +41,7 @@ interface World {
   proxy: string
 }
 
-const world: World = { kind: undefined, principal: PRINCIPAL, proxyAsked: [], routeAsked: [], lookups: [], proxy: 'DIRECT' }
+const world: World = { kind: undefined, tab: undefined, principal: PRINCIPAL, proxyAsked: [], routeAsked: [], lookups: [], proxy: 'DIRECT' }
 
 const record = (domain: string, carrier: object, state = 'on'): object => ({ domain, carrier, foundAt: 1, state })
 const viaProxy = (domain: string, state = 'on'): object => record(domain, { kind: 'socks5', address: PROXY }, state)
@@ -49,18 +52,20 @@ async function start (...found: object[]): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'found-reach-'))
   writeFileSync(join(dir, 'found-domains.json'), JSON.stringify({ version: 1, found }))
   await foundDomainsSubsystem.afterReady?.({ app: { getPath: () => dir }, privateSession: false, integrations: undefined } as never)
-  Object.assign(world, { kind: undefined, principal: PRINCIPAL, proxyAsked: [], routeAsked: [], lookups: [], proxy: 'DIRECT' })
+  Object.assign(world, { kind: undefined, tab: undefined, principal: PRINCIPAL, proxyAsked: [], routeAsked: [], lookups: [], proxy: 'DIRECT' })
   const original = dns.lookup
   vi.spyOn(dns, 'lookup').mockImplementation(((host: string, ...rest: unknown[]) => { world.lookups.push(host); return (original as (...args: unknown[]) => unknown)(host, ...rest) }) as typeof dns.lookup)
   const provider: RouteProvider = { connect: async (host, port) => { world.routeAsked.push(`${host}:${String(port)}`); throw new Error('the route had nothing to answer') } }
   const route = (): { provider: RouteProvider } | undefined => world.kind === undefined ? undefined : { provider }
   setReachRoute(route)
   setSystemProxyProbe(async (url) => { world.proxyAsked.push(new URL(url).hostname); return world.proxy })
-  const routes = { hub: { kindOf: () => world.kind }, activeTunnel: () => world.principal === undefined ? undefined : { principal: world.principal, name: 'a tunnel' } } as unknown as Pick<RouteService, 'hub' | 'activeTunnel'>
-  setReachFoundNames(foundNameJudge(routes, { log: () => {} }))
+  const routes = { hub: { kindOf: () => world.kind, socketKindOf: () => world.tab ?? world.kind }, tunnelSupplier: (kind: TunnelKind) => kind === 'integration' ? world.principal : undefined } as unknown as Pick<RouteService, 'hub' | 'tunnelSupplier'>
+  names = foundNameJudge(routes, { log: () => {} })
+  setReachFoundNames(names)
   proxyCheck = createReachProxyCheck({ routeFor: route, proxyConfigured: async (url) => (await systemProxyForApp(url)) !== 'DIRECT' })
 }
 
+let names: FoundNameJudge
 let proxyCheck: (origin: string, host: string, port: number) => Promise<boolean>
 
 function brokerFor (host: string): Broker {
@@ -181,5 +186,19 @@ describe('an app\'s reach to a name under no found domain', () => {
 
     expect((await reach('shop.tunnelled')).body).toContain('a system proxy is configured')
     expect(world.proxyAsked).toEqual(['shop.tunnelled'])
+  })
+})
+
+describe('a name the script of a website opens while a tab with a tunnel shows it', () => {
+  it('is judged by the tunnel of the tab, not by the website\'s own, and an integration\'s by the website\'s own', async () => {
+    await start(viaProxy('.tunnelled'))
+    world.tab = 'socks5'
+    expect(names.refuses(APP, 'shop.tunnelled')).toBe(false)
+    expect(names.refuses(`integration:${APP}#reader`, 'shop.tunnelled')).toBe(true)
+
+    world.kind = 'socks5'
+    world.tab = 'integration'
+    expect(names.refuses(APP, 'shop.tunnelled')).toBe(true)
+    expect(names.refuses(`integration:${APP}#reader`, 'shop.tunnelled')).toBe(false)
   })
 })

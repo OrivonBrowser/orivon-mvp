@@ -1,6 +1,6 @@
 // The tunnel button at the right end of the address pill: grey on a page that goes direct, purple once the person
 // switches the tunnel on for the tab in the popover it opens and confirms the storage notice. The popover lists Nym
-// with its logo and a switch, and leads to Settings > Tunnels at the browser-wide switch. The Nym module is the
+// with a switch, and leads to Settings > Tunnels at the browser-wide switch. The Nym module is the
 // stand-in `e2e-app-routed-nym` uses.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-button.test.ts
@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
@@ -42,10 +42,6 @@ const findPopup = (): Page | undefined => app.windows().find((w) => w.url().incl
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-tunnel-button-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   decoy = await host('direct')
   real = await host('tunnelled')
   cleanups.push(async () => { await decoy.close(); await real.close() })
@@ -54,7 +50,7 @@ beforeAll(async () => {
   const configFile = join(dir, 'fake.json')
   writeFileSync(configFile, JSON.stringify({ failStart: false, log: logFile, targets: { [`${NAME}:${String(decoy.port)}`]: { host: '127.0.0.1', port: real.port } } }))
   const launched = await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`]
   })
   app = launched.app
@@ -99,7 +95,7 @@ it('is plain on the new tab and grey on a page that goes direct, and the key say
   await shoot(app, chrome, chrome, 'tunnel-button-direct')
 }, 3 * QA_TEST_TIMEOUT_MS)
 
-it('opens a list with Nym and the person\'s proxy, the logo of Nym, both switches off, the two panels and the link to Tunnels settings', async () => {
+it('opens a list with Nym and the person\'s proxy, both switches off, the two panels and the link to Tunnels settings', async () => {
   const popover = await openPopover()
   expect(await popover.locator('.site-origin').textContent()).toBe('Tunnels')
   expect(await popover.locator('[role="tab"]').allTextContents(), 'two panels: the tab\'s own and the whole browser').toEqual(['This tab', 'Browser-wide'])
@@ -109,8 +105,6 @@ it('opens a list with Nym and the person\'s proxy, the logo of Nym, both switche
   expect(await popover.locator('.tunnel-row[data-tunnel="nym"] .tunnel-label').textContent()).toBe('Nym')
   expect(await popover.locator('.tunnel-row[data-tunnel="socks5"] .tunnel-label').textContent()).toBe('Your proxy')
   expect(await popover.locator('#tunnel-switch-socks5').getAttribute('aria-checked')).toBe('false')
-  const logoWidth = await popover.locator('img.tunnel-logo').evaluate((img) => (img as HTMLImageElement).complete ? (img as HTMLImageElement).naturalWidth : 0)
-  expect(logoWidth, 'the logo is loaded').toBeGreaterThan(0)
   expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('false')
   expect(await popover.locator('#tunnel-settings-open').textContent()).toBe('Open Tunnels settings')
   expect(await popover.locator('#tunnel-notice-confirm').count()).toBe(0)
@@ -138,7 +132,7 @@ it('turns purple once the switch is on and the notice is confirmed, and the page
   await shoot(app, chrome, chrome, 'tunnel-button-on')
   const again = await openPopover()
   expect(await again.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('true')
-  expect(await again.locator('.tunnel-row[data-tunnel="nym"] .tunnel-state').textContent()).toContain('This tab\'s traffic goes through Nym')
+  expect(await again.locator('.tunnel-row[data-tunnel="nym"] .tunnel-state').textContent()).toContain('This tab\'s traffic goes through your tunnel.')
   expect(await again.locator('#tunnel-switch-always').getAttribute('aria-checked'), 'the row set the tab, not the website').toBe('false')
   expect(await again.locator('#tunnel-switch-always').isDisabled(), 'and there is a choice to keep now').toBe(false)
   await shoot(app, chrome, again, 'tunnel-button-popover-on')

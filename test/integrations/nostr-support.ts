@@ -7,7 +7,7 @@ import type { Page } from 'playwright'
 import { expect } from 'vitest'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { publicKeyAt } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { publicKeyAt } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 
 /** The event the specs ask to have signed. */
 export const EVENT = { created_at: 1_700_000_000, kind: 1, tags: [['t', 'orivon']], content: 'hello nostr' }

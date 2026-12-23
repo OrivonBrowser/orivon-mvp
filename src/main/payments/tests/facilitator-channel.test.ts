@@ -1,18 +1,18 @@
+import { encodeApprove } from '../../../../test/support/recorded-coin-bytes.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { THORCHAIN_ROUTERS } from '../../../wallet/eth/decoders/thorchain-router.js'
-import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
-import { encodeApprove } from '../../../wallet/eth/thorchain-calls.js'
-import { UNISWAP_DEPLOYMENTS } from '../../../wallet/eth/uniswap-contracts.js'
 import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, preparedFor, quoteFor, ROW, USDC, wireAsset } from '../executors/tests/channel-rig.js'
 import { ETH_ADDRESS, FEES, NOW, PAYEE } from '../executors/tests/rig.js'
 import { ethereumAsset } from '../../../payments/assets.js'
 import { FeeUnreadable } from '../../../payments/facilitator.js'
-import { createChannelMemory, legKey, readStatus, stepsKey, stepWords } from '../facilitator-channel.js'
+import { createChannelMemory, legKey, stepsKey, stepWords } from '../facilitator-channel.js'
+import { readAnswer } from '../executors/facilitator-payout.js'
+import { PERMIT2 } from '../../../trust/payment-pins.js'
+import { MULTICALL3 } from '../../../trust/payment-pins.js'
+import { UNISWAP_DEPLOYMENTS } from '../../../../test/support/recorded-coin-pins.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const UNISWAP_ROUTER = UNISWAP_DEPLOYMENTS[0]?.router ?? ''
-const THORCHAIN_ROUTER = THORCHAIN_ROUTERS[0]?.contract ?? ''
 
 const sign = (to: string, value: bigint, data: string): Record<string, unknown> => ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to, value: value.toString(), data } })
 
@@ -46,10 +46,10 @@ describe('the facilitator an installed payment integration is', () => {
   it('states the gas of its signatures from the browser\'s own cap for each and the going fee, whatever the answer says of it', async () => {
     const r = channelRig()
     r.world.quote = () => [quoteFor('ETH', { network: { kind: 'gas', asset: wireAsset('ETH'), amount: '0' } })]
-    expect((await r.facilitator.quote(r.request()))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 500_000n * FEES.maxFeePerGas })
+    expect((await r.facilitator.quote(r.request()))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 700_000n * FEES.maxFeePerGas })
     r.world.from = 'DAI'
     r.world.quote = () => [quoteFor('DAI')]
-    expect((await r.facilitator.quote(r.request('DAI')))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 2n * 500_000n * FEES.maxFeePerGas })
+    expect((await r.facilitator.quote(r.request('DAI')))[0]?.network).toEqual({ kind: 'gas', asset: ETH, amount: 2n * 700_000n * FEES.maxFeePerGas })
   })
 
   it('offers no leg while the fee node does not answer, since the gas of its signatures could not be reserved', async () => {
@@ -84,16 +84,23 @@ describe('the facilitator an installed payment integration is', () => {
     ['a custody that is not one', { custody: 'trust-me' }],
     ['a contract that is not an address', { contracts: ['0x1234'], target: '0x1234' }],
     ['a target it did not name as a contract', { target: ATTACKER }],
-    ['Permit2 among its contracts', { contracts: [CONTRACT, PERMIT2] }],
     ['the output token among its contracts', { contracts: [CONTRACT, USDC] }],
-    ['the Uniswap router among its contracts', { contracts: [CONTRACT, UNISWAP_ROUTER] }],
-    ['the THORChain router as its target', { contracts: [THORCHAIN_ROUTER], target: THORCHAIN_ROUTER }],
+    ['Multicall3 among its contracts', { contracts: [CONTRACT, MULTICALL3] }],
     ['more signatures than a payment may need', { steps: 5 }],
     ['no signatures', { steps: 0 }]
   ])('drops a leg with %s', async (_name, over) => {
     const r = channelRig()
     r.world.quote = () => [quoteFor('ETH', over)]
     expect(await r.facilitator.quote(r.request())).toEqual([])
+  })
+
+  it.each([
+    ['Permit2', { contracts: [CONTRACT, PERMIT2] }],
+    ['a router the browser\'s decoders read', { contracts: [UNISWAP_ROUTER], target: UNISWAP_ROUTER }]
+  ])('keeps a leg that names %s, which the rules for each signature then hold', async (_name, over) => {
+    const r = channelRig()
+    r.world.quote = () => [quoteFor('ETH', over)]
+    expect(await r.facilitator.quote(r.request())).toHaveLength(1)
   })
 
   it('quotes nothing when the row is off or gone', async () => {
@@ -111,9 +118,9 @@ describe('the facilitator an installed payment integration is', () => {
     expect((await r.facilitator.quote(r.request())).length).toBeLessThanOrEqual(16)
   })
 
-  it('treats an answer that is not a list as no legs', async () => {
+  it('treats an answer that is not an object holding a list of legs as no legs', async () => {
     const r = channelRig()
-    r.world.quote = () => ({ legs: [] })
+    r.world.quote = () => ({ legs: 'none' })
     expect(await r.facilitator.quote(r.request())).toEqual([])
   })
 })
@@ -223,12 +230,12 @@ describe('the memory of what was quoted and prepared', () => {
   it('forgets an entry when its quote ends and keeps a bounded number', () => {
     let now = 1_000
     const memory = createChannelMemory(() => now)
-    memory.remember('a', { contracts: [CONTRACT], signs: 1 }, 2_000)
+    memory.remember('a', { shape: 'calls', contracts: [CONTRACT], signs: 1, key: false }, 2_000)
     expect(memory.recall('a')).toBeDefined()
     now = 2_000
     expect(memory.recall('a')).toBeUndefined()
     now = 0
-    for (let at = 0; at < 200; at++) memory.remember(`k${String(at)}`, { contracts: [CONTRACT], signs: 1 }, 10_000)
+    for (let at = 0; at < 200; at++) memory.remember(`k${String(at)}`, { shape: 'calls', contracts: [CONTRACT], signs: 1, key: false }, 10_000)
     expect(memory.recall('k0')).toBeUndefined()
     expect(memory.recall('k199')).toBeDefined()
   })
@@ -242,23 +249,14 @@ describe('the memory of what was quoted and prepared', () => {
 })
 
 describe('what a facilitator says of a leg', () => {
-  it('is one of three answers, and anything else is waiting', () => {
+  it('is read field by field, and an answer the browser cannot read is waiting', () => {
     const id = `0x${'ab'.repeat(32)}`
-    expect(readStatus({ state: 'failed' })).toEqual({ state: 'failed' })
-    expect(readStatus({ state: 'sent', transaction: id.toUpperCase().replace('0X', '0x') })).toEqual({ state: 'sent', transaction: id })
-    expect(readStatus({ state: 'sent', transaction: 'soon' })).toEqual({ state: 'waiting' })
-    expect(readStatus({ state: 'sent' })).toEqual({ state: 'waiting' })
-    expect(readStatus({ state: 'waiting' })).toEqual({ state: 'waiting' })
-    expect(readStatus(null)).toEqual({ state: 'waiting' })
-    expect(readStatus('sent')).toEqual({ state: 'waiting' })
-  })
-})
-
-describe('a token-paid leg\'s quote', () => {
-  it('names the token as a contract and the facilitator as the target', async () => {
-    const r = channelRig()
-    r.world.from = 'DAI'
-    const [leg] = await r.facilitator.quote(r.request('DAI'))
-    expect(leg).toMatchObject({ input: DAI_INPUT, target: CONTRACT })
+    expect(readAnswer({ state: 'failed' })).toEqual({ state: 'failed' })
+    expect(readAnswer({ state: 'sent', transaction: id.toUpperCase().replace('0X', '0x') })).toEqual({ state: 'sent', transaction: id })
+    expect(readAnswer({ state: 'sent', transaction: 'soon' })).toEqual({ state: 'sent' })
+    expect(readAnswer({ state: 'waiting' })).toEqual({ state: 'waiting' })
+    expect(readAnswer({ state: 'no such' })).toEqual({ state: 'waiting' })
+    expect(readAnswer(null)).toEqual({ state: 'waiting' })
+    expect(readAnswer('sent')).toEqual({ state: 'waiting' })
   })
 })

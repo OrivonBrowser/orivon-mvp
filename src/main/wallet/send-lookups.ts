@@ -7,8 +7,8 @@ import type { NewProblem } from '../diagnostics/problem-notes.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
 import type { SendAsset } from './send-assets.js'
-import { readRecipient } from './send-recipient.js'
-import type { RecipientRefusal } from './send-recipient.js'
+import { accountOf, readRecipient } from './send-recipient.js'
+import type { JudgeRecipient, RecipientRefusal } from './send-recipient.js'
 import type { SendEnding, SendStats } from './send-stats.js'
 
 const PAYMENT_CODE = 'NAMES_PAY_0_1'
@@ -44,7 +44,8 @@ export interface HeldLookup {
 
 /** How a lookup of a name ended without an answer to hold: the router's own codes, and `no-account` for a name that holds none. */
 export type LookupFailure = 'no-account' | 'invalid' | 'unavailable' | 'timeout' | 'limit' | 'closed'
-export type LookupOutcome = { readonly held: HeldLookup } | { readonly refused: LookupFailure | RecipientRefusal }
+/** `words` come with a refusal of the typed text, whose sentence main writes or passes on from the Crypto. */
+export type LookupOutcome = { readonly held: HeldLookup } | { readonly refused: LookupFailure | RecipientRefusal, readonly words?: string }
 export type RecheckOutcome = 'same' | 'changed' | 'unread'
 
 export interface SendLookups {
@@ -65,6 +66,8 @@ export interface SendLookups {
 
 export interface SendLookupsOptions {
   readonly callInternal: StandardRouter['callInternal']
+  /** Whether a typed text is an account of the asset's coin, as its Crypto says. */
+  readonly recipient: JudgeRecipient
   readonly now: () => number
   readonly counts: Pick<SendStats, 'note'>
   readonly noteProblem?: (problem: NewProblem) => unknown
@@ -74,6 +77,8 @@ export interface SendLookupsOptions {
 
 interface Stored {
   readonly held: HeldLookup
+  /** The asset it was looked up for, whose Crypto writes the account the recheck compares. */
+  readonly asset: SendAsset
   readonly owner: object
   /** The send's number in this launch, which the log names it by. */
   readonly number: number
@@ -152,14 +157,14 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     return true
   }
 
-  function keep (page: object, held: Omit<HeldLookup, 'id' | 'expires' | 'number'>, number: number): HeldLookup | undefined {
+  function keep (page: object, asset: SendAsset, held: Omit<HeldLookup, 'id' | 'expires' | 'number'>, number: number): HeldLookup | undefined {
     if (!room(page)) return undefined
     const expires = now() + SEND_HELD_MS
     const whole: HeldLookup = { id: newId(), ...held, number, expires }
     const ids = idsOf.get(page) ?? []
     idsOf.set(page, ids)
     ids.push(whole.id)
-    stored.set(whole.id, { held: whole, owner: page, number, expires, pins: 0, orphan: false })
+    stored.set(whole.id, { held: whole, asset, owner: page, number, expires, pins: 0, orphan: false })
     return whole
   }
 
@@ -184,32 +189,39 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     inFlight.delete(page)
     launched += 1
     const number = launched
-    const reading = readRecipient(text, asset)
+    const controller = new AbortController()
+    inFlight.set(page, controller)
+    const reading = await readRecipient(text, asset, options.recipient)
+    // An answer that came after the lookup was replaced belongs to a text the form no longer shows.
+    if (controller.signal.aborted) return refused('closed', number)
+    if (reading.kind !== 'name') inFlight.delete(page)
     if (reading.kind === 'refused') {
       end('typedRefused', number, 'typed address refused')
-      return { refused: reading.reason }
+      return { refused: reading.reason, words: reading.words }
     }
     // Eight sends holding their answers leave no room: nothing is asked of a resolver for a lookup there is nowhere to keep.
     if (reading.kind === 'address') {
-      const held = keep(page, { text: reading.address, coinType: asset.coinType, account: reading.address, proven: false, kind: 'typed' }, number)
+      const held = keep(page, asset, { text: reading.address, coinType: asset.coinType, account: reading.address, proven: false, kind: 'typed' }, number)
       if (held === undefined) return refused('limit', number)
       end('typedTaken', number, 'typed address taken')
       return { held }
     }
-    if (asset.coinType === undefined) {
-      end('typedRefused', number, 'typed address refused')
-      return { refused: 'no-coin' }
-    }
+    // A name is read only for an asset with a coin type (`readRecipient`).
+    const coinType = asset.coinType as number
     if (!room(page)) return refused('limit', number)
-    const controller = new AbortController()
-    inFlight.set(page, controller)
-    const asked = await ask(reading.name, asset.coinType, controller.signal)
+    const asked = await ask(reading.name, coinType, controller.signal)
+    // The account is held in the one spelling its Crypto writes, which the signature is read back in: never the resolver's own.
+    const judged = 'failure' in asked || controller.signal.aborted ? undefined : await accountOf(asked.read.account, asset, options.recipient)
     if (inFlight.get(page) === controller) inFlight.delete(page)
     // An answer that came after the lookup was replaced belongs to a text the form no longer shows.
     if (controller.signal.aborted) return refused('closed', number)
     if ('failure' in asked) return refused(asked.failure, number)
     const read = asked.read
-    const held = keep(page, { text: reading.name, coinType: asset.coinType, account: read.account, by: read.by, proven: read.proven, ...(read.block === undefined ? {} : { block: read.block }), kind: 'name' }, number)
+    if (judged?.kind !== 'address') {
+      end('lookupInvalid', number, 'invalid')
+      return { refused: judged?.reason ?? 'unjudged', ...(judged === undefined ? {} : { words: judged.words }) }
+    }
+    const held = keep(page, asset, { text: reading.name, coinType, account: judged.address, by: read.by, proven: read.proven, ...(read.block === undefined ? {} : { block: read.block }), kind: 'name' }, number)
     if (held === undefined) return refused('limit', number)
     end(read.proven ? 'lookupProven' : 'lookupAnswered', number, read.proven ? 'proven' : 'answered')
     return { held }
@@ -232,14 +244,16 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
       forget(id)
       return unread(undefined)
     }
-    const { held, number } = live
+    const { held, number, asset } = live
     // The person typed this account: nothing could have changed it, and nothing was asked for it.
     if (held.kind === 'typed') return 'same'
     if (held.coinType === undefined) return unread(number)
     const asked = await ask(held.text, held.coinType, signal)
     if (signal.aborted || 'failure' in asked) return unread(number)
     const read = asked.read
-    if (read.account === held.account && read.by === held.by && read.proven === held.proven) {
+    const again = await accountOf(read.account, asset, options.recipient)
+    if (signal.aborted || (again.kind === 'refused' && again.reason === 'unjudged')) return unread(number)
+    if (again.kind === 'address' && again.address === held.account && read.by === held.by && read.proven === held.proven) {
       end('recheckSame', number, 'recheck same')
       return 'same'
     }

@@ -2,7 +2,7 @@
 // a JSON-RPC fixture for the Ethereum chain, which a light client could never prove, and an Esplora fixture on loopback for the Bitcoin chain.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { startEsploraNames } from './esplora-fixture.js'
 import type { EsploraFixture, EsploraNames } from './esplora-fixture.js'
 import { startEthRpcFixture } from './eth-rpc-fixture.js'

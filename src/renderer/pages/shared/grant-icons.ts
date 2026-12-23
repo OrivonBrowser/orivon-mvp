@@ -212,6 +212,7 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   id: fingerprintIcon,
   'web.context': appWindowIcon,
   'web.embed': appWindowIcon,
+  'native.run': appWindowIcon,
   secrets: lockKeyholeIcon,
   'trust.score': globeIcon,
   fetch: globeIcon,

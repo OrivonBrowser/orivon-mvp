@@ -32,11 +32,18 @@ import { CHANGE_SCRIPT, RECEIVE_KEY, RECEIVE_SCRIPT, addressOf, deviceSigns, dev
 const CODE = 'BTC_0_1'
 const GROUPS = ['addresses', 'sign']
 const OUTSIDE = hex.decode('0014' + '11'.repeat(20))
-/** The words a page's sheet gives for an answer the wallet judged and refused, and for a request the wallet could not judge. */
-const BAD_SIGNATURE_WORDS = 'Your account returned a signature that does not match its key.'
+/** The words a page's sheet gives for an answer the Crypto judged and refused, and for a request the wallet could not judge. */
+const BAD_SIGNATURE_WORDS = 'Orivon Bitcoin (as it names itself) says the signature does not match the key of your account.'
 const GENERIC_WORDS = 'The account could not complete this request (failed).'
 /** What the main process logs when the Account is counted against: the integration and the reason the wallet gives it. */
 const STRIKE_LINE = `[integration-host] ${BITCOIN_PRINCIPAL}: answered a signature that does not match its key`
+/** What it logs when a Crypto says the answer is not the Account's: either may be the one at fault. */
+const SAID_LINE = 'a Crypto says an Account\'s answer is not of its key'
+/** What it logs when a Crypto refuses an answer without saying the Account is at fault: it could not be judged. */
+const REFUSED_ANSWER_LINE = 'a Crypto refused an Account\'s answer, so nothing was signed'
+/** What it logs when a Crypto refuses a request before any sheet, and the Crypto's own words for it, under the name it gives itself. */
+const REFUSED_REQUEST_LINE = 'a Crypto refused a request before any sheet, in words of its own'
+const HASH_TYPE_WORDS = 'Orivon Bitcoin (as it names itself): An input to sign names a hash type this wallet does not sign.'
 const DEVNETS = skipReason()
 if (DEVNETS !== undefined) console.log(`[devnets] the regtest test of e2e-third-party-account-bitcoin is skipped: ${DEVNETS}`)
 
@@ -154,28 +161,25 @@ async function refusalWords (sheet: Page, signing: Promise<CodeRun>): Promise<st
   return failure ?? ''
 }
 
-/** Waits until the Account has been counted against `times` more than at `before`, and says how many it is now. */
-async function strikesAfter (before: number, times: number): Promise<number> {
-  expect(await waitFor(() => strikes() >= before + times, 10_000), 'the Account was counted against').toBe(true)
-  return strikes()
-}
-
 it('[app:btc-0-1-refuses-a-payment-naming-a-hash-type-it-never-signs-before-the-sheet] refuses the payment before any sheet, asks the Account for nothing and counts none against, when an input of the person\'s names a hash type the wallet signs none of', async () => {
   const before = strikes()
+  const judged = logged(REFUSED_ANSWER_LINE).length
   const asked = (await btcAsked(app, BITCOIN_PRINCIPAL)).length
   const { signing } = await startPayment('btc-account-refused-hash-type', { script: OUTSIDE }, madeUpCoin(100_000n), (psbt) => withFirstInputHashType(psbt, SigHash.NONE))
   // The call ends on its own: a sheet would wait for the person, and none is drawn.
   expect((await signing).steps).toEqual([{ ok: false, code: 'unavailable' }])
   expect(await confirmGone(app)).toBe(true)
   expect(await btcAsked(app, BITCOIN_PRINCIPAL), 'the device is asked for no signature').toHaveLength(asked)
-  expect(logged('refused before any sheet, because an input to sign names a hash type')).toHaveLength(1)
-  expect(logged('was not judged because the request could not be'), 'the request is refused, not judged').toEqual([])
+  expect(logged(REFUSED_REQUEST_LINE)).toHaveLength(1)
+  expect(logged(HASH_TYPE_WORDS), 'the log holds why, in the words of the Crypto and under its name').toHaveLength(1)
+  expect(logged(REFUSED_ANSWER_LINE), 'the request is refused, not judged').toHaveLength(judged)
   expect(strikes()).toBe(before)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:btc-0-1-counts-no-account-against-a-payment-it-cannot-judge] gives the page the generic words and counts no Account against, though the Account signs the payment as it was asked, when the payment names a hash type the wallet signs none of on an input it has no key origin to sign by', async () => {
   const before = strikes()
+  const said = logged(SAID_LINE).length
   const { signing } = await startPayment('btc-account-unjudged', { script: OUTSIDE }, madeUpCoin(100_000n), (psbt) => withoutFirstInputOrigin(withFirstInputHashType(psbt, SigHash.NONE)))
   const sheet = await waitConfirm(app)
   const asked = await confirmAndRead(sheet)
@@ -184,13 +188,14 @@ it('[app:btc-0-1-counts-no-account-against-a-payment-it-cannot-judge] gives the 
   const words = await refusalWords(sheet, signing)
   expect(words).toContain(GENERIC_WORDS)
   expect(words).not.toContain('does not match its key')
-  // The line that names the request's fault is the end of the wallet's judging: a strike, when there is one, is logged before it.
-  expect(await waitFor(() => logged('was not judged because the request could not be').some((line) => line.endsWith('(sighash-asked)')), 10_000), 'the wallet logged why it could not judge').toBe(true)
+  // The line that says the answer was refused is the end of the judging: a strike, when there is one, is logged before it.
+  expect(await waitFor(() => logged(REFUSED_ANSWER_LINE).length > 0, 10_000), 'the wallet logged that the answer was refused').toBe(true)
+  expect(logged(SAID_LINE), 'nothing says the Account is at fault').toHaveLength(said)
   expect(strikes()).toBe(before)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:btc-0-1-refuses-an-installed-account-that-signs-another-payment] shows the words, gives the page nothing and counts the Account against when it answers a payment with an output changed', async () => {
+it('[app:btc-0-1-refuses-an-installed-account-that-signs-another-payment] shows the words, gives the page nothing and counts nobody when the Account answers a payment with an output changed', async () => {
   const before = strikes()
   const { signing } = await startPayment('btc-account-lies', { script: OUTSIDE })
   const sheet = await waitConfirm(app)
@@ -199,8 +204,9 @@ it('[app:btc-0-1-refuses-an-installed-account-that-signs-another-payment] shows 
   const other = withFirstOutputChanged(hex.decode(asked.payload), 99_000n)
   await btcAnswerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, other))
   expect(await refusalWords(sheet, signing)).toContain(BAD_SIGNATURE_WORDS)
-  expect(await strikesAfter(before, 1)).toBe(before + 1)
-  expect(logged('does not match its key, so nothing was signed (altered)')).toHaveLength(1)
+  // The line is the end of the judging: a strike, when there is one, is logged before it.
+  expect(await waitFor(() => logged(SAID_LINE).length > 0, 10_000), 'the wallet logged whose word it is').toBe(true)
+  expect(strikes()).toBe(before)
 }, QA_TEST_TIMEOUT_MS)
 
 const SIGNED_WRONGLY = [
@@ -208,9 +214,10 @@ const SIGNED_WRONGLY = [
   { how: 'with the high half of S', way: { high: true }, reason: 'form' }
 ] as const
 
-it('[app:btc-0-1-refuses-an-installed-account-that-signs-the-payment-wrongly] shows the words, gives the page nothing and counts the Account against, once for each answer, when it signs the very payment the person confirmed under another hash type or with the high half of S', async () => {
+it('[app:btc-0-1-refuses-an-installed-account-that-signs-the-payment-wrongly] shows the words, gives the page nothing and counts nobody when the Account signs the very payment the person confirmed under another hash type or with the high half of S', async () => {
   for (const lie of SIGNED_WRONGLY) {
     const before = strikes()
+    const said = logged(SAID_LINE).length
     const { signing } = await startPayment(`btc-account-signs-${lie.reason}`, { script: OUTSIDE })
     const sheet = await waitConfirm(app)
     const asked = await confirmAndRead(sheet)
@@ -219,8 +226,8 @@ it('[app:btc-0-1-refuses-an-installed-account-that-signs-the-payment-wrongly] sh
     expect(Transaction.fromPSBT(payload).getOutput(0).amount, `the device is asked for the page's payment, ${lie.how}`).toBe(90_000n)
     await btcAnswerWith(app, BITCOIN_PRINCIPAL, deviceSignsAwry(payload, lie.way))
     expect(await refusalWords(sheet, signing), lie.how).toContain(BAD_SIGNATURE_WORDS)
-    expect(await strikesAfter(before, 1), lie.how).toBe(before + 1)
-    expect(logged(`does not match its key, so nothing was signed (${lie.reason})`), lie.how).toHaveLength(1)
+    expect(await waitFor(() => logged(SAID_LINE).length > said, 10_000), lie.how).toBe(true)
+    expect(strikes(), lie.how).toBe(before)
   }
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

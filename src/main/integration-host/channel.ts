@@ -18,6 +18,7 @@ import type { ChannelAgentDeps } from './channel-agent.js'
 import { resolvesNames, tunnelNotLeftBy, withoutCcipRead } from './channel-ccip.js'
 import { DEADLINE_WORDS, RETIRED_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
+import { createProvisions } from './channel-provisions.js'
 import { callsInFlight } from './calls-in-flight.js'
 import { servedCall } from './channel-pending.js'
 import type { Pending } from './channel-pending.js'
@@ -27,7 +28,6 @@ import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
 import { createRowFetches, rowAskOf } from './channel-row-fetch.js'
 import { createInboundStream, createOutboundStreams, failureOf } from './channel-streams.js'
-import { judgeLacking } from './channel-groups.js'
 import { reportedFailure, unsent } from './channel-words.js'
 import type { InboundStream, PreparedStream } from './channel-streams.js'
 import type { ChannelAccountDoor, ChannelDeps, InboundCall, IntegrationChannel } from './channel-types.js'
@@ -44,22 +44,16 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const { principal, router, doors, declared } = deps
   const now = deps.now ?? Date.now
   const opened = now()
-  const provideWaitMs = deps.provideWaitMs ?? PROVIDE_WAIT_MS
   const pending = new Map<number, Pending>()
   const outbound = new Set<number>()
   const closing = new AbortController()
   const agentSteps = createAgentSteps(principal, deps.agent, deps.agentOf, closing.signal, now)
-  const waiters = new Set<() => void>()
   const turns = createPostingWindow()
   const retired = createRetiredSpaces()
   const failures = createFailureLog(principal, deps.log, now, deps.installCheck === true, deps.privateSession === true)
-  // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
-  let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
-  let provides: readonly string[] = []
-  /** The codes the document has told this start what it lacks of, each with what the browser made of it: the functions of the groups it left out whole, or null for a code it refuses. */
-  const verdicts = new Map<string, ReadonlySet<string> | null>()
   let nextId = 1
   let closed = false
+  const provisions = createProvisions(deps, now, opened, deps.provideWaitMs ?? PROVIDE_WAIT_MS, () => closed)
   const takeToken = deps.takeToken ?? createTokenBucket(now, REQUEST_BUCKET, opened)
 
   const send = (message: ToIntegration): boolean => {
@@ -73,54 +67,15 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
   }
 
-  /** The declared code the document provided that answers `fn` of the module `code`, or undefined: a function of a group it left out is answered by no code. */
-  const providedFor = (code: string, fn: string): string | undefined =>
-    provides.find((candidate) => deps.moduleOf(candidate) === code && deps.functionsOf(candidate).includes(fn) && verdicts.get(candidate)?.has(fn) !== true)
-
-  /** Whether the document provided every code its declaration names for the module `code`, so that no later `provide` can add a function of it. */
-  const holdsCode = (code: string): boolean => {
-    const named = declared.provides.filter((candidate) => deps.moduleOf(candidate) === code)
-    return named.length > 0 && named.every((candidate) => provides.includes(candidate))
-  }
-
-  /**
-   * Waits for the document to provide the code, only while the host is young and the asker still wants the answer: a later call finds it provided or is refused. The wait ends at the call's
-   * deadline, when the asker leaves, when the document provides, and when the host is gone; what ended it is read from the call by `notProvided`.
-   */
-  async function awaitHeld (code: string, request: Pick<InboundCall, 'deadlineAt' | 'signal'>): Promise<void> {
-    const { deadlineAt, signal } = request
-    while (!closed && !signal.aborted && !holdsCode(code) && now() < Math.min(deadlineAt, youngUntil)) {
-      const until = Math.min(deadlineAt, youngUntil)
-      await new Promise<void>((resolve) => {
-        const wake = (): void => { clearTimeout(timer); signal.removeEventListener('abort', wake); waiters.delete(wake); resolve() }
-        const timer = setTimeout(wake, Math.min(until - now(), 2 ** 31 - 1))
-        timer.unref?.()
-        signal.addEventListener('abort', wake, { once: true })
-        waiters.add(wake)
-      })
-    }
-  }
-
-  async function awaitProvided (code: string, fn: string, request: InboundCall): Promise<string | undefined> {
-    await awaitHeld(code, request)
-    return providedFor(code, fn)
-  }
-
-  /** The functions of `code` the document left out with their groups, once the wait for it to provide the code is over: none of them when it provided the code whole, or not at all. */
-  async function leftOut (code: string, request: Pick<InboundCall, 'deadlineAt' | 'signal'>): Promise<ReadonlySet<string>> {
-    await awaitHeld(code, request)
-    return new Set(provides.filter((candidate) => deps.moduleOf(candidate) === code).flatMap((candidate) => [...verdicts.get(candidate) ?? []]))
-  }
-
   function call (request: InboundCall): Promise<unknown> {
     const routed = retired.mark()
     return (async () => {
       if (closed) throw fail('unavailable', 'the host is gone')
-      const target = await awaitProvided(request.code, request.fn, request)
+      const target = await provisions.awaitProvided(request.code, request.fn, request)
       if (closed) throw fail('unavailable', 'the host is gone')
       if (target === undefined) {
-        const holds = holdsCode(request.code)
-        const error = failures.notProvided(`${request.code}.${request.fn}`, request, holds ? 'holds-the-code' : youngUntil === Infinity ? 'starting' : 'silent')
+        const holds = provisions.holdsCode(request.code)
+        const error = failures.notProvided(`${request.code}.${request.fn}`, request, holds ? 'holds-the-code' : provisions.starting() ? 'starting' : 'silent')
         // A document that provided every code and gave no such function leaves it to the next provider: nothing was sent, so a write is passed on as a read is.
         throw holds ? unsent(error) : error
       }
@@ -179,7 +134,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           }
           id = nextId++
           pending.set(id, held)
-          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: rowAskOf(request.row) }), ...(request.partition === undefined ? {} : { partition: request.partition }), ...(request.siteId === undefined ? {} : { siteId: request.siteId }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
+          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: rowAskOf(request.row) }), ...(request.partition === undefined ? {} : { partition: request.partition }), ...(request.siteId === undefined ? {} : { siteId: request.siteId }), ...(request.passedOver === undefined ? {} : { passedOver: request.passedOver }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
         }, (error) => { finish({ ok: false, error }) })
       })
     })()
@@ -199,6 +154,14 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       return
     }
     deps.condition?.(message.id, message.words, message.standing)
+  }
+
+  function onFacts (message: Extract<FromIntegration, { type: 'report' }>): void {
+    if (!takeToken()) {
+      failures.note('report', 'limit', 'too many requests, so these report facts were dropped')
+      return
+    }
+    deps.report?.(message.facts, message.detail)
   }
 
   function onReply (message: Extract<FromIntegration, { type: 'reply' }>): void {
@@ -326,7 +289,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (door !== undefined) {
         // The host is offered the door, so it is told why a switched-off Account waits (a host that is not is refused `denied` below, as always); an answer the switch went off during is withheld.
         doors.requireStandardOn(message.code)
-        // An AI agent's call of the Account's door meets the floors like any other: a plan first, then the Account's own sheet.
+        // An AI agent's call of the Account's door meets the floors like any other.
         // The person's answer to the floors is bound as a call is, and by nothing for a function of an Account that declares no deadline.
         await agentSteps.ask(message, message.args, [], deps.deadlineMsOf(message.code, message.fn) === undefined ? NO_DEADLINE : now() + USE_LIMITS.maxCallMs)
         const value = await callAccount(message, door)
@@ -372,22 +335,6 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     ended: (id) => { outbound.delete(id) }
   })
 
-  /** What the document lacks of a code it is about to provide: the groups it left out whole are the next provider's, and a code of which it gave part of a group is refused whole. */
-  function onLacks (message: Extract<FromIntegration, { type: 'lacks' }>): void {
-    if (!declared.provides.includes(message.code) || provides.includes(message.code) || verdicts.has(message.code)) return
-    // The page says it once for a code, and a page that keeps saying it, or alternates what it lacks, is not heard again: this start already told the browser.
-    const judged = judgeLacking(deps.functionGroupsOf?.(message.code) ?? [deps.functionsOf(message.code)], message.missing)
-    verdicts.set(message.code, judged.answered ? judged.left : null)
-    if (!judged.answered) deps.lacks?.(message.code, message.missing)
-  }
-
-  function onReady (message: Extract<FromIntegration, { type: 'ready' }>): void {
-    if (message.provides.some((code) => !declared.provides.includes(code))) deps.strike('it provides a code its declaration does not name')
-    provides = declared.provides.filter((code) => message.provides.includes(code) && verdicts.get(code) !== null)
-    for (const code of provides) deps.lacks?.(code, [])
-    for (const wake of [...waiters]) wake()
-  }
-
   const rowFetches = createRowFetches({ send, callOf: (serving) => pending.get(serving) === undefined ? undefined : { endpoint: pending.get(serving)?.endpoint, ended: pending.get(serving)!.ended.signal, deadlineAt: pending.get(serving)!.deadlineAt }, takeToken, strike: deps.strike, closing: closing.signal, now })
 
   function receive (data: unknown): void {
@@ -402,8 +349,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
     const { message } = parsed
     switch (message.type) {
-      case 'ready': onReady(message); return
-      case 'lacks': onLacks(message); return
+      case 'ready': provisions.onReady(message); return
+      case 'lacks': provisions.onLacks(message); return
       case 'reply': onReply(message); return
       case 'step': {
         const held = pending.get(message.id)
@@ -420,6 +367,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'forgot': { const heard = forgetting.get(message.id); forgetting.delete(message.id); heard?.(true); return }
       case 'progress': onProgress(message); return
       case 'condition': onCondition(message); return
+      case 'report': onFacts(message); return
       case 'row-fetch': rowFetches.handle(message); return
       case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':
@@ -432,7 +380,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           return
         }
         if (outbound.size >= MAX_IN_FLIGHT || !takeToken()) {
-          answer(message.id, { ok: false, code: 'limit' })
+          // A stream has no answer: its refusal is what its first read is told.
+          if (message.type === 'call-code' && message.stream === true) outStreams.refuse(message.id)
+          else answer(message.id, { ok: false, code: 'limit' })
           return
         }
         if (message.type === 'use') {
@@ -459,11 +409,6 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
 
   /** The forgets sent that the page's handler has not yet said it received, by the id of the message: each is told true once the handler has received them, false when the host exits first. */
   const forgetting = new Map<number, (heard: boolean) => void>()
-  const wakeAll = (): void => { for (const wake of [...waiters]) wake() }
-  deps.connected?.then(
-    () => { youngUntil = now() + provideWaitMs; wakeAll() },
-    () => { youngUntil = 0; wakeAll() }
-  )
 
   return {
     call,
@@ -474,8 +419,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (!send({ type: 'forget', id, partitions: [...spaces], ...(cleared === true ? { all: true as const } : {}), ...(cleared === true || siteIds === undefined || siteIds.length === 0 ? {} : { siteIds: [...siteIds] }) })) return false
       return new Promise<boolean>((resolve) => { forgetting.set(id, resolve) })
     },
-    provided: () => provides,
-    leftOut,
+    provided: provisions.provided,
+    leftOut: provisions.leftOut,
     close () {
       if (closed) return
       closed = true
@@ -488,7 +433,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         held.inbound?.fail(fail('unavailable', 'the host is gone'))
         held.finish({ ok: false, error: fail('unavailable', 'the host is gone') })
       }
-      for (const wake of [...waiters]) wake()
+      provisions.wakeAll()
     }
   }
 }

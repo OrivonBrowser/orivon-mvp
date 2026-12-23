@@ -46,8 +46,7 @@ name two different copies, and a site that declares a hash the person already ho
 
 **The three group kinds are a table, not code paths.** [`registry-model.ts`](registry-model.ts)'s `GROUP_BY_TYPE`
 says whether a type is exclusive (one row active), ordered (rows tried in the person's order) or additive (every row
-on is available), and `STATES_BY_GROUP` says which states a group may use. Adding a type is a line in each table
-and the compiler refuses the type until it has one.
+on is available), and `STATES_BY_GROUP` says which states a group may use. A new type needs a line in each.
 
 **A widget is a row of the dashboard type in a group of its own.** [`registry-model.ts`](registry-model.ts)'s `groupOf(type, key)` is the
 one place that answers which kind a group is: `GROUP_BY_TYPE` for every key, except that the keys `widget:<id>` of the dashboard type
@@ -74,7 +73,7 @@ the default, `makeDefault` moves it and turns the row on, and a default that is 
 next row that is on. A default that is off and alone stays flagged, so turning it on again restores it.
 
 **Back to the built-in.** An exclusive key hands back to its first built-in; where it has none nothing is active,
-which a link scheme shows as 'Ask each time'. An ordered key turns its built-ins on and moves them above every
+which a link scheme shows as 'Ask each time'. An ordered key (never the tunnels') turns its built-ins on and moves them above every
 installed row.
 
 **Allow in private windows is one answer per integration.** `setPrivateWindows` sets it on every row of an

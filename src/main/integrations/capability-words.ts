@@ -1,4 +1,4 @@
-// What an Account's row for USB devices or for the camera says, in the install question and on the Account's page. The kind, its risk and the
+// What an Account's row for USB devices or for the camera says, in the install question and on an integration's page (`program-words.ts` words the row for running a program). The kind, its risk and the
 // patterns come from the grant ledger's one table and the declaration's `capabilities`; this file only words them for an Account, whose devices
 // are its own to ask for and whose camera only its panel may use. Pure.
 import { parseHidPattern } from '../../broker/policy/hid-pattern.js'

@@ -4,7 +4,7 @@
 - **Date:** 2026-10-31
 - **Type:** architecture / product
 - **Decided by:** the plan for the built-in wallet (a `bitcoin:` link is paid from the Account in the browser unless the person chose an app); AI recommendation for the details below, *provisional* where marked
-- **Builds on:** [ADR-TBD](ADR-TBD-the-built-in-account-signs-in-a-utility-process-with-no-network.md) (the Account signs, the shell asks), [ADR-TBD](ADR-TBD-the-shell-draws-a-confirmations-frame-and-facts-and-an-integration-may-draw-its-body.md) (the confirmation sheet)
+- **Builds on:** [ADR-TBD](ADR-TBD-the-account-the-build-installs-signs-in-a-sealed-page-that-reaches-no-network.md) (the Account signs, the shell asks), [ADR-TBD](ADR-TBD-the-shell-draws-a-confirmations-frame-and-facts-and-an-integration-may-draw-its-body.md) (the confirmation sheet)
 
 ## Decision
 

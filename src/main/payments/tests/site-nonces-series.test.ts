@@ -12,7 +12,7 @@ import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import type { SiteNonceRequest } from '../../wallet/site-nonces.js'
 import { call as unknownCall, nodeAnswers } from '../../wallet/tests/series-support.js'
 import { codeOf, ETH_ADDRESS_0, INTEGRATION, MINED, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
-import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
+import { PROBE_EVERY_MS } from '../executors/place-ledger.js'
 import { siteHoldOf } from '../payment-holds.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import { claimOf, KEY, later, nonceOf, pass, rawAt, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
@@ -402,7 +402,7 @@ describe('what the person may let go of beside a plan', () => {
 describe('the room the door keeps for a series', () => {
   /** A claim of the series' kind for the nonce after the ones held, with the node counting 7. */
   const member = (nonce: number | undefined, signal: AbortSignal, ofSeries = true): SiteNonceRequest => ({
-    chainId: 1,
+    line: KEY,
     origin: SITE,
     address: ETH_ADDRESS_0,
     latest: async () => 7,

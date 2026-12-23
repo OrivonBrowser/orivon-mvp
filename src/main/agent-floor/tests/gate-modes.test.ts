@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeFacts } from '../../standards/builtin-decoders.js'
 import { callViewOf } from '../../../standards/call-view.js'
 import { createOfficialRegistry } from '../../../standards/official/index.js'
+import { MODULES, standardsWith } from '../../integrations/tests/plan-support.js'
 import type { ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import { createAgentCounts } from '../counts.js'
 import { createAgentGate, MAX_WAITING, type AgentAsks, type AgentCall, type CallAnswer, type PlanAnswer } from '../gate.js'
@@ -10,6 +11,7 @@ import { planCardSpec, type PlanCard } from '../plan-card.js'
 import { AGENT_MODES, type AgentMode, type PlanExit } from '../modes.js'
 
 const registry = createOfficialRegistry()
+const withThirdParties = standardsWith().view
 const AGENT = 'integration:https://agent.example#helper'
 const OTHER = 'integration:https://other.example#helper'
 const SITE = 'integration:https://site.example#helper'
@@ -27,6 +29,11 @@ const SIGN = { code: 'ETH_0_1', fn: 'signMessage', args: ['hello'] as readonly u
 const PAY = { code: 'PAY_0_1', fn: 'request', args: [] as readonly unknown[], floor: 'own-sheet', effect: 'none' }
 const READ = { code: 'IPFS_0_1', fn: 'get', args: ['x'] as readonly unknown[], floor: 'free', effect: 'network' }
 const SAMPLES = [ADD, CANONICAL, PIN, BROADCAST, SIGN, PAY, READ]
+/** Payments and signatures no sheet of the browser's own asks about: a third party's codes, and a record a resolver changes. */
+const PAY_THROUGH = { code: MODULES.payments.code, fn: 'act', args: [] as readonly unknown[], floor: 'each-call', effect: 'none' }
+const SIGN_THROUGH = { code: MODULES.signing.code, fn: 'act', args: [] as readonly unknown[], floor: 'each-call', effect: 'account' }
+const SET_RECORD = { code: 'NAMES_0_2', fn: 'setRecord', args: ['a.eth', 'contenthash', 'ipfs://x'] as readonly unknown[], floor: 'each-call', effect: 'account' }
+const UNSHEETED = [PAY_THROUGH, SIGN_THROUGH, SET_RECORD]
 
 const step = (sample: { code: string, fn: string }, why = 'Because'): { code: string, fn: string, why: string } => ({ code: sample.code, fn: sample.fn, why })
 
@@ -42,7 +49,7 @@ function build (start: AgentMode) {
   let saves = true
   const counts = createAgentCounts()
   const gate = createAgentGate({
-    view: registry,
+    view: withThirdParties,
     agentNamed: (principal) => principal === AGENT || principal === OTHER ? 'Helper' : undefined,
     asks: () => asks,
     now: () => 0,
@@ -75,8 +82,8 @@ const denied = { code: 'denied', message: 'this call is not allowed' }
 const asked = (rig: ReturnType<typeof build>): { cards: number, sheets: number } => ({ cards: rig.state.cards.length, sheets: rig.state.sheets.length })
 
 describe('the samples are the calls they say they are', () => {
-  it.each(SAMPLES)('$code $fn has floor $floor and effect $effect', (sample) => {
-    const view = callViewOf(registry, sample.code, sample.fn)
+  it.each([...SAMPLES, ...UNSHEETED])('$code $fn has floor $floor and effect $effect', (sample) => {
+    const view = callViewOf(withThirdParties, sample.code, sample.fn)
     expect({ floor: view?.floor, effect: view?.effect }).toEqual({ floor: sample.floor, effect: sample.effect })
   })
 })
@@ -263,6 +270,58 @@ describe('Plan', () => {
     expect(await refusal(rig.gate.declare(AGENT, [step(ADD)], uses, never))).toMatchObject({ code: 'closed' })
     expect(rig.modes.get(AGENT)).toBe('plan')
     expect(rig.switched).toEqual([])
+  })
+})
+
+describe('a payment or a signature no sheet of the browser\'s own asks about', () => {
+  it.each(UNSHEETED)('is asked about at each call of $code $fn in Auto, on its own sheet and with no card', async (sample) => {
+    const rig = build('auto')
+    for (const _ of [1, 2, 3]) await rig.gate.admit(rig.call(sample))
+    expect(asked(rig)).toEqual({ cards: 0, sheets: 3 })
+    expect(rig.counts.reading().byMode).toEqual({})
+    expect(Object.values(rig.counts.reading().confirm.accepted)).toEqual([3])
+  })
+
+  it.each(UNSHEETED)('does not go on in Auto without the person\'s press for $code $fn', async (sample) => {
+    const rig = build('auto')
+    rig.state.confirm = 'reject'
+    expect(await refusal(rig.gate.admit(rig.call(sample)))).toEqual(denied)
+    rig.state.confirm = 'closed'
+    expect(await refusal(rig.gate.admit(rig.call(sample)))).toMatchObject({ code: 'closed' })
+  })
+
+  it('is covered by no plan declared in Auto, which draws no card and counts only the steps the mode answered', async () => {
+    const rig = build('auto')
+    await rig.gate.declare(AGENT, [step(PAY_THROUGH), step(ADD)], uses, never)
+    expect(asked(rig)).toEqual({ cards: 0, sheets: 0 })
+    expect(rig.counts.reading().byMode).toEqual({ auto: { went: { write: 1 }, refused: {} } })
+    await rig.gate.admit(rig.call(PAY_THROUGH))
+    expect(asked(rig)).toEqual({ cards: 0, sheets: 1 })
+  })
+
+  it.each(UNSHEETED)('asks a card once and then a sheet at each call of $code $fn in Edit automatically, though the effect may stay here', async (sample) => {
+    const rig = build('edits')
+    for (const _ of [1, 2, 3]) await rig.gate.admit(rig.call(sample))
+    expect(asked(rig)).toEqual({ cards: 1, sheets: 3 })
+  })
+
+  it.each(UNSHEETED)('is refused in Plan with nothing asked: $code $fn', async (sample) => {
+    const rig = build('plan')
+    expect(await refusal(rig.gate.admit(rig.call(sample)))).toEqual(denied)
+    expect(asked(rig)).toEqual({ cards: 0, sheets: 0 })
+  })
+
+  it('is still asked when the agent went to Auto while the call waited its turn', async () => {
+    const rig = build('manual')
+    const open: Array<(value: PlanAnswer) => void> = []
+    rig.state.plan = async () => await new Promise<PlanAnswer>((resolve) => { open.push(resolve) })
+    const first = refusal(rig.gate.admit(rig.call(ADD)))
+    const second = refusal(rig.gate.admit(rig.call(PAY_THROUGH)))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    rig.modes.set(AGENT, 'auto')
+    open[0]?.('go')
+    expect([await first, await second]).toEqual(['resolved', 'resolved'])
+    expect(rig.state.sheets.map((sheet) => sheet.code)).toEqual(['IPFS_0_1', PAY_THROUGH.code])
   })
 })
 

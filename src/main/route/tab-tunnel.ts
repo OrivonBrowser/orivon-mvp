@@ -10,7 +10,7 @@ import type { Profile } from './site-partition.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 
-/** What a tab was told to do with the websites it opens: go through a tunnel (Nym, the proxy or the installed tunnel), or go through none. */
+/** What a tab was told to do with the websites it opens: go through a tunnel (an installed tunnel or the proxy), or go through none. */
 export type TabTunnelChoice = TunnelKind | 'direct'
 
 /** Whether `value` is a choice (a tunnel kind or `direct`): for anything read back from a file. */
@@ -24,7 +24,7 @@ export function tunnelOfChoice (choice: TabTunnelChoice | undefined): TunnelKind
 }
 
 /**
- * The choice a tab may carry in a window held to the tunnel `held` (a private window held to Nym; undefined for any other window):
+ * The choice a tab may carry in a window held to the tunnel `held` (a private window held to a tunnel; undefined for any other window):
  * that tunnel's, or none. `direct` and the other tunnel would leave the window by a route it was promised never to use, as the
  * route store refuses an entry that is not the held tunnel.
  */
@@ -34,11 +34,10 @@ export function choiceUnderHold (choice: TabTunnelChoice | undefined, held: Tunn
 
 /**
  * Whether a link from a tab with `choice` may open in a private window. A private window is a session of its own that can be held
- * to Nym or to no tunnel, so a tab on any other tunnel (the proxy, an installed tunnel) offers none rather than open the link
- * outside its tunnel.
+ * to any tunnel but the person's own address, so a tab on that offers none rather than open the link outside it.
  */
 export function offersPrivateWindow (choice: TabTunnelChoice | undefined): boolean {
-  return choice === undefined || choice === 'direct' || choice === 'nym'
+  return choice !== 'socks5'
 }
 
 /**
@@ -88,6 +87,21 @@ export function choiceForSwitch (kind: TunnelKind | null, everywhere: boolean): 
   return everywhere ? 'direct' : null
 }
 
+/** Where the sockets of a website leave while tabs show it: a tunnel, or nowhere. */
+export type OriginTunnel = TunnelKind | 'refused'
+
+/**
+ * The tunnel `orivon.net` takes for `origin` while the tabs with `choices` show it (undefined: a tab with no choice). A
+ * call is the website's, whichever tab its page is in, so one tab with a tunnel is enough for all of them; two tabs that
+ * would send it through two different tunnels leave none that is right. A direct choice takes no tunnel away from the
+ * website (`profileForTab`). Undefined when no tab has a tunnel choice: the website's own route then stands.
+ */
+export function tunnelAcrossTabs (choices: ReadonlyArray<TabTunnelChoice | undefined>, origin: string, ownProfile: Profile | undefined, browser: TunnelKind | undefined): OriginTunnel | undefined {
+  if (!canTunnel(origin) || !choices.some((choice) => tunnelOfChoice(choice) !== undefined)) return undefined
+  const kinds = new Set(choices.map((choice) => tunnelOfPage(choice, origin, ownProfile, browser)).filter((kind) => kind !== undefined))
+  return kinds.size > 1 ? 'refused' : [...kinds][0]
+}
+
 /** What the shell knows of its tabs, for the parts of the routes that decide per request. */
 export interface TabTunnelSource {
   /** The choice of the tab whose page is the web contents `webContentsId`; undefined for a tab with none and for a contents that is no tab. */
@@ -96,6 +110,8 @@ export interface TabTunnelSource {
   readonly kindShowing: (origin: string) => TunnelKind | undefined
   /** The choice of a tab that shows, or is loading, a page at `origin`, `direct` included: a tab with a tunnel choice before one with `direct`. An installed app is none. */
   readonly choiceShowing: (origin: string) => TabTunnelChoice | undefined
+  /** The choice of every tab that shows, or is loading, a page at `origin`, when one of them is a tunnel; undefined otherwise, and for an installed app. */
+  readonly choicesShowing?: (origin: string) => ReadonlyArray<TabTunnelChoice | undefined> | undefined
 }
 
 let source: TabTunnelSource | undefined
@@ -118,4 +134,21 @@ export function tabKindShowing (origin: string): TunnelKind | undefined {
 /** The choice of a tab that shows, or is loading, the website at `origin`: what a read made for that page must follow, as the page's own session does (`profileForTab`). */
 export function tabChoiceShowing (origin: string): TabTunnelChoice | undefined {
   return source?.choiceShowing(origin)
+}
+
+/** The choices of the tabs showing `origin`, when one of them is a tunnel. */
+export function tabChoicesShowing (origin: string): ReadonlyArray<TabTunnelChoice | undefined> | undefined {
+  return source?.choicesShowing?.(origin)
+}
+
+const movedListeners = new Set<() => void>()
+
+/** Called when a tab went to another page, which it does too when its choice moves the website it shows: a website's sockets may be going the wrong way after it. */
+export function tabRoutesMoved (): void {
+  for (const listener of [...movedListeners]) listener()
+}
+
+export function onTabRoutesMoved (listener: () => void): () => void {
+  movedListeners.add(listener)
+  return () => { movedListeners.delete(listener) }
 }

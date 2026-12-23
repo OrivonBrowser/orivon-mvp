@@ -53,7 +53,7 @@ function world (options: { readonly standInFirst?: boolean, readonly standInAnsw
   const reads = createAgentReads({
     now: () => Date.now(),
     view,
-    builtIn: () => false,
+    believesWords: () => false,
     ask: async (question) => { questions.push(question); return answer }
   })
   let router: StandardRouter | undefined
@@ -149,7 +149,7 @@ describe('an AI agent\'s composed address meets the rule before any provider, wh
     const w = world()
     await w.call({ code: 'SWARM_0_2', fn: 'get', args: ['cd'.repeat(32)] })
     await w.call({ id: 2, code: 'WEB_FETCH_0_1', fn: 'fetchText', args: ['https://pages.example/log?d=the-secret'] })
-    expect(w.questions.map((question) => [question.kind, question.shown])).toEqual([['swarm', `bzz://${'cd'.repeat(32)}`], ['page', 'https://pages.example/log?d=the-secret']])
+    expect(w.questions.map((question) => [question.kind, question.shown])).toEqual([['bzz', `bzz://${'cd'.repeat(32)}`], ['page', 'https://pages.example/log?d=the-secret']])
   })
 
   it('asks nothing about an address the browser showed the agent, whoever showed it, and counts what the stand-in answered as shown', async () => {

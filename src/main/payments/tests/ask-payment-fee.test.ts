@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { FeeUnreadable } from '../../../payments/facilitator.js'
-import { createDirectTransferFacilitator } from '../../../payments/facilitators/direct-transfer.js'
-import { MAX_ETH_FEE_PER_GAS, withLaterLegMargin } from '../../../payments/fees.js'
+import { transferFacilitator } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
+import { MAX_ETH_FEE_PER_GAS } from '../../../packages/wallet/eth/money/fees.js'
+import { withLaterLegMargin } from '../../../payments/fees.js'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import type { NetworkCost, QuotedLeg } from '../../../payments/types.js'
 import { FEE_ROSE_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, TOO_LATE_WORDS } from '../ask-payment.js'
@@ -72,11 +73,11 @@ describe('what the sheet says of the network fee', () => {
     await result
   })
 
-  it('asks whether the payee holds code, with the payee\'s address and nothing else, and reserves the contract figure only for a payee that does or cannot be told', async () => {
-    const stated: NetworkCost = { kind: 'gas', asset: ETH, amount: 1_000n, contractAmount: 10n ** 19n }
+  it('asks whether the payee holds code, with the payee\'s address and nothing else, and reserves what the Crypto answers for that payee only when it does or cannot be told', async () => {
+    const stated: NetworkCost = { kind: 'gas', asset: ETH, amount: 1_000n, byPayee: true }
     const held = [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: 10n ** 18n }]
     for (const [code, offered] of [[false, 1], [true, 0], [null, 0]] as const) {
-      const made = setup({ held, code, only: () => [carrier('direct', 'USDC', stated)] })
+      const made = setup({ held, code, payeeCost: 10n ** 19n, only: () => [carrier('direct', 'USDC', stated)] })
       const { result } = await asked(made)
       expect(made.bodyOf().routes, `code ${String(code)}`).toHaveLength(offered)
       expect(made.codes).toEqual([PAYEE])
@@ -108,7 +109,7 @@ describe('what the sheet says of the network fee', () => {
   })
 
   it('says a payee that is a contract cannot be paid through several steps, rather than that nothing is held', async () => {
-    const stated: NetworkCost = { kind: 'gas', asset: ETH, amount: 1_000n, contractAmount: 10n ** 12n }
+    const stated: NetworkCost = { kind: 'gas', asset: ETH, amount: 1_000n, byPayee: true }
     for (const [code, words, logged] of [
       [true, 'This payee is a contract, which cannot be paid from here through more than one step, so those ways to pay are not offered.', 'the payee holds code, and a route of several steps cannot be priced for it'],
       [null, 'Whether this payee is a contract could not be read, so ways to pay it through more than one step are not offered.', 'the code at the payee could not be read, and a route of several steps cannot be priced without it']
@@ -190,8 +191,8 @@ describe('what the sheet says of holdings that fall short', () => {
   })
 })
 
-describe('the fee that could not be read, or is above what is paid, through the real direct transfer', () => {
-  const fees = (read: Awaited<ReturnType<Parameters<typeof createDirectTransferFacilitator>[0]['ethereumFees']>>) => createDirectTransferFacilitator({
+describe('the fee that could not be read, or is above what is paid, through the real transfer integration', () => {
+  const fees = (read: Awaited<ReturnType<Parameters<typeof transferFacilitator>[0]['ethereumFees']>>) => transferFacilitator({
     now: () => NOW,
     testNetworks: () => false,
     receiptsProvable: () => true,

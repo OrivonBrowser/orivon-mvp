@@ -1,7 +1,8 @@
-// What the Private page says, as data: the same page for an ordinary private window and for one that goes through Nym only.
+// What the Private page says, as data: the same page for an ordinary private window and for one that goes through one tunnel only.
 // Pure, so the words are tested without a DOM.
 
-export type PrivateTunnel = 'nym' | undefined
+/** The name of the tunnel the window is held to; undefined for an ordinary private window. */
+export type PrivateTunnel = string | undefined
 
 export interface PrivateWords {
   readonly title: string
@@ -33,18 +34,18 @@ const HIDES_NOT = [
 ] as const
 
 export function privateWords (tunnel: PrivateTunnel): PrivateWords {
-  if (tunnel === 'nym') {
+  if (tunnel !== undefined) {
     return {
-      title: 'You are in a private window with Nym',
-      lead: 'Every page and everything Orivon sends for itself goes through Nym, and everything this window kept is deleted when you close its last window. The tunnel cannot be turned off here.',
+      title: `You are in a private window with ${tunnel}`,
+      lead: `Every page and everything Orivon sends for itself goes through ${tunnel}, and everything this window kept is deleted when you close its last window. The tunnel cannot be turned off here.`,
       keeps: KEEPS,
       keepsNot: KEEPS_NOT,
       hidesNot: [
-        'Your network address from Nym\'s gateways: they see this computer\'s address, and the sites you reach see only an exit address.',
+        'Your network address from the tunnel\'s own servers: they see this computer\'s address, and the sites you reach see only the address the tunnel gives.',
         'Files you download: they stay on your computer.',
         'Who you are to a site you sign in to.'
       ],
-      another: 'Open another private window with Nym'
+      another: `Open another private window with ${tunnel}`
     }
   }
   return {

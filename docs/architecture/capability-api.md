@@ -894,15 +894,16 @@ that settle in the Worker when the page's do. A payment asked for from an app's 
 `'unavailable'` by the browser, with no sheet and no tab's click, for the host is no tab.
 A child that a page-local Worker or thread starts runs as a local Worker of it, so its `orivon.pay` reaches the page's like that Worker's own call does.
 
-### Compatibility shims: `window.ethereum` over the wallet codes
+### Page doors: `window.ethereum` over the wallet codes
 
-A dApp finds a wallet through `window.ethereum` or an EIP-6963 announce. Orivon offers both as a **shim over `orivon.use`**,
-not as a second API: it translates a wallet request into the calls the page's own origin could already make, holds no account,
-key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
+A dApp finds a wallet through `window.ethereum` or an EIP-6963 announce. Orivon offers both as a **page door**: a name the active Ethereum Crypto declares in `page`
+(`contracts/crypto-integration.ts`), which the browser draws with no code of the Crypto in the page. It translates a wallet request into steps the browser carries out as
+the page's own calls, holds no account, key, grant or chain of its own, and gives a page nothing `orivon.use` would not. The table below is what the wallet package's
+door answers; another Crypto declares its own names and answers.
 
-- **Where it exists.** In the main world of an ordinary tab's top frame, installed before the page's first script runs. A frame
-  below the top frame and an extension's own page get none. The property is writable and configurable (another wallet's script
-  may take the name, as in any browser), has no `isMetaMask`, and `request`, `on` and `removeListener` cannot be replaced.
+- **Where it exists.** In the main world of an ordinary tab's top frame, installed before the page's first script runs, while a Crypto that declares it is active. A frame
+  below the top frame and an extension's own page get none. A name the window already has is not taken; the property is writable and configurable, has no `isMetaMask`.
+- **A site that holds nothing** of the coin is answered by the browser from the declaration's `quiet` data, the same in a private window; the Crypto is not asked.
 - **The announce.** `eip6963:announceProvider` carries `{ uuid, name: 'Orivon', icon, rdns: 'org.orivon' }` and the provider
   in a frozen `detail`, at install and on every `eip6963:requestProvider`.
 - **Who asks.** A request is answered only when it comes from the page's own script (an extension's script in the same world is
@@ -915,7 +916,7 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 | `eth_chainId`, `net_version` | The chain the wallet sends on (`0x1`, `1` on mainnet; `0xaa36a7`, `11155111` on Sepolia), with no connection: what the wallet's Ethereum reads answer to `chainId`, read as the wallet and for no site |
 | `eth_accounts`, `wallet_getPermissions` | The address the origin was given, or none; never a question |
 | `eth_requestAccounts`, `wallet_requestPermissions` | The ordinary code question for `ETH_0_1` `addresses` and `ETH_NET_0_1_READONLY`; a decline is error 4001 |
-| `wallet_revokePermissions` | Takes back every row the shim asked for |
+| `wallet_revokePermissions` | Takes back every row the door asked for |
 | `personal_sign`, `eth_signTypedData_v4` | Error 4100 unless the address is the one the origin was given; asks once for `ETH_0_1` `sign`; the confirmation sheet draws on every call |
 | `eth_sendTransaction` | As a signature, and asks for `ETH_NET_0_1` `broadcast` in the same question; the signed bytes are sent once, and only if the page still waits |
 | `wallet_switchEthereumChain` | `null` for the chain the wallet is on, which changes nothing, error 4902 for any other chain: a site never changes the wallet's network, which is the person's setting |
@@ -926,15 +927,9 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 | `eth_sign`, `eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset`, `eth_subscribe` | Error 4200 |
 | any other method | Error -32601 |
 
-- **Events.** A listener for `accountsChanged`, `chainChanged`, `connect` or `disconnect` starts a wait of at most 25 s in main
-  (`compat.awaitEvent`), asked again while a listener is left; main answers it when something changed. The page is told only about
-  its own origin: `accountsChanged` follows the origin's accounts read at that moment as its own call (a connection turned off in
-  site info or on the wallet page, a new address, the same addresses in another order), `connect` the first account, and
-  `disconnect` (4900) the loss of the Account that answered. `wallet_revokePermissions` ends the connection and the reads with it.
-  What a page is owed is kept per tab, at most one event of each name, and dropped when the tab goes to another document.
-  `chainChanged` follows the chain the wallet sends on, read again by the wait every 5 s (no account is read for it): a page that listens is owed it,
-  connected or not, when the chain it was last told (by `eth_chainId`, `net_version` or the wait's first read) is no longer the wallet's, and the `connect` it is
-  owed names that chain.
+- **Events.** A listener for `accountsChanged`, `chainChanged`, `connect` or `disconnect` starts a wait of at most 25 s in main (`door.wait`), asked again while a
+  listener is left; main answers it when something changed, with what the Crypto's `page` reports for the site's own origin. What a page is owed is kept per tab and
+  dropped when the tab goes to another document.
 - **Time.** No time of the browser's ends a request: a question waits for the person, and a signature for the person and then the
   Account, for as long as each takes. The request ends when it is answered, when the page leaves, or when the person presses Cancel (or Escape) on
   the sheet while the Account works (4001, as a Reject). A read the request makes keeps the deadline of the function that reads it.
@@ -944,14 +939,13 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
   OS keyring, no account) and answers 4001 when the person closes it. A close is
   remembered as a Not now would be: a repeated request, and any other ask of the visit, is answered at once with no notice, as in a
   window with an Account. A repeated request while the notice is open joins it.
-- **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
-  the codes of its own wallet the same way. The Bitcoin one is below.
+- **Another wallet name** is another door of its Crypto, mapped onto the codes of its own coin the same way. The Bitcoin one is below.
 
 #### `window.OrivonProviders.BitcoinProvider` over `BTC_0_1` and `BTC_NET_0_1`
 
 A sats-connect dApp (WBIP-004) finds a Bitcoin wallet through `window.btc_providers`, a list of `{ id, name, icon }`, and resolves the
 chosen `id` as a path under `window`. Orivon lists `Orivon` with the id `OrivonProviders.BitcoinProvider` in an ordinary tab's top
-frame, appending to a list another script made and making it when none did. Like the Ethereum shim it exists before the page's first
+frame, appending to a list another script made and making it when none did. Like the Ethereum door it is data of the Bitcoin Crypto, exists before the page's first
 script, in no frame below the top frame and in no extension page, has no authority of its own, and acts only as the origin the
 browser read from the sending frame. It speaks JSON-RPC as the library reads it: `request(method, params)` settles `{ jsonrpc, id,
 result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
@@ -960,7 +954,7 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
 |---|---|
 | `getInfo` | The protocol version, `platform: 'web'`, the methods served; with no connection |
 | `getAddresses`, `getAccounts`, `wallet_connect` | The ordinary code question for `BTC_0_1` `addresses` and `BTC_NET_0_1_READONLY`, naming both addresses; the `payment` address (the site's index on the list it chose, native SegWit by default) and the `ordinals` address (the same index on the Taproot list beside it); a purpose for another chain is left out, and a request naming nothing else is -32602 |
-| `wallet_disconnect` | `null`; takes back every row the shim asked for |
+| `wallet_disconnect` | `null`; takes back every row the door asked for |
 | `getBalance` | The confirmed and unconfirmed sats of the payment address, read through the network reads the origin was given; -32002 with no connection |
 | `signMessage` | A BIP-322 signature with the payment address after the sign question and a confirmation on every call; -32002 for an address the origin was not given |
 | `signPsbt` | The PSBT back with the inputs signed that the page named in `signInputs` (each an address the origin was given, spent by that input) or, when it named none, those that pay to the address the site can sign for; the other inputs lose their key origins before the signer sees them and get them back in the answer. With `broadcast: true` it also asks for `BTC_NET_0_1` `broadcast`, sends the signed transaction once, and answers its id |
@@ -969,14 +963,14 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
 
 - **Errors.** A Reject, a decline or a closed question is -32000, an origin with no connection is -32002, a served method asked
   for something the wallet does not do is -32001, bad parameters are -32602 and anything else is -32603 with no detail.
-- **The security of a PSBT.** The signer signs every input that lists one of the person's keys, and a page writes the PSBT, so the
-  shim signs exactly the inputs the page named and the origin was given the address of, writes the wallet's own key origin on them,
+- **The security of a PSBT.** The Account signs every input that lists one of the person's keys, and a page writes the PSBT, so the
+  Crypto signs exactly the inputs the page named and the origin was given the address of, writes the wallet's own key origin on them,
   and strips the origins of every other input. An input whose amount cannot be proven (a native SegWit input with no previous
   transaction) is refused, with the previous transaction read from the Bitcoin node when the page left it out.
-- **No Account.** As the Ethereum shim: a connecting request shows a notice that says why and is answered -32000 when the person closes it;
+- **No Account.** As the Ethereum door: a connecting request shows a notice that says why and is answered -32000 when the person closes it;
   after a close a repeat is answered -32000 at once, with no notice.
 
-`window.nostr` (NIP-07) is the second such handler, behind `compat.nostr`, mapped onto `NOSTR_0_1` under the same rules as above:
+`window.nostr` (NIP-07) is the Nostr Crypto's door, mapped onto `NOSTR_0_1` under the same rules as above:
 
 | Request | Answer |
 |---|---|
@@ -991,11 +985,11 @@ per tab and site, so a client that fires several requests at login is answered a
 window, a request that would ask shows the notice that says why instead, is `denied` when the person closes it,
 and a close is remembered as a Not now would be: a repeat is `denied` at once, with no notice.
 
-### Compatibility shims: `window.webln` over the payment sheet
+### Page doors: `window.webln` over the payment sheet
 
 A site that offers Lightning finds a wallet through `window.webln`. Orivon offers the one method a payment needs, `sendPayment`, as a
-**shim over `orivon.pay`**: the invoice becomes a payment the person confirms on the payment sheet, through the same gate, and
-the shim gives a page nothing `orivon.pay` would not.
+door of the Bitcoin Crypto whose step `pay` is **`orivon.pay`'s own path**: the invoice becomes a payment the person confirms on the payment sheet, through the same gate, and
+the door gives a page nothing `orivon.pay` would not.
 
 - **Where it exists.** In the main world of an ordinary tab's top frame, installed before the page's first script runs, writable and
   configurable; a frame below the top frame and an extension's own page get none.
@@ -1008,10 +1002,11 @@ the shim gives a page nothing `orivon.pay` would not.
 | `getInfo`, `keysend`, `makeInvoice`, `signMessage`, `verifyMessage`, `lnurl` | Rejects `not supported`, asking and drawing nothing |
 
 - **A payment.** The call needs the person's own click or key press in the tab, spent as `orivon.pay`'s is, and the site's
-  `PAY_0_1` right to ask, asked once per site and taken back with the same switch. Main decodes the invoice: it must be a main-network
+  `PAY_0_1` right to ask, asked once per site and taken back with the same switch. The Crypto reads the invoice and orders the payment, and main holds the order to the amount
+  the invoice asks and draws it under the Crypto's name (`main/payments/door-pay.ts`): it must be a main-network
   BOLT 11 invoice with a signature that verifies, a payment hash, an amount in whole satoshis, and time left to cover the lockup of a
-  Boltz swap to confirm; otherwise the call is rejected, before any question or sheet, with words that say which. The ask is built in
-  main from the invoice's own amount, written in Bitcoin to eight places, with one way to be paid: the invoice. The sheet shows that
+  Boltz swap to confirm; otherwise the call is rejected, before any question or sheet, with words that say which. The amount is
+  written in Bitcoin to eight places, with one way to be paid: the invoice. The sheet shows that
   amount and the ways to pay it; what the invoice's description says is the page's word and is not shown.
 - **The answer.** The preimage the payment ended with is returned only if its SHA-256 is the invoice's payment hash. A payment the
   person did not confirm (Cancel, Escape, no route, a site turned away, a private window, whose person is also told on the sheet or

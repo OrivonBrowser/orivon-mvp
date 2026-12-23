@@ -16,6 +16,12 @@ export { PREINSTALLED_FILE }
 
 const WORDS: OwedWords = { store: 'preinstalled-sites', what: 'The pre-installed sites already tried', file: PREINSTALLED_FILE, maxEntry: 400 }
 
+/** The key the record holds the try of `id`, an integration a later build gave a site, apart from the site's own. */
+export const laterKey = (origin: string, id: string): string => `${origin}#${id}`
+
+/** The ids of `site` that a profile already holding its rows is tried with once. */
+export const laterIdsOf = (site: { readonly ids: readonly string[], readonly later?: readonly string[] }): readonly string[] => (site.later ?? []).filter((id) => site.ids.includes(id))
+
 /** The counted tries a site gets in all. */
 export const MAX_PREINSTALL_TRIES = 3
 
@@ -43,6 +49,8 @@ export interface PreinstallRecord {
   readonly start: (origin: string) => boolean
   /** The browser itself ended a try that was started (a quit): the entry goes back to what stood before `start`, so that stop is not one of the `MAX_CUT_SHORT`. Nothing changes when the site's last entry is not a started one. False when the file could not be written. */
   readonly release: (origin: string) => boolean
+  /** Takes the site's entry out, for a try that found nothing a pre-install adds: the site is as if never tried. False when the file could not be written. */
+  readonly forget: (origin: string) => boolean
   /** Replaces the site's entry with the outcome of the try that was started; `counts` says whether the try is one of the `MAX_PREINSTALL_TRIES`. False when the file could not be written; the site stays started. */
   readonly finish: (origin: string, outcome: PreinstallOutcome, counts: boolean) => boolean
   /** Replaces the site's entry with `outcome` and every try spent, so it is not tried again. False when the file could not be written. */
@@ -107,6 +115,7 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
       const before = cutShortOf(origin) - 1
       return before < 0 || write(origin, before === 0 ? 'cancelled' : before === 1 ? 'started' : `started-${String(before)}`, triesOf(origin))
     },
+    forget: (origin) => entriesOf(origin).every((entry) => list.drop(entry)),
     finish: (origin, outcome, counts) => write(origin, outcome, triesOf(origin) + (counts ? 1 : 0)),
     giveUp: (origin, outcome) => write(origin, outcome, MAX_PREINSTALL_TRIES),
     reopen: (origin) => {
@@ -119,11 +128,12 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
 }
 
 /** Whether the profile's record lets one of `sites` be tried: a start with none has nothing to add. A site whose address is none a site can have adds nothing. */
-export function anyMayBeTried (userData: string, sites: ReadonlyArray<{ readonly site: { readonly address: string } }>): boolean {
+export function anyMayBeTried (userData: string, sites: ReadonlyArray<{ readonly site: { readonly address: string, readonly ids: readonly string[], readonly later?: readonly string[] } }>): boolean {
   const record = createPreinstallRecord({ userData, log: () => {} })
   return sites.some(({ site }) => {
     try {
-      return record.mayTry(originOf(site))
+      const origin = originOf(site)
+      return record.mayTry(origin) || laterIdsOf(site).some((id) => record.mayTry(laterKey(origin, id)))
     } catch {
       return false
     }

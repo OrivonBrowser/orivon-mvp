@@ -20,7 +20,7 @@ export const TUNNEL_NOT_AVAILABLE = 'The tunnel this name goes through is not av
 
 /**
  * The `integration` option of a front, for the tunnel `provider` names now (read on every connection, so a changed tunnel applies to the next). `tunnel` is the tunnel
- * profile the front's identity is (Nym's, the proxy's, the third-party tunnel's), and undefined for the front of the whole browser's tunnel: the verifier host walks a chain for
+ * profile the front's identity is (an installed tunnel's or the proxy's), and undefined for the front of the whole browser's tunnel: the verifier host walks a chain for
  * a name on that route, and its own lookups leave by it. Each front it is made for holds its own places for connections waiting on the chain.
  */
 export type TunnelIntegration = (provider: () => RouteProvider | undefined, tunnel: TunnelKind | undefined) => (target: FrontTarget) => Promise<Socket>

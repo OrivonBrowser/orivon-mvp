@@ -18,7 +18,8 @@ function standing (): { dispatch: HostDispatch, contexts: Array<Record<string, u
     callCode: async () => await Promise.resolve(null),
     callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} }),
     progress: () => {},
-    condition: () => {}
+    condition: () => {},
+    report: () => {}
   }
   const target: { orivonIntegration?: unknown } = {}
   serialised(bridge, target)

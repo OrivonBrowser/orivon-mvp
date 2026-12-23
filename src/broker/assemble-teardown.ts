@@ -30,6 +30,7 @@ export interface Teardown {
   readonly revokePersisted: (origin: string, capability: CapabilityKind) => Promise<boolean>
   readonly revokeUserSelectedPath: (origin: string, pickId: string) => Promise<boolean>
   readonly dropOrigin: (origin: string) => Promise<void>
+  readonly dropRerouted: () => Promise<void>
   readonly endIntegrationSockets: (match?: (principal: string) => boolean, cause?: 'route-moved') => Promise<void>
   readonly endVisit: (origin: string) => Promise<void>
   readonly forgetCodeGrants: (origin: string) => Promise<void>
@@ -145,6 +146,11 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
     await handleTable.dropOrigin(canonical(origin))
   }
 
+  /** See `Broker.dropRerouted`'s own doc. */
+  async function dropRerouted (): Promise<void> {
+    await handleTable.dropRerouted()
+  }
+
   /** See `Broker.endVisit`'s own doc. Kept apart from `dropOrigin`: a route change closes handles while the page stays open. */
   async function endVisit (origin: string): Promise<void> {
     codeGrants.dropOrigin(canonical(origin))
@@ -183,5 +189,5 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
     await Promise.all(ended)
   }
 
-  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin }
+  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, dropRerouted, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin }
 }

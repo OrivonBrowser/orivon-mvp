@@ -1,4 +1,4 @@
-// The runner keeps the legs it reads again: a Bitcoin leg's intent to send is on disk before the first send, a payment that keeps a send or a swap is never dropped to make
+// The runner keeps the legs it reads again: a Bitcoin leg's intent to send is on disk before the first send, a payment that keeps a send is never dropped to make
 // room, and a payment refused for a send that may still be mined reads that send at once, so that one the network now shows goes on.
 import { chmodSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -8,14 +8,14 @@ import { NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL } from '../executors/unresolv
 import type { LegState } from '../executors/executor.js'
 import { MAX_PAYMENTS } from '../in-progress-model.js'
 import { heldOf, legOf, NOW, PAYEE, paymentOf, planOf, storedLeg } from './payments-fixture.js'
-import { bitcoinHeld, ID, launch, paymentWith, unresolvedHeld, watchedHeld } from './runner-launch.js'
+import { bitcoinHeld, ID, launch, paymentWith, unresolvedHeld } from './runner-launch.js'
 
 /** What an executor answers when the network refused the send: the leg is over. */
 const failedWith = (state: LegState): LegState => ({ ...state, phase: 'failed', failure: 'the network did not accept the payment' })
 
 const idAt = (at: number): string => `00000000000000${at.toString(16).padStart(2, '0')}`
 
-/** A payment that failed and is kept: a send that may still arrive, or a watched swap. */
+/** A payment that failed and is kept: a send that may still arrive. */
 const keptAt = (at: number, held: LegState): ReturnType<typeof paymentOf> => ({ ...paymentWith(held), id: idAt(at) })
 
 describe('the intent to send, kept before the first send of a Bitcoin leg', () => {
@@ -85,15 +85,15 @@ describe('the intent to send, when the disk refuses it', () => {
 })
 
 describe('a payment begun when the file is full', () => {
-  it('is refused with the reason, and nothing is dropped, when every payment in the file keeps a send or a swap that is read again', async () => {
-    const kept = Array.from({ length: MAX_PAYMENTS }, (_, at) => keptAt(at, at % 2 === 0 ? watchedHeld() : unresolvedHeld()))
+  it('is refused with the reason, and nothing is dropped, when every payment in the file keeps a send that is read again', async () => {
+    const kept = Array.from({ length: MAX_PAYMENTS }, (_, at) => keptAt(at, unresolvedHeld()))
     const run = launch(kept, { watch: (state) => state })
     run.runner.resume()
     await run.runner.settled()
     const begun = run.runner.begin(planOf([legOf(true)]))
     expect(begun).toEqual({ ok: false, reason: 'busy', kept: true })
     expect(run.file().payments).toHaveLength(MAX_PAYMENTS)
-    expect(run.logs.join('\n')).toMatch(/none can be dropped to make room: each is running, was let go, keeps a send or a swap that is still read, or tells the person something/)
+    expect(run.logs.join('\n')).toMatch(/none can be dropped to make room: each is running, was let go, keeps a send that is still read, or tells the person something/)
     expect(KEPT_FULL_WORDS).toMatch(/Dismiss one in the Payments panel/)
   })
 
@@ -183,6 +183,23 @@ describe('a send the site was told had failed, shown by a node afterwards', () =
     expect(item?.now).toMatch(/after the site was told it had failed/)
     expect(run.runner.problems()).toMatchObject([{ paymentId: ID, reason: 'paid-late' }])
     expect(run.logs.join('\n')).toMatch(/was paid after the site was told it had failed/)
+    expect(run.runner.dismiss(ID)).toBe(true)
+    expect(run.file().payments).toEqual([])
+  })
+
+  it('keeps the record of one paid on a node\'s word that nobody could check, says so, and lets the person dismiss it', async () => {
+    const going = paymentWith(bitcoinHeld({ phase: 'confirming' }))
+    const run = launch([{ ...going, legs: going.legs.map(({ stop: _stop, ...leg }) => ({ ...leg, state: 'confirming' as const })) }], { advance: (state) => ({ ...paid(state), unchecked: true }) })
+    run.runner.resume()
+    await run.runner.settled()
+    const [item] = run.runner.view().items
+    expect(item).toMatchObject({ status: 'done', actions: ['dismiss'] })
+    expect(item?.now).toBe('Done: a node says this payment is in a block and went through. Orivon could not check it, because the block is too old.')
+    expect(run.logs.join('\n')).toMatch(/was paid by the word of a node/)
+    const next = launch(run.file().payments as unknown as Parameters<typeof launch>[0], { advance: (state) => state })
+    next.runner.resume()
+    await next.runner.settled()
+    expect(next.runner.view().items[0]).toMatchObject({ status: 'done', now: item?.now })
     expect(run.runner.dismiss(ID)).toBe(true)
     expect(run.file().payments).toEqual([])
   })

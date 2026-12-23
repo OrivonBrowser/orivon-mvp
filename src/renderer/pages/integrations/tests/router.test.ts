@@ -26,13 +26,16 @@ describe('placeFor', () => {
     ['/type/link-scheme', { view: 'type', type: 'link-scheme' }],
     ['/health', { view: 'health' }],
     ['/loading', { view: 'loading' }],
-    ['/models', { view: 'models' }],
     ['/packages', { view: 'packages' }],
     ['/package/orivon.ipfs', { view: 'package', name: 'orivon.ipfs' }],
     ['/package/com.example.fixture-shelf', { view: 'package', name: 'com.example.fixture-shelf' }],
     ['/unpacked', { view: 'unpacked' }]
   ])('reads %s', (path, place) => {
     expect(placeFor(`${IN}${path}`)).toEqual({ place, canonical: null })
+  })
+
+  it('opens Nodes with the model code chosen for the address the Models page had', () => {
+    expect(placeFor(`${IN}/models`)).toEqual({ place: { view: 'type', type: 'network-node', code: 'LLM_0_1' }, canonical: `${IN}/type/network-node?code=LLM_0_1` })
   })
 
   it('reads the address of every type as that type\'s list, and the address of an extension as it did', () => {

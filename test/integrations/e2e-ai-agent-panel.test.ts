@@ -10,8 +10,8 @@
 // whether a panel is open and how its work last ended.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-panel.test.ts
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -19,7 +19,8 @@ import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../support/smoke-
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { runCommand, waitOverlay } from '../support/auth-support.js'
 import { launchShell } from '../support/qa-helpers.js'
-import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { pickableDir } from '../support/pickable-dir.js'
+import { answerQuestion, nativeDialogsAsked, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -28,6 +29,8 @@ import {
   framedOverlay, holdCall, hostPages, hostState, live, PANEL_URL, panelPage, panelPages, recordScores, reportedAgent, scoreCalls, sidePanel, slowCallOpen,
   slowCallsWithdrawn, SLOW_SITE, toggleAgent, viewAt
 } from './ai-agent-panel-support.js'
+import { treeOf } from '../../src/packages/agent/e2e/builtin-agent-workspace-support.js'
+import { seam } from './channel-support.js'
 import { KINDS, startProbes } from './seal-probe-support.js'
 import type { Kind } from './seal-probe-support.js'
 
@@ -236,6 +239,80 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       } finally {
         await closeElectron(allowed.app)
       }
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+const SAVED = [{ path: 'index.html', text: '<p>a</p>' }, { path: 'css/site.css', text: 'p {}' }]
+const SAVED_TREE = { 'css/site.css': 'p {}', 'index.html': '<p>a</p>' }
+
+it('[app:ai-agent-panel-saves-a-folder-only-where-the-person-picks] the panel of an agent the person added saves files into the folder they pick, only on their press, never outside it, over a file, through a link or into the browser\'s own data', async () => {
+  await runPhase('ai-agent-panel-save', async (record) => {
+    const check = (name: string, pass: boolean, detail?: string): void => {
+      console.log(`${pass ? 'ok    ' : 'NOT OK'} ${name}`)
+      record(name, pass, detail)
+    }
+    let rig: Rig | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startAgentSites()
+      app = await launchPhase(rig, { names: AGENT_NAMES, owners: AGENT_OWNERS })
+      const running = app
+      const chrome = findChrome(app)
+      await stubNativeDialogs(app)
+      await addFrom(app, ORIGIN_A)
+      await (await waitQuestion(app)).waitForSelector('.q:not(.arming)')
+      await answerQuestion(app, 'Add to browser')
+      await (await waitQuestion(app)).waitForSelector('.q:not(.arming)')
+      await answerQuestion(app, 'Replace')
+      expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
+      await runCommand(chrome, 'aiAgent.toggle')
+      const panel = await panelPage(app)
+      const asked = async (): Promise<number> => (await nativeDialogsAsked(running)).filter((name) => name === 'showOpenDialog').length
+      const answer = async (): Promise<string> => (await panel.locator('#saved').textContent()) ?? ''
+      /** Presses Save with `files`, the folder the picker answers being `folder` (none: the person cancels), and reads the answer. */
+      const press = async (files: unknown, folder?: string): Promise<{ outcome?: string, files?: number, words?: string }> => {
+        await stubNativeDialogs(running, { open: folder === undefined ? [] : [folder] })
+        await panel.evaluate((given) => { (window as unknown as { files: unknown }).files = given; document.getElementById('saved')!.textContent = '' }, files)
+        await panel.locator('#save').click()
+        expect(await waitFor(async () => (await answer()) !== '', 30_000)).toBe(true)
+        return JSON.parse(await answer()) as { outcome?: string, files?: number, words?: string }
+      }
+
+      check('the agent\'s hidden page is given no way to save', await seam<string>(app, 'call', PRINCIPAL_A, 'hostHasPanelBridge') === 'undefined')
+
+      // Every evaluate grants the page a press that lasts a few seconds: the call is made after the one that started it has run out.
+      const folder = pickableDir('orivon-agent-panel-save-')
+      await stubNativeDialogs(app, { open: [folder] })
+      await panel.evaluate(() => {
+        const page = window as unknown as { orivonAgentPanel?: { saveFolder: (files: unknown) => Promise<unknown> }, bare?: unknown }
+        setTimeout(() => { page.orivonAgentPanel?.saveFolder([{ path: 'bare.txt', text: 'x' }]).then((result) => { page.bare = result }, (error: unknown) => { page.bare = { error: String(error) } }) }, 7000)
+      })
+      await panel.waitForFunction(() => (window as unknown as { bare?: unknown }).bare !== undefined, undefined, { timeout: 30_000, polling: 250 })
+      const bare = JSON.stringify(await panel.evaluate(() => (window as unknown as { bare?: unknown }).bare))
+      check(`with no fresh press nothing is saved and no picker opens (${bare})`, bare === JSON.stringify({ outcome: 'refused', words: 'Nothing is saved until you press Save as a folder.' }) && (await asked()) === 0)
+
+      const escaped = await press([{ path: 'ok.txt', text: 'x' }, { path: '../escape.txt', text: 'x' }], folder)
+      check(`a path out of the folder is refused before the picker opens (${JSON.stringify(escaped)})`, escaped.outcome === 'refused' && (await asked()) === 0 && !existsSync(join(dirname(folder), 'escape.txt')) && Object.keys(treeOf(folder)).length === 0)
+
+      const saved = await press(SAVED, folder)
+      check(`a press saves exactly the files into the folder the person picks (${JSON.stringify(saved)})`, saved.outcome === 'saved' && saved.files === 2 && JSON.stringify(treeOf(folder)) === JSON.stringify(SAVED_TREE) && (await asked()) === 1)
+      const again = await press(SAVED, folder)
+      check(`a second save overwrites nothing and says which file is there (${again.words ?? ''})`, again.outcome === 'refused' && again.words?.startsWith('The folder already holds a file named ') === true && (await asked()) === 1 && JSON.stringify(treeOf(folder)) === JSON.stringify(SAVED_TREE))
+
+      const outside = pickableDir('orivon-agent-panel-outside-')
+      const linked = pickableDir('orivon-agent-panel-link-')
+      symlinkSync(outside, join(linked, 'css'), 'junction')
+      const followed = await press(SAVED, linked)
+      check(`a link in the folder is not followed (${followed.words ?? ''})`, followed.outcome === 'refused' && followed.words?.includes('link named css') === true && Object.keys(treeOf(outside)).length === 0 && !existsSync(join(linked, 'index.html')))
+
+      const own = await press(SAVED, profileOf(app))
+      check(`the browser's own data is never a place to save (${own.words ?? ''})`, own.outcome === 'refused' && own.words?.startsWith('That folder cannot be used: this folder holds Orivon\'s own data.') === true)
+      check('cancelling the picker saves nothing and says so', (await press(SAVED)).outcome === 'cancelled')
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig?.close()

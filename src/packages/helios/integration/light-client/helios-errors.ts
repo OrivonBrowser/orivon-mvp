@@ -72,6 +72,12 @@ export const CUT_SHORT_REASON = 'this network cuts connections short: use a VPN 
 /** What Settings and a .eth error page say when the light client was given no block. */
 export const NO_BLOCK_REASON = 'no beacon server gave a block of the chain, so the light client has none to start from'
 
+/** Whether Helios's words say that a transaction is in a block older than the history it proves blocks against: the servers gave it, and no later read proves it. */
+export function tooOldToProve (reason: string): boolean {
+  const outside = OUTSIDE_HISTORY.exec(reason)
+  return outside !== null && BigInt(outside[1] as string) < BigInt(outside[2] as string)
+}
+
 /** Helios's failure when the consensus server answers 404 to the bootstrap request: the checkpoint it was given is not one that server starts a light client from. A 404 of any other request, and a failed request, are not it. */
 const BOOTSTRAP_MISSING = /could not fetch bootstrap:.*status: 404/s
 

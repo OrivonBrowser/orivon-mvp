@@ -16,8 +16,8 @@ function errorsOf (mutate: (module: Json) => void): string {
 }
 
 describe('a network node module\'s node kind', () => {
-  it('is price, network, chain or other', () => {
-    expect([...NODE_KINDS]).toEqual(['price', 'network', 'chain', 'other'])
+  it('is price, network, chain, model or other', () => {
+    expect([...NODE_KINDS]).toEqual(['price', 'network', 'chain', 'model', 'other'])
   })
 
   it.each(NODE_KINDS)('accepts %s on a module of kind network-node', (nodeKind) => {
@@ -34,7 +34,7 @@ describe('a network node module\'s node kind', () => {
   })
 
   it.each([['an unknown word', 'oracle'], ['upper case', 'Price'], ['an empty string', ''], ['a number', 3], ['null', null], ['a list', ['price']]])('refuses %s', (_what, nodeKind) => {
-    expect(errorsOf((module) => { module.nodeKind = nodeKind })).toContain('nodeKind: must be one of price, network, chain, other')
+    expect(errorsOf((module) => { module.nodeKind = nodeKind })).toContain('nodeKind: must be one of price, network, chain, model, other')
   })
 
   it('is refused on a module that is not of kind network-node', () => {
@@ -66,7 +66,7 @@ describe('the official network nodes', () => {
     THORNODE_NET_0_1: 'chain',
     SEPOLIA_NET_0_1: 'chain',
     HOODI_NET_0_1: 'chain',
-    LLM_0_1: 'other',
+    LLM_0_1: 'model',
     BOLTZ_NET_0_1: 'other',
     PINNING_0_1: 'other'
   }

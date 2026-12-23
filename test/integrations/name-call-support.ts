@@ -8,7 +8,6 @@ import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { writeContenthash } from '../../src/standards/record-writing.js'
 import { canonicalJson } from '../../src/standards/canonical-json.js'
-import { ERC1967_IMPLEMENTATION_SLOT } from '../../src/wallet/eth/code-walk.js'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import type { ConfirmText } from '../support/confirm-support.js'
 import type { Reply, RpcCall } from '../support/eth-rpc-fixture.js'
@@ -18,6 +17,9 @@ import { bucketOf } from '../web3/score-provider-support.js'
 import { openSite, runCode, useAnswersOnce } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import type { Provider } from './score-providers-support.js'
+
+/** The ERC-1967 implementation slot: keccak-256("eip1967.proxy.implementation") minus one. */
+const ERC1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
 
 /** The address the fixture node says holds every name. */
 export const HELD_BY = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
@@ -85,7 +87,7 @@ export function operationFiles (rated: readonly string[], confirmed: Readonly<Re
 }
 
 /** The line the sign flow writes to the log for each sheet it reads, and the head of a line that says why it did not. */
-export const WORDS_FROM = '[wallet] name call'
+export const WORDS_FROM = 'name call'
 export const UNKNOWN = /^Contract call \(unknown function 0x[0-9a-f]{8}\)$/
 /** The danger the sheet of a call to a declared contract whose code or implementation is not what was checked carries. */
 export const CHANGED = 'This contract changed since it was checked: effect unknown'
@@ -185,6 +187,9 @@ export interface StepSheet {
   /** The rows the shell wrote, and the rows that came from the request, each as "label: value". */
   readonly shellRows: string[]
   readonly payloadRows: string[]
+  /** The caption of the box of the step, and the flags an installed Crypto wrote, drawn in it as quoted lines. */
+  readonly caption: string
+  readonly said: string[]
 }
 
 export interface SeriesSheet extends ConfirmText {
@@ -199,7 +204,9 @@ const stepsOf = async (sheet: Page): Promise<StepSheet[]> => await sheet.evaluat
     chips: texts(item, '.cs-chip'),
     dangers: texts(item, '.cs-chip.danger'),
     shellRows: rows(item, 'dl.cs-rows:not(.cs-payload-rows)'),
-    payloadRows: rows(item, '.cs-payload-rows')
+    payloadRows: rows(item, '.cs-payload-rows'),
+    caption: (item.querySelector('.cs-payload-caption')?.textContent ?? '').trim(),
+    said: texts(item, '.cs-said-chips li.cs-quoted')
   }))
 })
 

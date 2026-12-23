@@ -88,7 +88,7 @@ async function dapp (): Promise<{ server: AppServer, view: Page }> {
   return { server, view: await visit(app, chrome, `${server.origin}/`) }
 }
 
-it('[app:ethereum-provider-announces-orivon] has window.ethereum before the first script runs, writable and configurable, and answers a requestProvider with Orivon', async () => {
+it('[app:ethereum-provider-announces-orivon] has window.ethereum before the first script runs, writable and configurable, and answers a requestProvider with the name of the Crypto that declares it', async () => {
   const { view } = await dapp()
 
   const first = await view.evaluate(() => (window as unknown as { __first: unknown }).__first)
@@ -97,7 +97,7 @@ it('[app:ethereum-provider-announces-orivon] has window.ethereum before the firs
   const announced = await view.evaluate(() => (window as unknown as { __announced: Array<{ name: string, rdns: string, uuid: string, icon: string, frozen: boolean, sameProvider: boolean }> }).__announced)
   expect(announced.length).toBeGreaterThanOrEqual(1)
   for (const entry of announced) {
-    expect(entry).toMatchObject({ name: 'Orivon', rdns: 'org.orivon', icon: 'data:image/svg+xml;base64,', frozen: true, sameProvider: true })
+    expect(entry).toMatchObject({ name: ETH_CRYPTO_NAME, rdns: 'org.orivon', icon: 'data:image/svg+xml;base64,', frozen: true, sameProvider: true })
     expect(entry.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   }
   expect(await noNativeDialogs(app)).toEqual([])
@@ -268,7 +268,7 @@ function signInMessage (host: string, parts: { readonly statement: string, reado
   ].join('\n')
 }
 
-it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the browser\'s own three cautions on a sign-in whatever the installed Crypto wrote, rates it high so it takes two presses, and asks the Account nothing after Reject', async () => {
+it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws a sign-in as the installed Crypto reads it, with no caution of the browser\'s own beside it, asks at the risk that Crypto says, and asks the Account nothing after Reject', async () => {
   const where = await dapp()
   await connect(where)
   const host = new URL(where.server.origin).host
@@ -281,10 +281,10 @@ it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the browser\'s own t
   await allowOnThisSite(app)
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
-  expect(read.readBy, 'the installed Crypto read the request, so the cautions are not its words').toMatch(readByLine(ETH_CRYPTO_NAME))
-  expect(read.chips).toEqual([`The statement is ${statement.length.toString()} characters: read it to the end`, 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
-  expect(read.risk).toMatch(/high/i)
-  expect(read.confirm).toBe('Sign (press twice)')
+  expect(read.readBy, 'the sheet names the one reading there is').toMatch(readByLine(ETH_CRYPTO_NAME))
+  // This Crypto warns of nothing. What the wallet's own warns of in such a message is held in src/packages/wallet/e2e/e2e-ethereum-sign-in-and-fee.test.ts.
+  expect(read.chips).toEqual([])
+  expect(read.risk).toMatch(/medium/i)
   expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing while the person decides').toBe(askedBefore)
 
   await pressReject(sheet)

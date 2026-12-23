@@ -6,7 +6,6 @@ import type { TabManager } from './shell/tabs.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
 import { openBeside } from './shell/open-beside.js'
-import { openedInFront } from './shell/redirect-capture.js'
 import { createShellServices } from './shell/shell-services.js'
 import { createShellSoftening, questionTabOn } from './shell/shell-softening.js'
 import { runShellAfterStart, runShellInstallers } from './shell/shell-installers.js'
@@ -74,7 +73,9 @@ import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { installPageReads } from './browsing/install-page-reads.js'
 import { forgetEvents } from './verifier/forget-events.js'
 import { installStandards } from './standards/install-standards.js'
+import { builtInCarryStep } from './integrations/built-in-carry.js'
 import { lendEarlierSettings } from '../packages/preinstalled.js'
+import { openModelVault } from './keyring/model-vault.js'
 import { alsoAfterEachPass, carryInputsOf } from './preinstalled/carry-inputs.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { installHeldSources } from './shell/install-held-sources.js'
@@ -98,6 +99,7 @@ import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 import { createFatalExit } from './startup/fatal-exit.js'
 import { endStartAtCritical, recordFatal } from './startup/record-fatal.js'
+import { makeListenerRoom } from './listener-room.js'
 
 // Do not add `ozone-platform: x11` here: the GPU process crashes under XWayland.
 // A window that never appears is `shell/window-frame.ts`'s `showOnce` (README.md, Design notes).
@@ -190,11 +192,6 @@ app.on('before-quit', (event) => {
 /** A private directory a crash left is removed a while after start, when nothing else needs the disk. */
 const SWEEP_DELAY_MS = 20_000
 
-/** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
-const APP_LISTENER_ROOM = 28
-/** Eleven installers also watch each page's navigation, a page no tab holds among them; the ceiling is just above, so that a listener added again and again still warns. */
-const PAGE_LISTENER_ROOM = 16
-
 export { recordFatal }
 
 /** Starts the browser this process is. */
@@ -210,9 +207,7 @@ export function boot (runtime: Runtime): void {
   printStartupLineAtCap()
   // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
   moveLongNamedPartitionFolders(runtime.dir)
-  app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
-  // The first to hear of a page, so it has room before anybody watches it.
-  app.on('web-contents-created', (_event, contents) => { contents.setMaxListeners(Math.max(contents.getMaxListeners(), PAGE_LISTENER_ROOM)) })
+  makeListenerRoom(app)
   // Before any session: each one asks for its spelling dictionary as it is made (spellcheck/README.md).
   const dictionaries = holdDictionaries(app)
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.
@@ -298,8 +293,9 @@ export function boot (runtime: Runtime): void {
     publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin, asking) => questionTabOn(shell.windows.liveTabsOn(origin), origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn }, asking), siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
     const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveNameContent: verifierNameContentCid, canonicalName: verifierCanonical })
-    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet has its rows only then)
-    installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierSiteId, siteIds: hostedSiteIds, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, settings: { retiredValue: (key) => shell.settings.retiredValue(key), dropRetired: (key) => { shell.settings.dropRetired(key) }, isLoaded: () => shell.settings.isLoaded() }, retirementsOf: codeRetirementsOf, forgets: forgetEvents, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
+    const modelVault = openModelVault(app.getPath('userData'), ctx.privateSession)
+    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, modelVault, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), retiredValue: (key) => shell.settings.retiredValue(key), dropRetired: (key) => { shell.settings.dropRetired(key) }, onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet has its rows only then)
+    installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierSiteId, siteIds: hostedSiteIds, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { vault: modelVault }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, settings: { retiredValue: (key) => shell.settings.retiredValue(key), dropRetired: (key) => { shell.settings.dropRetired(key) }, isLoaded: () => shell.settings.isLoaded() }, retirementsOf: codeRetirementsOf, forgets: forgetEvents, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
     // The wallet's codes, and the gate and sheet `orivon.pay`, a link a row reads as a payment and `window.webln` pay through.
@@ -313,6 +309,7 @@ export function boot (runtime: Runtime): void {
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen bookmarks bar rather than changing after it is on screen, and so a page
     // starred in the first moments is added to the bookmarks on disk, not to an empty tree the file then replaces.
+    const carryBuiltIns = alsoAfterEachPass(builtInCarryStep(ctx))
     const storesRead = loads.then(() => {
       markStartup('storesLoaded')
       carryOn() // the earlier switch is read from the settings file, so it is carried only once the file is read: before this line every setting reads as its default
@@ -326,8 +323,12 @@ export function boot (runtime: Runtime): void {
       bring: () => {
         if (ctx.integrations === undefined) return
         shell.scoreSources.override(bringKeptSettings({ service: ctx.integrations, install: ctx.integrationInstall, settings: shell.settings, isDevEthName }))
+        carryBuiltIns()
       },
-      bringModes: () => { ctx.integrations?.carryModes(ctx.integrationInstall?.rowCarries ?? []) }
+      bringModes: () => {
+        ctx.integrations?.carryModes(ctx.integrationInstall?.rowCarries ?? [])
+        carryBuiltIns()
+      }
     })
     await storesRead
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.

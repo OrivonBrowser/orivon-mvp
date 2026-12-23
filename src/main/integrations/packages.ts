@@ -63,20 +63,22 @@ export interface PackageCard {
   readonly hasGui: boolean
 }
 
-/** A browser extension a package carries in its own files, which the Info page offers to add. */
+/** Something a package carries in its own files that no start adds: a browser extension, or an integration that runs a program, which the Info page offers to add. */
 export interface CarriedMember {
   /** The declaration's id in the package's manifest, which Add is asked with. */
   readonly id: string
   readonly name: string
   /** Whether the browser holds the copy this declaration installed. */
   readonly added: boolean
+  /** Set for an integration that runs a program on this computer; absent for an extension. */
+  readonly program?: true
 }
 
 /** What the Info page shows: the card and what a card leaves out. */
 export interface PackageDetail extends PackageCard {
   readonly description?: string
   readonly homepage?: string
-  /** The extensions the package carries, when it carries any: read from the package's site when the Info page asks, never part of a card. */
+  /** What the package carries and the person adds, when it carries any: read from the package's site when the Info page asks, never part of a card. */
   readonly carries?: readonly CarriedMember[]
 }
 
@@ -92,7 +94,7 @@ export interface PackagesInput {
   /** Whether the build's own list of packets pairs `origin` with its package name. Without it, or while the list is not known, no package is carried. */
   readonly carried?: (origin: string) => boolean
   /**
-   * The packages the build's own list of packets pairs with an origin and the profile added (`PackageNames.listed`). One whose origin holds nothing here is still a card, carried, with no member: the page of
+   * The packages the build's own list of packets pairs with an origin that the profile added, or that the person adds themselves (`PackageNames.listed`). One whose origin holds nothing here is still a card, carried, with no member: the page of
    * the package stays reachable and offers what it carries. Without it, or while the list is not known, a package exists only while its origin holds a row.
    */
   readonly listed?: readonly ListedPackage[]
@@ -171,10 +173,10 @@ function builtInPackages (input: PackagesInput, installed: ReadonlySet<string>):
     })
 }
 
-/** The card of a package the build carries whose origin holds nothing: the build's list gives its name, origin and title, and a card has nothing else to say. */
+/** The card of a package the build carries whose origin holds nothing: the build's list gives its name, origin, title and words, and it has nothing else to say. */
 function emptyCard (pair: ListedPackage): PackageDetail {
   const site = siteOf(pair.origin)
-  return { name: pair.name, title: pair.title ?? site, builtIn: false, origin: pair.origin, site, verified: isVerifiedName(pair.name, pair.origin, () => true), carried: true, members: [], hasGui: false }
+  return { name: pair.name, title: pair.title ?? site, builtIn: false, origin: pair.origin, site, verified: isVerifiedName(pair.name, pair.origin, () => true), carried: true, ...(pair.summary === undefined ? {} : { summary: pair.summary }), ...(pair.description === undefined ? {} : { description: pair.description }), members: [], hasGui: false }
 }
 
 function installedPackages (input: PackagesInput): Held[] {

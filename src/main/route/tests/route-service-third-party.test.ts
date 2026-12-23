@@ -1,13 +1,12 @@
-// The third-party tunnel through the route service: where the kind leaves, what signs in to it, what the setting reads as while
-// none is active, the local nodes that follow it, and what happens to what chose it when the integration goes.
+// The installed tunnels through the route service: where each leaves, what signs in to it, what the setting reads as while its
+// tunnel is gone, the local nodes that follow it, and what happens to what chose one when the integration goes.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isolationCredentials } from '../../../broker/route/socks5.js'
 import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
-import { INTEGRATION_TUNNEL_TARGET } from '../integration-tunnel-server.js'
-import { NYM_TARGET } from '../nym-provider.js'
-import type { NymSubsystem } from '../nym-subsystem.js'
+import { tunnelTarget } from '../tunnel-targets.js'
+import { keepTunnelKey, principalOfKey, tunnelKeyOf } from '../tunnel-keys.js'
 import { THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
 import { createRouteService } from '../route-service.js'
 import type { ProxySettings, RouteService, RouteServiceOptions } from '../route-service.js'
@@ -18,24 +17,27 @@ import type { ActiveTunnel, ThirdPartyTunnels } from '../third-party-tunnels.js'
 const SITE = 'https://tunnel-lover.example'
 const TOR: ActiveTunnel = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
 const OTHER: ActiveTunnel = { principal: 'integration:https://other.example#tunnel', name: 'Other' }
+const INSTALLED = tunnelTarget('integration')
+// The profile records Tor as the tunnel the shared key stands for, as its routes file does; a key recorded for none is `removed-tunnel.test.ts`.
+keepTunnelKey(TOR.principal, 'integration')
+/** The tunnel the build's packet list carries over under the key `nym`. */
+const NYM: ActiveTunnel = { principal: principalOfKey('nym') ?? '', name: 'Nym' }
 const SECRET = new Uint8Array(32).fill(7)
-const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 4, secret: 'nym-secret' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
 
 const closers: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of closers.splice(0)) await close() })
 
-/** The integrations as the route layer sees them: one that can be made active, removed or replaced, and the endpoint it is asked for. */
-function tunnels (first: ActiveTunnel | undefined, endpoint: (principal: string) => Promise<{ port: number, secret: string }> = async () => { throw new Error('no server') }, installed?: readonly string[]) {
-  let current = first
+/** The integrations as the route layer sees them: those that are on can be replaced or removed, and the endpoint each is asked for. The first is the first in the person's order. */
+function tunnels (first: ActiveTunnel | undefined, endpoint: (principal: string) => Promise<{ port: number, secret: string }> = async () => { throw new Error('no server') }) {
+  let current: ActiveTunnel[] = first === undefined ? [] : [first]
   const listeners = new Set<() => void>()
   const asked: string[] = []
   const source: ThirdPartyTunnels = {
-    active: () => current,
+    on: () => current.map((tunnel) => ({ ...tunnel, key: tunnelKeyOf(tunnel.principal) })),
     endpoint: async (principal) => { asked.push(principal); return await endpoint(principal) },
-    onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-    ...(installed === undefined ? {} : { installed: (principal: string) => installed.includes(principal) })
+    onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
   }
-  return { source, asked, set: (next: ActiveTunnel | undefined) => { current = next; for (const listener of [...listeners]) listener() } }
+  return { source, asked, set: (...next: Array<ActiveTunnel | undefined>) => { current = next.filter((one): one is ActiveTunnel => one !== undefined); for (const listener of [...listeners]) listener() } }
 }
 
 function settingsWith (kind: TunnelKind, everywhere: boolean, proxy = '127.0.0.1:9050'): ProxySettings & { setKind: (next: TunnelKind) => void } {
@@ -51,7 +53,7 @@ function settingsWith (kind: TunnelKind, everywhere: boolean, proxy = '127.0.0.1
 function service (kind: TunnelKind, everywhere = false, extra: Partial<RouteServiceOptions> = {}): { routes: RouteService, store: RouteStore } {
   const store = new RouteStore(null)
   const routes = createRouteService({
-    store, savedProxy: '127.0.0.1:9050', savedKind: kind, savedEverywhere: everywhere, nym: FAKE_NYM, isolationSecret: SECRET, ...extra,
+    store, savedProxy: '127.0.0.1:9050', savedKind: kind, savedEverywhere: everywhere, isolationSecret: SECRET, ...extra,
     electron: { isApp: () => false, broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
   })
   closers.push(async () => { await routes.hub.dispose() })
@@ -61,22 +63,40 @@ function service (kind: TunnelKind, everywhere = false, extra: Partial<RouteServ
 describe('where the third-party tunnel leaves', () => {
   it('is the integration\'s server while one is active, and never the person\'s SOCKS5 address', () => {
     const { routes } = service('nym')
-    routes.followThirdPartyTunnels(tunnels(TOR).source)
+    const both = tunnels(TOR)
+    both.set(TOR, NYM)
+    routes.followThirdPartyTunnels(both.source)
 
-    expect(routes.targetOf('integration')).toEqual(INTEGRATION_TUNNEL_TARGET)
+    expect(routes.targetOf('integration')).toEqual(INSTALLED)
     expect(routes.targetOf('socks5')).toEqual({ host: '127.0.0.1', port: 9050 })
-    expect(routes.targetOf('nym')).toEqual(NYM_TARGET)
+    expect(routes.targetOf('nym')).toEqual(tunnelTarget('nym'))
   })
 
-  it('is nowhere once the registry says none is active, so a switch to it is refused, and it waits until the registry has said', () => {
+  it('is nowhere once the registry says its tunnel is not on, so a switch to it is refused, and it waits until the registry has said', () => {
     const waiting = service('nym')
-    expect(waiting.routes.targetOf('integration')).toEqual(INTEGRATION_TUNNEL_TARGET)
+    expect(waiting.routes.targetOf('integration')).toEqual(INSTALLED)
 
     const { routes } = service('nym')
     routes.followThirdPartyTunnels(tunnels(undefined).source)
     expect(routes.targetOf('integration')).toBeUndefined()
     expect(routes.routeSwitch.blockedFor(SITE, 'integration'), 'with a word of its own, not the proxy\'s').toBe('no-integration')
-    expect(routes.routeSwitch.blockedFor(SITE, 'nym')).toBeUndefined()
+
+    const carried = tunnels(undefined)
+    carried.set(NYM)
+    const other = service('nym').routes
+    other.followThirdPartyTunnels(carried.source)
+    expect(other.routeSwitch.blockedFor(SITE, 'nym')).toBeUndefined()
+  })
+
+  it('never hands the shared key to another tunnel, the one the build carries over among them, though it is the first one on', () => {
+    const { routes } = service('socks5')
+    const both = tunnels(undefined)
+    both.set(NYM, OTHER)
+    routes.followThirdPartyTunnels(both.source)
+    expect(routes.targetOf('integration'), 'the removed tunnel is replaced by neither').toBeUndefined()
+
+    both.set(NYM, OTHER, TOR)
+    expect(routes.activeTunnel()?.principal).toBe(TOR.principal)
   })
 
   it('is signed in to with the isolation name of the identity and the server\'s secret, and the active integration is the one asked', async () => {
@@ -102,29 +122,28 @@ describe('where the third-party tunnel leaves', () => {
   })
 })
 
-describe('the setting that chose the third-party tunnel', () => {
-  it('reads as the built-in tunnel while none is active, and as the third-party one once one is', () => {
+describe('the setting that chose the installed tunnel', () => {
+  it('stays as saved while that tunnel is not on, refusing, and goes through it once it is', () => {
     const { routes } = service('integration', true)
     const asked = tunnels(undefined)
     routes.followThirdPartyTunnels(asked.source)
 
-    expect(routes.defaultKind()).toBe('nym')
-    expect(routes.proxy()).toEqual(NYM_TARGET)
-    expect(routes.hub.kindOf('orivon-shared-tunnel')).toBe('nym')
+    expect(routes.defaultKind()).toBe('integration')
+    expect(routes.proxy()).toBeUndefined()
+    expect(routes.hub.kindOf('orivon-shared-tunnel')).toBe('integration')
 
     asked.set(TOR)
 
-    expect(routes.defaultKind()).toBe('integration')
-    expect(routes.proxy()).toEqual(INTEGRATION_TUNNEL_TARGET)
+    expect(routes.proxy()).toEqual(INSTALLED)
     expect(routes.hub.kindOf('orivon-shared-tunnel')).toBe('integration')
   })
 
-  it('stays as saved while the registry has not said which is active: the whole browser waits on it, and does not go through Nym', () => {
+  it('stays as saved while the registry has not said which are on: the whole browser waits on it', () => {
     const { routes } = service('integration', true)
 
     expect(routes.defaultKind()).toBe('integration')
     expect(routes.hub.kindOf('orivon-shared-tunnel')).toBe('integration')
-    expect(routes.proxy()).toEqual(INTEGRATION_TUNNEL_TARGET)
+    expect(routes.proxy()).toEqual(INSTALLED)
   })
 
   it('is followed from the settings, and the shared identity is told when the choice moves onto it', () => {
@@ -139,6 +158,21 @@ describe('the setting that chose the third-party tunnel', () => {
 
     expect(routes.defaultKind()).toBe('integration')
     expect(heard).toContainEqual(['orivon-shared-tunnel', true, 'proxy'])
+  })
+})
+
+describe('tunnels that are on at once', () => {
+  it('each reach their own integration under their own key, and no other', async () => {
+    const asked = tunnels(TOR, async () => ({ port: 5555, secret: 'run-secret' }))
+    const { routes, store } = service('nym', true)
+    routes.followThirdPartyTunnels(asked.source)
+    asked.set(TOR, OTHER)
+    store.setEntry(SITE, tunnelKeyOf(OTHER.principal))
+
+    await expect(routes.hub.routeFor(SITE)?.provider.connect('tunnel-lover.example', 443, new AbortController().signal)).rejects.toBeDefined()
+    expect(asked.asked).toEqual([OTHER.principal])
+    expect(routes.tunnelSupplier(tunnelKeyOf(TOR.principal))).toBe(TOR.principal)
+    expect(routes.targetOf(tunnelKeyOf(TOR.principal))).not.toEqual(routes.targetOf(tunnelKeyOf(OTHER.principal)))
   })
 })
 
@@ -200,96 +234,45 @@ describe('the local nodes before the settings are followed', () => {
   })
 })
 
-describe('the third-party tunnel goes away', () => {
-  it('keeps what chose it where it was, sends it through the built-in tunnel, and says so once', () => {
+describe('a tunnel that goes away', () => {
+  it('stops what chose it, names itself, and no other tunnel takes its place', async () => {
+    const asked = tunnels(TOR, async () => ({ port: 5555, secret: 'run-secret' }))
     const { routes, store } = service('nym', true)
-    const asked = tunnels(TOR)
     routes.followThirdPartyTunnels(asked.source)
     store.setEntry(SITE, 'integration')
-    const told = vi.fn()
-    routes.routeSwitch.onFallback(told)
 
     asked.set(undefined)
 
     expect(store.stateOf(SITE)).toBe('integration')
-    expect(routes.hub.kindOf(SITE)).toBe('nym')
+    expect(routes.hub.kindOf(SITE)).toBe('integration')
     expect(routes.hub.profileFor(SITE)).toBe('integration')
-    expect(routes.routeSwitch.fallback()).toEqual({ name: 'Tor', builtIn: 'nym' })
-    expect(told).toHaveBeenCalledExactlyOnceWith({ name: 'Tor', builtIn: 'nym' })
-
-    asked.set(undefined)
-    expect(told).toHaveBeenCalledTimes(1)
-  })
-
-  it('says nothing when nothing had chosen it', () => {
-    const { routes } = service('nym', true)
-    const asked = tunnels(TOR)
-    routes.followThirdPartyTunnels(asked.source)
-    const told = vi.fn()
-    routes.routeSwitch.onFallback(told)
-
-    asked.set(undefined)
-
-    expect(told).not.toHaveBeenCalled()
-    expect(routes.routeSwitch.fallback()).toBeUndefined()
-  })
-
-  it('says nothing when the third-party tunnel was the setting but the whole browser was not on it', () => {
-    const { routes } = service('integration', false)
-    const asked = tunnels(TOR)
-    routes.followThirdPartyTunnels(asked.source)
-    const told = vi.fn()
-    routes.routeSwitch.onFallback(told)
-
-    asked.set(undefined)
-
-    expect(told).not.toHaveBeenCalled()
-    expect(routes.routeSwitch.fallback()).toBeUndefined()
-  })
-
-  it('moves a temporary session that picked the integration to the built-in tunnel once it is removed', () => {
-    const { routes } = service('nym', true)
-    const asked = tunnels(TOR)
-    routes.followThirdPartyTunnels(asked.source)
-    expect(routes.presentTargetOf('integration')).toEqual(INTEGRATION_TUNNEL_TARGET)
-
-    asked.set(undefined)
-
-    expect(routes.presentTargetOf('integration')).toEqual(NYM_TARGET)
     expect(routes.targetOf('integration')).toBeUndefined()
-  })
-
-  it('says it when the whole browser was on it, and forgets it once an integration is active again', () => {
-    const { routes } = service('integration', true)
-    const asked = tunnels(TOR)
-    routes.followThirdPartyTunnels(asked.source)
-
-    asked.set(undefined)
-    expect(routes.routeSwitch.fallback()).toEqual({ name: 'Tor', builtIn: 'nym' })
-    expect(routes.hub.kindOf('orivon-shared-tunnel')).toBe('nym')
+    expect(routes.unavailableTunnel('integration')).toBe('Tor')
 
     asked.set(OTHER)
-    expect(routes.routeSwitch.fallback()).toBeUndefined()
-    expect(routes.hub.kindOf('orivon-shared-tunnel')).toBe('integration')
+    expect(routes.targetOf('integration')).toBeUndefined()
+    await expect(routes.hub.routeFor(SITE)?.provider.connect('tunnel-lover.example', 443, new AbortController().signal)).rejects.toMatchObject({ code: 'unreachable' })
+    expect(asked.asked).toEqual([])
+
+    asked.set(TOR)
+    expect(routes.targetOf('integration')).toEqual(INSTALLED)
+    expect(routes.unavailableTunnel('integration')).toBeUndefined()
   })
 
-  it('drops the connections of what chose it when another integration takes its place, and is silent about it', () => {
+  it('drops the connections of what chose it when it goes', () => {
     const { routes, store } = service('nym', true)
     const asked = tunnels(TOR)
     routes.followThirdPartyTunnels(asked.source)
     store.setEntry(SITE, 'integration')
     const heard: string[] = []
     routes.hub.onChange((origin) => heard.push(origin))
-    const told = vi.fn()
-    routes.routeSwitch.onFallback(told)
 
     asked.set(OTHER)
 
     expect(heard).toContain(THIRD_PARTY_PROFILE_ORIGIN)
-    expect(told).not.toHaveBeenCalled()
   })
 
-  it('does not hear of a change that left the same integration active', () => {
+  it('does not hear of a change that left the same integrations on', () => {
     const { routes, store } = service('nym', true)
     const asked = tunnels(TOR)
     routes.followThirdPartyTunnels(asked.source)
@@ -303,8 +286,8 @@ describe('the third-party tunnel goes away', () => {
   })
 })
 
-describe('which tunnel integration is active, as the pages read it', () => {
-  it('is undefined until the registry has said, then the active integration with its name, and undefined again when it goes', () => {
+describe('the tunnel under the shared installed key, as the pages read it', () => {
+  it('is undefined until the registry has said, then the chosen integration with its name, and undefined again when it goes', () => {
     const { routes } = service('nym')
     expect(routes.activeTunnel()).toBeUndefined()
     const asked = tunnels(TOR)
@@ -314,13 +297,12 @@ describe('which tunnel integration is active, as the pages read it', () => {
     expect(routes.activeTunnel()).toBeUndefined()
   })
 
-  it('tells the pages once the routes and the fall back are settled, for another integration and for a new name, and not for nothing', () => {
-    const { routes, store } = service('nym')
+  it('tells the pages for a new name and when it goes or returns, and not for nothing or for another integration', () => {
+    const { routes } = service('nym')
     const asked = tunnels(TOR)
     routes.followThirdPartyTunnels(asked.source)
-    store.setEntry(SITE, 'integration')
-    const seen: Array<{ active: string | undefined, fallback: string | undefined }> = []
-    const stop = routes.onActiveTunnelChange(() => { seen.push({ active: routes.activeTunnel()?.name, fallback: routes.routeSwitch.fallback()?.name }) })
+    const seen: Array<string | undefined> = []
+    const stop = routes.onActiveTunnelChange(() => { seen.push(routes.activeTunnel()?.name) })
 
     asked.set({ ...TOR, name: 'Tor browser tunnel' })
     asked.set({ ...TOR, name: 'Tor browser tunnel' })
@@ -329,26 +311,6 @@ describe('which tunnel integration is active, as the pages read it', () => {
     stop()
     asked.set(TOR)
 
-    expect(seen).toEqual([
-      { active: 'Tor browser tunnel', fallback: undefined },
-      { active: undefined, fallback: 'Tor browser tunnel' },
-      { active: 'Other', fallback: undefined }
-    ])
-  })
-
-  it('says a tunnel that was switched off is still installed, and one that was removed is not', () => {
-    const switchedOff = service('nym', true)
-    switchedOff.store.setEntry(SITE, 'integration')
-    const off = tunnels(TOR, undefined, [TOR.principal])
-    switchedOff.routes.followThirdPartyTunnels(off.source)
-    off.set(undefined)
-    expect(switchedOff.routes.routeSwitch.fallback()).toEqual({ name: 'Tor', builtIn: 'nym', stillInstalled: true })
-
-    const removed = service('nym', true)
-    removed.store.setEntry(SITE, 'integration')
-    const gone = tunnels(TOR, undefined, [])
-    removed.routes.followThirdPartyTunnels(gone.source)
-    gone.set(undefined)
-    expect(removed.routes.routeSwitch.fallback()).toEqual({ name: 'Tor', builtIn: 'nym' })
+    expect(seen).toEqual(['Tor browser tunnel', undefined])
   })
 })

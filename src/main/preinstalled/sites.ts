@@ -14,6 +14,8 @@ export interface PreinstalledSite {
   readonly ids: readonly string[]
   /** The ids among `ids` the site may do without (`PacketListing.optional`). */
   readonly optional?: readonly string[]
+  /** Those of `ids` a profile that already holds the site's rows is given once (`PacketListing.later`). */
+  readonly later?: readonly string[]
   /** How the rows of some of those ids start (`PacketListing.starts`). */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** The bundle hash of the site's files, which every integration added from them is judged under. */

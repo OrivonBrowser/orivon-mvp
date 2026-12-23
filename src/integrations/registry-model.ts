@@ -17,7 +17,7 @@ export const GROUP_BY_TYPE: Readonly<Record<IntegrationType, GroupKind>> = {
   'address-list': 'additive',
   payment: 'additive',
   'network-node': 'ordered',
-  tunnel: 'exclusive',
+  tunnel: 'ordered',
   'name-resolution': 'ordered',
   'data-gathering': 'ordered',
   'web3-score': 'ordered',
@@ -66,6 +66,12 @@ export const STATES_BY_GROUP: Readonly<Record<GroupKind, readonly EntryState[]>>
   exclusive: ['on', 'idle', 'off'],
   ordered: ['on', 'ask', 'off'],
   additive: ['on', 'off']
+}
+
+/** The states a row of `type` and `key` may be in: its group's, without `ask` for a tunnel, which has nothing to ask about. */
+export function statesOf (type: IntegrationType, key: string): readonly EntryState[] {
+  const states = STATES_BY_GROUP[groupOf(type, key)]
+  return type === 'tunnel' ? states.filter((state) => state !== 'ask') : states
 }
 
 /** What a row's `key` names, which is also what a group is keyed by. `type` is a type with one list: its key is its own name. */
@@ -242,11 +248,11 @@ export function defaultFor (entries: readonly IntegrationEntry[], type: Integrat
 /** What the id of the built-in row that sends a link scheme's links straight to the system's app starts with; `main/integrations/builtins/link-schemes.ts` spells the rest. */
 export const SYSTEM_LINK_ROW_PREFIX = 'builtin:system-'
 
-/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, an AI agent and the row that sends links to the system's app, and an installed row, a folder loaded for testing among them, does not; a payment never does). */
+/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account and the row that sends links to the system's app, and an installed row, a folder loaded for testing among them, does not, apart from a tunnel, which carries nothing until it is chosen; a payment never does). */
 export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
   if (entry.type === 'payment') return false
   const toSystem = entry.type === 'link-scheme' && entry.id.startsWith(SYSTEM_LINK_ROW_PREFIX)
-  return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account' && entry.type !== 'ai-agent' && !toSystem)
+  return entry.privateWindows ?? (entry.type === 'tunnel' || (entry.builtIn && entry.type !== 'account' && !toSystem))
 }
 
 /**

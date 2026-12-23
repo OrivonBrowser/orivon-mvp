@@ -36,8 +36,11 @@ export interface PaymentAccept {
   readonly asset?: string
   /**
    * Where it is received, in the address form of `code`'s chain. The browser
-   * checks the form before the sheet opens and a malformed one is `'invalid'`;
-   * it never pays an address it could not read. PROVISIONAL: required even
+   * reads the form of an `'ETH_0_1'` address itself, and a malformed one is
+   * `'invalid'`. Any other is for the person's Crypto of that chain to judge
+   * once the call has answered: one it refuses, or that no Crypto could judge,
+   * opens no sheet and ends as a payment the person closed, with only the
+   * person told why. No address that nothing read is ever paid. PROVISIONAL: required even
    * when `lightning` is given, so a Lightning-only payee cannot be expressed
    * yet; the first site that needs one settles it.
    */
@@ -153,7 +156,7 @@ export interface PaymentHandle extends Handle {
  * asking; the person's answer comes through the handle. Rejects:
  * - `'invalid'` for a request that breaks the shape above, a unit the
  *   browser does not list, a code it has no address form for, or an address
- *   that is not in its chain's form;
+ *   the browser itself can tell is not in its chain's form (`PaymentAccept.to`);
  * - `'limit'` while the same tab's earlier payment still has its sheet open;
  * - `'unavailable'` for a caller that cannot be shown a sheet at all, decided
  *   before anything about the person is read: one that is not a normal tab's
@@ -162,8 +165,8 @@ export interface PaymentHandle extends Handle {
  * EVERY PAYMENT THAT ENDS UNPAID AFTER ITS SHEET WAS SHOWN ENDS THE SAME
  * WAY, and only when the person closes the sheet: `done` rejects `'denied'`,
  * the same message and no other field, and `status()` reads `'asking'` until
- * then and `'denied'` after. Whether the person had anything to pay with, or
- * is in a private window, never reaches the page, by this code or by the
+ * then and `'denied'` after. Whether the person had anything to pay with, has
+ * a Crypto that can judge the address, or is in a private window, never reaches the page, by this code or by the
  * state; the sheet alone tells the person why. A page that could tell would
  * have a question worth one click each time (can this person pay 20? 21?)
  * and would learn the person's balances by bisecting the amount.

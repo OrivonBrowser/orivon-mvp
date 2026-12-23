@@ -1,21 +1,21 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { choiceForSwitch, choiceUnderHold, isTabTunnelChoice, offersPrivateWindow, profileForTab, setTabTunnelSource, tabChoiceOfContents, tabChoiceShowing, tabKindShowing, tabWebsitesTunnel, tunnelForTab, tunnelOfChoice, tunnelOfPage } from '../tab-tunnel.js'
+import { choiceForSwitch, choiceUnderHold, isTabTunnelChoice, offersPrivateWindow, profileForTab, setTabTunnelSource, tabChoiceOfContents, tabChoiceShowing, tabKindShowing, tabWebsitesTunnel, tunnelAcrossTabs, tunnelForTab, tunnelOfChoice, tunnelOfPage } from '../tab-tunnel.js'
 import type { TabTunnelChoice } from '../tab-tunnel.js'
 import type { Profile } from '../site-partition.js'
-import { TUNNEL_KINDS } from '../route-state.js'
+import { knownTunnels } from '../tunnel-keys.js'
 
 const SITE = 'https://news.example'
 afterEach(() => { setTabTunnelSource(undefined) })
 
 describe('the profile a tab with a tunnel choice puts a website in', () => {
-  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', ...TUNNEL_KINDS]
+  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', ...knownTunnels()]
 
   it('is the website\'s own when the tab has no choice', () => {
     for (const own of owns) expect(profileForTab(undefined, SITE, own)).toBe(own)
   })
 
   it('is the tunnel\'s whatever the website\'s own entry says: a tunnel choice wins over off and over the other tunnel', () => {
-    for (const choice of TUNNEL_KINDS) {
+    for (const choice of knownTunnels()) {
       for (const own of owns) expect(profileForTab(choice, SITE, own), `${choice} over ${String(own)}`).toBe(choice)
     }
   })
@@ -32,12 +32,12 @@ describe('the profile a tab with a tunnel choice puts a website in', () => {
   })
 
   it('keeps a website\'s own tunnel of every kind in a direct tab, and sends the others direct', () => {
-    for (const kind of TUNNEL_KINDS) expect(profileForTab('direct', SITE, kind), kind).toBe(kind)
+    for (const kind of knownTunnels()) expect(profileForTab('direct', SITE, kind), kind).toBe(kind)
     for (const own of [undefined, 'direct'] as const) expect(profileForTab('direct', SITE, own), String(own)).toBe('direct')
   })
 
   it('is none for this computer and for anything that is not a web origin, whatever the choice', () => {
-    for (const choice of [...TUNNEL_KINDS, 'direct'] as const) {
+    for (const choice of [...knownTunnels(), 'direct'] as const) {
       expect(profileForTab(choice, 'http://localhost:3000', undefined)).toBeUndefined()
       expect(profileForTab(choice, 'http://127.0.0.1:8080', 'nym')).toBeUndefined()
       expect(profileForTab(choice, 'orivon-shell://renderer/newtab', undefined)).toBeUndefined()
@@ -49,7 +49,7 @@ describe('the profile a tab with a tunnel choice puts a website in', () => {
       const got = profileForTab(choice, SITE, own)
       return own !== undefined && own !== 'direct' && got === 'direct'
     }
-    for (const choice of [...TUNNEL_KINDS, 'direct'] as const) for (const own of owns) expect(lessTunnelled(choice, own), `${choice} over ${String(own)}`).toBe(false)
+    for (const choice of [...knownTunnels(), 'direct'] as const) for (const own of owns) expect(lessTunnelled(choice, own), `${choice} over ${String(own)}`).toBe(false)
   })
 })
 
@@ -73,8 +73,12 @@ describe('whether a link from a tab with a choice may open in a private window',
     for (const choice of [undefined, 'direct', 'nym'] as const) expect(offersPrivateWindow(choice), String(choice)).toBe(true)
   })
 
-  it('may not, from a tab set to the proxy or to an installed tunnel: the window would open the link outside that tunnel', () => {
-    for (const choice of ['socks5', 'integration'] as const) expect(offersPrivateWindow(choice), choice).toBe(false)
+  it('may not, from a tab set to the person\'s own address: the window would open the link outside it', () => {
+    expect(offersPrivateWindow('socks5')).toBe(false)
+  })
+
+  it('may, from a tab set to an installed tunnel: the window is held to that tunnel', () => {
+    for (const choice of ['integration', 't-0123456789abcdef'] as const) expect(offersPrivateWindow(choice), choice).toBe(true)
   })
 })
 
@@ -88,7 +92,7 @@ describe('the tunnel a choice sends through', () => {
   })
 
   it('reads a stored value as data: only a tunnel kind or direct counts', () => {
-    for (const good of [...TUNNEL_KINDS, 'direct']) expect(isTabTunnelChoice(good), good).toBe(true)
+    for (const good of [...knownTunnels(), 'direct']) expect(isTabTunnelChoice(good), good).toBe(true)
     for (const bad of ['off', '', 'NYM', 3, null, undefined, {}]) expect(isTabTunnelChoice(bad)).toBe(false)
   })
 })
@@ -115,7 +119,7 @@ describe('what the shell tells the routes about its tabs', () => {
 })
 
 describe('the tunnel a page leaves by in a tab with a choice', () => {
-  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', ...TUNNEL_KINDS]
+  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', ...knownTunnels()]
 
   it('is the choice\'s tunnel for a tunnel choice, whatever the website\'s own entry says', () => {
     for (const own of owns) expect(tunnelForTab('socks5', SITE, own)).toBe('socks5')
@@ -199,5 +203,31 @@ describe('the tunnel a page leaves by', () => {
 
   it('is none for this computer whatever the tab carries', () => {
     expect(tunnelOfPage('nym', 'http://localhost:3000', undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('the tunnel a website\'s sockets take while tabs show it', () => {
+  const INSTALLED = 't-0123456789abcdef'
+  const asked = (choices: ReadonlyArray<TabTunnelChoice | undefined>, own?: Profile, browser?: string) => tunnelAcrossTabs(choices, SITE, own, browser)
+
+  it('is the tunnel of a tab that has one, whatever tabs with none or direct show the website too', () => {
+    expect(asked(['socks5'])).toBe('socks5')
+    expect(asked([undefined, 'socks5', 'direct'])).toBe('socks5')
+    expect(asked(['nym', 'direct'], 'nym')).toBe('nym')
+    expect(asked([INSTALLED, undefined], 'direct', 'nym'), 'an entry that is off asks for no other tunnel').toBe(INSTALLED)
+  })
+
+  it('is refused when two tabs would send it through two tunnels, the website\'s own or the browser\'s counting for a tab with none', () => {
+    expect(asked(['nym', 'socks5'])).toBe('refused')
+    expect(asked([INSTALLED, 't-fedcba9876543210']), 'two installed tunnels').toBe('refused')
+    expect(asked(['nym', undefined], 'socks5')).toBe('refused')
+    expect(asked(['nym', 'direct'], 'socks5')).toBe('refused')
+    expect(asked(['nym', undefined], undefined, 'socks5')).toBe('refused')
+  })
+
+  it('is left to the website\'s own route when no tab has a tunnel, and for this computer', () => {
+    expect(asked([])).toBeUndefined()
+    expect(asked([undefined, 'direct'], 'nym', 'socks5')).toBeUndefined()
+    expect(tunnelAcrossTabs(['nym'], 'http://localhost:3000', undefined, undefined)).toBeUndefined()
   })
 })

@@ -13,7 +13,7 @@ import { createAccountSpecificDoor } from './account-specific-door.js'
 import type { AccountCandidate, DoorSignJob, RunningOnTheFly } from './account-specific-door.js'
 import type { AccountSpecificGrants, GrantedUnder } from './account-specific-grant.js'
 import { placeOf } from './asking-place.js'
-import { confirmAndSign } from './sign-flow.js'
+import { confirmAndSignAsGiven } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { keyReaderOf, pinningKeys, scopeOf } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
@@ -104,12 +104,10 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
       scope,
       stop
     }
-    // No decoder of a site's own coin is run at the moment of a signature, so the request is rated severe and its bytes are shown as they are.
     // The site's own code receives the answer, so the wallet judges it first: a signature of the digest by the key read above, and nothing else.
-    const signature = await confirmAndSign(
-      { ...deps.flow, decode: async () => ({ ok: false, reason: 'unavailable' }) },
-      { session, context, code: job.code, verb: SIGN_VERB, request, style: 'sentences', finish: finishingAsGiven(request, session), unreadable: UNREADABLE_COMMUNITY_FACTS, notes: [{ label: 'Payload', value: hexOf(request.payload) }] }
-    )
+    const asked = { session, context, code: job.code, verb: SIGN_VERB, request, finish: finishingAsGiven(request, session), notes: [{ label: 'Payload', value: hexOf(request.payload) }] }
+    // No decoder of a site's own coin is run at the moment of a signature, so the request is rated severe and its bytes are shown as they are.
+    const signature = await confirmAndSignAsGiven(deps.flow, { ...asked, facts: UNREADABLE_COMMUNITY_FACTS })
     if (!(signature instanceof Uint8Array)) throw fail('unavailable', 'no provider can answer this call now')
     return signature
   }

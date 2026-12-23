@@ -1,22 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { readRecipient } from '../../../../main/wallet/send-recipient.js'
-import type { RecipientRefusal } from '../../../../main/wallet/send-recipient.js'
-import { sendAssets } from '../../../../main/wallet/send-assets.js'
-import type { SendAsset } from '../../../../main/wallet/send-assets.js'
-import {
-  NAME_CAUTION, SEND_PRIVATE_WORDS, SEND_RECHECK_NOTE, TYPED_CARD_WORDS, answererWords, beginRefusalWords, drawnText, lookupRefusalWords, nameCaution, proofWords, readAmount, sendStatusWords, thousands
-} from '../views/send-words.js'
+import { answererWords, proofWords, thousands } from '../views/send-words.js'
 import type { AnswerFace } from '../views/send-words.js'
-
-const asset = (id: string): SendAsset => {
-  const found = sendAssets(true).find((candidate) => candidate.id === id)
-  if (found === undefined) throw new Error(`no asset ${id}`)
-  return found
-}
-const ETH = asset('ETH')
-const USDC = asset('USDC')
-const BTC = asset('BTC')
-const SEPOLIA = asset('ETH@sepolia')
 
 const answer = (over: Partial<AnswerFace> = {}): AnswerFace => ({ text: 'alice.eth', by: 'fixture', proven: false, kind: 'name', ...over })
 

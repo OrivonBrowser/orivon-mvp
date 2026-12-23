@@ -4,13 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { ConfirmedLeg, PendingStep, SentStep } from '../executor.js'
 import { PortError } from '../ports.js'
-import { ethereumAsset } from '../../../../payments/assets.js'
 import { channelRig } from './channel-rig.js'
 import { PAYEE } from './rig.js'
-import { swapRig } from './uniswap-rig.js'
-
-const USDC = ethereumAsset('mainnet', 'USDC')
-const DAI = ethereumAsset('mainnet', 'DAI')
 
 interface Told {
   /** What the runner was told, in order, with the sends the network was asked to take between: a step with its transaction is `step`, a step with none (a block has it, or the send was refused) is `step kept`. */
@@ -33,65 +28,6 @@ const hooked = (port: { send: (raw: Uint8Array, signal: AbortSignal) => Promise<
   const send = port.send
   port.send = async (raw, signal) => { listener(); return await send(raw, signal) }
 }
-
-describe('a swap on Uniswap that sends its allowances ahead of the swap', () => {
-  async function tokenSwap () {
-    const r = swapRig()
-    const leg = await r.confirm({ from: DAI, to: USDC, amount: 1_500_000_000n }, PAYEE)
-    r.eth.world.token = leg.leg.input
-    return { r, leg }
-  }
-
-  it('tells the runner of each allowance before it is sent', async () => {
-    const { r, leg } = await tokenSwap()
-    const told = noted(leg, hooked(r.eth.port))
-    await r.executor().start(told.leg, r.signal)
-    expect(told.events).toEqual(['allowance', 'send', 'allowance kept', 'allowance', 'send', 'allowance kept'])
-  })
-
-  it('tells the runner of an allowance whose send timed out, which the network may still take, and leaves the record as it is', async () => {
-    const { r, leg } = await tokenSwap()
-    r.eth.world.sendError = new PortError('unknown')
-    r.world.mine = false
-    const told = noted(leg, hooked(r.eth.port))
-    await r.executor().start(told.leg, r.signal).catch(() => undefined)
-    expect(told.events[0]).toBe('allowance')
-    expect(told.events).not.toContain('nothing')
-  })
-
-  it('takes the record back to what went out before when the network refused an allowance, and gives its nonce back', async () => {
-    const { r, leg } = await tokenSwap()
-    r.eth.world.sendError = new PortError('rejected')
-    const told = noted(leg, hooked(r.eth.port))
-    const error = await r.executor().start(told.leg, r.signal).catch((caught: unknown) => caught)
-    expect(error).toMatchObject({ kind: 'unavailable' })
-    expect(told.events).toEqual(['allowance', 'send', 'nothing'])
-  })
-
-  it('takes the record back to the allowance that did go out when the next one is refused', async () => {
-    const { r, leg } = await tokenSwap()
-    const send = r.eth.port.send
-    let sends = 0
-    r.eth.port.send = async (raw, signal) => {
-      sends += 1
-      if (sends === 2) throw new PortError('rejected')
-      return await send(raw, signal)
-    }
-    const told = noted(leg, hooked(r.eth.port))
-    expect(await r.executor().start(told.leg, r.signal).catch((caught: unknown) => caught)).toMatchObject({ kind: 'unavailable' })
-    expect(told.events).toEqual(['allowance', 'send', 'allowance kept', 'allowance', 'send', 'allowance kept'])
-  })
-
-  it('sends nothing when the record cannot be kept, and tells the runner the record is as it was', async () => {
-    const { r, leg } = await tokenSwap()
-    const told = noted(leg, hooked(r.eth.port), false)
-    const error = await r.executor().start(told.leg, r.signal).catch((caught: unknown) => caught)
-    expect(error).toBeInstanceOf(LegError)
-    expect(error).toMatchObject({ kind: 'refused' })
-    expect(r.eth.world.attempts).toEqual([])
-    expect(told.events).toEqual(['allowance', 'nothing'])
-  })
-})
 
 describe('a leg of an installed facilitator that sends its first steps ahead of the last', () => {
   async function tokenLeg () {

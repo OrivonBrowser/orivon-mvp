@@ -10,7 +10,7 @@ import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
 import { OFFER_NOT_READY } from '../../../integrations/host-offer-wire.js'
 import type { Imported } from '../../../integrations/host-offer-wire.js'
 import type { HostOffer, OfferMaker } from '../../../main/integration-host/host-offer.js'
-import type { CredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
+import type { CredentialVault } from '../../../main/keyring/credential-vault.js'
 import { FEED_CARRY_PATH, FEED_CARRY_STATE, FEED_OWED_FILE, FEED_RECORDS_FILE } from '../integration/declaration.js'
 import { callerHash } from '../publisher/feed-limits.js'
 

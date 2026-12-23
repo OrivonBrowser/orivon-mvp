@@ -143,7 +143,7 @@ it('[app:nostr-provider-encrypts-with-nip44] asks for the encrypt right apart fr
   const read = await readConfirm(sheet)
   expect(read.risk).toBe('High risk')
   expect(read.payloadRows.join(' ')).toContain(secret)
-  expect(read.readBy, 'a private message is read by the browser itself: no Crypto is named as its reader').toBe('')
+  expect(read.readBy, 'the words about a private message are the Nostr Crypto\'s, and the sheet says whose they are').toContain('Read by Orivon Nostr (as it names itself)')
   await pressConfirm(sheet)
   const sealed = await sealing
   expect(sealed.ok).toBe(true)

@@ -1,6 +1,5 @@
-import { MAX_DATA_BYTES } from '../wallet/btc/btc-build.js'
 import type { FacilitatorQuoter } from './facilitator.js'
-import { btcRateInBounds } from './fees.js'
+import { MAX_QUOTED_FEE_RATE } from './fees.js'
 import type { AssetRef, Duration, Leg, LegFee, LegRequest, NetworkCost, Stopper } from './types.js'
 import { CUSTODIES, MECHANISMS, STOPPERS, sameAsset } from './types.js'
 import { isUnits, MAX_UNITS } from './units.js'
@@ -15,6 +14,10 @@ export interface QuoteLimits {
 }
 
 const MAX_SECONDS = 365 * 24 * 3600
+/** The most bytes a data output of a payment carries, so no quote can have more reserved for. */
+export const MAX_DATA_BYTES = 80
+/** The most contracts a leg names, and the longest each is. */
+const MAX_CONTRACTS = 8
 const MAX_TIMELOCK_BLOCKS = 1_000_000
 const MAX_TEXT = 300
 const MAX_SHORT_TEXT = 64
@@ -44,20 +47,25 @@ export function readFee(value: unknown): LegFee | undefined {
   return feeAsset !== undefined && typeof amount === 'bigint' && amount >= 0n && amount <= MAX_UNITS ? { asset: feeAsset, amount } : undefined
 }
 
-/** What a quoter says the network charges on top of the input; `null` when it says something that is not a cost, `undefined` when it says nothing. The rate is held to the bound a Bitcoin payment is built under. */
+/** What a quoter says the network charges on top of the input; `null` when it says something that is not a cost, `undefined` when it says nothing. */
 export function readNetworkCost(value: unknown): NetworkCost | null | undefined {
   if (value === undefined) return undefined
   if (typeof value !== 'object' || value === null) return null
-  const { kind, asset, amount, rate, dataBytes, contractAmount } = value as Record<string, unknown>
-  if (kind === 'bitcoin') {
-    const data = dataBytes === undefined || (typeof dataBytes === 'number' && Number.isInteger(dataBytes) && dataBytes >= 0 && dataBytes <= MAX_DATA_BYTES)
-    return btcRateInBounds(rate as number) && data ? { kind, rate: rate as number, ...(dataBytes === undefined ? {} : { dataBytes: dataBytes as number }) } : null
+  const { kind, asset, amount, feeRate, memoBytes, byPayee } = value as Record<string, unknown>
+  if (typeof amount !== 'bigint' || amount < 0n || amount > MAX_UNITS) return null
+  const count = (given: unknown, max: number): given is number | undefined => given === undefined || (typeof given === 'number' && Number.isInteger(given) && given >= 1 && given <= max)
+  if (kind === 'coins') {
+    return count(feeRate, MAX_QUOTED_FEE_RATE) && count(memoBytes, MAX_DATA_BYTES) ? { kind, amount, ...(feeRate === undefined ? {} : { feeRate }), ...(memoBytes === undefined ? {} : { memoBytes }) } : null
   }
   const gasAsset = readAsset(asset)
-  const inUnits = (units: unknown): units is bigint => typeof units === 'bigint' && units >= 0n && units <= MAX_UNITS
-  // The amount for a contract payee is never below the one for an account: a quote cannot make the planner reserve less by naming it.
-  const contract = contractAmount === undefined || (inUnits(contractAmount) && inUnits(amount) && contractAmount >= amount)
-  return kind === 'gas' && gasAsset !== undefined && inUnits(amount) && contract ? { kind, asset: gasAsset, amount, ...(contractAmount === undefined ? {} : { contractAmount: contractAmount as bigint }) } : null
+  return kind === 'gas' && gasAsset !== undefined && (byPayee === undefined || byPayee === true) ? { kind, asset: gasAsset, amount, ...(byPayee === undefined ? {} : { byPayee }) } : null
+}
+
+/** The contracts a quote named, as text; `null` when it says something that is not a short list of them, `undefined` when it says nothing. */
+export function readNamed (value: unknown): readonly string[] | null | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length > MAX_CONTRACTS) return null
+  return value.every((entry) => readText(entry, MAX_SHORT_TEXT) !== undefined) ? (value as string[]).slice() : null
 }
 
 export function readDuration(value: unknown): Duration | undefined {
@@ -100,13 +108,15 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
     const whoCanStop = readStoppers(answer['whoCanStop'])
     const ifItFails = readText(answer['ifItFails'], MAX_TEXT)
     const network = readNetworkCost(answer['network'])
+    const networkFee = answer['networkFee'] === undefined ? undefined : readFee(answer['networkFee']) ?? null
     const timelock = answer['timelockBlocks']
     const rate = answer['rate']
     const protocol = answer['protocol']
     const target = answer['target']
+    const contracts = readNamed(answer['contracts'])
     if (fee === undefined || duration === undefined || whoCanStop === undefined || ifItFails === undefined) return drop('malformed')
     if (typeof custody !== 'string' || !CUSTODIES.includes(custody as never)) return drop('malformed')
-    if (network === null) return drop('malformed')
+    if (network === null || networkFee === null || contracts === null) return drop('malformed')
     if (timelock !== undefined && !(typeof timelock === 'number' && Number.isSafeInteger(timelock) && timelock >= 0 && timelock <= MAX_TIMELOCK_BLOCKS)) return drop('malformed')
     if (rate !== undefined && readText(rate, MAX_SHORT_TEXT) === undefined) return drop('malformed')
     if (protocol !== undefined && (readText(protocol, MAX_SHORT_TEXT) === undefined || protocol === '' || !PROTOCOL_MECHANISMS.includes(mechanism))) return drop('malformed')
@@ -120,6 +130,7 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
       output,
       fee,
       ...(network === undefined ? {} : { network }),
+      ...(networkFee === undefined ? {} : { networkFee }),
       ...(rate === undefined ? {} : { rate: rate as string }),
       expiresAt: Math.min(expiresAt, now + limits.maxQuoteLifetimeMs),
       duration,
@@ -127,6 +138,7 @@ export function checkQuotedLeg(raw: unknown, request: LegRequest, quoter: Facili
       ifItFails,
       ...(protocol === undefined ? {} : { protocol: protocol as string }),
       ...(target === undefined ? {} : { target: target as string }),
+      ...(contracts === undefined ? {} : { contracts }),
       facilitator: quoter.id,
       provider: quoter.origin,
       score: 'not-rated',

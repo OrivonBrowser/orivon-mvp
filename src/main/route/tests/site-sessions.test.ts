@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DIRECT_PROFILE_ORIGIN, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN } from '../route-hub.js'
+import { DIRECT_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, profileOrigin } from '../route-hub.js'
 import { createSiteSessions } from '../site-sessions.js'
 import type { SiteSession, SiteSessionsDeps } from '../site-sessions.js'
+
+const NYM_PROFILE_ORIGIN = profileOrigin('nym')
 
 const TUNNEL = 'persist:tunnel-profile'
 const DIRECT = 'persist:direct-profile'

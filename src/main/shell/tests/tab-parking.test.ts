@@ -183,6 +183,22 @@ describe('retireView -- a retiring view is parked or closed', () => {
     expect(view.close).toHaveBeenCalledTimes(1)
   })
 
+  it('closes an app view that holds a link to its opener, under a partition of its own and under its origin', () => {
+    for (const partition of ['persist:app-abc', undefined]) {
+      const { view, shell } = fakeView()
+      view.opener = {}
+      appTabViews.add(shell)
+      appTabOrigins.set(shell, APP)
+      const record = fakeRecord()
+
+      retireView(record as never, shell, partition, false)
+
+      expect(record.parkedViews.size).toBe(0)
+      expect(view.loadURL).not.toHaveBeenCalled()
+      expect(view.close).toHaveBeenCalledTimes(1)
+    }
+  })
+
   it('closes a view that shows the new-tab page, and parks one built for it that has loaded a website since', () => {
     const shows = fakeView()
     const loaded = fakeView()

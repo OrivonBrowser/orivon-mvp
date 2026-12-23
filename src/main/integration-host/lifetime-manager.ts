@@ -12,6 +12,8 @@ import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integ
 import { callsInFlight } from './calls-in-flight.js'
 import type { CallsInFlight } from './calls-in-flight.js'
 import { createConditionReports } from './condition-reports.js'
+import { createReportFactStore } from './report-facts.js'
+import type { KeptStatement } from './report-facts.js'
 import { hostLabelsIn } from './host-label.js'
 import type { AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
 
@@ -36,6 +38,8 @@ export interface IntegrationLifetime {
    * It changes how the row reads and never its place in the router's order.
    */
   report: (principal: Principal, id: string, words: string | undefined, standing?: boolean) => void
+  /** What the integration says a bug report states of it (`orivonIntegration.report`). Never throws. */
+  reportFacts: (principal: Principal, facts: unknown, detail: unknown) => void
   /** Counts a strike against an integration for something the channel or the adapter saw. */
   strike: (principal: Principal, kind: StrikeKind, reason: string) => void
   /** Notes that the document of a host refused `code` for want of `missing`, or, with none, that it provides `code` after all. The note lasts until a host of the integration provides the code, or the integration is forgotten: a host asleep or restarted is not a provider that gained the function. */
@@ -59,6 +63,8 @@ export interface LifetimeManager extends IntegrationLifetime {
   launch: () => Promise<void>
   /** The integration's Background execution changed: a host that is up leaves, and one that now has the grant is started at once, unless the integration is failing. Never rejects. */
   applyBackground: (principal: Principal) => Promise<void>
+  /** The statements kept, for a bug report. */
+  statements: () => readonly KeptStatement[]
   /** The pool's word on a host's life. */
   onEvent: (principal: Principal, event: HostEvent) => void
   /** The integration is gone: nothing about it is kept. */
@@ -82,6 +88,8 @@ export interface LifetimeDeps {
   readonly strikes?: Strikes
   /** The name the person knows an integration by, which a failing one's words begin with when it reports itself. */
   readonly nameOf?: (principal: Principal) => string | undefined
+  /** Whether the registry says an integration is an AI agent: what it states in a bug report is held to numbers and switches. */
+  readonly isAgent?: (principal: Principal) => boolean
   /** How long every host that was not given Background execution may go unused; left out, each host's own (`HostSpec.idleMs`). */
   readonly idleMs?: number
   /** Which hosts are answering a call; the channels' own when left out. */
@@ -141,6 +149,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const strikes = deps.strikes ?? createStrikes({ now })
   /** What each integration says of itself, counted apart from the strikes against its host. */
   const reports = createConditionReports({ now, nameOf: deps.nameOf ?? (() => undefined), setTimer, log })
+  /** What each integration last said a bug report states of it. */
+  const facts = createReportFactStore({ log, now, ...(deps.isAgent === undefined ? {} : { isAgent: deps.isAgent }) })
   const logFailure = (error: unknown): void => { log(`[integration-host] starting a background host failed: ${String(error)}`) }
 
   const announce = (principal: Principal): void => {
@@ -373,6 +383,10 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     report (principal, id, words, standing) {
       if (isIntegration(principal)) reports.report(principal, id, words, standing === true)
     },
+    reportFacts (principal, stated, detail) {
+      if (isIntegration(principal)) facts.report(principal, stated, detail)
+    },
+    statements: () => facts.all(),
     noteLack (principal, code, missing) {
       if (!isIntegration(principal)) return
       const kept = new Map(lacks.get(principal))
@@ -424,6 +438,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       const life = lives.get(principal)
       if (life !== undefined) stopAll(life)
       reports.forget(principal)
+      facts.forget(principal)
       lives.delete(principal)
       lacks.delete(principal)
       unstarted.delete(principal)

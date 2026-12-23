@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SiteInfoController } from '../site-info-controller.js'
 import type { SiteInfo } from '../site-info.js'
+import { TOR_KEY, TOR_PRINCIPAL } from './tunnel-fixtures.test-helpers.js'
+import { followInstalledTunnels } from '../../route/tunnel-keys.js'
 
 // The tunnel commands of the site-info popup's channel -- setTunnel, setBrowserTunnel, setNodesTunnel, setProxyAddress and
 // testTunnel: each moves the popup's own origin or the whole browser, never one a command payload names, and answers nothing
@@ -90,7 +92,7 @@ describe('registerSiteInfoIpc -- setTunnel', () => {
   it('refuses a value that is not a tunnel, without reaching the controller, and answers nothing from another frame', async () => {
     const controller = fakeController()
     register(controller)
-    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off']) {
+    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off', 't-0123456789abcdef']) {
       expect(await dispatch({ type: 'setTunnel', kind })).toEqual({ ok: false, info: EMPTY_INFO })
     }
     expect(await dispatch({ type: 'setTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
@@ -177,5 +179,37 @@ describe('registerSiteInfoIpc -- the proxy set from the menu', () => {
     for (const kind of [undefined, 'tor', null, true]) expect(await dispatch({ type: 'testTunnel', kind }), String(kind)).toBeNull()
     expect(controller.testTunnel).toHaveBeenCalledTimes(1)
     expect(await dispatch({ type: 'testTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
+  })
+})
+
+describe('registerSiteInfoIpc -- testTunnel', () => {
+  it('tests only a tunnel there is: an unknown key never reaches the controller', async () => {
+    const controller = fakeController()
+    register(controller)
+    for (const kind of [undefined, 'tor', 't-0123456789abcdef']) expect(await dispatch({ type: 'testTunnel', kind }), String(kind)).toBeNull()
+    expect(controller.testTunnel).not.toHaveBeenCalled()
+    await dispatch({ type: 'testTunnel', kind: 'socks5' })
+    expect(controller.testTunnel).toHaveBeenCalledWith('socks5')
+  })
+})
+
+describe('registerSiteInfoIpc -- openTunnelPage', () => {
+  followInstalledTunnels(() => [TOR_PRINCIPAL])
+
+  const opened = async (command: unknown, senderFrame: unknown = SITE_INFO_FRAME): Promise<unknown[][]> => {
+    const openInternal = vi.fn()
+    const tunnelPageOf = vi.fn((key: string) => key === 'socks5' ? undefined : key === TOR_KEY ? 'com.example.tor' : undefined)
+    registerSiteInfoIpc(siteInfoWebContents, POPUP_URL, fakeController({ tunnelPageOf }), ORIGIN, '/tmp/orivon-test-userdata', () => undefined, () => {}, () => {}, () => {}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, openInternal)
+    await dispatch(command, senderFrame)
+    return openInternal.mock.calls
+  }
+
+  it('opens the package page of a tunnel that has one, from its key alone', async () => {
+    expect(await opened({ type: 'openTunnelPage', kind: TOR_KEY, url: 'https://evil.example' })).toEqual([['package-gui', '/GUI/com.example.tor']])
+  })
+
+  it('opens nothing for a tunnel with no page, for text that is no tunnel key, or for another sender', async () => {
+    for (const kind of ['socks5', 't-fedcba9876543210', 'https://evil.example', '../settings', 7]) expect(await opened({ type: 'openTunnelPage', kind })).toEqual([])
+    expect(await opened({ type: 'openTunnelPage', kind: TOR_KEY }, OTHER_FRAME_URL)).toEqual([])
   })
 })

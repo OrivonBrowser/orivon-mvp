@@ -1,15 +1,15 @@
-// A leg that failed because its lockup was not on the chain, and a Bitcoin send the network did not show, are kept: the first is watched at every start and once an hour
-// and goes on to its refund when the coins appear, and both are named by the panel and the problem list until the person dismisses them.
+// A Bitcoin send the network did not show is kept and read at every start and once an hour until it shows. A record of an earlier end is told and read for nothing.
 import { describe, expect, it } from 'vitest'
 import { endedAs, LegError, MAY_ARRIVE_FAILURE, NOT_SENT_FAILURE, SUPERSEDED_FAILURE, WATCH_INTERVAL_MS } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
-import { bitcoinHeld, ID, launch, paymentWith, TXID, unresolvedHeld, watchedHeld } from './runner-launch.js'
+import { heldOf, legOf, PAYEE, paymentOf, storedLeg } from './payments-fixture.js'
+import { bitcoinHeld, ID, launch, paymentWith, SWAP_ADDRESS, TXID, unresolvedHeld } from './runner-launch.js'
 
 const moved = (state: LegState, phase: LegState['phase'] = 'refund-pending'): LegState => { const { failure: _gone, ending: _end, ...rest } = state; return { ...rest, phase } }
 
-describe('the watch of a lockup that was given up, driven by the runner', () => {
+describe('the watch of a send that may still arrive, driven by the runner', () => {
   it('watches at the start of the launch and again every WATCH_INTERVAL_MS, however many hours pass', async () => {
-    const { runner, executor, pending, hour } = launch([paymentWith(watchedHeld())], { watch: (state) => state })
+    const { runner, executor, pending, hour } = launch([paymentWith(unresolvedHeld())], { watch: (state) => state })
     runner.resume()
     await runner.settled()
     expect(executor.watched).toHaveLength(1)
@@ -21,90 +21,63 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
     expect(pending().map((timer) => timer.ms)).toEqual([WATCH_INTERVAL_MS])
   })
 
-  it('goes on to the refund when the watch finds the coins, runs it once, and watches that leg no more', async () => {
-    const { runner, executor, hour, file } = launch([paymentWith(watchedHeld())], { watch: (state, call) => call === 1 ? moved(state) : state, refund: (state) => ({ ...state, phase: 'refunded' }) })
-    runner.resume()
-    await runner.settled()
-    expect(executor.refunds).toHaveLength(1)
-    expect(file().payments[0]?.legs[0]).toMatchObject({ state: 'refunded' })
-    expect(file().payments[0]?.legs[0]?.stop).toBeUndefined()
-    await hour()
-    expect(executor.watched).toHaveLength(1)
-    expect(executor.refunds).toHaveLength(1)
-  })
-
-  it('asks the refund of each of two watched swaps once, whatever the number of hours that pass', async () => {
-    const second = { ...paymentWith(watchedHeld()), id: '00000000000000a2' }
-    const { runner, executor, hour } = launch([paymentWith(watchedHeld()), second], { watch: (state) => moved(state), refund: () => { throw new LegError('declined', 'no') } })
-    runner.resume()
-    await runner.settled()
-    await hour()
-    await hour()
-    expect(executor.watched).toHaveLength(2)
-    expect(executor.refunds).toHaveLength(2)
-  })
-
-  it('does not ask a refund the person declined again by a later hour, nor read the lockup for it again, until the person asks from the panel', async () => {
-    const { runner, executor, hour, file } = launch([paymentWith(watchedHeld())], { watch: (state) => moved(state), refund: () => { throw new LegError('declined', 'no') } })
-    runner.resume()
-    await runner.settled()
-    expect(executor.refunds).toHaveLength(1)
-    expect(file().payments[0]?.legs[0]?.state).toBe('refund-pending')
-    await hour()
-    await hour()
-    expect(executor.watched).toHaveLength(1)
-    expect(executor.refunds).toHaveLength(1)
-    // The refund is asked again from the panel, by the person, and only then.
-    expect(runner.askAgain(ID)).toBe(true)
-    await runner.settled()
-    expect(executor.refunds).toHaveLength(2)
-    expect(executor.watched).toHaveLength(1)
-  })
-
-  it('ends the payment paid, leaving no record, when the watch finds the service claimed the coins', async () => {
-    const { runner, file } = launch([paymentWith(watchedHeld())], { watch: (state) => ({ ...state, phase: 'done', delivered: '100000' }) })
+  it('ends the payment paid, leaving no record, when the watch finds it paid', async () => {
+    const { runner, file } = launch([paymentWith(unresolvedHeld())], { watch: (state) => ({ ...state, phase: 'done', delivered: '100000' }) })
     runner.resume()
     await runner.settled()
     expect(file().payments).toEqual([])
     expect(runner.view().items).toEqual([])
   })
 
+  it('does not ask a later step the person declined again by a later hour, until the person asks from the panel', async () => {
+    const held = heldOf({ network: 'bitcoin', phase: 'refund-pending', expected: { kind: 'bitcoin', to: SWAP_ADDRESS, amount: '101000' }, txid: TXID })
+    const due = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), destination: PAYEE, state: 'refund-pending', held })] })
+    const { runner, executor, hour, file } = launch([due], { refund: () => { throw new LegError('declined', 'no') } })
+    runner.resume()
+    await runner.settled()
+    expect(executor.refunds).toHaveLength(1)
+    expect(file().payments[0]?.legs[0]?.state).toBe('refund-pending')
+    await hour().catch(() => {})
+    expect(executor.refunds).toHaveLength(1)
+    // The step is asked again from the panel, by the person, and only then.
+    expect(runner.askAgain(ID)).toBe(true)
+    await runner.settled()
+    expect(executor.refunds).toHaveLength(2)
+  })
+
   it.each([
-    ['lockup-spent-elsewhere' as const, /neither the service's claim nor your refund/, 'lockup-spent-elsewhere'],
-    ['lockup-refunded' as const, /took the coins sent to the swap at .* back to your wallet/, 'lockup-refunded'],
-    ['watch-ended' as const, /no longer reads the chain for its coins/, 'watch-ended'],
-    ['swap-settled' as const, /settled in Orivon's records, so Orivon no longer reads the chain for its coins/, 'swap-settled'],
-    ['superseded' as const, /spent by another payment of yours that a block holds/, 'superseded']
-  ])('keeps the leg failed as %s, with its own words and problem reason, and no longer watches it', async (ending, words, reason) => {
-    const { runner, executor, hour, file, logs } = launch([paymentWith(watchedHeld())], { watch: (state) => endedAs(state, ending) })
+    ['lockup-spent-elsewhere' as const, /neither the service's claim nor your refund/],
+    ['lockup-refunded' as const, /took the coins sent to the swap at .* back to your wallet/],
+    ['watch-ended' as const, /no longer reads the chain for its coins/],
+    ['swap-settled' as const, /settled in Orivon's records, so Orivon no longer reads the chain for its coins/]
+  ])('keeps a record that an earlier version ended as %s failed, with its own words and problem reason, and reads no chain for it', async (ending, words) => {
+    const { runner, executor, file } = launch([paymentWith(bitcoinHeld({ failure: 'the words that end was written with', ending }))], { watch: (state) => state })
     runner.resume()
     await runner.settled()
     expect(file().payments[0]?.legs[0]).toMatchObject({ state: 'failed', held: { ending } })
-    await hour()
-    expect(executor.watched).toHaveLength(1)
-    expect(runner.problems()).toMatchObject([{ reason }])
+    expect(executor.watched).toEqual([])
+    expect(runner.problems()).toMatchObject([{ reason: ending }])
     expect(runner.view().items[0]?.now).toMatch(words)
-    expect(runner.view().items[0]?.now).not.toMatch(/keeps watching/)
     expect(runner.view().items[0]?.now).not.toMatch(/the network did not carry a step/)
     // Each end that is over tells the person what to do: dismiss the note, and where to look.
-    expect(runner.view().items[0]?.ifItStops).toMatch(/Dismiss|dismiss|Your funds are back|nothing is locked|Nothing was taken/)
-    expect(logs.join('\n')).not.toMatch(/keeps watching/)
+    expect(runner.view().items[0]?.ifItStops).toMatch(/Dismiss|dismiss|Your funds are back/)
   })
 
-  it('tells the executor of a leg the watch reopened, and of one it ended after a refund took its coins back, so that the coins they spent are known to be spent', async () => {
-    const reopened = launch([paymentWith(watchedHeld())], { watch: (state) => moved(state), refund: () => { throw new LegError('declined', 'no') } })
-    reopened.runner.resume()
-    await reopened.runner.settled()
-    expect(reopened.executor.adopted.at(-1)).toMatchObject({ phase: 'refund-pending' })
-    expect(reopened.executor.adopted).toHaveLength(2)
-    const refunded = launch([paymentWith(watchedHeld())], { watch: (state) => endedAs(state, 'lockup-refunded') })
-    refunded.runner.resume()
-    await refunded.runner.settled()
-    expect(refunded.executor.adopted.at(-1)).toMatchObject({ phase: 'failed', ending: 'lockup-refunded' })
-    expect(refunded.executor.adopted).toHaveLength(2)
+  it('keeps the leg failed as superseded when the watch finds its coin spent, tells the executor, and watches no more', async () => {
+    const { runner, executor, hour, file } = launch([paymentWith(unresolvedHeld())], { watch: (state) => endedAs(state, 'superseded') })
+    runner.resume()
+    await runner.settled()
+    expect(file().payments[0]?.legs[0]).toMatchObject({ state: 'failed', held: { ending: 'superseded' } })
+    expect(executor.adopted.at(-1)).toMatchObject({ phase: 'failed', ending: 'superseded' })
+    expect(executor.adopted).toHaveLength(2)
+    await hour().catch(() => {})
+    expect(executor.watched).toHaveLength(1)
+    expect(runner.problems()).toMatchObject([{ reason: 'superseded' }])
+    expect(runner.view().items[0]?.now).toMatch(/spent by another payment of yours that a block holds/)
+    expect(runner.view().items[0]?.ifItStops).toMatch(/Nothing was taken|nothing is locked/)
   })
 
-  it('does not watch a failed leg that was not given up as a watched lockup', async () => {
+  it('does not watch a failed leg that was not given up as one that may still arrive', async () => {
     const other = bitcoinHeld({ failure: 'the network did not accept the payment' })
     const { runner, executor } = launch([paymentWith(other)], { watch: (state) => state })
     runner.resume()
@@ -113,7 +86,7 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
   })
 
   it('ends the watch when the person dismisses the payment, and the hour that follows reads nothing', async () => {
-    const { runner, executor, hour, file } = launch([paymentWith(watchedHeld())], { watch: (state) => state })
+    const { runner, executor, hour, file } = launch([paymentWith(unresolvedHeld())], { watch: (state) => state })
     runner.resume()
     await runner.settled()
     expect(runner.dismiss(ID)).toBe(true)
@@ -125,10 +98,9 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
 
   it.each([
     ['a send a node now shows', 'confirming', 'dismissed while a step found its send shown'],
-    ['a swap that is paid', 'done', 'dismissed while a step found its send shown'],
-    ['a lockup whose refund is due', 'refund-pending', 'dismissed while a step found its refund due']
+    ['a send that is paid', 'done', 'dismissed while a step found its send shown']
   ] as const)('says in the log that a read of the chain which outlasted the Dismiss found %s, and acts on nothing', async (_name, phase, words) => {
-    const { runner, executor, logs, file } = launch([paymentWith(watchedHeld())], {})
+    const { runner, executor, logs, file } = launch([paymentWith(unresolvedHeld())], {})
     let open: () => void = () => {}
     const answer = new Promise<void>((resolve) => { open = resolve })
     let reach: () => void = () => {}
@@ -147,7 +119,7 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
   })
 
   it('logs nothing of the kind when the read of the chain that outlasted the Dismiss found nothing new', async () => {
-    const { runner, executor, logs } = launch([paymentWith(watchedHeld())], {})
+    const { runner, executor, logs } = launch([paymentWith(unresolvedHeld())], {})
     let open: () => void = () => {}
     const answer = new Promise<void>((resolve) => { open = resolve })
     let reach: () => void = () => {}
@@ -162,24 +134,12 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
   })
 
   it('stops the hour\'s timer with the runner, and watches nothing after it', async () => {
-    const { runner, executor, pending } = launch([paymentWith(watchedHeld())], { watch: (state) => state })
+    const { runner, executor, pending } = launch([paymentWith(unresolvedHeld())], { watch: (state) => state })
     runner.resume()
     await runner.settled()
     runner.stop()
     expect(pending()).toEqual([])
     expect(executor.watched).toHaveLength(1)
-  })
-
-  it('names the watched swap in the panel and the problem list, and says nothing hourly in the report\'s log', async () => {
-    const { runner, logs } = launch([paymentWith(watchedHeld())], { watch: (state) => state })
-    runner.resume()
-    await runner.settled()
-    const item = runner.view().items[0]
-    expect(item?.now).toContain('bc1pswapaddr')
-    expect(item?.now).toMatch(/keeps watching/)
-    expect(item?.ifItStops).toMatch(/Dismissing this ends the watch: coins that appear later are not taken back/)
-    expect(runner.problems()).toMatchObject([{ paymentId: ID, reason: 'watched-swap' }])
-    expect(logs.join('\n')).not.toMatch(/keeps watching/)
   })
 })
 
@@ -199,7 +159,7 @@ describe('a Bitcoin send the network did not show for three days, kept by the ru
     expect(executor.released.map((state) => state.txid)).toEqual([TXID])
   })
 
-  it('is read at the start of the launch and every hour like a watched swap, and goes on confirming when a node shows it', async () => {
+  it('is read at the start of the launch and every hour, and goes on confirming when a node shows it', async () => {
     const { runner, executor, hour, file } = launch([paymentWith(unresolvedHeld())], { watch: (state, call) => call < 3 ? state : moved(state, 'confirming') })
     runner.resume()
     await runner.settled()

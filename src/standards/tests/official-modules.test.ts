@@ -99,16 +99,13 @@ describe('the official modules', () => {
     for (const module of OFFICIAL_MODULES) expect(module.waitWords.startsWith('your '), module.code).toBe(true)
   })
 
-  it('only the codes that sign or store a payload name a decoder, and each is a built-in one', () => {
+  it('only the codes that store a payload name a decoder, and each is a built-in one', () => {
     expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder])).toEqual([
       ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }],
       ['IPFS_0_2', { kind: 'builtin', id: 'ipfs-store' }],
       ['IPFS_0_3', { kind: 'builtin', id: 'ipfs-store' }],
       ['SWARM_0_2', { kind: 'builtin', id: 'swarm-publish' }],
-      ['SWARM_0_3', { kind: 'builtin', id: 'swarm-publish' }],
-      ['NOSTR_0_1', { kind: 'builtin', id: 'nostr-0-1' }],
-      ['ETH_0_1', { kind: 'builtin', id: 'eth-0-1' }],
-      ['BTC_0_1', { kind: 'builtin', id: 'btc-0-1' }]
+      ['SWARM_0_3', { kind: 'builtin', id: 'swarm-publish' }]
     ])
   })
 
@@ -265,10 +262,12 @@ describe('THORNODE_NET_0_1', () => {
   const pair = { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '1000000' }
   const check = (fn: string, args: unknown[]) => registry.checkCall('THORNODE_NET_0_1', fn, args).ok
 
-  it('is the browser\'s own: a page\'s ask for it is an ask for a code nothing defines, and neither group is a page\'s', () => {
-    expect(registry.isBrowserOnly('THORNODE_NET_0_1')).toBe(true)
-    for (const group of registry.groupsFor('THORNODE_NET_0_1')) expect(registry.isBrowserOnly('THORNODE_NET_0_1', group), group).toBe(true)
-    expect(registry.isBrowserOnly('BTC_NET_0_1')).toBe(false)
+  it('may be asked for by a holder of the grant, so that an integration reaches its node, and every group only reads', () => {
+    expect(registry.isBrowserOnly('THORNODE_NET_0_1')).toBe(false)
+    for (const group of registry.groupsFor('THORNODE_NET_0_1')) {
+      expect(registry.isBrowserOnly('THORNODE_NET_0_1', group), group).toBe(false)
+      expect(registry.riskOf('THORNODE_NET_0_1', group), group).toBe(2)
+    }
   })
 
   it('keeps the quote and the status of the network apart, both reads at the floor of their section', () => {
@@ -312,9 +311,11 @@ describe('BOLTZ_NET_0_1', () => {
   const check = (fn: string, args: unknown[]) => registry.checkCall('BOLTZ_NET_0_1', fn, args).ok
   const leaf = { version: 192, output: 'a914' + '00'.repeat(20) + '88ac' }
 
-  it('is the browser\'s own: a page\'s ask for it is an ask for a code nothing defines, and no group is a page\'s', () => {
-    expect(registry.isBrowserOnly('BOLTZ_NET_0_1')).toBe(true)
-    for (const group of registry.groupsFor('BOLTZ_NET_0_1')) expect(registry.isBrowserOnly('BOLTZ_NET_0_1', group), group).toBe(true)
+  it('may be asked for by a holder of the grant, so that an integration reaches its node, and making a swap is a write of risk 4', () => {
+    expect(registry.isBrowserOnly('BOLTZ_NET_0_1')).toBe(false)
+    for (const group of registry.groupsFor('BOLTZ_NET_0_1')) expect(registry.isBrowserOnly('BOLTZ_NET_0_1', group), group).toBe(false)
+    expect(registry.riskOf('BOLTZ_NET_0_1', 'swap')).toBe(4)
+    expect(registry.lookup('BOLTZ_NET_0_1')?.groups['swap']?.section).toBe('write')
   })
 
   it('keeps the fees, the making of a swap and its status apart, the one that puts data on a network a write', () => {

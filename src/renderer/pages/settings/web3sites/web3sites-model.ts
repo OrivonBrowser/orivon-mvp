@@ -1,7 +1,7 @@
 // What the Web3sites lists decide, apart from the page they are drawn on: the rows main lists for a site, which list a
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { ADDRESSES } from '../../../../protocols/address.js'
-import type { ThirdPartyTunnelView } from '../../../../main/permissions/site-info.js'
+import type { TunnelView } from '../../../../main/route/tunnel-view.js'
 import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import { installedTunnelLabel } from '../../shared/tunnel-words.js'
 import { shortVersion } from '../../shared/version-words.js'
@@ -31,10 +31,10 @@ export interface SiteRow {
   readonly route: {
     readonly state: RouteView
     readonly via: SiteTunnel | null
-    readonly blocked: Readonly<Partial<Record<SiteTunnel, 'no-proxy' | 'no-integration' | 'not-cached' | 'nym-off'>>>
+    readonly blocked: Readonly<Partial<Record<SiteTunnel, 'no-proxy' | 'no-integration' | 'not-cached' | 'off' | 'missing'>>>
     readonly unreadable?: boolean
-    /** The tunnel integration that is active, which the choice lists as a third tunnel; absent while none is. */
-    readonly integration?: ThirdPartyTunnelView
+    /** The tunnels the choice lists: every one offered, then the site's own when that is off or missing. */
+    readonly tunnels: readonly TunnelView[]
   }
 }
 
@@ -53,8 +53,8 @@ export interface CapabilityRow {
 
 export type RouteView = 'off' | 'no-proxy' | 'idle' | 'ok' | 'down'
 
-/** A tunnel a site can be sent through. */
-export type SiteTunnel = 'nym' | 'socks5' | 'integration'
+/** The key of a tunnel a site can be sent through. */
+export type SiteTunnel = string
 
 export type IdentityStorage = 'keychain' | 'session-only' | 'not-started'
 
@@ -221,27 +221,32 @@ export function storedWords (site: Pick<SiteRow, 'storage' | 'keptOffline'>): st
 
 /** How a sentence names the tunnel a site goes through, capitalised or not. */
 function tunnelName (route: SiteRow['route'], tunnel: SiteTunnel, capital: boolean): string {
-  const name = tunnel === 'nym' ? 'Nym' : tunnel === 'socks5' ? 'your proxy' : route.integration?.name ?? 'the tunnel you installed'
+  const name = tunnel === 'socks5' ? 'your proxy' : route.tunnels.find((view) => view.key === tunnel)?.name ?? 'the tunnel chosen for it'
   return capital ? `${name.charAt(0).toUpperCase()}${name.slice(1)}` : name
 }
 
 /** Why a tunnel cannot be chosen for a site now, in words about the person's situation. */
-const BLOCKED_WORDS = {
-  'no-proxy': 'Your proxy has no address yet: set one under Tunnels.',
-  'no-integration': 'No tunnel you installed is switched on: switch one on under Integrations.',
-  'not-cached': 'Only a Web3site Orivon holds on this computer can be sent through a tunnel.',
-  'nym-off': 'Nym is switched off: switch it on under Tunnels.'
-} as const
+function blockedWords (route: SiteRow['route'], key: string, reason: NonNullable<SiteRow['route']['blocked'][string]>): string {
+  switch (reason) {
+    case 'no-proxy': return 'Your proxy has no address yet: set one under Tunnels.'
+    case 'no-integration': return 'No tunnel you installed is switched on: switch one on under Integrations.'
+    case 'not-cached': return 'Only a Web3site Orivon holds on this computer can be sent through a tunnel.'
+    case 'off': return `${tunnelName(route, key, true)} is switched off: switch it on under Tunnels.`
+    case 'missing': return `${tunnelName(route, key, true)} is not available.`
+  }
+}
 
 /** What the choice of a site's tunnel says under its label, about the person's situation rather than the program's. */
 export function routeWords (route: SiteRow['route']): string {
-  if (route.unreadable === true) return 'Orivon could not read which Web3sites you sent through a tunnel, so every Web3site goes through your default tunnel, or through Nym when that has no address. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
+  if (route.unreadable === true) return 'Orivon could not read which Web3sites you sent through a tunnel, so every Web3site goes through your default tunnel, or through the tunnel Orivon starts with when that has no address. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
   if (route.state === 'off' || route.via === null) {
-    const why = [...new Set(Object.values(route.blocked))].map((reason) => BLOCKED_WORDS[reason])
+    const why = [...new Set(Object.entries(route.blocked).flatMap(([key, reason]) => reason === undefined ? [] : [blockedWords(route, key, reason)]))]
     return ['Off: this Web3site connects as you do.', ...why].join(' ')
   }
   const tunnel = tunnelName(route, route.via, false)
   const name = tunnelName(route, route.via, true)
+  const gone = route.blocked[route.via]
+  if (gone === 'off' || gone === 'missing') return `${name} is not available, so this Web3site's traffic is stopped, not sent directly. Pick another tunnel here.`
   if (route.state === 'no-proxy') return `${name} has no address, so this Web3site's traffic is stopped, not sent directly. Set one under Tunnels.`
   if (route.state === 'down') return `${name} is not answering. This Web3site's traffic is stopped, not sent directly.`
   return `Everything this Web3site sends leaves through ${tunnel}, and what the tunnel cannot carry is refused. Its updates are not checked while this is on.`
@@ -251,9 +256,11 @@ export function routeWords (route: SiteRow['route']): string {
 export function routeOptions (route: SiteRow['route']): ReadonlyArray<{ readonly value: '' | SiteTunnel, readonly label: string, readonly disabled: boolean }> {
   return [
     { value: '', label: 'Off', disabled: false },
-    { value: 'nym', label: 'Nym', disabled: route.via !== 'nym' && route.blocked.nym !== undefined },
-    { value: 'socks5', label: 'Your proxy', disabled: route.via !== 'socks5' && route.blocked.socks5 !== undefined },
-    ...(route.integration === undefined ? [] : [{ value: 'integration' as const, label: installedTunnelLabel(route.integration), disabled: route.via !== 'integration' && route.blocked.integration !== undefined }])
+    ...route.tunnels.map((view) => ({
+      value: view.key,
+      label: view.from === undefined ? view.name : installedTunnelLabel({ name: view.name, origin: view.from }),
+      disabled: route.via !== view.key && route.blocked[view.key] !== undefined
+    }))
   ]
 }
 

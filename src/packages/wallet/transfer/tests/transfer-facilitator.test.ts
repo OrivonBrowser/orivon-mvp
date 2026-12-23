@@ -1,0 +1,252 @@
+// A plain transfer as the browser's payments offer it: the wallet's `transfer` integration behind the browser's channel facilitator. What is quoted and refused, and that
+// preparing a leg asks no node.
+import { describe, expect, it, vi } from 'vitest'
+import { checkQuotedLeg } from '../../../../payments/check-quote.js'
+import { composeRoutes } from '../../../../payments/compose.js'
+import type { Leg, LegRequest } from '../../../../payments/types.js'
+import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../../../../payments/assets.js'
+import { btcFeeOf, MAX_BTC_FEE_RATE } from '../../btc/money/fees.js'
+import { ETHER_TRANSFER_GAS, MAX_ETH_FEE_PER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../../eth/money/fees.js'
+import { changesOnPrepare, FeeUnreadable, PayeeRefused } from '../../../../payments/facilitator.js'
+import { QUOTE_LIFETIME_MS } from '../transfer-row.js'
+import { TRANSFER_ID, TRANSFER_ORIGIN, transferFacilitator } from './transfer-facilitator.js'
+import type { TransferReads } from './transfer-facilitator.js'
+
+const NOW = 1_800_000_000_000
+const LIMITS = { maxQuoteLifetimeMs: 300_000 }
+const PAYEE = '0x2222222222222222222222222222222222222222'
+const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+const SEPOLIA_USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+const FEES = { maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }
+
+function rig (over: Partial<TransferReads> = {}) {
+  const calls = { chain: 0, fees: 0, rate: 0 }
+  const reads: TransferReads = {
+    now: () => NOW,
+    testNetworks: () => false,
+    receiptsProvable: () => true,
+    ethereumChain: async () => { calls.chain += 1; return 1 },
+    ethereumFees: async () => { calls.fees += 1; return FEES },
+    bitcoinFeeRate: async () => { calls.rate += 1; return 12.4 },
+    ...over
+  }
+  return { facilitator: transferFacilitator(reads), calls }
+}
+
+const ETH = ethereumAsset('mainnet', 'ETH')
+const USDC_ASSET = ethereumAsset('mainnet', 'USDC')
+const SEPOLIA_ETH = ethereumAsset('sepolia', 'ETH')
+const SEPOLIA_USDC_ASSET = ethereumAsset('sepolia', 'USDC')
+const ask = (asset: LegRequest['from'], amount = 25_000_000n): LegRequest => ({ from: asset, to: asset, amount })
+
+async function legOf (facilitator: ReturnType<typeof rig>['facilitator'], request: LegRequest): Promise<Leg> {
+  const [raw] = await facilitator.quote(request)
+  const checked = checkQuotedLeg(raw, request, facilitator, NOW, LIMITS)
+  if (!('leg' in checked)) throw new Error(`the quote was dropped: ${checked.drop}`)
+  return checked.leg
+}
+
+describe('which pairs it serves', () => {
+  it('serves the same asset to itself, and no pair of two assets', () => {
+    const { facilitator } = rig()
+    expect(facilitator.serves?.(ETH, ETH)).toBe(true)
+    expect(facilitator.serves?.(USDC_ASSET, USDC_ASSET)).toBe(true)
+    expect(facilitator.serves?.(BITCOIN_ASSET, BITCOIN_ASSET)).toBe(true)
+    expect(facilitator.serves?.(ETH, USDC_ASSET)).toBe(false)
+    expect(facilitator.serves?.(USDC_ASSET, ETH)).toBe(false)
+  })
+
+  it('serves no asset named by an 0x address, and quotes nothing for it', async () => {
+    const { facilitator, calls } = rig()
+    const named = { code: 'ETH_0_1', asset: USDC }
+    expect(facilitator.serves?.(named, named)).toBe(false)
+    expect(await facilitator.quote(ask(named))).toEqual([])
+    expect(calls).toEqual({ chain: 0, fees: 0, rate: 0 })
+  })
+
+  it('gives a Sepolia asset no route while test networks are off, and asks the node nothing', async () => {
+    const { facilitator, calls } = rig({ ethereumChain: async () => 11155111 })
+    expect(facilitator.serves?.(SEPOLIA_USDC_ASSET, SEPOLIA_USDC_ASSET)).toBe(false)
+    expect(await facilitator.quote(ask(SEPOLIA_USDC_ASSET))).toEqual([])
+    expect(await facilitator.quote(ask(SEPOLIA_ETH))).toEqual([])
+    expect(calls.fees).toBe(0)
+  })
+
+  it('serves a Sepolia asset with test networks on, and only on the chain the wallet answers on', async () => {
+    const on = rig({ testNetworks: () => true, ethereumChain: async () => 11155111 })
+    expect(on.facilitator.serves?.(SEPOLIA_USDC_ASSET, SEPOLIA_USDC_ASSET)).toBe(true)
+    const [leg] = await on.facilitator.quote(ask(SEPOLIA_USDC_ASSET))
+    expect(leg?.target).toBe(SEPOLIA_USDC)
+    expect(await on.facilitator.quote(ask(USDC_ASSET))).toEqual([])
+    const wrong = rig({ testNetworks: () => true, ethereumChain: async () => 1 })
+    expect(await wrong.facilitator.quote(ask(SEPOLIA_USDC_ASSET))).toEqual([])
+    expect(await wrong.facilitator.quote(ask(USDC_ASSET))).toHaveLength(1)
+  })
+})
+
+describe('what it quotes', () => {
+  it('quotes Ether at the going fee with no target, and a token at its pinned contract', async () => {
+    const { facilitator } = rig()
+    const ether = await legOf(facilitator, ask(ETH, 10n ** 17n))
+    expect(ether).toMatchObject({ mechanism: 'transfer', custody: 'none', input: 10n ** 17n, output: 10n ** 17n, facilitator: TRANSFER_ID, provider: TRANSFER_ORIGIN, expiresAt: NOW + QUOTE_LIFETIME_MS })
+    expect(ether.fee).toEqual({ asset: ETH, amount: ETHER_TRANSFER_GAS * FEES.maxFeePerGas })
+    expect(ether.target).toBeUndefined()
+    const token = await legOf(facilitator, ask(USDC_ASSET))
+    expect(token.fee).toEqual({ asset: ETH, amount: TOKEN_TRANSFER_GAS_ESTIMATE * FEES.maxFeePerGas })
+    expect(token.target).toBe(USDC)
+    expect(token.inputs).toEqual({ custody: 'none', timelockBlocks: null, whoCanStop: ['nobody'] })
+  })
+
+  it('quotes Bitcoin at the rate of the next block, in satoshis', async () => {
+    const { facilitator } = rig()
+    const leg = await legOf(facilitator, ask(BITCOIN_ASSET, 50_000n))
+    expect(leg.fee).toEqual({ asset: BITCOIN_ASSET, amount: btcFeeOf(12.4) })
+    expect(leg.duration.expected).toBe(600)
+  })
+
+  it('states what the network charges on top of the amount: the most gas the executor signs for it at the fee cap, or what the payment costs at the rate it is built at', async () => {
+    const { facilitator } = rig()
+    // The executor gives a transfer the node's estimate and a quarter more, never over 150,000: a plain account is estimated at 21,000 (26,250 signed), a contract payee can
+    // take more, which is asked again once the payee is known, and a token transfer is reserved at the cap since the quote names no payee for the node to estimate it for.
+    expect((await legOf(facilitator, ask(ETH))).network).toEqual({ kind: 'gas', asset: ETH, amount: 26_250n * FEES.maxFeePerGas, byPayee: true })
+    expect((await legOf(facilitator, ask(USDC_ASSET))).network).toEqual({ kind: 'gas', asset: ETH, amount: 150_000n * FEES.maxFeePerGas })
+    const test = rig({ testNetworks: () => true, ethereumChain: async () => 11155111 })
+    expect((await legOf(test.facilitator, ask(SEPOLIA_USDC_ASSET))).network).toMatchObject({ kind: 'gas', asset: SEPOLIA_ETH })
+    const bitcoin = await legOf(facilitator, ask(BITCOIN_ASSET, 50_000n))
+    expect(bitcoin.network).toEqual({ kind: 'coins', amount: 13n * 200n })
+    expect(bitcoin.fee.amount).toBe(13n * 200n)
+  })
+
+  it('states the cost at the dearest rate a payment is made at', async () => {
+    const { facilitator } = rig({ bitcoinFeeRate: async () => MAX_BTC_FEE_RATE })
+    expect((await legOf(facilitator, ask(BITCOIN_ASSET))).network).toEqual({ kind: 'coins', amount: BigInt(MAX_BTC_FEE_RATE) * 200n })
+  })
+
+  it('quotes nothing for a request that is not a positive amount', async () => {
+    const { facilitator } = rig()
+    expect(await facilitator.quote(ask(ETH, 0n))).toEqual([])
+    expect(await facilitator.quote(ask(ETH, -1n))).toEqual([])
+  })
+
+  it('offers no Bitcoin route when the node answers a rate above the bound, however high or odd, and says the fee could not be read', async () => {
+    for (const rate of [MAX_BTC_FEE_RATE + 1, 2000, Number.POSITIVE_INFINITY, Number.NaN, 0, -3, null]) {
+      const { facilitator } = rig({ bitcoinFeeRate: async () => rate })
+      await expect(facilitator.quote(ask(BITCOIN_ASSET)), String(rate)).rejects.toBeInstanceOf(FeeUnreadable)
+    }
+    const { facilitator } = rig({ bitcoinFeeRate: async () => MAX_BTC_FEE_RATE })
+    expect(await facilitator.quote(ask(BITCOIN_ASSET))).toHaveLength(1)
+  })
+
+  it('offers no Ethereum route when the fee cap is above the bound or is none', async () => {
+    const bad = [
+      { maxFeePerGas: MAX_ETH_FEE_PER_GAS + 1n, maxPriorityFeePerGas: 1n },
+      { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n },
+      null
+    ]
+    for (const fees of bad) {
+      const { facilitator } = rig({ ethereumFees: async () => fees })
+      await expect(facilitator.quote(ask(ETH))).rejects.toBeInstanceOf(FeeUnreadable)
+      await expect(facilitator.quote(ask(USDC_ASSET))).rejects.toBeInstanceOf(FeeUnreadable)
+    }
+  })
+
+  it('offers no Ethereum mainnet route while a receipt cannot be proven, and still offers Bitcoin', async () => {
+    const { facilitator } = rig({ receiptsProvable: () => false })
+    expect(await facilitator.quote(ask(ETH))).toEqual([])
+    expect(await facilitator.quote(ask(USDC_ASSET))).toEqual([])
+    expect(await facilitator.quote(ask(BITCOIN_ASSET))).toHaveLength(1)
+  })
+
+  it('offers no route when a node cannot answer', async () => {
+    const down = vi.fn(async () => { throw new Error('down') })
+    expect(await rig({ ethereumChain: down }).facilitator.quote(ask(ETH))).toEqual([])
+    await expect(rig({ ethereumFees: down }).facilitator.quote(ask(ETH))).rejects.toBeInstanceOf(FeeUnreadable)
+    await expect(rig({ bitcoinFeeRate: down }).facilitator.quote(ask(BITCOIN_ASSET))).rejects.toBeInstanceOf(FeeUnreadable)
+  })
+})
+
+describe('prepare', () => {
+  it('returns the quoted amounts and fee, and the pinned contract of a token', async () => {
+    const { facilitator } = rig()
+    const token = await legOf(facilitator, ask(USDC_ASSET))
+    const prepared = await facilitator.prepare(token, { destination: PAYEE })
+    expect(prepared).toEqual({ input: token.input, output: token.output, fee: token.fee, target: USDC })
+    expect(changesOnPrepare(token, prepared)).toEqual([])
+    const ether = await legOf(facilitator, ask(ETH))
+    expect((await facilitator.prepare(ether, { destination: PAYEE })).target).toBe(PAYEE)
+  })
+
+  it('refuses the zero address and any pinned token contract as a recipient', async () => {
+    const { facilitator } = rig()
+    const ether = await legOf(facilitator, ask(ETH))
+    const token = await legOf(facilitator, ask(USDC_ASSET))
+    for (const destination of ['0x0000000000000000000000000000000000000000', USDC, USDC.toLowerCase(), SEPOLIA_USDC, '0xdAC17F958D2ee523a2206206994597C13D831ec7']) {
+      for (const leg of [ether, token]) {
+        await expect(facilitator.prepare(leg, { destination })).rejects.toBeInstanceOf(PayeeRefused)
+      }
+    }
+  })
+
+  it('refuses a destination that is not an address, or whose checksum is wrong', async () => {
+    const { facilitator } = rig()
+    const ether = await legOf(facilitator, ask(ETH))
+    const wrongCase = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB49'.replace('c', 'C')
+    for (const destination of ['', 'shop.eth', '0x12', `${PAYEE}00`, wrongCase, 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq']) {
+      await expect(facilitator.prepare(ether, { destination })).rejects.toBeInstanceOf(PayeeRefused)
+    }
+  })
+
+  it('takes a Bitcoin address of any form the wallet reads, and refuses an Ethereum one', async () => {
+    const { facilitator } = rig()
+    const leg = await legOf(facilitator, ask(BITCOIN_ASSET, 50_000n))
+    const address = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
+    expect((await facilitator.prepare(leg, { destination: address })).target).toBe(address)
+    await expect(facilitator.prepare(leg, { destination: PAYEE })).rejects.toBeInstanceOf(PayeeRefused)
+  })
+
+  it('refuses a leg that is not its own', async () => {
+    const { facilitator } = rig()
+    const ether = await legOf(facilitator, ask(ETH))
+    await expect(facilitator.prepare({ ...ether, to: USDC_ASSET }, { destination: PAYEE })).rejects.toThrow('the facilitator no longer offers this leg')
+    await expect(facilitator.prepare({ ...ether, output: ether.output - 1n }, { destination: PAYEE })).rejects.toThrow('the facilitator no longer offers this leg')
+  })
+
+  it('sends nothing: prepare asks no node', async () => {
+    const { facilitator, calls } = rig()
+    const ether = await legOf(facilitator, ask(ETH))
+    const before = { ...calls }
+    await facilitator.prepare(ether, { destination: PAYEE })
+    expect(calls).toEqual(before)
+  })
+})
+
+describe('in the planner', () => {
+  it('makes one route for an ask the person can pay in the asset asked', async () => {
+    const { facilitator } = rig()
+    const ask = { unit: { symbol: 'USDC', decimals: 6 }, accepts: [{ asset: USDC_ASSET, amount: '25.00' }] }
+    const result = await composeRoutes({ ask, holdings: [{ asset: USDC_ASSET, balance: 100_000_000n }, { asset: ETH, balance: 10n ** 17n }], quoters: [facilitator], supported: directSupportedAssets(false), now: NOW })
+    expect(result.routes).toHaveLength(1)
+    expect(result.routes[0]?.legs[0]).toMatchObject({ facilitator: TRANSFER_ID, input: 25_000_000n, output: 25_000_000n, mechanism: 'transfer' })
+    expect(result.refused).toEqual([])
+  })
+
+  it('refuses an accept naming a contract address as unsupported, before any quote', async () => {
+    const { facilitator, calls } = rig()
+    const ask = { unit: { symbol: 'USDC', decimals: 6 }, accepts: [{ asset: { code: 'ETH_0_1', asset: USDC }, amount: '25.00' }] }
+    const result = await composeRoutes({ ask, holdings: [], quoters: [facilitator], supported: directSupportedAssets(false), now: NOW })
+    expect(result.routes).toEqual([])
+    expect(result.refused).toEqual([{ asset: { code: 'ETH_0_1', asset: USDC }, reason: 'unsupported-asset' }])
+    expect(calls).toEqual({ chain: 0, fees: 0, rate: 0 })
+  })
+
+  it('refuses a Sepolia accept with the setting off, and gives it no route with the setting on but the fee node down', async () => {
+    const ask = { unit: { symbol: 'USDC', decimals: 6 }, accepts: [{ asset: SEPOLIA_USDC_ASSET, amount: '1.00' }] }
+    const off = rig({ ethereumChain: async () => 11155111 })
+    const refused = await composeRoutes({ ask, holdings: [{ asset: SEPOLIA_USDC_ASSET, balance: 5_000_000n }], quoters: [off.facilitator], supported: directSupportedAssets(false), now: NOW })
+    expect(refused.routes).toEqual([])
+    expect(refused.refused[0]?.reason).toBe('unsupported-asset')
+    const on = rig({ testNetworks: () => true, ethereumChain: async () => 11155111 })
+    const routed = await composeRoutes({ ask, holdings: [{ asset: SEPOLIA_USDC_ASSET, balance: 5_000_000n }, { asset: SEPOLIA_ETH, balance: 10n ** 17n }], quoters: [on.facilitator], supported: directSupportedAssets(true), now: NOW })
+    expect(routed.routes).toHaveLength(1)
+  })
+})

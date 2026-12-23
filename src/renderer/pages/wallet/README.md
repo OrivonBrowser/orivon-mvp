@@ -17,7 +17,7 @@ refused. The main side is [`../../../main/wallet/`](../../../main/wallet/)'s `wa
 `types.ts` is main's `AccountRow` from `wallet-domain.ts`, imported as a type only. `views/send-words.ts` imports three pure files
 for string work: [`standards/decoders/hidden-characters.ts`](../../../standards/decoders/hidden-characters.ts) to spell a character that draws as blank,
 [`payments/units.ts`](../../../payments/units.ts) to read an amount as the payment gate reads it, and
-[`wallet/eth/tokens.ts`](../../../wallet/eth/tokens.ts) to name the token whose contract was typed as a recipient.
+[`packages/coin-lib/eth/tokens.ts`](../../../packages/coin-lib/eth/tokens.ts) to name the token whose contract was typed as a recipient.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
 

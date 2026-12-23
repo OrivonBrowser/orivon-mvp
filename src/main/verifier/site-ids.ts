@@ -18,7 +18,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { fail } from '../../broker/errors.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { keyScopeOf } from '../../protocols/verifier-host/partition-key.js'
-import { PROFILES } from '../route/site-partition.js'
+import { allProfiles } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
 import { nestedSpacePrincipal } from './nested-space.js'
@@ -261,7 +261,7 @@ export class SiteIds {
    */
   handEvery (host: string, owners: readonly string[]): string[][] {
     const state = this.usable()
-    const every: ReadonlyArray<Profile | undefined> = [undefined, ...PROFILES]
+    const every: ReadonlyArray<Profile | undefined> = [undefined, ...allProfiles()]
     const named = owners.map((owner) => {
       try {
         return every.flatMap((profile) => {
@@ -296,7 +296,7 @@ export class SiteIds {
    */
   endOwn (owner: string): void {
     if (parsePrincipal(owner)?.kind === 'site') return
-    this.ending([undefined, ...PROFILES].map((profile) => this.tagOf(owner, profile)))
+    this.ending([undefined, ...allProfiles()].map((profile) => this.tagOf(owner, profile)))
   }
 
   /** Names the ids of `tags` anew, owes each host the ones it was handed, and writes the file at once: a quit must not lose an ending. */
@@ -345,7 +345,7 @@ export class SiteIds {
   handedFor (owner: string): boolean {
     try {
       const state = this.loaded()
-      const tags = new Set([undefined, ...PROFILES].map((profile) => this.tagOf(owner, profile)))
+      const tags = new Set([undefined, ...allProfiles()].map((profile) => this.tagOf(owner, profile)))
       for (const ids of state.handed.values()) for (const record of ids.values()) if (tagsOf(record).some((held) => tags.has(held))) return true
       return false
     } catch {

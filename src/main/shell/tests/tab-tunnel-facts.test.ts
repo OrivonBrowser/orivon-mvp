@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { browserTunnelTabs, choiceShowing, kindShowing, noteTabVisit, tabChoiceCounts, tabsWithChoice } from '../tab-tunnel-facts.js'
+import { browserTunnelTabs, choiceShowing, choicesShowing, kindShowing, noteTabVisit, shownTabs, tabChoiceCounts, tabsWithChoice } from '../tab-tunnel-facts.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
 
 const SITE = 'https://news.example'
@@ -105,10 +105,18 @@ describe('what the routes ask of the tabs', () => {
     expect([...tabsWithChoice(windows)]).toEqual([{ choice: 'nym', url: `${SITE}/a`, inflightUrl: undefined }, { choice: 'direct', url: '', inflightUrl: `${SITE}/c` }])
   })
 
+  it('lists every tab with what it shows, and names the choice of each that shows the website or is loading it, none included', () => {
+    const windows = windowsWith({ id: 'a', choice: 'nym', url: `${SITE}/a` }, { id: 'b', url: `${SITE}/b` }, { id: 'c', choice: 'direct', url: '', inflight: `${SITE}/c` }, { id: 'd', choice: 'socks5', url: 'https://plain.example/' }, { id: 'e' })
+    expect([...shownTabs(windows)]).toHaveLength(5)
+    expect(choicesShowing(shownTabs(windows), SITE)).toEqual(['nym', undefined, 'direct'])
+    expect(choicesShowing(shownTabs(windows), 'https://other.example')).toEqual([])
+  })
+
   it('counts the choices, as numbers and nothing else', () => {
     const windows = windowsWith({ id: 'a', choice: 'nym' }, { id: 'b', choice: 'nym' }, { id: 'c', choice: 'socks5' }, { id: 'd' })
-    expect(tabChoiceCounts(windows)).toEqual({ nym: 2, socks5: 1, direct: 0, integration: 0 })
-    expect(tabChoiceCounts({ all: () => [] })).toEqual({ nym: 0, socks5: 0, direct: 0, integration: 0 })
+    const word = (choice: string): string => choice === 'socks5' ? 'proxy' : choice
+    expect(tabChoiceCounts(windows, word)).toEqual({ nym: 2, proxy: 1, direct: 0, installed: 0 })
+    expect(tabChoiceCounts({ all: () => [] }, word)).toEqual({ proxy: 0, direct: 0, installed: 0 })
   })
 })
 

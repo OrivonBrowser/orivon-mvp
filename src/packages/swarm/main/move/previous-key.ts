@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { KEYS_DIR, KEYSTORE_FILE } from '../../node-protocol/key-files.js'
-import type { CredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import type { CredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { openKey, sealKey } from '../../node/keystore.js'
 import { PLAIN_PASSWORD_FILE, Refused, exists, plainKeyFilesIn } from './previous-files.js'
 

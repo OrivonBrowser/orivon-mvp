@@ -54,7 +54,7 @@ export class SettingsState {
   /** The names of the rows this profile holds, which the rows of Settings that name a service read. */
   readonly profile: ProfileState
   /** This profile and the others, and whether this window is private. */
-  profiles: { readonly profiles: ReadonlyArray<{ readonly id: string, readonly name: string, readonly current: boolean }>, readonly isPrivate: boolean, readonly tunnel?: 'nym' } | null = null
+  profiles: { readonly profiles: ReadonlyArray<{ readonly id: string, readonly name: string, readonly current: boolean }>, readonly isPrivate: boolean, readonly tunnel?: string } | null = null
   private readonly listeners = new Set<() => void>()
   private readonly parts = new Map<string, SettingsPart>()
   private shower: ((section: string, rest: string) => void) | null = null
@@ -129,7 +129,7 @@ export class SettingsState {
     return part as P
   }
 
-  /** This window is held to the value of `key` (a private window that always goes through Nym): it cannot be changed here. */
+  /** This window is held to the value of `key` (a private window that always goes through one tunnel): it cannot be changed here. */
   isHeld (key: string): boolean {
     return this.held.has(key)
   }

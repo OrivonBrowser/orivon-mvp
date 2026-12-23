@@ -29,6 +29,17 @@ describe('the keys an installed Account first answered', () => {
     expect(pins.get(B, NAME)).toBeUndefined()
   })
 
+  it('gives the keys held at a scheme and path, one for each account that answered there', () => {
+    const pins = createAccountKeyPins({ log: () => {} })
+    const path = 'm/9\'/0\'/0\'/0/0'
+    pins.put(A, NAME, K1)
+    pins.put(A, `two\nsecp256k1-ecdsa\n${path}`, K2)
+    pins.put(A, `two\nsecp256k1-ecdsa\n${path}1`, X1)
+    pins.put(B, `three\nsecp256k1-ecdsa\n${path}`, X1)
+    expect(pins.at(A, 'secp256k1-ecdsa', path)).toEqual([K1, K2])
+    expect(pins.at(A, 'secp256k1-schnorr', path)).toEqual([])
+  })
+
   it('gives a copy, so a caller cannot change what is held', () => {
     const pins = createAccountKeyPins({ log: () => {} })
     pins.put(A, NAME, K1)

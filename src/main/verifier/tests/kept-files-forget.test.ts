@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
-import { PROFILES } from '../../route/site-partition.js'
+import { allProfiles } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
-import { TUNNEL_KINDS } from '../../route/route-state.js'
+import { knownTunnels } from '../../route/tunnel-keys.js'
 import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from '../code-files-forget.js'
 import { CodePartitions, codePartition } from '../code-partitions.js'
 
@@ -21,7 +21,7 @@ afterEach(() => {
 })
 
 /** The stamps of one partition's space, on the direct route and on each tunnel's: what every host and every integration is told when the partition is retired. */
-const stampsOf = (name: string): string[] => ['direct', ...TUNNEL_KINDS].map((route) => partitionStoreKey(SALT, partitionOnRoute(route as 'direct', name)))
+const stampsOf = (name: string): string[] => ['direct', ...knownTunnels()].map((route) => partitionStoreKey(SALT, partitionOnRoute(route as 'direct', name)))
 
 /** The record of generations, and the stamps the store tells of. */
 function setup () {
@@ -38,12 +38,12 @@ describe('what Delete forgets of a principal\'s files', () => {
   it('is the partition of every profile and the shared one, named anew as the principal\'s code names them, and every old name is told', async () => {
     const { keep, told, kept, partitions } = setup()
     keep(SITE)
-    const named = [undefined, ...PROFILES].map((profile) => codePartition(SITE, 0, profile))
+    const named = [undefined, ...allProfiles()].map((profile) => codePartition(SITE, 0, profile))
     expect(named).toEqual([`code:${SITE}`, `code:nym:${SITE}`, `code:socks5:${SITE}`, `code:integration:${SITE}`, `code:direct:${SITE}`])
 
     await createCodeFilesForgetter(kept)(SITE)
 
-    for (const profile of [undefined, ...PROFILES] as Array<Profile | undefined>) expect(partitions.generationOf(SITE, profile), String(profile)).toBe(1)
+    for (const profile of [undefined, ...allProfiles()] as Array<Profile | undefined>) expect(partitions.generationOf(SITE, profile), String(profile)).toBe(1)
     expect(new Set(told)).toEqual(new Set(named.flatMap(stampsOf)))
   })
 
@@ -66,7 +66,7 @@ describe('what removing a profile\'s separate storage forgets of a site\'s files
     expect(new Set(told)).toEqual(new Set(stampsOf(`code:nym:${SITE}`)))
     expect(partitions.generationOf(SITE, 'nym')).toBe(1)
     expect(partitions.generationOf(SITE)).toBe(0)
-    for (const profile of PROFILES.filter((each) => each !== 'nym')) expect(partitions.generationOf(SITE, profile), profile).toBe(0)
+    for (const profile of allProfiles().filter((each) => each !== 'nym')) expect(partitions.generationOf(SITE, profile), profile).toBe(0)
   })
 })
 
@@ -76,7 +76,7 @@ describe('what a forget says of an integration it did not reach', () => {
     keep(SITE)
     const asked: string[] = []
     await expect(createCodeFilesForgetter({ ...kept, asleep: (stamps) => { asked.push(...stamps); return true } })(SITE)).rejects.toThrow(/not reached/)
-    for (const profile of [undefined, ...PROFILES] as Array<Profile | undefined>) expect(partitions.generationOf(SITE, profile), String(profile)).toBe(1)
+    for (const profile of [undefined, ...allProfiles()] as Array<Profile | undefined>) expect(partitions.generationOf(SITE, profile), String(profile)).toBe(1)
     expect(asked.length).toBeGreaterThan(0)
     expect(new Set(asked)).toEqual(new Set(told))
   })

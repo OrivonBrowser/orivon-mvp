@@ -1,7 +1,7 @@
 // What each kind of integration can reach, and what a call of each official function lets a logic integration send out.
 // The reasons are in README.md's Design notes.
 import type { Integration, IntegrationType } from '../../contracts/index.js'
-import { declaresSocketKind } from './declared-sockets.js'
+import { declaresSocketKind, runsPrograms } from './declared-sockets.js'
 import type { Section } from '../../standards/floors.js'
 import { nodeKindOf } from '../../standards/module-format.js'
 import type { StandardModule } from '../../standards/module-format.js'
@@ -38,11 +38,11 @@ export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> 
 }
 
 /**
- * Whether an integration may open a connection of its own: its declaration declares a socket kind, or its type acts as a site does (`open`).
+ * Whether an integration may open a connection of its own: its declaration declares a socket kind or names a program to run, or its type acts as a site does (`open`).
  * One that does neither reaches a network only through the codes it uses, so whatever it sends out, a provider of those codes sends.
  */
 export function opensConnection (row: { readonly type: IntegrationType, readonly declaration?: Integration }): boolean {
-  return REACH_CLASS_BY_TYPE[row.type] === 'open' || (row.declaration !== undefined && declaresSocketKind(row.declaration))
+  return REACH_CLASS_BY_TYPE[row.type] === 'open' || (row.declaration !== undefined && (declaresSocketKind(row.declaration) || runsPrograms(row.declaration)))
 }
 
 /**
@@ -57,6 +57,13 @@ export const ANSWERS_ON_CALL_ROUTE: ReadonlySet<IntegrationType> = new Set<Integ
 
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */
 export const SECRET_HOLDERS: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['account', 'crypto', 'address-list'])
+
+/**
+ * The types that may use the wallet's codes beside codes that can send data out, which no other type that runs no site may (`keysBesideDataOut` in `reach-checks.ts`). The browser asks
+ * the person about what an AI agent does itself, call by call: each payment and signature is confirmed on a sheet in every mode, and a read of an address the browser did not show it is
+ * asked about unless the person put it in Auto (`../agent-floor/`). It is decided by the type, never by who made the agent, and the install question says it (`install-prompt.ts`).
+ */
+export const HOLDS_WALLET_AND_WEB: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['ai-agent'])
 
 /**
  * The types whose pages a tab loads. A tab is a site with the network, so whatever such a type puts in a page can leave, whatever its capabilities
@@ -94,9 +101,11 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ACCOUNT_0_1.accountOperateMany': 'free',
   'ACCOUNT_0_1.accountCipher': 'free',
   // Browser-only: the browser's payments ask a facilitator, and no integration can use it, so these only keep the table whole.
-  'FACILITATOR_0_1.quote': 'free',
-  'FACILITATOR_0_1.prepare': 'writes',
-  'FACILITATOR_0_1.status': 'free',
+  'FACILITATOR_0_2.quote': 'free',
+  'FACILITATOR_0_2.check': 'writes',
+  'FACILITATOR_0_2.prepare': 'writes',
+  'FACILITATOR_0_2.status': 'free',
+  'FACILITATOR_0_2.next': 'free',
   // Browser-only, like the Account's: the wallet calls an installed Crypto and an installed Address list, and no integration can use either.
   'ADDRESS_LIST_0_1.describe': 'free',
   'ADDRESS_LIST_0_1.addresses': 'free',
@@ -120,8 +129,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_0_1.signTransaction': 'free',
   'BTC_0_1.signMessage': 'free',
   // Browser-only: the wallet's own refund of a swap, which no integration can use.
-  'BTC_0_1.swapRefundKey': 'free',
-  'BTC_0_1.signSwapRefund': 'free',
+  'BTC_0_1.legKey': 'free',
+  'BTC_0_1.signLeafSpend': 'free',
   'BTC_NET_0_1.getUTXOs': 'free',
   'BTC_NET_0_1.getTransaction': 'free',
   'BTC_NET_0_1.getAddressHistory': 'free',
@@ -132,13 +141,20 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_NET_0_1.broadcastTransaction': 'writes',
   'BTC_PRICE_0_1.price': 'free',
   'CRYPTO_ACCESS_0_1.supported': 'free',
-  'CRYPTO_RULES_0_1.addressFromKey': 'free',
-  'CRYPTO_RULES_0_1.prepare': 'free',
-  'CRYPTO_RULES_0_1.finish': 'free',
   'CRYPTO_RULES_0_2.addressFromKey': 'free',
   'CRYPTO_RULES_0_2.prepare': 'free',
   'CRYPTO_RULES_0_2.read': 'free',
   'CRYPTO_RULES_0_2.finish': 'free',
+  'CRYPTO_RULES_0_2.readMany': 'free',
+  'CRYPTO_RULES_0_2.codeId': 'free',
+  'CRYPTO_RULES_0_2.landed': 'free',
+  'CRYPTO_RULES_0_2.page': 'free',
+  'CRYPTO_RULES_0_2.recipient': 'free',
+  'CRYPTO_RULES_0_2.holdings': 'free',
+  'CRYPTO_RULES_0_2.cost': 'free',
+  'CRYPTO_RULES_0_2.place': 'free',
+  'CRYPTO_RULES_0_2.build': 'free',
+  'CRYPTO_RULES_0_2.look': 'free',
   // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
   ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
   'ETH_0_1.getAddresses': 'free',
@@ -318,7 +334,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'ETH_0_1.plan': 'Can send data out through the wallet (store data in transactions you confirm)',
   'ETH_0_1.series': 'Can send data out through Ethereum (a series of transactions you confirm)',
   'ETHFS_0_1.write': 'Can send data out through Ethereum (store files with EthFS)',
-  'FACILITATOR_0_1.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
+  'FACILITATOR_0_2.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
   'GNOSIS_NET_0_1.broadcast': 'Can send data out through Gnosis (broadcast)',
   'SEPOLIA_NET_0_1.broadcast': 'Can send data out through Sepolia (broadcast)',
   'HOODI_NET_0_1.broadcast': 'Can send data out through Hoodi (broadcast)',

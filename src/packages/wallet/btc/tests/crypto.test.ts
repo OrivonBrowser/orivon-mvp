@@ -3,17 +3,17 @@ import { Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
 import { keyListCovers, keyListsOverlap, parseTemplate } from '../../../../wallet/key-list.js'
-import { BTC_BIP322, BTC_PSBT, signBtcPayload, type BtcSigner } from '../../../../wallet/sign-payloads/btc.js'
-import { verifySimple } from '../../../../wallet/btc/bip322.js'
-import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
-import { BTC_CHAIN, BTC_CODE, BTC_REQUIRES } from '../../../../wallet/btc/btc-code.js'
+import { BTC_BIP322, BTC_PSBT, signBtcPayload, type BtcSigner } from '../../../coin-lib/sign-payloads/btc.js'
+import { verifySimple } from '../../../coin-lib/btc/bip322.js'
+import { decodeAddress } from '../../../coin-lib/btc/btc-address.js'
+import { BTC_CHAIN, BTC_CODE, BTC_REQUIRES } from '../../../coin-lib/btc/btc-code.js'
 import { createBtcCrypto } from '../crypto.js'
-import { MAX_PROOF_READS } from '../../../../wallet/btc/btc-build.js'
-import { createBtcDecoder } from '../../../../wallet/btc/btc-decoder.js'
-import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../../../../wallet/btc/btc-paths.js'
-import { readPsbt, viewInputs } from '../../../../wallet/btc/psbt-inspect.js'
-import { vectors } from '../../../../wallet/btc/tests/vector-rows.js'
-import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { MAX_PROOF_READS } from '../../../coin-lib/btc/btc-build.js'
+import { createBtcDecoder } from '../../../coin-lib/btc/btc-decoder.js'
+import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../../../coin-lib/btc/btc-paths.js'
+import { readPsbt, viewInputs } from '../../../coin-lib/btc/psbt-inspect.js'
+import { vectors } from '../../../coin-lib/btc/tests/vector-rows.js'
+import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from '../../../coin-lib/btc/tests/psbt-fixtures.js'
 
 function crypto (replies: Map<string, Uint8Array> = new Map()) {
   const read: string[] = []
@@ -155,7 +155,7 @@ describe('signTransaction', () => {
     expect(await provider.prepare(op('signTransaction', built.bytes), { ...source(BIP84(0)), address: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2' })).toEqual({ ok: false, reason: 'bad-arguments' })
     expect(await provider.prepare(op('sendEverything', built.bytes), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
     expect(await provider.prepare(op('buildTransaction'), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
-    expect(await provider.prepare(op('signSwapRefund', built.bytes, 0), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
+    expect(await provider.prepare(op('signLeafSpend', built.bytes, 0), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
   })
 
   it('leaves the hash type of an input to the wallet, which refuses one it never signs before the sheet: the request is made as the PSBT is', async () => {
@@ -180,7 +180,7 @@ describe('signTransaction', () => {
     expect(readPsbt(result.psbt)?.getInput(0).finalScriptWitness).toHaveLength(2)
     expect(result.txHex).toBe(hex.encode(readPsbt(signed.signature)?.extract() ?? new Uint8Array()))
     expect(Transaction.fromRaw(hex.decode(result.txHex), { allowUnknownOutputs: true }).getOutput(0).amount).toBe(90_000n)
-    expect(await provider.finish(op('signTransaction', built.bytes), prepared.carry, built.bytes, keys)).toEqual({ ok: false, reason: 'failed' })
+    expect(await provider.finish(op('signTransaction', built.bytes), prepared.carry, built.bytes, keys)).toEqual({ ok: false, reason: 'bad-signature' })
     expect(await provider.finish(op('signTransaction', built.bytes), prepared.carry, signed.signature, [])).toEqual({ ok: false, reason: 'failed' })
     expect(structuredClone(done.result)).toEqual(done.result)
   })

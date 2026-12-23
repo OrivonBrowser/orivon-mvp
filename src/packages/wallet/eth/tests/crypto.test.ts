@@ -1,22 +1,25 @@
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { parseTransaction } from 'viem'
+import { keccak256, parseTransaction } from 'viem'
+import { PAYMENTS_PRINCIPAL } from '../../../../broker/policy/principal.js'
+import { createSignedBytes } from '../../../../main/wallet/signed-bytes.js'
 import { runConformance } from '../../../../standards/conformance.js'
 import ethModule from '../../../../standards/official/eth-0-1.json'
 import type { StandardModule } from '../../../../standards/module-format.js'
 import type { CryptoOperation, CoreCrypto, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
-import { derivePrivateKey } from '../../../../wallet/keys/hd.js'
-import { seedFromPhrase } from '../../../../wallet/keys/mnemonic.js'
-import { ethDigest, ethPayload, ETH_SCHEME } from '../../../../wallet/sign-payloads/eth.js'
-import { signEthPayload } from '../../../../wallet/sign-payloads/eth-sign.js'
-import { conformanceKey, ethConformanceInvoke } from '../../../../wallet/eth/conformance.js'
+import { encodeTransfer } from '../../../coin-lib/eth/eth-token-calls.js'
+import { derivePrivateKey } from '../../../coin-lib/keys/hd.js'
+import { seedFromPhrase } from '../../../coin-lib/keys/mnemonic.js'
+import { ethDigest, ethPayload, ETH_SCHEME } from '../../../coin-lib/sign-payloads/eth.js'
+import { signEthPayload } from '../../../coin-lib/sign-payloads/eth-sign.js'
+import { conformanceKey, ethConformanceInvoke } from '../../../coin-lib/eth/conformance.js'
 import { createEthCrypto, MAX_NET_READS } from '../crypto.js'
-import { ethAnswerHolds } from '../../../../wallet/eth/eth-answer.js'
-import { ETH_REQUIRES, MAX_GAS } from '../../../../wallet/eth/eth-code.js'
-import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
-import { readEthPayload } from '../../../../wallet/eth/eth-decoder.js'
-import { addressOfKey, unsignedOf, vectors } from '../../../../wallet/eth/tests/vector-rows.js'
+import { ethAnswerHolds } from '../../../coin-lib/eth/eth-answer.js'
+import { ETH_REQUIRES, MAX_GAS } from '../../../coin-lib/eth/eth-code.js'
+import type { EthNetCall } from '../../../coin-lib/eth/eth-code.js'
+import { readEthPayload } from '../../../coin-lib/eth/eth-decoder.js'
+import { addressOfKey, unsignedOf, vectors } from '../../../coin-lib/eth/tests/vector-rows.js'
 
 const module = ethModule as unknown as StandardModule
 const KEY = conformanceKey()
@@ -85,6 +88,11 @@ describe('the Crypto of ETH_0_1 over the vector rows', () => {
     expect(prepared.request.payload.subarray(1)).toEqual(unsignedOf(row.signedTransaction))
     const finished = await crypto.finish(call, prepared.carry, signEthPayload('eth-transaction', prepared.request.payload, key) as Uint8Array)
     expect(bytesToHex((finished as { result: Uint8Array }).result)).toBe(row.signedTransaction)
+    // The name of the send on the chain: the hash of the signed bytes, the one `look` is asked about.
+    expect(finished).toMatchObject({ sent: { id: keccak256(`0x${row.signedTransaction}`) } })
+    const signed = createSignedBytes()
+    signed.finished('ETH_0_1', (finished as { result: Uint8Array }).result, { caller: PAYMENTS_PRINCIPAL, internal: true })
+    expect(signed.has('ETH_0_1', hexToBytes(row.signedTransaction))).toBe(true)
   })
 
   it('hands back a request and a carry and nothing else, so no facts can come from it', async () => {
@@ -453,5 +461,35 @@ describe('the module run against the Crypto', () => {
   it('runs on the requirements the Crypto states', () => {
     expect(createEthCrypto({ net: netOf(1) }).requires).toEqual(ETH_REQUIRES)
     expect(ETH_REQUIRES).toMatchObject({ scheme: 'secp256k1-ecdsa', capabilities: ['sign'] })
+  })
+})
+
+describe('a signature of another transaction than the one prepared, by the right key', () => {
+  const TOKEN = '0x1111111111111111111111111111111111111111'
+  const sent = { to: PEER, value: '0x10', gas: 21_000, maxFeePerGas: '0x59682f00', maxPriorityFeePerGas: '0x3b9aca00', nonce: 5, chainId: 1 }
+  const tokens = (to: string, units: bigint): Record<string, PlainValue> => ({ ...sent, to: TOKEN, value: '0x0', gas: 90_000, data: encodeTransfer(to, units) })
+
+  async function prepared (argument: Record<string, PlainValue>) {
+    const crypto = createEthCrypto({ net: netOf(argument['chainId'] as number) })
+    const call = operation('signTransaction', argument)
+    const made = await crypto.prepare(call, FROM)
+    if (!made.ok) throw new Error(made.reason)
+    return { crypto, call, made }
+  }
+
+  it.each<[string, Record<string, PlainValue>, Record<string, PlainValue>]>([
+    ['the value', sent, { ...sent, value: '0x1' }],
+    ['the recipient', sent, { ...sent, to: '0x3333333333333333333333333333333333333333' }],
+    ['the chain', sent, { ...sent, chainId: 5 }],
+    ['the nonce', sent, { ...sent, nonce: 6 }],
+    ['the fee cap', sent, { ...sent, maxFeePerGas: '0xb2d05e00' }],
+    ['added data', sent, { ...sent, data: encodeTransfer(PEER, 1n) }],
+    ['the token\'s recipient', tokens(PEER, 25_000_000n), tokens('0x3333333333333333333333333333333333333333', 25_000_000n)],
+    ['the token\'s amount', tokens(PEER, 25_000_000n), tokens(PEER, 25_000_001n)]
+  ])('is refused when %s moved, and nothing is finished', async (_name, asked, signed) => {
+    const original = await prepared(asked)
+    const other = await prepared(signed)
+    const answer = signEthPayload('eth-transaction', other.made.request.payload, KEY) as Uint8Array
+    expect(await original.crypto.finish(original.call, original.made.carry, answer)).toEqual({ ok: false, reason: 'bad-signature' })
   })
 })

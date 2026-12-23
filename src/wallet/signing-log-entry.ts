@@ -21,4 +21,6 @@ export interface SigningLogEntry {
   readonly outcome: SigningOutcome
   /** For a signature: the headline of the facts the person confirmed, as the confirmation showed it. A cipher call has none, because its text is never kept. */
   readonly headline?: string
+  /** The name of the Crypto whose words `headline` is, as the confirmation gave it. Absent for words that are the browser's own. */
+  readonly readBy?: string
 }

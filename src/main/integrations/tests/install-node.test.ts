@@ -237,18 +237,6 @@ describe('adding a node that runs as a page', () => {
     expect(await runnerOf(made, fake).install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     expect(fake.started).toEqual([])
   })
-
-  it('starts the host of a Crypto of a coin the build tests with the network that coin\'s test describes, and a node with none', async () => {
-    const crypto = { type: 'crypto', id: 'coin', name: 'Coin', codes: ['ETH_0_1'], hosting: 'page', entry: 'coin.html', uses: [{ code: READONLY, why: 'Reads the chain.' }] } as Integration
-    const made = rig({ site: { integrations: [crypto], files: { 'coin.html': '<!doctype html><title>coin</title>' } } })
-    const fake = fakeNodes(made)
-    await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
-    expect(fake.started.map((start) => Object.keys(start.networks ?? {}))).toEqual([[READONLY]])
-    const plain = rig({ site: { integrations: [node('a')], files } })
-    const other = fakeNodes(plain)
-    await runnerOf(plain, other).install({ hintedUrl: ORIGIN })
-    expect(other.started.map((start) => start.networks)).toEqual([undefined])
-  })
 })
 
 describe('adding a node that runs as a component', () => {

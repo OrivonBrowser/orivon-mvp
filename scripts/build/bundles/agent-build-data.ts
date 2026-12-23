@@ -1,13 +1,13 @@
 // What the build worker of the built-in AI agent is made from besides its own sources: the bundler's WebAssembly module (gzipped), the files of the curated
 // set, and the bundler's JavaScript with the two places that could reach a network cut out. Read from node_modules when the agent's bundle is made, and
-// checked against the pins in src/builtin-agent/build/ before a byte is embedded, so a package that moved stops the build.
+// checked against the pins in src/packages/agent/integration/build/ before a byte is embedded, so a package that moved stops the build.
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
-import { CURATED_SET } from '../../../src/builtin-agent/build/curated-set.js'
-import { ESBUILD_LIBRARY } from '../../../src/builtin-agent/build/esbuild-module.js'
+import { CURATED_SET } from '../../../src/packages/agent/integration/build/curated-set.js'
+import { ESBUILD_LIBRARY } from '../../../src/packages/agent/integration/build/esbuild-module.js'
 
 export const BUILD_DATA_MODULE = 'virtual:orivon-agent-build-data'
 export const BUNDLER_SOURCE = 'esbuild-wasm/esm/browser.js'
@@ -20,7 +20,7 @@ const packageFile = (root: string, name: string, file: string): string => resolv
 export function esbuildWasmPacked (root: string): string {
   const bytes = readFileSync(packageFile(root, 'esbuild-wasm', 'esbuild.wasm'))
   if (sha256(bytes) !== ESBUILD_LIBRARY.sha256) {
-    throw new Error(`node_modules/esbuild-wasm/esbuild.wasm is not the module ${ESBUILD_LIBRARY.id}@${ESBUILD_LIBRARY.version} pins: update src/builtin-agent/build/esbuild-module.ts with the new hash`)
+    throw new Error(`node_modules/esbuild-wasm/esbuild.wasm is not the module ${ESBUILD_LIBRARY.id}@${ESBUILD_LIBRARY.version} pins: update src/packages/agent/integration/build/esbuild-module.ts with the new hash`)
   }
   return gzipSync(bytes, { level: 9 }).toString('base64')
 }
@@ -31,7 +31,7 @@ export function curatedTexts (root: string): Record<string, string> {
   for (const each of CURATED_SET) {
     const text = readFileSync(packageFile(root, each.package, each.file), 'utf8')
     if (sha256(text) !== each.sha256) {
-      throw new Error(`node_modules/${each.package}/${each.file} is not the file ${each.specifier} pins: update src/builtin-agent/build/curated-set.ts with its new hash`)
+      throw new Error(`node_modules/${each.package}/${each.file} is not the file ${each.specifier} pins: update src/packages/agent/integration/build/curated-set.ts with its new hash`)
     }
     texts[each.specifier] = text
   }

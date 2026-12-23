@@ -79,7 +79,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       const started = await hosting<{ ok: boolean }>(app, 'start', PRINCIPAL)
       check(`its host starts (${JSON.stringify(started)})`, started.ok)
       const surface = await hosting<{ keys: string[] }>(app, 'surface', PRINCIPAL)
-      check(`its page is handed agent beside provide, use and version (${JSON.stringify(surface)})`, surface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,secrets,unavailable,unsent,use,version')
+      check(`its page is handed agent beside provide, use and version (${JSON.stringify(surface)})`, surface.keys.join() === 'agent,condition,limit,onForget,provide,refusal,report,secrets,unavailable,unsent,use,version')
 
       // ---- 2. a plan the person declines: Not now reaches the agent as denied, and nothing was written ----
       const declinedPlan = act(app, { plan: [addPlan] })
@@ -153,7 +153,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       await composedAsk.waitForSelector('.q:not(.arming)')
       const composedSaid = await readQuestion(composedAsk)
       check(`a read of a content id the agent was never shown asks, with the address in full and the asker named (${JSON.stringify([composedSaid.title, composedSaid.detail])})`,
-        composedSaid.title === 'Fetch this from IPFS?' && composedSaid.detail === `ipfs://${docs}/note.txt` && composedSaid.message.startsWith(`${NAME} from `) && !composedSaid.message.includes('comes with Orivon') && composedSaid.buttons.join() === 'Refuse,Allow once')
+        composedSaid.title === 'Fetch this from the IPFS network?' && composedSaid.detail === `ipfs://${docs}/note.txt` && composedSaid.message.startsWith(`${NAME} from `) && !composedSaid.message.includes('comes with Orivon') && composedSaid.buttons.join() === 'Refuse,Allow once')
       await delay(NO_QUESTION_MS / 10)
       check('and the node is asked nothing while the question is open', node.requests.length === requestsBefore)
       await answerQuestion(app, 'Refuse')
@@ -167,9 +167,6 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       check(`the sheets ended one rejected and two allowed (${JSON.stringify(asks?.confirm)})`, asks?.confirm.declined?.['write'] === 1 && asks.confirm.accepted?.['write'] === 2)
       check(`the questions about an address the agent composed are counted by kind, one refused (${JSON.stringify(asks?.read)})`, JSON.stringify(asks?.read.declined) === JSON.stringify({ ipfs: 1 }) && Object.keys(asks?.read.accepted ?? {}).length === 0)
       check('the report holds no word of the calls and no address', !holdsAgentWords(JSON.stringify(reported)))
-      const report = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
-      check(`the report names the agent in use as an installed one (${String(reported.type)})`, reported.type === 'installed')
-      check('and says its conversation is never read, offering no task of it to include', await waitFor(async () => await report.locator('#report-agent-installed').isVisible(), 20_000) && !(await report.locator('#report-agent-task').isVisible()))
 
       // ---- 9. a site calling the same group keeps the rule it has: no card, no sheet ----
       const { site, view } = await openSite(app, chrome, 'floors-site', [{ code: CODE, groups: ['read', 'store'] }])

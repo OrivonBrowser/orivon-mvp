@@ -6,17 +6,22 @@ import { checkQuotedLeg } from '../../../../payments/check-quote.js'
 import { ethereumAsset } from '../../../../payments/assets.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import type { LegRequest } from '../../../../payments/types.js'
-import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
-import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
-import { encodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
-import { PINNED_TOKENS } from '../../../../wallet/eth/tokens.js'
+import { TRANSFER_TOPIC } from '../../../../packages/coin-lib/eth/eth-token-calls.js'
+import { readSignedTransaction } from '../../../../packages/coin-lib/eth/eth-signed.js'
+import { encodeApprove } from '../../../../packages/coin-lib/eth/thorchain-calls.js'
+import { PINNED_TOKENS } from '../../../../packages/coin-lib/eth/tokens.js'
 import { createChannelFacilitator, createChannelMemory, legKey, stepsKey } from '../../facilitator-channel.js'
 import type { ChannelCall } from '../../facilitator-channel.js'
+import { createPrices } from '../../network-cost.js'
 import { createChannelExecutor } from '../facilitator-channel.js'
 import type { ChannelExecutorDeps } from '../facilitator-channel.js'
 import { confirmedLeg } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
-import { ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
+import { btcWorld, ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
+import { rigSign, rigSource } from './rig-signer.js'
+import { rigMoney } from './rig-money.js'
+import { sendOver } from './send-over.js'
+import type { RigPorts as PaymentPorts } from './rig-nodes.js'
 
 export const CONTRACT = '0x5555555555555555555555555555555555555555'
 export const ATTACKER = '0x6666666666666666666666666666666666666666'
@@ -103,6 +108,8 @@ export interface ChannelWorld {
   quote: (request: Record<string, unknown>) => unknown
   prepare: (leg: Record<string, unknown>, details: Record<string, unknown>) => unknown
   status: (transaction: string) => unknown
+  check: (destination: string) => unknown
+  next: () => unknown
   /** Whether a send is mined at once with a plain receipt of status 1. */
   mine: boolean
   /** Transaction ids whose receipt says the transaction failed. */
@@ -120,6 +127,8 @@ export function channelRig (settings = { receiptsProvable: true }) {
     quote: () => [quoteFor(world.from)],
     prepare: () => preparedFor(world.from),
     status: () => ({ state: 'waiting' }),
+    check: () => ({}),
+    next: () => ({}),
     mine: true,
     failing: new Set(),
     calls: [],
@@ -135,23 +144,31 @@ export function channelRig (settings = { receiptsProvable: true }) {
     }
     return id
   }
-  const ports = { eth: eth.port, sign: { ethereum: eth.sign.ethereum, bitcoin: async (): Promise<Uint8Array> => { throw new Error('no Bitcoin here') } } }
+  const bitcoin = btcWorld()
+  const ports: PaymentPorts = { eth: eth.port, btc: bitcoin.port, sign: { ethereum: eth.sign.ethereum, ...bitcoin.sign } }
   const memory = createChannelMemory(() => world.now)
   const call: ChannelCall = async (fn, args) => {
     world.calls.push({ fn, args })
     const [first, second] = args as [Record<string, unknown>, Record<string, unknown>]
-    if (fn === 'quote') return world.quote(first)
+    // A list of legs stands for the answer `{ legs }`; anything else is what the page answered.
+    if (fn === 'quote') { const answered = world.quote(first); return Array.isArray(answered) ? { legs: answered } : answered }
+    if (fn === 'check') return world.check(args[1] as string)
+    if (fn === 'next') return world.next()
     if (fn === 'prepare') return world.prepare(first, second)
     return world.status(args[0] as string)
   }
   let row: IntegrationEntry | undefined = ROW
-  const facilitator: Facilitator = createChannelFacilitator({ entry: () => row, call, memory, now: () => world.now, strike: (reason) => { world.strikes.push(reason) }, ethereumFees: async () => eth.world.fees })
+  const facilitator: Facilitator = createChannelFacilitator({ entry: () => row, call, memory, now: () => world.now, strike: (reason) => { world.strikes.push(reason) }, price: createPrices(rigMoney(() => ports), 15_000)(PAYER.origin) })
   const origins: string[] = []
   const deps = (over: Partial<ChannelExecutorDeps> = {}): ChannelExecutorDeps => ({
     now: () => world.now,
     monotonic: () => world.now,
     receiptsProvable: () => settings.receiptsProvable,
     portsFor: (origin) => { origins.push(origin); return ports },
+    send: sendOver(() => ports),
+    source: rigSource(() => ports),
+    sign: rigSign(() => ports.sign),
+    money: rigMoney(() => ports, (_code, _fn, payer) => { origins.push(payer) }),
     sleep: async (ms) => { world.now += ms },
     stepsOf: (id, leg, destination) => memory.steps(stepsKey(legKey(id, leg), destination)),
     statusOf: async (_id, _origin, transaction) => await call('status', [transaction], undefined),
@@ -159,7 +176,7 @@ export function channelRig (settings = { receiptsProvable: true }) {
   })
   const request = (from: 'ETH' | 'DAI' = world.from): LegRequest => ({ from: ethereumAsset('mainnet', from), to: ethereumAsset('mainnet', 'USDC'), amount: OUTPUT })
   return {
-    eth, world, ports, memory, origins, facilitator, settings, call, signal: new AbortController().signal,
+    eth, btc: bitcoin, world, ports, memory, origins, facilitator, settings, call, signal: new AbortController().signal,
     setRow: (next: IntegrationEntry | undefined) => { row = next },
     executor: (over: Partial<ChannelExecutorDeps> = {}): LegExecutor => createChannelExecutor(deps(over), ROW.id),
     request,

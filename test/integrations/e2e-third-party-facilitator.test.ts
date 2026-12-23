@@ -26,6 +26,10 @@ import { readRows } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import { seam } from './channel-support.js'
 import { BADLEG_ORIGIN, KEYS_ORIGIN, SWAP_NODE_PRINCIPAL, SWAP_ORIGIN, SWAP_PRINCIPAL, facilitatorSeen, installFrom, launchSwapRig, startHost } from './swap-facilitator-support.js'
+import { addSwapSite, askToPay, holdingTokens, nextSignature, payBy } from './swap-pay-support.js'
+import { EVERY_LEG } from '../apps/integrations/swap-facilitator/site.mjs'
+import { startEsploraNames } from '../support/esplora-fixture.js'
+import { BIP84, funding, ownScript } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import type { SwapRun } from './swap-facilitator-support.js'
 import { WALLET_ACCOUNT_LABEL } from './wallet-package-support.js'
 
@@ -200,4 +204,59 @@ it('lists the facilitator in the Payments view after the browser\'s own, and its
   await row.locator('.switch').click()
   expect(await waitFor(async () => (await row.locator('.switch input').getAttribute('aria-label')) === 'Test Swap is on')).toBe(true)
   expect(await waitFor(() => stateOf() === 'on')).toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+/** A Bitcoin address that is not the person's. */
+const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
+/** The address the wallet of the test phrase pays from, and a coin it holds. */
+const PAYING = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
+const COIN = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 2_000_000n }], 1)
+
+it('[app:pay-third-party-facilitator-every-shape] asks a signature for a token allowed through Permit2 and a payout in Ether, for a Bitcoin deposit with its memo, and for Ether that pays Bitcoin', async () => {
+  const chain = await startEthRpcFixture({ handle: holdingTokens })
+  const names = await startEsploraNames({ coins: [{ address: PAYING, txid: COIN.txid, hex: Buffer.from(COIN.raw).toString('hex'), sats: 2_000_000 }], mines: true })
+  const every = await launchSwapRig(chain.url, { legs: EVERY_LEG, esplora: names })
+  try {
+    await stubNativeDialogs(every.app)
+    await addSwapSite(every.app)
+    const pay = async (id: string, request: unknown, route: string): Promise<{ sheet: Page, site: AppServer, view: Page }> => {
+      const { site, view } = await newPaySite(every.app, every.chrome, servers, id)
+      const sheet = await askToPay(every.app, site, view, request)
+      await payBy(sheet, route)
+      await pressConfirm(sheet)
+      return { sheet: await nextSignature(every.app), site, view }
+    }
+    const refuseSignature = async (signing: Page, site: AppServer, view: Page): Promise<void> => {
+      await pressReject(signing)
+      expect((await settled(site, view, 0)).ended?.error).toBeDefined()
+      expect(await waitFor(async () => await confirmGone(every.app), 30_000)).toBe(true)
+    }
+
+    // Permit2: the first signature the person reads is the token's approval to Permit2, in the browser's own decoding.
+    const token = await pay('pays-through-permit2', { amount: { value: '0.01', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: ETH_TO }] }, 'USDC (Ethereum) -> ETH (Test Swap)')
+    expect(JSON.stringify(await readConfirm(token.sheet))).toMatch(/0x000000000022D473030F116dDEE9F6B43aC78BA3/i)
+    await refuseSignature(token.sheet, token.site, token.view)
+
+    // A Bitcoin deposit with a memo, paid out in Ether: one Bitcoin signature of exactly what the quote took in.
+    const deposit = await pay('pays-by-deposit', { amount: { value: '0.01', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: ETH_TO }] }, 'BTC (Bitcoin) -> ETH (Test Swap)')
+    const read = JSON.stringify(await readConfirm(deposit.sheet))
+    expect(read).toContain('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq')
+    expect(read).toContain(`=:ETH.ETH:${ETH_TO.slice(2, 12)}`)
+    await refuseSignature(deposit.sheet, deposit.site, deposit.view)
+
+    // Ether in, Bitcoin out: the destination reaches the facilitator only now, and the one signature is a call with the Ether.
+    const out = await pay('pays-bitcoin', { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT }] }, 'ETH (Ethereum) -> BTC (Test Swap)')
+    expect(JSON.stringify(await readConfirm(out.sheet))).toContain('0x5555555555555555555555555555555555555555')
+    await refuseSignature(out.sheet, out.site, out.view)
+
+    const seen = await facilitatorSeen(every.app, SWAP_PRINCIPAL)
+    expect(seen.prepares.map((each) => each.details['destination'])).toEqual([ETH_TO, ETH_TO, MERCHANT])
+    expect(JSON.stringify(seen.quotes)).not.toContain(MERCHANT)
+    expect(chain.sends).toEqual([])
+    expect(names.first.requests.filter((each) => each.method === 'POST')).toEqual([])
+  } finally {
+    await every.close()
+    await names.close()
+    await chain.close()
+  }
 }, QA_TEST_TIMEOUT_MS)

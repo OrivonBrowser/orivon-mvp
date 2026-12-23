@@ -53,21 +53,21 @@ like a site's.
   router, streams included, closes its panels and ends its host; the agent starts fresh the next time it is opened. The
   bug report states the switch, the agent in use (the declaration id only), whether a panel is open and how the work last
   ended. The full view widens the panel across the page area rather than opening a tab: *provisional*, settled by use.
-- **The built-in agent is packaged like a third-party one.** A third-party agent replaces it only on the person's
-  answer, and the built-in one then stays idle.
-- **The built-in agent holds nothing until the person answers, and the answer starts with the reads.** The first time
-  its panel opens, the person is asked in the question an install asks. A row starts on only for a group that only
-  reads, and a read that can send what it saw out still only reads. A group that writes, spends, changes a name, keeps
-  files or publishes starts off, and the person turns on each one they want; so does a group the browser has no verdict
-  on. Allow grants exactly the rows left on, and "Not now" grants nothing. Whether a group only reads is the floor of its
-  section for an AI agent (`free`, as above) and the reach table's verdict that it puts nothing on a network; the reach
-  table alone would leave a change of a name on, because the wallet's own sheet asks for it on every call. The question
-  of a third-party agent starts the same way, whether it adds the agent or updates it: an update asks only about what is
-  new, so a group the person allowed before stays as they left it. Every other type of integration starts every optional
-  row on. A group is turned on or off later in the entry of the agent on the Integrations page, as in the entry of any
-  integration, with a switch for each group of each code it uses that is not required. The question of an agent says
-  so in fixed words, one constant that the built-in agent's first question, the question that adds an agent a site offers
-  and the one that updates it all say, and the model is told, in fixed words, that a group that is off is turned on there.
+- **The agent Orivon ships is an ordinary package.** Orivon pre-installs it (`agent.orivon.eth`) as it does its other packages: it runs in a
+  host as any installed agent does, its row can be removed, and nothing in the browser names it. Another agent takes its place only on the
+  person's answer, and it then stays idle.
+- **An agent starts with the reads.** A row of an AI agent starts on only for a group that only reads, and a read that can send what it saw
+  out still only reads. A group that writes, spends, changes a name, keeps files or publishes starts off, and the person turns on each one
+  they want; so does a group the browser has no verdict on. Whether a group only reads is the floor of its section for an AI agent (`free`,
+  as above) and the reach table's verdict that it puts nothing on a network; the reach table alone would leave a change of a name on, because
+  the wallet's own sheet asks for it on every call. The question that adds an agent a site offers starts the same way, and so does the one
+  that updates it: an update asks only about what is new, so a group the person allowed before stays as they left it. The agent Orivon
+  pre-installs is given the rows as drawn with no question, so it can read from its first start, and AI agents are off until the person
+  turns them on. Every other type of integration starts every optional row on. A group is turned on or off later in the entry of the agent on
+  the Integrations page, as in the entry of any integration, with a switch for each group of each code it uses that is not required. The
+  question of an agent says so in fixed words, and the model is told, in fixed words, that a group that is off is turned on there.
+- **An agent may hold the wallet beside the web**, which no other type that acts as no site does may:
+  [ADR-TBD](ADR-TBD-an-ai-agent-may-hold-the-wallet-beside-the-web.md).
 
 ## Context
 

@@ -150,29 +150,29 @@ describe('what answered through a tunnel is forgotten when what carries it chang
   }
 
   it('forgets the proxy\'s route when its address changed, so a host that starts is not told it answered, and nothing else', () => {
-    const forgotten = forgottenBy({ activeTunnelPrincipal: () => 'integration:https://tunnel.example#t' }, (hub) => { hub.addressChanged() })
+    const forgotten = forgottenBy({ tunnelPrincipal: () => 'integration:https://tunnel.example#t' }, (hub) => { hub.addressChanged() })
     expect(forgotten).toEqual(['socks5'])
     expect(tunnelsAnswered()).toEqual(['nym', 'integration', 'browser'])
   })
 
-  it('forgets the whole browser\'s route with the proxy\'s while the whole browser is on the proxy, and the third-party tunnel\'s while the proxy stands in for it', () => {
-    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'socks5' }, (hub) => { hub.addressChanged() }).sort()).toEqual(['browser', 'integration', 'socks5'])
-    expect(tunnelsAnswered()).toEqual(['nym'])
+  it('forgets the whole browser\'s route with the proxy\'s while the whole browser is on the proxy, and no other tunnel\'s', () => {
+    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'socks5' }, (hub) => { hub.addressChanged() }).sort()).toEqual(['browser', 'socks5'])
+    expect(tunnelsAnswered()).toEqual(['nym', 'integration'])
   })
 
   it('forgets the third-party tunnel\'s route when the active tunnel integration changed, and the whole browser\'s only while it is on that tunnel', () => {
-    expect(forgottenBy({}, (hub) => { hub.integrationChanged() })).toEqual(['integration'])
+    expect(forgottenBy({}, (hub) => { hub.tunnelChanged('integration') })).toEqual(['integration'])
     resetTunnelsAnswered()
-    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'integration', activeTunnelPrincipal: () => 'integration:https://tunnel.example#t' }, (hub) => { hub.integrationChanged() })).toEqual(['integration', 'browser'])
+    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'integration', tunnelPrincipal: () => 'integration:https://tunnel.example#t' }, (hub) => { hub.tunnelChanged('integration') })).toEqual(['integration', 'browser'])
   })
 
-  it('forgets the routes the tunnel carries when what carries it moved, whichever tunnel it is: its own, the third-party tunnel\'s while it stands in for it, and the whole browser\'s while it is on it', () => {
+  it('forgets the routes the tunnel carries when what carries it moved, whichever tunnel it is: its own, and the whole browser\'s while it is on it', () => {
     expect(forgottenBy({}, (hub) => { hub.carrierMoved('nym') })).toEqual(['nym'])
     expect(tunnelsAnswered()).toEqual(['socks5', 'integration', 'browser'])
     resetTunnelsAnswered()
-    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'nym' }, (hub) => { hub.carrierMoved('nym') }).sort()).toEqual(['browser', 'integration', 'nym'])
+    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'nym' }, (hub) => { hub.carrierMoved('nym') }).sort()).toEqual(['browser', 'nym'])
     resetTunnelsAnswered()
-    expect(forgottenBy({}, (hub) => { hub.carrierMoved('socks5') }).sort()).toEqual(['integration', 'socks5'])
+    expect(forgottenBy({}, (hub) => { hub.carrierMoved('socks5') })).toEqual(['socks5'])
   })
 
   it('forgets the whole browser\'s route when the tunnel it is on, or whether it is on one, changed', () => {

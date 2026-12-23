@@ -87,18 +87,17 @@ export type UseFactsOf = (code: string, group: string) => { readonly title: stri
 
 /** The tunnel choice `chosenRowsFor` needs: the same fields as `SiteTunnel`, which this file does not import. */
 export interface TunnelChoice {
-  readonly via: 'nym' | 'socks5' | 'integration' | null
+  readonly via: string | null
   readonly following: boolean
   readonly fixed?: 'temporary' | 'opened'
-  /** The tunnel integration that is active, whose name the Uses page reads when the site goes through it. */
-  readonly integration?: { readonly name: string }
+  /** The tunnels the popup lists, whose names the Uses page reads. */
+  readonly tunnels: ReadonlyArray<{ readonly key: string, readonly name: string }>
 }
 
 const NO_PROVIDER = 'No provider yet'
 const UNDESCRIBED = 'A standard this browser does not describe'
 /** What nothing is known of is shown at the middle of the scale, as the question shows it. */
 const UNDESCRIBED_RISK: RiskLevel = riskLevelOf(UNDESCRIBED_CODE_RISK)
-const TUNNEL_NAMES = { nym: 'Nym', socks5: 'Your proxy' } as const
 
 /** The facts of a group for `origin`: who answers it is read as the router reads it for that site, so the integration the site runs for itself alone is named while it answers. */
 export function useFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, origin?: string): UseFactsOf {
@@ -218,10 +217,10 @@ export function switchedOffUses (): SwitchedOffUses {
   }
 }
 
-/** The choices of the browser for this site that the Uses page lists beside its switches. `held` is a private window kept to Nym. */
+/** The choices of the browser for this site that the Uses page lists beside its switches. `held` is a private window kept to one tunnel. */
 export function chosenRowsFor (tunnel: TunnelChoice | undefined, held: boolean): readonly ExclusiveRow[] {
   if (tunnel === undefined) return []
-  const name = tunnel.via === null ? 'None' : tunnel.via === 'integration' ? tunnel.integration?.name ?? 'The tunnel you installed' : TUNNEL_NAMES[tunnel.via]
+  const name = tunnel.via === null ? 'None' : tunnel.tunnels.find((view) => view.key === tunnel.via)?.name ?? 'The tunnel chosen for it'
   const note = held ? ' (this private window)' : tunnel.fixed !== undefined ? ' (set by the app that opened it)' : tunnel.following ? ' (browser default)' : ''
   return [{ id: 'tunnel', label: 'Tunnel', value: `${name}${note}`, page: 'tunnels' }]
 }

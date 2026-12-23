@@ -3,12 +3,21 @@
 // `secrets`, report, refusal or tunnel, none of which this preload ever installs. A call goes over a port only this isolated world holds, to the browser, which answers it as it answers the
 // declaration's own page (src/main/integration-host/package-gui-channel.ts). Nothing here is shared with the page's origin's other documents: what the page types or sends travels
 // in this renderer and over that port, and is never written to the origin's storage or its BroadcastChannel by this surface.
+// The page's sandbox lets it open no window, so a link with a target and `window.open` are sent to the browser as an address, which opens a tab or does nothing (`package-gui-links.ts`).
 import { contextBridge, ipcRenderer } from 'electron'
-import { INTEGRATION_GUI_PORT_CHANNEL, INTEGRATION_GUI_URL_ARGUMENT } from '../main/channels.js'
+import { INTEGRATION_GUI_LINK_CHANNEL, INTEGRATION_GUI_PORT_CHANNEL, INTEGRATION_GUI_URL_ARGUMENT } from '../main/channels.js'
 import { inMainFrame } from './frame.js'
 import { createHostRuntime } from './integration-host-surface.js'
 import { installHostApi } from './integration-host-world.js'
 import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
+
+/** Runs in the page's own world, from its source text. No window is returned: the tab is the browser's and the page holds nothing of it. */
+function openThroughTheBrowser (ask: (address: string) => void): void {
+  window.open = (address?: string | URL): null => {
+    if (address !== undefined && String(address) !== '') ask(new URL(String(address), document.baseURI).href)
+    return null
+  }
+}
 
 const expected = process.argv.find((argument) => argument.startsWith(INTEGRATION_GUI_URL_ARGUMENT))?.slice(INTEGRATION_GUI_URL_ARGUMENT.length)
 
@@ -19,7 +28,16 @@ if (inMainFrame() && expected !== undefined && location.href === expected) {
     const port = event.ports[0]
     if (port !== undefined) runtime.accept(port as unknown as Parameters<typeof runtime.accept>[0])
   })
+  // Bubbling, so a page that handles the click itself keeps it; `isTrusted` leaves out a click a script makes.
+  window.addEventListener('click', (event) => {
+    if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return
+    const link = event.composedPath().find((node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement && node.href !== '')
+    if (link === undefined || ['', '_self', '_top', '_parent'].includes((link.target || (document.querySelector('base')?.target ?? '')).toLowerCase())) return
+    event.preventDefault()
+    ipcRenderer.send(INTEGRATION_GUI_LINK_CHANNEL, link.href)
+  })
   try {
+    contextBridge.executeInMainWorld({ func: openThroughTheBrowser, args: [(address: string) => { ipcRenderer.send(INTEGRATION_GUI_LINK_CHANNEL, address) }] })
     contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
     contextBridge.executeInMainWorld({ func: installHostApi, args: [runtime.bridge, undefined, true] })
     // Tells the browser the surface stands, so it hands over the channel: a page with no surface is never given one.

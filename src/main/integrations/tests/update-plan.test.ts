@@ -4,7 +4,7 @@ import type { AccountIntegration, Integration } from '../../../contracts/index.j
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import type { NodeHosting, StartedNode } from '../node-hosting.js'
-import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, modelNodes, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { pngOf } from './icon-fixtures.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
@@ -35,10 +35,10 @@ const kinds = (update: UpdatePlan): Record<string, string> => Object.fromEntries
 const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
 const account = (hid: readonly { readonly vendorId: number }[] | undefined, descriptors: AccountIntegration['descriptors'] = [descriptor], camera?: true): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors, ...(hid === undefined && camera === undefined ? {} : { capabilities: { ...(hid === undefined ? {} : { devices: { hid } }), ...(camera === undefined ? {} : { media: { camera } }) } }) })
 // The Account is started like any page, and answers its tests the way a stand-in for the host does.
-const updateOf = async (installedAs: Integration, next: Integration, page = 'account.html'): Promise<UpdatePlan> => {
+const updateOf = async (installedAs: Integration, next: Integration, page = 'account.html', hosts?: NodeHosting): Promise<UpdatePlan> => {
   const made = createRig({ site: { integrations: [installedAs], files: { [page]: '<!doctype html><title>page</title>' } } })
   rigs.push(made)
-  const nodes: NodeHosting = {
+  const nodes: NodeHosting = hosts ?? {
     start: async (request): Promise<StartedNode> => ({ ok: true, invokeFor: (code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke, end: async () => {} })
   }
   const installed = await createInstallRunner({ ...made.deps, nodes, skipRunnableGate: true }).install({ hintedUrl: ORIGIN })
@@ -141,6 +141,17 @@ describe('what the next version of a site would do to what is installed', () => 
     expect(narrowed.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
   })
 
+  it('says what changed in a program the person allowed, and lists its commands again', async () => {
+    const node = (args: readonly string[] | undefined): Integration => ({ type: 'network-node', id: 'ledger', name: 'Model', codes: ['LLM_0_1'], entry: 'account.html', ...(args === undefined ? {} : { capabilities: { native: { programs: [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: args } }] } } }) })
+    const update = async (was: readonly string[] | undefined, now: readonly string[]): Promise<UpdatePlan> => await updateOf(node(was), node(now), 'account.html', modelNodes)
+    const other = await update(['--serve'], ['--listen', 'any'])
+    expect(other.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['native.run'] } })
+    expect(other.items[0]?.facts).toEqual(['Its program tool has changed: the commands it is started with'])
+    expect(other.items[0]?.grants.map((grant) => [grant.id, grant.detail?.split('\n').at(-1)])).toEqual([['capability:native.run', 'tool --listen "any"']])
+    expect((await update(undefined, ['--serve'])).items[0]?.facts).toEqual(['It now runs tool, a program it did not run before'])
+    expect((await update(['--serve'], ['--serve'])).items[0]).toMatchObject({ kind: 'same', facts: [] })
+  })
+
   it('lists the camera grant as new when an update starts declaring the camera, and drops its row when it stops', async () => {
     const widened = await updateOf(account(undefined, [descriptor]), account(undefined, [descriptor], true))
     expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['media.camera'] } })
@@ -154,16 +165,16 @@ describe('what the next version of a site would do to what is installed', () => 
 
   it('lists the grant to answer the browser\'s own calls as new when an update adds a code only the browser calls, and only then', async () => {
     const node = (...codes: string[]): Integration => ({ type: 'network-node', id: 'node', name: 'Node', entry: 'node.html', codes })
-    const widened = await updateOf(node('BTC_NET_0_1'), node('BTC_NET_0_1', 'BOLTZ_NET_0_1'), 'node.html')
-    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { provides: ['BOLTZ_NET_0_1'] } })
+    const widened = await updateOf(node('BTC_NET_0_1'), node('BTC_NET_0_1', 'SEPOLIA_NET_0_1'), 'node.html')
+    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { provides: ['SEPOLIA_NET_0_1'] } })
     expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['browser-calls'])
     expect(widened.asks).toBe(true)
-    const another = await updateOf(node('BOLTZ_NET_0_1'), node('BOLTZ_NET_0_1', 'THORNODE_NET_0_1'), 'node.html')
+    const another = await updateOf(node('SEPOLIA_NET_0_1'), node('SEPOLIA_NET_0_1', 'HOODI_NET_0_1'), 'node.html')
     expect(another.items[0]?.grants.map((grant) => grant.id)).toEqual(['browser-calls'])
-    const plain = await updateOf(node('BOLTZ_NET_0_1'), node('BOLTZ_NET_0_1', 'BTC_NET_0_1'), 'node.html')
+    const plain = await updateOf(node('SEPOLIA_NET_0_1'), node('SEPOLIA_NET_0_1', 'BTC_NET_0_1'), 'node.html')
     expect(plain.items[0]).toMatchObject({ kind: 'widened', widening: { provides: ['BTC_NET_0_1'] } })
     expect(plain.items[0]?.grants).toEqual([])
-    const narrowed = await updateOf(node('BOLTZ_NET_0_1', 'BTC_NET_0_1'), node('BTC_NET_0_1'), 'node.html')
+    const narrowed = await updateOf(node('SEPOLIA_NET_0_1', 'BTC_NET_0_1'), node('BTC_NET_0_1'), 'node.html')
     expect(narrowed.items[0]?.grants).toEqual([])
   })
 
@@ -272,6 +283,16 @@ describe('the question for an update', () => {
       { integrations: [scoreDeclaration(), searchDeclaration({ background: true })] }
     )
     expect(promptItemsOf(made.deps.standards, update).map((item) => item.name)).toEqual(['Site search'])
+  })
+
+  it('says that an AI agent holds the wallet beside the web when the update adds the second of the two, which the rows of the update alone do not show', async () => {
+    const agent = (...codes: string[]): Integration => ({ type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'agent.html', uses: codes.map((code) => ({ code, why: 'Needed.' })) }) as unknown as Integration
+    const update = await updateOf(agent('ETH_0_1'), agent('ETH_0_1', 'WEB_FETCH_0_1'), 'agent.html')
+    expect(update.refusals).toEqual([])
+    const items = promptItemsOf((rigs.at(-1) as Rig).deps.standards, update)
+    expect(items.map((item) => item.uses.map((use) => use.code))).toEqual([['WEB_FETCH_0_1']])
+    const content = describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items, asks: true })
+    expect(content.question.facts).toContain('It can read the web and ask you to sign or pay: every payment and signature still needs your press.')
   })
 
   it('lists every integration when it is asked only because a new one needs the new files', async () => {

@@ -386,7 +386,7 @@ describe('the load-error overlay', () => {
 
   it('draws the sentence of the word the relay noted, naming the provider the lookups ask, and ignores a word that is not one of its own', () => {
     const s = setup()
-    setNameRelayStatusSource(() => nameRelayStatus({ enabled: true, heldToNym: false, active: true, listening: true, resolverHeld: true, provider: 'cloudflare', refused: Object.fromEntries(REFUSAL_WORDS.map((word) => [word, 0])) as Record<RefusalWord, number> }))
+    setNameRelayStatusSource(() => nameRelayStatus({ enabled: true, heldToTunnel: false, active: true, listening: true, resolverHeld: true, provider: 'cloudflare', refused: Object.fromEntries(REFUSAL_WORDS.map((word) => [word, 0])) as Record<RefusalWord, number> }))
     expect(s.handler.show?.({ code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', relay: 'no-answer' })).toEqual({
       title: 'This site can\'t be reached',
       body: refusalSentence('no-answer', 'Cloudflare'),

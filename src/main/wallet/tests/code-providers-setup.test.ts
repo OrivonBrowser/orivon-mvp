@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
+import { compressedPublicKey } from '../../../../test/support/recorded-coin-bytes.js'
 import { ACCOUNT_KEYS_FILE, createAccountKeyPins, scopedPins } from '../account-key-pins.js'
 import type { KeyPins } from '../account-key-pins.js'
 import { createIntegrationAccount } from '../integration-account.js'
@@ -28,7 +28,7 @@ const keyFor = (scheme: string): Uint8Array => scheme === 'secp256k1-schnorr' ? 
 
 /** The wallet's call path over an installed Account that answers a key for every path, held to the saved keys `pins` gives. */
 async function over (pins: KeyPins) {
-  const fixture = await walletFixture()
+  const fixture = await walletFixture({})
   const account = createIntegrationAccount({
     entry: () => row,
     call: async (fn, args) => fn === 'accountGetKey' ? { ok: true, publicKey: keyFor((args[1] as { scheme: string }).scheme) } : undefined,
@@ -183,7 +183,7 @@ describe('an installed Account whose saved keys the browser cannot use', () => {
   it('is no matter of setup, and says nothing of it, when the key it answers changed', async () => {
     setProblemNoter((problem) => { notes.push(problem); return 'id' })
     const answers = [KEY, Uint8Array.from({ length: 32 }, (_unused, at) => at + 77)]
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     let asked = 0
     const account = createIntegrationAccount({
       entry: () => row,

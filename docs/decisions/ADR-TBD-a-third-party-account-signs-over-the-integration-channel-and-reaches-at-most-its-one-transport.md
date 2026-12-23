@@ -17,22 +17,14 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   payment the receive indexes it names (`ownIndexes`, at most 100, forwarded only as a list the wallet's own reader accepts): no
   caller, no origin, no word about whom the signature is for. The payload type is any word of the Wallet System's own list
   (`isPayloadType`) that the descriptor lets the Account sign; the proxy keeps no table of them.
-- **The key is the one it first gave, and the wallet checks every answer.** The first public key answered for an account, scheme
+- **The key is the one it first gave, and every answer is judged.** The first public key answered for an account, scheme
   and path is held for as long as the Account stays installed, in a file of the profile that outlives a run, a switch off and
   on and an update of its declaration, and goes with the Account when it is removed; another one later, or one read again at signing,
-  ends the call and counts against the integration. That is the identity the wallet's checks rely on, and the proxy's only part in
-  them: it does not read a signature. The Wallet System does, before the person's sheet closes, whoever the Account is and whoever
-  the Crypto is (`src/wallet/answer-check.ts`): a digest, an Ethereum type and a Nostr event against the key the request was prepared
-  for; a Bitcoin transaction against the scripts of the keys the wallet asked the Account for once, before the person was asked (the check never asks again), input by input, with the form of
-  each signature and its sighash, and only the signatures that pass written into the request's own transaction; a message against
-  its address; a swap refund against its leaf key. The check computes what is signed from the payload the wallet sent, never from the
-  reply. An answer the wallet judged and refused ends the call with "Your account returned a signature that does not match its key." and
-  counts as a strike against the Account. A request the wallet cannot judge (a transaction it cannot read, an input with no amount to
-  sign against, a key the Account would not give) ends the call with the generic words, a note for a
-  report and no strike, since nothing is known of the answer and an honest Account's would fail as well. A Bitcoin transaction with an
-  input of the person's own that names a hash type the wallet signs none of is refused before the sheet, in words that say so, with the
-  Account asked nothing. A Crypto that refuses an answer
-  that passed is the Crypto's fault, and a payload type with no check is refused and is nobody's. An answer that is not bytes, or is longer than the standard allows, ends the call
+  ends the call and counts against the integration. That is the identity the judging relies on, and the proxy's only part in
+  it: it reads no signature. For a coin with a Crypto the Crypto's `finish` says, before the person's sheet closes, whether the answer is the signature of the request
+  against the keys its `prepare` named, which the wallet asked the Account for once, before the person was asked. A Crypto that says it is not ends the call, the sheet
+  naming the Crypto as the one that says so, and nobody is struck: the browser cannot tell a lying Account from a wrong Crypto. For a coin a site defines itself the
+  wallet checks the digest signature (`src/wallet/digest-check.ts`), and a wrong one is a strike against the Account. An answer that is not bytes, or is longer than the standard allows, ends the call
   the same way from the proxy, so the person reads the same words for both, and each leaves a note for a report. This stands in for a conformance badge: an Account is checked by what it does,
   call by call.
 - **What it may reach is fixed at install, for the whole declaration.** Keys held `here` or on a `device`: no uses and no network.
@@ -91,7 +83,7 @@ is used, instead of a case in each reader.
 
 - Every wallet reader sees an installed Account as an `AccountProvider`; a new Account type needs no change in them.
 - A payload type is signed through the sign flow only when the Wallet System has a check of it, and the proxy needs no change for a
-  new one; a payload type with no check is refused, so an Account is never trusted for one the wallet cannot judge.
+  new one; a payload type is one of the coin's short list, with a handler in the Account and a `finish` in the Crypto that judges it.
 - An installed Account signs a Bitcoin payment, a Bitcoin message and a swap refund as it signs the other types, and an Account
   author reads the layout of each payload type in `docs/architecture/integrations.md`.
 - **Accepted risk: a covert channel.** No check can close the choice a signer has among valid signatures: its nonce, and 64 bytes

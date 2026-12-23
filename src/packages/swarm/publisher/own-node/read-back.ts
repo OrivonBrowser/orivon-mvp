@@ -10,7 +10,7 @@ import { feedOf } from '../../library/feed.js'
 import { openFile, readWhole } from '../../library/joiner.js'
 import { decodeNode, lookup } from '../../library/mantaray.js'
 import type { ManifestNode } from '../../library/mantaray.js'
-import { ERROR_DOCUMENT, INDEX_DOCUMENT } from '../../node-protocol/site-tar.js'
+import { ERROR_DOCUMENT, INDEX_DOCUMENT } from '../../../../protocols/tar/site-tar.js'
 
 /** A fetch that asks the node the person named and nothing else. */
 export type NodeFetch = (url: string, init?: RequestInit) => Promise<Response>

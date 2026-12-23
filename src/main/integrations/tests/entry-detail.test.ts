@@ -6,7 +6,6 @@ import { entryDetail, verificationOf } from '../entry-detail.js'
 import { KEPT_REMOVE_WARNING } from '../kept-words.js'
 import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
 import { widgetRow } from '../../newtab/tests/widget-fixtures.js'
-import { aiAgentSource } from '../builtins/ai-agent.js'
 import { pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
 import { capabilityRowsOf } from '../planned-grants.js'
@@ -100,13 +99,6 @@ describe('who an integration is and how it connects', () => {
     expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
     expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE)).update).not.toHaveProperty('version')
     expect(detailOf(all, `${ORIGIN}#mine`).update).not.toHaveProperty('version')
-  })
-
-  it('gives a built-in that runs a bundle of its own no version of its own, as any built-in has none', () => {
-    const detail = detailOf(seeded(...aiAgentSource()), 'builtin:orivon-agent')
-    expect(detail.update).toEqual({ installedAt: 0 })
-    expect(detailOf(seeded(...aiAgentSource()), 'builtin:orivon-agent', grantFor(NODE, ORIGIN, { version: '1.0.0' })).update).toEqual({ installedAt: 0 })
-    expect(detail.builtIn).toBe(true)
   })
 
   it('says why a newer version of its site is not applied, for the site of an installed integration only', () => {
@@ -428,6 +420,22 @@ describe('its grants', () => {
     expect(detailOf(all, `${ORIGIN}#ledger`, grant, { heldKind: () => false }).grants.find((item) => item.id === 'capability:devices.hid')?.on).toBe(false)
   })
 
+  it('names the file and the commands of a program under its grant, and keeps the row with an Allow once the ledger holds it no more', () => {
+    const programs = [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: ['--serve'] } }]
+    const runner: Integration = { type: 'network-node', id: 'runner', name: 'Runner', codes: ['LLM_0_1'], entry: 'node.html', capabilities: { native: { programs } } }
+    const all = seeded(installed(runner, 'LLM_0_1'))
+    const grant = grantFor(runner, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }] })
+    const rowOf = (extra: Partial<DetailFacts>) => detailOf(all, `${ORIGIN}#runner`, grant, extra).grants.find((item) => item.id === 'capability:native.run')
+    const allowPrograms = async (): Promise<void> => {}
+    const { words, detail } = capabilityRowsOf(runner)[0]!
+    expect(detail).toMatch(/a file named tool\b[^]*\ntool --serve$/)
+    expect(rowOf({ heldKind: () => true, allowPrograms })).toEqual({ id: 'capability:native.run', words, detail, icon: 'native.run', risk: 10, optional: false, on: true })
+    expect(rowOf({ heldKind: () => false, allowPrograms })).toEqual({ id: 'capability:native.run', words, detail, icon: 'native.run', risk: 10, optional: false, on: false, allow: true })
+    // One Orivon turned off gets nothing back, and a page that cannot ask offers nothing.
+    expect(rowOf({ heldKind: () => false, allowPrograms, revocationOf: () => 'It was unsafe.' })?.allow).toBeUndefined()
+    expect(rowOf({ heldKind: () => false })?.allow).toBeUndefined()
+  })
+
   it('words the camera grant of an Account as its install did, a row with the camera icon and the risk it was asked at, on while the ledger holds it', () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'here' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
     const signer: AccountIntegration = { type: 'account', id: 'signer', name: 'Signer', descriptors: [descriptor], capabilities: { media: { camera: true } } }
@@ -484,7 +492,7 @@ describe('its grants', () => {
     const declared = resolverOf([describing(plain())])
     const held = grantFor(declared, ORIGIN, { grants: [{ id: 'name-resolution', risk: 6, optional: false, on: true }, { id: 'name-calls', risk: 3, optional: false, on: true }] })
     const words = detailOf(seeded(installed(declared, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)
-    expect(words).toEqual(['Looks up the records of names, and can make a node contact a server a name\'s contract chooses', 'Reads calls to 1 contract on Ethereum for .demo names, once your Web3 Score providers check it'])
+    expect(words).toEqual(['Looks up the records of names, and can make a node contact a server a name\'s contract chooses', 'Reads calls to 1 contract on the Ethereum network for .demo names, once your Web3 Score providers check it'])
     const bare = resolverOf(undefined)
     expect(detailOf(seeded(installed(bare, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)[1]).toBe('name-calls')
   })

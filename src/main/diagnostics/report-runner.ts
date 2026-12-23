@@ -22,7 +22,7 @@ import type { InternalDomain } from '../pages/internal-ipc.js'
 import { memoryInputOf, memoryOf } from './process-memory.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { currentBareWorkers } from '../bare/bare-report.js'
-import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
+import { agentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, tlsListenerReadings } from './metered-readings.js'
@@ -40,12 +40,12 @@ import { confirmCallsReading } from './confirm-each-call-hook.js'
 import { nameRouterReading } from './name-router-hook.js'
 import { sendReading } from './send-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
-import { modelReadings } from './model-hook.js'
+import { tunnelReadings, tunnelWord } from './tunnel-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
+import { integrationDetails, integrationReports } from './integration-reports.js'
 import { readInstalledPinCounts } from './pin-reading.js'
-import { hostedRoadsReading } from './hosted-road-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -117,7 +117,6 @@ async function readProcesses (): Promise<DiagnosticsFacts['processes']> {
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
   // Read beside the rest: the memory of every process takes the kernel a few milliseconds each.
   const processes = readProcesses()
-  await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()
@@ -152,7 +151,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       windows: windows.length,
       tabs: windows.reduce((sum, window) => sum + window.tabs.getState().tabs.length, 0),
       privateSession: services.isPrivate,
-      tunnels: { tabs: tabChoiceCounts(services.windows) },
+      tunnels: { tabs: tabChoiceCounts(services.windows, tunnelWord) },
       networkService: networkServiceRestart.counts(),
       mainStalls: mainStalls(),
       systemProxy: mirrorStatus(),
@@ -182,12 +181,12 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       extraRoots: systemRoots.count()
     },
     networks: networkReadings(),
+    tunnels: tunnelReadings(),
     integrationScores: integrationScoreReadings(),
     integrationHosts: integrationHostsReading(),
-    models: modelReadings(),
     webFetch: webFetchReading(),
-    hostedRoads: hostedRoadsReading(),
     packages: packageSections(),
+    integrationReports: integrationReports(),
     loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? [],
@@ -243,7 +242,7 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
     logSource: (crash) => service?.logSourceOf(crash) ?? 'current',
     logLines: (source) => service?.logLinesFrom(source) ?? [],
     readDump: readDumpBase64,
-    agentTask: agentTaskReading,
+    integrationDetails,
     isFoundHost,
     newReportId: id32,
     post,

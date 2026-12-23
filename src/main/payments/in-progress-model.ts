@@ -3,23 +3,22 @@
 // does not fit is an unreadable record that stays in the file as it was written, through every save, and is never acted on. Nothing here performs I/O.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isOwnSendRoot } from '../wallet/own-send-origin.js'
-import { readAsset, readDuration, readFee, readStoppers, readText } from '../../payments/check-quote.js'
+import { readAsset, readDuration, readFee, readNamed, readStoppers, readText } from '../../payments/check-quote.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
 import { RULE_KINDS } from '../../payments/rules.js'
-import type { Leg } from '../../payments/types.js'
+import type { Leg, LegFee } from '../../payments/types.js'
 import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
 import { isUnits, MAX_UNITS } from '../../payments/units.js'
 import { composeKept, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape, Written } from '../integrations/kept-list.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
-import type { Ending, Expected, LegPhase, LegState, PendingStep, SentStep } from './executors/executor.js'
+import type { Ending, Expected, LegPhase, LegState, PendingStep, SentStep, TransferMove } from './executors/executor.js'
 import { ENDINGS, SENT_STEPS } from './executors/executor.js'
-import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
-import { MAX_REFUND_ADDRESSES } from './executors/thorchain-state.js'
-import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
 import type { RunState } from './leg-states.js'
 import { isFinishedState, RUN_STATES } from './leg-states.js'
+import { readNames, writeNames } from './leg-names.js'
+import { readHeldNotes, readPreparedNotes } from './leg-notes.js'
 import { legacyItems, repeatsAnywhere, repeatsMember, sameJson } from './kept-file.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
@@ -32,6 +31,8 @@ export interface StoredLeg {
   readonly destination: string
   /** The person's own address a failed leg comes back to, for a facilitator that is told one when the leg is prepared. */
   readonly refund?: string
+  /** The most the network may ask for the leg, in units of the coin it is paid from: set on a leg after the first that is paid from coins, at the fee the plan read with the margin of a later leg, and never moved by a later quote. */
+  readonly most?: string
   readonly prepared?: PreparedLeg
   readonly state: RunState
   /** The executor's state, which holds the signed bytes from the moment the leg is `broadcast`. */
@@ -88,13 +89,16 @@ function unitsOf (value: unknown, zeroOk = false): bigint | undefined {
   return (zeroOk ? units >= 0n : isUnits(units)) && units <= MAX_UNITS ? units : undefined
 }
 
+const readStoredFee = (value: unknown): LegFee | undefined => isObject(value) ? readFee({ asset: value['asset'], amount: unitsOf(value['amount'], true) }) : undefined
+
 function readPrepared (value: unknown): PreparedLeg | undefined {
   if (!isObject(value)) return undefined
   const input = unitsOf(value['input'])
   const output = unitsOf(value['output'])
-  const fee = isObject(value['fee']) ? readFee({ asset: value['fee']['asset'], amount: unitsOf(value['fee']['amount'], true) }) : undefined
+  const fee = readStoredFee(value['fee'])
   const target = readText(value['target'], 128)
-  return input === undefined || output === undefined || fee === undefined || target === undefined ? undefined : { input, output, fee, target }
+  const notes = readPreparedNotes(value)
+  return input === undefined || output === undefined || fee === undefined || target === undefined || notes === undefined ? undefined : { input, output, fee, target, ...notes }
 }
 
 function readLeg (value: unknown): Leg | undefined {
@@ -103,7 +107,8 @@ function readLeg (value: unknown): Leg | undefined {
   const to = readAsset(value['to'])
   const input = unitsOf(value['input'])
   const output = unitsOf(value['output'])
-  const fee = isObject(value['fee']) ? readFee({ asset: value['fee']['asset'], amount: unitsOf(value['fee']['amount'], true) }) : undefined
+  const fee = readStoredFee(value['fee'])
+  const networkFee = value['networkFee'] === undefined ? undefined : readStoredFee(value['networkFee'])
   const duration = readDuration(value['duration'])
   const whoCanStop = readStoppers(isObject(value['inputs']) ? value['inputs']['whoCanStop'] : undefined)
   const facilitator = readText(value['facilitator'], 128)
@@ -111,6 +116,7 @@ function readLeg (value: unknown): Leg | undefined {
   const ifItFails = readText(value['ifItFails'], 300)
   const { mechanism, custody, expiresAt, score } = value
   const inputs = value['inputs']
+  if (value['networkFee'] !== undefined && networkFee === undefined) return undefined
   if (from === undefined || to === undefined || input === undefined || output === undefined || fee === undefined || duration === undefined || whoCanStop === undefined) return undefined
   if (facilitator === undefined || facilitator === '' || provider === undefined || ifItFails === undefined || !isObject(inputs)) return undefined
   if (typeof mechanism !== 'string' || !MECHANISMS.includes(mechanism as never) || typeof custody !== 'string' || !CUSTODIES.includes(custody as never)) return undefined
@@ -121,6 +127,8 @@ function readLeg (value: unknown): Leg | undefined {
   const rate = value['rate']
   const protocol = value['protocol']
   const target = value['target']
+  const contracts = readNamed(value['contracts'])
+  if (contracts === null) return undefined
   if (rate !== undefined && readText(rate, 64) === undefined) return undefined
   if (protocol !== undefined && (readText(protocol, 64) === undefined || protocol === '')) return undefined
   if (target !== undefined && readText(target, 128) === undefined) return undefined
@@ -132,6 +140,7 @@ function readLeg (value: unknown): Leg | undefined {
     input,
     output,
     fee,
+    ...(networkFee === undefined ? {} : { networkFee }),
     ...(rate === undefined ? {} : { rate: rate as string }),
     expiresAt,
     duration,
@@ -139,6 +148,7 @@ function readLeg (value: unknown): Leg | undefined {
     ifItFails,
     ...(protocol === undefined ? {} : { protocol: protocol as string }),
     ...(target === undefined ? {} : { target: target as string }),
+    ...(contracts === undefined ? {} : { contracts }),
     facilitator,
     provider,
     score: score as Leg['score'],
@@ -158,49 +168,6 @@ function readExpected (value: unknown): Expected | undefined {
   return { kind, to, amount, ...(token === undefined ? {} : { token }), ...(senders === undefined ? {} : { senders: senders as string[] }) }
 }
 
-const SWAP_CHAINS: readonly SwapChain[] = ['BTC', 'ETH']
-
-function readPayout (value: unknown): SwapPayout | undefined {
-  if (!isObject(value)) return undefined
-  const { chain, kind, destination, notation, token, minimum } = value
-  if (!SWAP_CHAINS.includes(chain as never) || typeof destination !== 'string' || !ADDRESS.test(destination) || typeof notation !== 'string' || !ADDRESS.test(notation)) return undefined
-  if (typeof minimum !== 'string' || !DECIMAL.test(minimum)) return undefined
-  // Bitcoin pays Bitcoin; Ethereum pays Ether or a token, and a token is named exactly when the payout is one.
-  if (chain === 'BTC' ? kind !== 'bitcoin' || token !== undefined : kind === 'token' ? typeof token !== 'string' || !ADDRESS.test(token) : kind !== 'ether' || token !== undefined) return undefined
-  return { chain: chain as SwapChain, kind: kind as SwapPayout['kind'], destination, notation, ...(token === undefined ? {} : { token: token as string }), minimum }
-}
-
-function readSwapDeposit (value: unknown): SwapDeposit | undefined {
-  if (!isObject(value)) return undefined
-  const { vault, asset, amount, router, expiration } = value
-  if (typeof vault !== 'string' || !ADDRESS.test(vault) || typeof router !== 'string' || !ADDRESS.test(router)) return undefined
-  if (asset !== null && (typeof asset !== 'string' || !ADDRESS.test(asset))) return undefined
-  if (typeof amount !== 'string' || !DECIMAL.test(amount) || typeof expiration !== 'string' || !DECIMAL.test(expiration)) return undefined
-  return { vault, asset, amount, router, expiration }
-}
-
-function readApproval (value: unknown): SwapApproval | undefined {
-  if (!isObject(value)) return undefined
-  const { signedHex, txid, nonce } = value
-  if (typeof signedHex !== 'string' || signedHex.length > MAX_SIGNED_HEX || !HEX.test(signedHex) || typeof txid !== 'string' || !TXID.test(txid) || !natural(nonce)) return undefined
-  return { signedHex, txid, nonce }
-}
-
-/** What a THORChain leg is waiting on, or undefined when it is not the shape that executor writes: the leg could not be resumed from it, so the record stays text. */
-function readSwap (value: unknown, network: LegState['network']): SwapProgress | undefined {
-  if (!isObject(value)) return undefined
-  const { stage, source, refundTo } = value
-  const payout = readPayout(value['payout'])
-  const deposit = value['deposit'] === undefined ? undefined : readSwapDeposit(value['deposit'])
-  const approval = value['approval'] === undefined ? undefined : readApproval(value['approval'])
-  if (stage !== 'deposit' && stage !== 'swapping') return undefined
-  if (payout === undefined || !SWAP_CHAINS.includes(source as never) || (value['deposit'] !== undefined && deposit === undefined) || (value['approval'] !== undefined && approval === undefined)) return undefined
-  // The chain it is deposited on is the chain of the held transaction, and the chain it pays out on is the other one; an Ethereum deposit names the router that took it.
-  if (network !== (source === 'BTC' ? 'bitcoin' : 'ethereum') || payout.chain === source || (source === 'ETH') !== (deposit !== undefined)) return undefined
-  if (!Array.isArray(refundTo) || refundTo.length > MAX_REFUND_ADDRESSES || !refundTo.every((address) => typeof address === 'string' && ADDRESS.test(address))) return undefined
-  return { stage, source: source as SwapChain, payout, refundTo: refundTo as string[], ...(deposit === undefined ? {} : { deposit }), ...(approval === undefined ? {} : { approval }) }
-}
-
 /**
  * The ends a record kept before the end was a fixed code is known by: the words it was written with. A record that has these words and no code is read as that end, so that
  * what is kept and watched survives the words being worded again. The words here are frozen, never edited with the live ones.
@@ -208,8 +175,6 @@ function readSwap (value: unknown, network: LegState['network']): SwapProgress |
 const LEGACY_ENDINGS: ReadonlyMap<string, Ending> = new Map([
   ['a coin it spends was spent by another transaction that a block has, so it can no longer be mined', 'superseded'],
   ['the network did not show the transaction for three days; it may still arrive, and if it does it is this payment', 'may-arrive'],
-  ['the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear', 'watched-lockup'],
-  ['the coins were not on the chain three days after they were last seen; the swap is kept, but Orivon no longer watches it', 'watched-lockup'],
   ['a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended', 'lockup-refunded'],
   ['the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended', 'lockup-spent-elsewhere']
 ])
@@ -234,16 +199,19 @@ const EVM_TXID = /^0x[0-9a-f]{64}$/
 /** A sent earlier transaction as this version writes it, or undefined. */
 function readPending (value: unknown): PendingStep | undefined {
   if (!isObject(value)) return undefined
-  const { chainId, from, nonce, txid, sentAt } = value
+  const { chainId, from, nonce, txid, sentAt, signedHex } = value
   if (!natural(chainId) || typeof from !== 'string' || !EVM_ADDRESS.test(from) || !natural(nonce) || typeof txid !== 'string' || !EVM_TXID.test(txid) || !natural(sentAt)) return undefined
-  return { chainId, from, nonce, txid, sentAt }
+  // An earlier version wrote no bytes: such a record still holds its address.
+  if (signedHex === undefined) return { chainId, from, nonce, txid, sentAt }
+  return typeof signedHex === 'string' && signedHex.length <= MAX_SIGNED_HEX && HEX.test(signedHex) ? { chainId, from, nonce, txid, sentAt, signedHex } : undefined
 }
 
 /** A payer is a site, or the wallet page when the person's own send is the payment. */
 const isPayer = (payer: unknown): payer is string => typeof payer === 'string' && (isOwnSendRoot(payer) || parsePrincipal(payer)?.kind === 'site')
 
-export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
-  if (!isObject(value)) return undefined
+export function readHeld (written: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
+  const value = isObject(written) ? readNames(written) : undefined
+  if (value === undefined) return undefined
   const { executor, phase, network, payer, from, signedHex, txid, signedAt } = value
   if (typeof executor !== 'string' || !knownExecutors.has(executor) || !PHASES.includes(phase as never)) return undefined
   if (network !== 'ethereum' && network !== 'bitcoin') return undefined
@@ -253,13 +221,14 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, seenAt, intentAt, arrivedLate, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
+  const { chainId, nonce, broadcastAt, seenAt, intentAt, arrivedLate, unchecked, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
   if (seenAt !== undefined && !natural(seenAt)) return undefined
   if (intentAt !== undefined && !natural(intentAt)) return undefined
   if (arrivedLate !== undefined && arrivedLate !== true) return undefined
+  if (unchecked !== undefined && unchecked !== true) return undefined
   if (ending !== undefined && !ENDINGS.includes(ending as never)) return undefined
   if (failure !== undefined && readText(failure, 300) === undefined) return undefined
   if (delivered !== undefined && (typeof delivered !== 'string' || !DECIMAL.test(delivered))) return undefined
@@ -270,7 +239,10 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
   const kept: Ending | undefined = ending !== undefined ? ending as Ending : legacyEndingOf(value)
+  const notes = readHeldNotes(value)
+  if (notes === undefined) return undefined
   const held: LegState = {
+    ...notes,
     executor,
     phase: phase as LegPhase,
     network,
@@ -281,11 +253,14 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     signedHex,
     txid,
     expected,
+    ...(value['code'] === undefined ? {} : { code: value['code'] as string }),
+    ...(value['move'] === undefined ? {} : { move: value['move'] as TransferMove }),
     signedAt,
     ...(broadcastAt === undefined ? {} : { broadcastAt: broadcastAt as number }),
     ...(seenAt === undefined ? {} : { seenAt: seenAt as number }),
     ...(intentAt === undefined ? {} : { intentAt: intentAt as number }),
     ...(arrivedLate === true ? { arrivedLate: true as const } : {}),
+    ...(unchecked === true ? { unchecked: true as const } : {}),
     ...(kept === undefined ? {} : { ending: kept }),
     ...(failure === undefined ? {} : { failure: failure as string }),
     ...(delivered === undefined ? {} : { delivered: delivered as string }),
@@ -295,11 +270,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     ...(preimage === undefined ? {} : { preimage: preimage as string }),
     ...(payout === undefined ? {} : { payout: payout as string })
   }
-  if (executor !== THORCHAIN_EXECUTOR_ID) return held
-  const swap = readSwap(value['swap'], network)
-  if (swap === undefined) return undefined
-  const swapping: ThorchainState = { ...held, swap }
-  return swapping
+  return held
 }
 
 function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): StoredLeg | undefined {
@@ -310,6 +281,8 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (leg === undefined || typeof destination !== 'string' || !(ADDRESS.test(destination) || INVOICE.test(destination)) || !RUN_STATES.includes(state as never) || !natural(value['since'])) return undefined
   const refund = value['refund']
   if (refund !== undefined && (typeof refund !== 'string' || !ADDRESS.test(refund))) return undefined
+  const most = value['most']
+  if (most !== undefined && unitsOf(most) === undefined) return undefined
   const prepared = value['prepared'] === undefined ? undefined : readPrepared(value['prepared'])
   if (value['prepared'] !== undefined && prepared === undefined) return undefined
   const held = value['held'] === undefined ? undefined : readHeld(value['held'], knownExecutors)
@@ -326,7 +299,7 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (signed && held === undefined) return undefined
   if ((runState === 'quoted' || runState === 'awaiting-signature') && held !== undefined) return undefined
   if (runState !== 'quoted' && runState !== 'failed' && prepared === undefined) return undefined
-  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
+  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(most === undefined ? {} : { most: most as string }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
 }
 
 export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {
@@ -357,6 +330,8 @@ export interface ReadFile {
   readonly layout: KeptLayout
   /** The whole file could not be read: not JSON, not this version's shape, or past the size bound. */
   readonly whole: boolean
+  /** Whether a record was rewritten by `carry`, so the file is to be written. */
+  readonly carried?: boolean
 }
 
 export const EMPTY_FILE: ReadFile = { payments: [], layout: NO_KEPT, whole: false }
@@ -365,19 +340,23 @@ const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'payments'])
 
 const bigintText = (value: bigint): string => value.toString()
 
-/** A kept leg is written without `network`: it is the planner's pricing of the leg, which a payment past Pay is not read against. */
+/** A fee as the file holds it. */
+const feeJson = (fee: LegFee): unknown => ({ asset: fee.asset, amount: bigintText(fee.amount) })
+
+/** A kept leg is written without `network`, which is the planner's pricing of the leg and which a payment past Pay is not read against; what it cost the person is kept, since the rules judge a later leg by it. */
 function legJson (leg: Leg): unknown {
-  return { ...leg, network: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: { asset: leg.fee.asset, amount: bigintText(leg.fee.amount) } }
+  return { ...leg, network: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: feeJson(leg.fee), ...(leg.networkFee === undefined ? {} : { networkFee: feeJson(leg.networkFee) }) }
 }
 
-/** A payment as the file holds it: amounts as decimal text. */
+/** A payment as the file holds it: amounts as decimal text, and no figure of the network's that was read before a signature. */
 function paymentJson (payment: StoredPayment): unknown {
   return {
     ...payment,
     legs: payment.legs.map((stored) => ({
       ...stored,
       leg: legJson(stored.leg),
-      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: { asset: stored.prepared.fee.asset, amount: bigintText(stored.prepared.fee.amount) } } })
+      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, networkFee: undefined, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: feeJson(stored.prepared.fee) } }),
+      ...(stored.held === undefined ? {} : { held: writeNames(stored.held) })
     }))
   }
 }
@@ -426,7 +405,8 @@ function repeatsInside (item: Written): boolean {
   return item.text === undefined || repeatsAnywhere(item.text)
 }
 
-export function readFile (text: string, knownExecutors: ReadonlySet<string>): ReadFile {
+/** `carry`: what a record of an earlier version reads as now (`carried-legs.ts`); the value given when nothing is to change. */
+export function readFile (text: string, knownExecutors: ReadonlySet<string>, carry?: (value: unknown) => unknown): ReadFile {
   if (text.length > MAX_FILE_BYTES) return { ...EMPTY_FILE, whole: true }
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { return { ...EMPTY_FILE, whole: true } }
@@ -435,11 +415,18 @@ export function readFile (text: string, knownExecutors: ReadonlySet<string>): Re
   if (repeatsMember(text)) return { ...EMPTY_FILE, whole: true }
   // The records an earlier version kept as text join the list they stood beside, so a record is read, or kept, whichever list held it.
   const older = Array.isArray(parsed['unreadable'])
-  const items = [...writtenList(parsed['payments'], text, 'payments'), ...legacyItems(parsed['unreadable'])]
+  let carried = false
+  const items = [...writtenList(parsed['payments'], text, 'payments'), ...legacyItems(parsed['unreadable'])].map((item) => {
+    // A record that writes a member twice is kept as written, whatever a carry would read in it.
+    const value = carry === undefined || repeatsInside(item) ? item.value : carry(item.value)
+    if (value === item.value) return item
+    carried = true
+    return { value, text: JSON.stringify(value) }
+  })
   // A record that writes a member twice at any depth is read as the last, and the earlier copy would be gone at the next save: it is kept as written, unread.
   const doubled = new Set(items.filter(repeatsInside).map((item) => item.value))
   const { records, layout } = scanKept(paymentShape(knownExecutors, roomFor(items, knownExecutors), doubled), items, unknownMembers(undefined, text, older ? new Set([...FILE_KEYS, 'unreadable']) : FILE_KEYS))
-  return { payments: records, layout, whole: false }
+  return { payments: records, layout, whole: false, ...(carried ? { carried: true } : {}) }
 }
 
 /** The text of the file for `payments` and the records `kept` holds, and the layout that text has. */

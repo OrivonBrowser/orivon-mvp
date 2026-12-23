@@ -2,10 +2,10 @@
 // Every sentence is the browser's own. A refusal names the integration, and the contract by its address once that is well formed,
 // and never repeats text a declaration wrote.
 import type { NameCallContract } from '../../contracts/index.js'
-import type { CodeMismatch } from '../../wallet/eth/code-walk.js'
-import { chainTitle } from '../../wallet/eth/eth-known.js'
-import { NAME_CALL_LIMITS } from '../../wallet/eth/name-call-check.js'
-import type { NameCallRefusal } from '../../wallet/eth/name-call-check.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
+import { ETH_READ_NETWORKS, ethReadNetworkOf } from '../standards/routed-proven-read.js'
+import { NAME_CALL_LIMITS } from './name-call-check.js'
+import type { NameCallRefusal } from './name-call-check.js'
 
 /** The id of the grant row an install of a resolver with declared contracts adds. */
 export const NAME_CALLS_GRANT_ID = 'name-calls'
@@ -16,9 +16,16 @@ const NAME_CALLS_RISK = 3
 const ADDRESS = /^0x[0-9a-f]{40}$/
 const ENDING = /^\.[a-z0-9-]{1,63}$/
 
+/** A network as the standard of its node names it, such as "the Sepolia network"; `network <id>` for one the browser reads no node of. */
+function chainTitle (chainId: number): string {
+  const network = ethReadNetworkOf(chainId)
+  const module = network === undefined ? undefined : OFFICIAL_MODULES.find(({ code }) => ETH_READ_NETWORKS[network].code === `${code}_READONLY`)
+  return module === undefined ? `network ${String(chainId)}` : `the ${module.title}`
+}
+
 const count = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? '' : 's'}`
 
-/** Why a declaration is refused before the chain is asked, finishing "Its declaration of the contract at ... is refused:". */
+/** Why a declaration is refused, finishing "Its declaration of the contract at ... is refused:". */
 export const DECLARATION_WORDS: Readonly<Record<NameCallRefusal, string>> = {
   malformed: 'it is not written in the form Orivon reads',
   'too-many-contracts': `it lists more contracts than Orivon reads (at most ${String(NAME_CALL_LIMITS.contracts)})`,
@@ -48,19 +55,6 @@ export const DECLARATION_WORDS: Readonly<Record<NameCallRefusal, string>> = {
   'read-misfit': 'the read of a function does not fit',
   'read-not-canonical': 'the signature of a read is not in the canonical form'
 }
-
-/** Why a declaration the chain does not bear out is refused, finishing the same sentence. */
-export const CODE_WORDS: Readonly<Record<CodeMismatch, string>> = {
-  'code-hash': 'its code is not the code it names',
-  'implementation-slot': 'it does not point to the implementation it names',
-  'beacon-slot': 'it hands calls to a beacon, a kind of proxy this browser does not read',
-  'implementation-code-hash': 'the code it points to is not the code it names',
-  delegation: 'its code can hand a call to other code, which this browser does not read',
-  selector: 'a function it names is not in the code',
-  'call-delegation': 'a function it names can run another call than the one shown, which this browser does not read'
-}
-
-export const codeWhy = (verdict: `mismatch: ${CodeMismatch}`): string => CODE_WORDS[verdict.slice('mismatch: '.length) as CodeMismatch]
 
 /** The reason of a refusal; for a contract another integration declared first, it names that integration. */
 export const declarationWhy = (reason: NameCallRefusal, by: string | undefined): string =>

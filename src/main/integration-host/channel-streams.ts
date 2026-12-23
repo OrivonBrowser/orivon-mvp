@@ -1,6 +1,7 @@
 // The streams a host's channel carries, in both directions, read one item at a time. `createInboundStream` is what the router reads
 // when the integration answered a call with an async iterable; `createOutboundStreams` holds the streams the integration opened with
 // `call-code`, which it reads with `pull`. Neither side is sent an item it has not asked for, so a slow reader makes nothing pile up.
+import { answeredByRow } from '../standards/error-marks.js'
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { measureClonedBytes } from '../../broker/transport/use-validation.js'
 import type { RoutedStream, UseAuthorization, UseCall, UseRouter } from '../../broker/use-contracts.js'
@@ -26,7 +27,7 @@ export const failureOf = (error: unknown): { readonly ok: false, readonly code: 
 
 /** The error a call ends with when the integration's document reported a failure: its code, for a function that declined on purpose (`orivonIntegration.refusal`) the error the provider ends the router's walk with, and for a write that sent and kept nothing (`orivonIntegration.unsent`) the error the provider answers `unavailable`. */
 export const failedWith = (message: { readonly code: OrivonErrorCode, readonly refused?: true, readonly limited?: true, readonly unsent?: true }): Error =>
-  message.refused === true ? declined(fail('invalid', 'the integration declined the call')) : message.limited === true ? limited(fail('limit', 'the integration reached a limit')) : message.unsent === true ? unsentWrite(fail('unavailable', 'the integration sent and kept nothing')) : fail(message.code, 'the integration reported a failure')
+  answeredByRow(message.refused === true ? declined(fail('invalid', 'the integration declined the call')) : message.limited === true ? limited(fail('limit', 'the integration reached a limit')) : message.unsent === true ? unsentWrite(fail('unavailable', 'the integration sent and kept nothing')) : fail(message.code, 'the integration reported a failure'))
 
 export interface InboundStreamOptions {
   /** The id of the call the integration answered. */
@@ -137,11 +138,16 @@ export interface OutboundStreamsOptions {
 export interface OutboundStreams {
   /** Starts the stream the integration asked for with `call-code`; a refusal is the answer to its first `pull`. */
   open (message: Extract<FromIntegration, { type: 'call-code' }>): void
+  /** The channel does not start the stream `id`, since the integration asked for too much: the first `pull` is answered `limit`, never as a stream that ended. */
+  refuse (id: number): void
   pull (id: number): void
   /** The integration ended the stream. Nothing for one that is not there. */
   cancel (id: number): void
   closeAll (): void
 }
+
+/** The refused streams kept until they are read; the oldest goes first, so a flood holds nothing. */
+const MAX_REFUSED = 64
 
 interface Held {
   readonly opening: Promise<RoutedStream>
@@ -153,6 +159,15 @@ interface Held {
 
 export function createOutboundStreams (deps: OutboundStreamsOptions): OutboundStreams {
   const held = new Map<number, Held>()
+  const refused = new Set<number>()
+
+  function refuse (id: number): void {
+    refused.add(id)
+    for (const oldest of refused) {
+      if (refused.size <= MAX_REFUSED) break
+      refused.delete(oldest)
+    }
+  }
 
   function open (message: Extract<FromIntegration, { type: 'call-code' }>): void {
     const { id } = message
@@ -212,7 +227,7 @@ export function createOutboundStreams (deps: OutboundStreamsOptions): OutboundSt
   function pull (id: number): void {
     const stream = held.get(id)
     if (stream === undefined) {
-      step(id, { ok: false, code: 'closed' })
+      step(id, { ok: false, code: refused.delete(id) ? 'limit' : 'closed' })
       return
     }
     if (stream.reading) {
@@ -241,8 +256,9 @@ export function createOutboundStreams (deps: OutboundStreamsOptions): OutboundSt
 
   return {
     open,
+    refuse,
     pull,
-    cancel: (id) => { held.get(id)?.end(true) },
+    cancel: (id) => { refused.delete(id); held.get(id)?.end(true) },
     closeAll () { for (const stream of [...held.values()]) stream.end(true) }
   }
 }

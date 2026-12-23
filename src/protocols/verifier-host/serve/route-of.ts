@@ -4,12 +4,6 @@ import type { IncomingMessage } from 'node:http'
 import type { RoutePace } from '../../route-pace.js'
 import type { FetchRoute, TunnelRoute } from '../protocol.js'
 
-/** The tunnels a front can be on, one entry for each, so a tunnel this build gains cannot be left without a listener. */
-const TUNNELS: Readonly<Record<TunnelRoute, true>> = { nym: true, socks5: true, integration: true }
-
-/** Every tunnel a front may be on. */
-export const TUNNEL_ROUTES = Object.keys(TUNNELS) as readonly TunnelRoute[]
-
 /**
  * The route of each loopback port the host listens on: one for the host's own road and one for each tunnel. The shell's fronts splice a connection to the listener of the route they
  * ask the name chain on, so the route is a property of the connection and is known before the first byte of the first request, which a mark in the request is not: the shell stamps a

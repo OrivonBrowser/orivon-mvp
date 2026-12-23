@@ -9,9 +9,15 @@ import type { RefusalWord } from '../name-relay/relay-failures.js'
 import { isSiteRefusalWord, SITE_REFUSAL_TITLE, siteRefusalSentence } from '../site-refusals.js'
 import type { SiteRefusalWord } from '../site-refusals.js'
 import { BRIDGE_SIGN_IN } from './bridge-opener.js'
+import { TUNNEL_GONE_TITLE, tunnelGoneSentence } from '../tunnel-gone.js'
 
 /** Why a front did not carry a connection: one of the relay's words, a name's, what a tunnel's proxy answered for a site, or `carry` for a failure of a session on a front that nothing was noted for. */
-export type BridgeSheetWord = RefusalWord | NameRefusalWord | SiteRefusalWord | 'carry'
+export type BridgeSheetWord = RefusalWord | NameRefusalWord | SiteRefusalWord | TunnelGoneWord | 'carry'
+
+/** The one word that carries a name: the tunnel a session goes through, which cannot be used now. */
+export type TunnelGoneWord = `${typeof TUNNEL_GONE}${string}`
+const TUNNEL_GONE = 'tunnel-gone:'
+const isTunnelGoneWord = (value: unknown): value is TunnelGoneWord => typeof value === 'string' && value.startsWith(TUNNEL_GONE)
 
 /** Chromium's codes for a `CONNECT` answered with a failure and for a proxy that could not be used. */
 const TUNNEL_FAILED = -111
@@ -21,6 +27,7 @@ const COMPUTER_PROXY = 'your computer\'s proxy'
 
 /** What a person is told for `word`; none of it names a site, an address or a proxy. */
 export function bridgeSentence (word: BridgeSheetWord): string {
+  if (isTunnelGoneWord(word)) return tunnelGoneSentence(word.slice(TUNNEL_GONE.length))
   if (isNameRefusalWord(word)) return nameRefusalSentence(word)
   if (isSiteRefusalWord(word)) return siteRefusalSentence(word)
   switch (word) {
@@ -46,6 +53,7 @@ export function bridgeSentence (word: BridgeSheetWord): string {
 
 /** The title over the sentence: a sign-in is not a site that cannot be reached. */
 export function bridgeTitle (word: BridgeSheetWord): string {
+  if (isTunnelGoneWord(word)) return TUNNEL_GONE_TITLE
   if (isNameRefusalWord(word)) return 'This name was not opened'
   if (isSiteRefusalWord(word)) return SITE_REFUSAL_TITLE
   return word === 'sign-in' ? 'Your proxy asks for a sign-in' : 'This site can\'t be reached'
@@ -56,6 +64,8 @@ export interface BridgeSheetSource {
   readonly reasonFor: (host: string, port: number) => RefusalWord | NameRefusalWord | SiteRefusalWord | undefined
   /** Whether `session` was last set to a front of Orivon's that carries its names: the bridge, the composed script, a copy of the system's rules or the system's script wrapped. */
   readonly onBridge: (session: object) => boolean
+  /** The name of the tunnel `session` goes through when that tunnel cannot be used now; undefined otherwise. */
+  readonly goneTunnel?: (session: object) => string | undefined
 }
 
 let source: BridgeSheetSource | undefined
@@ -67,7 +77,7 @@ export function setBridgeSheetSource (next: BridgeSheetSource | undefined): void
 
 /** Whether `value` is a word of this sheet. */
 export function isBridgeSheetWord (value: unknown): value is BridgeSheetWord {
-  return value === 'carry' || isNameRefusalWord(value) || isSiteRefusalWord(value) || value === 'not-found' || value === 'no-answer' || value === 'sign-in' || value === 'refused' || value === 'unreachable' || value === 'inside' || value === 'anonymity' || value === 'unsure' || value === 'unpinned'
+  return value === 'carry' || isTunnelGoneWord(value) || isNameRefusalWord(value) || isSiteRefusalWord(value) || value === 'not-found' || value === 'no-answer' || value === 'sign-in' || value === 'refused' || value === 'unreachable' || value === 'inside' || value === 'anonymity' || value === 'unsure' || value === 'unpinned'
 }
 
 /**
@@ -76,6 +86,8 @@ export function isBridgeSheetWord (value: unknown): value is BridgeSheetWord {
  */
 export function bridgeSheetWordFor (session: object, url: string, code: number): BridgeSheetWord | undefined {
   if (source === undefined || (code !== TUNNEL_FAILED && code !== PROXY_FAILED)) return undefined
+  const gone = source.goneTunnel?.(session)
+  if (gone !== undefined) return `${TUNNEL_GONE}${gone}`
   const onFront = source.onBridge(session)
   try {
     const { protocol, hostname, port } = new URL(url)

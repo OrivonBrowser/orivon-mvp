@@ -6,7 +6,6 @@ import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { canTunnel, isProfilePartition, profileOfPartition, profilePartitionFor } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 import type { TunnelKind } from './route-state.js'
-import { THIRD_PARTY_PROFILE_ORIGIN } from './route-hub.js'
 import { choiceUnderHold, profileForTab } from './tab-tunnel.js'
 import type { TabTunnelChoice } from './tab-tunnel.js'
 
@@ -18,7 +17,7 @@ export interface SiteRoutes {
    * a session that is not tunnelled, or goes through the other tunnel, for an address that has a tunnel gives no.
    */
   readonly sentLikeItsOwn?: (partition: string | undefined, origin: string) => boolean
-  /** The tunnel this window is held to (a private window held to Nym), when it is: a tab's choice other than it is not honoured. */
+  /** The tunnel this window is held to (a private window held to a tunnel), when it is: a tab's choice other than it is not honoured. */
   readonly heldTo?: TunnelKind
   /** Records that the website at `origin` has storage in `profile` that stays until the person removes it: a website a tab's tunnel choice put there has no entry to say so. */
   readonly keepApart?: (origin: string, profile: Profile) => void
@@ -102,15 +101,10 @@ export function mainFrameGuardAnswer<Current> (mustLeave: () => boolean, current
   }
 }
 
-/** `kind` as the profile that carries it is pointed now: the installed tunnel reads as the built-in tunnel that carries it while none is active, as a website's own pick of it does (`kindOf`). */
-export function carriedNow (kind: TunnelKind | undefined, kindOf: (origin: string) => TunnelKind | undefined): TunnelKind | undefined {
-  return kind === 'integration' ? kindOf(THIRD_PARTY_PROFILE_ORIGIN) : kind
-}
-
 /** The tunnel a load of `origin` must leave by: the tab's tunnel choice, else the website's own; a `direct` choice asks for none unless the website has a tunnel of its own. */
 function tunnelWanted (origin: string, kindOf: (origin: string) => TunnelKind | undefined, choice: TabTunnelChoice | undefined): TunnelKind | undefined {
   if (choice === undefined) return kindOf(origin)
-  if (choice !== 'direct') return carriedNow(choice, kindOf)
+  if (choice !== 'direct') return choice
   const own = source?.profileFor(origin)
   return own === undefined || own === 'direct' ? undefined : kindOf(origin)
 }

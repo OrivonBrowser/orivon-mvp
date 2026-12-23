@@ -1,7 +1,7 @@
 // The decoders compiled into the browser, by id. A module names one as
 // `{ kind: 'builtin', id }`. The process-wide set below registers the pure
-// decoder file of each coin in src/wallet/, and src/standards never imports
-// either. A WebAssembly decoder is never run here: it answers 'unavailable',
+// decoders of src/standards/decoders/; a coin's request is read by its Crypto,
+// never here. A WebAssembly decoder is never run here: it answers 'unavailable',
 // and decoder-runner.ts sends it to the decoder host.
 
 import { hasHidden } from '../../standards/decoders/hidden-characters.js'
@@ -9,10 +9,6 @@ import type { DecoderSpec } from '../../standards/module-format.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { decodeIpfsStore } from '../../standards/decoders/ipfs-store.js'
 import { decodeSwarmPublish } from '../../standards/decoders/swarm-publish.js'
-import { decodeBtc } from '../../wallet/btc/btc-decoder.js'
-import { decodeEth } from '../../wallet/eth/eth-decoder.js'
-import { MAX_SIGN_IN_LINE } from '../../wallet/eth/eth-facts.js'
-import { decodeNostr } from '../../wallet/nostr/nostr-decoder.js'
 
 /** Why no facts came out: no decoder can run, or it refused the payload. */
 export type DecodeOutcome =
@@ -68,9 +64,6 @@ export function createBuiltinDecoders (): BuiltinDecoders {
 
 /** The process-wide set the confirmation reads. */
 export const builtinDecoders: BuiltinDecoders = createBuiltinDecoders()
-builtinDecoders.register('nostr-0-1', decodeNostr)
-builtinDecoders.register('eth-0-1', decodeEth, MAX_SIGN_IN_LINE)
-builtinDecoders.register('btc-0-1', decodeBtc)
 builtinDecoders.register('swarm-publish', decodeSwarmPublish)
 
 export function registerBuiltinDecoder (id: string, decoder: BuiltinDecoder): void {

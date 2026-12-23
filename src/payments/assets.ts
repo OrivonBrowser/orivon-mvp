@@ -3,14 +3,16 @@
 // on two networks are two assets and never one key. A token is found in the pinned table by symbol and chain: no contract
 // address a page supplied ever becomes an asset.
 
-import type { PinnedToken } from '../wallet/eth/tokens.js'
-import { MAINNET_CHAIN_ID, pinnedTokenBySymbol, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../wallet/eth/tokens.js'
+import { MAINNET_CHAIN_ID, pinnedTokenBySymbol, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../trust/payment-pins.js'
+import type { PinnedToken } from '../trust/payment-pins.js'
 import type { AssetRef, SupportedAsset } from './types.js'
 
 export const ETHEREUM_CODE = 'ETH_0_1'
 export const BITCOIN_CODE = 'BTC_0_1'
 export const BITCOIN_ASSET: AssetRef = { code: BITCOIN_CODE, asset: 'BTC' }
 export const NATIVE_SYMBOL = 'ETH'
+/** What an invoice is paid in. */
+export const LIGHTNING: AssetRef = { code: 'LN_0_1', asset: 'BTC' }
 
 export const ETHEREUM_DECIMALS = 18
 export const BITCOIN_DECIMALS = 8
@@ -24,7 +26,7 @@ export const ETHEREUM_NETWORKS: Readonly<Record<EthereumNetwork, { readonly chai
 
 const NETWORK_ORDER: readonly EthereumNetwork[] = ['mainnet', 'sepolia']
 
-/** What a direct transfer moves: the chain's own coin, a pinned token, or Bitcoin. */
+/** What a direct transfer moves: a chain's own coin, or a pinned token. */
 export type DirectAsset =
   | { readonly kind: 'ether', readonly network: EthereumNetwork, readonly chainId: number, readonly test: boolean }
   | { readonly kind: 'token', readonly network: EthereumNetwork, readonly chainId: number, readonly test: boolean, readonly token: PinnedToken }

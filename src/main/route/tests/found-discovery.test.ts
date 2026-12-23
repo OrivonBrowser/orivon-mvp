@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { builtIn, seeded } from '../../integrations/tests/support.js'
-import { activeTunnelOf } from '../../integrations/third-party-tunnel-subsystem.js'
+import { tunnelsOnOf } from '../../integrations/third-party-tunnel-subsystem.js'
 import { carrierOf, createFoundDiscovery, domainOfLoad } from '../found-discovery.js'
 import type { FoundDiscoveryDeps, Leaving, StartedLoad } from '../found-discovery.js'
 import { createFoundDomains } from '../tunnel-domains-service.js'
@@ -13,6 +13,8 @@ import type { FoundCarrier } from '../../../protocols/found-domains.js'
 
 const PROXY: FoundCarrier = { kind: 'socks5', address: '127.0.0.1:9050' }
 const PRINCIPAL = 'integration:https://tunnel.example#carrier'
+/** The tunnel key `nym` is an installed integration's like any other: a session on it is supplied by that integration, never by another tunnel's. */
+const NYM_PRINCIPAL = 'integration:https://mixnet.example#mixnet'
 
 const site = (url: string, extra: Partial<StartedLoad> = {}): StartedLoad => ({ url, resourceType: 'mainFrame', fromCache: false, headers: { 'content-type': ['text/html'] }, ...extra })
 
@@ -41,10 +43,11 @@ describe('the domain a page is found to be under', () => {
 })
 
 describe('who resolved a name', () => {
-  it('is the proxy for a session on it and the active tunnel integration for one on that, and nobody for any other', () => {
+  it('is the proxy for a session on it and the integration that supplies the tunnel for one on any other, and nobody for a session that is stopped or follows the computer', () => {
     expect(carrierOf('socks5', PROXY, PRINCIPAL)).toEqual(PROXY)
     expect(carrierOf('integration', PROXY, PRINCIPAL)).toEqual({ kind: 'integration', principal: PRINCIPAL })
-    for (const via of ['nym', 'held', undefined] as const) expect(carrierOf(via, PROXY, PRINCIPAL), String(via)).toBeUndefined()
+    expect(carrierOf('nym', PROXY, NYM_PRINCIPAL)).toEqual({ kind: 'integration', principal: NYM_PRINCIPAL })
+    for (const via of ['held', undefined] as const) expect(carrierOf(via, PROXY, PRINCIPAL), String(via)).toBeUndefined()
   })
 
   it('is nobody while the proxy has no address or no tunnel integration is active', () => {
@@ -65,7 +68,7 @@ function setup (via: Leaving | 'following' = 'socks5', options: { principal?: st
   const deps: FoundDiscoveryDeps = {
     service: () => options.noService === true ? undefined : service,
     tunnelOf: (asked) => asked === target && via !== 'following' ? via : undefined,
-    tunnelPrincipal: () => 'principal' in options ? options.principal : PRINCIPAL,
+    tunnelPrincipal: (key) => 'principal' in options ? options.principal : key === 'nym' ? NYM_PRINCIPAL : PRINCIPAL,
     log: (line) => lines.push(line)
   }
   return { service, lines, target, discovery: createFoundDiscovery(deps), other: {} }
@@ -85,11 +88,17 @@ describe('finding a domain', () => {
     expect(service.list()).toMatchObject([{ domain: '.tunnelled', carrier: { kind: 'integration', principal: PRINCIPAL } }])
   })
 
-  it('records nothing for a session on no proxy, on Nym, held, or one the controller does not know', () => {
-    for (const via of ['nym', 'held', 'following'] as const) {
-      const { service, target, discovery } = setup(via)
+  it('records a domain found through the tunnel keyed nym for that tunnel\'s own integration, as for any other', () => {
+    const { service, target, discovery } = setup('nym')
+    discovery.noticed(target, site('http://shop.tunnelled/'))
+    expect(service.list()).toMatchObject([{ domain: '.tunnelled', carrier: { kind: 'integration', principal: NYM_PRINCIPAL } }])
+  })
+
+  it('records nothing for a session on no proxy, on a tunnel no integration supplies, held, or one the controller does not know', () => {
+    for (const [via, options] of [['nym', { principal: undefined }], ['held', {}], ['following', {}]] as const) {
+      const { service, target, discovery } = setup(via, options)
       discovery.noticed(target, site('http://shop.tunnelled/'))
-      expect(service.list(), String(via)).toEqual([])
+      expect(service.list(), via).toEqual([])
     }
     const { service, discovery, other } = setup()
     discovery.noticed(other, site('http://shop.tunnelled/'))
@@ -159,7 +168,7 @@ describe('finding a domain through the tunnel integration the registry holds as 
     }
     const service = createFoundDomains({ store: new FoundDomainsStore(undefined), integrations: registry, log: () => {} })
     const target = {}
-    const discovery = createFoundDiscovery({ service: () => service, tunnelOf: () => 'integration', tunnelPrincipal: () => activeTunnelOf(registry)?.principal })
+    const discovery = createFoundDiscovery({ service: () => service, tunnelOf: () => 'integration', tunnelPrincipal: () => tunnelsOnOf(registry)[0]?.principal })
 
     discovery.noticed(target, site('http://shop.tunnelled/'))
     expect(service.list()).toMatchObject([{ domain: '.tunnelled', carrier: { kind: 'integration', principal: PRINCIPAL } }])

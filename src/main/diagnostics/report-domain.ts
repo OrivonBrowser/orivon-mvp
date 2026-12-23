@@ -4,8 +4,6 @@
 // taken once when the page asks for its state and kept for that page, because they change from one second to the
 // next and a preview that differed from the send would not be the report.
 import type { WebContents } from 'electron'
-import { agentTaskText } from './agent-task-text.js'
-import type { LastTask } from '../../builtin-agent/last-task.js'
 import { dumpFits } from './dumps.js'
 import type { DumpFile } from './dumps.js'
 import { newest } from './crash-records.js'
@@ -18,7 +16,9 @@ import type { ProblemNote } from './problem-notes.js'
 import { eraseReport, FAILURE_TEXT, sendReport } from './report-channel.js'
 import type { Post } from './report-channel.js'
 import { plainSections } from './package-sections.js'
-import { buildPayload, cut, isSendable, LIMITS, previewText, redacted, taskBlock, wireBody } from './report-payload.js'
+import { integrationWords } from './integration-reports.js'
+import type { IntegrationDetail } from './integration-reports.js'
+import { buildPayload, cut, detailBlocks, isSendable, LIMITS, previewText, redacted, wireBody } from './report-payload.js'
 import type { ReportChoices, ReportPayload } from './report-payload.js'
 import { reportMarkdown } from './report-text.js'
 import { summaryOf } from './sent-reports.js'
@@ -57,8 +57,8 @@ export interface ReportDeps {
   readonly logSource: (crash: CrashRecord | undefined) => LogSource
   readonly logLines: (source: LogSource) => string[]
   readonly readDump: (dump: DumpFile) => string
-  /** The AI agent that comes with the browser: its last task, read from its own session. Asked only for a report whose person ticked the box. */
-  readonly agentTask: () => Promise<LastTask | null>
+  /** The words integrations would add, read with the facts and kept for the page; asked before the person ticks any, shown only when they do. */
+  readonly integrationDetails: () => readonly IntegrationDetail[]
   /** Whether a host is a name under a domain found for a proxy, which a log line's address keeps the domain of. */
   readonly isFoundHost: (host: string) => boolean
   /** 32 lowercase hex characters, random. */
@@ -74,12 +74,12 @@ export interface ReportDeps {
 interface Snapshot {
   /** The problems it lists are the ones the form offers and a report can be about. */
   readonly diagnostics: Diagnostics
+  /** The words integrations would add, as they stood with the facts. */
+  readonly details: readonly IntegrationDetail[]
   /** The log line most recently written for each of those problems, read with them. */
   readonly problemLines: ReadonlyMap<string, string>
   /** The log lines of each source asked for so far, each read once: several crashes of one run share one. */
   readonly logs: Map<LogSource, string[]>
-  /** The text of the agent's last task, read the first time a report asks for it and kept for this page: undefined when there is none. */
-  agentTask?: Promise<string | undefined>
 }
 
 /** The report ID a page will use: one per report, kept across a failed send of the same text so the server counts the retry once, and replaced when the text changed. */
@@ -97,7 +97,7 @@ const OPEN_FORMS = 4
 const TESTS: readonly string[] = ['renderer', 'main-error', 'main-native']
 
 /** A report is about a crash or about a problem, not both: a crash that is held wins. */
-function asChoices (value: unknown, crashes: CrashSource, problems: readonly ProblemNote[]): ReportChoices {
+function asChoices (value: unknown, crashes: CrashSource, problems: readonly ProblemNote[], details: readonly IntegrationDetail[]): ReportChoices {
   const raw = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   const crashId = typeof raw['crashId'] === 'string' && crashes.crash(raw['crashId']) !== undefined ? raw['crashId'] : null
   const problemId = crashId === null && typeof raw['problemId'] === 'string' && problems.some((note) => note.id === raw['problemId']) ? raw['problemId'] : null
@@ -111,7 +111,7 @@ function asChoices (value: unknown, crashes: CrashSource, problems: readonly Pro
     log: raw['log'] === true,
     page: raw['page'] === true,
     dump: raw['dump'] === true,
-    agentTask: raw['agentTask'] === true
+    details: Array.isArray(raw['details']) ? details.map((each) => each.id).filter((id) => (raw['details'] as unknown[]).includes(id)) : []
   }
 }
 
@@ -132,14 +132,6 @@ function problemRow (note: ProblemNote): Record<string, unknown> {
   return { id: note.id, area: note.area, summary: note.summary, at: note.at, lastAt: note.lastAt, count: note.count }
 }
 
-/** What the form needs to know to offer the AI agent's task: whether the built-in agent kept one, and whether the agent in use is an installed one, whose conversation the browser never reads. */
-function agentRow (diagnostics: Diagnostics): { readonly installed: boolean, readonly task: boolean } {
-  const { type, builtIn } = diagnostics.browser.aiAgent
-  const tasks = builtIn?.tasks
-  const kept = tasks === null || tasks === undefined ? 0 : tasks.done + tasks.stopped + tasks.paused + tasks.stepLimit + tasks.tokenLimit + tasks.failed + tasks.running
-  return { installed: type === 'installed', task: kept > 0 }
-}
-
 export function reportDomain (deps: ReportDeps): InternalDomain {
   const pending = new Map<number, Pending>()
   const pendingFor = (contentsId: number): Pending => {
@@ -156,6 +148,7 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
   function snapshotOf (entry: Pending): Promise<Snapshot> {
     const made = entry.snapshot ??= deps.diagnostics(entry.adapter).then((diagnostics) => ({
       diagnostics,
+      details: deps.integrationDetails(),
       problemLines: new Map(diagnostics.problems.flatMap((note) => { const line = deps.problemLine(note.id); return line === undefined ? [] : [[note.id, line] as const] })),
       logs: new Map<LogSource, string[]>()
     }))
@@ -165,19 +158,12 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
 
   /** The choices the page sent, kept to what this form holds and what the page was told of. */
   async function choicesOf (entry: Pending, value: unknown): Promise<ReportChoices> {
-    return asChoices(value, deps.crashes, (await snapshotOf(entry)).diagnostics.problems)
+    const { diagnostics, details } = await snapshotOf(entry)
+    return asChoices(value, deps.crashes, diagnostics.problems, details)
   }
 
-  /** The agent's last task as text, read once for this page and only when a report asks for it; a read that fails or finds nothing is no task. */
-  function taskTextOf (snapshot: Snapshot): Promise<string | undefined> {
-    snapshot.agentTask ??= deps.agentTask().then((task) => task === null ? undefined : agentTaskText(task, (text) => redacted(text, deps.home, deps.ignoreCase)), () => undefined)
-    return snapshot.agentTask
-  }
-
-  /** The report for these choices, with the ID it would go under. Only a send reads the dump's bytes; `bytes` is what the body will measure either way. */
-  async function build (entry: Pending, choices: ReportChoices, readingDump: boolean): Promise<{ payload: ReportPayload, fingerprint: string, bytes: number, agentTask: string | null }> {
+  async function build (entry: Pending, choices: ReportChoices, readingDump: boolean): Promise<{ payload: ReportPayload, fingerprint: string, bytes: number, details: ReadonlyArray<{ readonly id: string, readonly text: string }> }> {
     const snapshot = await snapshotOf(entry)
-    const agentTask = choices.agentTask ? await taskTextOf(snapshot) : undefined
     const crash = choices.crashId === null ? undefined : deps.crashes.crash(choices.crashId)
     const problem = choices.problemId === null ? undefined : snapshot.diagnostics.problems.find((note) => note.id === choices.problemId)
     const dump = crash === undefined ? undefined : deps.crashes.dumpOf(crash)
@@ -196,7 +182,7 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
       isFoundHost: deps.isFoundHost,
       log: snapshot.logs.get(source) ?? [],
       dump: dump !== undefined && dumpFits(dump) ? { bytes: dump.bytes, base64: () => readDump(dump) } : undefined,
-      ...(agentTask === undefined ? {} : { agentTask })
+      details: snapshot.details,
     })
     // The fingerprint leaves out the dump's bytes: reading a few megabytes to compare two attempts is not needed, since the crash chosen and the box ticked say the same.
     const empty = make('', () => '')
@@ -206,7 +192,8 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
     const payload = readingDump ? make(reportId, deps.readDump) : make(reportId, () => '')
     // Base64 is four characters for every three bytes, and needs no escaping in JSON, so the body's size is known from the file's.
     const bytes = Buffer.byteLength(wireBody(payload)) + (readingDump || payload.dump === null ? 0 : 4 * Math.ceil(payload.dump.bytes / 3))
-    return { payload, fingerprint, bytes, agentTask: taskBlock({ choices, home: deps.home, ignoreCase: deps.ignoreCase, ...(agentTask === undefined ? {} : { agentTask }) }) }
+    const included = { choices, home: deps.home, ignoreCase: deps.ignoreCase }
+    return { payload, fingerprint, bytes, details: detailBlocks({ ...included, details: snapshot.details }) }
   }
 
   return {
@@ -225,15 +212,15 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
             limits: { description: LIMITS.description, contact: LIMITS.contact },
             crashes: newest(deps.crashes.crashes(), 20).map((record) => crashRow(record, deps.crashes.dumpOf(record))),
             problems: snapshot.diagnostics.problems.map(problemRow),
-            agent: agentRow(snapshot.diagnostics),
+            details: snapshot.details.map(({ id, name }) => ({ id, name })),
             sent: deps.sent.all()
           }
         }
         case 'preview': {
           const choices = await choicesOf(entry, request['choices'])
-          const { payload, bytes, agentTask } = await build(entry, choices, false)
-          const plain = payload.diagnostics === null ? [] : plainSections(payload.diagnostics.packages)
-          return { text: previewText(payload), sendable: isSendable(payload, choices), bytes, agentTask, plain }
+          const { payload, bytes, details } = await build(entry, choices, false)
+          const plain = payload.diagnostics === null ? [] : [...plainSections(payload.diagnostics.packages), ...integrationWords(payload.diagnostics.integrationReports)]
+          return { text: previewText(payload), sendable: isSendable(payload, choices), bytes, details, plain }
         }
         case 'send': {
           const choices = await choicesOf(entry, request['choices'])

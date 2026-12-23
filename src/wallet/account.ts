@@ -50,6 +50,18 @@ export interface SignRequest {
 /** The most indexes one request names: as many as a wallet keeps for one code. */
 export const MAX_OWN_INDEXES_PER_REQUEST = 100
 
+/** The distinct indexes of a request's `ownIndexes`, or null when the value is not a list of at most `MAX_OWN_INDEXES_PER_REQUEST` whole indexes below the hardened range. Absent is an empty list. */
+export function readOwnIndexes (value: unknown): readonly number[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > MAX_OWN_INDEXES_PER_REQUEST) return null
+  // By place: `every` and `some` pass over a hole in the list, which the spread that follows would turn into an undefined index.
+  for (let at = 0; at < value.length; at += 1) {
+    const index: unknown = value[at]
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 || index >= 2 ** 31) return null
+  }
+  return [...new Set<number>(value as number[])]
+}
+
 /** The most requests one call of `accountOperateMany` carries: few enough for a device to show together, and their payloads and signatures within what one call may carry. */
 export const MAX_BATCH_REQUESTS = 8
 

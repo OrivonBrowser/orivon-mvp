@@ -81,6 +81,8 @@ export interface DetailFacts {
   readonly approvedDevices?: (principal: Principal) => readonly string[]
   /** Whether the broker's ledger holds `kind` for `principal` now; read at each ask, since the broker starts after the pages. */
   readonly heldKind?: (principal: Principal, kind: CapabilityKind) => boolean
+  /** Lets `principal` run the named programs of its declaration, in the broker's ledger. Without it the page offers no Allow for them. */
+  readonly allowPrograms?: (principal: Principal, programs: readonly string[]) => Promise<void>
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
   /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
@@ -105,13 +107,15 @@ export interface DetailProvides {
 export interface DetailGrant {
   readonly id: string
   readonly words: string
-  /** What the grant has been used for so far, when that is worth a line: the USB devices the person approved. */
+  /** What the grant has been used for so far, when that is worth a line (the USB devices the person approved), or what it lets run: the file and the commands of a program. */
   readonly detail?: string
   /** The glyph the page draws beside the words, the one the site-info popup gives the permission this grant most resembles. */
   readonly icon: IntegrationGrantIcon
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean
+  /** It is gone and the person may give it back: the page draws an Allow, which asks. */
+  readonly allow?: true
 }
 
 export type DetailOption = UseOption
@@ -240,7 +244,7 @@ export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | '
   if (entry.type === 'payment') return PAYMENT_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
-  if (entry.builtIn && entry.type !== 'ai-agent') return `${BUILT_IN_WORDS} ${LATER}`
+  if (entry.builtIn) return `${BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
 }
 
@@ -324,12 +328,13 @@ function nameCallsWordsOf (entry: IntegrationEntry): string {
 /** A stored item that is a server of an earlier shape or a kind row: the ledger holds the kinds, and the page lists them from it. */
 const LEDGER_OR_EARLIER = /^(net|capability):/
 
-/** The kinds a USB device or the camera is held by: the page lists them even when the ledger no longer holds them, shown off. */
-const LISTED_WHEN_NOT_HELD: readonly CapabilityKind[] = ['devices.hid', 'media.camera']
+/** The kinds a USB device, the camera or a program on this computer is held by: the page lists them even when the ledger no longer holds them, shown off. */
+const LISTED_WHEN_NOT_HELD: readonly CapabilityKind[] = ['devices.hid', 'media.camera', 'native.run']
 
 /**
  * The rows of the kinds the declaration lists in `capabilities` that the broker's ledger holds for the principal now, in the words the install question drew them, read-only.
- * A USB or camera kind the ledger no longer holds is shown off, and the devices the person approved are named under the USB row.
+ * A USB, camera or program kind the ledger no longer holds is shown off, a program's with an Allow. The devices the person approved are named under the USB row, and the file and
+ * the commands under a program's, as the question names them.
  */
 function heldKindRows (first: IntegrationEntry, facts: DetailFacts): DetailGrant[] {
   const { declaration, principal } = first
@@ -340,7 +345,9 @@ function heldKindRows (first: IntegrationEntry, facts: DetailFacts): DetailGrant
     const on = facts.heldKind?.(principal, kind) === true
     if (!on && !LISTED_WHEN_NOT_HELD.includes(kind)) return []
     const devices = kind === 'devices.hid' ? facts.approvedDevices?.(principal) ?? [] : []
-    return [{ id: row.id, words: row.words, ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }), icon: kind, risk: row.risk, optional: false, on }]
+    const detail = kind === 'native.run' ? row.detail : devices.length === 0 ? undefined : `${devices.join(', ')} (approved)`
+    const allow = kind === 'native.run' && !on && facts.allowPrograms !== undefined && facts.revocationOf?.(first) === undefined
+    return [{ id: row.id, words: row.words, ...(detail === undefined ? {} : { detail }), icon: kind, risk: row.risk, optional: false, on, ...(allow ? { allow: true as const } : {}) }]
   })
 }
 function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {

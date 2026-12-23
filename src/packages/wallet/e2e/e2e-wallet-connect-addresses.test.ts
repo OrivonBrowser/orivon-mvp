@@ -8,7 +8,7 @@
 import { mnemonicToAccount } from 'viem/accounts'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { MAX_ADDRESSES } from '../../../wallet/address-groups.js'
 import { shortAddress } from '../../../main/wallet/address-views.js'
 import { appManifest, grantApp } from '../../../../test/app-behaviours/app-behaviour-support.js'

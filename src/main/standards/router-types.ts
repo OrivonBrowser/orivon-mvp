@@ -6,11 +6,10 @@ import type { RoutedStream, SpentBudget, UseBudgets, UseCall, UseRouter } from '
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
-import type { CallContext, CallingPage, CallLane, ReadThrough } from '../../standards/call-context.js'
+import type { CallContext, CallingPage, CallLane, ReadThrough, SignedAs } from '../../standards/call-context.js'
 import type { ConfirmedCall, StandardRegistryView } from '../../standards/registry.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CallTracker } from './call-tracker.js'
-import type { Billing } from './who-pays.js'
 
 /**
  * What a provider is handed with a call: how deep the chain is, when it must be over and a signal that fires when
@@ -41,6 +40,8 @@ export interface ProviderContext {
    * A site's own call never asks, so nothing here tells a site whether a provider proves.
    */
   readonly proof?: 'with' | 'only'
+  /** A row above this provider, in the person's order, could not be asked for this call: the adapter of an installed integration sends it on as `IntegrationCallContext.passedOver`. */
+  readonly passedOver?: true
   /** The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one, or a `read` of a mount made for a row with a server: the adapter of an installed integration sends it on as `IntegrationCallContext.row`. Never set on a call made inside another. */
   readonly row?: CallRow
   /** Where a provider that answers in a host of its own says which host it asked (`CallContext.hostAsked`); never set on a call made inside another. */
@@ -64,6 +65,8 @@ export interface CodeProvider {
   readonly name: string
   /** Where it runs, in the person's words ("this computer"). */
   readonly where: string
+  /** Set on a provider listed below a row that was set aside for failing, which the router tells the provider it asks (`ProviderContext.passedOver`). */
+  readonly belowSetAside?: true
   /** The module codes it answers, as the modules define them (never a profile). */
   readonly codes: readonly string[]
   /** For a keyed code, the namespaces or record types it serves; absent, every key. */
@@ -75,8 +78,6 @@ export interface CodeProvider {
    * refuses the call. Without it the router never asks the provider for such a call, since it would answer by the route of the call's own caller.
    */
   readonly servesTunnel?: true
-  /** How the person pays for its answers; absent, nothing the router needs to weigh. */
-  readonly billing?: Billing
   /**
    * For a metered group, what each call of this provider is counted for beyond what the request holds, in the unit of the group's meter: the instructions and
    * framing a provider adds that the caller never sees (a program's own system prompt, a service's prompt for tools). A call that ends without the provider's
@@ -127,6 +128,8 @@ export interface InternalCallOptions {
   readonly row?: CallRow
   /** Told the provider that answered each read made inside the chain with proof asked, so what the chain proves is held to what those providers are rated at (`CallContext.readThrough`). Ignored when a `parent` is given. */
   readonly readThrough?: ReadThrough
+  /** Told how the Crypto named the signature the call makes, before the call is answered (`CallContext.signed`). Ignored when a `parent` is given. */
+  readonly signed?: (as: SignedAs) => void
   /**
    * The call this one is made inside: the context a provider was handed, or a call context. One level deeper, with
    * what is left of its deadline and never more than the function's own. A provider context the router did not hand
@@ -185,6 +188,8 @@ export interface ServedParties {
   readonly names?: readonly string[]
   /** The chain's report of the providers its reads were answered through, for a provider that makes calls inside this one through a channel of its own: its calls carry it as `CallContext.readThrough`. */
   readonly readThrough?: ReadThrough
+  /** Where the browser's own call wants the name of its signature (`InternalCallOptions.signed`); never set on a call made inside another. */
+  readonly signed?: (as: SignedAs) => void
 }
 
 /** A `UseRouter` that carries streams, as this module's router always does. */
@@ -264,8 +269,6 @@ export interface StandardRouterOptions {
   readonly askSpent?: (() => AskSpentSite | undefined) | undefined
   /** Where a call of a function a group marks `confirmEachCall` is put to the person, read at each call because what draws the question starts after the router; absent, such a call is refused `unavailable`, as nothing may publish unasked. */
   readonly confirmEach?: (() => AskConfirmEachCall | undefined) | undefined
-  /** Whether a call may go on to a provider paid for request by request after one paid for by a plan could not answer; absent, it may not. */
-  readonly fallbackToPerRequest?: (() => boolean) | undefined
   /**
    * Says whether a party's chain follows no offchain (EIP-3668) lookup: an AI agent, whose lookups are the model's choice, or a protocol integration, whose lookups are what an address
    * wrote. A read of a node (`ETH_NET_0_1.call`) in a chain whose caller or party it says so of is handed `ccipRead: false`, whichever node answers it. Read at each call, because the

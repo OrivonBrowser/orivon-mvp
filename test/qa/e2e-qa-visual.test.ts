@@ -317,24 +317,24 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`Settings > Tunnels looks right on Nym and on an address (${scheme})`, async () => {
+  it(`Settings > Tunnels looks right on the default tunnel and on an address (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: async (dir) => { writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 2, values: {} })) } })
     try {
       await runPhase('visual states of Settings > Tunnels', async (check) => {
         const settings = await openInternal(app, chrome, 'settings', '/tunnels')
-        await settings.waitForSelector('#row-route-nym-status:has-text("Starts when")')
-        await scrollToTunnelRow(settings, { group: 'Nym' })
-        check('the default tunnel is Nym (built in); the Nym rows, the address row and a Test for each tunnel are all shown', (await settings.locator('#row-route-kind select').inputValue()) === 'nym' && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy select').inputValue() === 'balanced' && await settings.locator('#row-route-proxy').isVisible() && await settings.locator('#row-route-nym-test button').isVisible() && await settings.locator('#row-route-proxy-test button').isVisible())
+        await settings.waitForSelector('#row-route-proxy')
+        await scrollToTunnelRow(settings, { group: 'Your proxy' })
+        check('the default tunnel is Nym; the address row and its Test are shown', (await settings.locator('#row-route-kind select').inputValue()) === 'nym' && await settings.locator('#row-route-proxy').isVisible() && await settings.locator('#row-route-proxy-test button').isVisible())
         await state(check, app, `settings-tunnel-nym-${scheme}`, {
-          expected: 'orivon://settings/tunnels is open with the Tunnels section selected, scrolled down so that the heading "Nym" stands at the top of the page area; the "Default tunnel" row, whose choice is "Nym (built in)", is above the window and is checked in the page. Under the heading a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when a site that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
-          action: 'Opened orivon://settings/tunnels on a fresh profile and scrolled to its Nym group.'
+          expected: 'orivon://settings/tunnels is open with the Tunnels section selected, scrolled down towards the "Your proxy" group; the "Default tunnel" row, whose choice is the installed Nym tunnel, is checked in the page. The "Your proxy" group holds a "SOCKS5 address" row with an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out. Nothing is cut off or overlapping.',
+          action: 'Opened orivon://settings/tunnels on a fresh profile and scrolled to its Your proxy group.'
         })
         await settings.locator('#row-route-kind select').selectOption('socks5')
         await settings.waitForFunction(() => (document.querySelector('#row-route-kind select') as HTMLSelectElement | null)?.value === 'socks5')
         await scrollToTunnelRow(settings)
-        check('choosing the address as the default hides nothing: Nym\'s rows and the address row are all still shown', await settings.locator('#row-route-proxy input').isVisible() && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy').isVisible())
+        check('choosing the address as the default hides nothing: the address row is still shown', await settings.locator('#row-route-proxy input').isVisible())
         await state(check, app, `settings-tunnel-address-${scheme}`, {
-          expected: 'orivon://settings/tunnels is open at its top. The "Default tunnel" row shows "Your own SOCKS5 address" in its drop-down, with a "Changed" chip after its name and a "Reset" link at the right of the drop-down; under it stand the "Send all of Orivon\'s traffic through the default tunnel" row with its switch off and the start of the "Use tunnel to run network nodes" row. The rows of the Nym and Your proxy groups, which a site or app can use whichever tunnel is the default, lie below the window\'s foot and are checked in the page, not in this picture.',
+          expected: 'orivon://settings/tunnels is open at its top. The "Default tunnel" row shows "Your own SOCKS5 address" in its drop-down, with a "Changed" chip after its name and a "Reset" link at the right of the drop-down; under it stand the "Send all of Orivon\'s traffic through the default tunnel" row with its switch off and the start of the "Use tunnel to run network nodes" row. The rows of the Your proxy group, which a site or app can use whichever tunnel is the default, lie below the window\'s foot and are checked in the page, not in this picture.',
           action: 'Chose "Your own SOCKS5 address" in the default tunnel row.'
         })
         await scrollToTunnelRow(settings, { row: 'row-route-separate-sign-ins' })

@@ -56,27 +56,3 @@ export async function verifyArtifact (directory: string, manifest: LocalNodeMani
   }
   return { ok: true, directory }
 }
-
-export interface WhereDeps {
-  readonly env: Readonly<Record<string, string | undefined>>
-  readonly packaged: boolean
-  /** `process.resourcesPath` of a package. */
-  readonly resourcesPath: string
-  /** The checkout, for a run from source. */
-  readonly sourceRoot: string
-}
-
-/** The directory to look in: the one `ORIVON_<NAME>_DIR` names (still verified), else the package's resources, else the checkout's. */
-export function artifactDirectory (where: WhereDeps, identity: NodeIdentity): string {
-  const named = where.env[envName(identity.name, 'DIR')]
-  if (named !== undefined && named !== '') return named
-  return where.packaged ? join(where.resourcesPath, identity.name) : join(where.sourceRoot, 'resources', identity.name)
-}
-
-export async function locateArtifact (where: WhereDeps, manifest: LocalNodeManifest, identity: NodeIdentity): Promise<ArtifactStatus> {
-  const directory = artifactDirectory(where, identity)
-  const found = await verifyArtifact(directory, manifest, identity)
-  if (found.ok || where.env[envName(identity.name, 'DIR')] !== undefined) return found
-  const how = where.packaged ? `this build of Orivon was made without the ${identity.noun}` : 'run node scripts/build/fetch-local-nodes.mjs to fetch it'
-  return { ok: false, reason: `${found.reason}; ${how}` }
-}

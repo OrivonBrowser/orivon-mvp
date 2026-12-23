@@ -4,6 +4,10 @@
 // `window.cryptoState()` counts what it was asked (`calls`), lists the calls `prepare` was handed (`prepared`) and the behaviours now on (`behaviour`).
 // `window.cryptoBehaviour(change)` makes it dishonest (`wrongAddress`, `otherPath`, `extraField`), unable to read (`noFacts`), or makes `read` answer four danger chips (`chips`);
 // `window.cryptoDefaults` (written by `site.mjs`) is how it starts.
+//
+// Asked with an `about` (as the one provider of the crypto codes asks), it answers `getAddresses` and `getAddressLists` itself, names the keys of its receive and change outputs with the
+// request to sign, says a risk with each reading, and refuses with `bad-signature` an answer that is not the payment asked, signed by a key it was handed. Asked without one, it answers as
+// the wallet asks today. `window.fixturePage` (handed in by a spec) answers the pages of the Bitcoin provider and of `window.webln` as the browser's own Crypto of the code does.
 const COIN = 'BTC_0_1'
 const HRP = { mainnet: 'bc', testnet: 'tb', regtest: 'bcrt' }
 const NETWORKS = Object.keys(HRP)
@@ -151,6 +155,20 @@ function factsOf (request, keys) {
 /** Four cautions, every one a danger: the most a sheet has slots for. */
 const DANGERS = [1, 2, 3, 4].map((number) => ({ kind: 'danger', text: `Test Bitcoin warns ${String(number)}` }))
 
+const answerValue = (value) => ({ ok: true, kind: 'answer', value: JSON.stringify(value) })
+
+/** The keys of the receive and change outputs at the path's index, and the key the request is signed with. */
+function keyAsksOf (from) {
+  const found = /^(m\/(?:84|86)'\/[01]'\/\d+')\/[01]\/(\d+)$/.exec(from.path)
+  return found === null ? [{ scheme: from.scheme, path: from.path }] : [0, 1].map((chain) => ({ scheme: from.scheme, path: `${found[1]}/${String(chain)}/${found[2]}` }))
+}
+
+function otherOperation (call, from, about) {
+  if (call.name === 'getAddresses') return answerValue([from.address])
+  if (call.name === 'getAddressLists') return answerValue((about.lists ?? []).map(({ id, label, format }, at) => ({ id, label, ...(format === undefined ? {} : { format }), isDefault: at === 0 })))
+  return undefined
+}
+
 function finishOperation (call, carry, signature, keys) {
   if (!(signature instanceof Uint8Array) || signature.length === 0) return refused('failed')
   if (call.name === 'signMessage') return { ok: true, result: JSON.stringify(btoa(String.fromCharCode(...signature))) }
@@ -158,14 +176,18 @@ function finishOperation (call, carry, signature, keys) {
   const asked = typeof carry === 'string' ? parsePsbt(bytesOfHex(carry)) : null
   const answered = parsePsbt(signature)
   // The answer is the payment that was asked, signed: the same transaction, with a signature of a key the Account gave on at least one of its inputs.
-  if (asked === null || answered === null || hex(answered.raw) !== hex(asked.raw)) return refused('failed')
   const own = (Array.isArray(keys) ? keys : []).map((key) => hex(key.publicKey))
-  if (!answered.inputs.some((entries) => witnessOfInput(entries, own) !== null)) return refused('failed')
+  if (asked === null || own.length === 0) return refused('failed')
+  if (answered === null || hex(answered.raw) !== hex(asked.raw) || !answered.inputs.some((entries) => witnessOfInput(entries, own) !== null)) return refused('bad-signature')
   const final = finalTransaction(answered, own)
   return { ok: true, result: JSON.stringify({ psbt: { $bytes: hex(signature) }, txHex: final === null ? null : hex(final) }) }
 }
 
 window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
+  page: (context, coin, door, event, held) => window.fixturePage?.bitcoin === undefined
+    ? { do: 'fail', error: JSON.stringify({ code: -32603, message: 'Internal error' }) }
+    : window.fixturePage.bitcoin(context, coin, door, event, held),
+
   addressFromKey: (_context, coin, publicKey, path, format) => {
     state.calls.addressFromKey += 1
     if (coin !== COIN) return null
@@ -175,20 +197,25 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
     return `${address.slice(0, -2)}${address.at(-2) === 'q' ? 'p' : 'q'}${address.at(-1)}`
   },
 
-  prepare: (_context, coin, text, from) => {
+  prepare: (_context, coin, text, from, _keys = null, about = null) => {
     state.calls.prepare += 1
     const call = operationOf(text)
     if (coin !== COIN || call === undefined || !isRecord(from) || typeof from.path !== 'string' || typeof from.scheme !== 'string' || typeof from.address !== 'string') return refused('bad-arguments')
     state.prepared.push(call.name)
-    return prepareOperation(call, from)
+    if (about === null) return prepareOperation(call, from)
+    const other = otherOperation(call, from, about)
+    if (other !== undefined) return other
+    const prepared = prepareOperation(call, from)
+    if (!prepared.ok) return prepared
+    return { ...prepared, kind: 'sign', asks: call.name === 'signMessage' ? 'sign a message' : 'sign a Bitcoin payment', keys: keyAsksOf(from) }
   },
 
-  read: (_context, coin, request, keys) => {
+  read: (_context, coin, request, keys, about = null) => {
     state.calls.read += 1
     if (coin !== COIN || !isRecord(request) || !(request.payload instanceof Uint8Array) || request.payload.length === 0) return refused('bad-arguments')
     if (state.behaviour.noFacts) return refused('unavailable')
     const facts = factsOf(request, keys)
-    return facts === null ? refused('bad-arguments') : { ok: true, facts: { ...facts, chips: state.behaviour.chips ? DANGERS : [] } }
+    return facts === null ? refused('bad-arguments') : { ok: true, facts: { ...facts, chips: state.behaviour.chips ? DANGERS : [] }, ...(about === null ? {} : { risk: 5 }) }
   },
 
   finish: (_context, coin, text, carry, signature, keys) => {

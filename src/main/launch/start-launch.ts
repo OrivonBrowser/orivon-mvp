@@ -12,9 +12,10 @@ import { parseLaunch, switchesOf } from './launch-context.js'
 import { SOURCE_PROGRAM } from './program-names.js'
 import type { Launch } from './launch-context.js'
 import { launchData, requestFromArgv } from './launch-request.js'
-import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
+import { forceSettingsFile, heldSettings } from '../settings/settings-file.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
-import { createPrivateDir, markPrivate, privateDirAt } from './private-session.js'
+import { createPrivateDir, markPrivate, privateDirAt, removePrivateDir } from './private-session.js'
+import { holdsTunnel } from './private-tunnel.js'
 import { canWrite } from './unwritable-profile.js'
 import { ProfileStore } from './profile-store.js'
 import type { PeerSource } from './peer-spawn.js'
@@ -97,15 +98,19 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
       } catch (error) {
         return fail(`the private session could not be set up: ${error instanceof Error ? error.message : String(error)}`)
       }
-    } else if (launch.tunnel === 'nym') {
+    } else if (launch.tunnel !== undefined) {
       // The opener wrote this already; written again so that what this process reads first holds whatever the flag says.
       try {
-        forceSettingsFile(join(given, 'settings.json'), NYM_HELD_SETTINGS)
+        forceSettingsFile(join(given, 'settings.json'), heldSettings(launch.tunnel))
       } catch (error) {
         return fail(`the private session could not be held to its tunnel: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
     dir = given ?? madeDir ?? home
+    if (launch.tunnel !== undefined && !holdsTunnel(dir, launch.tunnel)) {
+      if (madeDir !== undefined) removePrivateDir(madeDir, tmp)
+      return fail(`the private window was asked to go through the tunnel "${launch.tunnel}", which is not installed here, or is switched off, so nothing was opened`)
+    }
     profileId = 'private'
     markPrivate(dir, process.pid)
   }

@@ -25,7 +25,7 @@ const COPY_SITE = 'copycat-resolver.eth'
 const ORIGIN = `https://${SITE}`
 const FORGED_ORIGIN = `https://${FORGED_SITE}`
 const COPY_ORIGIN = `https://${COPY_SITE}`
-const ROW = 'Reads calls to 1 contract on Ethereum for .fixturens names, once your Web3 Score providers check it'
+const ROW = 'Reads calls to 1 contract on the Ethereum network for .fixturens names, once your Web3 Score providers check it'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 360_000
 
 afterAll(async () => {

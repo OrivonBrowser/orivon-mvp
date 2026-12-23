@@ -86,13 +86,13 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     if (moduleCode !== undefined) standardSwitch?.refused?.(moduleCode)
   }
 
-  /** The groups of `code` `principal` may hold: not browser-only, not held back from an extension, and (when the page narrowed) among `wanted`. A grant is recorded against these, whether or not the person's switch has the standard on, so one given while it is off waits for it. */
+  /** The groups of `code` `principal` may hold: not browser-only for it, not held back from an extension, and (when the page narrowed) among `wanted`. A grant is recorded against these, whether or not the person's switch has the standard on, so one given while it is off waits for it. */
   function groupsOf (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
     if (standards === undefined || parseStandardCode(code) === null) return []
     const moduleCode = standards.lookup(code)?.code
     const kind = parsePrincipal(principal)?.kind
     const heldBack = moduleCode !== undefined && Object.hasOwn(SITE_OR_INTEGRATION_GROUPS, moduleCode) && kind !== 'site' && kind !== 'integration' ? SITE_OR_INTEGRATION_GROUPS[moduleCode] ?? [] : []
-    return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && !heldBack.includes(group) && (wanted === undefined || wanted.includes(group)))
+    return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group, kind === 'integration') && !heldBack.includes(group) && (wanted === undefined || wanted.includes(group)))
   }
 
   /** The groups of `code` `principal` may use now: `groupsOf`, and none while the person has the standard switched off. */

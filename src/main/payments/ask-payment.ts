@@ -7,9 +7,8 @@
 //   - Pay is no signature: each leg's sheet is its own, asked by the runner with the facts of its bytes. The tab is held for the payment
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
 import type { PaymentReceipt } from '../../contracts/index.js'
-import { BITCOIN_ASSET, BITCOIN_CODE, ETHEREUM_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
-import { changesOnPrepare } from '../../payments/facilitator.js'
-import { LIGHTNING } from '../../payments/facilitators/boltz.js'
+import { BITCOIN_ASSET, BITCOIN_CODE, ETHEREUM_CODE, LIGHTNING, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { changesOnPrepare, legAsPrepared } from '../../payments/facilitator.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
@@ -43,6 +42,8 @@ export const REFRESH_MARGIN_MS = 30_000
 
 export const NO_ROUTE_WORDS = 'No route meets your rules.'
 export const NOTHING_TO_PAY_WORDS = 'Nothing you hold can pay this right now.'
+/** What a send from the wallet page says when no facilitator that only transfers is on: nothing is wrong with what the person holds. */
+export const NOTHING_CARRIES_WORDS = 'Nothing that can send this is turned on. Turn a direct transfer on in Integrations.'
 export const NOT_READY_WORDS = 'Payments are not ready yet. Nothing was sent.'
 export const PRICE_CHANGED_WORDS = 'The price changed while you decided. Check the rows, then pay.'
 export const AMOUNTS_CHANGED_WORDS = 'The amounts changed when the payment was prepared. Check the row, then pay.'
@@ -331,11 +332,13 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     const rise = await laterFeeRise(facilitators, route, services.now(), signal)
     if (signal.aborted) return { kind: 'closed' }
     if (rise !== undefined) {
-      log(`[pay] the network fee of ${rise === 'unread' ? 'a later step' : `step ${String(rise + 1)}`} for ${origin} ${rise === 'unread' ? 'could not be read' : 'rose past what the route reserved'} at Pay; nothing was sent`)
+      log(rise === 'changed'
+        ? `[pay] a later step for ${origin} names other contracts at Pay than the ones it was scored by; nothing was sent`
+        : `[pay] the network fee of ${rise === 'unread' ? 'a later step' : `step ${String(rise + 1)}`} for ${origin} ${rise === 'unread' ? 'could not be read' : 'rose past what the route reserved'} at Pay; nothing was sent`)
       if (rise === 'unread') return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
       try { await replan(services, input, session) } catch { return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: NOT_PREPARED_WORDS } }
       selectRow(session, undefined)
-      return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: FEE_ROSE_WORDS }
+      return signal.aborted ? { kind: 'closed' } : { kind: 'reshow', notice: rise === 'changed' ? PRICE_CHANGED_WORDS : FEE_ROSE_WORDS }
     }
     let prepared: PreparedLeg
     try {
@@ -358,7 +361,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     }
     if (changesOnPrepare(first, prepared).length > 0) {
       // The sheet the person pressed Pay on is not the payment that would be made: it is drawn again with the prepared amounts.
-      const changed: Leg = { ...first, input: prepared.input, output: prepared.output, fee: prepared.fee, ...(first.target === undefined ? {} : { target: prepared.target }) }
+      const changed = legAsPrepared(first, prepared)
       session.routes = session.routes.map((candidate) => candidate.id === route.id ? { ...candidate, legs: [changed, ...candidate.legs.slice(1)] } : candidate)
       session.ranked = rankedRows(services, input, session)
       selectRow(session, route.id)
@@ -434,6 +437,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           log(`[pay] the routes for ${origin} could not be planned: ${error instanceof Error ? error.message : String(error)}`)
         }
         if (signal.aborted) return CLOSED
+        if (input.own !== undefined && services.facilitators(origin).length === 0) session.notice = NOTHING_CARRIES_WORDS
         if (deps.runner() === undefined) {
           session.ranked = []
           session.notice = NOT_READY_WORDS

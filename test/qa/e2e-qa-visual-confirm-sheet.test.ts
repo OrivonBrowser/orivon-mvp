@@ -20,9 +20,9 @@ import { NO_ROUTE_WORDS } from '../../src/packages/wallet/links/plan.js'
 import { noticeQuestion } from '../../src/main/wallet/shell-places.js'
 import { factsFromLine, withRows, withWarnings } from '../../src/main/wallet/confirm-facts.js'
 import { GOES_AFTER } from '../../src/main/wallet/site-transaction.js'
-import { decodeEth } from '../../src/wallet/eth/eth-decoder.js'
-import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
-import { screenPayload } from '../../src/wallet/policy/sign-screening.js'
+import { decodeEth } from '../../src/packages/coin-lib/eth/eth-decoder.js'
+import { ethPayload } from '../../src/packages/coin-lib/sign-payloads/eth.js'
+import { screenEth } from '../../src/packages/wallet/eth/risk.js'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { providerNameShown, QUALIFIER } from '../../src/trust/provider-name.js'
 import { LONG_FACTS, PANEL_SPEC, PANEL_URL, TALLEST_HEAD, launchPanelSite, waitForPageAt, windowViews } from '../integrations/panel-support.js'
@@ -192,7 +192,8 @@ function signInSpec (): ConfirmSpec {
     ...Array.from({ length: 5 }, (_, at) => `- https://files.other.example/v1/documents/${(at + 1).toString()}`)
   ].join('\n')
   const payload = ethPayload('eth-personal-message', new TextEncoder().encode(text))
-  const screening = screenPayload({ payloadType: 'eth-personal-message', payload, origin: asking })
+  const screening = screenEth('eth-personal-message', payload, asking)
+  if (screening === null) throw new Error('the request was not read')
   return {
     asker: { kind: 'site', origin: asking, scoreLevel: 3, provider: 'Attila' },
     verb: 'sign a message',

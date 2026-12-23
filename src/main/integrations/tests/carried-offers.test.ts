@@ -67,3 +67,24 @@ describe('the extensions a package carries, as its page offers them', () => {
     expect(await offers.of('https://not-the-site.example')).toEqual([])
   })
 })
+
+describe('an integration that runs a program, as the package page offers it', () => {
+  const program = { type: 'network-node', id: 'chat', name: 'Chat', codes: ['LLM_0_1'], entry: 'node.html', capabilities: { native: { programs: [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: [] } }] } } } as unknown as Integration
+  const files = { 'node.html': new TextEncoder().encode('<!doctype html>'), 'blocker.crx': BYTES }
+
+  it('is offered as not added while no row holds it, and as added once one does', async () => {
+    const made = createRig({ site: { integrations: [program, extension()], files } })
+    rigs.push(made)
+    const offers = createCarriedOffers({ ...made.deps, siteExtensions: { installed: () => [] } })
+    expect(await offers.of(ORIGIN)).toEqual([{ id: 'chat', name: 'Chat', added: false, program: true }, { id: 'blocker', name: 'Blocker', added: false }])
+    const rows = vi.spyOn(made.deps.integrations, 'entries').mockReturnValue([{ id: `${ORIGIN}#chat` }] as never)
+    expect(await offers.of(ORIGIN)).toContainEqual({ id: 'chat', name: 'Chat', added: true, program: true })
+    rows.mockRestore()
+  })
+
+  it('is offered in a build with no extension subsystem, which offers no extension', async () => {
+    const made = createRig({ site: { integrations: [program, extension()], files } })
+    rigs.push(made)
+    expect(await createCarriedOffers(made.deps).of(ORIGIN)).toEqual([{ id: 'chat', name: 'Chat', added: false, program: true }])
+  })
+})

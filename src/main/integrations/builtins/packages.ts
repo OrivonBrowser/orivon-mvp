@@ -11,7 +11,6 @@ import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
 import { rowOf } from './marks.js'
 import { STANDARD_ID_PREFIX } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
-import { uniswapSource } from './uniswap.js'
 
 export interface BuiltinPackage {
   /** `orivon.<x>`. */
@@ -42,25 +41,17 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     title: 'Orivon Wallet',
     summary: 'Your keys, your addresses and the ways you pay.',
     mark: 'orivon',
-    rows: ['builtin:saved-passwords', 'builtin:passwords', 'builtin:direct-transfer'],
+    rows: ['builtin:saved-passwords', 'builtin:passwords'],
     gui: true
   },
-  single(rowOf(tunnelsSource(), 'builtin:nym'), 'orivon.nym', 'Nym'),
-  // The THORNode node is a row of the packet that holds this name; the table keeps the facilitator row core still describes under it.
-  { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thorchain'] },
-  { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz-swap'] },
-  single(rowOf(uniswapSource(), 'builtin:uniswap'), 'orivon.uniswap', 'Uniswap'),
   single(rowOf(sqliteLibrarySource(), 'builtin:sqlite3'), 'orivon.sqlite', 'SQLite'),
   {
     ...COMPONENTS_PACKAGE,
     mark: 'orivon',
-    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5', 'builtin:orivon-agent'],
+    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5'],
     rowPrefix: STANDARD_ID_PREFIX
   }
 ]
-
-/** The rows of a model connection the person made: `builtin:model-<12 hex>`, each a package of its own, named by its id. */
-const MODEL_ROW = /^builtin:(model-[a-f0-9]{12})$/
 
 type Described = Pick<NewBuiltIn, 'id' | 'name'> & { readonly placeholder?: true, readonly engine?: true, readonly icon?: string }
 
@@ -73,19 +64,12 @@ const BY_ROW: ReadonlyMap<string, readonly BuiltinPackage[]> = (() => {
   return held
 })()
 
-/** The package a model connection's row makes, which has the row's own name for its title. */
-export function modelPackageOf (row: Described): BuiltinPackage | undefined {
-  const id = MODEL_ROW.exec(row.id)?.[1]
-  return id === undefined ? undefined : { name: `orivon.${id}`, title: row.name, ...(row.icon === undefined ? {} : { mark: row.icon }), rows: [row.id] }
-}
-
 /** Every package that holds the row `row`: none for a row that is no integration of its own, one for any other. A test holds the build's rows to that. */
 export function packagesHolding (row: Described): readonly BuiltinPackage[] {
   if (isNoPackageRow(row)) return []
   const listed = BY_ROW.get(row.id) ?? []
   const prefixed = BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined && row.id.startsWith(each.rowPrefix))
-  const model = modelPackageOf(row)
-  return [...listed, ...prefixed, ...(model === undefined ? [] : [model])]
+  return [...listed, ...prefixed]
 }
 
 /** The name of the package that holds the row `row`, or undefined when it holds none. */
@@ -94,5 +78,5 @@ export const packageNameOfRow = (row: Described): string | undefined => packages
 /** The built-in package named `name`, or undefined for a name no built-in package holds. */
 export const builtinPackageNamed = (name: string): BuiltinPackage | undefined => BUILTIN_PACKAGES.find((each) => each.name === name)
 
-/** The order a package stands in: the shelf's, then the connections the person made. */
+/** The order the packages stand in on the shelf. */
 export const BUILTIN_ORDER: readonly string[] = BUILTIN_PACKAGES.map((each) => each.name)

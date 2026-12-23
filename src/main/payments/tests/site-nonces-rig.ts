@@ -2,13 +2,14 @@
 // that moves only when a test says.
 import { hexToBytes, serializeTransaction } from 'viem'
 import { vi } from 'vitest'
-import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
+import { readSignedTransaction } from '../../../packages/coin-lib/eth/eth-signed.js'
 import { ETH_ADDRESS_0, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
-import type { SiteNonceRequest, SiteNonces } from '../../wallet/site-nonces.js'
-import { holdLeg, keyOfLeg } from '../executors/ethereum-holds.js'
+import { lineOf } from '../../wallet/site-nonces.js'
+import type { Follow, SiteNonceRequest, SiteNonces } from '../../wallet/site-nonces.js'
+import { holdLeg, keyOfLeg } from '../executors/place-holds.js'
 import { AddressHeldError } from '../executors/executor.js'
 import type { RequestHold } from '../executors/executor.js'
-import { createNonceLedger, PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
+import { createPlaceLedger, PROBE_EVERY_MS } from '../executors/place-ledger.js'
 import { createSiteNonces } from '../site-nonces.js'
 
 export const KEY = keyOfLeg({ chainId: 1, from: ETH_ADDRESS_0 })
@@ -26,7 +27,7 @@ export const rawAt = (nonce: number, tip = 1_000_000_000n): Uint8Array =>
   hexToBytes(serializeTransaction({ type: 'eip1559', chainId: 1, nonce, to: PAYEE, value: 1n, gas: 21_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: tip }, { r: '0x01', s: '0x01', yParity: 0 }))
 /** What the wallet asks the door for a transaction of the site from `address`: the next free nonce, or `given`, and one of a series that signs now and sends later when `series`. The node counts 7. */
 export const claimOf = (address: string, given?: number, series = false): SiteNonceRequest => ({
-  chainId: 1,
+  line: lineOf('eip155:1', address),
   origin: SITE,
   address,
   latest: async () => 7,
@@ -64,27 +65,23 @@ export function fakeTime (start = 1_000) {
 /** The wallet over a ledger of its own, the node counting `count` transactions of the address at the latest block, and one tab of the site. */
 export async function world (count = 7) {
   const time = fakeTime()
-  const ledger = createNonceLedger(time.now, time.after)
+  const ledger = createPlaceLedger(time.now, time.after)
   const doorLogs: string[] = []
   /** The node: its count at the latest block, the transactions it knows that no block has, whether it answers the door's own reads, who those reads were made for, and what a count waits for before it answers. */
   const node = { count, pool: new Set<string>(), down: false, origins: [] as string[], stall: undefined as (() => Promise<void>) | undefined }
-  const door = createSiteNonces(ledger, {
-    log: (message) => { doorLogs.push(message) },
-    reads: (origin) => {
-      node.origins.push(origin)
-      return {
-        transactionCount: async () => { await node.stall?.(); if (node.down) throw new Error('down'); return node.count },
-        isKnown: async (txid) => { if (node.down) throw new Error('down'); return node.pool.has(txid) }
-      }
-    }
+  const door = createSiteNonces(ledger, { log: (message) => { doorLogs.push(message) } })
+  /** How the door asks the node about a transaction of the site at `origin`, as the wallet's Crypto answers it. */
+  const followOf = (origin: string): Follow => ({
+    count: async () => { node.origins.push(origin); await node.stall?.(); if (node.down) throw new Error('down'); return node.count },
+    look: async (id) => { if (node.down) throw new Error('down'); return node.pool.has(id) ? 'known' : 'none' }
   })
   const seen = { claims: 0, unsigned: 0, signed: 0 }
   /** The door the wallet is given, which counts what the wallet asks of it. */
   const nonces: SiteNonces = {
     claim: async (request) => {
       seen.claims += 1
-      const claim = await door.claim(request)
-      return { ...claim, signed: (raw) => { seen.signed += 1; claim.signed(raw) }, unsigned: () => { seen.unsigned += 1; claim.unsigned() } }
+      const claim = await door.claim({ ...request, follow: followOf(request.origin) })
+      return { ...claim, signed: (raw, id) => { seen.signed += 1; claim.signed(raw, id ?? (raw === undefined ? undefined : readSignedTransaction(raw)?.txid)) }, unsigned: () => { seen.unsigned += 1; claim.unsigned() } }
     },
     sent: (address, raw, outcome) => { door.sent(address, raw, outcome) }
   }

@@ -7,6 +7,8 @@ the per-origin rate limiter, and the page's synchronous `fs` channel (`readFileS
 [`dispatch/`](dispatch/) holds `dispatch()`'s per-capability switch cases; [`relay/`](relay/)
 holds the byte path: the credit-window pumps, the sinks, the port registry and the per-kind
 relays that wire a pump and a sink to a delivered port. [`pending-dials.ts`](pending-dials.ts) is the table of dials still being made, which `net.cancel` withdraws from (`ADR-0071`).
+A page door's messages are checked by [`door-validation.ts`](door-validation.ts) and carried out by [`dispatch/door.ts`](dispatch/door.ts);
+[`dispatch/page-tools.ts`](dispatch/page-tools.ts) is what a shim's handler and a door are handed to act as their page.
 
 **What it depends on.** `electron`, [`../index.ts`](../index.ts), [`../handles/`](../handles/),
 [`../adapters/`](../adapters/), [`../grants/`](../grants/),
@@ -56,35 +58,21 @@ grant check comes first, so an app without `trust.score` learns nothing, not eve
 needs it and must not import `ipc.ts`, which imports `dispatchNet`: that is a cycle. `ipc.ts`
 re-exports it.
 
-### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
+### `door.*` ([`dispatch/door.ts`](dispatch/door.ts), [`door-validation.ts`](door-validation.ts), [`compat-validation.ts`](compat-validation.ts))
 
-**A shim has no authority of its own.** `compat.ethereum`, `compat.bitcoin` and `compat.nostr` carry `{ method, params? }` (the method at most 64
-characters, the params an object or array of at most 256 KiB, and for `compat.bitcoin` 360 KB, the room a base64 PSBT of the largest
-size the wallet reads needs) and nothing else: an origin, a caller or a deadline in the payload makes it `invalid`. Each handler is
-main's (`ctx.compat.ethereum`, `ctx.compat.bitcoin`, `ctx.compat.nostr`, read live like the rest of `ControlCtx`; a method with no handler is
-`unavailable`, and one shim's handler never answers another's method), and it is handed tools that act
-only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), and a
-revoke, plus a hold on the frame's question place for a notice the shim shows instead of a question. A grant, a decline, a per-frame
-question lock and a deadline therefore mean what they mean for `orivon.use`, and the question waits for the person: no clock of the browser cuts it.
-A notice is a question that was never put, so it has the question's end and the question's marks: `noticeSignal` ends it when the page stops waiting,
-`decline` records the Not now the person's own would have (for the rest of the visit, while the page is still on the origin) when the person closed the notice, and `declined` says that a repeat would draw nothing, so a page cannot tell a window with no Account by how a repeat
-or a long wait ends. The reply
-carries the shim's own error code inside a successful control result, because the control error codes are a closed set (a number for `window.ethereum`, one of the browser's code words for `window.nostr`). The page's side
-gives the call no budget (`NO_BUDGET`, see DESIGN.md): it ends when the shim answers, the page withdraws it or the page leaves, and `abandoned` is checked by the
-handler before it sends.
+**A page door has no authority of its own.** `door.request` carries `{ door, method, args }` and `door.wait` carries `{ door }`, exact keys and nothing else: an origin, a caller or a deadline in
+the payload makes it `invalid`. The handler is main's (`ctx.compat.doors`, read live like the rest of `ControlCtx`; with none it is `unavailable`), and it is handed tools
+(`dispatch/page-tools.ts`) that act only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), a revoke, the right to ask for a
+payment (`acquirePayGrant`, as `orivon.pay` takes it), and a hold on the frame's question place for a notice shown instead of a question. A grant, a decline, a per-frame question lock and a
+deadline therefore mean what they mean for `orivon.use`, and the question waits for the person: no clock of the browser cuts it. A notice is a question that was never put, so it has the
+question's end and the question's marks: `noticeSignal` ends it when the page stops waiting, `decline` records the Not now the person's own would have (for the rest of the visit, while the page
+is still on the origin), and `declined` says that a repeat would draw nothing, so a page cannot tell a window with no Account by how a repeat or a long wait ends. The reply carries the door's own
+error code inside a successful control result, because the control error codes are a closed set. The page's side gives the call no budget (`NO_BUDGET`, see DESIGN.md): it ends when main answers,
+the page withdraws it or the page leaves.
 
-**`compat.awaitEvent` is a long poll that main ends itself.** It takes no payload and answers the events owed to the sending page, or
-null. The wait is main's: it ends at 25 s by main's own clock (the `timeoutMs` of the envelope is never the length of a wait, so a
-renderer asking for two billion milliseconds pins nothing), when the tab starts another document or goes, or when the same tab
-starts another wait, and then it answers null, as `app.nextOpenUrl` does. Only a tab's top frame may wait. The preload sends no
-abandon message for it, and it stays on the control bucket. The handler is `ctx.compat.ethereumEvents`; the events it answers
-are for the origin of the sending frame alone.
-
-`compat.webln` carries `{ method: 'sendPayment', params: { invoice } }` (the invoice 1 to 4096 characters, the same cap the BOLT 11
-decoder holds) or `{ method: 'status', params: { id, since? } }` (`since` is `asking` or `paying`), exact keys and nothing else. Its handler
-(`ctx.compat.webln`) carries `payGrant` in its tools (every shim's tools do; only this handler uses it), the site's right to ask for a payment, acquired through
-the same path as `orivon.pay`'s (`acquirePayGrant`), so the question is asked once per site and the shim holds no grant of its own. The
-payment itself enters the payment gate through its internal entry (`src/main/payments/compat-webln.ts`).
+**`door.wait` is a long poll that main ends itself.** It answers the events owed to the sending page, or null. The wait is main's: it ends by main's own clock (the `timeoutMs` of the envelope is
+never the length of a wait), when the tab starts another document or goes, or when the same tab starts another wait of that door. Only a tab's top frame may wait. The preload sends no abandon
+message for it, and it stays on the control bucket. The events it answers are for the origin of the sending frame alone.
 
 ### `use.request`, `use.call` and `use.cancel` ([`dispatch/use.ts`](dispatch/use.ts), [`use-validation.ts`](use-validation.ts))
 
@@ -97,8 +85,6 @@ on `use.cancel`, when the outer bound passes, and when the call's group stops be
 (`UseAuthorization.signal`: a revoke, the end of an Only this time grant, forgetting the site); the call answers `timeout`,
 `closed` or `denied` then even if the router ignores
 its signal, so an in-flight slot (16 per code) is never held by a router that never answers.
-
-**`ask: false` answers from what the site holds.** A `use.request` that carries `ask: false` (the only value the validator takes) opens no question and records nothing: it is answered with the handles of the codes when the site already holds the groups it names and no held-again question is due, and with `null` for every code otherwise, whether the code was never asked, was declined or has no provider. `LanguageModel.availability()` uses it to learn whether the grant is held without ever asking.
 
 **No provider is consulted before the person answers.** `use.request` plans without a provider, asks once for every code
 that needs it (one `askCodeGrant` call for the whole request), records the answer, and only then asks the router whether a
@@ -170,13 +156,6 @@ every other call of the page shares; `use.stream` is a control call like `use.ca
 (`isPayRequestParams`: the request and nothing else, an amount, one to eight ways to be paid, every string within a bound), derives the
 origin from the frame, and hands the host the sending WebContents, a `stillOn` for the page that asked, and a `grant` it calls once it
 has decided to show a sheet. The payload holds no origin, tab or permission, and a key it does not name is `invalid`.
-
-**Only a secure page can ask.** A page whose origin is plain `http:` to a name that is not this computer is answered `unavailable` before the question is drawn
-(`isSecurePageOrigin` in [`../policy/origin.ts`](../policy/origin.ts): `https:`, a local file, or `http:` to `localhost` or a loopback address pass). Its script is
-written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
-same line again, so a payment main builds for a page is held to it too. The gate reads one more thing the transport cannot: whether the files of a page under an `https:`
-name came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record), from the browser's own trust for that tab, read as the call arrives and again once the question is
-answered, either read marking the sheet. The payment also belongs to the document that made the call: a commit of another document in the tab (a reload included) before the call has its id ends it `closed` with no sheet, a payment already begun reads `denied`, and a sheet that is open is withdrawn. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.
 
 **The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,

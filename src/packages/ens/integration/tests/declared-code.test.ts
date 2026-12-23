@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { checkCode } from '../../../../wallet/eth/code-walk.js'
+import { checkCode } from '../../../coin-lib/eth/code-walk.js'
 import { ENS_CONTRACTS } from '../declaration.js'
 
 interface HeldCode { readonly address: string, readonly codeHash: string, readonly code: string }

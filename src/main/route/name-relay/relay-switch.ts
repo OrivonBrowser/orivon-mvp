@@ -34,8 +34,8 @@ export function environmentNamesProxy (env: Environment, source: MirrorStatus['s
 export interface ActivationFacts {
   /** The setting. */
   readonly enabled: boolean
-  /** A private window held to Nym: nothing follows the system. */
-  readonly heldToNym: boolean
+  /** A private window held to a tunnel: nothing follows the system. */
+  readonly heldToTunnel: boolean
   readonly mirror: MirrorStatus
   /** Chromium's own answer for each of the mirror's two ordinary addresses at its last pass, `unanswered` for one that did not come; undefined before a pass, or when no reader exists. */
   readonly answers: readonly string[] | undefined
@@ -47,7 +47,7 @@ export type Activation = 'on' | 'off' | 'keep'
 
 /** Whether a proxy may apply, which is the relay's reason to run. A read that found a proxy, a script, detection or settings that cannot be carried or read counts at once, ahead of the copy; so does a base answer that names a proxy, and the environment where Chromium reads it. */
 export function activation (facts: ActivationFacts): Activation {
-  if (!facts.enabled || facts.heldToNym) return 'off'
+  if (!facts.enabled || facts.heldToTunnel) return 'off'
   const { mirror } = facts
   if (mirror.mode === 'manual' || mirror.mode === 'script' || mirror.mode === 'detect' || mirror.mode === 'unsupported' || mirror.mode === 'unreadable') return 'on'
   if (environmentNamesProxy(facts.environment, mirror.source)) return 'on'
@@ -72,7 +72,7 @@ export interface RelayListener {
 
 export interface RelaySwitchDeps {
   readonly environment: Environment
-  readonly heldToNym: boolean
+  readonly heldToTunnel: boolean
   /** Starts the listener. `onClosed` is called when it stops listening, whoever stopped it. Rejects when it cannot listen. */
   readonly listen: (onClosed: () => void) => Promise<RelayListener>
   /** Holds Chromium's own resolver at this computer's DNS (and stops Orivon's Quad9 check), or lets the Secure DNS setting apply again. */
@@ -135,7 +135,7 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
   const mirrorNow = (): MirrorStatus => seen ?? deps.mirrorStatus()
 
   const status = (): NameRelayStatus => nameRelayStatus({
-    enabled, heldToNym: deps.heldToNym, active, listening: listener !== undefined, resolverHeld: active, provider: deps.provider(), refused: deps.refused()
+    enabled, heldToTunnel: deps.heldToTunnel, active, listening: listener !== undefined, resolverHeld: active, provider: deps.provider(), refused: deps.refused()
   })
 
   const say = (): void => {
@@ -244,7 +244,7 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
   }
 
   async function evaluate (): Promise<void> {
-    const decided = activation({ enabled, heldToNym: deps.heldToNym, mirror: mirrorNow(), answers, environment: deps.environment })
+    const decided = activation({ enabled, heldToTunnel: deps.heldToTunnel, mirror: mirrorNow(), answers, environment: deps.environment })
     const want = decided === 'keep' ? active : decided === 'on'
     if (want && !active) await turnOn()
     else if (!want && active) await turnOff()

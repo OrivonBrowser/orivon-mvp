@@ -125,9 +125,7 @@ The rule holds off a tunnel only. A host on a route hands the name to the route 
 A dial the rule refuses says why once for each host in the report (`answer-refusal-line.ts`), and once more for an own-address refusal, whether a dial's or the closing of an open connection when a grant is replaced and this computer has come to hold its address, so that one said earlier does not hide it: the broker's own reason in words, never a host, an address or an origin, since the app is told `denied` and nothing more.
 
 
-## A host an install expects is answered by the networks its test brings
-
-`withCheckNetworks` (`check-networks.ts`) wraps the router and doors of the host an install tests: a code its test brought a network for is answered by that network, and every other code is left to the broker. A host with no row and no grant is otherwise given nothing for a code it uses. The Account's panel is found fresh from the registry; its page may ask on its own channel only for the context, a rejection, its height and `secrets`, checked by frame and address, and the keys it takes are Tab, which stays inside the panel, and Escape, which leaves it.
+The Account's panel is found fresh from the registry; its page may ask on its own channel only for the context, a rejection, its height and `secrets`, checked by frame and address, and the keys it takes are Tab, which stays inside the panel, and Escape, which leaves it.
 
 ## The host that tests an install or an update has a principal no declaration can name
 
@@ -139,7 +137,7 @@ The function's deadline of a call an agent's host makes runs from the person's a
 
 ## A page under an install's test holds the network it declares
 
-An install starts the host of a page node before it writes a row or a grant (`checkedHostSpec`). A page whose declaration declares a socket kind is given `net` then, as the host of the installed integration is, because a page that needs the network to run throws at load without it. The test host holds no row, and no grant is filed under its principal. A host under test is answered by a net that refuses every call that opens a socket or asks the network a question, before the broker is asked (`netForHost`, `install-check-net.ts`), and its net bridge refuses them again as it refuses a switched-off integration's (`hostMayOpen`): the test host reaches nothing outside, a listen or a datagram bind learns nothing of the route, and a code its test brought a network for is answered by that network alone (the section on `withCheckNetworks`). The page's own checks (its vectors) run against what it answers without the network. The rows say nothing about a host under test, so a change of them does not end it for what its declaration declares; the host ends with the test. A component's Worker is given none: the sockets its glue names are refused by its world.
+An install starts the host of a page node before it writes a row or a grant (`checkedHostSpec`). A page whose declaration declares a socket kind is given `net` then, as the host of the installed integration is, because a page that needs the network to run throws at load without it. The test host holds no row, and no grant is filed under its principal. A host under test is answered by a net that refuses every call that opens a socket or asks the network a question, before the broker is asked (`netForHost`, `install-check-net.ts`), and its net bridge refuses them again as it refuses a switched-off integration's (`hostMayOpen`): the test host reaches nothing outside, a listen or a datagram bind learns nothing of the route. The page's own checks (its vectors) run against what it answers without the network. The rows say nothing about a host under test, so a change of them does not end it for what its declaration declares; the host ends with the test. A component's Worker is given none: the sockets its glue names are refused by its world.
 
 The streams of `channel-streams.ts` are read one item at a time. `createInboundStream` is what the router reads when the document answered a call with an async iterable (`pull` per read, `step` the answer, `cancel` when the router gives the iterator back). `createOutboundStreams` holds the streams the document opened with a `call-code` for a function that streams, each read by `pull`, ended by `cancel`, the host going, the enclosing call ending, its grant taken back (`denied`) or the longest time a stream may run. `failureOf` tells a failed call to the document by its code and, for a `limit` the spent budget caused, `platformCode` `budget`; no other reason goes.
 
@@ -164,3 +162,16 @@ own principal alone and main trusts no message on it, so this is no more than a 
 
 **A member's files are under a random key.** `import()` cannot be taken off a Worker, and the policy lets it load any script of the
 page's origin, so a key that can be guessed would hand one member another's files.
+
+**The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
+them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish
+while calls are in flight. The set the subsystem keeps is the only reference.
+
+**The preload shows the document only to the declared entry.** The main process passes the entry address as a launch argument;
+the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated
+world, and reports ready from there. Main also checks the address the view settled at, so a host whose document was replaced
+is closed. The channel's protocol is in `channel.ts`; the preload keeps its isolated half and installs `provide` and `use` in the
+main world, where the page's functions run and where the code they throw is read. A second launch argument names each code the
+declaration provides with the functions of the groups a page answers (`hostProvides`), and `provide` refuses `invalid` for any
+other code or function and a group the browser answers itself, before it records anything. A page may leave whole groups to the
+next provider (`channel-groups.ts`); one that gives part of a group is refused for that code whole, and the Health view says which function is missing: [DESIGN.md](DESIGN.md).

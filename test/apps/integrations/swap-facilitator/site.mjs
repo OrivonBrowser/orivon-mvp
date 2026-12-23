@@ -21,6 +21,9 @@ export function swapFiles () {
   return siteFiles(ROOT)
 }
 
+/** A route of every shape the facilitator offers; the default offers the first alone. */
+export const EVERY_LEG = ['swap:ETH>USDC', 'swap:USDC>ETH', 'swap:BTC>ETH', 'swap:ETH>BTC', 'lightning:BTC>LN']
+
 const DEFAULT_USES = [{ code: SWAP_CODE, why: 'To ask the Test Swap node for prices and to open its orders.' }]
 
 /**

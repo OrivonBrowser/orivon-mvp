@@ -428,6 +428,8 @@ export interface Broker extends BrokerPresenceGrants {
    * grant: a route change of an app calls it too, and the page stays open.
    */
   dropOrigin(origin: string): Promise<void>
+  /** Closes every socket and listener of a site opened by a way the site's traffic no longer goes (`CreateBrokerOptions.routeFor`). Grants stand. What moves an integration's route ends its sockets by `revokeIntegrations`. */
+  dropRerouted(): Promise<void>
   /**
    * Ends every socket, listener and call in flight that the integrations `match` accepts opened under a network grant (all
    * of them when omitted), `revoked`, and leaves their grants as they are: the next connect is served. For a change under a live

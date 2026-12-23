@@ -181,7 +181,7 @@ export interface PackageInfo {
    * `PACKAGE_LIMITS.pictureBytes`. The browser vets the file by its content as it does `IntegrationBase.icon`, and draws a mark of its own when it refuses it.
    */
   readonly picture?: string
-  /** The package's own page, an HTML file in the bundle: shown at `orivon://integrations/GUI/<name>`, and linked from a site as `orvint://GUI/<name>`. It may be the `entry` of one of the site's `dashboard` integrations, which the browser then opens as a tab of its own that runs as the site, and never offers as the dashboard of a new tab. */
+  /** The package's own page, an HTML file in the bundle: shown at `orivon://integrations/GUI/<name>`, and linked from a site as `orvint://GUI/<name>`. It may be the `entry` of one of the site's `dashboard` integrations, which the browser then opens as a tab of its own that runs as the site, and never offers as the dashboard of a new tab. With `guiHost`, a link or `window.open` the person presses on this page opens an ordinary tab, for an `https` address the drawing declaration's granted `https.connect` covers; that tab may navigate once to a loopback port the declaration listens on. */
   readonly gui?: string
   /**
    * The `id` of the declaration of this manifest whose session draws `gui`, and so whose `uses` and grants the page calls with: a `page` integration that is neither a `dashboard` nor an `ai-agent` (the person is
@@ -231,6 +231,11 @@ export interface Capabilities {
   readonly devices?: DevicesCapability
   /** A Pear desktop app's worker started as a process (provisional): only a listed publisher's app or a loopback page may hold it. See `bare.ts`. */
   readonly bare?: BareCapability
+  /**
+   * Programs the person installed that the browser starts and exchanges lines of text with (`OrivonNative`, `integration-host-native.ts`). An INTEGRATION's only, and only a `network-node`
+   * whose every code is Orivon's own code of an AI model (`nodeKind` `model`, no definer): a site's manifest that declares it is refused, and no site is ever granted it.
+   */
+  readonly native?: NativeCapability
   /**
    * Schemes the shell may route to this app, e.g. `["magnet"]`, delivered to
    * `orivon.app.onOpenUrl`. Declaration alone never wins the default: the
@@ -316,6 +321,27 @@ export interface ClipboardCapability {
 export interface SecretsCapability {}
 
 export interface TrustCapability { readonly score?: true }
+
+/** `Capabilities.native`: 1 to 4 programs, each named once. */
+export interface NativeCapability { readonly programs: readonly NativeProgram[] }
+
+/** One program an integration may run, described whole, so that the browser starts nothing the manifest does not state. */
+export interface NativeProgram {
+  /** `'claude-code'`: the grant's pattern, the grammar of `IntegrationBase.id`. */
+  readonly name: string
+  /** `'Claude Code'`: what the person reads. Plain text of at most 60 characters. */
+  readonly title: string
+  /** `'claude'`: a file name, never a path; `.exe` is added on Windows. */
+  readonly file: string
+  /** At most 8 folders looked in before the search path, each absolute or starting with `~/`, the person's home folder. */
+  readonly places?: readonly string[]
+  /** Whole command lines, 1 to 8, by name: each is a fixed list of arguments, and a connect names one of them and gives none of its own. */
+  readonly commands: Readonly<Record<string, readonly string[]>>
+  /** Names of environment variables passed on beside the browser's own short list. */
+  readonly env?: readonly string[]
+  /** Files, folders or Windows registry keys whose presence refuses the start, a folder only when it holds something; `{user}` stands for the person's account name. It can only narrow. */
+  readonly refuseWhile?: readonly string[]
+}
 export interface IntegrationsCapability { readonly list?: true }
 export interface InstallCapability { readonly id?: true }
 
@@ -378,5 +404,7 @@ export type CapabilityKind =
   | 'install.id'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'
+  /** Run the programs `Capabilities.native` names, one program name per pattern. An integration's only. */
+  | 'native.run'
   /** `orivon.bare.run` (provisional); no patterns. See `bare.ts`. */
   | 'bare.worker'

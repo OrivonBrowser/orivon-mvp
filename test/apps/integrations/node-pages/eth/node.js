@@ -279,6 +279,12 @@ window.reportCondition = ({ id, words }) => {
   return true
 }
 
+/** Says what a bug report states of the node, as a service that knows its own counts would. */
+window.reportFacts = ({ facts, detail }) => {
+  window.orivonIntegration.report(facts, detail)
+  return true
+}
+
 /** Names the functions this page leaves out of what it provides from its next start on, as a node built before the standard gained them does. */
 window.leaveOut = (names) => { localStorage.setItem('left-out', JSON.stringify(names)) }
 

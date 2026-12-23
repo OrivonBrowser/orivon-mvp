@@ -3,14 +3,15 @@
 // that holds the person's name. The person describes a site; the agent starts it from a template, writes its page and builds it; keeps the built folder
 // on this computer, announced to no one, and asks for its preview, which the IPFS integration answers with the address of a copy of the folder that the person opens and looks at; then declares a plan the person accepts, and every
 // write in it is its own sheet with the browser's facts: the announce (and the question every call the IPFS standard marks raises, "Allow this?", built
-// from the standard's own words), the Swarm upload, which the Swarm page refuses by words because Swarm takes no content id; the change of the name is asked
-// too and answered unavailable, since the ENS resolver only reads names. The files the preview shows are the files of the content id that is announced, worked out here
+// from the standard's own words), the Swarm upload of the folder by the agent's own tool, with the browser's question for Swarm; the change of the name is its own sheet
+// too, then answered unavailable, since the ENS resolver only reads names. The files the preview shows are the files of the content id that is announced, worked out here
 // from the files the build leaves, and nothing was announced or uploaded before the person pressed, and nothing was signed.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-journey.test.ts
+import { reportedCounts } from '../../src/packages/agent/e2e/builtin-agent-support.js'
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, it } from 'vitest'
-import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
+import { AGENT_NAME } from '../../src/packages/agent/integration/declaration.js'
 import { keptSpaceOf } from '../../src/packages/ipfs/integration/kept-address.js'
 import { buildDag } from '../../src/packages/ipfs/library/tests/dag.test-helpers.js'
 import { TITLE, shortAddress } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
@@ -21,15 +22,19 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { activeTabInfo, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { reportedAgent } from './ai-agent-panel-support.js'
-import { startAgent } from './builtin-agent-task-support.js'
+import { startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
 import {
   BEFORE_HEX, FOLDER, IPFS_WHY, NAME, NAME_WHY, STORE_WHY, SWARM_WHY, builtFiles, describedSite, keepAndPreview, keptAs, lastRequestOf, launchJourney, peerHas,
   printing, publishSteps, reportPreview, sendTask, PAGE
-} from './builtin-agent-journey-support.js'
-import type { Journey, Sheet } from './builtin-agent-journey-support.js'
+} from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
+import type { Journey, Sheet } from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
+import { filesOfTar, BATCH } from './swarm-publish-support.js'
 
 /** What the gate asks, from the IPFS standard's own words: the question is made of them and the browser's, never the agent's. */
 const IPFS = JSON.parse(readFileSync(new URL('../../src/standards/official/ipfs-0-2.json', import.meta.url), 'utf8')) as { title: string, groups: Record<'publish', { words: string, learns: string, privacy: string }> }
+
+/** The Swarm standard's own words, which the question for the upload is made of. */
+const SWARM = JSON.parse(readFileSync(new URL('../../src/standards/official/swarm-0-4.json', import.meta.url), 'utf8')) as typeof IPFS
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
 
@@ -50,7 +55,7 @@ function confirmOf (sheet: Sheet | undefined): Extract<Sheet, { kind: 'confirm' 
 }
 
 // provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
-it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:builtin-ai-agent-keeps-a-built-folder-without-the-model-handling-its-bytes] a site the person describes is built, kept unannounced and previewed, then announced to IPFS after the plan, its own sheet and the gate\'s question, the upload to Swarm by a content id refused by words, and the name asked to be set, which the ENS resolver answers unavailable, and what was previewed and announced is one content id', async () => {
+it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:builtin-ai-agent-keeps-a-built-folder-without-the-model-handling-its-bytes] a site the person describes is built, kept unannounced and previewed, then announced to IPFS after the plan, its own sheet and the gate\'s question, the folder uploaded to Swarm after the browser\'s question, and the name asked to be set, which the ENS resolver answers unavailable, and what was previewed and announced is one content id', async () => {
   await runPhase('builtin-ai-agent-site-journey', async (record) => {
     const check = printing(record)
     let journey: Journey | undefined
@@ -126,13 +131,17 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
         { kind: 'question', press: 'Go ahead' },
         { kind: 'confirm', press: 'Confirm' },
         { kind: 'question', press: 'Allow', meanwhile: async () => { check('nothing has been announced while the gate\'s question is up', !(await peerHas(journey!, kept.cid)) && provides() === 0) } },
+        { kind: 'confirm', press: 'Confirm' },
+        { kind: 'confirm', press: 'Confirm' },
+        { kind: 'confirm', press: 'Confirm' },
+        { kind: 'question', press: 'Allow', meanwhile: () => { check('nothing has been uploaded while the question for Swarm is up', swarm.posts('/bzz').length === 0) } },
         { kind: 'confirm', press: 'Confirm' }
       ])
-      const [plan2, announce, announceAsk, upload] = published.sheets
+      const [plan2, announce, announceAsk, begun, part, upload, uploadAsk, naming] = published.sheets
       const plan = questionOf(plan2)
-      check(`the second plan names the three writes in the group's own words, each with the agent's reason (${JSON.stringify(plan.detail)})`,
-        plan.title === `${AGENT_NAME} plans these steps` && plan.facts.join(' ').includes('Steps: 3, and all of them ask you each time') && plan.detail.includes('Publish files from this computer to the IPFS network (provide), asks you each time') &&
-        plan.detail.includes('Publish files to Swarm (upload), asks you each time') && plan.detail.includes('Change where your names point (setRecord), asks you each time') &&
+      check(`the second plan names the five calls in the group's own words, each with the agent's reason (${JSON.stringify(plan.detail)})`,
+        plan.title === `${AGENT_NAME} plans these steps` && plan.facts.join(' ').includes('Steps: 5, and all of them ask you each time') && plan.detail.includes('Publish files from this computer to the IPFS network (provide), asks you each time') &&
+        ['uploadBegin', 'uploadChunk', 'upload'].every((fn) => plan.detail.includes(`Publish files to Swarm (${fn}), asks you each time`)) && plan.detail.includes('Change where your names point (setRecord), asks you each time') &&
         [IPFS_WHY, SWARM_WHY, NAME_WHY].every((why) => plan.detail.includes(`The agent says: "${why}"`)))
       check(`the announce is a sheet for provide with the content id in full and the agent's reason apart (${confirmOf(announce).headline})`,
         confirmOf(announce).headline === 'Call provide of IPFS' && confirmOf(announce).payloadRows.join(' ').includes(kept.cid) && reasonOf(announce) === IPFS_WHY)
@@ -141,25 +150,34 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
         announced.title === TITLE && announced.warning && announced.buttons.join() === 'Not now,Allow' && announced.message.includes(`asks to: ${IPFS.groups.publish.words}.`) && announced.message.includes('may not be possible to take back') &&
         announced.detail.includes(IPFS.groups.publish.privacy) && announced.facts.includes(`Standard: ${IPFS.title}`) && announced.facts.includes(`Address: ${shortAddress(kept.cid)}`) &&
         !announced.facts.join('\n').includes(kept.cid) && announced.facts.includes(`What the integration learns: ${IPFS.groups.publish.learns}`))
-      check(`the agent's call of the old upload by a content id is a sheet for upload with the same content id and the agent's reason apart (${confirmOf(upload).headline})`,
-        confirmOf(upload).headline === 'Call upload of Swarm' && confirmOf(upload).payloadRows.join(' ').includes(kept.cid) && reasonOf(upload) === SWARM_WHY)
-      check(`and no question for Swarm followed it: the call fails with nothing asked, and the sheets were the plan, the announce and the upload (${String(published.sheets.length)})`,
-        published.sheets.length === 4 && published.sheets.filter((sheet) => describeTitle(sheet) === TITLE).length === 1)
+      check(`and no sheet of the scan came between them: the files were read and nothing in them was to be put to the person`, [announce, announceAsk, begun, part, upload, uploadAsk].every((sheet) => !describeTitle(sheet).includes('Check before publishing')))
+      check(`each call of the upload is its own sheet with the agent's reason apart (${JSON.stringify([begun, part, upload].map((sheet) => confirmOf(sheet).headline))})`,
+        [begun, part, upload].map((sheet) => confirmOf(sheet).headline).join('|') === 'Call uploadBegin of Swarm|Call uploadChunk of Swarm|Call upload of Swarm' && [begun, part, upload].every((sheet) => reasonOf(sheet) === SWARM_WHY))
+      const uploading = questionOf(uploadAsk)
+      check(`then the gate's question for the upload, made of the Swarm standard's words: it may not be possible to take back, what the integration learns, and Not now first (${JSON.stringify(uploading)})`,
+        uploading.title === TITLE && uploading.warning && uploading.buttons.join() === 'Not now,Allow' && uploading.message.includes(`asks to: ${SWARM.groups.publish.words}.`) && uploading.message.includes('may not be possible to take back') &&
+        uploading.detail.includes(SWARM.groups.publish.privacy) && uploading.facts.includes(`Standard: ${SWARM.title}`) && uploading.facts.includes(`What the integration learns: ${SWARM.groups.publish.learns}`))
+      check(`the change of the name is a sheet too, with the name, the address and the agent's reason apart, and is the last: the wallet drew none (${String(published.sheets.length)})`,
+        published.sheets.length === 8 && confirmOf(naming).headline === 'Call setRecord of Names' && confirmOf(naming).payloadRows.join(' ').includes(NAME) && reasonOf(naming) === NAME_WHY)
       const doneCalls = published.card?.steps.map((step) => step.calls[0] ?? '') ?? []
-      check(`the task is done in five steps with the plan allowed, the announce done, the upload by a content id failed (the page refused it before sending anything and ended the call unavailable, which the card says as nothing could answer) and the change of the name failed (${JSON.stringify(doneCalls)})`,
-        published.card?.heading === 'Done in 5 steps' && doneCalls.slice(0, 3).join('|') === 'plan: done the person allowed it|IPFS_0_2 provide: done|SWARM_0_2 upload: failed failed: nothing could answer' && doneCalls[3]?.startsWith('NAMES_0_2 setRecord: failed') === true)
+      check(`the task is done in five steps with the plan allowed, the announce and the upload done and the change of the name failed, nothing having answered it (${JSON.stringify(doneCalls)})`,
+        published.card?.heading === 'Done in 5 steps' && doneCalls.slice(0, 3).join('|') === `plan: done the person allowed it|IPFS_0_2 provide: done|publish_folder: done published 2 files, ${String(bytes)} bytes` && doneCalls[3]?.startsWith('NAMES_0_2 setRecord: failed') === true)
 
       // ---- 4. one content id: what the peer, the Swarm node and the chain were given is what was previewed ----
       check('the peer behind the relay holds the folder, announced once', await peerHas(journey, kept.cid) && provides() === 1)
-      check('the Swarm node was sent nothing: the old upload by a content id put nothing on the wire, and what was kept and previewed is what the peer holds', swarm.posts('/bzz').length === 0 && (await buildDag(files)).root.toString() === kept.cid)
+      const sent = swarm.posts('/bzz')
+      const uploaded = sent[0] === undefined ? {} : filesOfTar(sent[0].body)
+      check(`the Swarm node was sent one collection under the person's batch with exactly the files of the build (${JSON.stringify(Object.keys(uploaded))})`,
+        sent.length === 1 && sent[0]?.headers['swarm-postage-batch-id'] === BATCH && sent[0].headers['swarm-collection'] === 'true' && sent[0].headers['swarm-index-document'] === 'index.html' && JSON.stringify(uploaded) === JSON.stringify(files))
+      check('and the content id of those files is the one that was kept and previewed', Object.keys(uploaded).length > 0 && (await buildDag(uploaded)).root.toString() === kept.cid)
       check('the chain mined nothing and the name still points where it did', chain.mined.length === 0 && chain.contenthashOf(NAME) === BEFORE_HEX)
 
       // ---- 5. the report counts the calls and says nothing of the site ----
-      let counted = (await reportedAgent(app, run.chrome)).builtIn
-      await waitFor(async () => { counted = (await reportedAgent(app, run!.chrome)).builtIn; return counted?.codes?.calls['NAMES_0_2']?.failed === 1 }, 30_000)
+      let counted = (await reportedCounts(app, run.chrome))
+      await waitFor(async () => { counted = (await reportedCounts(app, run!.chrome)); return counted?.codes?.calls['NAMES_0_2']?.failed === 1 }, 30_000)
       const callsOf = (code: string): string => JSON.stringify(counted?.codes?.calls[code])
       check(`the report counts the calls by code and by how they ended, the plans, the build and the template (${JSON.stringify([counted?.codes, counted?.builds])})`,
-        callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0, declined: 0 }) && callsOf('SWARM_0_2') === JSON.stringify({ ok: 0, invalid: 0, denied: 0, failed: 1, declined: 0 }) &&
+        callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0, declined: 0 }) && callsOf('SWARM_0_4') === JSON.stringify({ ok: 3, invalid: 0, denied: 0, failed: 0, declined: 0 }) &&
         callsOf('NAMES_0_2') === JSON.stringify({ ok: 0, invalid: 0, denied: 0, failed: 1, declined: 0 }) && JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 2, declined: 0, failed: 0 }) &&
         counted?.builds?.endings['ok'] === 1 && counted?.builds?.templates['static'] === 1)
       const preview2 = await reportPreview(app)

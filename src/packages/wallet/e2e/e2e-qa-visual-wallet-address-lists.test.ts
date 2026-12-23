@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../../../../test/suppo
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import type { WalletAdditions } from '../../../main/consent/code-grant-words.js'
 import { askUseTracked, closeSiteInfo, openSiteInfo, registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import { verifierListening } from '../../../../test/integrations/code-support.js'

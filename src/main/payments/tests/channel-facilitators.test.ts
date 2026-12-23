@@ -11,7 +11,7 @@ function made (entries: readonly IntegrationEntry[] = [ROW], provable = true) {
   const strikes: Array<[string, string]> = []
   const channel = createChannelFacilitators({
     entries: () => entries,
-    callInternal: () => async (principal, code, fn, args, options) => { calls.push({ principal, code, fn, args, options: { ...options } }); return [] },
+    callInternal: () => async (principal, code, fn, args, options) => { calls.push({ principal, code, fn, args, options: { ...options } }); return { legs: [] } },
     strike: (principal, reason) => { strikes.push([principal, reason]) },
     now: () => NOW,
     receiptsProvable: () => provable
@@ -23,6 +23,7 @@ describe('the installed payment integrations', () => {
   it('lists the coins and tokens a row can start a route from, once each, with their decimals', () => {
     expect(startingAssets(ROW)).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH' }, decimals: 18 }, { asset: { code: 'ETH_0_1', asset: 'DAI' }, decimals: 18 }])
     expect(startingAssets({ ...ROW, declaration: { id: 'x', name: 'X', type: 'payment', legs: ['swap:ETH>USDC', 'bridge:ETH>DAI'] } }).map((entry) => entry.asset.asset)).toEqual(['ETH'])
+    expect(startingAssets({ ...ROW, declaration: { id: 'x', name: 'X', type: 'payment', legs: ['lightning:BTC>LN'] } }).map((entry) => entry.asset)).toEqual([{ code: 'BTC_0_1', asset: 'BTC' }, { code: 'LN_0_1', asset: 'BTC' }])
   })
 
   it('asks the integration behind a row as the payments principal, on behalf of the paying site, and says nothing more', async () => {
@@ -31,7 +32,7 @@ describe('the installed payment integrations', () => {
     expect(facilitator?.id).toBe(ROW.id)
     await facilitator?.quote({ from: { code: 'ETH_0_1', asset: 'ETH' }, to: { code: 'ETH_0_1', asset: 'USDC' }, amount: 5n })
     expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, code: 'FACILITATOR_0_1', fn: 'quote', options: { provider: ROW.principal, onBehalfOf: 'https://shop.eth' } })
+    expect(calls[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, code: 'FACILITATOR_0_2', fn: 'quote', options: { provider: ROW.principal, onBehalfOf: 'https://shop.eth' } })
   })
 
   it('makes no facilitator of a row whose routes cannot be read or that has no principal', () => {

@@ -7,9 +7,9 @@
 // reach, is given `net` as well, and the routed fetch over it.
 // One launched with INTEGRATION_HOST_TUNNEL_ARGUMENT, because it is a tunnel, is also given
 // `provideTunnel`, and receives the port of each stream the browser asks it to open on a channel of its own. One launched with INTEGRATION_HOST_AGENT_ARGUMENT, because its row is an AI agent's, is given
-// `agent.plan` and `agent.mode`. Every page host is given `secrets`, answered by the browser for the integration it runs for, and a host of a test build `testValue`, which holds the value given for the package named by INTEGRATION_HOST_PACKAGE_ARGUMENT and no other.
+// `agent.plan` and `agent.mode`. One launched with INTEGRATION_HOST_NATIVE_ARGUMENT, because its declaration names programs, is given `native`. Every page host is given `secrets`, answered by the browser for the integration it runs for, and a host of a test build `testValue`, which holds the value given for the package named by INTEGRATION_HOST_PACKAGE_ARGUMENT and no other.
 import { contextBridge, ipcRenderer } from 'electron'
-import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_COMPONENT_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PACKAGE_ARGUMENT, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../main/channels.js'
+import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_COMPONENT_ARGUMENT, INTEGRATION_HOST_NATIVE_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PACKAGE_ARGUMENT, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_DATAGRAMS_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../main/channels.js'
 import { LIMITS } from '../contracts/index.js'
 import { exposeHostRoutedNetwork } from './expose-fetch-route.js'
 import { createHostNetBridge } from './integration-host-net.js'
@@ -18,6 +18,8 @@ import { installHostSecrets } from './integration-host-secrets-world.js'
 import { installHostTestValue, testValuesOf } from './integration-host-test-value.js'
 import { createHostTunnel } from './integration-host-tunnel.js'
 import { installHostNet } from './integration-host-net-world.js'
+import { createHostNativeBridge } from './integration-host-native.js'
+import { installHostNative } from './integration-host-native-world.js'
 import { declaredEntry, declaredProvides } from './integration-host-launch.js'
 import { inDeclaredDocument, openHost } from './integration-host-start.js'
 import { createHostRuntime } from './integration-host-surface.js'
@@ -35,7 +37,7 @@ if (inDeclaredDocument() && !process.argv.some((argument) => argument.startsWith
     ? createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: INTEGRATION_HOST_TUNNEL_PORT_CHANNEL, wrapPort })
     : undefined
   // A page may provide what the browser names for it.
-  const runtime = createHostRuntime(declaredProvides(process.argv, INTEGRATION_HOST_PROVIDES_ARGUMENT), tunnelPorts === undefined ? undefined : (post) => createHostTunnel({ post, waitForPort: tunnelPorts.waitForPort }), process.argv.includes(INTEGRATION_HOST_AGENT_ARGUMENT))
+  const runtime = createHostRuntime(declaredProvides(process.argv, INTEGRATION_HOST_PROVIDES_ARGUMENT), tunnelPorts === undefined ? undefined : (post) => createHostTunnel({ post, waitForPort: tunnelPorts.waitForPort, datagrams: process.argv.includes(INTEGRATION_HOST_TUNNEL_DATAGRAMS_ARGUMENT) }), process.argv.includes(INTEGRATION_HOST_AGENT_ARGUMENT))
   openHost(runtime, () => {
     const net = process.argv.includes(INTEGRATION_HOST_NET_ARGUMENT)
     if (net) {
@@ -46,6 +48,7 @@ if (inDeclaredDocument() && !process.argv.some((argument) => argument.startsWith
     }
     // Immediately before installHostApi, in the same synchronous turn: it takes the builder, and `secrets`, off the window.
     contextBridge.executeInMainWorld({ func: installHostSecrets, args: [createHostSecretsBridge()] })
+    if (process.argv.includes(INTEGRATION_HOST_NATIVE_ARGUMENT)) contextBridge.executeInMainWorld({ func: installHostNative, args: [createHostNativeBridge()] })
     const testValues = testValuesOf(process.env, declaredEntry(process.argv, INTEGRATION_HOST_PACKAGE_ARGUMENT))
     if (testValues !== undefined) contextBridge.executeInMainWorld({ func: installHostTestValue, args: [testValues] })
     contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })

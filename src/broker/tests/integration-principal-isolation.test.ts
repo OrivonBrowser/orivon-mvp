@@ -132,7 +132,7 @@ describe('every capability reads the ledger for an integration as it reads it fo
     // or here as one that is not. The media kinds, the clipboard, HID, the installed list and the id are answered from the same ledger by the shell or a control method, not by a broker method.
     // `bare.worker` has a method, and its grant is decided by the origin and never by a grant an integration holds: no principal is an origin that may run one (`src/main/consent/bare-worker-consent.ts`).
     const inTable: Record<CapabilityKind, boolean> = {
-      'tcp.connect': true, 'https.connect': true, 'media.camera': false, 'media.microphone': false, 'media.screen': false, 'clipboard.read': false, 'devices.hid': false, 'integrations.list': false, 'install.id': false, 'bare.worker': false,
+      'tcp.connect': true, 'https.connect': true, 'media.camera': false, 'media.microphone': false, 'media.screen': false, 'clipboard.read': false, 'devices.hid': false, 'integrations.list': false, 'install.id': false, 'native.run': false, 'bare.worker': false,
       'tcp.listen.local': true, 'tcp.listen.network': true, 'tcp.router': false, 'udp.bind.local': true, 'udp.bind.network': true, 'udp.send': true,
       fs: true, id: true, 'web.context': true, 'web.embed': true, secrets: true, 'trust.score': true, fetch: true
     }

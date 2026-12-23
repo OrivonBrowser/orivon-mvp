@@ -265,6 +265,9 @@ export const INTEGRATION_SHARED_REPORT_CHANNEL = 'orivon-integration-shared:repo
 /** Main -> a package's own page: delivers the one end of its calling channel as a transferred port, over `WebContents.postMessage`; the page's preload (src/preload/integration-gui.ts) is the only listener. */
 export const INTEGRATION_GUI_PORT_CHANNEL = 'orivon-integration-gui:port'
 
+/** A package's own page -> main: an address its page asked to open in a new window, which the page's sandbox lets it open none of (src/main/integration-host/package-gui-links.ts). */
+export const INTEGRATION_GUI_LINK_CHANNEL = 'orivon-integration-gui:link'
+
 /** The launch argument that tells a package page's preload which document it is declared to run: the page's address. */
 export const INTEGRATION_GUI_URL_ARGUMENT = '--orivon-integration-gui-url='
 
@@ -300,8 +303,16 @@ export const INTEGRATION_HOST_NET_PORT_CHANNEL = 'orivon-integration-host:net-po
 /** The launch argument that gives a sealed integration host's preload `provideTunnel`: set only for a host whose own declaration is of type tunnel and holds that grant, so it also carries `INTEGRATION_HOST_NET_ARGUMENT` (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_TUNNEL_ARGUMENT = '--orivon-integration-tunnel'
 
+/** The launch argument that tells a tunnel host's preload its declaration's `kinds` holds `udp`; it goes only beside `INTEGRATION_HOST_TUNNEL_ARGUMENT`. */
+export const INTEGRATION_HOST_TUNNEL_DATAGRAMS_ARGUMENT = '--orivon-integration-tunnel-datagrams'
+
 /** The launch argument that gives a sealed integration host's preload `agent.plan`: set only for a host whose registry row is an AI agent's, never from anything the page says (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_AGENT_ARGUMENT = '--orivon-integration-agent'
+
+/** `orivonIntegration.native`: a host of a declaration that names programs asks the browser to start, read, write and end one. Answered for the integration the host runs for, from its main frame only. */
+export const INTEGRATION_HOST_NATIVE_CHANNEL = 'orivon-integration-host:native'
+/** The launch argument that gives a sealed integration host's preload `native`: set only for a page host whose own declaration names programs. */
+export const INTEGRATION_HOST_NATIVE_ARGUMENT = '--orivon-integration-native'
 
 /** Main -> a tunnel integration's host main frame: one tunnel stream's port, tagged with the stream id its `tunnel-open` carries (src/main/integration-host/tunnel-bridge.ts). */
 export const INTEGRATION_HOST_TUNNEL_PORT_CHANNEL = 'orivon-integration-host:tunnel-port'
@@ -330,7 +341,7 @@ export const MARK_WATCH_CHANNEL = 'orivon-marks:watch'
 /** Main tells that watcher what to draw in each element, and when to pulse them. */
 export const MARK_FEED_CHANNEL = 'orivon-marks:feed'
 
-/** The one channel the built-in agent's panel speaks to the browser on (src/preload/agent-panel.ts): its request to save the workspace as a folder. */
+/** The one channel an AI agent's panel speaks to the browser on (src/preload/agent-panel.ts): its request to save files as a folder. */
 export const AGENT_PANEL_CHANNEL = 'orivon-agent-panel:message'
 
 /** The launch argument that names the address the agent's panel was opened at; its preload exposes `orivonAgentPanel` at that address only. */
@@ -344,3 +355,6 @@ export const STORAGE_CARRY_PORT_MESSAGE = 'orivon-storage-carry-port:'
 
 /** Ordinary tab's top frame -> main: a service worker controls the document that just began, so the shell can tell a page its worker answered from one nothing answered. See ./sessions/worker-control.ts. */
 export const WORKER_CONTROL_CHANNEL = 'orivon-worker-control:report'
+
+/** An ordinary tab's top frame -> main, synchronous (`ipcRenderer.sendSync`), once as its document starts: the names pages find coins under, which the page's first script must find. The message holds nothing, and main answers from memory. See ./shell/page-doors-list.ts. */
+export const PAGE_DOORS_CHANNEL = 'orivon-page-doors:list'

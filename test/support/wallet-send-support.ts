@@ -46,20 +46,21 @@ export interface SendRig {
 
 /**
  * The rig for a Send view run. Orivon's ENS answers `pay.eth` on Ethereum and Bitcoin and `nobody.eth` on Bitcoin only; the resolver's site is itself a `.eth` name, and `accounts` adds to (or replaces) the names it answers a payment account for.
- * With `fixtures` the shell pays from the fixture Account through the fixture Ethereum Crypto, and the built-in Account holds no account.
+ * With `fixtures` the shell pays from the fixture Account through the fixture Ethereum Crypto, or with `walletCryptos` through the wallet package's Cryptos, and the built-in Account holds no account.
  */
-export async function startSendRig (rpcUrl: string, accounts: Record<string, Record<string, string>> = {}, options: { readonly fixtures?: boolean, readonly bitcoin?: boolean } = {}): Promise<SendRig> {
+export async function startSendRig (rpcUrl: string, accounts: Record<string, Record<string, string>> = {}, options: { readonly fixtures?: boolean, readonly bitcoin?: boolean, readonly walletCryptos?: boolean } = {}): Promise<SendRig> {
   const fixtures = options.fixtures === true
   const bitcoin = fixtures && options.bitcoin === true
+  const siteCryptos = fixtures && options.walletCryptos !== true
   const resolver = await withDeclaredTree(fixturensResolverFiles({
     codes: ['NAMES_0_1', 'NAMES_PAY_0_1'],
     claim: CLAIM,
     accounts: { 'shop.fixturens': { 60: SHOP.toLowerCase() }, ...accounts }
   }))
-  const rig = await startRig({ resolver, ...(fixtures ? { keys: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true, bitcoin })), ethcrypto: await ethCryptoSite(), ...(bitcoin ? { btccrypto: await btcCryptoSite() } : {}) } : {}) }, {})
+  const rig = await startRig({ resolver, ...(fixtures ? { keys: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true, bitcoin })) } : {}), ...(siteCryptos ? { ethcrypto: await ethCryptoSite(), ...(bitcoin ? { btccrypto: await btcCryptoSite() } : {}) } : {}) }, {})
   // The resolver's site is controlled by an account, so its install proves who publishes it and its row is kept; so are the fixture Account's and the fixture Crypto's.
   const owned = (site: string): { contenthash: string, owner: string } => ({ contenthash: `ipfs://${rig.gateway.roots[site] ?? ''}`, owner: SITE_PUBLISHER })
-  const names = { [RESOLVER_SITE]: owned('resolver'), ...(fixtures ? { [WAIT_SITE]: owned('keys'), [ETH_CRYPTO_SITE]: owned('ethcrypto'), ...(bitcoin ? { [BTC_CRYPTO_SITE]: owned('btccrypto') } : {}) } : {}), 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
+  const names = { [RESOLVER_SITE]: owned('resolver'), ...(fixtures ? { [WAIT_SITE]: owned('keys') } : {}), ...(siteCryptos ? { [ETH_CRYPTO_SITE]: owned('ethcrypto'), ...(bitcoin ? { [BTC_CRYPTO_SITE]: owned('btccrypto') } : {}) } : {}), 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
   const env = { ...paymentsEnv(rpcUrl), ...(fixtures ? { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: '' } : {}), ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable', ORIVON_TEST_ETH_FIXTURES: JSON.stringify(names) }
   return {
     rig,
@@ -76,9 +77,11 @@ export async function startSendRig (rpcUrl: string, accounts: Record<string, Rec
       await answerQuestion(app, 'Add to browser')
       expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000)).toBe(true)
       if (fixtures) {
-        const origins = [[WAIT_ORIGIN, 'keys'], [ETH_CRYPTO_ORIGIN, 'ethcrypto'], ...(bitcoin ? [[BTC_CRYPTO_ORIGIN, 'btccrypto']] : [])] as const
+        const cryptoSites: Array<[string, string]> = siteCryptos ? [[ETH_CRYPTO_ORIGIN, 'ethcrypto']] : []
+        if (siteCryptos && bitcoin) cryptoSites.push([BTC_CRYPTO_ORIGIN, 'btccrypto'])
+        const origins: Array<[string, string]> = [[WAIT_ORIGIN, 'keys'], ...cryptoSites]
         for (const [origin, id] of origins) await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
-        await installFixtureWallet(app, findChrome(app), { bitcoin })
+        await installFixtureWallet(app, findChrome(app), { bitcoin, walletCryptos: options.walletCryptos === true })
       }
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
       return profile

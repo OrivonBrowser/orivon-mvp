@@ -290,6 +290,24 @@ describe('what the Account door lets through', () => {
     expect(strike).toHaveBeenCalledWith(PRINCIPAL, expect.stringMatching(/^A coin a site defines cannot/))
   })
 
+  it.each([
+    ['an official payload type', { payloadType: 'eth-transaction' }],
+    ['a path of the main Ethereum address', { path: "m/44'/60'/0'/0/0" }],
+    ['a Bitcoin native segwit path', { path: "m/84'/0'/0'/0/3" }],
+    ['a path Bitcoin holds back', { path: "m/49'/0'/0'/0/0" }],
+    ['a payload type that is no digest', { payloadType: 'made-up' }]
+  ])('refuses %s the same way where the installed Crypto alone reads and checks its coin', async (_name, change) => {
+    const { call, sign, strike } = setup()
+    await expect(call('accountOperate', operate(change))).rejects.toMatchObject({ code: 'denied' })
+    expect(sign).not.toHaveBeenCalled()
+    expect(strike).toHaveBeenCalledWith(PRINCIPAL, expect.stringMatching(/^A coin a site defines cannot/))
+  })
+
+  it('signs a digest at a key of no official code where the installed Crypto alone reads and checks its coin', async () => {
+    const { call } = setup()
+    await expect(call('accountOperate', operate())).resolves.toMatchObject({ ok: true })
+  })
+
   it('refuses a sign request that is not the shape of one', async () => {
     const { call, sign } = setup()
     await expect(call('accountOperate', ['x', { scheme: 'secp256k1', path: OWN_PATH, payloadType: 'digest-ecdsa', payload: 'not bytes', context: {} }])).rejects.toMatchObject({ code: 'invalid' })

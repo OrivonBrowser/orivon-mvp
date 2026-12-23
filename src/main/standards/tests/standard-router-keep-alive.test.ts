@@ -10,7 +10,7 @@ import type { MeterRow, MeterStorage } from '../../../broker/grants/meter-storag
 import { USE_LIMITS } from '../../../contracts/index.js'
 import { topLevel } from '../../../standards/call-context.js'
 import { createOfficialRegistry } from '../../../standards/official/index.js'
-import { KEEP_ALIVE_MS } from '../model-providers/keep-alive.js'
+import { KEEP_ALIVE_MS } from '../../../standards/llm/keep-alive.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
 

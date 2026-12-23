@@ -8,6 +8,7 @@ import type { HostOffer, OfferFailed, OfferMaker, OfferReport, OfferValues } fro
 const makers = new Map<string, OfferMaker[]>()
 const valueReaders = new Map<string, OfferValues>()
 const reportTakers = new Map<string, OfferReport>()
+const keptElsewhere = new Map<string, () => Promise<void>>()
 
 /** Lends the host of `principal` an offer at each of its starts, for as long as `make` answers one. A host lent several is offered all of them as one. */
 export function lendHostOffer (principal: string, make: OfferMaker): void {
@@ -79,9 +80,23 @@ export function hostReportOf (principal: string): OfferReport | undefined {
   return reportTakers.get(principal)
 }
 
+/**
+ * Lends the browser what deletes the data of `principal` that its package has still to bring into the host's own storage, such as what an earlier version kept at another address. "Delete its data" runs it
+ * before it clears the host's session, so an offer made later finds nothing to bring back. It rejects when something may be left.
+ */
+export function lendDeleteKeptElsewhere (principal: string, remove: () => Promise<void>): void {
+  keptElsewhere.set(principal, remove)
+}
+
+/** What deletes the data of `principal` kept outside its host's storage, or undefined for one that has none. */
+export function deleteKeptElsewhereOf (principal: string): (() => Promise<void>) | undefined {
+  return keptElsewhere.get(principal)
+}
+
 /** Takes every maker and every reader of values away; for a test. */
 export function clearHostOffers (): void {
   makers.clear()
   valueReaders.clear()
   reportTakers.clear()
+  keptElsewhere.clear()
 }

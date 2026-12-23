@@ -47,18 +47,18 @@ export function domainOfLoad (load: StartedLoad): string | undefined {
   return domain === undefined ? undefined : namespaceOf(domain)
 }
 
-/** Who resolved a name a session carried: the person's proxy for a session on it, the active tunnel integration for one on that, nobody for any other. */
+/** Who resolved a name a session carried: the person's proxy for a session on it, the integration that supplies its tunnel for one on that, nobody for any other. */
 export function carrierOf (via: Leaving, proxy: FoundCarrier | undefined, tunnelPrincipal: string | undefined): FoundCarrier | undefined {
   if (via === 'socks5') return proxy
-  return via === 'integration' && tunnelPrincipal !== undefined ? { kind: 'integration', principal: tunnelPrincipal } : undefined
+  return via !== undefined && via !== 'held' && tunnelPrincipal !== undefined ? { kind: 'integration', principal: tunnelPrincipal } : undefined
 }
 
 export interface FoundDiscoveryDeps {
   /** The record of found domains, once it has started. */
   readonly service: () => Pick<FoundDomainsService, 'record' | 'proxyCarrier'> | undefined
   readonly tunnelOf: (target: object) => Leaving
-  /** The principal of the tunnel integration that is active now, or undefined while none is. */
-  readonly tunnelPrincipal: () => string | undefined
+  /** The integration that supplies the tunnel `via`, or undefined. */
+  readonly tunnelPrincipal: (via: TunnelKind) => string | undefined
   readonly log?: (message: string) => void
 }
 
@@ -77,7 +77,8 @@ export function createFoundDiscovery (deps: FoundDiscoveryDeps): FoundDiscovery 
       if (domain === undefined) return
       const service = deps.service()
       if (service === undefined) return
-      const carrier = carrierOf(deps.tunnelOf(target), service.proxyCarrier(), deps.tunnelPrincipal())
+      const via = deps.tunnelOf(target)
+      const carrier = carrierOf(via, service.proxyCarrier(), via === undefined || via === 'held' ? undefined : deps.tunnelPrincipal(via))
       if (carrier === undefined) return
       const recorded = service.record(domain, carrier)
       if (!recorded.ok && recorded.reason === 'full' && !saidFull) {

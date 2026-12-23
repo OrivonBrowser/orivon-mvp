@@ -39,10 +39,8 @@ export interface AgentPanelDeps {
   readonly start: (principal: Principal) => Promise<AcquireResult>
   readonly tunnelOf: TunnelOf
   readonly work: AgentWork
-  /** The agent that comes with the browser is granted nothing until the person says: `ensureGrants` asks, in `window`, what it may use if they have not answered. */
-  readonly builtIn?: { readonly ensureGrants: (window: ShellWindow) => Promise<unknown> }
-  /** Lets the built-in agent's panel save its workspace as a folder. An installed agent's panel is given nothing of the kind. */
-  readonly folders?: FolderExporter
+  /** Lets an agent's panel save its files as a folder the person picks. */
+  readonly folders: FolderExporter
 }
 
 /** One window's panel of the agent. */
@@ -59,16 +57,14 @@ export interface AgentFacts {
   readonly switchOn: boolean
   /** The declaration id of the agent in use, or null. */
   readonly inUse: string | null
-  /** The agent in use is the one that comes with the browser or one the person installed; absent while none is in use. */
-  readonly type?: 'built-in' | 'installed'
   readonly panelOpen: boolean
   readonly lastEnd: LastEnd | null
 }
 
 export interface AgentPanel {
   readonly reading: () => AgentFacts
-  /** The data the agent keeps was deleted and its panels closed: each window on the entry says so, and a panel on its way is not shown. */
-  readonly dataDeleted: () => void
+  /** The data the agent `principal` keeps was deleted and its panels closed: when it is the agent in use, each window on the entry says so, and a panel on its way is not shown. For any other agent nothing here changes. */
+  readonly dataDeleted: (principal: Principal) => void
 }
 
 /** Work no one waits for: a failure is logged, never lost to an unhandled rejection. */
@@ -144,10 +140,6 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
     opening.add(window)
     try {
       words(window, 'starting')
-      if (page.builtIn) {
-        await deps.builtIn?.ensureGrants(window)
-        if (stale()) return
-      }
       const started = await deps.start(page.principal)
       if (stale()) return
       if (!started.ok) { words(window, { refused: startRefusalWords(started.reason) }); return }
@@ -165,15 +157,11 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
           stackedByOwner: true,
           // The side panel places the page below its frame; nothing here puts it in the window.
           placement: () => null,
-          ...(page.builtIn && deps.folders !== undefined
-            ? {
-                preload: {
-                  path: join(import.meta.dirname, '../preload/agent-panel.js'),
-                  arguments: [`${AGENT_PANEL_URL_ARGUMENT}${page.url}`],
-                  beforeLoad: (contents: Electron.WebContents) => { deps.folders?.attach(contents, page.url, window) }
-                }
-              }
-            : {}),
+          preload: {
+            path: join(import.meta.dirname, '../preload/agent-panel.js'),
+            arguments: [`${AGENT_PANEL_URL_ARGUMENT}${page.url}`],
+            beforeLoad: (contents) => { deps.folders.attach(contents, page.url, window) }
+          },
           onClosed: (reason) => { ended(window, entry, reason) }
         })
       } catch (error) {
@@ -248,9 +236,10 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
   return {
     reading: () => {
       const inUse = agentInUse(integrations.entries(), agentsOn())
-      return { switchOn: agentsOn(), inUse: inUse?.declaration?.id ?? null, ...(inUse === undefined ? {} : { type: inUse.builtIn ? 'built-in' as const : 'installed' as const }), panelOpen: shown.size > 0, lastEnd: work.last() }
+      return { switchOn: agentsOn(), inUse: inUse?.declaration?.id ?? null, panelOpen: shown.size > 0, lastEnd: work.last() }
     },
-    dataDeleted: () => {
+    dataDeleted: (principal) => {
+      if (chosenPrincipal(integrations.entries()) !== principal) return
       epoch += 1
       for (const window of windowsShowing()) words(window, 'cleared')
     }

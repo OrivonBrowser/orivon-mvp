@@ -28,9 +28,9 @@
       "getAddressLists": "addresses",
       "getAddresses": "addresses",
       "signMessage": "sign",
-      "signSwapRefund": "swap",
+      "signLeafSpend": "leaf-spend",
       "signTransaction": "sign",
-      "swapRefundKey": "swap-key"
+      "legKey": "leg-key"
     }
   },
   "BTC_NET_0_1": {
@@ -60,19 +60,22 @@
       "supported": "read"
     }
   },
-  "CRYPTO_RULES_0_1": {
-    "functions": {
-      "addressFromKey": "rules",
-      "finish": "rules",
-      "prepare": "rules"
-    }
-  },
   "CRYPTO_RULES_0_2": {
     "functions": {
       "addressFromKey": "rules",
+      "build": "money",
+      "codeId": "told",
+      "cost": "money",
       "finish": "rules",
+      "holdings": "money",
+      "landed": "told",
+      "look": "money",
+      "page": "page",
+      "place": "money",
       "prepare": "rules",
-      "read": "rules"
+      "read": "rules",
+      "readMany": "many",
+      "recipient": "money"
     }
   },
   "DATA_GATHERING_0_1": {
@@ -145,8 +148,10 @@
       "price": "read"
     }
   },
-  "FACILITATOR_0_1": {
+  "FACILITATOR_0_2": {
     "functions": {
+      "check": "prepare",
+      "next": "status",
       "prepare": "prepare",
       "quote": "quote",
       "status": "status"

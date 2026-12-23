@@ -31,7 +31,7 @@ function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult =
       return { ok: true }
     }
   } as never
-  const replace = createCryptoReplace({ service, turnedOff: () => false, changesAddressOf: async () => undefined, ...extra })
+  const replace = createCryptoReplace({ service, turnedOff: () => false, changesAddressOf: async () => undefined, addressesKept: async () => async () => ({ unchecked: [] }), addressesHeld: async () => ({ addresses: [] }), ...extra })
   const ask = async (spec: QuestionSpec): Promise<QuestionResult> => { asked.push(spec); return answer }
   const stateOf = (id: string, key: string): string | undefined => entries.find((row) => row.id === id && row.key === key)?.state
   return { replace, ask, asked, stateOf, set: (next: readonly IntegrationEntry[]) => { entries = next } }
@@ -126,10 +126,11 @@ describe('replacing the Crypto of a coin', () => {
 
   it('refuses a Replace when a connected site would meet another address', async () => {
     const { replace, ask, asked, stateOf } = setup({ changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'moved' }) })
-    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'failed', detail: 'Test Nostr spells the address of bisq.eth differently from Orivon, so Orivon Nostr stays.' })
+    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'failed', detail: 'Test Nostr spells the address of bisq.eth differently from Orivon Nostr, so Orivon Nostr stays.' })
     expect(asked).toHaveLength(1)
     expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
   })
+
 
   it('refuses a Replace when a site cannot be checked, and says to unlock', async () => {
     const { replace, ask, stateOf } = setup({ changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'unchecked' }) })

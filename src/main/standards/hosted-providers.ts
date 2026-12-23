@@ -26,7 +26,7 @@ import { hostLabel, labelledSink } from '../integration-host/host-label.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
-import { declaresListener, reachesNode } from '../integrations/declared-sockets.js'
+import { declaresListener, reachesNode, runsPrograms } from '../integrations/declared-sockets.js'
 import { ANSWERS_ON_CALL_ROUTE, opensConnection } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
 import { nodesMayServeTunnelSites } from '../verifier/node-route.js'
@@ -211,12 +211,18 @@ function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integr
   const who = entry.principal ?? entry.id
   // A node (a page that declares a port to listen on) has one route and no instance on another: a call that needs one is refused here, before the node is asked.
   const oneRoute = declaresListener(declaration)
+  // A program opens connections of its own, on no route of the browser's, so no call that serves a tunnel is answered by a declaration that runs one.
+  const program = runsPrograms(declaration)
   // The own host connects to a local port that no route holds; an instance does not, on a tunnel the nodes do not serve. A declaration that reaches a program on this computer is answered by the instance for a website of such a
   // tunnel even when its own host leaves by that tunnel, or refused where it has no instance (a node).
   const mustBeGated = gatedFor(() => reachesNode(declaration))
   return {
     ...(entry.principal === undefined ? {} : { holding: holdsCall(ctx, entry.principal) }),
     serves: (parties) => {
+      if (program && servedTunnel(callChecks(ctx, () => undefined, parties), parties) !== undefined) {
+        say(`[integration-host] ${who} was not asked for a call in a tunnel: it runs a program, which leaves by no route of the browser`)
+        throw fail('unavailable', 'it runs a program on this computer, which no tunnel holds')
+      }
       let route: TunnelKind | undefined
       try {
         route = routeOfCall(ctx, ownTunnel, parties, mustBeGated)
@@ -309,6 +315,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     lacks: (principal, code, missing) => { ctx.integrationHost?.lifetime.noteLack(principal, code, missing) },
     condition: (principal, id, words, standing) => { ctx.integrationHost?.lifetime.report(principal, id, words, standing === true) },
+    report: (principal, facts, detail) => { ctx.integrationHost?.lifetime.reportFacts(principal, facts, detail) },
     accountDoor,
     agent: (principal) => gate.isAgent(principal)
       ? {

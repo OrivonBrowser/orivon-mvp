@@ -20,6 +20,7 @@ export function readIntegrationCapabilities (entry: Fields, type: IntegrationTyp
     const network = NETWORK_CAPABILITIES.find((kind) => declared[kind] !== undefined)
     if (network !== undefined) reject(`${field}.${network} is refused: a ${type} integration may declare no network member (${NETWORK_CAPABILITIES.join(', ')})`)
   }
+  if (declared.native !== undefined && type !== 'network-node') reject(`${field}.native is refused: only a network-node integration may run a program`)
   if (type === 'account') {
     const media = declared.media
     if (media?.microphone !== undefined || media?.screen !== undefined) reject(`${field}.media is refused: an account integration may ask for the camera, and has no microphone or screen`)

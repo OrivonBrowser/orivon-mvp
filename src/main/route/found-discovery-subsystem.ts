@@ -14,7 +14,7 @@ export const foundDiscoverySubsystem: Subsystem = {
   afterReady: (ctx) => {
     const routes = ctx.routes
     if (routes === undefined) throw new Error('the routes did not start, so no domain is found for a proxy')
-    const discovery = createFoundDiscovery({ service: foundDomains, tunnelOf: routes.controller.tunnelOf, tunnelPrincipal: () => routes.activeTunnel()?.principal })
+    const discovery = createFoundDiscovery({ service: foundDomains, tunnelOf: routes.controller.tunnelOf, tunnelPrincipal: routes.tunnelSupplier })
     forEachWebsiteSession((target: Session) => {
       webRequestOwnerFor(target).onResponseStarted({ urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] }, () => true, (details) => {
         discovery.noticed(target, { url: details.url, resourceType: details.resourceType, fromCache: details.fromCache, headers: details.responseHeaders })

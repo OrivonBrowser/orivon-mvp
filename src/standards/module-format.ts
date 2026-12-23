@@ -19,7 +19,7 @@ export type ModuleKind = typeof MODULE_KINDS[number]
  * What a network node is, for the page that lists them: a price feed, the node of a network the person reaches through
  * their own computer (IPFS, Swarm), the node of a chain, or anything else.
  */
-export const NODE_KINDS = ['price', 'network', 'chain', 'other'] as const
+export const NODE_KINDS = ['price', 'network', 'chain', 'model', 'other'] as const
 export type NodeKind = typeof NODE_KINDS[number]
 
 /** What a function may do beyond computing: nothing, touch local state, reach a network, or reach an Account. */
@@ -155,6 +155,20 @@ export interface FunctionSpec {
   readonly effect: FunctionEffect
   /** In a metered group: this function spends nothing and is neither counted nor refused past the budget (a list of the models on offer). */
   readonly unmetered?: true
+  /** This function sends an address out, so the browser can ask about one an AI agent wrote before it goes. */
+  readonly sends?: SendsSpec
+}
+
+/** Which arguments of a function hold the address it sends out, how the address reads and who receives it. */
+export interface SendsSpec {
+  /** The argument that holds the address: a web address, a content id or a reference. */
+  readonly address: string
+  /** The argument that holds a path inside what the address names. */
+  readonly path?: string
+  /** The scheme the address is shown under, as content addresses have one. Left out, the address is a web address, read as it is written. */
+  readonly scheme?: string
+  /** Who receives the address, in words, as the person reads it. */
+  readonly to: string
 }
 
 export interface DecoderVector {
@@ -209,6 +223,8 @@ export interface StandardModule {
   readonly description: string
   /** Only internal principals use this code; a site's ask for it is treated exactly like an unknown code. */
   readonly browserOnly?: true
+  /** A `browserOnly` code an integration may use as it uses any other, on its own grant; a site's and an extension's ask is still treated as for an unknown code. */
+  readonly openToIntegrations?: true
   /** The core answers this code; no integration may provide it. */
   readonly coreAnswered?: true
   /** The router picks providers by this argument of every page-visible function. */

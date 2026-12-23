@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { LegError, UnresolvedSendError } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
 import { UNRESOLVED_REFUSAL } from '../executors/unresolved-sends.js'
-import { LOCKUP_DISMISS_RISK, SEND_DISMISS_RISK, SWAP_LOST_WORDS } from '../payments-view.js'
+import { SEND_DISMISS_RISK } from '../payments-view.js'
 import { heldOf, legOf, NOW, PAYEE, paymentOf, planOf, storedLeg } from './payments-fixture.js'
 import { bitcoinHeld, ID, launch, TXID } from './runner-launch.js'
 
@@ -38,33 +38,6 @@ describe('a payment whose Bitcoin send was tried and that no node shows', () => 
     expect(run.file().payments).toEqual([])
     expect(run.runner.view().items).toEqual([])
     run.runner.stop()
-  })
-
-  describe('whose swap is not in the file of swaps', () => {
-    const lockup = (n: number) => paymentOf({ id: `a1b2c3d4e5f6071${String(n)}`, legs: [storedLeg({ leg: legOf(true, 'fake', { mechanism: 'lightning' }), destination: PAYEE, state: 'broadcast', held: tried() })] })
-    const gone = (): never => { throw new LegError('unavailable', 'the swap for this payment is not in the file of swaps', 'swap-not-found') }
-
-    it('is parked as lost and offered Dismiss with the risk of a lockup, which ends the watch and lets the lockup go', async () => {
-      const run = launch([lockup(0)], { advance: gone })
-      run.runner.resume()
-      await run.runner.settled()
-      expect(run.runner.problems()).toMatchObject([{ reason: 'swap-not-found' }])
-      expect(run.runner.view().items[0]).toMatchObject({ status: 'waiting', now: SWAP_LOST_WORDS, actions: ['dismiss'], dismissRisk: LOCKUP_DISMISS_RISK })
-      expect(run.runner.dismiss(`a1b2c3d4e5f60710`)).toBe(true)
-      expect(run.executor.released.map((state) => state.txid)).toEqual([TXID])
-      expect(run.file().payments).toEqual([])
-      expect(run.runner.view().items).toEqual([])
-    })
-
-    it('gives its place among the active payments back when it is dismissed', async () => {
-      const run = launch([0, 1, 2, 3].map(lockup), { advance: gone })
-      run.runner.resume()
-      await run.runner.settled()
-      expect(run.runner.begin(planOf([legOf(true)]))).toEqual({ ok: false, reason: 'busy' })
-      expect(run.runner.dismiss('a1b2c3d4e5f60712')).toBe(true)
-      expect(run.runner.begin(planOf([legOf(true)]))).toMatchObject({ ok: true })
-      run.runner.stop()
-    })
   })
 
   it('stops the step that waits on a node when it is dismissed: the step is let go again when it answers, and nothing of it is kept', async () => {

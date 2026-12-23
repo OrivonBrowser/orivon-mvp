@@ -1,212 +1,157 @@
 import { describe, expect, it } from 'vitest'
-import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
-import { encodeAddress } from '../../../wallet/btc/btc-address.js'
-import { MAX_ADDRESSES, emptyTriageState, takeUnusedIndex } from '../../../wallet/address-groups.js'
-import type { TriageState } from '../../../wallet/address-groups.js'
-import { createWalletBalances } from '../../wallet/balances.js'
-import type { SpendableBitcoin } from '../../wallet/bitcoin-own-coins.js'
-import type { BalanceDeps, BalanceQuery, BalanceSnapshot, ChainBalance } from '../../wallet/balances.js'
 import { MNEMONIC, accountOffer, freshSources } from '../../../wallet/tests/fixtures.js'
-import { createHoldings, mainAccountName, payingBalancesOf } from '../holdings.js'
-import type { EthPort } from '../executors/ports.js'
+import { createHoldings, mainAccountName, mostOf, payingBalancesOf, spendableAt } from '../holdings.js'
+import type { PayingReads, Spendable } from '../holdings.js'
+import type { CryptoMoney } from '../../wallet/crypto-money.js'
+import type { PayingSource } from '../../wallet/paying-source.js'
 
 const SITE = 'https://shop.eth'
-const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: { kind: 'verified' } })
-
-function rig (over: { spendable?: bigint | Error | null | SpendableBitcoin, paying?: Record<string, Record<string, bigint> | undefined> | Error, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
-  const queries: BalanceQuery[] = []
+const SOURCES = [{ path: 'm/1', address: 'one' }, { path: 'm/2', address: 'two' }]
+function rig (over: { spendable?: bigint | Error | null | Spendable, paying?: Record<string, Record<string, bigint> | undefined> | Error, testNetworks?: boolean } = {}) {
   const payings: string[] = []
+  const spendables: string[] = []
   const logs: string[] = []
   const holdings = createHoldings({
     log: (message) => { logs.push(message) },
-    balances: () => ({
-      read: async (query) => {
-        queries.push(query)
-        return { ethereum: { state: 'none' }, bitcoin: { state: 'none' }, prices: {}, ...over.snapshots?.[query.network] }
-      },
-      peekTokens: (query) => over.tokens?.[query.network] ?? {}
-    }),
-    account: async () => over.account === false ? undefined : { accountKey: 'builtin\nmain', derive: async () => null },
-    triage: emptyTriageState,
     testNetworks: () => over.testNetworks === true,
-    ...(over.spendable === undefined ? {} : { bitcoinSpendable: async () => { if (over.spendable instanceof Error) throw over.spendable; return typeof over.spendable === 'bigint' ? { units: over.spendable, coins: [] } : over.spendable ?? undefined } }),
-    ...(over.paying === undefined ? {} : { ethereumPaying: async (origin: string, network: string) => { payings.push(`${origin} ${network}`); if (over.paying instanceof Error) throw over.paying; return over.paying?.[network] } })
+    bitcoinSpendable: async (origin) => { spendables.push(origin); if (over.spendable instanceof Error) throw over.spendable; return typeof over.spendable === 'bigint' ? { units: over.spendable, sources: SOURCES } : over.spendable ?? undefined },
+    ethereumPaying: async (origin, network) => { payings.push(`${origin} ${network}`); if (over.paying instanceof Error) throw over.paying; return over.paying?.[network] }
   })
-  return { holdings, queries, payings, logs }
+  return { holdings, payings, spendables, logs }
 }
 
 describe('what the person holds, for the planner', () => {
-  it('reads as the payments principal for the paying site, with the tokens, and lists what each node answered', async () => {
-    const r = rig({
-      snapshots: { mainnet: { ethereum: ready(10n ** 18n), bitcoin: ready(50_000n) } },
-      tokens: { mainnet: { USDC: ready(25_000_000n), USDT: { state: 'none' }, DAI: ready(0n), WETH: { state: 'pending' } } }
-    })
+  it('asks both readers about the paying site, and lists the Ether, the tokens and the Bitcoin they answered', async () => {
+    const r = rig({ paying: { mainnet: { ETH: 3n * 10n ** 15n, USDC: 7n, DAI: 9n, WETH: 0n } }, spendable: 57_000n })
     expect(await r.holdings(SITE)).toEqual([
-      { asset: ethereumAsset('mainnet', 'ETH'), balance: 10n ** 18n },
-      { asset: ethereumAsset('mainnet', 'USDC'), balance: 25_000_000n },
-      { asset: BITCOIN_ASSET, balance: 50_000n }
+      { asset: ethereumAsset('mainnet', 'ETH'), balance: 3n * 10n ** 15n },
+      { asset: ethereumAsset('mainnet', 'USDC'), balance: 7n },
+      { asset: ethereumAsset('mainnet', 'DAI'), balance: 9n },
+      { asset: BITCOIN_ASSET, balance: 57_000n, sources: SOURCES }
     ])
-    expect(r.queries).toHaveLength(1)
-    expect(r.queries[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, onBehalfOf: SITE, network: 'mainnet', tokens: true, accountKey: 'builtin\nmain' })
+    expect(r.payings).toEqual([SITE + ' mainnet'])
+    expect(r.spendables).toEqual([SITE])
   })
 
   it('reads Sepolia only while test networks are on, and holds no Bitcoin there', async () => {
-    const snapshots = { mainnet: { bitcoin: ready(1n) }, sepolia: { ethereum: ready(5n), bitcoin: ready(9n) } }
-    const tokens = { sepolia: { USDC: ready(3n) } }
-    const off = rig({ snapshots, tokens })
-    expect((await off.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC'])
-    expect(off.queries.map((query) => query.network)).toEqual(['mainnet'])
-    const on = rig({ snapshots, tokens, testNetworks: true })
-    expect((await on.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC', 'ETH@sepolia', 'USDC@sepolia'])
-    expect(on.queries.map((query) => query.network)).toEqual(['mainnet', 'sepolia'])
+    const paying = { mainnet: { ETH: 1n }, sepolia: { ETH: 2n, USDC: 3n } }
+    const off = rig({ paying, spendable: 1n })
+    expect((await off.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['ETH', 'BTC'])
+    expect(off.payings).toEqual([SITE + ' mainnet'])
+    const on = rig({ paying, spendable: 1n, testNetworks: true })
+    expect((await on.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['ETH', 'BTC', 'ETH@sepolia', 'USDC@sepolia'])
+    expect(on.payings).toEqual([SITE + ' mainnet', SITE + ' sepolia'])
+    expect(on.spendables).toEqual([SITE])
   })
 
-  it('holds as Bitcoin what a payment can spend, and not what the balance reader shows beyond it: a refund at an address of the person\'s own is in the popover\'s total and not here', async () => {
-    const popover = { mainnet: { bitcoin: ready(50_000n + 900_000n) } }
-    expect(await rig({ snapshots: popover, spendable: 57_000n }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 57_000n }])
-    expect((await rig({ snapshots: popover }).holdings(SITE)).find((holding) => holding.asset.asset === 'BTC')?.balance).toBe(950_000n)
+  it('holds no Bitcoin when the coins a payment spends cannot be read, never a zero', async () => {
+    expect(await rig({ spendable: new Error('no node') }).holdings(SITE)).toEqual([])
+    expect(await rig({ spendable: null }).holdings(SITE)).toEqual([])
+    expect(await rig({ spendable: 0n }).holdings(SITE)).toEqual([])
   })
 
-  it('leaves the Bitcoin chain out of the balance read while the spendable reader answers for Bitcoin, and reads it when nothing else does', async () => {
-    const wired = rig({ spendable: 1n })
-    await wired.holdings(SITE)
-    expect(wired.queries[0]?.chains).toEqual(['ethereum'])
-    const bare = rig()
-    await bare.holdings(SITE)
-    expect(bare.queries[0]?.chains).toBeUndefined()
-  })
-
-  it('sends no Bitcoin read of the balance reader on a cold read, however many addresses were taken for refunds, and asks the spendable reader once', async () => {
-    let triage: TriageState = { ...emptyTriageState(), next: { BTC_0_1: MAX_ADDRESSES } }
-    for (let taken = 0; taken < 40; taken++) {
-      const made = takeUnusedIndex(triage, 'BTC_0_1')
-      if (!made.ok) throw new Error(made.reason)
-      triage = made.state
-    }
-    const routed: string[] = []
-    const derived: string[] = []
-    const balances = createWalletBalances({
-      nodesFor: (code) => code === 'ETH_NET_0_1' ? [{ id: 'node', name: 'A node' }] : [{ id: 'esplora', name: 'Esplora' }],
-      callInternal: (async (_principal: string, code: string, fn: string) => {
-        routed.push(`${code}:${fn}`)
-        if (fn === 'getBalance') return '0x1'
-        if (fn === 'getUTXOs') return [{ txid: 'a', index: 0, sats: 1, height: 1 }]
-        throw new Error('not answered')
-      }) as BalanceDeps['callInternal'],
-      provenRead: async (fn) => { routed.push(`ETH_NET_0_1_READONLY:${fn}`); return { value: '0x1', proven: false } },
-      levelOf: () => null,
-      now: () => 1_000_000
+  describe('the Bitcoin a payment can spend, by the count of its Crypto', () => {
+    const place = (address: string) => ({ path: 'm', address })
+    const places = { paying: [place('paying'), place('change')], every: [place('paying'), place('change'), place('refund')] }
+    const never = new AbortController().signal
+    type Held = Awaited<ReturnType<CryptoMoney['holdings']>>
+    const money = (answer: (addresses: string) => bigint | undefined | Promise<Held>) => ({
+      holdings: async (sources: Parameters<CryptoMoney['holdings']>[0]): Promise<Held> => {
+        const units = answer(sources.map((source) => source.address).join(' '))
+        if (typeof units === 'object') return await units
+        return units === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, value: { reads: [], holdings: [{ asset: 'BTC', units: units + 5n, spendable: units, proven: false }] } }
+      }
     })
-    const spendable: string[] = []
-    const holdings = createHoldings({
-      balances: () => balances,
-      account: async () => ({ accountKey: 'builtin\nmain', derive: async (code, index) => { derived.push(`${code}:${String(index)}`); return `${code}${String(index)}` } }),
-      triage: () => triage,
-      testNetworks: () => false,
-      bitcoinSpendable: async (origin) => { spendable.push(origin); return { units: 5_000n, coins: [] } }
+
+    it('is what is spendable at every place, with the places the planner asks about again', async () => {
+      expect(await spendableAt(money((at) => at === 'paying change refund' ? 90n : 40n), places, 'BTC', never)).toEqual({ units: 90n, sources: places.every })
     })
-    expect(await holdings(SITE)).toEqual([{ asset: ethereumAsset('mainnet', 'ETH'), balance: BigInt(MAX_ADDRESSES) }, { asset: BITCOIN_ASSET, balance: 5_000n }])
-    expect(routed.filter((call) => call.startsWith('BTC'))).toEqual([])
-    expect(derived.filter((call) => call.startsWith('BTC'))).toEqual([])
-    expect(routed.filter((call) => call === 'ETH_NET_0_1_READONLY:getBalance')).toHaveLength(MAX_ADDRESSES)
-    expect(spendable).toEqual([SITE])
-  })
 
-  it('holds no Bitcoin when the coins a payment spends cannot be read, never a zero or the balance reader\'s total', async () => {
-    const snapshots = { mainnet: { bitcoin: ready(50_000n) } }
-    expect(await rig({ snapshots, spendable: new Error('no node') }).holdings(SITE)).toEqual([])
-    expect(await rig({ snapshots, spendable: null }).holdings(SITE)).toEqual([])
-    expect(await rig({ snapshots, spendable: 0n }).holdings(SITE)).toEqual([])
-  })
+    it('is what the paying places hold when a receiving address cannot be read, or not before the budget ends, and nothing when they cannot', async () => {
+      expect(await spendableAt(money((at) => at === 'paying change' ? 40n : undefined), places, 'BTC', never)).toEqual({ units: 40n, sources: places.paying })
+      expect(await spendableAt(money((at) => at === 'paying change' ? 40n : new Promise(() => {})), places, 'BTC', AbortSignal.timeout(20))).toEqual({ units: 40n, sources: places.paying })
+      expect(await spendableAt(money(() => undefined), places, 'BTC', never)).toBeUndefined()
+    })
 
-  it('carries the coins a payment would spend, so the planner can price its inputs, and holds none of a set the wallet\'s build would refuse', async () => {
-    const snapshots = { mainnet: { bitcoin: ready(50_000n) } }
-    const segwit = encodeAddress(Uint8Array.from([0x00, 0x14, ...new Array<number>(20).fill(1)]), 'mainnet') ?? ''
-    const taproot = encodeAddress(Uint8Array.from([0x51, 0x20, ...new Array<number>(32).fill(2)]), 'mainnet') ?? ''
-    const coin = (sats: number, address: string) => ({ txid: 'aa'.repeat(32), index: sats, sats, address })
-    const same = await rig({ snapshots, spendable: { units: 30_000n, coins: [coin(20_000, segwit), coin(10_000, segwit)] } }).holdings(SITE)
-    expect(same).toEqual([{ asset: BITCOIN_ASSET, balance: 30_000n, coins: { sats: [20_000, 10_000], kind: 'p2wpkh' } }])
-    const tapped = await rig({ snapshots, spendable: { units: 5_000n, coins: [coin(5_000, taproot)] } }).holdings(SITE)
-    expect(tapped).toEqual([{ asset: BITCOIN_ASSET, balance: 5_000n, coins: { sats: [5_000], kind: 'p2tr' } }])
-    // Coins of two kinds are no holding: the wallet's build spends only from addresses of the kind of the one it pays from, and refuses a mix.
-    const mixed = await rig({ snapshots, spendable: { units: 30_000n, coins: [coin(20_000, segwit), coin(10_000, taproot)] } }).holdings(SITE)
-    expect(mixed).toEqual([])
+    it('asks what a payment can carry with the memo by its size, and a later one with what is on its way and the margin it is reserved at', async () => {
+      const asked: unknown[] = []
+      const cost = (answer: Awaited<ReturnType<CryptoMoney['cost']>>): Pick<CryptoMoney, 'cost'> => ({ cost: async (...given) => { asked.push(given); return await Promise.resolve(answer) } })
+      const yes = cost({ ok: true, value: { ok: true, fee: 1n, reserve: 1n, most: 77n } })
+      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12, memoBytes: 3 })).toBe(77n)
+      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12, arriving: 500n })).toBe(77n)
+      expect(asked).toEqual([
+        [[{ kind: 'deposit', amount: '1', feeRate: '12', memo: 'xxx' }], SOURCES, undefined],
+        [[{ kind: 'deposit', amount: '1', feeRate: '12' }], SOURCES, { arriving: 500n, margin: 50 }]
+      ])
+      asked.length = 0
+      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES })).toBe(77n)
+      expect(asked).toEqual([[[{ kind: 'deposit', amount: '1' }], SOURCES, undefined]])
+      expect(await mostOf(cost({ ok: false, reason: 'unavailable' }), { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12 })).toBeUndefined()
+      expect(await mostOf(cost({ ok: true, value: { ok: false, reason: 'fee-unreadable' } }), { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12 })).toBeUndefined()
+      expect(await mostOf(cost({ ok: true, value: { ok: true, fee: 1n, reserve: 1n } }), { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12 })).toBeUndefined()
+    })
   })
 
   describe('the Ether and the tokens of the address a payment is paid from', () => {
-    const popover = { mainnet: { ethereum: ready(10n ** 18n), bitcoin: ready(50_000n) } }
-    const tokens = { mainnet: { USDC: ready(25_000_000n) } }
-
-    it('are those of that address alone: what the balance reader sums over the main addresses is not held, since no payment is paid from the others', async () => {
-      const r = rig({ snapshots: popover, tokens, paying: { mainnet: { ETH: 3n * 10n ** 15n, USDC: 7n, DAI: 9n } } })
-      expect(await r.holdings(SITE)).toEqual([
-        { asset: ethereumAsset('mainnet', 'ETH'), balance: 3n * 10n ** 15n },
-        { asset: ethereumAsset('mainnet', 'USDC'), balance: 7n },
-        { asset: ethereumAsset('mainnet', 'DAI'), balance: 9n },
-        { asset: BITCOIN_ASSET, balance: 50_000n }
-      ])
-      expect(r.payings).toEqual([SITE + ' mainnet'])
-      expect(r.queries[0]?.chains).toEqual(['bitcoin'])
+    it('hold nothing as nothing, and a symbol that could not be read as no holding, never zero', async () => {
+      const zero = rig({ paying: { mainnet: { ETH: 0n, USDC: 5n } } })
+      expect((await zero.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['USDC'])
+      const unreadable = rig({ paying: { mainnet: { USDC: 5n } } })
+      expect((await unreadable.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['USDC'])
     })
 
-    it('hold Ether at no address of the person\'s but the paying one as nothing, and a symbol that could not be read as no holding, never zero', async () => {
-      const second = rig({ snapshots: popover, tokens, paying: { mainnet: { ETH: 0n, USDC: 5n } } })
-      expect((await second.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['USDC', 'BTC'])
-      const unreadable = rig({ snapshots: popover, tokens, paying: { mainnet: { USDC: 5n } } })
-      expect((await unreadable.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['USDC', 'BTC'])
-    })
-
-    it('are no holding when the address cannot be read or the wallet is not on the network, and the balance reader\'s sum is not put in their place', async () => {
-      expect((await rig({ snapshots: popover, tokens, paying: new Error('no node') }).holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC'])
-      expect((await rig({ snapshots: popover, tokens, paying: {} }).holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC'])
-    })
-
-    it('are asked for Sepolia only while test networks are on', async () => {
-      const paying = { mainnet: { ETH: 1n }, sepolia: { ETH: 2n } }
-      const off = rig({ paying })
-      expect((await off.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['ETH'])
-      expect(off.payings).toEqual([SITE + ' mainnet'])
-      const on = rig({ paying, testNetworks: true })
-      expect((await on.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['ETH', 'ETH@sepolia'])
-    })
-
-    it('send no balance read at all when the spendable reader answers for Bitcoin as well, and read Bitcoin alone when it does not', async () => {
-      const both = rig({ paying: { mainnet: { ETH: 1n } }, spendable: 5_000n })
-      await both.holdings(SITE)
-      expect(both.queries).toEqual([])
-      const bitcoinFromReader = rig({ paying: { mainnet: { ETH: 1n } }, snapshots: popover })
-      await bitcoinFromReader.holdings(SITE)
-      expect(bitcoinFromReader.queries[0]?.chains).toEqual(['bitcoin'])
+    it('are no holding when the address cannot be read or the wallet is not on the network, and the Bitcoin is still held', async () => {
+      expect((await rig({ paying: new Error('no node'), spendable: 1n }).holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC'])
+      expect((await rig({ paying: {}, spendable: 1n }).holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC'])
     })
   })
 
   describe('the lines that say why a holding was not read', () => {
     const PAYING = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
-    const port = (over: Partial<Pick<EthPort, 'chainId' | 'balance' | 'tokenBalance'>> = {}): Pick<EthPort, 'chainId' | 'address' | 'balance' | 'tokenBalance'> => ({
-      chainId: async () => 1,
-      address: async () => PAYING,
-      balance: async () => 10n ** 18n,
-      tokenBalance: async () => 25_000_000n,
-      ...over
-    })
+    const FROM: PayingSource = { path: 'm', scheme: 'ecdsa', address: PAYING, receive: [], key: async () => null }
+    const HELD: Readonly<Record<string, bigint>> = { ETH: 10n ** 18n, USDC: 25_000_000n, USDT: 25_000_000n, DAI: 25_000_000n, WETH: 25_000_000n }
+    const reads = (held: Readonly<Record<string, bigint>> = HELD, chain = 1): PayingReads & { readonly asked: unknown[] } => {
+      const asked: unknown[] = []
+      return {
+        asked,
+        chainId: async () => chain,
+        source: async () => FROM,
+        money: (code) => ({
+          holdings: async (sources, assets) => {
+            asked.push([code, sources.map((each) => each.address), assets])
+            return { ok: true, value: { reads: [], holdings: assets.flatMap((asset) => held[asset] === undefined ? [] : [{ asset, units: held[asset], proven: true }]) } }
+          }
+        })
+      }
+    }
     const stop = new AbortController().signal
+
+    it('asks the coin\'s Crypto for each asset by itself, at the address the wallet pays from and no other', async () => {
+      const mainnet = reads()
+      expect(await payingBalancesOf(mainnet, 'mainnet', stop)).toEqual(HELD)
+      expect(mainnet.asked).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH'].map((asset) => ['ETH_0_1', [PAYING], [asset]]))
+      const sepolia = reads({ 'ETH@sepolia': 2n, 'USDC@sepolia': 3n }, 11155111)
+      expect(await payingBalancesOf(sepolia, 'sepolia', stop)).toEqual({ ETH: 2n, USDC: 3n })
+    })
+
+    it('holds nothing while no Crypto of the coin is on', async () => {
+      expect(await payingBalancesOf({ ...reads(), money: () => undefined }, 'mainnet', stop)).toBeUndefined()
+    })
 
     it('leaves one line in constant words when the wallet\'s Ethereum reads answer on another chain, and no address or amount in it', async () => {
       const logs: string[] = []
-      expect(await payingBalancesOf(port({ chainId: async () => 11155111 }), SITE, 'mainnet', stop, (message) => { logs.push(message) })).toBeUndefined()
+      expect(await payingBalancesOf(reads(HELD, 11155111), 'mainnet', stop, (message) => { logs.push(message) })).toBeUndefined()
       expect(logs).toEqual(['[payments] the holdings on mainnet were not read: the wallet\'s Ethereum reads answer on another chain'])
     })
 
     it('reads mainnet and leaves Sepolia unread, with its line, when the node answers mainnet only and test networks are on', async () => {
       const logs: string[] = []
       const holdings = createHoldings({
-        balances: () => ({ read: async () => ({ ethereum: { state: 'none' }, bitcoin: { state: 'none' }, prices: {} }), peekTokens: () => ({}) }),
-        account: async () => ({ accountKey: 'builtin\nmain', derive: async () => null }),
-        triage: emptyTriageState,
+        bitcoinSpendable: async () => undefined,
         testNetworks: () => true,
         log: (message) => { logs.push(message) },
-        ethereumPaying: async (origin, network) => await payingBalancesOf(port(), origin, network, stop, (message) => { logs.push(message) })
+        ethereumPaying: async (_origin, network) => await payingBalancesOf(reads(), network, stop, (message) => { logs.push(message) })
       })
       const held = await holdings(SITE)
       expect(held.filter((holding) => holding.asset.asset.endsWith('@sepolia'))).toEqual([])
@@ -216,14 +161,14 @@ describe('what the person holds, for the planner', () => {
 
     it('leaves one line when only some balances could not be read, however many, and keeps the ones that were', async () => {
       const logs: string[] = []
-      const found = await payingBalancesOf(port({ tokenBalance: async () => { throw new Error('no node') } }), SITE, 'mainnet', stop, (message) => { logs.push(message) })
+      const found = await payingBalancesOf(reads({ ETH: 10n ** 18n }), 'mainnet', stop, (message) => { logs.push(message) })
       expect(found).toEqual({ ETH: 10n ** 18n })
       expect(logs).toEqual(['[payments] some balances of the paying address on mainnet could not be read'])
     })
 
     it('leaves no line when every balance was read', async () => {
       const logs: string[] = []
-      await payingBalancesOf(port(), SITE, 'mainnet', stop, (message) => { logs.push(message) })
+      await payingBalancesOf(reads(), 'mainnet', stop, (message) => { logs.push(message) })
       expect(logs).toEqual([])
     })
 
@@ -238,12 +183,6 @@ describe('what the person holds, for the planner', () => {
       await r.holdings(SITE)
       expect(r.logs).toEqual([])
     })
-  })
-
-  it('holds nothing when the wallet has no account to read', async () => {
-    const r = rig({ account: false })
-    expect(await r.holdings(SITE)).toEqual([])
-    expect(r.queries).toEqual([])
   })
 })
 

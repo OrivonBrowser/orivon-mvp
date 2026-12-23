@@ -6,7 +6,7 @@ import type { LibraryRef } from './library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, pageKey, scopeOfKey, searchModeOf, widgetKey } from './registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, pageKey, scopeOfKey, searchModeOf, statesOf, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
 import { commit, placeList, refOf, takingPlace } from './registry-commit.js'
@@ -159,7 +159,7 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry, own:
     if (engine.ok) return add(engine.entries, input, own)
   }
   const group = groupOf(type, input.key)
-  const started = input.builtIn && input.state !== undefined && STATES_BY_GROUP[group].includes(input.state) ? input.state : undefined
+  const started = input.builtIn && input.state !== undefined && statesOf(type, input.key).includes(input.state) ? input.state : undefined
   // A row of the load order an installed declaration brings starts in the mode and joins the part of the order that declaration says.
   const facts = input.builtIn || type !== 'data-gathering' ? undefined : input.row === undefined ? plainFacts(input.declaration, input.key) : declaredRowsOf(input.declaration).find((each) => each.record === input.row?.record && each.rowId === input.row.id)
   const row: IntegrationEntry = {
@@ -181,6 +181,8 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry, own:
     list.splice(landingIndex(list, input.key, facts.place), 0, row)
     return done(placeList(entries, type, list))
   }
+  // An installed tunnel of the whole browser lands on top of the person's order, which is the order it is offered in; a built-in that seeds later moves nothing.
+  if (!input.builtIn && type === 'tunnel' && input.key === BROWSER_SCOPE) return done(commit(entries, type, input.key, [row, ...members]))
   // A protocol that names an identity joins the person's order of the schemes that share it after the browser's own, so what the browser carries stays first until the person moves a row.
   const claimAt = type === 'protocol' ? landingAt(entriesOfType(entries, type), row, own) : undefined
   if (claimAt !== undefined) {
@@ -308,7 +310,7 @@ export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, s
   if (row === undefined) return refuse('unknown-entry')
   if (row.placeholder === true) return refuse('not-switchable')
   const group = groupOf(row.type, row.key)
-  if (!STATES_BY_GROUP[group].includes(state) || (isEngineRow(row) && state === 'ask')) return refuse('wrong-state')
+  if (!statesOf(row.type, row.key).includes(state) || (isEngineRow(row) && state === 'ask')) return refuse('wrong-state')
   const members = entriesOf(entries, row.type, row.key)
   const rows = members.map((member) => {
     if (member.id === row.id) return member.state === state ? member : { ...member, state }
@@ -378,7 +380,8 @@ export function takeKeyUnlessChosen (entries: readonly IntegrationEntry[], ref: 
  */
 export function backToBuiltIn (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): RegistryEdit {
   const group = groupOf(type, key)
-  if (group === 'additive') return refuse('not-switchable')
+  // A tunnel list has no built-in to go back to: every tunnel on is offered, and the person's order is theirs.
+  if (group === 'additive' || type === 'tunnel') return refuse('not-switchable')
   const members = entriesOf(entries, type, key)
   if (group === 'ordered') {
     const sources = members.filter((member) => member.placeholder !== true)

@@ -9,11 +9,9 @@ import type { MeterRow, MeterStorage } from '../../../../broker/grants/meter-sto
 import { topLevel } from '../../../../standards/call-context.js'
 import { createOfficialRegistry } from '../../../../standards/official/index.js'
 import type { RoutedStream } from '../../../../broker/use-contracts.js'
-import type { Catalogue, CatalogueEntry } from '../../model-providers/model-lists.js'
-import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from '../../model-providers/model-types.js'
+import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from '../../../../standards/llm/model-types.js'
 import { createStandardRouter } from '../../standard-router.js'
 import type { CodeProvider, ProviderContext, ProviderTable } from '../../standard-router.js'
-import type { Billing } from '../../who-pays.js'
 import { faceTable } from '../site-face.js'
 
 export const MODEL = 'LLM_0_1'
@@ -22,15 +20,11 @@ export const OTHER_SITE = 'https://other.eth'
 export const KEY = new Uint8Array(32).fill(9)
 const never = new AbortController().signal
 
-const known = (name: string): CatalogueEntry => ({ name, contextTokens: 1_000_000, outputTokens: 128_000, tools: true, images: true })
-export const CATALOGUE: Catalogue = new Map([
-  ['gpt-5', known('GPT-5')],
-  ['claude-sonnet-4-5', known('Claude Sonnet 4.5 (latest)')],
-  ['claude-sonnet-4-5-20250929', known('Claude Sonnet 4.5')],
-  ['claude-sonnet-5-5', known('Claude Sonnet 5.5')]
-])
+/** What a provider that knows which model it serves says of it. */
+export const SONNET_KNOWN = { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }
 
-export const model = (id: string, over: Partial<ModelEntry> = {}): ModelEntry => ({ id, name: `${id} as it is named`, contextTokens: 200_000, outputTokens: 64_000, tools: true, images: true, ...over })
+export type ListedModel = ModelEntry & { readonly known?: { readonly id: string, readonly name: string } }
+export const model = (id: string, over: Partial<ListedModel> = {}): ListedModel => ({ id, name: `${id} as it is named`, contextTokens: 200_000, outputTokens: 64_000, tools: true, images: true, ...over })
 
 export const HELLO: readonly ModelItem[] = [{ type: 'text', text: 'Hello' }, { type: 'text', text: ', world' }]
 export const END: ModelFinal = { stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } }
@@ -44,8 +38,7 @@ export const failsAfterFirst = (error: unknown): Respond => async function * () 
 
 export interface FakeSpec {
   readonly id: string
-  readonly billing?: Billing
-  readonly models: readonly ModelEntry[] | (() => Promise<readonly ModelEntry[]>)
+  readonly models: readonly ListedModel[] | (() => Promise<readonly ListedModel[]>)
   readonly respond?: Respond
   readonly meterOverhead?: number
 }
@@ -58,7 +51,6 @@ export function fake (spec: FakeSpec): Fake {
     name: `Name of ${spec.id}`,
     where: 'this computer',
     codes: [MODEL],
-    ...spec.billing === undefined ? {} : { billing: spec.billing },
     ...spec.meterOverhead === undefined ? {} : { meterOverhead: spec.meterOverhead },
     asked,
     async call (_code, fn, args, context) {
@@ -87,13 +79,11 @@ export interface Rig {
   readonly face: ProviderTable
   /** The order the router asks: change it between calls. */
   order: CodeProvider[]
-  allowPerRequest: boolean
-  catalogue: () => Promise<Catalogue>
   usedBy: (principal: string) => number
 }
 
 /** The router over the face of `order`, with `sites` granted `respond` under a budget. */
-export function rig (order: CodeProvider[], over: { budget?: number, sites?: readonly string[] } = {}): Rig {
+export function rig (order: CodeProvider[], over: { budget?: number, sites?: readonly string[], setAside?: (id: string) => boolean } = {}): Rig {
   const meter = new MeterLedger({ storage: memoryMeter(), now: Date.now })
   const grants = new CodeGrantLedger({ storage: memoryGrants(), now: Date.now, onForget: (principal) => { meter.forget(principal) } })
   const registry = createOfficialRegistry()
@@ -101,15 +91,14 @@ export function rig (order: CodeProvider[], over: { budget?: number, sites?: rea
   for (const site of over.sites ?? [SITE, OTHER_SITE]) use.grant(site, use.plan(site, [MODEL]), { decision: 'remembered', groups: [{ code: MODEL, groups: ['respond'], budgets: { respond: over.budget ?? 10_000_000 } }] })
   const built: Rig = {
     order,
-    allowPerRequest: false,
-    catalogue: async () => await Promise.resolve(CATALOGUE),
     usedBy: (principal) => meter.used(principal, MODEL, 'respond'),
     face: undefined as unknown as ProviderTable,
     router: undefined as unknown as Rig['router']
   }
   const inner: ProviderTable = { providersFor: (code) => code === MODEL ? built.order : [], coreFor: () => [] }
-  const face = faceTable(inner, { catalogue: async () => await built.catalogue(), key: async () => await Promise.resolve(KEY), allowPerRequest: () => built.allowPerRequest })
-  const router = createStandardRouter({ registry: registry.asView(), providers: face, now: Date.now, budgets: () => use.budgets, fallbackToPerRequest: () => built.allowPerRequest })
+  const face = faceTable(inner, { key: async () => await Promise.resolve(KEY) })
+  const outcomes = () => ({ asked: (id: string) => over.setAside?.(id) !== true, answered: () => {}, missed: () => {} })
+  const router = createStandardRouter({ registry: registry.asView(), providers: face, now: Date.now, budgets: () => use.budgets, outcomes })
   return Object.assign(built, { face, router })
 }
 

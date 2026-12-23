@@ -1,0 +1,1391 @@
+{
+  "format": "orivon-standard/1",
+  "code": "FACILITATOR_0_2",
+  "kind": "payment",
+  "title": "Payment facilitator",
+  "waitWords": "your payment facilitator",
+  "description": "Legs of a payment route that an installed facilitator offers, prepares, follows and asks the person to sign a later step of, with what each leg says of its limits, who sponsors it, what it hides, what asks who the person is and what a closed browser risks. Only the browser's own payments call it: a site's ask for it is answered as for a code nothing defines.",
+  "browserOnly": true,
+  "groups": {
+    "quote": {
+      "words": "Ask a facilitator for the legs it offers between two assets",
+      "risk": 2,
+      "section": "read",
+      "learns": "the pair of assets and the amount wanted or the amount to spend, and nothing of who pays or who is paid",
+      "privacy": "that this browser prices a payment between two assets; the person's accounts, balances and addresses stay with them"
+    },
+    "prepare": {
+      "words": "Ask a facilitator to prepare one leg for a payment the person has confirmed",
+      "risk": 4,
+      "section": "write",
+      "learns": "the quoted leg; where its output goes, asked at Pay; where a failed leg comes back to and the public key made for it, once the person has paid",
+      "privacy": "the destination and refund address of one leg, which no page learns"
+    },
+    "status": {
+      "words": "Ask a facilitator where a leg stands",
+      "risk": 2,
+      "section": "read",
+      "learns": "the deposit's transaction id, the facilitator's own note and, for a later step, an address of the person's own to pay",
+      "privacy": "that the browser follows a leg, its transaction id, which the chain shows to everyone, and the address a later step pays"
+    }
+  },
+  "functions": {
+    "quote": {
+      "group": "quote",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "from": {
+                "kind": "object",
+                "fields": {
+                  "standard": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                }
+              },
+              "to": {
+                "kind": "object",
+                "fields": {
+                  "standard": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                }
+              },
+              "amount": {
+                "kind": "string",
+                "maxLength": 60
+              },
+              "spend": {
+                "kind": "string",
+                "maxLength": 60
+              }
+            },
+            "optional": [
+              "amount",
+              "spend"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "legs": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "from": {
+                  "kind": "object",
+                  "fields": {
+                    "standard": {
+                      "kind": "string",
+                      "maxLength": 64
+                    },
+                    "asset": {
+                      "kind": "string",
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "to": {
+                  "kind": "object",
+                  "fields": {
+                    "standard": {
+                      "kind": "string",
+                      "maxLength": 64
+                    },
+                    "asset": {
+                      "kind": "string",
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "mechanism": {
+                  "kind": "string",
+                  "maxLength": 32
+                },
+                "input": {
+                  "kind": "string",
+                  "maxLength": 60
+                },
+                "output": {
+                  "kind": "string",
+                  "maxLength": 60
+                },
+                "fee": {
+                  "kind": "object",
+                  "fields": {
+                    "asset": {
+                      "kind": "object",
+                      "fields": {
+                        "standard": {
+                          "kind": "string",
+                          "maxLength": 64
+                        },
+                        "asset": {
+                          "kind": "string",
+                          "maxLength": 64
+                        }
+                      }
+                    },
+                    "amount": {
+                      "kind": "string",
+                      "maxLength": 60
+                    }
+                  }
+                },
+                "rate": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "expiresAt": {
+                  "kind": "number"
+                },
+                "duration": {
+                  "kind": "object",
+                  "fields": {
+                    "expected": {
+                      "kind": "number"
+                    },
+                    "worst": {
+                      "kind": "number"
+                    }
+                  }
+                },
+                "custody": {
+                  "kind": "string",
+                  "maxLength": 16
+                },
+                "timelockBlocks": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000
+                },
+                "whoCanStop": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "string",
+                    "maxLength": 16
+                  },
+                  "maxItems": 4
+                },
+                "ifItFails": {
+                  "kind": "string",
+                  "maxLength": 1000
+                },
+                "protocol": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "target": {
+                  "kind": "string",
+                  "maxLength": 128
+                },
+                "contracts": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "maxItems": 8
+                },
+                "steps": {
+                  "kind": "integer",
+                  "min": 1,
+                  "max": 4
+                },
+                "limits": {
+                  "kind": "object",
+                  "fields": {
+                    "min": {
+                      "kind": "string",
+                      "maxLength": 60
+                    },
+                    "max": {
+                      "kind": "string",
+                      "maxLength": 60
+                    }
+                  },
+                  "optional": [
+                    "min",
+                    "max"
+                  ]
+                },
+                "exactOut": {
+                  "kind": "boolean"
+                },
+                "exactIn": {
+                  "kind": "boolean"
+                },
+                "sponsor": {
+                  "kind": "string",
+                  "maxLength": 16
+                },
+                "breaksLink": {
+                  "kind": "boolean"
+                },
+                "identity": {
+                  "kind": "string",
+                  "maxLength": 16
+                },
+                "offline": {
+                  "kind": "string",
+                  "maxLength": 16
+                },
+                "atRiskAfterSeconds": {
+                  "kind": "integer",
+                  "min": 1,
+                  "max": 31536000
+                },
+                "allowancePercentPerHour": {
+                  "kind": "string",
+                  "maxLength": 6
+                },
+                "shape": {
+                  "kind": "enum",
+                  "values": [
+                    "calls",
+                    "deposit",
+                    "transfer"
+                  ]
+                },
+                "memoBytes": {
+                  "kind": "integer",
+                  "min": 1,
+                  "max": 80
+                },
+                "gas": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "integer",
+                    "min": 21000,
+                    "max": 700000
+                  },
+                  "maxItems": 4
+                },
+                "feeRate": {
+                  "kind": "integer",
+                  "min": 1,
+                  "max": 500
+                },
+                "key": {
+                  "kind": "boolean"
+                }
+              },
+              "optional": [
+                "rate",
+                "timelockBlocks",
+                "protocol",
+                "target",
+                "limits",
+                "exactOut",
+                "exactIn",
+                "sponsor",
+                "breaksLink",
+                "identity",
+                "offline",
+                "atRiskAfterSeconds",
+                "allowancePercentPerHour",
+                "shape",
+                "memoBytes",
+                "gas",
+                "feeRate",
+                "key"
+              ]
+            },
+            "maxItems": 8
+          },
+          "refused": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "from": {
+                  "kind": "object",
+                  "fields": {
+                    "standard": {
+                      "kind": "string",
+                      "maxLength": 64
+                    },
+                    "asset": {
+                      "kind": "string",
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "to": {
+                  "kind": "object",
+                  "fields": {
+                    "standard": {
+                      "kind": "string",
+                      "maxLength": 64
+                    },
+                    "asset": {
+                      "kind": "string",
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "reason": {
+                  "kind": "string",
+                  "maxLength": 16
+                },
+                "min": {
+                  "kind": "string",
+                  "maxLength": 60
+                },
+                "max": {
+                  "kind": "string",
+                  "maxLength": 60
+                }
+              },
+              "optional": [
+                "min",
+                "max"
+              ]
+            },
+            "maxItems": 8
+          }
+        },
+        "optional": [
+          "refused"
+        ]
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "check": {
+      "group": "prepare",
+      "args": [
+        {
+          "name": "leg",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "from": {
+                "kind": "object",
+                "fields": {
+                  "standard": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                }
+              },
+              "to": {
+                "kind": "object",
+                "fields": {
+                  "standard": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                }
+              },
+              "mechanism": {
+                "kind": "string",
+                "maxLength": 32
+              },
+              "input": {
+                "kind": "string",
+                "maxLength": 60
+              },
+              "output": {
+                "kind": "string",
+                "maxLength": 60
+              },
+              "fee": {
+                "kind": "object",
+                "fields": {
+                  "asset": {
+                    "kind": "object",
+                    "fields": {
+                      "standard": {
+                        "kind": "string",
+                        "maxLength": 64
+                      },
+                      "asset": {
+                        "kind": "string",
+                        "maxLength": 64
+                      }
+                    }
+                  },
+                  "amount": {
+                    "kind": "string",
+                    "maxLength": 60
+                  }
+                }
+              },
+              "rate": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "expiresAt": {
+                "kind": "number"
+              },
+              "duration": {
+                "kind": "object",
+                "fields": {
+                  "expected": {
+                    "kind": "number"
+                  },
+                  "worst": {
+                    "kind": "number"
+                  }
+                }
+              },
+              "custody": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "timelockBlocks": {
+                "kind": "integer",
+                "min": 0,
+                "max": 1000000
+              },
+              "whoCanStop": {
+                "kind": "array",
+                "items": {
+                  "kind": "string",
+                  "maxLength": 16
+                },
+                "maxItems": 4
+              },
+              "ifItFails": {
+                "kind": "string",
+                "maxLength": 1000
+              },
+              "protocol": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "target": {
+                "kind": "string",
+                "maxLength": 128
+              },
+              "contracts": {
+                "kind": "array",
+                "items": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "maxItems": 8
+              },
+              "steps": {
+                "kind": "integer",
+                "min": 1,
+                "max": 4
+              },
+              "limits": {
+                "kind": "object",
+                "fields": {
+                  "min": {
+                    "kind": "string",
+                    "maxLength": 60
+                  },
+                  "max": {
+                    "kind": "string",
+                    "maxLength": 60
+                  }
+                },
+                "optional": [
+                  "min",
+                  "max"
+                ]
+              },
+              "exactOut": {
+                "kind": "boolean"
+              },
+              "exactIn": {
+                "kind": "boolean"
+              },
+              "sponsor": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "breaksLink": {
+                "kind": "boolean"
+              },
+              "identity": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "offline": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "atRiskAfterSeconds": {
+                "kind": "integer",
+                "min": 1,
+                "max": 31536000
+              },
+              "allowancePercentPerHour": {
+                "kind": "string",
+                "maxLength": 6
+              },
+              "shape": {
+                "kind": "enum",
+                "values": [
+                  "calls",
+                  "deposit",
+                  "transfer"
+                ]
+              },
+              "memoBytes": {
+                "kind": "integer",
+                "min": 1,
+                "max": 80
+              },
+              "spend": {
+                "kind": "string",
+                "maxLength": 60
+              },
+              "gas": {
+                "kind": "array",
+                "items": {
+                  "kind": "integer",
+                  "min": 21000,
+                  "max": 700000
+                },
+                "maxItems": 4
+              },
+              "feeRate": {
+                "kind": "integer",
+                "min": 1,
+                "max": 500
+              },
+              "key": {
+                "kind": "boolean"
+              }
+            },
+            "optional": [
+              "rate",
+              "timelockBlocks",
+              "protocol",
+              "target",
+              "limits",
+              "exactOut",
+              "exactIn",
+              "sponsor",
+              "breaksLink",
+              "identity",
+              "offline",
+              "atRiskAfterSeconds",
+              "allowancePercentPerHour",
+              "shape",
+              "memoBytes",
+              "spend",
+              "gas",
+              "feeRate",
+              "key"
+            ]
+          }
+        },
+        {
+          "name": "destination",
+          "type": {
+            "kind": "string",
+            "maxLength": 4096
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "refused": {
+            "kind": "string",
+            "maxLength": 160
+          }
+        },
+        "optional": [
+          "refused"
+        ]
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "prepare": {
+      "group": "prepare",
+      "args": [
+        {
+          "name": "leg",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "from": {
+                "kind": "object",
+                "fields": {
+                  "standard": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                }
+              },
+              "to": {
+                "kind": "object",
+                "fields": {
+                  "standard": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                }
+              },
+              "mechanism": {
+                "kind": "string",
+                "maxLength": 32
+              },
+              "input": {
+                "kind": "string",
+                "maxLength": 60
+              },
+              "output": {
+                "kind": "string",
+                "maxLength": 60
+              },
+              "fee": {
+                "kind": "object",
+                "fields": {
+                  "asset": {
+                    "kind": "object",
+                    "fields": {
+                      "standard": {
+                        "kind": "string",
+                        "maxLength": 64
+                      },
+                      "asset": {
+                        "kind": "string",
+                        "maxLength": 64
+                      }
+                    }
+                  },
+                  "amount": {
+                    "kind": "string",
+                    "maxLength": 60
+                  }
+                }
+              },
+              "rate": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "expiresAt": {
+                "kind": "number"
+              },
+              "duration": {
+                "kind": "object",
+                "fields": {
+                  "expected": {
+                    "kind": "number"
+                  },
+                  "worst": {
+                    "kind": "number"
+                  }
+                }
+              },
+              "custody": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "timelockBlocks": {
+                "kind": "integer",
+                "min": 0,
+                "max": 1000000
+              },
+              "whoCanStop": {
+                "kind": "array",
+                "items": {
+                  "kind": "string",
+                  "maxLength": 16
+                },
+                "maxItems": 4
+              },
+              "ifItFails": {
+                "kind": "string",
+                "maxLength": 1000
+              },
+              "protocol": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "target": {
+                "kind": "string",
+                "maxLength": 128
+              },
+              "contracts": {
+                "kind": "array",
+                "items": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "maxItems": 8
+              },
+              "steps": {
+                "kind": "integer",
+                "min": 1,
+                "max": 4
+              },
+              "limits": {
+                "kind": "object",
+                "fields": {
+                  "min": {
+                    "kind": "string",
+                    "maxLength": 60
+                  },
+                  "max": {
+                    "kind": "string",
+                    "maxLength": 60
+                  }
+                },
+                "optional": [
+                  "min",
+                  "max"
+                ]
+              },
+              "exactOut": {
+                "kind": "boolean"
+              },
+              "exactIn": {
+                "kind": "boolean"
+              },
+              "sponsor": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "breaksLink": {
+                "kind": "boolean"
+              },
+              "identity": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "offline": {
+                "kind": "string",
+                "maxLength": 16
+              },
+              "atRiskAfterSeconds": {
+                "kind": "integer",
+                "min": 1,
+                "max": 31536000
+              },
+              "allowancePercentPerHour": {
+                "kind": "string",
+                "maxLength": 6
+              },
+              "shape": {
+                "kind": "enum",
+                "values": [
+                  "calls",
+                  "deposit",
+                  "transfer"
+                ]
+              },
+              "memoBytes": {
+                "kind": "integer",
+                "min": 1,
+                "max": 80
+              },
+              "spend": {
+                "kind": "string",
+                "maxLength": 60
+              },
+              "gas": {
+                "kind": "array",
+                "items": {
+                  "kind": "integer",
+                  "min": 21000,
+                  "max": 700000
+                },
+                "maxItems": 4
+              },
+              "feeRate": {
+                "kind": "integer",
+                "min": 1,
+                "max": 500
+              },
+              "key": {
+                "kind": "boolean"
+              }
+            },
+            "optional": [
+              "rate",
+              "timelockBlocks",
+              "protocol",
+              "target",
+              "limits",
+              "exactOut",
+              "exactIn",
+              "sponsor",
+              "breaksLink",
+              "identity",
+              "offline",
+              "atRiskAfterSeconds",
+              "allowancePercentPerHour",
+              "shape",
+              "memoBytes",
+              "spend",
+              "gas",
+              "feeRate",
+              "key"
+            ]
+          }
+        },
+        {
+          "name": "details",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "destination": {
+                "kind": "string",
+                "maxLength": 4096
+              },
+              "refundAddress": {
+                "kind": "string",
+                "maxLength": 128
+              },
+              "refundKey": {
+                "kind": "string",
+                "maxLength": 130
+              }
+            },
+            "optional": [
+              "refundAddress",
+              "refundKey"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "input": {
+            "kind": "string",
+            "maxLength": 60
+          },
+          "output": {
+            "kind": "string",
+            "maxLength": 60
+          },
+          "fee": {
+            "kind": "object",
+            "fields": {
+              "asset": {
+                "kind": "object",
+                "fields": {
+                  "standard": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                }
+              },
+              "amount": {
+                "kind": "string",
+                "maxLength": 60
+              }
+            }
+          },
+          "target": {
+            "kind": "string",
+            "maxLength": 128
+          },
+          "steps": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "kind": {
+                  "kind": "enum",
+                  "values": [
+                    "sign",
+                    "wait",
+                    "deposit",
+                    "transfer"
+                  ]
+                },
+                "standard": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "request": {
+                  "kind": "object",
+                  "fields": {
+                    "chainId": {
+                      "kind": "integer",
+                      "min": 1,
+                      "max": 2147483647
+                    },
+                    "to": {
+                      "kind": "string",
+                      "maxLength": 64
+                    },
+                    "value": {
+                      "kind": "string",
+                      "maxLength": 60
+                    },
+                    "data": {
+                      "kind": "string",
+                      "maxLength": 16400
+                    }
+                  }
+                },
+                "to": {
+                  "kind": "string",
+                  "maxLength": 128
+                },
+                "amount": {
+                  "kind": "string",
+                  "maxLength": 60
+                },
+                "memo": {
+                  "kind": "string",
+                  "maxLength": 80
+                },
+                "feeRate": {
+                  "kind": "integer",
+                  "min": 1,
+                  "max": 500
+                },
+                "sendBy": {
+                  "kind": "number"
+                }
+              },
+              "optional": [
+                "standard",
+                "request",
+                "to",
+                "amount",
+                "memo",
+                "feeRate",
+                "sendBy"
+              ]
+            },
+            "maxItems": 8
+          },
+          "keep": {
+            "kind": "string",
+            "maxLength": 2048
+          }
+        },
+        "optional": [
+          "keep"
+        ]
+      },
+      "deadlineMs": 20000,
+      "effect": "network"
+    },
+    "status": {
+      "group": "status",
+      "args": [
+        {
+          "name": "transaction",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          }
+        },
+        {
+          "name": "keep",
+          "type": {
+            "kind": "string",
+            "maxLength": 2048
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "state": {
+            "kind": "enum",
+            "values": [
+              "waiting",
+              "sent",
+              "returned",
+              "failed",
+              "step"
+            ]
+          },
+          "transaction": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "order": {
+            "kind": "string",
+            "maxLength": 128
+          },
+          "help": {
+            "kind": "string",
+            "maxLength": 256
+          },
+          "progress": {
+            "kind": "integer",
+            "min": 0,
+            "max": 100
+          },
+          "late": {
+            "kind": "boolean"
+          },
+          "delivered": {
+            "kind": "string",
+            "maxLength": 40
+          },
+          "proof": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "words": {
+            "kind": "string",
+            "maxLength": 160
+          }
+        },
+        "optional": [
+          "transaction",
+          "order",
+          "help",
+          "progress",
+          "late",
+          "delivered",
+          "proof",
+          "words"
+        ]
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "next": {
+      "group": "status",
+      "args": [
+        {
+          "name": "transaction",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          }
+        },
+        {
+          "name": "keep",
+          "type": {
+            "kind": "string",
+            "maxLength": 2048
+          }
+        },
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "address": {
+                "kind": "string",
+                "maxLength": 128
+              },
+              "feeRate": {
+                "kind": "integer",
+                "min": 1,
+                "max": 500
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "spend"
+            ]
+          },
+          "standard": {
+            "kind": "enum",
+            "values": [
+              "BTC_0_1"
+            ]
+          },
+          "psbt": {
+            "kind": "bytes",
+            "maxBytes": 10000
+          },
+          "ends": {
+            "kind": "enum",
+            "values": [
+              "returned",
+              "sent"
+            ]
+          }
+        }
+      },
+      "deadlineMs": 20000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "quote answers the legs offered between the request's two assets, for the amount of the second one to deliver (amount) or of the first one to spend (spend), never both or neither, with refusals for the pair (below-min, above-max or paused, with the amount). The request names nothing else. Each leg states input, output, fee, when the quote ends, duration, custody, who can stop it, the contracts a signature goes to (a pinned token other than the one going in and Multicall3 are refused; Permit2 and a protocol's router may be named) and how many signatures it needs. It may state limits, exactOut, exactIn, sponsor, breaksLink, identity, offline with atRiskAfterSeconds, allowancePercentPerHour, gas (the most gas of each signature, in order), feeRate (least satoshis per virtual byte of its deposit), key (it needs a public key made for this leg, given to prepare as refundKey), shape (calls; deposit: one payment to an address prepare names, no contracts, one step; or transfer: the browser itself sends the asset to the destination, no contracts, one step, and it states the fee, custody and who can stop it, whatever the leg said) and memoBytes (most bytes of the deposit's memo). A leg of the mechanism transfer is of the shape transfer and no other, and takes, gives and asks the same amount. A fact left out has its default; the browser bounds each and drops a quote it cannot read. A leg quoted for a spend states exactIn and takes exactly it. check is asked at Pay for each leg after the first with where its output goes; it answers nothing, or refused with words for the log. prepare is asked once the person has paid, with the leg as quoted, where its output goes and where a failed leg comes back to. It answers final amounts, the target and the steps: transactions the person's Account signs, a deposit (to, amount, memo, feeRate, and sendBy, the milliseconds since 1970 after which it is never sent), a wait, or, for a leg of the shape transfer, the one step transfer with nothing beside its kind. keep is printable ASCII, stored with the leg and handed back only to this facilitator; it holds nothing whose disclosure moves coins and is read as untrusted input. status is asked with the deposit's transaction id and keep, and answers waiting, sent, returned, failed or step. sent names the transaction that paid the destination, delivered what it delivered and, for an invoice, proof (64 hex digits). words are the facilitator's own, shown under its name. order, help (https on its own origin), progress and late may be added. A token payout on Ethereum must carry the deposit's id in its input or in the topics or data of a log of a contract the quote named. While status says step, next is asked with the id, keep, an address of the person's own and a fee rate, and answers a spend: a PSBT that the person confirms and signs with the leg's key, and whether it ends the leg returned or sent. The browser signs only a spend that pays an address it proves is the person's. While the browser simulates a payment, status is asked with simulated: and 16 hex digits and no keep; a facilitator that does not script this answers waiting. The browser checks every answer against the quote and the person's own node, and refuses a signature to a contract the quote did not name, for anything but a transaction, above the quoted amount, or an approval to anyone unnamed. Before the last transaction of a token leg only approvals pass: that token's approve and Permit2's approve of it, each at most the quoted amount, to a named spender that is no token, one spender of each kind. Permit2's ends no later than the quote and passes only when every token approval of the leg names Permit2; an approval to Permit2 needs Permit2's after it. A coin moves in the last transaction alone. Any other call that hands out a right over a holding is refused; what else a router is sent is not read, only shown to the person. A badly formed request is invalid. Only the browser's own payments call this code.",
+    "vectors": [
+      {
+        "fn": "quote",
+        "args": [
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "quote",
+        "args": [
+          {
+            "from": {
+              "standard": "ETH_0_1",
+              "asset": "ETH"
+            },
+            "to": {
+              "standard": "ETH_0_1",
+              "asset": "USDC"
+            },
+            "spend": 5
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "prepare",
+        "args": [
+          5,
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "prepare",
+        "args": [
+          {
+            "from": {
+              "standard": "BTC_0_1",
+              "asset": "BTC"
+            },
+            "to": {
+              "standard": "ETH_0_1",
+              "asset": "USDC"
+            },
+            "mechanism": "swap",
+            "input": "100000",
+            "output": "25000000",
+            "fee": {
+              "asset": {
+                "standard": "BTC_0_1",
+                "asset": "BTC"
+              },
+              "amount": "500"
+            },
+            "expiresAt": 1800000060000,
+            "duration": {
+              "expected": 1,
+              "worst": 2
+            },
+            "custody": "custodial",
+            "whoCanStop": [
+              "provider"
+            ],
+            "ifItFails": "Nothing moves.",
+            "contracts": [],
+            "steps": 1,
+            "shape": "loan"
+          },
+          {
+            "destination": "0x0000000000000000000000000000000000000001"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "prepare",
+        "args": [
+          {
+            "from": {
+              "standard": "BTC_0_1",
+              "asset": "BTC"
+            },
+            "to": {
+              "standard": "ETH_0_1",
+              "asset": "USDC"
+            },
+            "mechanism": "swap",
+            "input": "100000",
+            "output": "25000000",
+            "fee": {
+              "asset": {
+                "standard": "BTC_0_1",
+                "asset": "BTC"
+              },
+              "amount": "500"
+            },
+            "expiresAt": 1800000060000,
+            "duration": {
+              "expected": 1,
+              "worst": 2
+            },
+            "custody": "custodial",
+            "whoCanStop": [
+              "provider"
+            ],
+            "ifItFails": "Nothing moves.",
+            "contracts": [],
+            "steps": 1,
+            "shape": "deposit",
+            "memoBytes": 81
+          },
+          {
+            "destination": "0x0000000000000000000000000000000000000001"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "prepare",
+        "args": [
+          {
+            "from": {
+              "standard": "BTC_0_1",
+              "asset": "BTC"
+            },
+            "to": {
+              "standard": "ETH_0_1",
+              "asset": "USDC"
+            },
+            "mechanism": "swap",
+            "input": "100000",
+            "output": "25000000",
+            "fee": {
+              "asset": {
+                "standard": "BTC_0_1",
+                "asset": "BTC"
+              },
+              "amount": "500"
+            },
+            "expiresAt": 1800000060000,
+            "duration": {
+              "expected": 1,
+              "worst": 2
+            },
+            "custody": "custodial",
+            "whoCanStop": [
+              "provider"
+            ],
+            "ifItFails": "Nothing moves.",
+            "contracts": [],
+            "steps": 1,
+            "shape": "deposit",
+            "memoBytes": 0
+          },
+          {
+            "destination": "0x0000000000000000000000000000000000000001"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "status",
+        "args": [
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "status",
+        "args": [
+          "0xabababababababababababababababababababababababababababababababab",
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "status",
+        "args": [
+          "0xabababababababababababababababababababababababababababababababab",
+          "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "check",
+        "args": [
+          5,
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "next",
+        "args": [
+          5,
+          5,
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

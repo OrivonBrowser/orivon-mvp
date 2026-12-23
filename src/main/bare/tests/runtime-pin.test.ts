@@ -69,7 +69,7 @@ describe('checkRuntime', () => {
     expect((await checkRuntime(PIN, where)).result).toEqual({ ok: false, reason: 'mismatch', detail: expect.stringContaining('is not a regular file') as string })
   })
 
-  it('refuses the pinned file when it cannot be executed', async () => {
+  it.skipIf(process.platform === 'win32')('refuses the pinned file when it cannot be executed', async () => {
     await chmod(sourceFile('linux-x64', 'bare'), 0o644)
     expect((await checkRuntime(PIN, where)).result).toEqual({ ok: false, reason: 'mismatch', detail: expect.stringContaining('is not executable') as string })
   })

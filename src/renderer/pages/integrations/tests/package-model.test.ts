@@ -129,37 +129,35 @@ describe('what a tile previews', () => {
   ]
 
   it('is the packages that hold a member of the type, in the shelf\'s order, each with its short title', () => {
-    const shown = providersOf(providesOf({ view: 'type', type: 'network-node' }), cards, [], {})
+    const shown = providersOf(providesOf({ view: 'type', type: 'network-node' }), cards, {})
     expect(shown.chips.map((chip) => chip.name)).toEqual(['IPFS', 'Prices', 'My model'])
-    expect(providersOf(providesOf({ view: 'type', type: 'account' }), cards, [], {}).chips.map((chip) => chip.short)).toEqual(['Wallet'])
+    expect(providersOf(providesOf({ view: 'type', type: 'account' }), cards, {}).chips.map((chip) => chip.short)).toEqual(['Wallet'])
     expect(shown.more).toBe(0)
     expect(shown.moreTitle).toBe('')
   })
 
   it('draws the letter of a package with no mark, and its mark when it has one', () => {
-    const [ipfs, prices] = providersOf({ type: 'network-node' }, cards, [], {}).chips
+    const [ipfs, prices] = providersOf({ type: 'network-node' }, cards, {}).chips
     expect(ipfs?.mark.src).toMatch(/ipfs/)
     expect(prices?.mark).toEqual({ name: 'Prices' })
   })
 
   it('stops at five and names the rest in the title of the "+N" chip', () => {
     const many = Array.from({ length: MAX_CHIPS + 2 }, (_, at) => card(`com.example.p${String(at)}`, `P${String(at)}`, [member('search', 's')]))
-    const shown = providersOf({ type: 'search' }, many, [], {})
+    const shown = providersOf({ type: 'search' }, many, {})
     expect(shown.chips).toHaveLength(MAX_CHIPS)
     expect(shown.more).toBe(2)
     expect(shown.moreTitle).toBe('2 more: P5, P6')
   })
 
-  it('reads Loading as the data-gathering members and Models as the members whose rows answer the model code', () => {
-    expect(providersOf(providesOf({ view: 'loading' }), cards, [], {}).chips.map((chip) => chip.name)).toEqual(['IPFS'])
-    const models = providersOf(providesOf({ view: 'models' }), cards, rows(['model', 'LLM_0_1'], ['ipfs-node', 'IPFS_0_1']), {})
-    expect(models.chips.map((chip) => chip.name)).toEqual(['My model'])
+  it('reads Loading as the data-gathering members', () => {
+    expect(providersOf(providesOf({ view: 'loading' }), cards, {}).chips.map((chip) => chip.name)).toEqual(['IPFS'])
   })
 
   it('has no providers for a place that is no type\'s, and none for a type nothing provides', () => {
     expect(providesOf({ view: 'health' })).toBeNull()
     expect(providesOf({ view: 'index' })).toBeNull()
-    expect(providersOf(null, cards, [], {}).chips).toEqual([])
-    expect(providersOf({ type: 'extension' }, cards, [], {}).chips).toEqual([])
+    expect(providersOf(null, cards, {}).chips).toEqual([])
+    expect(providersOf({ type: 'extension' }, cards, {}).chips).toEqual([])
   })
 })

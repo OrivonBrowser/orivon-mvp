@@ -136,6 +136,21 @@ describe('a call to the integration', () => {
     expect(r.strikes).toEqual([])
   })
 
+  it('passes on report facts and the words beside them, and an empty message for a statement that broke a rule', () => {
+    const r = rig()
+    r.channel.receive({ type: 'report', facts: { 'calls.ok': 2 }, detail: 'words' })
+    r.channel.receive({ type: 'report' })
+    expect([r.facts, r.strikes]).toEqual([[{ facts: { 'calls.ok': 2 }, detail: 'words' }, { facts: undefined, detail: undefined }], []])
+  })
+
+  it('refuses report facts that break a rule when a message carries them, as a strike', () => {
+    const r = rig()
+    r.channel.receive({ type: 'report', facts: { Bad: 1 } })
+    r.channel.receive({ type: 'report', detail: 'words alone' })
+    expect(r.facts).toEqual([])
+    expect(r.strikes).toHaveLength(2)
+  })
+
   it('passes on a standing report as one, and a report with no mark as it was', () => {
     const r = rig()
     r.channel.receive({ type: 'condition', id: 'client', words: 'it could not start', standing: true })

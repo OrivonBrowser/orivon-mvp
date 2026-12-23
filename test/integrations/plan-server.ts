@@ -2,7 +2,6 @@
 // route (`api.openai.com`), told apart by the host the request names. The spec's resolver maps both names to this port, and the certificate names both.
 // Another listener sits on the port the sign-in's redirect names, and counts what connects to it: a sign-in that completes with that count at zero took
 // its code from the tab and requested nothing there.
-import { createServer as createPlain } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
@@ -14,6 +13,7 @@ import type { ResponsesFixture } from './plan-responses-fixture.js'
 export const AUTH_HOST = 'auth.openai.com'
 export const API_HOST = 'api.openai.com'
 /** The port the sign-in's redirect names. */
+/** The port the sign-in returns to, which the package listens on while a sign-in is open. */
 export const CALLBACK_PORT = 1455
 
 export interface PlanServer {
@@ -22,8 +22,6 @@ export interface PlanServer {
   readonly responses: ResponsesFixture
   /** Every request the sign-in service answered, as `METHOD /path`. */
   readonly authRequests: string[]
-  /** How many connections the redirect's port has been given. */
-  readonly callbackConnections: () => number
   close: () => Promise<void>
 }
 
@@ -64,27 +62,13 @@ export async function startPlanServer (tls: { readonly cert: string, readonly ke
   }
   const server: Server = createServer(tls, answer)
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
-  let connections = 0
-  const callback = createPlain((_request, response) => { response.writeHead(404); response.end() })
-  callback.on('connection', () => { connections += 1 })
-  await new Promise<void>((resolve, reject) => {
-    callback.once('error', (error: NodeJS.ErrnoException) => {
-      reject(new Error(`port ${String(CALLBACK_PORT)} is not free (${error.code ?? error.message}): the spec needs it to show that nothing connects there`))
-    })
-    callback.listen(CALLBACK_PORT, '127.0.0.1', resolve)
-  }).catch(async (error: unknown) => {
-    server.closeAllConnections()
-    await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-    throw error
-  })
   return {
     port: (server.address() as AddressInfo).port,
     auth,
     responses,
     authRequests,
-    callbackConnections: () => connections,
     close: async () => {
-      for (const each of [server, callback]) {
+      for (const each of [server]) {
         each.closeAllConnections()
         await new Promise<void>((resolve) => { each.close(() => { resolve() }) })
       }

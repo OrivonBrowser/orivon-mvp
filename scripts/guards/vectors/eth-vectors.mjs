@@ -244,6 +244,8 @@ function messageFailures (row) {
   const failures = []
   const key = row.privateKey === undefined ? derive(row.phrase, row.path) : bytesOf(row.privateKey)
   if (addressOf(key) !== row.address) failures.push(`${row.source}: the key gives ${addressOf(key)}, not ${row.address}`)
+  const publicKey = ecdh(key).getPublicKey('hex', 'compressed')
+  if (row.publicKey !== publicKey) failures.push(`${row.source}: public key expected ${row.publicKey}, recomputed ${publicKey}`)
   const digest = messageDigest(bytesOf(row.messageHex))
   if (row.digest !== undefined && row.digest !== hex(digest)) failures.push(`${row.source}: digest expected ${row.digest}, recomputed ${hex(digest)}`)
   const signature = messageSignature(key, digest)

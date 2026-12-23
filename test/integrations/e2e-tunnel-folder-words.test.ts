@@ -117,9 +117,10 @@ it('[tunnel-folder-words] a folder loaded for testing shows the words its code t
       check('(2) the details say the same', await detailsSay(`Failing: ${THROWN}`))
       const settings = await openSettings(app, chrome, '/tunnels')
       await settings.waitForSelector('#row-route-kind select')
-      check('(2) Settings > Tunnels names the tunnel and the same words', await waitFor(async () => ((await settings.locator('#route-installed-failing').textContent().catch(() => null)) ?? '').startsWith(`${NAME} is failing: ${THROWN}.`), 30_000))
-      const switchedOn = await settings.locator('#route-installed-switched-on').textContent().catch(() => null)
-      check(`(2) and that it is offered and not the default tunnel (${String(switchedOn)})`, switchedOn !== null && switchedOn.startsWith(`${NAME} is offered in the tunnel button but is not the default tunnel`) && switchedOn.includes('press Make default in Integrations > Tunnel, to make it the default tunnel'))
+      const relayRow = settings.locator('.tunnel-row', { hasText: NAME })
+      check('(2) Settings > Tunnels names the tunnel and the same words', await waitFor(async () => (await relayRow.locator('p.problem').textContent().catch(() => null)) === `Failing: ${THROWN}`, 30_000))
+      const offers = await relayRow.locator('.tunnel-row-actions button', { hasText: 'Make default' }).count()
+      check(`(2) and that it is listed, not the default tunnel, with no button to make it one (${String(offers)})`, offers === 0 && await relayRow.locator('.tunnel-default').count() === 0)
       await shoot(settings, 'settings-tunnels-failing')
       const thrown = logged().filter((line) => line.includes('the code said'))
       check(`(2) the log has the same words, once for each connection (${String(thrown.length)})`, thrown.length === 3 && thrown.every((line) => line.endsWith(`failed (unreachable): ${THROWN}`)))
@@ -129,7 +130,8 @@ it('[tunnel-folder-words] a folder loaded for testing shows the words its code t
       check('(3) a refusal with words is quoted on the row', await rowSays(`Failing: ${REFUSED}`))
 
       // The whole browser is sent through the tunnel that fails: the path does not draw it as carrying.
-      check('(4) the default tunnel is made the installed one', JSON.stringify(await set('network.route.kind', 'integration')).includes('"ok":true'))
+      const relayKey = await app.evaluate((_electron, principal) => (globalThis as unknown as { __orivonDevThirdPartyTunnel: ThirdPartyTunnelSeam }).__orivonDevThirdPartyTunnel.keyOf(principal as never), RELAY)
+      check('(4) the default tunnel is made the installed one', JSON.stringify(await set('network.route.kind', relayKey)).includes('"ok":true'))
       check('(4) and the whole browser is sent through it', JSON.stringify(await set('network.tunnel.everywhere', true)).includes('"ok":true'))
       check('(4) the path says the tunnel is failing, not that it carries', await pathSays(`Path of a request: You open any site, ${NAME} is failing.`, 'integrations-tunnel-failing-path'))
     })

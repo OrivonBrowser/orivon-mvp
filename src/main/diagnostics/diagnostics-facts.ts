@@ -3,14 +3,11 @@
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import type { X11Reading } from '../graphics/x11-vulkan.js'
-import type { AgentModelCall } from './agent-model-calls.js'
 import { agentSummary } from './agent-summary.js'
 import type { AgentAsksReading, AgentModeReading } from './agent-summary.js'
+import { tunnelWord } from './tunnel-hook.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
-import { modelReadingStated } from './model-reading.js'
-import type { ModelReading } from './model-reading.js'
-import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import type { RestartCounts } from '../sessions/network-service-restart.js'
 import type { CookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
 import type { MirrorStatus } from '../route/proxy-mirror/mirror-status.js'
@@ -22,6 +19,7 @@ import type { CrashKind, CrashRecord } from './crash-records.js'
 import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
 import { statedSections } from './package-sections.js'
 import type { ReportSection } from './package-sections.js'
+import type { IntegrationReport } from './integration-reports.js'
 import type { NameChanges, NameJudgements } from './name-change-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
 import { schemeAppsStated } from './scheme-apps-hook.js'
@@ -98,7 +96,7 @@ export interface DisplayReading {
 
 /** One card of the Available networks popup, as it shows it: words and a flag, never an address or a message. */
 export interface NetworkReading {
-  /** Which card: `nym`, the name of a node a package of the build carries, or `installed` for any other node. */
+  /** Which card: `nym` for the tunnel kept under that key, the name of a node a package of the build carries, or `installed` for any other node. */
   readonly id: string
   /** The status word on its card: `Running`, `Starting`, `Syncing`, `Asleep`, `Off`, `Not running`, `Needs setup` or `Needs your OK`. */
   readonly status: string
@@ -108,6 +106,19 @@ export interface NetworkReading {
   readonly on: boolean
   /** How a node's connections fare at the proxy the system sets: `through` it, or stopped by a `sign-in` nobody gave or one of a kind (`sign-in-kind`) that cannot be given. Absent for a node that met none. */
   readonly atProxy?: string
+}
+
+/** One tunnel, as a report states it: a name the build knows, a switch, a fixed word and counts, never a site, an address or a reason. */
+export interface TunnelReading {
+  /** The name of a tunnel a package of the build carries, `proxy` for the person's own address, or `installed` for any other. */
+  readonly id: string
+  readonly on: boolean
+  /** One of `idle`, `connecting`, `ready`, `failing`, `off`, `missing`, `no-address`. */
+  readonly state: string
+  /** Connections it carries now. */
+  readonly connections: number
+  /** Connections in a row it did not carry, while it is failing; 0 otherwise. */
+  readonly strikes: number
 }
 
 /** What the Web3 Score providers said of one integration: fixed words and numbers, never a name, a site, an address or an identifier. */
@@ -136,6 +147,8 @@ export interface IntegrationHostsReading {
   readonly lastSlept?: HostSleepReading
   /** What the browser still owes the hosts when it retires what it kept for a site (a Delete, a clear): the hosts that have not heard a retirement and the retired spaces owed to them one by one, as counts. */
   readonly owes: ForgetOwedReading
+  /** The programs integrations have asked to run since the browser started: each by the name its declaration gives, how many run now, and why the last refused start was refused. */
+  readonly programs?: ReadonlyArray<{ readonly program: string, readonly running: number, readonly refused?: string }>
 }
 
 /** A host put to sleep for want of memory: its kind, the machine's free memory and the line it counts as short under, in MB, at that moment. */
@@ -143,15 +156,6 @@ export interface HostSleepReading {
   readonly kind: string
   readonly freeMb: number
   readonly lineMb: number
-}
-
-/**
- * How many requests each hosted road refused for where its server is, by reason (fixed words) and above zero only: `models` (a model provider), `sign-in` (the
- * service a plan signs in to). Counts, never a name, an address or what was sent.
- */
-export interface HostedRoadsReading {
-  readonly models: Readonly<Record<string, number>>
-  readonly 'sign-in': Readonly<Record<string, number>>
 }
 
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
@@ -196,19 +200,14 @@ export interface ExtensionReading {
   readonly enabled: boolean
 }
 
-export type AgentType = 'built-in' | 'installed'
-
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
   readonly inUse: string | null
-  /** Whether the agent in use is the one that comes with the browser or one the person installed; absent while none is in use. */
-  readonly type?: AgentType
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
-  /** The model calls the agents made, by the kind of connection, the model and how each ended, with their tokens: counts only. */
-  readonly modelCalls?: readonly AgentModelCall[]
-  readonly builtIn?: BuiltInAgentReading
+  /** How the saves of an agent's files as a folder ended, since the browser started. */
+  readonly exports?: { readonly saved: number, readonly cancelled: number, readonly refused: number, readonly failed: number }
   /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
   readonly asks?: AgentAsksReading
   /** The mode each AI agent installed is in (Manual, Edit automatically, Plan or Auto), by the id its declaration gives it. */
@@ -249,7 +248,7 @@ export interface DiagnosticsFacts {
     readonly tabs: number
     readonly privateSession: boolean
     /** How many tabs carry each tunnel choice: counts only. */
-    readonly tunnels: { readonly tabs: { readonly nym: number, readonly socks5: number, readonly direct: number, readonly integration: number } }
+    readonly tunnels: { readonly tabs: Readonly<Record<string, number>> }
     /** How often Chromium's network service ended in this run, and how the latest hold ended: counts and one fixed word. The log ring forgets the lines of an early restart in a long run; this does not. */
     readonly networkService: RestartCounts
     /** How often the main process stopped answering for 1 s or more in this run, and the longest time: counts and milliseconds, so a report shows whether it stalled before a window ended. */
@@ -276,9 +275,9 @@ export interface DiagnosticsFacts {
     /** The Bare workers: which run (a listed key or a page on this computer, never an address), the runtime's pin state, the allow-list's state and the last refusals with their gate. */
     readonly bareWorkers: BareWorkersReading
     readonly settings: Readonly<Record<string, string | boolean | number>>
-    /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
+    /** What became of the requests whose declared calls the wallet told a Crypto in this run: counts only, never a name, an address, a site or a transaction. */
     readonly nameChanges: NameChanges
-    /** What the judgement of a name found when a change was asked: counts of fixed words, never a name, an address or a resolver. */
+    /** Whether signed name changes were seen on chain: counts of fixed words, never a name, an address or a resolver. */
     readonly nameJudgements: NameJudgements
     /** How the lookups of a name ended in this run: counts only, never a name, a record or a gateway. */
     readonly nameLookups: NameLookups
@@ -300,13 +299,15 @@ export interface DiagnosticsFacts {
     readonly extraRoots: number | null
   }
   readonly networks: readonly NetworkReading[]
+  /** Where each tunnel stood when the report was made. */
+  readonly tunnels: readonly TunnelReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly integrationHosts: IntegrationHostsReading
-  readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
-  readonly hostedRoads: HostedRoadsReading
   /** The sections the packages that ship with the browser add under their own names, as they stood when the report was made (`package-sections.ts`). */
   readonly packages: Readonly<Record<string, ReportSection>>
+  /** What integrations said of themselves (`integration-reports.ts`): each under its name. */
+  readonly integrationReports: readonly IntegrationReport[]
   readonly loads: readonly LoadReading[]
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
@@ -333,18 +334,17 @@ export interface Diagnostics {
   readonly browser: DiagnosticsFacts['browser']
   /** Where each node Orivon runs stood when the report was made: the word on its card, how the card counts, and whether it is switched on. */
   readonly networks: readonly NetworkReading[]
+  /** Where each tunnel stood when the report was made: its switch, its state, what it carries and how often it failed. */
+  readonly tunnels: readonly TunnelReading[]
   /** What the Web3 Score providers said of each integration when the report was made, and why there is no verdict where there is none; no name, site or identifier. */
   readonly integrationScores: readonly IntegrationScoreReading[]
   /** The hosts integrations run in when the report was made: each one's kind, pool and cost in MB against its pool's budget, and the last start refused and host put to sleep for room. */
   readonly integrationHosts: IntegrationHostsReading
-  /** Where each model connection stood when the report was made, and how its calls ended. */
-  readonly models: readonly ModelReading[]
   /** The pages read for integrations: which websites, by whom, how each read ended and how many bytes. */
   readonly webFetch: WebFetchReading
-  /** The requests to a hosted service that were refused for where its server is, by road and reason. */
-  readonly hostedRoads: HostedRoadsReading
   /** What each package that adds a section says of itself, by package name in order: counts, switches and fixed words, never an address, a name or a site's data. Absent for a package that has none or whose section could not be read. */
   readonly packages: Readonly<Record<string, ReportSection>>
+  readonly integrationReports: readonly IntegrationReport[]
   /** The last loads of a name that ended, newest first: the kind of name, the outcome and how long each step took, with no name, page or line a step said. */
   readonly loads: readonly LoadReading[]
   /** The marks of this run's start, in milliseconds since the process was created, and how long each subsystem's start-up hook took: names and numbers only. */
@@ -368,8 +368,8 @@ const EARLIER_LIGHT_CLIENT_SWITCHES: readonly SettingKey[] = ['web3.lightClient'
 /** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so after the carry the copy reads Orivon's servers whatever the person chose, and the package states the choice it runs in its own section; and not the earlier version's two switches of the light clients, which nothing writes now, so the package's section states whether its light client has started and the `networks` block whether its row is on. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
-  'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4', 'models.fallbackToPerRequest',
-  'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
+  'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
+  'network.route.kind', 'network.tunnel.everywhere',
   ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers') && !EARLIER_LIGHT_CLIENT_SWITCHES.includes(key))
 ]
 
@@ -377,7 +377,9 @@ export function reportedSettings (get: (key: SettingKey) => unknown): Record<str
   const values: Record<string, string | boolean | number> = {}
   for (const key of REPORTED_SETTINGS) {
     const value = get(key)
-    if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && SETTINGS[key].kind === 'int')) values[key] = value
+    // The default tunnel is a key, which can say which site a tunnel came from; a report has a word for it.
+    if (key === 'network.route.kind' && typeof value === 'string') values[key] = tunnelWord(value)
+    else if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && SETTINGS[key].kind === 'int')) values[key] = value
   }
   return values
 }
@@ -398,9 +400,10 @@ const seen = (counts: Readonly<Record<string, number>>): Record<string, number> 
 function integrationHostsStated (reading: IntegrationHostsReading): IntegrationHostsReading {
   const { lastSlept } = reading
   return {
-    hosts: reading.hosts.map(({ kind, background, source, state, route }) => ({ kind, background, source, state, route })),
+    hosts: reading.hosts.map(({ kind, background, source, state, route }) => ({ kind, background, source, state, route: tunnelWord(route) })),
     ...(lastSlept === undefined ? {} : { lastSlept: { kind: lastSlept.kind, freeMb: lastSlept.freeMb, lineMb: lastSlept.lineMb } }),
-    owes: forgetOwedStated(reading.owes)
+    owes: forgetOwedStated(reading.owes),
+    ...(reading.programs === undefined || reading.programs.length === 0 ? {} : { programs: reading.programs.map(({ program, running, refused }) => ({ program, running, ...(refused === undefined ? {} : { refused }) })) })
   }
 }
 
@@ -424,12 +427,12 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     processes: groupProcesses(facts.processes),
     browser: { ...facts.browser, secureDnsAnswering: DNS_ANSWERING.includes(facts.browser.secureDnsAnswering) ? facts.browser.secureDnsAnswering : 'other', aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps), installedPins: pinCountsStated(facts.browser.installedPins) },
     networks: facts.networks.map(({ id, status, tone, on, atProxy }) => ({ id, status, tone, on, ...(atProxy === undefined ? {} : { atProxy }) })),
+    tunnels: facts.tunnels.map(({ id, on, state, connections, strikes }) => ({ id, on, state, connections, strikes })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),
-    models: facts.models.map(modelReadingStated),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
-    hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']) },
     packages: statedSections(facts.packages),
+    integrationReports: facts.integrationReports.map(({ name, facts: stated }) => ({ name, facts: { ...stated } })),
     loads: facts.loads.map(({ namespace, outcome, ms, steps, files, shownMs }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled === undefined ? {} : { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }), ...(shownMs === undefined ? {} : { shownMs }) })),
     startup: facts.startup,
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),

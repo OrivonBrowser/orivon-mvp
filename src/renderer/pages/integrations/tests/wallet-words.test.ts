@@ -45,7 +45,7 @@ describe('the end of a Crypto row', () => {
 describe('the three types in the page', () => {
   it('lists each in the index, answers its address, and draws it with a view of its own', () => {
     const labels = INDEX.flatMap((item) => item === 'separator' ? [] : [item.label])
-    expect(labels).toEqual(['Nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Protocols', 'AI agent', 'Models', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Unpacked', 'Health'])
+    expect(labels).toEqual(['Nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Protocols', 'AI agent', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Unpacked', 'Health'])
     for (const type of ['account', 'crypto', 'address-list'] as const) {
       expect(infoFor(type)?.type).toBe(type)
       expect(TYPE_VIEWS[type]).toBeDefined()

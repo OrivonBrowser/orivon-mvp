@@ -24,8 +24,8 @@ describe('the door to the payments in progress', () => {
     expect(heard).toBe(1)
     expect(paymentsFeed.view()).toBe(VIEW)
     expect(paymentsFeed.askAgain('x')).toBe(true)
-    expect(paymentsFeed.setAside('swaps-file')).toBe(true)
-    expect(asked).toEqual(['swaps-file'])
+    expect(paymentsFeed.setAside('payments-file')).toBe(true)
+    expect(asked).toEqual(['payments-file'])
     expect(paymentsFeed.stuckOf('direct')).toEqual({ reason: 'a payment is stuck: x', since: 1 })
     for (const change of changes) change()
     expect(heard).toBe(2)
@@ -35,14 +35,14 @@ describe('the door to the payments in progress', () => {
   })
 
   it('shows a private window no way to set a file aside, and does none for it', () => {
-    const FILE: PaymentsView = { items: [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped', legs: [], now: 'x', ifItStops: 'y', actions: ['set-aside'] }, { id: 'p1', title: 'A payment', status: 'waiting', legs: [], now: 'x', ifItStops: 'y', actions: ['ask-again', 'set-aside'] }], active: 1 }
+    const FILE: PaymentsView = { items: [{ id: 'payments-file', title: 'Saved payments', status: 'stopped', legs: [], now: 'x', ifItStops: 'y', actions: ['set-aside'] }, { id: 'p1', title: 'A payment', status: 'waiting', legs: [], now: 'x', ifItStops: 'y', actions: ['ask-again', 'set-aside'] }], active: 1 }
     const asked: string[] = []
     const feed: PaymentsFeed = { view: () => FILE, askAgain: () => true, dismiss: () => true, letGo: () => true, setAside: (id) => { asked.push(id); return true }, stuckOf: () => undefined }
     providePaymentsFeed(feed, () => () => {})
     const inPrivate = privatePaymentsFeed(paymentsFeed)
     expect(inPrivate.view().items.map((item) => item.actions)).toEqual([[], ['ask-again']])
     expect(inPrivate.view().active).toBe(1)
-    expect(inPrivate.setAside('swaps-file')).toBe(false)
+    expect(inPrivate.setAside('payments-file')).toBe(false)
     expect(asked).toEqual([])
     expect(paymentsFeed.view().items[0]?.actions).toEqual(['set-aside'])
   })

@@ -20,12 +20,10 @@ const row = (id: string): Row => tunnels.rows.find((candidate) => candidate.id =
 const HELD = ['network.tunnel.everywhere', 'network.route.kind', 'network.nym.enabled', 'network.route.proxy']
 
 describe('the Tunnels section of a private window that always goes through Nym', () => {
-  it('shows the browser-wide switch on and fixed, the tunnel choice fixed, and "Let Nym run" on and fixed', async () => {
+  it('shows the browser-wide switch on and fixed, and the tunnel choice fixed', async () => {
     const state = await loaded(HELD, 'nym')
     const everywhere = row('route-everywhere').control as Extract<Control, { type: 'toggle' }>
     expect(toggleState(everywhere, state)).toEqual({ checked: true, disabled: true })
-    const nym = row('route-nym-enabled').control as Extract<Control, { type: 'toggle' }>
-    expect(toggleState(nym, state)).toEqual({ checked: true, disabled: true })
     const kind = row('route-kind').control as Extract<Control, { type: 'choice' }>
     expect(kind.locked?.(state)).toBe(true)
   })
@@ -40,11 +38,12 @@ describe('the Tunnels section of a private window that always goes through Nym',
     expect((row('route-proxy').control as Extract<Control, { type: 'text' }>).locked?.(free)).toBe(false)
   })
 
-  it('says why, in one line, under each of the three', async () => {
+  it('says why, in one line, under each of them', async () => {
     const state = await loaded(HELD, 'nym')
     expect(heldNote(state)).toBe(HELD_LINE)
-    expect(HELD_LINE).toContain('always goes through Nym')
-    for (const id of ['route-kind', 'route-everywhere', 'route-nym-enabled']) expect(row(id).below, id).toBeDefined()
+    expect(HELD_LINE).toContain('always goes through one tunnel')
+    expect(HELD_LINE, 'the settings page names no service').not.toContain('Nym')
+    for (const id of ['route-kind', 'route-everywhere']) expect(row(id).below, id).toBeDefined()
   })
 
   it('leaves them free in any other window', async () => {

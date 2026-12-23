@@ -1,5 +1,5 @@
 import { createServer } from 'node:net'
-import { TUNNEL_KINDS } from '../route/route-state.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
 import type { TunnelKind } from '../route/route-state.js'
 
 let chosen: number | undefined
@@ -150,7 +150,7 @@ export function verifierPortFor (tunnel: TunnelKind | undefined): number {
 
 /** Every port the verifier listens on: the own road's and each tunnel's. */
 export function verifierPorts (): ReadonlySet<number> {
-  return new Set([loopbackPort(), ...TUNNEL_KINDS.map(routePort)])
+  return new Set([loopbackPort(), ...knownTunnels().map(routePort)])
 }
 
 /** A quiet free port for the API of the local node `name`, never the verifier's or another node's, and the same until `renewNodePort`. */

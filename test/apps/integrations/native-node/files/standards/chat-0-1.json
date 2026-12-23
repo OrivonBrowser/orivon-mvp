@@ -1,0 +1,47 @@
+{
+  "format": "orivon-standard/1",
+  "code": "NATIVE_CHAT_0_1@other.eth",
+  "kind": "network-node",
+  "nodeKind": "model",
+  "title": "Native chat",
+  "waitWords": "Asking the program",
+  "description": "A code this site defines and calls a model's. A fixture of Orivon's own tests: no integration may run a program for it.",
+  "groups": {
+    "chat": {
+      "words": "Answer with a model",
+      "risk": 2,
+      "section": "read",
+      "learns": "the text you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "say": {
+      "group": "chat",
+      "args": [
+        {
+          "name": "text",
+          "type": {
+            "kind": "string",
+            "maxLength": 4096
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "say answers nothing: the integration that provides it is refused.",
+    "vectors": []
+  }
+}

@@ -94,7 +94,7 @@ describe('the integration host preload checks the document before it exposes any
     expect(second.close).toHaveBeenCalledOnce()
     // The main world is handed closures over the isolated world's state, never the port.
     const [bridge] = electron.installed[2]?.args as [Record<string, unknown>]
-    expect(Object.keys(bridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'onForget', 'progress', 'provide', 'rowFetch', 'use'])
+    expect(Object.keys(bridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'onForget', 'progress', 'provide', 'report', 'rowFetch', 'use'])
     expect(Object.values(bridge).every((member) => typeof member === 'function')).toBe(true)
   })
 })
@@ -119,7 +119,7 @@ describe('the host of an AI agent', () => {
   it('is handed the plan and mode members in its bridge, and a host that was not launched as an agent\'s is not', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, agent: true })
     const [agentBridge] = electron.installed[2]?.args as [Record<string, unknown>]
-    expect(Object.keys(agentBridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'mode', 'onForget', 'plan', 'progress', 'provide', 'rowFetch', 'use'])
+    expect(Object.keys(agentBridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'mode', 'onForget', 'plan', 'progress', 'provide', 'report', 'rowFetch', 'use'])
     electron.installed.length = 0
     await load({ href: ENTRY, mainFrame: true, argument: declared })
     const [plain] = electron.installed[2]?.args as [Record<string, unknown>]
@@ -228,7 +228,8 @@ describe('the host of a tunnel integration', () => {
     expect(funcs.slice(0, 6)).toEqual([String(installUdpSockets), String(installStreamBuilders), String(installHostNet), String(installHostSecrets), String(installCodeStreamBuilder), String(installHostApi)])
     const [bridge] = electron.installed[2]?.args as [Record<string, unknown>]
     expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netListen', 'netListenSecure', 'netLookup', 'netUdpBind', 'routerClose', 'routerOpen', 'tunnel'])
-    expect(Object.keys(bridge['tunnel'] as object)).toEqual(['provide'])
+    // An entry whose kinds hold no udp: the bridge names no datagrams at all.
+    expect(Object.keys(bridge['tunnel'] as object).sort()).toEqual(['provide'])
     expect(typeof (bridge['tunnel'] as { provide: unknown }).provide).toBe('function')
     expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(true)
     expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])

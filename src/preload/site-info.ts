@@ -85,8 +85,8 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'applyUpdate', cid } satisfies SiteInfoCommand)
       return (result ?? { ok: false, reason: 'no answer' }) as ApplyOutcome
     },
-    /** The tunnel of the website or app: Nym, the person's proxy, the tunnel integration the person made active, or none. Main decides what it can do and answers the info after. On a tab's popup `shownOrigin` is the website the rows were drawn for, which main compares with the one the tab shows before it changes that website's entry. */
-    setTunnel: async (kind: 'nym' | 'socks5' | 'integration' | null, shownOrigin?: string): Promise<TunnelResult | null> => {
+    /** The tunnel of the website or app: one of the listed tunnels, or none. Main decides what it can do and answers the info after. On a tab's popup `shownOrigin` is the website the rows were drawn for, which main compares with the one the tab shows before it changes that website's entry. */
+    setTunnel: async (kind: string | null, shownOrigin?: string): Promise<TunnelResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setTunnel', kind, ...(shownOrigin === undefined ? {} : { shownOrigin }) } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null
     },
@@ -95,8 +95,8 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setSiteAlways', on, shownOrigin } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null
     },
-    /** The tunnel of the whole browser: Nym, the person's proxy, the tunnel integration the person made active, or none. Main decides what it can do and answers the info after. */
-    setBrowserTunnel: async (kind: 'nym' | 'socks5' | 'integration' | null): Promise<TunnelResult | null> => {
+    /** The tunnel of the whole browser: one of the listed tunnels, or none. Main decides what it can do and answers the info after. */
+    setBrowserTunnel: async (kind: string | null): Promise<TunnelResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setBrowserTunnel', kind } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null
     },
@@ -111,7 +111,7 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       return (result ?? null) as ProxyAddressResult | null
     },
     /** Whether a tunnel answers. The answer is main's, read by the page with `resultOf`. */
-    testTunnel: async (kind: 'nym' | 'socks5'): Promise<unknown> => await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'testTunnel', kind } satisfies SiteInfoCommand),
+    testTunnel: async (kind: string): Promise<unknown> => await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'testTunnel', kind } satisfies SiteInfoCommand),
     openHome: async (): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openHome' } satisfies SiteInfoCommand)
     },
@@ -154,6 +154,9 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     },
     openTunnelSettings: async (everywhere: boolean): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openTunnelSettings', everywhere } satisfies SiteInfoCommand)
+    },
+    openTunnelPage: async (kind: string): Promise<void> => {
+      await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openTunnelPage', kind } satisfies SiteInfoCommand)
     },
     openExtensions: async (): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openExtensions' } satisfies SiteInfoCommand)

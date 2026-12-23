@@ -34,18 +34,20 @@ export type ControlMethod =
   | 'integrations.installed' | 'integrations.install'
   | 'use.request' | 'use.call' | 'use.stream' | 'use.next' | 'use.cancel'
   | 'pay.request' | 'pay.status'
-  | 'compat.ethereum' | 'compat.awaitEvent' | 'compat.bitcoin' | 'compat.nostr' | 'compat.webln'
+  | 'door.request' | 'door.wait'
   | BareControlMethod
 
 /**
- * The methods whose request may carry no budget of the page's (`NO_BUDGET`, ../../main/channels.ts): each waits for the person or for a wallet, and the broker
+ * The methods whose request may carry no budget of the page's (`NO_BUDGET`, ../../main/channels.ts): each waits for the person, for a wallet or for a program that is running, and the broker
  * ends it by what it knows. A question ends when the person answers it or the page leaves; a handle call ends at the deadline of its function, or, for a function
  * that has none, when its Account answers, the page withdraws it or its grant is taken back. A stream, a long poll, a dial, a file or a capability grant keeps
  * the bound it has.
  */
 export function mayCarryNoBudget (method: string): boolean {
   return method === 'use.request' || method === 'use.call' || method === 'pay.request' ||
-    method === 'compat.ethereum' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln'
+    method === 'door.request' ||
+    // A host's reads of a program it runs, which last as long as the program does (`main/integration-host/native-bridge.ts`).
+    method === 'native.read' || method === 'native.wait'
 }
 
 export function isControlMethod (method: string): method is ControlMethod {
@@ -73,6 +75,6 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'integrations.installed' || method === 'integrations.install' ||
     method === 'use.request' || method === 'use.call' || method === 'use.stream' || method === 'use.next' || method === 'use.cancel' ||
     method === 'pay.request' || method === 'pay.status' ||
-    method === 'compat.ethereum' || method === 'compat.awaitEvent' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln' ||
+    method === 'door.request' || method === 'door.wait' ||
     isBareControlMethod(method)
 }

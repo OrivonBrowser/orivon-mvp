@@ -382,8 +382,8 @@ export function wireView (id: string, record: TabRecord): void {
       openInSplit: (url) => { record.host.openInSplit(id, url) },
       openInWindow: (url) => { record.host.openWindow(url, undefined, record.tunnelChoice) },
       // A private window has no way back to the profile: it offers no second private session.
-      // A private session can be held to Nym or to no tunnel, so a link from a tab set to Nym opens in one held to Nym, and a tab set to any other tunnel offers none.
-      ...(services === undefined || services.isPrivate || !offersPrivateWindow(record.tunnelChoice) ? {} : { openInPrivate: (url: string) => { if (record.tunnelChoice === 'nym') services.profiles.openPrivateNym(url); else services.profiles.openPrivate(url) } }),
+      // A link from a tab set to a tunnel opens in a private window held to that tunnel; a tab on the person's own address offers none.
+      ...(services === undefined || services.isPrivate || !offersPrivateWindow(record.tunnelChoice) ? {} : { openInPrivate: (url: string) => { if (record.tunnelChoice === undefined || record.tunnelChoice === 'direct') services.profiles.openPrivate(url); else services.profiles.openPrivateTunnel(url, record.tunnelChoice) } }),
       page: {
         bare: () => record.internalPage !== null || record.isDashboardTab,
         viewSource: () => canViewSource(record, wc.getURL()),

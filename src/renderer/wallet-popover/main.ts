@@ -9,7 +9,7 @@ import { viewNodes } from './view.js'
 interface OrivonWallet {
   summary: () => Promise<PopoverView | null>
   onChange: (listener: (view: PopoverView) => void) => void
-  copyAddress: (account: string, chain: 'ethereum' | 'bitcoin' | 'nostr') => Promise<boolean>
+  copyAddress: (account: string, chain: string) => Promise<boolean>
   switchAccount: (account: string) => Promise<PopoverView | null>
   setNetwork: (network: string) => Promise<PopoverView | null>
   openWallet: (to: WalletTarget) => void

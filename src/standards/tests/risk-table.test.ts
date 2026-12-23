@@ -29,6 +29,7 @@ const KINDS: Record<CapabilityKind, true> = {
   'integrations.list': true,
   'install.id': true,
   'devices.hid': true,
+  'native.run': true,
   'bare.worker': true
 }
 const ALL_KINDS = Object.keys(KINDS) as CapabilityKind[]

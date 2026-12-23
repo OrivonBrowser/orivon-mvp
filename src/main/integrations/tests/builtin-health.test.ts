@@ -13,7 +13,7 @@ import type { HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
 import { ENS_PACKET_ROW_ID as ENS_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
-import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
+import { SOCKS5_ID } from '../builtins/tunnels.js'
 import { HELIOS_DECLARATION, HELIOS_DECLARATION_ID, HELIOS_ORIGIN } from '../../../packages/helios/integration/declaration.js'
 import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
@@ -21,10 +21,9 @@ import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/we
 import { ETHFS_DECLARATION, ETHFS_ORIGIN, ETHFS_RECORD, ETHFS_ROW_ID, ETHFS_SCHEME } from '../../../packages/ethfs/integration/declaration.js'
 import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_SCHEME } from '../../../packages/swarm/integration/declaration.js'
 import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
-import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
-import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
-import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
+import { SWAP_DECLARATION as BOLTZ_SWAP } from '../../../packages/boltz/integration/declaration.js'
+import { SWAP_DECLARATION as THORCHAIN_SWAP } from '../../../packages/thorchain/integration/declaration.js'
+import { SWAP_DECLARATION as UNISWAP_SWAP, UNISWAP_ORIGIN } from '../../../packages/uniswap/integration/declaration.js'
 import { UNREAD_SERVER_WORDS } from '../unread-server.js'
 import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
@@ -37,8 +36,17 @@ const SWARM_ORIGIN = 'https://swarm.orivon.eth'
 const SWARM_LOAD_ROW_ID = `${SWARM_ORIGIN}#${SWARM_PROTOCOL_DECLARATION.id}@${SWARM_RECORD}`
 
 /** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
-/** A row a service reports failing: the facilitator row of THORChain, one of the rows the build describes. */
-const OWN_ROW_ID = 'builtin:thorchain'
+/** The payment rows the build's packets add. */
+const UNISWAP_ID = `${UNISWAP_ORIGIN}#${UNISWAP_SWAP.id}`
+const THORCHAIN_ID = `${THORCHAIN_ORIGIN}#${THORCHAIN_SWAP.id}`
+const BOLTZ_FACILITATOR_ID = `https://boltz.orivon.eth#${BOLTZ_SWAP.id}`
+const swapRows = (): NewInstalled[] => [
+  installed(UNISWAP_SWAP, 'payment', UNISWAP_ORIGIN),
+  installed(THORCHAIN_SWAP, 'payment', THORCHAIN_ORIGIN),
+  installed(BOLTZ_SWAP, 'payment', 'https://boltz.orivon.eth')
+]
+/** A row a service reports failing: the proxy tunnel, one of the rows the build describes. */
+const OWN_ROW_ID = 'builtin:socks5'
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
 const PRICES_ROW_ID = `${NODES_ORIGIN}#${PRICES_DECLARATION.id}`
 /** The Ethereum node as the first start leaves it: the row added from the site of the Helios packet. */
@@ -87,7 +95,7 @@ function world (): World {
     unlisted: new Map(),
     providers: new Set(),
     // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3://, eth:// and bzz:// integrations with the rows they declare, the `.eth` resolver, the Ethereum and Bitcoin Cryptos, the THORNode node and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), installed(SWARM_PROTOCOL_DECLARATION, SWARM_SCHEME, SWARM_ORIGIN), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_ORIGIN, { row: { record: SWARM_RECORD } }), ensPacketRow(), ethereumWallet(), bitcoinWallet(), thornodeNode(), boltzNode()),
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), installed(SWARM_PROTOCOL_DECLARATION, SWARM_SCHEME, SWARM_ORIGIN), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_ORIGIN, { row: { record: SWARM_RECORD } }), ensPacketRow(), ethereumWallet(), bitcoinWallet(), thornodeNode(), boltzNode(), ...swapRows()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -133,19 +141,19 @@ describe('the health of a row Orivon turned off', () => {
   it('is off, with the words of the list, whatever the row would report and whatever state it is in', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[NYM_ID, 'It sent addresses away.']])
-    expect(of(NYM_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
-    w.own.set(NYM_ID, failing('it stopped'))
-    expect(of(NYM_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.revoked = new Map([[SOCKS5_ID, 'It sent addresses away.']])
+    expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.own.set(SOCKS5_ID, failing('it stopped'))
+    expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
   })
 
   it('reports the row as it is once the list no longer names it', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[NYM_ID, 'No.']])
-    expect(of(NYM_ID).status).toBe('off')
+    w.revoked = new Map([[SOCKS5_ID, 'No.']])
+    expect(of(SOCKS5_ID).status).toBe('off')
     w.revoked = new Map()
-    expect(of(NYM_ID)).toEqual({ status: 'working' })
+    expect(of(SOCKS5_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -206,6 +214,8 @@ describe('the health of a node row', () => {
     const of = healthOver(w)
     ethereumNode(w, 'off')
     expect(of(HELIOS_ROW_ID)).toEqual({ status: 'off' })
+    // A tunnel row is idle only as the page shows it beside the default tunnel.
+    w.entries = w.entries.map((entry) => entry.id === SOCKS5_ID ? { ...entry, state: 'idle' } : entry)
     expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Not the one in use' })
   })
 })
@@ -215,15 +225,15 @@ describe('a row turned off while failing', () => {
     const w = world()
     let clock = 1000
     const of = healthOver(w, () => clock)
-    const ref = { id: NYM_ID, key: 'browser' }
+    const ref = { id: SOCKS5_ID, key: 'browser' }
     const switchTo = (state: 'on' | 'off'): void => { w.entries = (setState(w.entries, ref, state) as { entries: readonly IntegrationEntry[] }).entries }
-    w.own.set(NYM_ID, failing('it stopped'))
-    expect(of(NYM_ID)).toMatchObject({ status: 'failing', since: 1000 })
+    w.own.set(SOCKS5_ID, failing('it stopped'))
+    expect(of(SOCKS5_ID)).toMatchObject({ status: 'failing', since: 1000 })
     switchTo('off')
-    expect(of(NYM_ID)).toEqual({ status: 'off' })
+    expect(of(SOCKS5_ID)).toEqual({ status: 'off' })
     clock = 10000
     switchTo('on')
-    expect(of(NYM_ID)).toMatchObject({ status: 'failing', since: 10000 })
+    expect(of(SOCKS5_ID)).toMatchObject({ status: 'failing', since: 10000 })
   })
 })
 
@@ -279,7 +289,7 @@ describe('what a row uses', () => {
     const of = healthOver(w)
     const off = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'off') as { entries: readonly IntegrationEntry[] }).entries }
     const on = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'on') as { entries: readonly IntegrationEntry[] }).entries }
-    for (const id of [UNISWAP_ID, DIRECT_TRANSFER_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) expect(of(id)).toEqual({ status: 'working' })
+    for (const id of [UNISWAP_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) expect(of(id)).toEqual({ status: 'working' })
     ethereumNode(w, 'off')
     expect(of(UNISWAP_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
@@ -295,29 +305,6 @@ describe('what a row uses', () => {
     expect(of(THORCHAIN_ID)).toEqual({ status: 'working' })
     off(THORNODE_ROW_ID, THORNODE_CODE)
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no THORChain node', code: 'THORNODE_NET_0_1' })
-  })
-
-  it('has the direct transfer, which pays in the coin it is asked to pay, need setup only when neither coin can be paid', () => {
-    const w = world()
-    const of = healthOver(w)
-    const off = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'off') as { entries: readonly IntegrationEntry[] }).entries }
-    const on = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'on') as { entries: readonly IntegrationEntry[] }).entries }
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
-    // A person who pays in Ether switches the Bitcoin node off: Bitcoin is not paid, Ether still is, and nothing is wrong.
-    off(BITCOIN_ROW_ID, 'BTC_NET_0_1')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
-    // The Ethereum node is off too: no coin can be paid, and the first use nothing answers is named.
-    ethereumNode(w, 'off')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
-    // A person who pays in Bitcoin has the Ethereum node off alone.
-    on(BITCOIN_ROW_ID, 'BTC_NET_0_1')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
-    // A family answered in part is not whole: the Bitcoin wallet is off and the Ethereum node is off.
-    off(BITCOIN_WALLET_ID, 'BTC_0_1')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
-    // The Ethereum node is back: the Ethereum family is whole again whatever the Bitcoin wallet does.
-    ethereumNode(w, 'on')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
   })
 
   it('asks the router when no row stands for the code, and does not mind a use the row can do without', () => {
@@ -381,7 +368,7 @@ describe('whether a row can answer a use', () => {
       const w = world()
       state.apply(w)
       const health = builtinHealthOver(w)
-      for (const id of [ENS_ID, UNISWAP_ID, DIRECT_TRANSFER_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) {
+      for (const id of [ENS_ID, UNISWAP_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) {
         const row = rowOf(w, id)
         const warned = usesFactsOf(row, w.entries, undefined, { serves: health.serves }).filter((fact) => !fact.optional && !fact.answered && !fact.spared).map((fact) => fact.code)
         const status = health.healthOf(row)
@@ -572,8 +559,8 @@ describe('the health of an installed integration with a host', () => {
 
   it('never asks the host about a built-in row', () => {
     const w = withNode()
-    w.hosted.set(NYM_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
-    expect(healthOver(w)(NYM_ID)).toEqual({ status: 'working' })
+    w.hosted.set(SOCKS5_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
+    expect(healthOver(w)(SOCKS5_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -663,6 +650,6 @@ describe('the health of a row whose condition is not told to a site', () => {
   it('leaves a row the registration does not match alone', () => {
     const w = world()
     w.unlisted.set('builtin:other-row', stuck)
-    expect(builtinHealthOver(w).healthOf(w.entries.find((entry) => entry.id === NYM_ID) as IntegrationEntry).status).not.toBe('failing')
+    expect(builtinHealthOver(w).healthOf(w.entries.find((entry) => entry.id === SOCKS5_ID) as IntegrationEntry).status).not.toBe('failing')
   })
 })

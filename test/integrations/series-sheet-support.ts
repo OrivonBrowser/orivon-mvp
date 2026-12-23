@@ -115,8 +115,10 @@ export interface SeriesStepText {
   readonly explained: string | null
   readonly site: SiteWordsText | null
   readonly checks: string[]
-  /** A condition drawn inside a box of the request's or the site's words: it must never be. */
+  /** A condition drawn among the site's words: it must never be. */
   readonly checksInSiteBox: boolean
+  /** The caption of the box the conditions are drawn in, or null when the browser itself words them. */
+  readonly checksSaidIn: string | null
 }
 
 /** The shell's totals over the steps. */
@@ -156,7 +158,8 @@ export async function readSeries (page: Page): Promise<SeriesText> {
         explained: item.querySelector('.cs-explain') === null ? null : text(item, '.cs-explain-caption'),
         site: words(item.querySelector('.cs-site')),
         checks: Array.from(item.querySelectorAll('.cs-sstep-checks li'), (line) => clean(line.textContent)),
-        checksInSiteBox: item.querySelector('.cs-payload .cs-sstep-checks') !== null
+        checksInSiteBox: item.querySelector('.cs-site .cs-sstep-checks') !== null,
+        checksSaidIn: item.querySelector('.cs-payload:has(.cs-sstep-checks)') === null ? null : text(item, '.cs-payload:has(.cs-sstep-checks) .cs-payload-caption')
       })),
       closing: text(document, '.cs-series-closing')
     }

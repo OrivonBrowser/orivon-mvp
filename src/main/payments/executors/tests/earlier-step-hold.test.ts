@@ -1,21 +1,18 @@
 // A transaction a leg sends ahead of its own (an allowance, or a call that moves no Ether) holds the paying address from its send, whether or not a block shows it before
 // the quote ends: the leg ends, its record keeps the transaction, a payment from the address waits until the chain shows the transaction gone, and a launch that finds the
 // leg ended holds the address again. A leg sent behind a nonce nothing is known at is said to be stuck there.
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { ethereumAsset } from '../../../../payments/assets.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState, PendingStep, SentStep } from '../executor.js'
-import { createNonceLedger, GAP_AFTER_MS, PROBE_EVERY_MS } from '../nonce-ledger.js'
-import type { After, NonceLedger } from '../nonce-ledger.js'
+import { createPlaceLedger, GAP_AFTER_MS, PROBE_EVERY_MS } from '../place-ledger.js'
+import type { After, PlaceLedger } from '../place-ledger.js'
 import { channelRig, CONTRACT, ETH_INPUT, preparedFor, quoteFor } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
-import { ask, ETH_ADDRESS, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
-import { swapRig } from './uniswap-rig.js'
+import { ask, directExecutor, ETH_ADDRESS, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
 
 const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
-const DAI = ethereumAsset('mainnet', 'DAI')
-const USDC = ethereumAsset('mainnet', 'USDC')
 const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
 /** A payment that waits asks the chain again after a moment, whatever the ledger's clock says: the clock is moved by the test, and the wait is not for real time. */
@@ -32,7 +29,7 @@ function recorded (leg: ConfirmedLeg, told: Told[]): ConfirmedLeg {
 }
 
 interface World {
-  readonly nonces: NonceLedger
+  readonly nonces: PlaceLedger
   readonly signal: AbortSignal
   readonly eth: { readonly world: EthWorld }
   /** The first payment of the address, whose earlier transaction is sent and never mined: it ends when the quote does. */
@@ -45,34 +42,13 @@ interface World {
   /** Moves the clock the executors and the ledger read. */
   readonly pass: (ms: number) => void
   /** What the next launch has: an executor and a ledger of its own over the same chain. */
-  readonly restart: () => { readonly executor: LegExecutor, readonly nonces: NonceLedger }
+  readonly restart: () => { readonly executor: LegExecutor, readonly nonces: PlaceLedger }
 }
 
 const errorOf = async (run: Promise<unknown>): Promise<LegError> => {
   const caught = await run.then(() => undefined, (error: unknown) => error)
   if (!(caught instanceof LegError)) throw new Error('the payment was expected to end with a LegError')
   return caught
-}
-
-async function swap (): Promise<World> {
-  const r = swapRig()
-  r.eth.world.token = 10n ** 30n
-  r.world.mine = false
-  const nonces = createNonceLedger(() => r.world.now, quickly)
-  const executor = r.executor({ nonces })
-  const request = { from: DAI, to: USDC, amount: 1_500_000_000n }
-  return {
-    nonces, signal: r.signal, eth: r.eth,
-    first: async (told) => await errorOf(executor.start(recorded(await r.confirm(request, PAYEE), told), r.signal)),
-    next: async (signal) => await executor.start(await r.confirm(request, PAYEE), signal ?? r.signal),
-    mining: (on) => { r.world.mine = on },
-    signs: () => r.eth.world.signs,
-    pass: (ms) => { r.world.now += ms },
-    restart: () => {
-      const fresh = createNonceLedger(() => r.world.now, quickly)
-      return { executor: r.executor({ nonces: fresh }), nonces: fresh }
-    }
-  }
 }
 
 /** A facilitator whose first request is an allowance (a token goes in) or a call that moves no Ether (Ether goes in), then the request that pays. */
@@ -85,7 +61,7 @@ async function channel (from: 'DAI' | 'ETH'): Promise<World> {
     const request = (value: bigint, data: string) => ({ kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to: CONTRACT, value: value.toString(), data } })
     r.world.prepare = () => preparedFor('ETH', { steps: [request(0n, '0x11'), request(ETH_INPUT, '0xaabbcc'), { kind: 'wait' }] })
   }
-  const nonces = createNonceLedger(() => r.world.now, quickly)
+  const nonces = createPlaceLedger(() => r.world.now, quickly)
   const executor = r.executor({ nonces })
   return {
     nonces, signal: r.signal, eth: r.eth,
@@ -95,20 +71,19 @@ async function channel (from: 'DAI' | 'ETH'): Promise<World> {
     signs: () => r.eth.world.signs,
     pass: (ms) => { r.world.now += ms },
     restart: () => {
-      const fresh = createNonceLedger(() => r.world.now, quickly)
+      const fresh = createPlaceLedger(() => r.world.now, quickly)
       return { executor: r.executor({ nonces: fresh }), nonces: fresh }
     }
   }
 }
 
 const cases: ReadonlyArray<readonly [string, () => Promise<World>, SentStep]> = [
-  ['an allowance of a swap on Uniswap', swap, 'allowance'],
   ['an allowance ahead of a leg of an installed facilitator', async () => await channel('DAI'), 'step'],
   ['a call that moves no Ether ahead of a leg of an installed facilitator that takes Ether in', async () => await channel('ETH'), 'step']
 ]
 
 /** Whether the ledger makes a payment from the address wait: asked, and cancelled once it had no answer. */
-async function isHeld (nonces: NonceLedger): Promise<boolean> {
+async function isHeld (nonces: PlaceLedger): Promise<boolean> {
   const cancel = new AbortController()
   const outcome = nonces.exclusive(KEY, async () => false, cancel.signal).catch(() => true)
   await later(5)
@@ -123,6 +98,8 @@ describe.each(cases)('%s', (_name, make, kind) => {
     await world.first(told)
     expect(told).toHaveLength(1)
     expect(told[0]).toMatchObject({ step: kind, pending: { chainId: 1, from: ETH_ADDRESS, nonce: 5, txid: expect.stringMatching(/^0x[0-9a-f]{64}$/) } })
+    // The record holds the bytes that went out, so that the next launch knows them again.
+    expect(told[0]?.pending?.signedHex).toBe(bytesToHex(world.eth.world.sent[0] as Uint8Array))
   })
 
   it('holds the address after the quote ended on it, and the leg ended on an error that says it was not mined', async () => {
@@ -195,6 +172,19 @@ describe.each(cases)('%s', (_name, make, kind) => {
     expect(await isHeld(next.nonces)).toBe(false)
   })
 
+  it('is never called dropped from a record without its bytes, which nobody can look for: only the count of the address lets it go', async () => {
+    const world = await make()
+    const told: Told[] = []
+    await world.first(told)
+    const { signedHex: _signedHex, ...pending } = told[0]?.pending as PendingStep
+    const next = world.restart()
+    next.executor.adoptStep?.(pending, PAYER.origin)
+    world.pass(REFUSAL_GRACE_MS * 4)
+    expect(await isHeld(next.nonces)).toBe(true)
+    world.eth.world.count = 6
+    expect(await isHeld(next.nonces)).toBe(false)
+  })
+
   it('is let go on the person\'s word, so the address is free for the next payment', async () => {
     const world = await make()
     const told: Told[] = []
@@ -209,8 +199,8 @@ describe('a leg sent behind a nonce nothing is known at', () => {
   /** A direct transfer of Ether signed at nonce 6 while the chain's count is 5 and nothing is held at 5. */
   async function behindGap () {
     const plain = rig()
-    const nonces = createNonceLedger(() => plain.clock.now)
-    const executor = createDirectTransferExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    const nonces = createPlaceLedger(() => plain.clock.now)
+    const executor = directExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
     nonces.take(KEY, 5)
     const state = await executor.start(await plain.confirm(ask(ethereumAsset('mainnet', 'ETH'), 10n ** 17n), PAYEE), plain.signal)
     expect(state.nonce).toBe(6)

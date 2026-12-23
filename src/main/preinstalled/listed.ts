@@ -14,12 +14,16 @@ import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { ShippedLook } from '../integrations/icon-vetting.js'
 import type { ListedPackage } from '../integrations/package-names.js'
+import { runsPrograms } from '../integrations/declared-sockets.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import type { CarriedRow } from '../integrations/registry-assembly.js'
 import { loadRowEntryId } from '../../integrations/load-rows.js'
+import type { LegCarry } from '../payments/carried-legs.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import { carriedKeysOf } from '../settings/carried-settings.js'
-import { isRowCarry } from '../shipped-bundle/packet.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import type { BuiltInCarried } from '../integrations/built-in-carry.js'
+import { isBuiltInCarry, isPaymentCarry, isRowCarry } from '../shipped-bundle/packet.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
 import { factsOf } from './facts.js'
@@ -52,6 +56,12 @@ export interface ListedSite {
   readonly fromBuild?: true
 }
 
+/**
+ * Whether a start adds nothing of the listed site: every integration its listing names runs a program on this computer, whose grant is severe, so the person adds it
+ * from the package's page. A pass is not given such a site, and `run.ts` leaves out such a declaration of any site.
+ */
+export const isOfferedOnly = ({ declarations }: ListedSite): boolean => declarations !== undefined && declarations.length > 0 && declarations.every(runsPrograms)
+
 export interface Listed {
   /** The packages the build carries, in the order they are added: each is added before the shell's first window, so the profile holds its rows when the person first sees it. */
   readonly packets: readonly ListedSite[]
@@ -68,7 +78,7 @@ export function listSites (packets: readonly PacketListing[], sites: readonly Pr
       : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look, declarations: found.declarations, ...(found.info === undefined ? {} : { info: found.info }), ...(fromBuild === undefined ? {} : { fromBuild }) }
   }
   return {
-    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher }, true)),
+    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.later === undefined ? {} : { later: packet.later }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher }, true)),
     sites: sites.map((site) => from(siteStore(site.folder), site))
   }
 }
@@ -78,10 +88,10 @@ export function listSites (packets: readonly PacketListing[], sites: readonly Pr
  * build embedded it. Read from the list alone, never from what a profile holds, so a package whose origin holds nothing is still one of them.
  */
 export function listedPackagesOf (packets: readonly ListedSite[]): readonly ListedPackage[] {
-  return packets.flatMap(({ site, look }): ListedPackage[] => {
+  return packets.flatMap(({ site, look, info }): ListedPackage[] => {
     try {
       const title = look?.names[0]
-      return [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin: originOf(site), ...(title === undefined ? {} : { title }) }]
+      return [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin: originOf(site), ...(title === undefined ? {} : { title }), ...(info?.summary === undefined ? {} : { summary: info.summary }), ...(info?.description === undefined ? {} : { description: info.description }) }]
     } catch {
       // An address no site can have is refused where the packet is tried; it pairs nothing.
       return []
@@ -89,9 +99,13 @@ export function listedPackagesOf (packets: readonly ListedSite[]): readonly List
   })
 }
 
-/** The packages of `listedPackagesOf` whose packet this profile added at some time, as `added` says (the pre-install's record, which a removal does not unsay): a packet that was refused or never tried is none. */
-export function addedPackagesOf (packets: readonly ListedSite[], added: (origin: string) => boolean): readonly ListedPackage[] {
-  return listedPackagesOf(packets).filter(({ origin }) => added(origin))
+/**
+ * The packages of `listedPackagesOf` that stay on the shelf while they hold nothing: those whose packet this profile added at some time, as `added` says (the pre-install's record, which a removal
+ * does not unsay; a packet that was refused or never tried is none), and, with `offers`, those the person adds themselves (`isOfferedOnly`). A private session adds nothing, so it offers none.
+ */
+export function shelfPackagesOf (packets: readonly ListedSite[], added: (origin: string) => boolean, offers: boolean): readonly ListedPackage[] {
+  const offered = new Set(offers ? listedPackagesOf(packets.filter(isOfferedOnly)).map(({ origin }) => origin) : [])
+  return listedPackagesOf(packets).filter(({ origin }) => offered.has(origin) || added(origin))
 }
 
 /** The package names the list pairs with an origin, as a question: `listedPackagesOf`, and no other site is read as holding a packet's name. */
@@ -225,17 +239,46 @@ export async function listedDeclarations (packets: readonly ListedSite[], say: S
 }
 
 /**
- * The earlier built-in rows the build's packets took over, each with the id the registry gives the row that did: `origin#declaration@record.row`, the origin the packet is
+ * The earlier built-in rows the build's packets took over (a `RowCarry`'s row, and the row of a payment service that a `PaymentCarry` names), each with the id the registry gives the row that did: `origin#declaration@record.row`, the origin the packet is
  * added from. What a profile kept for an earlier row is read against this once its packet's rows are in the registry (`IntegrationsService.carryModes`).
  */
 export function rowCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_PACKETS): readonly CarriedRow[] {
   const { rows } = carriedKeysOf(packets)
-  return packets.flatMap((packet) => {
+  const earlier = paymentCarriesOf(packets).map(({ payment, to }): CarriedRow => ({ from: payment, entry: payment, to }))
+  return [...packets.flatMap((packet) => {
     try {
       const origin = originOf(packet)
       return (packet.carries ?? []).filter(isRowCarry).map((carry) => ({ from: carry.from, to: loadRowEntryId(origin, carry.declaration, carry.record, carry.row), ...(carry.setting === undefined || !rows.has(carry.setting.key) ? {} : { setting: carry.setting }) }))
     } catch {
       // An address no site can have is refused where the packet is tried; it carries nothing.
+      return []
+    }
+  }), ...earlier, ...builtInCarriesOf(packets).map(({ row, to }): CarriedRow => ({ from: row, entry: row, to, privateWindows: true }))]
+}
+
+/** The built-in rows of earlier versions that declarations of the build's packets took over (`BuiltInCarry`): the earlier row, the id the new row has, and the principals the two run as. */
+export function builtInCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_PACKETS): readonly (BuiltInCarried & { readonly row: string, readonly to: string })[] {
+  return packets.flatMap((packet) => {
+    try {
+      const origin = originOf(packet)
+      return (packet.carries ?? []).filter(isBuiltInCarry).flatMap(({ builtIn, earlierOrigin, declaration }) => {
+        const was = integrationPrincipal(earlierOrigin, declaration)
+        const now = integrationPrincipal(origin, declaration)
+        return was === null || now === null ? [] : [{ row: builtIn, to: `${origin}#${declaration}`, was, now }]
+      })
+    } catch {
+      return []
+    }
+  })
+}
+
+/** The payment services of earlier versions that declarations of the build's packets took over, each with the id the facilitator has now (`origin#declaration`). */
+export function paymentCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_PACKETS): readonly LegCarry[] {
+  return packets.flatMap((packet) => {
+    try {
+      const origin = originOf(packet)
+      return (packet.carries ?? []).filter(isPaymentCarry).map(({ payment, declaration, beside, leg, earlier, keepsUnread }): LegCarry => ({ payment, to: `${origin}#${declaration}`, ...(keepsUnread === undefined ? {} : { keepsUnread }), ...(beside === undefined ? {} : { beside }), leg, ...(earlier === undefined ? {} : { earlier }) }))
+    } catch {
       return []
     }
   })

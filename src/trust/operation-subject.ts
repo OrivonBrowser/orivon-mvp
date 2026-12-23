@@ -1,6 +1,6 @@
 // The identifiers a Web3 Score provider files an operation's rating under: the `caip10:` identifier of the contract the
 // operation calls, and the `evmcode:` identifier of the code it runs (docs/architecture/web3-score-provider.md section
-// Identifiers). Pure; the code-shape hash `evmcodeFor` takes is made in src/wallet/eth/code-shape.ts (see README.md's Design notes).
+// Identifiers). Pure; the code-shape hash `evmcodeFor` takes is made by the installed Crypto of the chain (see README.md's Design notes).
 
 export interface OperationTarget {
   /** An EVM chain: its number, its CAIP-2 name (`eip155:1`) or the number as decimal text. A chain of another namespace has no subject yet. */
@@ -47,11 +47,23 @@ export function isCaip10 (id: string): boolean {
   return CAIP10.test(id) && Number.isSafeInteger(Number(id.split(':')[2]))
 }
 
+const SUBJECT = /^[a-z][a-z0-9-]{1,31}:[\x21-\x7e]{1,222}$/
+
+/** Whether `id` is `<type>:<value>` a provider may file a rating under: an identifier of an EVM chain in the exact form this file writes, any other type one line of plain text. */
+export function isSubjectId (id: string): boolean {
+  if (id.startsWith('caip10:eip155:')) return isCaip10(id)
+  if (id.startsWith('evmcode:eip155:')) return isEvmcode(id)
+  return SUBJECT.test(id)
+}
+
+/** The address of a `caip10:` identifier of an EVM chain, or undefined for any other. */
+export const addressOfCaip10 = (id: string): string | undefined => isCaip10(id) ? id.slice(id.lastIndexOf(':') + 1) : undefined
+
 const hexOf = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 /**
- * The `evmcode:` identifier of a contract whose code shape hashes to `codeShapeHash` (32 bytes, from `codeShapeHash` in
- * src/wallet/eth/code-shape.ts or an account proof's code hash) and whose ERC-1967 implementation slot holds `slotWord`,
+ * The `evmcode:` identifier of a contract whose code shape hashes to `codeShapeHash` (32 bytes: a Crypto's hash of
+ * the code's shape, or an account proof's code hash) and whose ERC-1967 implementation slot holds `slotWord`,
  * or undefined when this build has none: a chain it does not name, a hash that is not a code's (none, or an account
  * without code), a slot word of another size, or one that is not an address. A zero slot leaves the implementation out.
  */

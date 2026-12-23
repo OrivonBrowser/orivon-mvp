@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { encodeFunctionData, keccak256, parseAbi, toFunctionSelector } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirmOnce, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { Reply, RpcCall, RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
@@ -197,7 +197,9 @@ async function sheetOf (id: string, to: string, data: string, answer: 'reject' |
   return read
 }
 
-const wordsLines = (): string[] => mainOutput(app).split('\n').filter((line) => line.includes('[sheet-words]')).map((line) => line.slice(line.indexOf('[sheet-words]')))
+const BY_CODE = '[sheet-words] rated by its code'
+/** The lines the signing sheet leaves in the log, without the name of the Crypto that read the request. */
+const wordsLines = (): string[] => mainOutput(app).split('\n').filter((line) => line.includes('[sheet-words]')).map((line) => line.slice(line.indexOf('[sheet-words]')).replace('[sheet-words] Orivon Ethereum: ', '[sheet-words] '))
 
 it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider that explains the function says it does, with the values read from the data and the signer marked, and keeps the sentence in a tight window', async () => {
   const before = wordsLines().length
@@ -216,7 +218,7 @@ it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider t
   // The Account draws its panel in the sheet, which leaves no Details list: the provider's note goes in the block, under its label.
   expect(roomy.explain?.note).toBe(`What ${FIRST} says ${NOTE}`)
   expect(roomy.shellRows.concat(roomy.payloadRows).some((row) => row.startsWith('Data:'))).toBe(false)
-  expect(roomy.chips).toEqual([])
+  expect(roomy.saidChips).toEqual([])
   expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk medium by flag`])
 
   try {
@@ -234,12 +236,12 @@ it('[app:eth-0-1-sign-says-when-providers-cannot-explain-a-call] shows the plain
   const split = await sheetOf('providers-disagree', SPLIT, registerData)
   expect(split.explain).toBeNull()
   expect(split.headline).toBe(`Contract call (unknown function ${SELECTOR})`)
-  expect(split.chips).toEqual(['Your Web3 Score providers disagree on what this function is'])
+  expect(split.saidChips).toEqual(['Your Web3 Score providers disagree on what this function is'])
 
   const short = await sheetOf('data-does-not-fit', BROKEN, registerData.slice(0, registerData.length - 16))
   expect(short.explain).toBeNull()
   expect(short.headline).toBe(`Contract call (unknown function ${SELECTOR})`)
-  expect(short.chips).toEqual([`The data does not fit the function ${FIRST} names`])
+  expect(short.saidChips).toEqual([`The data does not fit the function ${FIRST} names`])
 
   const said = wordsLines().slice(before)
   expect(said).toHaveLength(2)
@@ -291,7 +293,7 @@ it('[app:eth-0-1-sign-rates-a-copy-by-its-code] explains a call to a per-person 
   expect(copy.operation).toBe(`Operation L3 (${FIRST})`)
   expect(copy.explain).toMatchObject({ caption: `${FIRST} explains`, does: 'Reserves a name for you before it is paid for', tags: [] })
   expect([copy.risk, copy.confirm]).toEqual(['Low risk', 'Sign'])
-  expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk low by agreed; by code`])
+  expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk low by agreed`, BY_CODE])
   expect(first.asked).toContain(`/score/operation/${bucketOf(CODE_ID)}.json`)
 
   const calls = rpc.calls.filter((call) => String(call.params[0]).toLowerCase() === CLONE).map((call) => call.method)
@@ -309,7 +311,7 @@ it('[app:eth-0-1-sign-rates-a-copy-by-its-code] explains a call to a per-person 
     expect(off.operation).toContain('not rated')
     expect(off.explain).toBeNull()
     expect([off.risk, off.confirm]).toEqual(['High risk', 'Sign (press twice)'])
-    expect(wordsLines()).toEqual(['[sheet-words] not explained: none; risk high by not-judged; no code id: not-proven'])
+    expect(wordsLines()).toEqual(['[sheet-words] not explained: none; risk high by not-judged', '[sheet-words] no code id: not-proven'])
   } finally {
     await closeElectron(app).catch(() => {})
     app = proven.app
@@ -342,7 +344,7 @@ it('[app:eth-0-1-sign-explains-the-calls-a-multicall-makes] draws the sentence o
   const stranger = await sheetOf('multicall-unexplained-item', CLONE, multicallData(items[0] as string, `12345678${'00'.repeat(32)}`))
   expect(stranger.explain).toBeNull()
   expect(stranger.headline).toBe(`Contract call (unknown function ${toFunctionSelector('multicall(bytes[])')})`)
-  expect(stranger.chips).toEqual([`The data does not fit the function ${FIRST} names`])
+  expect(stranger.saidChips).toEqual([`The data does not fit the function ${FIRST} names`])
   expect([stranger.risk, stranger.confirm]).toEqual(['High risk', 'Sign (press twice)'])
 
   const nameless = await sheetOf('multicall-broken-name', CLONE, multicallData(encodeFunctionData({ abi: parseAbi(['function setAddress(bytes name, address to)']), args: ['0x05616c696365', RESOLVER] } as never).slice(2)))
@@ -351,10 +353,10 @@ it('[app:eth-0-1-sign-explains-the-calls-a-multicall-makes] draws the sentence o
 
   const said = wordsLines().slice(before)
   expect(said).toEqual([
-    `[sheet-words] explained by ${FIRST}; 2 items; risk low by agreed; by code`,
-    `[sheet-words] explained by ${FIRST}; 5 items; risk low by agreed; by code`,
-    '[sheet-words] not explained: no-fit (item-unexplained); risk high by no-fit; by code',
-    '[sheet-words] not explained: no-fit (dns-name); risk high by no-fit; by code'
+    `[sheet-words] explained by ${FIRST}; 2 items; risk low by agreed`, BY_CODE,
+    `[sheet-words] explained by ${FIRST}; 5 items; risk low by agreed`, BY_CODE,
+    '[sheet-words] not explained: no-fit (item-unexplained); risk high by no-fit', BY_CODE,
+    '[sheet-words] not explained: no-fit (dns-name); risk high by no-fit', BY_CODE
   ])
   for (const line of said) for (const secret of [CLONE, SIGNER, 'alice', 'example.eth', RESOLVER, setAddressData('alice.v1.example.eth').slice(0, 8)]) expect(line.toLowerCase()).not.toContain(secret.toLowerCase())
 }, QA_TEST_TIMEOUT_MS * 5)

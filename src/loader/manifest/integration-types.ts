@@ -17,6 +17,7 @@ import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isRecord, reject } from './
 import { readNameCallContracts } from './name-call-contracts.js'
 import { readNameGateways, readProtocolGateways } from './name-gateways.js'
 import { readLoadRows } from './load-rows.js'
+import { readCoinAssets, readPageDoors, readSignedSends } from './crypto-members.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
 const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
@@ -26,7 +27,7 @@ const COMPANION_CODES: readonly string[] = ['NAMES_PAY_0_1', 'NAMES_OWNER_0_1']
 export const NAMES_CODES: readonly string[] = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3', ...COMPANION_CODES]
 const LOOKUP_CODES: readonly string[] = NAMES_CODES.filter((code) => !COMPANION_CODES.includes(code))
 const orList = (items: readonly string[]): string => `${items.slice(0, -1).join(', ')} or ${items.at(-1) ?? ''}`
-const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
+const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.@>-]{1,64}$/
 const OUTPUT_KIND = /^[a-z][a-z0-9-]{0,31}$/
 const MAX_OUTPUTS = 16
 
@@ -175,7 +176,12 @@ function nonDefaultPortOffComputer (endpoint: string): boolean {
 
 /** Readers for every type but `account`, keyed by `type`. */
 export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, (raw: Fields, path: string) => Fields>> = {
-  crypto: codes,
+  crypto: (raw, path) => {
+    const own = codes(raw, path)
+    const listed = own.codes as readonly string[] | undefined ?? []
+    const assets = readCoinAssets(raw, path)
+    return compact({ ...own, page: readPageDoors(raw, path, listed), assets, sends: readSignedSends(raw, path, listed, assets ?? []) })
+  },
   'address-list': (raw, path) => {
     const own = codes(raw, path)
     return compact({ ...own, paths: readListPaths(raw, path, own.codes as readonly string[] | undefined ?? []) })

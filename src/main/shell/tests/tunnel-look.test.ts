@@ -44,9 +44,9 @@ describe('the look of the page in a tab', () => {
   })
 
   it('is on the tab\'s tunnel, whatever the website would have gone through by itself, and is that profile\'s health', () => {
-    const r = routes({ kindOf: () => undefined, sessionTunnel: 'nym', states: { 'orivon-tunnel-profile': 'down' } })
+    const r = routes({ kindOf: () => undefined, sessionTunnel: 'nym', states: { 'orivon-tunnel-profile:nym': 'down' } })
     expect(pageTunnelLook(r, page({ choice: 'nym' }))).toEqual({ mark: 'down', via: 'nym' })
-    expect(r.asked).toEqual(['orivon-tunnel-profile'])
+    expect(r.asked).toEqual(['orivon-tunnel-profile:nym'])
     expect(pageTunnelLook(routes({ kindOf: () => 'nym', sessionTunnel: 'socks5' }), page({ choice: 'socks5' }))).toEqual({ mark: 'on', via: 'socks5' })
   })
 
@@ -59,9 +59,9 @@ describe('the look of the page in a tab', () => {
     expect(pageTunnelLook(r, page({ choice: 'direct' }))).toEqual({ mark: 'on', via: 'nym' })
   })
 
-  it('is on the tunnel that carries the installed tunnel a tab chose while none is active, and is the installed tunnel\'s own profile\'s health', () => {
-    const r = routes({ kindOf: () => 'nym', sessionTunnel: 'nym', states: { 'orivon-third-party-tunnel-profile': 'down' } })
-    expect(pageTunnelLook(r, page({ choice: 'integration' }))).toEqual({ mark: 'down', via: 'nym' })
+  it('stays on the installed tunnel a tab chose while that tunnel cannot be used, and shows it down', () => {
+    const r = routes({ kindOf: () => 'nym', sessionTunnel: 'integration', states: { 'orivon-third-party-tunnel-profile': 'down' } })
+    expect(pageTunnelLook(r, page({ choice: 'integration' }))).toEqual({ mark: 'down', via: 'integration' })
     expect(r.asked).toEqual(['orivon-third-party-tunnel-profile'])
   })
 
@@ -114,14 +114,14 @@ describe('the look of a new tab', () => {
   it('goes through the tunnel every website takes while the tunnel settings cannot be read', () => {
     const r = routes({ unreadable: true, profileFor: () => 'nym' })
     expect(newTabTunnelLook(r, undefined)).toEqual({ mark: 'on', via: 'nym' })
-    expect(r.asked).toEqual(['orivon-tunnel-profile'])
+    expect(r.asked).toEqual(['orivon-tunnel-profile:nym'])
     expect(newTabTunnelLook(routes({ unreadable: true }), undefined)).toEqual({ mark: null, via: null })
   })
 
   it('goes through that tunnel for a direct tab too, which yields to it as to a website\'s own tunnel, but keeps a tunnel the tab chose', () => {
     const r = routes({ unreadable: true, profileFor: () => 'nym' })
     expect(newTabTunnelLook(r, 'direct')).toEqual({ mark: 'on', via: 'nym' })
-    expect(r.asked).toEqual(['orivon-tunnel-profile'])
+    expect(r.asked).toEqual(['orivon-tunnel-profile:nym'])
     expect(newTabTunnelLook(routes({ unreadable: true, profileFor: () => 'nym' }), 'socks5')).toEqual({ mark: 'on', via: 'socks5' })
   })
 })

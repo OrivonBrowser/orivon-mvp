@@ -141,6 +141,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
    */
   readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
+  /** What the person calls each tunnel, for the lines that say which one a load waits on. A key with no name is a tunnel that is gone. */
+  readonly tunnelNames?: Readonly<Partial<Record<TunnelRoute, string>>>
   /** The person's order of sources and what each does. Absent: the order a new profile starts with (`DEFAULT_LOAD_ORDER`). */
   readonly loadOrder?: readonly LoadRow[]
   /** Whether main found NO proxy configured for the default session, as of
@@ -182,7 +184,7 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * For each tunnel, whether the local nodes may serve a website whose profile is that tunnel's. They run outside the tunnel unless
    * the whole browser is on it, so a tunnel is true when "Use tunnel to run network nodes" is off (the person accepted direct nodes),
    * or when it is the tunnel the nodes themselves run through, so that a website on the other tunnel never reads through the exit
-   * the nodes use. Absent: false for both.
+   * the nodes use. Absent: false for every tunnel.
    */
   readonly tunnelSitesReadNodes?: Readonly<Partial<Record<TunnelRoute, boolean>>>
   /** The local nodes run through the tunnel (the whole browser is on it and "Use tunnel to run network nodes" is on): their reads wait as long as the tunnel does. Absent: they are direct, and wait as a direct connection does. */

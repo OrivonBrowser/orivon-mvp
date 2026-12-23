@@ -7,8 +7,7 @@ URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`system-roots.ts`](sys
 fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); no protocol of its own: each is an integration of a package ([`../packages/`](../packages/)), added as "Adding a protocol" says; the
 gateway scheduling the content-addressed readers share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
-that runs a node of Orivon's own on this computer; [`car/`](car/), the one writer of a CAR; and [`nym-tunnel/`](nym-tunnel/), the
-process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`servers/`](servers/): the rules for a server address the person types.
+that runs a node of Orivon's own on this computer; [`car/`](car/), the one writer of a CAR; [`tar/`](tar/), the one writer of the ustar archive a folder is posted as; and [`servers/`](servers/): the rules for a server address the person types.
 
 Three top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains and the address schemes no protocol
 or integration may claim (`RESERVED_SCHEMES`: the schemes the external-link gate never hands out, the link schemes with a grammar of their own, the schemes Orivon registers itself and a snapshot of IANA's permanent ones, [`iana-uri-schemes.json`](iana-uri-schemes.json), so a provisional one stays open) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the server address check (`servers/`) also read, and `rootZoneHolds`, over the snapshot [`iana-root-zone.json`](iana-root-zone.json); [`found-domains.ts`](found-domains.ts), the record of domains a proxy is found to resolve,
@@ -16,7 +15,7 @@ or integration may claim (`RESERVED_SCHEMES`: the schemes the external-link gate
 [`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which drops each malformed or
 reserved namespace of an installed name-resolution integration. [`row-says.ts`](row-says.ts), the words of an installed row, named and quoted as its integration's. `address.ts`'s `claimSchemes` takes, at each change of the registry, the schemes `protocol` integrations serve as `SchemeClaim`s (checked by [`scheme-claims.ts`](scheme-claims.ts), `acceptedClaims`, in main and in the verifier host), and every scheme-reading method reads both as one set; `onClaimsChanged` tells a listener after each claim that changes the set.
 
-**Durable**, except `verifier-host/`, `local-node/` and `nym-tunnel/`, which are tied to Electron.
+**Durable**, except `verifier-host/` and `local-node/`, which are tied to Electron.
 
 **What it depends on.** The top-level files depend only on [`resolution/`](resolution/) and, for `registry.ts`'s check of what a source reports it loaded, on
 [`../standards/record-identity.ts`](../standards/record-identity.ts) and [`record-reading.ts`](../standards/record-reading.ts), and `reserved-names.ts` on `../standards/`. Each folder's own `README.md` says what it depends on.

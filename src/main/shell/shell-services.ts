@@ -1,9 +1,11 @@
 // What every shell window in this process shares. A store built per window
 // would give each its own in-memory copy of one file, and the last to write
 // would win.
+import { tunnelNameOf } from '../permissions/site-info-tunnel.js'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, safeStorage, session } from 'electron'
+import { askQuestion } from './question/ask-question.js'
 import { BookmarkStore } from '../browsing/bookmarks.js'
 import { defaultBookmarks } from '../default-profile/default-profile.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
@@ -13,7 +15,7 @@ import { openSchemeChoices } from '../scheme-routing/migrate-scheme-choices.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
 import { SearchEngineStore } from '../browsing/search-engine-store.js'
 import { InternalPageRegistry } from '../pages/internal-registry.js'
-import { NYM_HELD_SETTINGS } from '../settings/settings-file.js'
+import { heldSettings } from '../settings/settings-file.js'
 import { SettingsStore } from '../settings/settings-store.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { UpdateOffer } from '../install/app-updates.js'
@@ -77,7 +79,6 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { TunnelLook } from '../route/tunnel-mark.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import type { SubsystemContext } from '../registry.js'
-import { modelsSlot } from '../registry-models.js'
 import { webFetchSlot } from '../registry-web-fetch.js'
 import type { CallTracker } from '../standards/call-tracker.js'
 import { scoreAnswerKeptMs } from '../verifier/test-seam.js'
@@ -178,7 +179,7 @@ export interface ShellServices {
 
 export function createShellServices (userDataPath: string, runtime: Runtime, ctx: SubsystemContext, platform: NodeJS.Platform = process.platform): ShellServices {
   const shortcutStore = new ShortcutStore(join(userDataPath, 'shortcuts.json'), platform)
-  const settings = new SettingsStore(join(userDataPath, 'settings.json'), runtime.launch.kind === 'private' && runtime.launch.tunnel === 'nym' ? NYM_HELD_SETTINGS : undefined)
+  const settings = new SettingsStore(join(userDataPath, 'settings.json'), runtime.launch.kind === 'private' && runtime.launch.tunnel !== undefined ? heldSettings(runtime.launch.tunnel) : undefined)
   const zoomStore = new ZoomStore(join(userDataPath, 'zoom.json'))
   const internalPages = new InternalPageRegistry()
   const windows = new WindowRegistry()
@@ -196,6 +197,12 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     rmSync(join(userDataPath, 'app-use.json'), { force: true })
   } catch {}
   const scoreSources = createScoreSources(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
+  /** `look` with the name of its tunnel, for the button's words. */
+  const named = (look: TunnelLook): TunnelLook => {
+    const name = tunnelNameOf(ctx, look.via)
+    return name === undefined ? look : { ...look, name }
+  }
+
   return {
     browserUpdate: createBrowserUpdate({ app, windows, kiosk }),
     bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarks(currentDefaultProfileDir()) : undefined),
@@ -221,7 +228,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     extensionsLoaded: createLoadedExtensions(session.defaultSession),
     featured: new FeaturedStore(runtime.isPrivate ? null : join(userDataPath, 'new-tab.json')),
     newTabBackground: new BackgroundStore(join(userDataPath, NEW_TAB_BACKGROUND_FILE), settings),
-    history: new HistoryService(openedHistory.store, settings, openedHistory.problem, Date.now, (from, to) => { closedTabs.forgetBetween(from, to); modelsSlot.get(ctx)?.forgetCalls(from, to); webFetchSlot.get(ctx)?.forgetReads(from, to) }),
+    history: new HistoryService(openedHistory.store, settings, openedHistory.problem, Date.now, (from, to) => { closedTabs.forgetBetween(from, to); webFetchSlot.get(ctx)?.forgetReads(from, to) }),
     hidDevices: new HidApprovals(runtime.isPrivate ? null : join(userDataPath, 'hid-devices.json')),
     hidIntegrationDevices: integrationHidApprovals(userDataPath, runtime.isPrivate),
     schemeChoices: openSchemeChoices(userDataPath, runtime.isPrivate, ctx.integrations),
@@ -230,7 +237,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     kiosk,
     passwords: openVault({ path: join(userDataPath, 'passwords.json'), isPrivate: runtime.isPrivate, storage: devPasswordStorage() ?? safeStorage }),
     passwordCode: createPasswordCode(() => ctx.standards?.router),
-    profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf),
+    profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf, { defaultKind: () => String(settings.get('network.route.kind')), say: (message) => { void askQuestion({}, { kind: 'notice', title: 'No private window was opened', message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[private] saying why no window opened failed:', error) }) } }),
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate, seedsFile: join(currentDefaultProfileDir(), 'site-engines.json') }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
@@ -249,9 +256,9 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
         if (origin === null || routes === undefined) return { mark: null, via: null }
         // The session a page runs in decides how it leaves, not only its own origin: a popup adopted into an app's session goes where the app does.
         const holder = partition === undefined ? session.defaultSession : session.fromPartition(partition)
-        return pageTunnelLook(routes, { origin, holder, temporary: isTemporaryRoutePartition(partition), choice })
+        return named(pageTunnelLook(routes, { origin, holder, temporary: isTemporaryRoutePartition(partition), choice }))
       },
-      newTabLookOf: (choice) => ctx.routes === undefined ? { mark: null, via: null } : newTabTunnelLook(ctx.routes, choice),
+      newTabLookOf: (choice) => ctx.routes === undefined ? { mark: null, via: null } : named(newTabTunnelLook(ctx.routes, choice)),
       isApp: hasOwnPartition,
       onChange: (listener) => ctx.routes?.hub.onChange(() => { listener() }) ?? (() => {})
     },

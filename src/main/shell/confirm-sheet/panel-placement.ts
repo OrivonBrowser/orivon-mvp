@@ -4,7 +4,7 @@
 // its page draws) is one input of the bands, narrowed there to what the room leaves. It decides nothing the person answers: the panel can reject and nothing else, and a
 // key typed in it, a height it asks for or a change of the sheet's bands restarts the sheet's guard.
 import type { BaseWindow } from 'electron'
-import { bandsOf, panelRectFor } from './panel-layout.js'
+import { STRIP_PX, bandsOf, panelRectFor } from './panel-layout.js'
 import type { PanelBands } from './panel-layout.js'
 import { cleanFailure, cleanPanelName } from './confirm-spec.js'
 import type { ConfirmBody, ConfirmSpec, PanelFrame } from './confirm-spec.js'
@@ -60,6 +60,8 @@ interface Current {
   reported: PanelBox | null
   panel: OpenedPanel | null
   attempted: boolean
+  /** How many questions about a device are up above the panel. */
+  asking: number
   /** The last rectangle handed out, so a change restarts the guard once. */
   last: string
 }
@@ -110,7 +112,8 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
     const room = deps.sheetHeight()
     if (room === null) return 'no-room'
     const zoom = deps.viewBounds()?.zoom
-    const wanted = target.wanted === null ? null : target.wanted / (finiteZoom(zoom) ? zoom : 1)
+    // A question above the panel takes its own room of the box, so the sheet grows by it and the panel stays as tall as it asked.
+    const wanted = target.wanted === null ? null : target.wanted / (finiteZoom(zoom) ? zoom : 1) + (target.asking > 0 ? STRIP_PX : 0)
     const bands = bandsOf(target.spec, room, wanted)
     if (bands.top === target.bands.top && bands.height === target.bands.height) return 'same'
     target.bands = bands
@@ -133,7 +136,17 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
         placement: () => place(target),
         context: target.spec.setup === true ? null : { code: target.spec.code, facts: target.spec.facts, operationId: target.spec.operationId ?? target.id },
         hooks: {
-          chooseDevice: async (spec) => current === target ? await deps.chooseDevice(target.id, spec) : null,
+          chooseDevice: async (spec) => {
+            if (current !== target) return null
+            target.asking += 1
+            refit(target)
+            try {
+              return await deps.chooseDevice(target.id, spec)
+            } finally {
+              target.asking -= 1
+              if (current === target) refit(target)
+            }
+          },
           camera: (on) => { if (current === target) deps.camera(target.id, on) },
           key: () => { if (current === target) deps.rearm() },
           leave: () => { if (current === target) deps.leave() },
@@ -174,7 +187,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       const height = deps.sheetHeight()
       if (height === null) return { body: withoutPanel(spec.body), noRoom: true }
       const bands = bandsOf(spec, height)
-      current = { id, spec, resolved, bands, wanted: null, reported: null, panel: null, attempted: false, last: '' }
+      current = { id, spec, resolved, bands, wanted: null, reported: null, panel: null, attempted: false, asking: 0, last: '' }
       return { body: spec.body, panel: { name: cleanPanelName(resolved.name), ...bands } }
     },
     frame: (command, shownId) => {

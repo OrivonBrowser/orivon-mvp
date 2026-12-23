@@ -37,12 +37,12 @@ const SAMPLES: Record<IntegrationType, Integration> = {
 const ofGroup = (group: GroupKind): string[] => INTEGRATION_TYPES.filter((type) => GROUP_BY_TYPE[type] === group).sort()
 
 describe('the group of each type', () => {
-  it('is exclusive for ai-agent, crypto, tunnel, dashboard, link-scheme and protocol', () => {
-    expect(ofGroup('exclusive')).toEqual(['ai-agent', 'crypto', 'dashboard', 'link-scheme', 'protocol', 'tunnel'])
+  it('is exclusive for ai-agent, crypto, dashboard, link-scheme and protocol', () => {
+    expect(ofGroup('exclusive')).toEqual(['ai-agent', 'crypto', 'dashboard', 'link-scheme', 'protocol'])
   })
 
-  it('is ordered for network-node, name-resolution, data-gathering and web3-score', () => {
-    expect(ofGroup('ordered')).toEqual(['data-gathering', 'name-resolution', 'network-node', 'web3-score'])
+  it('is ordered for network-node, name-resolution, data-gathering, tunnel and web3-score', () => {
+    expect(ofGroup('ordered')).toEqual(['data-gathering', 'name-resolution', 'network-node', 'tunnel', 'web3-score'])
   })
 
   it('is additive for every other type', () => {
@@ -237,7 +237,7 @@ describe('a widget key of the dashboard type', () => {
   it('groups additively, while every other key of the type and the type itself keep their group', () => {
     expect(groupOf('dashboard', widgetKey('weather'))).toBe('additive')
     expect(groupOf('dashboard', 'dashboard')).toBe('exclusive')
-    expect(groupOf('tunnel', widgetKey('weather'))).toBe('exclusive')
+    expect(groupOf('crypto', widgetKey('weather'))).toBe('exclusive')
     expect(isWidgetKey('widget:weather')).toBe(true)
     expect(isWidgetKey('dashboard')).toBe(false)
   })

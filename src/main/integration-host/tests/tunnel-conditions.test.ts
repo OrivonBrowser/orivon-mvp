@@ -57,6 +57,13 @@ describe('a tunnel whose connections are refused', () => {
     expect(conditions.conditionOf(TUNNEL)).toMatchObject({ status: 'failing', strikes: STRIKE_LIMIT, reason: 'the tunnel\'s code refused a connection (unavailable): "the exit is full"' })
   })
 
+  it('counts nothing for a name the far end says does not exist, or a destination it says refused or never answered', async () => {
+    const { conditions, open, lines } = rig()
+    for (let i = 0; i < STRIKE_LIMIT; i += 1) { await open(TUNNEL, refusedBy('notFound', 'no such name')); await open(TUNNEL, refusedBy('reset', 'refused')) }
+    expect(conditions.conditionOf(TUNNEL)).toBeUndefined()
+    expect(lines).toHaveLength(STRIKE_LIMIT * 2)
+  })
+
   it('clears at the first connection that is carried, so one that works in between is never failing', async () => {
     const { conditions, open } = rig()
     await open(TUNNEL, refusedBy('unavailable', 'no'))

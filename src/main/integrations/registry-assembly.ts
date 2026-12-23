@@ -1,9 +1,9 @@
 // Puts the registry together at start-up from three sources: the installed rows the person's files hold, the built-ins this
 // build ships, and what the person chose for each built-in. The files are untrusted, so the result is repaired until the
 // groups hold again, as if it had been reached by valid edits.
-import { DEFAULTED_TYPES, ONE_LIST_TYPES, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, ONE_LIST_TYPES, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf, statesOf } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
-import { add, setState } from '../../integrations/registry-edit.js'
+import { add, move, setPrivateWindows, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_ROWS, choiceOf } from './entry-codec.js'
@@ -18,7 +18,7 @@ export const choiceKey = (ref: { readonly id: string, readonly key: string }): s
 function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): IntegrationEntry {
   if (choice === undefined) return fresh
   const { isDefault: _, privateWindows: __, ...rest } = fresh
-  const states = STATES_BY_GROUP[groupOf(fresh.type, fresh.key)]
+  const states = statesOf(fresh.type, fresh.key)
   return {
     ...rest,
     order: choice.order,
@@ -27,6 +27,9 @@ function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): In
     ...(choice.privateWindows === undefined ? {} : { privateWindows: choice.privateWindows })
   }
 }
+
+/** A built-in tunnel kept as `idle`: an earlier build wrote it, whose tunnels could not be moved, so its place is no choice of the person's and it lands below what they added. */
+const placedByNobody = (row: IntegrationEntry, choice: BuiltInChoice): boolean => row.type === 'tunnel' && choice.state === 'idle'
 
 /** The place right after the nearest built-in of the same list that comes before `description` by its place and is in `rows` (the start when none is). */
 function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], description: NewBuiltIn): NewBuiltIn {
@@ -43,7 +46,11 @@ function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly New
 /** A row an earlier build kept under a plain id and the id of the row that took over from it: the id the earlier row had, and the registry's id for the row that holds its place now. */
 export interface CarriedRow {
   readonly from: string
+  /** The earlier row's id in the registry, when it was not a row of the load order. */
+  readonly entry?: string
   readonly to: string
+  /** The earlier row's private windows choice goes with its mode (a `BuiltInCarry`); a row of the load order had none. */
+  readonly privateWindows?: true
   /** The retired setting that switched the row's service, when the earlier build had one (`RowCarry.setting`). */
   readonly setting?: CarriedSetting
 }
@@ -54,8 +61,10 @@ export interface EarlierMode {
   readonly mode: EntryState
 }
 
-/** The type of the rows an earlier build kept choices for: `carriedModes` reads a kept choice by its id alone. */
+/** The type of the rows a kept load order names: `carriedModes` reads a kept choice by its id alone. */
 const EARLIER_ROW_TYPE = 'data-gathering'
+/** The types of the rows that take over from a built-in one. */
+const CARRIED_TYPES: ReadonlySet<IntegrationEntry['type']> = new Set([EARLIER_ROW_TYPE, 'payment', 'ai-agent'])
 
 /**
  * `remembered` with each of `kept` as the choice the person made for the earlier row it took over from, in place of any choice already kept for that row: an order the settings
@@ -74,19 +83,29 @@ export function withEarlierModes (remembered: ReadonlyMap<string, BuiltInChoice>
 /**
  * `rows` with the mode the person kept for each earlier row given to the row that took over from it, and `remembered` without the choices that were given: the
  * carry happens once, and what the person sets afterwards is never overwritten. A row that took over and is not in `rows` yet, a choice that is not there, and a mode the
- * row does not allow leave both as they are. Only the mode is carried: the earlier place is not, since the row that took over lands where its declaration says.
+ * row does not allow leave both as they are. A payment row also takes the earlier place, as the facilitators are asked in that order; a row of another carried type lands
+ * where its declaration says.
  */
 export function carriedModes (rows: readonly IntegrationEntry[], remembered: ReadonlyMap<string, BuiltInChoice>, carries: readonly CarriedRow[]): { readonly rows: readonly IntegrationEntry[], readonly remembered: ReadonlyMap<string, BuiltInChoice>, readonly carried: number } {
   let next = rows
   let kept = remembered
   let carried = 0
-  for (const { from, to } of carries) {
-    const choice = [...kept.values()].find((each) => each.id === loadEntryId(from))
-    const target = next.find((entry) => entry.id === to && !entry.builtIn && entry.type === 'data-gathering')
+  for (const { from, entry: earlier = loadEntryId(from), to, privateWindows } of carries) {
+    const choice = [...kept.values()].find((each) => each.id === earlier)
+    const target = next.find((entry) => entry.id === to && !entry.builtIn && CARRIED_TYPES.has(entry.type))
     if (choice === undefined || target === undefined) continue
     const set = setState(next, target, choice.state)
     if (!set.ok) continue
     next = set.entries
+    if (privateWindows === true && choice.privateWindows !== undefined) {
+      const allowed = setPrivateWindows(next, to, choice.privateWindows)
+      if (allowed.ok) next = allowed.entries
+    }
+    // A payment row's place is the order the facilitators are asked in, so it goes with the row; the other carried types keep no place.
+    if (target.type === 'payment') {
+      const placedAt = move(next, target, choice.order)
+      if (placedAt.ok) next = placedAt.entries
+    }
     kept = new Map([...kept].filter(([, each]) => each !== choice))
     carried += 1
   }
@@ -151,7 +170,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     const existing = findEntry(rows, row)
     const choice = existing === undefined ? choices.get(choiceKey(row)) : choiceOf(existing)
     if (existing !== undefined) rows = rows.map((each) => each === existing ? placed(row, choice) : each)
-    else if (choice !== undefined) kept.push(placed(row, choice))
+    else if (choice !== undefined && !placedByNobody(row, choice)) kept.push(placed(row, choice))
     else if (description.placeholder === true && ordered.has(description.type)) fresh.push(withoutPlace(description))
     else fresh.push(description)
   }

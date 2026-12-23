@@ -101,7 +101,6 @@ describe('the words the places of the Integrations section are found by', () => 
 
   it('name no service of the build in the fixed words, so a profile without a service is not told of it', () => {
     for (const row of integrations.rows) {
-      if (row.id === 'integrations-models') continue
       expect(`${row.help ?? ''} ${(row.keywords ?? []).join(' ')}`.toLowerCase(), row.id).not.toMatch(/ipfs|swarm|ethereum|bitcoin|nostr|\bnym\b|attila|ledger|\bens\b/)
     }
   })

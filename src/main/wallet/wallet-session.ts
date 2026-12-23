@@ -6,14 +6,19 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import { WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider, CallScope } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
-import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
-import type { PinnedKey, ReadKey } from '../../wallet/btc/own-scripts.js'
+import type { CoreCrypto, SigningSource } from '../../wallet/crypto.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { isOwnSend, rootOf } from './asking-place.js'
 import type { NeedsSetupNotice } from './needs-setup-notice.js'
 import { OWN_SEND_CODES } from './send-book.js'
 import type { WalletService } from './wallet-service.js'
+
+/** The public key an Account holds at a path, asked with a scheme; null when it will not say. */
+export type ReadKey = (scheme: string, path: string) => Promise<Uint8Array | null>
+
+/** A key this call already asked the Account for: the key it gave, null when it gave none, undefined when it was never asked. Reading it asks nobody. */
+export type PinnedKey = (scheme: string, path: string) => Uint8Array | null | undefined
 
 export interface Session {
   readonly parties: ServedParties
@@ -95,7 +100,7 @@ export interface SessionDeps {
 }
 
 /** Throws when the call's answer is no longer wanted: its deadline came, or the page cancelled it. */
-export function mustBeWanted (context: ProviderContext): void {
+export function mustBeWanted (context: Pick<ProviderContext, 'signal'>): void {
   if (context.signal.aborted) throw fail('closed', 'the call is no longer wanted')
 }
 
@@ -149,7 +154,7 @@ export interface SessionOptions {
   readonly forSite?: true
 }
 
-export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address', options: SessionOptions = {}): Promise<Session> {
+export async function openSession (deps: SessionDeps, crypto: Pick<CoreCrypto, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address', options: SessionOptions = {}): Promise<Session> {
   const parties = partiesOfCall(deps, context, code)
   const principal = parties.caller
   if (options.forSite === true && parsePrincipal(rootOf(parties))?.kind !== 'site') {

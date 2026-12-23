@@ -93,6 +93,5 @@ being able to sign anything.
   nothing leaves no record.
 - The router's internal door gains the `background` option. Providers that ask the person read it to choose the
   wallet's own page; a provider that ignores it asks nowhere and answers `closed`.
-- A later step (the rules store, the payment sheet, Boltz and THORChain executors) provides the rules and the fee
-  pricing the runner reads, starts a payment with `runner.begin(confirmedPayment(...))`, and fills `delivered`, the
-  refund address and the phases `refund-pending` and `refunded` in its executors' state.
+- Core's executors are the direct transfer's and one for every facilitator's legs, which holds the refund address and the
+  phases `refund-pending` and `refunded` in the leg's state.

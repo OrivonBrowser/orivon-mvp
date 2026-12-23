@@ -1,13 +1,13 @@
 // What the spec of an AI agent's reads through a Swarm node someone else made shares: the shell over the scripted models with that node installed and put
-// ahead of the browser's own for the reads of SWARM_0_2, the files it holds, and what it was asked, in the order it was asked.
+// ahead of the browser's own for the reads of SWARM_0_4, the files it holds, and what it was asked, in the order it was asked.
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { swarmNodePageSiteFiles } from '../apps/integrations/node-pages/swarm-site.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { launchWithNode } from './builtin-agent-codes-support.js'
-import type { CodesRun } from './builtin-agent-codes-support.js'
+import { launchWithNode } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import type { CodesRun } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
 import { principalOf, seam } from './model-support.js'
 
 /** What a read the node was given named: the function, the reference and the path (empty when none). */
@@ -18,7 +18,7 @@ export interface OtherNodeRun extends CodesRun {
   readonly nodeAsked: () => Promise<readonly NodeAsk[]>
 }
 
-/** The shell with the scripted models and a node page that holds `files` (`<reference>/<path>` to its text), installed, put first for SWARM_0_2 and started. */
+/** The shell with the scripted models and a node page that holds `files` (`<reference>/<path>` to its text), installed, put first for SWARM_0_4 and started. */
 export async function launchWithOtherNode (files: Record<string, string>): Promise<OtherNodeRun> {
   const page = await withDeclaredTree(swarmNodePageSiteFiles({ files }))
   const launched = await launchWithNode({ sites: { other: page } })

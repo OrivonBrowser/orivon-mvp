@@ -147,7 +147,7 @@ export async function askForCodes (broker: Broker, origin: string, params: UseRe
  * is one anyone on the path could have written. Main says whether there is anything to ask (`needed`), which costs no question place; the
  * question takes the frame's place as any other does. A refusal answers as a Not now does, and a code taken back is not asked about again
  * this visit, so a page cannot ask until the person gives in. What the question of this very request just granted is left out: the person saw it
- * in this tab a moment ago. A shim's call asks it too, for a grant already held (./compat.ts).
+ * in this tab a moment ago. A page door's call asks it too, for a grant already held (./door.ts).
  */
 export async function askHeldAgain (broker: Broker, principal: string, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal, justGranted: CodeGrantAnswer['groups'] = []): Promise<void> {
   const held = ctx?.heldUse

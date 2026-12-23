@@ -169,6 +169,66 @@ export interface OrivonSecrets {
   encrypt(plaintext: Uint8Array): Promise<Uint8Array>
   decrypt(ciphertext: Uint8Array): Promise<Uint8Array>
 }
+== crypto-integration.ts
+import type { IntegrationBase } from './integrations.js'
+import type { StandardCode } from './standards.js'
+export interface CryptoIntegration extends IntegrationBase {
+  readonly type: 'crypto'
+  readonly codes: readonly StandardCode[]
+  readonly page?: readonly PageDoor[]
+  readonly assets?: readonly CoinAsset[]
+  readonly sends?: readonly SignedSend[]
+}
+export interface SignedSend {
+  readonly code: StandardCode
+  readonly node: StandardCode
+  readonly fn: string
+  readonly takes: 'bytes' | 'hex' | '0x-hex'
+  readonly assets?: readonly string[]
+}
+export interface PageDoor {
+  readonly name: string
+  readonly title: string
+  readonly methods: readonly string[]
+  readonly constants?: Readonly<Record<string, string | number | boolean>>
+  readonly events?: readonly string[]
+  readonly failure: 'throws' | 'json-rpc'
+  readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
+  readonly asks: readonly string[]
+  readonly accountless?: true
+  readonly codes?: readonly StandardCode[]
+  readonly declined: PageDoorError
+  readonly absent: PageDoorError
+  readonly quiet?: PageDoorQuiet
+}
+export interface PageDoorQuiet {
+  readonly answers?: Readonly<Record<string, QuietAnswer>>
+  readonly unknown?: PageDoorError
+  readonly malformed?: PageDoorError
+  readonly left?: { readonly events: readonly { readonly name: string, readonly value: unknown }[], readonly told: Readonly<Record<string, unknown>> }
+}
+export type QuietAnswer =
+  | { readonly value?: unknown, readonly told?: Readonly<Record<string, unknown>>, readonly disconnects?: true }
+  | { readonly error: PageDoorError }
+  | { readonly read: QuietRead, readonly told?: string }
+  | { readonly read: QuietRead, readonly named: string, readonly value: unknown, readonly error: PageDoorError }
+export interface QuietRead {
+  readonly code: StandardCode
+  readonly fn: string
+  readonly as: 'number' | 'decimal' | '0x-hex'
+}
+export interface PageDoorError {
+  readonly code: string | number
+  readonly message: string
+}
+export interface CoinAsset {
+  readonly code: StandardCode
+  readonly asset: string
+  readonly title: string
+  readonly decimals: number
+  readonly test?: true
+  readonly coinType?: number
+}
 == datagram.ts
 import type { OrivonErrorCode } from './errors.js'
 export interface Datagram {
@@ -359,6 +419,8 @@ export type {
   Grant,
   GrantId,
   CapabilityKind,
+  NativeCapability,
+  NativeProgram,
   ConsentGranularity,
   PackageInfo,
   Pattern
@@ -389,6 +451,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
+export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorError, PageDoorQuiet, QuietAnswer, QuietRead, SignedSend } from './crypto-integration.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 export type {
   AccountAlgorithm,
@@ -402,7 +465,7 @@ export { LOAD_ROW_LIMITS } from './integration-protocols.js'
 export type { NameGateway } from './name-gateways.js'
 export type { SearchIntegration } from './integration-search.js'
 export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
-export type { AddressListIntegration, AddressListPath, CryptoIntegration, PaymentIntegration } from './wallet-integrations.js'
+export type { AddressListIntegration, AddressListPath, PaymentIntegration } from './wallet-integrations.js'
 export type {
   Orivon,
   OrivonNet,
@@ -470,8 +533,13 @@ export type {
   IntegrationImplementation,
   TunnelTarget,
   TunnelStream,
-  TunnelOpener
+  TunnelOpener,
+  TunnelDatagram,
+  TunnelDatagrams,
+  TunnelDatagramOpener,
+  ReportFact
 } from './integration-host.js'
+export type { OrivonNative, NativeConnection, OrivonAgentPanel } from './integration-host-native.js'
 export type { OrivonBare, BarePaths, BareExit, BareWorker, BareCapability, BareWorkerCapability } from './bare.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { Limits } from './limits.js'
@@ -524,27 +592,22 @@ export interface OrivonIntegrations {
   installed(): Promise<readonly InstalledPackage[]>
   install(request: InstallRequest): Promise<InstallOutcome>
 }
-== integration-host.ts
-import type { OrivonNet, OrivonSecrets } from './capability-api.js'
-import type { CallRow } from './integration-protocols.js'
-import type { StandardCode, OrivonUse } from './standards.js'
-export interface IntegrationCallContext {
-  readonly depth: number
-  readonly deadlineAt: number
-  readonly signal: AbortSignal
-  readonly use: OrivonUse
-  readonly progress: (detail: string, fraction?: number) => void
-  readonly prove: (block?: number) => void
-  readonly proof?: 'with' | 'only'
-  readonly row?: CallRow
-  readonly partition?: string
-  readonly siteId?: string
+== integration-host-native.ts
+export interface OrivonNative {
+  connect(options: { readonly program: string, readonly command: string, readonly signal?: AbortSignal }): Promise<NativeConnection>
 }
-export type IntegrationFunction = (
-  context: IntegrationCallContext,
-  ...args: readonly unknown[]
-) => unknown
-export type IntegrationImplementation = Readonly<Record<string, IntegrationFunction>>
+export interface NativeConnection {
+  readonly lines: ReadableStream<string>
+  send(line: string): Promise<void>
+  readonly closed: Promise<{ readonly code: number | null, readonly errors: string }>
+  close(): Promise<void>
+}
+export interface OrivonAgentPanel {
+  saveFolder(files: readonly { readonly path: string, readonly text: string }[]): Promise<
+    { readonly outcome: 'saved', readonly files: number } | { readonly outcome: 'cancelled' } | { readonly outcome: 'refused' | 'failed', readonly words: string }>
+}
+== integration-host-tunnel.ts
+import type { Datagram } from './handles.js'
 export interface TunnelTarget {
   readonly host: string
   readonly port: number
@@ -555,6 +618,37 @@ export interface TunnelStream {
   readonly writable: WritableStream<Uint8Array>
 }
 export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
+export type TunnelDatagram = Pick<Datagram, 'data' | 'address' | 'port'>
+export interface TunnelDatagrams {
+  readonly readable: ReadableStream<TunnelDatagram>
+  readonly writable: WritableStream<TunnelDatagram>
+}
+export type TunnelDatagramOpener = (target: Pick<TunnelTarget, 'isolation'>) => Promise<TunnelDatagrams>
+== integration-host.ts
+import type { OrivonNet, OrivonSecrets } from './capability-api.js'
+import type { OrivonNative } from './integration-host-native.js'
+import type { CallRow } from './integration-protocols.js'
+import type { StandardCode, OrivonUse } from './standards.js'
+import type { TunnelOpener, TunnelDatagramOpener } from './integration-host-tunnel.js'
+export type { TunnelTarget, TunnelStream, TunnelOpener, TunnelDatagram, TunnelDatagrams, TunnelDatagramOpener } from './integration-host-tunnel.js'
+export interface IntegrationCallContext {
+  readonly depth: number
+  readonly deadlineAt: number
+  readonly signal: AbortSignal
+  readonly use: OrivonUse
+  readonly progress: (detail: string, fraction?: number) => void
+  readonly prove: (block?: number) => void
+  readonly proof?: 'with' | 'only'
+  readonly passedOver?: true
+  readonly row?: CallRow
+  readonly partition?: string
+  readonly siteId?: string
+}
+export type IntegrationFunction = (
+  context: IntegrationCallContext,
+  ...args: readonly unknown[]
+) => unknown
+export type IntegrationImplementation = Readonly<Record<string, IntegrationFunction>>
 export const AGENT_PLAN_LIMITS = { steps: 16, whyChars: 160 } as const
 export interface AgentPlanStep {
   readonly code: StandardCode
@@ -577,11 +671,14 @@ export interface OrivonRouterPort {
   open(port: number): Promise<RouterMapping>
   close(port: number): Promise<void>
 }
+export type ReportFact = number | boolean | string
 export interface OrivonIntegrationHost {
   readonly version: 0
   provide(code: StandardCode, implementation: IntegrationImplementation): void
   readonly use: OrivonUse
   condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
+  report(facts: Readonly<Record<string, ReportFact>>, detail?: string): void
+  readonly native?: OrivonNative
   refusal(reason: string, words?: string): Error
   limit(reason: string, words?: string): Error
   unavailable(words: string): Error
@@ -590,7 +687,7 @@ export interface OrivonIntegrationHost {
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
   readonly router?: OrivonRouterPort
   readonly secrets: OrivonSecrets
-  provideTunnel?(open: TunnelOpener): void
+  provideTunnel?(open: TunnelOpener, datagrams?: TunnelDatagramOpener): void
   readonly agent?: OrivonAgentHost
 }
 == integration-protocols.ts
@@ -645,11 +742,15 @@ export interface SearchIntegration extends IntegrationBase {
 == integrations.ts
 import type { AccountIntegration } from './account-descriptors.js'
 import type { LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
+import type { NameCallArg, NameCallContract } from './name-calls.js'
 import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
+import type { CryptoIntegration } from './crypto-integration.js'
 import type { StandardCode } from './standards.js'
-import type { AddressListIntegration, CryptoIntegration, PaymentIntegration } from './wallet-integrations.js'
+import type { AddressListIntegration, PaymentIntegration } from './wallet-integrations.js'
+export type { NameCallShape, NameCallArg, NameCallRead, NameCallFunction, NameCallContract } from './name-calls.js'
+export type { CryptoIntegration }
 export const INTEGRATION_TYPES = [
   'account',
   'crypto',
@@ -671,7 +772,7 @@ export const INTEGRATION_TYPES = [
   'protocol'
 ] as const
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
-export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web'] as const satisfies readonly (keyof Capabilities)[]
+export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web', 'native'] as const satisfies readonly (keyof Capabilities)[]
 export const NETWORK_FREE_TYPES = ['account', 'crypto'] as const satisfies readonly IntegrationType[]
 export const INTEGRATION_LIMITS = {
   declarations: 16,
@@ -721,44 +822,6 @@ export interface NetworkNodeIntegration extends IntegrationBase {
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
   readonly kinds: readonly ('tcp' | 'udp')[]
-}
-export type NameCallShape =
-  | 'claim-name'
-  | 'give-name'
-  | 'set-record'
-  | 'clear-record'
-  | 'set-manager'
-  | 'clear-manager'
-  | 'set-primary'
-  | 'clear-primary'
-  | 'prepare-wrap'
-  | 'wrap'
-  | 'unwrap'
-export type NameCallArg =
-  | { readonly role: 'name', readonly as: 'label-bytes32' | 'namehash' | 'dns-name' | 'name-string' }
-  | { readonly role: 'key' }
-  | { readonly role: 'account' }
-  | { readonly role: 'token' }
-  | { readonly role: 'value', readonly as: 'address' | 'text' | 'contenthash' | 'bytes32' }
-export interface NameCallRead {
-  readonly signature: string
-  readonly args: readonly ('name' | 'key' | 'signer' | 'token')[]
-  readonly returns: 'address' | 'text' | 'contenthash' | 'bytes32' | 'label-bytes32' | 'dns-name' | 'name-string'
-}
-export interface NameCallFunction {
-  readonly signature: string
-  readonly shape: NameCallShape
-  readonly args: readonly NameCallArg[]
-  readonly now?: NameCallRead
-  readonly nameOf?: NameCallRead
-}
-export interface NameCallContract {
-  readonly chainId: number
-  readonly address: string
-  readonly codeHash: string
-  readonly implementation?: { readonly address: string, readonly codeHash: string }
-  readonly namespace: string
-  readonly functions: readonly NameCallFunction[]
 }
 export interface NameResolutionIntegration extends IntegrationBase {
   readonly type: 'name-resolution'
@@ -1070,6 +1133,7 @@ export interface Capabilities {
   readonly install?: InstallCapability
   readonly devices?: DevicesCapability
   readonly bare?: BareCapability
+  readonly native?: NativeCapability
   readonly protocols?: readonly string[]
 }
 export interface FsCapability {
@@ -1092,6 +1156,16 @@ export interface ClipboardCapability {
 }
 export interface SecretsCapability {}
 export interface TrustCapability { readonly score?: true }
+export interface NativeCapability { readonly programs: readonly NativeProgram[] }
+export interface NativeProgram {
+  readonly name: string
+  readonly title: string
+  readonly file: string
+  readonly places?: readonly string[]
+  readonly commands: Readonly<Record<string, readonly string[]>>
+  readonly env?: readonly string[]
+  readonly refuseWhile?: readonly string[]
+}
 export interface IntegrationsCapability { readonly list?: true }
 export interface InstallCapability { readonly id?: true }
 export interface FetchCapability {}
@@ -1125,6 +1199,7 @@ export type CapabilityKind =
   | 'integrations.list'
   | 'install.id'
   | 'devices.hid'
+  | 'native.run'
   | 'bare.worker'
 == mark.ts
 export interface OrivonMarkAttributes {
@@ -1154,6 +1229,45 @@ export const MARK_LIMITS = {
   idChars: 24,
   perDocument: 64
 } as const
+== name-calls.ts
+export type NameCallShape =
+  | 'claim-name'
+  | 'give-name'
+  | 'set-record'
+  | 'clear-record'
+  | 'set-manager'
+  | 'clear-manager'
+  | 'set-primary'
+  | 'clear-primary'
+  | 'prepare-wrap'
+  | 'wrap'
+  | 'unwrap'
+export type NameCallArg =
+  | { readonly role: 'name', readonly as: 'label-bytes32' | 'namehash' | 'dns-name' | 'name-string' }
+  | { readonly role: 'key' }
+  | { readonly role: 'account' }
+  | { readonly role: 'token' }
+  | { readonly role: 'value', readonly as: 'address' | 'text' | 'contenthash' | 'bytes32' }
+export interface NameCallRead {
+  readonly signature: string
+  readonly args: readonly ('name' | 'key' | 'signer' | 'token')[]
+  readonly returns: 'address' | 'text' | 'contenthash' | 'bytes32' | 'label-bytes32' | 'dns-name' | 'name-string'
+}
+export interface NameCallFunction {
+  readonly signature: string
+  readonly shape: NameCallShape
+  readonly args: readonly NameCallArg[]
+  readonly now?: NameCallRead
+  readonly nameOf?: NameCallRead
+}
+export interface NameCallContract {
+  readonly chainId: number
+  readonly address: string
+  readonly codeHash: string
+  readonly implementation?: { readonly address: string, readonly codeHash: string }
+  readonly namespace: string
+  readonly functions: readonly NameCallFunction[]
+}
 == name-gateways.ts
 export interface NameGateway {
   readonly host: string
@@ -1295,10 +1409,6 @@ export interface WebsiteScore {
 == wallet-integrations.ts
 import type { IntegrationBase } from './integrations.js'
 import type { StandardCode } from './standards.js'
-export interface CryptoIntegration extends IntegrationBase {
-  readonly type: 'crypto'
-  readonly codes: readonly StandardCode[]
-}
 export interface AddressListPath {
   readonly code: StandardCode
   readonly pathTemplate: string

@@ -38,7 +38,7 @@ one reasoning effort. Both are optional and independent: a connection with neith
   page is told the model is not listed. A person who connects again starts with no choice.
 - **Where it is kept.** An API-key connection keeps it in its own record, so removing the connection removes the choice;
   the person's Claude Code keeps it in the file that says the connection exists. A private session keeps it in memory.
-- **What the Models page draws.** On each connected row that lists models: a Model select (Default first, named for the
+- **What the integration's page draws.** On each connected row that lists models: a Model select (Default first, named for the
   model it stands for, then the models the connection lists, with the program's own description under the one shown) and,
   while the model that runs takes any, an Effort select ("Model's default" and the levels in order). A Claude Code row also
   has Detect again. A change sends the field that changed and the row is drawn again from what main holds, so a refusal
@@ -55,7 +55,7 @@ Choosing nothing was the only possibility: the Claude Code route ran the program
 fixed in code, and an API-key route ran whichever model a caller named or the first of the list. The Models settings page
 could not offer a choice, and a person on a Claude subscription saw no change from anything they set. The Claude Code
 route lists the models the program offers; this decision lets the person pick among them and the efforts they take, on
-both routes, and gives the Models page everything it needs from main: the list per connection with each
+both routes, and gives that page everything it needs from main: the list per connection with each
 model's name, description and efforts, the choice, and whether it is still listed.
 
 ## Alternatives considered

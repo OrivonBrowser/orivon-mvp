@@ -4,9 +4,9 @@
 import { hex } from '@scure/base'
 import type { ElectronApplication } from 'playwright'
 import { privateKeyToAccount } from 'viem/accounts'
-import { derivePrivateKey, derivePublicKey } from '../../src/wallet/keys/hd.js'
-import { seedFromPhrase } from '../../src/wallet/keys/mnemonic.js'
-import { signEthPayload } from '../../src/wallet/sign-payloads/eth-sign.js'
+import { derivePrivateKey, derivePublicKey } from '../../src/packages/coin-lib/keys/hd.js'
+import { seedFromPhrase } from '../../src/packages/coin-lib/keys/mnemonic.js'
+import { signEthPayload } from '../../src/packages/coin-lib/sign-payloads/eth-sign.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { seam } from './channel-support.js'
 

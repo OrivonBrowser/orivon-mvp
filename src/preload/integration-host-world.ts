@@ -85,6 +85,28 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     } catch { /* a report never fails what the page was doing */ }
   }
   /**
+   * `orivonIntegration.report(facts, detail?)`: hands a bounded copy to the bridge, which judges it; a huge value never crosses, and what is no plain object of facts is sent as none,
+   * which the browser logs and drops. Returns nothing and never throws, whatever it is given.
+   */
+  const report = (facts?: unknown, detail?: unknown): void => {
+    try {
+      let copy: Record<string, unknown> | null = null
+      try {
+        if (typeof facts === 'object' && facts !== null && !Array.isArray(facts)) {
+          const keys = Object.keys(facts)
+          if (keys.length <= 128) {
+            copy = {}
+            for (const key of keys) {
+              const value = (facts as Record<string, unknown>)[key]
+              copy[key] = typeof value === 'number' || typeof value === 'boolean' ? value : typeof value === 'string' ? value.slice(0, 49) : null
+            }
+          }
+        }
+      } catch { copy = null /* facts that throw when read are none */ }
+      bridge.report(copy, detail === undefined ? undefined : typeof detail === 'string' ? detail.slice(0, 4097) : null)
+    } catch { /* a report never fails what the page was doing */ }
+  }
+  /**
    * A call's `progress`: hands the text and the fraction to the bridge, which cleans, cuts, paces and sends them. It is the same function whether the browser
    * listens or not, returns nothing and never throws, whatever it is given; only text is passed on, cut here to 1,024 characters (the bridge reads at most
    * 4,096 and a line keeps 100), so a huge string never crosses.
@@ -289,13 +311,13 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       }
       return Object.freeze({ ...rest, endpoint: Object.freeze({ name: endpoint.name, origin: endpoint.origin, fetch }) })
     }
-    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string, readonly endpoint?: { readonly name: string, readonly origin: string } }, partition?: string, siteId?: string): Promise<unknown> => {
+    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string, readonly endpoint?: { readonly name: string, readonly origin: string } }, partition?: string, siteId?: string, passedOver?: true): Promise<unknown> => {
       const controller = new AbortController()
       running.set(id, controller)
       let streaming = false
       const { mark, prove } = markOf()
       try {
-        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: rowOf(id, row) }), ...(typeof partition === 'string' ? { partition } : {}), ...(typeof siteId === 'string' ? { siteId } : {}) })
+        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: rowOf(id, row) }), ...(typeof partition === 'string' ? { partition } : {}), ...(typeof siteId === 'string' ? { siteId } : {}), ...(passedOver === true ? { passedOver } : {}) })
         const value = await functions[fn]!(context, ...args)
         if (isAsyncIterable(value)) {
           const iterator = value[Symbol.asyncIterator]()
@@ -394,13 +416,18 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   Reflect.deleteProperty(target, routerKey)
   // `provideTunnel` is left the same way, by the host of a tunnel integration only.
   const tunnelKey = Symbol.for('orivon.integration-tunnel')
-  const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
+  const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown, datagrams?: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
   // `secrets` is left the same way, by every page host.
   const secretsKey = Symbol.for('orivon.integration-secrets')
   const secrets = Reflect.getOwnPropertyDescriptor(target, secretsKey)?.value as object | undefined
   Reflect.deleteProperty(target, secretsKey)
+
+  // `native` is left the same way, by the page host of a declaration that names programs.
+  const nativeKey = Symbol.for('orivon.integration-native')
+  const native = Reflect.getOwnPropertyDescriptor(target, nativeKey)?.value as object | undefined
+  Reflect.deleteProperty(target, nativeKey)
 
   // `testValue` is left the same way, by a page host of a test build only.
   const testValueKey = Symbol.for('orivon.integration-test-value')
@@ -412,5 +439,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, use: useFor(undefined) }), enumerable: true })
     return
   }
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, limit, unavailable, unsent, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, report, refusal, limit, unavailable, unsent, ...(secrets === undefined ? {} : { secrets }), ...(native === undefined ? {} : { native }), ...(testValue === undefined ? {} : { testValue }), ...(net === undefined ? {} : { net }), ...(router === undefined ? {} : { router }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

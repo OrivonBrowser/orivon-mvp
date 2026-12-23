@@ -1,7 +1,6 @@
-// Routes one call of a standard code to the provider that answers it: the person's order for the code, the
-// providers of a keyed call's namespace, the core's own providers for a code the core answers. A page's call and
-// the browser's own call take different doors: only `callInternal` reaches a browser-only function, and the
-// router the broker holds has no way to make one. The router never tells a caller which provider answered.
+// Routes one call of a standard code to the provider that answers it: the person's order for the code, the providers of a keyed call's
+// namespace, the core's own providers for a code the core answers. A page's call and the browser's own call take different doors: only
+// `callInternal` reaches a browser-only function, and the router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
@@ -9,16 +8,16 @@ import { answerRuleBroken } from '../../broker/transport/use-validation.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext, OVERDUE } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
-import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
+import { type StandardModule } from '../../standards/module-format.js'
 import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
 import type { ProofAsk } from '../../integrations/host-protocol.js'
 import { nestedLines, type LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
-import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments, startLookupCount } from './call-rules.js'
+import { answersAlone, checkedAnswer, handedArguments, refusedArguments, startLookupCount } from './call-rules.js'
 import { createAdmission, lackingProvider } from './admission.js'
 import { answeredRefusal, confirmedCall } from './confirmed-call.js'
-import { addressHeld, isAddressHeld, isEndedUnsent, providerCrashed, unreadableAnswer } from './error-marks.js'
+import { addressHeld, isAddressHeld, isEndedUnsent, providerCrashed, unreadableAnswer, isAnsweredByRow } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
@@ -26,12 +25,12 @@ import { createProviderWork, type TrackedCall } from './provider-work.js'
 import { abandonedAs, wordsFor } from './router-words.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
-import { startMetering, type MeteredCall } from './use-metering.js'
-import { paymentWalk } from './who-pays.js'
-import { isTunnelKind } from '../route/route-state.js'
+import { startMetering, type MeteredCall, unspentIfRefused } from './use-metering.js'
+import { isKnownTunnel } from '../route/tunnel-keys.js'
 import { createTunnelLackLine } from './tunnel-lack-line.js'
+import { answersGroup, createCandidates, type Declared } from './router-candidates.js'
 
-export { BUCKET_CAPACITY, REFILL_PER_SECOND }
+export { BUCKET_CAPACITY, REFILL_PER_SECOND, answersGroup }
 export { addressHeld, isAddressHeld, isProviderCrash, isUnreadableAnswer, providerCrashed, unreadableAnswer } from './error-marks.js'
 export type { CodeProvider, InternalCallOptions, ProviderContext, ProviderStream, ProviderTable, ServedParties, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 
@@ -39,12 +38,6 @@ export type { CodeProvider, InternalCallOptions, ProviderContext, ProviderStream
 export const MIN_BUDGET_TO_STRIKE_MS = 1_000
 /** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
 const CLOCK_SLACK_MS = 5
-
-/** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
-export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
-  const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
-  return groups === undefined || groups.includes(group)
-}
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
 
@@ -54,17 +47,6 @@ const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 
  * place. Provisional: eight pages the person opens at once is more than one person does; a measured burst of tabs restored at start would settle it.
  */
 export const PAGE_LANE_IN_FLIGHT = 8
-
-interface Declared {
-  readonly moduleCode: string
-  readonly group: string
-  readonly keyed: boolean
-  /** The deadline the function declares; undefined for a function of an Account that declares none, which the browser sets no time for. */
-  readonly deadlineMs: number | undefined
-  readonly spec: FunctionSpec
-  /** The function streams its result. */
-  readonly streams: boolean
-}
 
 interface Admitted {
   readonly module: StandardModule
@@ -77,7 +59,7 @@ interface Admitted {
   readonly metered: MeteredCall | null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, confirmEach, fallbackToPerRequest, followsNoOffchain, noteLookup, say }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, confirmEach, followsNoOffchain, noteLookup, say }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** What a call refused for a figure a site spent needs to put it to the person. */
   const asking = { budgets, askSpent, now }
@@ -94,40 +76,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   /** Provider calls whose work has not ended, per principal and code, and the calls in flight by the principal that made them (what `cancelCallsOf` ends). */
   const { hold, count: running, track, cancel } = createProviderWork(now)
 
-  function declared (code: string, fn: string): Declared | null {
-    const module = registry.lookup(code)
-    if (module === null || !Object.hasOwn(module.functions, fn) || !registry.functionsFor(code).includes(fn)) return null
-    const spec = module.functions[fn]
-    return spec === undefined ? null : { moduleCode: module.code, group: spec.group, keyed: module.keyedBy !== undefined && spec.args.some((arg) => arg.name === module.keyedBy?.arg), deadlineMs: spec.deadlineMs, spec, streams: isStreamResult(spec.result) }
-  }
-
-  /** The providers a call of `group` of `code` walks, in the order to ask them: the core's own for a coreAnswered group, else the person's rows with a test build's stand-ins at their turns. A call and the question whether anything answers it read this one list. */
-  function tableFor (code: string, moduleCode: string, group: string, caller: Principal | undefined): readonly CodeProvider[] {
-    return registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : providers.walkFor?.(moduleCode, caller) ?? providers.providersFor(moduleCode, caller)
-  }
-
-  /** The providers that may answer this call, in the order to ask them. */
-  function candidates (caller: Principal, code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
-    const walked = tableFor(code, moduleCode, group, caller)
-    // A call that names its provider asks that row: a test build's stand-in takes its turn in a walk, never the place of a row that is asked by name (a resolver of several namespaces is named for one the stand-in does not serve).
-    const table = only === undefined || registry.isCoreAnswered(code, group) || walked.some((provider) => provider.id === only) ? walked : providers.providersFor(moduleCode, caller)
-    let key: string | null = null
-    let byNamespace = false
-    if (keyed) {
-      const routing = registry.keyOf(code, fn, args)
-      if (routing === null) throw fail('invalid', wordsFor('invalid'))
-      byNamespace = routing.kind === 'namespace'
-      key = byNamespace ? namespaceOf(routing.value) : routing.value.toLowerCase()
-      if (key === null) throw fail('invalid', wordsFor('invalid'))
-    }
-    return table.filter((provider) =>
-      provider.codes.includes(moduleCode) &&
-      answersGroup(provider, moduleCode, group) &&
-      (only === undefined || provider.id === only) &&
-      // The row of `*` serves every name no group of its own covers: only a call that names it (`only`) is for it, so a call that walks the table never reaches it for a name of another group. A key that is no namespace is never `*`.
-      (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key || (only !== undefined && byNamespace && served === '*')))
-    )
-  }
+  const { declared, tableFor, candidates } = createCandidates({ registry, providers })
 
   /** Waits for `work`, the deadline or the end of interest, whichever comes first; a call with no deadline waits for the first and the last. */
   function settle (work: Promise<unknown>, context: CallContext, controller: AbortController, abandoned: AbortSignal): Promise<unknown> {
@@ -172,7 +121,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     const refused = refusedArguments(found.moduleCode, fn, args)
     if (refused !== null) throw fail('invalid', `${fn}: ${refused}`)
-    if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
+    if (!internal && registry.isBrowserOnly(code, found.group, parsePrincipal(principal)?.kind === 'integration')) throw fail('denied', wordsFor('denied'))
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
     // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
     // An integration's call that serves a request is metered by the chain's root as well, or one site looping lookups through a
@@ -187,7 +136,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // A chain that serves the load of a website in a tunnel's profile is asked only of the providers that hold such a call to the tunnel.
     const list = context.tunnel === undefined ? asked : asked.filter((provider) => provider.servesTunnel === true)
     if (list.length === 0) {
-      if (asked.length > 0 && isTunnelKind(context.tunnel)) lackingTunnel(found.moduleCode, context.tunnel)
+      if (asked.length > 0 && isKnownTunnel(context.tunnel)) lackingTunnel(found.moduleCode, context.tunnel)
       const none = fail('unavailable', wordsFor('unavailable'))
       throw asked.length === 0 ? lackingProvider(none, found.moduleCode) : none
     }
@@ -223,9 +172,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */
-  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk): { handed: ProviderContext, controller: AbortController } {
+  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk, passedOver?: boolean): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
-    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(context.hostAsked === undefined ? {} : { hostAsked: context.hostAsked }) }
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }), ...(passedOver === true ? { passedOver } : {}), ...(context.row === undefined ? {} : { row: context.row }), ...(context.hostAsked === undefined ? {} : { hostAsked: context.hostAsked }) }
     parents.set(handed, context)
     // The first call of a chain says its lines to the step as they are; a provider answering a call made inside it says them under its own name.
     if (context.lines !== undefined) sinks.set(handed, context.depth <= 1 ? context.lines : nestedLines(context.lines, provider.name))
@@ -255,23 +204,25 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       code,
       waitWords: module.waitWords
     })
-    const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
     const alone = answersAlone(found.moduleCode, fn)
     const judge = followsNoOffchain?.()
     const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
     const lookup = startLookupCount(found.moduleCode, fn, context.background === true, noteLookup?.())
     let words: string | undefined
     let crashed = false
+    /** A row asked before the one now asked could not be: what that one is told (`ProviderContext.passedOver`). */
+    let passedOver = false
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
+        if (only === undefined && provider.belowSetAside === true) passedOver = true
+        if (outcomes?.()?.asked(provider.id) === false) { passedOver = true; if (alone) break; continue }
         const asked = lookup.reached(now())
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
-        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof)
+        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof, passedOver)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, given, handed))
         })
@@ -284,9 +235,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         } catch (error) {
           if (mark !== undefined) mark.open = false
           if (!isOrivonErrorLike(error)) crashed = true
+          if (!isAnsweredByRow(error)) passedOver = true
+          unspentIfRefused(metered, unreachable(error))
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
-          payment.missed(provider)
           if (alone || isEndedUnsent(error)) break // an integration's write that sent nothing ends here as `alone` does: the asker is told its words
           continue
         }
@@ -299,13 +251,13 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           // With `only`, an answer that is not proven is the answer of a provider that could not answer this call: no strike, and the walk goes on.
           if (proof === 'only' && !mark.proven) {
             metered?.unspent()
-            payment.missed(provider)
             if (alone) break
             continue
           }
           outcomes?.()?.answered(provider.id)
           lookup.answered()
           metered?.value(checked.value)
+          context.answered?.({ code: found.moduleCode, provider: provider.id, depth: context.depth, proof: true, proven: mark.proven })
           // The chain's first asker learns which provider this read was answered through, as it learns the proof the provider gave.
           context.readThrough?.(provider.id)
           const proved: ProvedAnswer = { value: checked.value, proven: mark.proven, ...(mark.proven && mark.block !== undefined ? { block: mark.block } : {}) }
@@ -314,6 +266,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         outcomes?.()?.answered(provider.id)
         lookup.answered()
         metered?.value(checked.value)
+        context.answered?.({ code: found.moduleCode, provider: provider.id, depth: context.depth, proof: false, proven: false })
         return checked.value
       }
       if (alone && list.length > 1) noteRefusedCall(found.moduleCode, fn, 'sole-answerer')
@@ -362,15 +315,17 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     let handedOver = false
-    const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
+    let passedOver = false
     try {
       for (const provider of list) {
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
+        if (only === undefined && provider.belowSetAside === true) passedOver = true
+        if (outcomes?.()?.asked(provider.id) === false) { passedOver = true; continue }
         const asked = now()
         metered?.begin(provider.meterOverhead)
-        const { handed, controller } = handOut(context, endAt, internal, provider)
+        const { handed, controller } = handOut(context, endAt, internal, provider, undefined, undefined, passedOver)
+        let answeredItself = false
         const session = openStream({
           open: () => provider.call(found.moduleCode, fn, args, handed),
           checker: streamChecker(found.spec) as NonNullable<ReturnType<typeof streamChecker>>,
@@ -380,7 +335,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           endAt,
           now,
           refuse: (kind) => fail(kind, wordsFor(kind)),
-          kindOf: unreachable,
+          kindOf: (error) => { answeredItself = isAnsweredByRow(error); return unspentIfRefused(metered, unreachable(error)) },
           abandonedAs: () => abandonedAs(abandoned)
         })
         hold(heldKey, session.finished, endAt, abandoned) // orivon:floating-ok -- the promise only settles when the slot is freed and never rejects
@@ -389,8 +344,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           head = await session.stream.next()
         } catch (error) {
           afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
+          if (!answeredItself) passedOver = true
           metered?.unspent()
-          payment.missed(provider)
           continue
         }
         outcomes?.()?.answered(provider.id)
@@ -420,7 +375,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const module = registry.lookup(code)
     if (module === null) return false
     return registry.groupsFor(code).some((group) => {
-      if (!internal && registry.isBrowserOnly(code, group)) return false
+      if (!internal && registry.isBrowserOnly(code, group, parsePrincipal(caller)?.kind === 'integration')) return false
       const table = tableFor(code, module.code, group, internal ? undefined : caller)
       return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
@@ -443,7 +398,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
       const root = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.streams || found.deadlineMs === undefined || options.deadlineMs === undefined ? found.deadlineMs : Math.max(found.deadlineMs, options.deadlineMs), options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane, options.tunnel)
-      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }), ...(options.readThrough === undefined ? {} : { readThrough: options.readThrough }), ...(options.hostAsked === undefined ? {} : { hostAsked: options.hostAsked }) }
+      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }), ...(options.readThrough === undefined ? {} : { readThrough: options.readThrough }), ...(options.signed === undefined ? {} : { signed: options.signed }), ...(options.hostAsked === undefined ? {} : { hostAsked: options.hostAsked }) }
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
     }
@@ -470,7 +425,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     forBroker,
     partiesOf (context) {
       const served = parents.get(context)
-      return served === undefined || (served.tunnel !== undefined && !isTunnelKind(served.tunnel))
+      return served === undefined || (served.tunnel !== undefined && !isKnownTunnel(served.tunnel))
         ? undefined
         : {
             caller: served.caller,
@@ -483,7 +438,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(internals.has(context) ? { internal: true as const } : {}),
             ...(sinks.has(context) ? { progress: sinks.get(context) as LineSink } : {}),
             ...(served.lines === undefined ? {} : { lines: served.lines }),
-            ...(served.readThrough === undefined ? {} : { readThrough: served.readThrough })
+            ...(served.readThrough === undefined ? {} : { readThrough: served.readThrough }),
+            ...(served.signed === undefined ? {} : { signed: served.signed })
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),

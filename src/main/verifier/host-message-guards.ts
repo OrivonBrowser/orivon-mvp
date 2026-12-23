@@ -1,6 +1,7 @@
 // The primitive checks every shape check of a message from the verifier host is made of: what a value is before a field of it is read. A host that
 // is a separate process sends untrusted values, so each is checked by type and bound here and by the message's own rules in `host-messages.ts`.
 
+import { isKnownTunnel } from '../route/tunnel-keys.js'
 import { MAX_PROVIDER_HANDLES, PROVIDER_HANDLE_PATTERN } from '../../protocols/verifier-host/protocol.js'
 
 export function isRecord (value: unknown): value is Record<string, unknown> {
@@ -23,5 +24,5 @@ export function isShortString (value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max
 }
 
-/** The tunnel a call's website lives in, in the form main takes: one of the three a website can have, or none. Main checks the form and no more; a host that is honest names the route of a load as the connection the load arrived on has it. */
-export const isCallRoute = (value: unknown): boolean => value === undefined || value === 'nym' || value === 'socks5' || value === 'integration'
+/** The tunnel a call's website lives in: the key of a tunnel there is or has been, or none. A key nobody knows is refused, never read as none; a host that is honest names the route of a load as the connection the load arrived on has it. */
+export const isCallRoute = (value: unknown): boolean => value === undefined || isKnownTunnel(value)

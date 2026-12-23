@@ -17,13 +17,27 @@ describe('the file of payments in progress', () => {
     expect(read.layout.kept).toEqual([])
   })
 
-  it('writes a leg that states a network fee, and reads it back without the statement', () => {
+  it('keeps what the network charges beside a facilitator\'s own fee, and reads no leg whose record of it is not a fee', () => {
+    const cost = { asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 21n * 10n ** 15n }
+    const text = fileText([paymentOf({ legs: [storedLeg({ leg: legOf(false, 'fake', { networkFee: cost }) }), storedLeg({ leg: legOf(true) })] })])
+    expect(readFile(text, new Set(['fake'])).payments[0]?.legs[0]?.leg.networkFee).toEqual(cost)
+    expect(readFile(text.replace('"21000000000000000"', '"a lot"'), new Set(['fake'])).payments).toEqual([])
+  })
+
+  it('writes a leg that states a network cost, and reads it back without the statement', () => {
     const priced = legOf(true, 'fake', { network: { kind: 'gas', asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 1_000_000_000n } })
     const stated = paymentOf({ legs: [storedLeg({ leg: priced })] })
     expect(fileText([stated])).not.toContain('network')
     const read = readFile(fileText([stated]), KNOWN)
     expect(read.layout.kept).toEqual([])
     expect(read.payments[0]?.legs[0]?.leg).toEqual(legOf(true))
+  })
+
+  it('writes the contracts a quote named and reads them back, and does not read a list that is not a short one of text', () => {
+    const named = paymentOf({ legs: [storedLeg({ leg: legOf(true, 'fake', { contracts: ['0x5555555555555555555555555555555555555555'] }) })] })
+    const text = fileText([named])
+    expect(readFile(text, new Set(['fake'])).payments).toEqual([named])
+    for (const wrong of ['"0x5555"', '[5]', JSON.stringify(new Array(9).fill('0x55'))]) expect(readFile(text.replace(/"contracts":\[[^\]]*\]/, `"contracts":${wrong}`), new Set(['fake'])).payments).toEqual([])
   })
 
   it('reads back the deadline of a payment, and a payment with none', () => {
@@ -44,7 +58,7 @@ describe('the file of payments in progress', () => {
   })
 
   it('reads back the earlier transaction a leg sent that no block has shown, and keeps a record whose transaction is not one as unreadable', () => {
-    const pending = { chainId: 1, from: PAYEE, nonce: 7, txid: `0x${'cd'.repeat(32)}`, sentAt: NOW }
+    const pending = { chainId: 1, from: PAYEE, nonce: 7, txid: `0x${'cd'.repeat(32)}`, sentAt: NOW, signedHex: '02f8aa' }
     const kept = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'allowance', pending }), storedLeg({ leg: legOf(true) })] })
     expect(readFile(fileText([kept]), KNOWN).payments).toEqual([kept])
     const damaged = (change: (leg: Record<string, any>) => void) => {
@@ -56,6 +70,10 @@ describe('the file of payments in progress', () => {
     expect(damaged((leg) => { leg.pending.txid = '0x12' })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
     expect(damaged((leg) => { leg.pending.from = 'a service said this' })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
     expect(damaged((leg) => { leg.pending.nonce = -1 })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
+    for (const bytes of ['02F8', 'x', 7]) expect(damaged((leg) => { leg.pending.signedHex = bytes })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
+    // A record an earlier version wrote has no bytes, and is read.
+    const { signedHex: _signedHex, ...bare } = pending
+    expect(damaged((leg) => { delete leg.pending.signedHex }).payments[0]?.legs[0]?.pending).toEqual(bare)
     expect(damaged((leg) => { leg.pending.chainId = 0.5 })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
   })
 

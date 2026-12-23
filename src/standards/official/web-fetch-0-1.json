@@ -17,6 +17,7 @@
   },
   "functions": {
     "fetchText": {
+      "sends": {"address": "url", "to": "the website"},
       "group": "read",
       "args": [
         {

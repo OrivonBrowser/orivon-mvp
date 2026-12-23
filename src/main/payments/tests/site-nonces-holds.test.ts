@@ -1,9 +1,9 @@
 // The hold a site's signed transaction keeps on its address, as the chain shows it over, and what a page that names its nonce may take of an address that payments hold.
 import { describe, expect, it } from 'vitest'
 import { codeOf, ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
-import { holdLeg } from '../executors/ethereum-holds.js'
+import { holdLeg } from '../executors/place-holds.js'
 import { AddressHeldError, HELD_BY_REQUEST_WORDS } from '../executors/executor.js'
-import { HOLD_WAIT_MS, PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
+import { HOLD_WAIT_MS, PROBE_EVERY_MS } from '../executors/place-ledger.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import { KEY, later, nonceOf, pass, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
 
@@ -255,7 +255,7 @@ describe('a nonce the page names while a payment of the address is going on or h
 
   it('is not signed at a nonce a payment holds once a sheet that stayed open past the grace was under it, and that sheet\'s late end does not let go of the payment\'s hold', async () => {
     const w = await world(7)
-    const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
+    const claim = await w.door.claim({ line: KEY, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
     w.time.advance(UNCONFIRMED_HOLD_MS + 1)
     w.inFlight(7)
     w.fixture.auto.answer = 'confirm'
@@ -420,16 +420,16 @@ describe('the end of the hold of a site\'s transaction', () => {
 
   it('does not put the hold of a stale claim over the hold a payment made at its nonce when the claim is signed late', async () => {
     const w = await world(7)
-    const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
+    const claim = await w.door.claim({ line: KEY, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
     w.time.advance(UNCONFIRMED_HOLD_MS + 1)
     w.inFlight(7)
     claim.signed()
-    expect(w.ledger.holdsOf(KEY)).toEqual([{ nonce: 7 }])
+    expect(w.ledger.holdsOf(KEY)).toEqual([{ place: 7 }])
   })
 
   it('holds the address for as long as the sheet is open, however long the person takes, so a payment is told at once and goes on at the nonce once the sheet ends without a signature', async () => {
     const w = await world(7)
-    const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
+    const claim = await w.door.claim({ line: KEY, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
     expect(claim.nonce).toBe(7)
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
     w.time.advance(100 * UNCONFIRMED_HOLD_MS)
@@ -442,7 +442,7 @@ describe('the end of the hold of a site\'s transaction', () => {
 
   it('keeps the hold of a sheet that stayed open past the grace until the signature, and counts the grace from the signature', async () => {
     const w = await world(7)
-    const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
+    const claim = await w.door.claim({ line: KEY, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
     w.time.advance(10 * UNCONFIRMED_HOLD_MS)
     claim.signed()
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
@@ -529,9 +529,9 @@ describe('a transaction of a site that ends late, after the person let go of the
     const faster = await signing as Uint8Array
     w.pool(faster)
     expect(await turn.signs()).toBe(7)
-    expect(w.ledger.holdsOf(KEY)).toEqual([{ nonce: 7 }])
+    expect(w.ledger.holdsOf(KEY)).toEqual([{ place: 7 }])
     w.door.sent(ETH_ADDRESS_0, faster, 'sent')
-    expect(w.ledger.holdsOf(KEY)).toEqual([{ nonce: 7 }])
+    expect(w.ledger.holdsOf(KEY)).toEqual([{ place: 7 }])
     expect(w.ledger.holdOn(PAYMENT_TX)).toBeDefined()
     expect(w.ledger.holdOn(txidOf(first))).toBeUndefined()
     w.node.pool.clear()

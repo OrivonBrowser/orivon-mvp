@@ -102,6 +102,10 @@ describe('the grants of a package', () => {
     expect(state([grant('g', { optional: true, on: true })], [grant('g', { optional: true, on: false })])).toBe('On for some')
   })
 
+  it('says Off, never Required, of a grant that is gone and may be given back', () => {
+    expect(grantsOf([detail('a', [grant('g', { on: false, allow: true })])])[0]?.state).toBe('Off')
+  })
+
   it('keeps the words, the detail and the icon of the grant, and draws an icon this build does not know as the network\'s', () => {
     const [line] = grantsOf([detail('a', [grant('g', { words: 'Reads prices', detail: 'Once a minute', icon: 'grant-names' })])])
     expect(line).toMatchObject({ words: 'Reads prices', detail: 'Once a minute', icon: 'grant-names' })

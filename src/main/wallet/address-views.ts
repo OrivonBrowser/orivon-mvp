@@ -4,26 +4,14 @@
 import { choiceFor, groupOf, indexOf, MAIN_GROUP_ID } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import type { AccountSummary } from '../../wallet/account.js'
-import type { CoreCrypto } from '../../wallet/crypto.js'
-import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
-import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
-import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
 import { compatibleAccounts, listsFor, siteAddressFor } from '../../wallet/triage.js'
 import type { SiteAddress, TriageSources } from '../../wallet/triage.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface AddressDeps {
-  readonly service: Pick<WalletService, 'sources' | 'siteAddress' | 'accountOf'>
+  readonly service: Pick<WalletService, 'sources' | 'siteAddress' | 'accountOf' | 'speller'>
   readonly triage: Pick<TriageStore, 'state'>
-}
-
-/** The Crypto that spells an address of `code`. It is asked for nothing but `addressFromKey`, so it is handed no way to read a chain. */
-function spellerFor (code: string): Pick<CoreCrypto, 'addressFromKey'> | undefined {
-  if (code === 'ETH_0_1') return ETH_SPELLING
-  if (code === 'BTC_0_1') return BTC_SPELLING
-  if (code === 'NOSTR_0_1') return NOSTR_SPELLING
-  return undefined
 }
 
 /** What the person is told the code is about, in the words of a row of the site info and of the question. */
@@ -33,10 +21,10 @@ export const CODE_TITLES: Readonly<Record<string, string>> = {
   NOSTR_0_1: 'Nostr key'
 }
 
-/** The address as the Crypto of its code spells it, or null when the Account will not give the key. */
+/** The address as the active Crypto of its code spells it, or null when the Account will not give the key or no Crypto may answer. */
 export async function addressText (deps: AddressDeps, address: SiteAddress): Promise<string | null> {
   const account = deps.service.accountOf(address.accountEntryId)
-  const speller = spellerFor(address.code)
+  const speller = deps.service.speller(address.code)
   if (account === undefined || speller === undefined) return null
   const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
   if (key === null || !key.ok) return null

@@ -87,12 +87,12 @@ describe('what an Account\'s origin may hold beside a panel', () => {
     expect(allows(account(), [account(), cryptoDeclaration('c')])).toBe(true)
   })
 
-  it('for keys on this computer or on a device, at an origin the build carries: a sibling may read through an official code\'s read-only profile, and nothing else', () => {
+  it('for keys on this computer or on a device, at an origin the build carries: a sibling may read through an official code\'s read-only profile, and not through the code itself', () => {
     const reads = (code: string): Integration => ({ type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: [{ code, why: 'Read.' }] } as Integration)
     expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY')], true)).toBe(true)
     expect(allows(account(), [account(), reads('ETH_NET_0_1')], true)).toBe(false)
     expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY@evil.eth')], true)).toBe(false)
-    expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY'), reads('BTC_PRICE_0_1')], true)).toBe(false)
+    expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY'), reads('BTC_NET_0_1')], true)).toBe(false)
     expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY'), nodeDeclaration('node', ['BTC_NET_0_1'])], true)).toBe(false)
   })
 
@@ -108,6 +108,13 @@ describe('what an Account\'s origin may hold beside a panel', () => {
     expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY')])).toBe(false)
     expect(allows(account(), [account(), reads('ETH_NET_0_1_READONLY')], false)).toBe(false)
     expect(allows(account(), [account(), cryptoDeclaration('c')])).toBe(true)
+  })
+
+  it('at an origin the build carries: a sibling may use an official price code, and no other code without a read-only profile', () => {
+    const uses = (...codes: string[]): Integration => ({ type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], uses: codes.map((code) => ({ code, optional: true, why: 'Read.' })) } as Integration)
+    expect(allows(account(), [account(), uses('ETH_NET_0_1_READONLY', 'ETH_PRICE_0_1', 'BTC_PRICE_0_1')], true)).toBe(true)
+    expect(allows(account(), [account(), uses('ETH_PRICE_0_1')], false)).toBe(false)
+    for (const code of ['ETH_NET_0_1', 'BTC_NET_0_1', 'LLM_0_1', 'THORNODE_NET_0_1', 'IPFS_0_3', 'NAMES_0_1', 'SEPOLIA_NET_0_1', 'ACME_PRICE_0_1']) expect(allows(account(), [account(), uses('ETH_PRICE_0_1', code)], true), code).toBe(false)
   })
 
   it('for keys held elsewhere: nothing beyond the one transport the Account names', () => {

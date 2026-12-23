@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readLinkAnswer } from '../../../main/payments/link-answer.js'
 import { readOffer } from '../../../main/payments/pay-offer.js'
 import { NO_AMOUNT_WORDS, NO_ROUTE_WORDS, NOT_MAINNET_WORDS } from '../links/plan.js'
+import { PAYEES } from '../../../main/payments/tests/payees.js'
 import { UNREADABLE_WORDS, readLink } from '../links/row.js'
 
 const ADDRESS = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -27,11 +28,11 @@ describe('what the links row answers to LINK_PAYMENT_0_1', () => {
     expect(readLink('', NOW)).toEqual({ request: null, says: UNREADABLE_WORDS })
   })
 
-  it('is an answer the browser accepts: it passes the check of what a link was asked, as a request the payment reader reads, and as words', () => {
+  it('is an answer the browser accepts: it passes the check of what a link was asked, as a request the payment reader reads, and as words', async () => {
     const link = `bitcoin:${ADDRESS}?amount=0.001&label=Order`
     const asked = readLinkAnswer(readLink(link, NOW), link)
     expect(asked.kind).toBe('pay')
-    if (asked.kind === 'pay') expect(readOffer(asked.request, NOW).ok).toBe(true)
+    if (asked.kind === 'pay') expect((await readOffer(asked.request, NOW, PAYEES)).ok).toBe(true)
     const none = `bitcoin:${ADDRESS}`
     expect(readLinkAnswer(readLink(none, NOW), none)).toEqual({ kind: 'say', words: NO_AMOUNT_WORDS })
   })

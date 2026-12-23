@@ -3,9 +3,12 @@
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { NameCallContract, NameCallFunction, NameCallRead, NameResolutionIntegration } from '../../../contracts/index.js'
-import { selectorOf } from '../../../wallet/eth/abi-read.js'
-import { ERC1967_BEACON_SLOT, ERC1967_IMPLEMENTATION_SLOT } from '../../../wallet/eth/code-walk.js'
+import { selectorOf } from '../abi-signature.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
+
+/** The two ERC-1967 storage slots: keccak-256 of `eip1967.proxy.implementation` and `eip1967.proxy.beacon`, each minus one. */
+const ERC1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
+const ERC1967_BEACON_SLOT = '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50'
 
 export const REGISTRY = `0x${'11'.repeat(20)}`
 export const OTHER = `0x${'22'.repeat(20)}`

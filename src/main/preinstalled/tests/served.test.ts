@@ -76,12 +76,12 @@ describe('a package the build carries, read from the build\'s files', () => {
     expect(noted[0]?.summary).toMatch(/reinstalling Orivon repairs its files/i)
   })
 
-  it('offers nothing without the extension subsystem, and answers a site it does not serve through the install\'s own offers', async () => {
+  it('offers no extension without the extension subsystem, and answers a site it does not serve through the install\'s own offers', async () => {
     const source = rig({ site: { integrations: [extension], files: { 'blocker.crx': BYTES } } })
     const listed = await listedFrom(source, ['blocker'])
     const made = rig()
     const bare = createServed({ install: made.deps, turns: createTurns(), userData: made.userData, sites: [listed] })
-    expect(await bare.offers(ORIGIN)).toBeUndefined()
+    expect(await bare.offers(ORIGIN)).toEqual([])
     const { served: own } = await served()
     const ordinary = { carriedOffers: vi.fn<CarriedOffers['of']>(async () => [{ id: 'x', name: 'X', added: false }]), addOne: vi.fn<InstallEntryPoints['addOne']>(async () => ({ outcome: 'cancelled' })) }
     const joined = withServed(ordinary, own)

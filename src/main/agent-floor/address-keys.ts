@@ -1,9 +1,9 @@
 // The addresses and references a text names, each in the one spelling that two spellings of the same address share. A key is what the record of
 // what an AI agent was shown is compared by: a web address is its normalised form (scheme, host in lower case, default port left out, no fragment;
-// the query stays, since it is where data hides), and a content reference is the canonical content id or Swarm reference with the path after it.
+// the query stays, since it is where data hides), and a content reference is the canonical content id, or the digest it holds, with the path after it.
 import { CID } from 'multiformats/cid'
 import { canonicalContentId as canonicalCid } from '../../standards/content-id.js'
-import { digestContentId as referenceCid, digestHexOf as parseReference, digestHexOfContentId as referenceOfCid } from '../../standards/record-reading.js'
+import { digestContentId, digestHexOf, digestHexOfContentId } from '../../standards/record-reading.js'
 
 /** The longest address a key is made of: one a read can name (`web-fetch/limits.ts`), so a longer one can never be compared with. */
 export const MAX_ADDRESS_CHARS = 2048
@@ -16,8 +16,8 @@ const ADDRESS = /\bhttps?:\/\/[^\s<>"'`\\]+/giu
 /** An address written without its scheme, as a person types one in a sentence: a name with a top-level label, a port and a path. Read as https. */
 const BARE = /(?<![\w@/.:-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?::\d{1,5})?(?:[/?#][^\s<>"'`]*)?/giu
 const TRAILING = /[.,;:!?)\]}>]$/u
-/** A content id as written, then an optional path; the namespaces a page writes before one are read and left out of the key. */
-const REFERENCE = /(?<![A-Za-z0-9])(?:ipfs:\/\/|\/ipfs\/|bzz:\/\/|bzz:\/|\/bzz\/|swarm:\/\/)?(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,128}|[0-9a-fA-F]{64})(?![A-Za-z0-9])((?:\/[^\s"'<>()[\]{}]*)?)/gu
+/** A content id or digest as written, then an optional path; whatever is written before it (a scheme, a namespace) is no part of the key. */
+const REFERENCE = /(?<![A-Za-z0-9])(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,128}|[0-9a-fA-F]{64})(?![A-Za-z0-9])((?:\/[^\s"'<>()[\]{}]*)?)/gu
 
 /** `text` as the one spelling of a web address, or undefined for anything that is not an http or https address. */
 export function normalAddress (text: string): string | undefined {
@@ -40,9 +40,9 @@ function pathSuffix (path: string | undefined): string {
 }
 
 /**
- * The keys of a content id or Swarm reference, with `path` after it. A reference has up to three spellings (the canonical CIDv1, the 64 hex
- * characters of a Swarm reference, and the CID a Swarm reference is also written as), and they are one reference, so a text that spelled it one way
- * and a read that names it another match.
+ * The keys of a content id or digest, with `path` after it. A digest has up to three spellings (its 64 hex characters, the content id written from
+ * them, and the canonical CIDv1 of any content id that holds it), and they are one reference, so a text that spelled it one way and a read that names it
+ * another match. A content id keeps its codec in its own key: one that only holds a shown digest under another codec is not the one shown.
  */
 export function referenceKeys (token: string, path?: string): string[] {
   const suffix = pathSuffix(path)
@@ -50,11 +50,11 @@ export function referenceKeys (token: string, path?: string): string[] {
   const cid = canonicalCid(token)
   if (cid !== undefined) {
     keys.push(`ref:${cid}${suffix}`)
-    const swarm = referenceOfCid(CID.parse(cid))
-    if (swarm !== undefined) keys.push(`ref:${swarm}${suffix}`)
+    const digest = digestHexOfContentId(CID.parse(cid))
+    if (digest !== undefined) keys.push(`ref:${digest}${suffix}`)
   }
-  const hex = parseReference(token)
-  if (hex !== undefined) keys.push(`ref:${hex}${suffix}`, `ref:${referenceCid(hex)}${suffix}`)
+  const hex = digestHexOf(token)
+  if (hex !== undefined) keys.push(`ref:${hex}${suffix}`, `ref:${digestContentId(hex)}${suffix}`)
   return [...new Set(keys)]
 }
 

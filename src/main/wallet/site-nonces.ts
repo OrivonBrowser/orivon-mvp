@@ -11,14 +11,31 @@ import { isProviderCrash, isUnreadableAnswer } from '../standards/standard-route
  */
 export type AddressHolder = 'site' | 'series' | 'other' | 'request'
 
+/**
+ * The ledger's line for `address` in the line a Crypto's `place` names (`eip155:<chain>`): the same line a payment of that address on that chain is held in (`keyOfLeg`), so a
+ * site's transaction, a series and a payment are never given one place. The address is compared without its case, which for an address that has one only makes more callers wait.
+ */
+export const lineOf = (key: string, address: string): string => `${key.replace(/^eip155:/, '')}:${address.toLowerCase()}`
+
+/** How the chain is asked about a transaction after its call is over, which the Crypto that placed it answers for the site of that call. Either rejects when it cannot tell. */
+export interface Follow {
+  /** The next free place of the address: a place below it is taken by a block. */
+  readonly count: (signal: AbortSignal) => Promise<number>
+  /** What became of the signed bytes `raw`, whose transaction is `id`. */
+  readonly look: (id: string, raw: Uint8Array, signal: AbortSignal) => Promise<'none' | 'known' | 'mined' | 'failed' | 'replaced'>
+}
+
 /** One site transaction's place in the queue of an address. */
 export interface SiteNonceRequest {
-  readonly chainId: number
+  /** The line of the address, as the payments' ledger spells it (`lineOf`). */
+  readonly line: string
+  /** Left out, nothing is asked of the chain and the address stays held until its hold lapses. */
+  readonly follow?: Follow
   /** The site the transaction is for, on whose behalf the door asks the node later whether a block shows it, when the call that made it is long over. */
   readonly origin: string
   /** The address, spelled as the Crypto spells it. */
   readonly address: string
-  /** The node's count of the address at the latest block, read once the address is free of every payment in flight. */
+  /** The next free place of the address by the chain's count at the latest block, read once the address is free of every payment in flight. */
   readonly latest: () => Promise<number>
   /**
    * The nonce the page named. It does not wait for the site's own earlier transactions, because a page that names its nonce speeds up or cancels an earlier transaction, or sends the
@@ -63,9 +80,10 @@ export interface SiteNonceClaim {
   readonly replaces: boolean
   /**
    * The signature was made, and `raw` is the signed transaction when the answer was one. The address stays held until the send is told (`SiteNonces.sent`), a block shows the
-   * transaction, or the node does not know it a grace after the signature (a send that never came).
+   * transaction, or the node does not know it a grace after the signature (a send that never came). `id` is the transaction's name as the Crypto gave it, without which the
+   * bytes cannot be looked up and the address stays held until a block has the place.
    */
-  readonly signed: (raw?: Uint8Array) => void
+  readonly signed: (raw?: Uint8Array, id?: string) => void
   /** The person confirmed the sheet and the Account is at work: the address is no longer held by an answer the person owes, which a payment that meets it is told. */
   readonly confirmed: () => void
   /** Nothing was signed, or the bytes will not be sent: the address is let go and nothing stays taken. */
@@ -92,8 +110,11 @@ export interface SiteNonces {
    * series (`sendsLater`) throws `AddressAwaitsAnswer` at once instead.
    */
   claim: (request: SiteNonceRequest) => Promise<SiteNonceClaim>
-  /** Tells how the send of a signed transaction ended: the nonce stays taken only for bytes the network took, and the address is let go; for bytes that may be in a pool it stays held until a block shows them or the node does not know them. */
-  sent: (address: string, raw: Uint8Array, outcome: SendOutcome) => void
+  /**
+   * Tells how the send of a signed transaction ended: the place stays taken only for bytes the network took, and the address is let go; for bytes that may be in a pool it stays held until a
+   * block shows them or the node does not know them. `address` narrows the search when the caller knows it; the bytes alone name the transaction.
+   */
+  sent: (address: string | undefined, raw: Uint8Array, outcome: SendOutcome) => void
 }
 
 /** Until the payments exist, nothing is held and nothing is taken: the node's own count. */

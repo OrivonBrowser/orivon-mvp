@@ -3,8 +3,7 @@
 // state can, after a restart, send the same bytes again and never sign a second time: a second signature takes the next nonce or
 // other coins and pays twice.
 
-import type { PreparedLeg } from '../../../payments/facilitator.js'
-import { MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS } from '../../../payments/fees.js'
+import type { LegKey, PreparedLeg } from '../../../payments/facilitator.js'
 import type { Leg } from '../../../payments/types.js'
 
 /** The paying site: where the person asked, and the tab that asked, so a signature is asked on that tab and in that site's name. */
@@ -37,6 +36,8 @@ export interface PendingStep {
   readonly nonce: number
   readonly txid: string
   readonly sentAt: number
+  /** The signed transaction, hex, kept as a leg's is: a launch knows it again as one signed here. Absent on a record an earlier version wrote. */
+  readonly signedHex?: string
 }
 
 /**
@@ -49,6 +50,11 @@ export interface ConfirmedLeg {
   readonly prepared: PreparedLeg
   readonly destination: string
   readonly payer: Payer
+  /**
+   * The most the network may ask for the transaction of a leg after the first, fixed when the person confirmed: a leg that is one transaction and would cost more is not signed. A leg of several calls
+   * is held to its own (`planned-steps.ts`).
+   */
+  readonly most?: bigint
   /**
    * Told `true` while the leg waits for an earlier payment from its address to go through and `false` when it stops, so the runner words the leg's state meanwhile.
    * `holder` is the id of the transaction that holds the address, when the ledger knows it, so the words can name the payment.
@@ -107,8 +113,16 @@ export interface Expected {
   readonly amount: string
   /** The token contract, EIP-55; a token only. */
   readonly token?: string
-  /** A leg whose payout a service may name: the contracts the quote named, EIP-55; only a Transfer sent by one of them counts. */
+  /** A leg whose payout a service may name: the contracts the quote named, EIP-55; only a Transfer sent by one of them counts. Absent when the quote named none, and then the sender may be anyone. */
   readonly senders?: readonly string[]
+}
+
+/** What a transfer moves: an asset of the leg's coin, where to, and how much in base units. */
+export interface TransferMove {
+  readonly kind: 'transfer'
+  readonly asset: string
+  readonly to: string
+  readonly amount: string
 }
 
 /** Where a leg is. Plain data: JSON can store it, and nothing in it is a word a service said. */
@@ -127,7 +141,13 @@ export interface LegState {
   readonly signedHex: string
   /** The transaction id, from the signed bytes; `0x` and 64 digits for Ethereum, 64 digits for Bitcoin. */
   readonly txid: string
+  /** The coins the transaction spends, by the names the coin's Crypto gave them when it was signed: a later payment is built over them while this one may still be mined. Absent for a leg with a place in line, and on a record of a version that did not keep them. */
+  readonly spends?: readonly string[]
   readonly expected: Expected
+  /** The coin of the transaction, as its standard code. A leg that has one is written with its `code`, its `place` in line and its `move` (`../leg-names.ts`). */
+  readonly code?: string
+  /** What a transfer moves. A leg that has one is done when its own transaction is shown to have moved it, and nobody who offered it is asked what became of it. */
+  readonly move?: TransferMove
   readonly signedAt: number
   /** The last send of these bytes that was tried or taken, whatever it answered: the grace a node needs to show a transaction counts from here (`sentLately`). */
   readonly broadcastAt?: number
@@ -141,13 +161,29 @@ export interface LegState {
   readonly intentAt?: number
   /** Set when a send that was given up as one that may still arrive (`may-arrive`) was shown by a node afterwards: the site was told the payment failed, and the leg goes on to be paid. Its coins stay held until it is `done`. */
   readonly arrivedLate?: true
+  /** Set on a transfer that is `done` on a node's word alone: its block is too old for any node to check, and the person is told so. */
+  readonly unchecked?: true
   /** What the leg delivered to its destination once `done`, in base units of its `to` asset: what a later leg is quoted against, never the quote. */
   readonly delivered?: string
   /** How far the network's confirmations are, for the line "waiting for 2 of 3 confirmations". */
   readonly confirmations?: { readonly have: number, readonly need: number }
   /** The block after which the leg's lock can be taken back, when it has one. */
   readonly refundAfterBlock?: number
-  /** A swap's refund once the person signed it, hex, held until a block has it so that it is sent again and never signed twice. */
+  /** The facilitator's own note about the leg (`PreparedLeg.keep`), on disk before anything is signed. */
+  readonly keep?: string
+  /** The key made for the leg, on disk before anything is signed. */
+  readonly key?: LegKey
+  /** Milliseconds since the epoch after which the signed bytes are never sent, nor sent again. */
+  readonly sendBy?: number
+  /** The block that has the person's deposit, and when it was first seen there. */
+  readonly depositMined?: { readonly block: number, readonly at: number }
+  /** The facilitator's words about what the leg waits for, shown under its name. */
+  readonly words?: string
+  /** The person's own address a later step pays, and its derivation path, on disk before that step is signed. */
+  readonly payTo?: { readonly address: string, readonly path: string }
+  /** A later step the person signed, held until a block has it so that it is sent again and never signed twice. */
+  readonly step?: { readonly hex: string, readonly txid: string, readonly ends: 'returned' | 'sent' }
+  /** A refund an earlier version signed, hex, on the record of a leg that ended. */
   readonly refundHex?: string
   /** The preimage of a Lightning payment, 64 hex digits, once the leg is `done`: the proof the invoice was paid, whose sha256 is the payment hash of the invoice. */
   readonly preimage?: string
@@ -161,7 +197,7 @@ export interface LegExecutor {
   start: (input: ConfirmedLeg, signal: AbortSignal) => Promise<LegState>
   /** One step forward from a held state: sends the same bytes again while they are not known to the network, then reads what became of them. Never signs. */
   advance: (state: LegState, signal: AbortSignal) => Promise<LegState>
-  /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it, and holds its address again while the leg is signed or sent and not in a block (`ethereum-holds.ts`). */
+  /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it, and holds its address again while the leg is signed or sent and not in a block (`place-holds.ts`). */
   adopt: (state: LegState) => void
   /**
    * Takes up, at a restart, an earlier transaction of a leg that the leg's record says was sent and not shown in a block (`PendingStep`), the leg itself having ended:
@@ -171,16 +207,13 @@ export interface LegExecutor {
   /**
    * The runner ended a leg it holds without a step of this executor's (its state could not be saved, or a step refused it), or the person dismissed its payment, including
    * while a step of it was waiting on a node: whatever the executor kept in memory because the leg was signed and unsent, or sent and not shown, is let go, so the address is
-   * not held for a leg that will never be sent. `dismissed` is true when the person dismissed the payment: a swap whose lockup is let go then is settled, and so is one of a leg
-   * that sent nothing; the swap of a leg that was sent and is let go for another reason stays unsettled, since coins may be locked in it.
+   * not held for a leg that will never be sent. `dismissed` is true when the person dismissed the payment.
    */
   release?: (state: LegState, dismissed?: boolean) => void
   /**
-   * Only on an executor whose failed leg is kept and read again with no limit of time: a Bitcoin send given up as one that may still arrive (`may-arrive`), and a swap whose lockup
-   * was given up and whose coins come back by the person's own signature (`watched-lockup`). One read of the chain for such a leg. For a send: `confirming` when a node shows it,
-   * `failed` as `superseded` when a coin it spends is proved spent by another of the person's transactions, and the leg as it is otherwise. For a lockup: `refund-pending` when the
-   * coins are there and a block has them, `refunded` or `done` when the chain shows how they left, `failed` with other words when something else spent them or the swap is no
-   * longer kept, and the leg as it is while there is nothing to do. It signs nothing: the refund the runner then runs asks the person.
+   * Only on an executor whose failed leg is kept and read again with no limit of time: a Bitcoin send given up as one that may still arrive (`may-arrive`). One read of the chain for
+   * such a leg: `confirming` when a node shows it, `failed` as `superseded` when a coin it spends is proved spent by another of the person's transactions, and the leg as it is
+   * otherwise. It signs nothing.
    */
   watch?: (state: LegState, signal: AbortSignal) => Promise<LegState>
   /**
@@ -191,9 +224,9 @@ export interface LegExecutor {
    */
   abandon?: (state: LegState, signal: AbortSignal) => Promise<LegState | undefined>
   /**
-   * Only on an executor whose leg can lock funds (a swap): the refund signature of a leg in `refund-pending`, asked of the person on `payer`.
-   * Returns the leg `refunded`, or throws `LegError` `declined` or `cancelled`, which leaves it as it was. The runner calls it from
-   * `refund-pending` and nowhere else; it never starts the leg's forward step again.
+   * Only on an executor whose leg can lock funds: the person's signature on a later step of a leg in `refund-pending`, asked on `payer`. Returns the leg `refunded` or `done`
+   * as the step ends it, or throws `LegError` `declined` or `cancelled`, which leaves it as it was. The runner calls it from `refund-pending` and nowhere else; it never
+   * starts the leg's forward step again.
    */
   refund?: (state: LegState, payer: Payer, signal: AbortSignal) => Promise<LegState>
 }
@@ -205,15 +238,9 @@ export interface LegExecutor {
  */
 export type LegErrorKind = 'refused' | 'declined' | 'cancelled' | 'unavailable'
 
-/**
- * Why a refusal was made, for a refusal the runner answers otherwise than by parking the leg. `swaps-file-blocked`: the file of Lightning swaps can be neither read nor
- * set aside, so the swap cannot be found now. `swap-not-found`: the file is read and holds no swap that locks to this address.
- */
-export type RefusalCode = 'swaps-file-blocked' | 'swap-not-found'
-
 export class LegError extends Error {
   override readonly name = 'LegError'
-  constructor (readonly kind: LegErrorKind, readonly reason: string, readonly code?: RefusalCode) { super(reason) }
+  constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
 }
 
 /** Why a payment waits for an address that another payment has not finished with (signed and held, sent and not in a block, or still being made), in Orivon's own words. */
@@ -248,11 +275,11 @@ export class AddressHeldError extends LegError {
 }
 
 /**
- * A refund only the Account its swap was made with can sign, asked while another Account is main: nothing was asked of the person and nothing is
- * lost, and the refund waits until that Account is main again. `account` is the name that Account had when the swap was made; absent for a swap kept without one.
+ * A step only the Account the leg's key was made with can sign, asked while another Account is main: nothing was asked of the person and nothing is
+ * lost, and the refund waits until that Account is main again. `account` is the name that Account had when the key was made; absent for a key kept without one.
  */
 export class RefundAccountError extends LegError {
-  constructor (readonly account?: string) { super('unavailable', 'the Account this swap was made with is not the main Bitcoin Account') }
+  constructor (readonly account?: string) { super('unavailable', 'the Account this payment\'s key was made with is not the main Bitcoin Account') }
 }
 
 /**
@@ -263,7 +290,7 @@ export class UnresolvedSendError extends LegError {
   constructor (readonly arrived: boolean, reason: string) { super('refused', reason) }
 }
 
-export const refuse = (reason: string, code?: RefusalCode): never => { throw new LegError('refused', reason, code) }
+export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
 
 /** The words of the refusal for an address that holds less than a leg and its network fee need. */
 export const FEE_NOT_COVERED_WORDS = 'the paying address does not hold enough for this payment and its network fee'
@@ -291,17 +318,11 @@ export const FEE_UNREADABLE_WORDS = 'the network fee could not be read'
 export const FEE_TOO_HIGH_WORDS = 'the network asks a fee above what Orivon pays'
 
 /**
- * The refusal, before any transaction of the leg, for a network fee that could not be read (`unreadable`) or that is above the bound Orivon pays (`too-high`). The runner
+ * The refusal, before any transaction of the leg, for a network fee that could not be read (`unreadable`) or that is above the bound Orivon pays or the most the leg may cost (`too-high`). The runner
  * ends a first leg for it as for any check that failed, and waits with a later leg, whose earlier legs have moved the funds, so the person can try again or wait for the fee to fall.
  */
 export class FeeOutOfBounds extends LegError {
   constructor (readonly problem: 'unreadable' | 'too-high', words?: string) { super('refused', words ?? (problem === 'unreadable' ? FEE_UNREADABLE_WORDS : FEE_TOO_HIGH_WORDS)) }
-}
-
-/** Refuses a fee read that `ethFeesInBounds` or `btcRateInBounds` did not pass: above the bound it was read and is too high, in any other case it could not be read. */
-export function refuseFeeBounds (read: { readonly maxFeePerGas?: unknown } | number | null | undefined, words?: string): never {
-  const high = typeof read === 'number' ? read > MAX_BTC_FEE_RATE : typeof read === 'object' && read !== null && typeof read.maxFeePerGas === 'bigint' && read.maxFeePerGas > MAX_ETH_FEE_PER_GAS
-  throw new FeeOutOfBounds(high ? 'too-high' : 'unreadable', words)
 }
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
@@ -327,41 +348,18 @@ export const SUPERSEDED_FAILURE = 'a coin it spends was spent by another transac
 /** Why a Bitcoin send is given up when the network never showed it: it may still arrive, and if it does, it is this payment. */
 export const MAY_ARRIVE_FAILURE = 'the network did not show the transaction for three days; it may still arrive, and if it does it is this payment'
 
-/** Why a Boltz lockup is given up when the chain never showed it: the swap is kept and watched, and its coins are taken back if they appear. */
-export const WATCHED_LOCKUP_FAILURE = 'the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear'
-
-/** Why a watched lockup is let go: the chain shows its coins spent without the preimage of the invoice and without this wallet's refund, which nothing here can attribute or undo. */
-export const LOCKUP_SPENT_ELSEWHERE_FAILURE = 'the coins of the lockup were spent by a transaction that shows neither the invoice\'s preimage nor this wallet\'s refund (a cooperative close by the service looks like this); the watch has ended: look in your wallet\'s activity for returned coins, and ask the swap service if the payee was not paid'
-
-/** Why a watched lockup is let go: a block holds the refund that was signed with this wallet's key, so the coins are back. */
-export const LOCKUP_REFUNDED_FAILURE = 'a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended'
-
-/** Why a watch ends when its swap is not kept any more or its record does not match the lockup: nothing reads the chain for it, and Orivon cannot take the coins back without the record. */
-export const WATCH_ENDED_FAILURE = 'the record of the swap is gone or does not match the lockup, so Orivon can no longer take the coins of the lockup back and the watch has ended: dismiss this payment, and look for the lockup in your wallet\'s activity if you need to follow the coins'
-
-/** Why a watch ends when the record of its swap is settled: the swap's money was already dealt with, so the chain is not read for it again. */
-export const SWAP_SETTLED_FAILURE = 'the swap is settled in Orivon\'s records, so the chain is no longer read for the coins of the lockup and the watch has ended: if the payment was paid or the coins came back, your wallet\'s activity shows it'
-
 /**
  * The ends of a leg that something is done about afterwards, each a fixed code. `superseded`: a coin the send spends was spent by a transaction a block has.
- * `may-arrive`: a send the network did not show for three days, kept and read until it shows. `watched-lockup`: a lockup the chain did not show, whose swap is kept and read.
- * `lockup-refunded`, `lockup-spent-elsewhere`, `watch-ended` and `swap-settled` are the ends of that watch.
+ * `may-arrive`: a send the network did not show for three days, kept and read until it shows. The others are ends an earlier version wrote on a lockup: a record that holds
+ * one is read, told with its own words and acted on by no one.
  */
-export const ENDINGS = ['superseded', 'may-arrive', 'watched-lockup', 'lockup-refunded', 'lockup-spent-elsewhere', 'watch-ended', 'swap-settled'] as const
+export const ENDINGS = ['superseded', 'may-arrive', 'lockup-refunded', 'lockup-spent-elsewhere', 'watch-ended', 'swap-settled'] as const
 export type Ending = (typeof ENDINGS)[number]
 
-const ENDING_WORDS: Readonly<Record<Ending, string>> = {
-  superseded: SUPERSEDED_FAILURE,
-  'may-arrive': MAY_ARRIVE_FAILURE,
-  'watched-lockup': WATCHED_LOCKUP_FAILURE,
-  'lockup-refunded': LOCKUP_REFUNDED_FAILURE,
-  'lockup-spent-elsewhere': LOCKUP_SPENT_ELSEWHERE_FAILURE,
-  'watch-ended': WATCH_ENDED_FAILURE,
-  'swap-settled': SWAP_SETTLED_FAILURE
-}
+const ENDING_WORDS = { superseded: SUPERSEDED_FAILURE, 'may-arrive': MAY_ARRIVE_FAILURE } as const
 
-/** The leg failed, as one of the ends that are kept or watched; its words are Orivon's own for that end. */
-export const endedAs = (state: LegState, ending: Ending): LegState => ({ ...state, phase: 'failed', failure: ENDING_WORDS[ending], ending })
+/** The leg failed, as one of the ends that are kept; its words are Orivon's own for that end. */
+export const endedAs = (state: LegState, ending: keyof typeof ENDING_WORDS): LegState => ({ ...state, phase: 'failed', failure: ENDING_WORDS[ending], ending })
 
 /** Whether a failed leg holds a Bitcoin transaction that was sent and may still be mined: one given up after three days. */
 export const isUnresolvedSend = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.ending === 'may-arrive'
@@ -369,10 +367,7 @@ export const isUnresolvedSend = (state: LegState): boolean => state.network === 
 /** Whether a leg was given up as a send that may still arrive and has been shown by a node since: it is going on, and its coins stay held until it is done. */
 export const isLateArrival = (state: LegState): boolean => state.network === 'bitcoin' && state.arrivedLate === true && (state.phase === 'signed' || state.phase === 'broadcast' || state.phase === 'confirming')
 
-/** Whether a failed leg holds the lockup of a swap that is kept and watched. */
-export const isWatchedLockup = (state: LegState): boolean => state.network === 'bitcoin' && state.phase === 'failed' && state.ending === 'watched-lockup'
-
-/** How often the chain is read for a lockup that was given up and whose swap is kept, besides at the start of each launch. *Provisional*: an hour is slow enough to cost the nodes little and fast enough that coins found late wait on the next read for less than the person would notice. */
+/** How often the chain is read for a send that may still arrive, besides at the start of each launch. *Provisional*: an hour is slow enough to cost the nodes little and fast enough that a send found late waits on the next read for less than the person would notice. */
 export const WATCH_INTERVAL_MS = 3_600_000
 
 /** The blocks that must lie on a transaction that spends a coin of a send for the send to be called unable to mine: a reorganisation that deep is not a thing to wait for. *Provisional*. */
@@ -418,7 +413,7 @@ export function stampSend<T extends LegState> (graces: Graces, state: T): T {
  * or never sent. The grace is over only when the wall clock and the monotonic clock agree that it is (`Graces`), so a clock stepped forward ends none early;
  * one stepped back only makes the wait longer.
  */
-export function sentLately (state: LegState, graces: Graces): boolean {
+export function sentLately (state: Pick<LegState, 'broadcastAt' | 'signedAt' | 'txid'>, graces: Graces): boolean {
   return withinGrace(state.broadcastAt ?? state.signedAt, state.txid, graces)
 }
 

@@ -1,13 +1,15 @@
 // What the specs of LLM_0_1 share: a launch of the shell over the site of test/apps/integrations/scripted-model/ with its standard and its pages
 // installed as integrations (two scripted models, a router-ordered pair, and the asker that declares the code in its `uses`), the record each
 // scripted model keeps of what it was asked, and a bare site that calls the asker as a page does.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, rigsEnv, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ASK_CODE, MODEL_CODE, MODEL_SITE, scriptedModelBundle } from '../apps/integrations/scripted-model/site.mjs'
@@ -66,19 +68,37 @@ export interface LaunchOptions {
   readonly rig?: Rig
   /** The colour scheme the shell runs in; a launch with none follows the system. */
   readonly scheme?: 'light' | 'dark'
+  /**
+   * The public names a fixture on this computer answers for the integrations' sockets (name -> loopback port, on 443), with the certificate they serve and a folder for its file: a pattern that names a
+   * host never reaches this computer by itself.
+   */
+  readonly standIns?: { readonly dir: string, readonly certificate: { readonly cert: string }, readonly hosts: Readonly<Record<string, number>> }
   /** The names the run treats as public servers whose connection to this computer is let through (a hosted service the resolver rules send to a fixture); the names `args` map to this computer when absent. */
   readonly names?: readonly string[]
+  /** Sites served beside the scripted models', by name: what a spec then installs itself. */
+  readonly sites?: Readonly<Record<string, Record<string, Uint8Array | string>>>
+}
+
+/** The launch environment of `standIns`, with the rig's own stand-ins and certificate kept beside them. */
+function standInEnv (rig: Rig, { dir, certificate, hosts }: NonNullable<LaunchOptions['standIns']>): Record<string, string> {
+  const own = rigsEnv(rig)
+  const servers = JSON.parse(own['ORIVON_TEST_INTEGRATION_SERVERS'] ?? '{}') as Record<string, number>
+  for (const [name, port] of Object.entries(hosts)) servers[`${name}:443`] = port
+  const path = join(dir, 'fixture-ca.pem')
+  writeFileSync(path, `${own['NODE_EXTRA_CA_CERTS'] === undefined ? '' : readFileSync(own['NODE_EXTRA_CA_CERTS'], 'utf8')}\n${certificate.cert}`)
+  return { ORIVON_TEST_INTEGRATION_SERVERS: JSON.stringify(servers), NODE_EXTRA_CA_CERTS: path }
 }
 
 /** Launches the shell, installs the site's standard and pages, orders scripted model `a` before `b`, and starts the hosts. */
 export async function launchModels (options: LaunchOptions = {}): Promise<ModelRun> {
-  const rig = options.rig ?? await startRig({ v1: await withDeclaredTree(scriptedModelBundle()) }, {})
+  const sites = Object.entries(options.sites ?? {})
+  const rig = options.rig ?? await startRig({ v1: await withDeclaredTree(scriptedModelBundle()), ...Object.fromEntries(await Promise.all(sites.map(async ([name, files]) => [name, await withDeclaredTree(files)]))) }, {})
   let app: ElectronApplication | undefined
   try {
     app = await launchPhase(rig, {
-      names: { [MODEL_SITE]: 'v1' },
-      owners: ownedByPublisher(MODEL_SITE),
-      ...(options.env === undefined ? {} : { env: options.env }),
+      names: { [MODEL_SITE]: 'v1', ...Object.fromEntries(sites.map(([name]) => [name, name])) },
+      owners: ownedByPublisher(MODEL_SITE, ...sites.map(([name]) => name)),
+      ...(options.env === undefined && options.standIns === undefined ? {} : { env: { ...options.env, ...(options.standIns === undefined ? {} : standInEnv(rig, options.standIns)) } }),
       ...(options.args === undefined ? {} : { args: options.args }),
       ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
       ...(options.scheme === undefined ? {} : { scheme: options.scheme })

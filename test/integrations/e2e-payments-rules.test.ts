@@ -1,5 +1,5 @@
 // The Payments list of orivon://settings/integrations in the running shell: the facilitators in the person's order with a switch and a grip each
-// (the built-in direct transfer first, the facilitator the spec describes last), moved by Alt+Down, and the rules for each payment type, all off to begin with. A rule the
+// (the wallet's direct transfer first, the facilitator the spec describes last), moved by Alt+Down, and the rules for each payment type, all off to begin with. A rule the
 // person turns on is kept in the profile, shown again after a relaunch, and refused by main when a page forges one it would not
 // read back. A private window runs no payment: it lists no facilitator, says payments are not available there, and shows no rules. The sheet that ranks
 // routes by these rules and this order is covered below the page, in src/main/payments/tests/payment-rules-services.test.ts.
@@ -19,10 +19,10 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 type Launch = Parameters<typeof launchShell>[0]
 
-const DIRECT = 'Direct transfer (built in)'
+const DIRECT = 'Orivon direct transfer'
 const SECOND = 'Second payer'
 const SECOND_ID = 'builtin:second-payer'
-const DIRECT_ID = 'builtin:direct-transfer'
+const DIRECT_ID = 'https://wallet.orivon.eth#transfer'
 const FEE_WORDS = 'Type the most you will spend in fees, above zero, such as 5 or 2.50.'
 
 async function launch (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
@@ -76,7 +76,7 @@ it('lists the facilitators with the direct transfer first, and moves one by the 
     expect(await indexCount(page, 'Payments')).toBe(String(names.length))
     await openFromIndex(page, 'Payments')
     expect(await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Facilitators' }) }).locator('.irow .row-pos').allTextContents()).toEqual(names.map((_, at) => String(at + 1)))
-    expect(await row(page, DIRECT).locator('.row-origin').textContent()).toBe('Built in')
+    expect(await row(page, DIRECT).locator('.row-origin').textContent()).toBe('wallet.orivon.eth')
     expect(await row(page, DIRECT).locator('.switch input').getAttribute('aria-label')).toBe(`${DIRECT} is on`)
     expect(await row(page, DIRECT).locator('.default-badge, button:has-text("Make default")').count()).toBe(0)
 

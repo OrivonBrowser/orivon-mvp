@@ -15,7 +15,9 @@ import { browserCallsGrew } from './browser-calls.js'
 import { GATEWAYS_GRANT_ID } from './gateway-words.js'
 import type { UnreadHold } from './entry-codec.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
+import { addedDoorLines } from './door-words.js'
 import { keyUpdateRow } from './planned-grants.js'
+import { programChanges } from './program-words.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
 import { droppedIntegration, heldUpdateRefusal, keptBundle, typeWords, updateTooManyRows } from './install-refusals.js'
 import type { KeptBundleKind } from './kept-words.js'
@@ -113,6 +115,7 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.capabilities?.includes('devices.hid') === true ? ['It now lists a device filter it did not list before'] : []),
     ...(widening.capabilities?.includes('media.camera') === true ? ['It now asks for the camera'] : []),
+    ...(widening.capabilities?.includes('native.run') === true ? programChanges(installed.capabilities?.native?.programs ?? [], next.capabilities?.native?.programs ?? []) : []),
     ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),
     ...(widening.definition === true && next.type === 'standard' ? [`It now defines ${next.code} another way, so sites that hold it will be asked again`] : [])
   ].map(clipped)
@@ -156,7 +159,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles |
     widening,
     grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || widenedRow(grant, widening)),
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
-    facts: factsOf(held.declaration, next.declaration, widening, 'widened')
+    facts: [...factsOf(held.declaration, next.declaration, widening, 'widened'), ...addedDoorLines(held.declaration, next.declaration)]
   }
 }
 

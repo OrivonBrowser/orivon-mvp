@@ -1,5 +1,6 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
+import type { BuiltInCarried } from './built-in-carry.js'
 import type { ResolverRows } from './pending-rows.js'
 import type { Integration } from '../../contracts/index.js'
 import { createCarriedUpdates } from './carried-extensions.js'
@@ -61,16 +62,20 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly updates?: IntegrationUpdates
   /** The vetted icons of the installed integrations, read from the files pinned for their sites. */
   readonly icons: InstalledIcons
-  /** The browser extensions a package's site carries and whether each is added, for the package's page to offer Add. Absent when the build has no extension subsystem. */
+  /** What a package's site carries that no start adds and whether each is added, for the package's page to offer Add. */
   readonly carriedOffers?: CarriedOffers['of']
   /** Which site holds which package name on this profile: what an install keeps and the shelf of packages reads. */
   readonly packageNames: PackageNames
   /** The declarations of the integrations the build's list of packets adds, as the build embedded them: what the build carries, which a registry may hold no row of (a private window keeps out what the person did not allow there). */
   readonly listedDeclarations?: readonly Integration[]
+  /** The picture one of those is drawn with once it is installed, read from the files the build carries. */
+  readonly listedIcon?: (declaration: Integration) => Promise<string | undefined>
   /** The rows of the packets in that list that took over from rows an earlier build kept in the load order, for what the person kept of those to be carried to them once. */
   readonly rowCarries?: readonly CarriedRow[]
   /** Whether a bundle hash is the one of a packet this build carries for the origin (`../preinstalled/listed.ts`). */
   readonly carriedPacket?: (origin: string, bundleHash: string) => boolean
+  /** The built-in rows of earlier versions that rows of the packets took over, with the principals the two run as (`built-in-carry.ts`). */
+  readonly builtInCarries?: readonly BuiltInCarried[]
   /** Settles, and never rejects, once the start's pass has added the packages the build carries; web pages wait for it. */
   readonly firstPass?: Promise<unknown>
   /**
@@ -126,11 +131,11 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     return !deps.integrations.entries().some((entry) => entry.origin === origin)
   }
   const { install } = createInstallRunner(updates === undefined ? { ...deps, icons, replace } : { ...deps, icons, replace, updates }, turns)
-  const offers = deps.siteExtensions === undefined ? undefined : createCarriedOffers({ ...deps, siteExtensions: deps.siteExtensions, ...(extras === undefined ? {} : { paused: (origin: string) => extras.paused(origin, false) }) })
+  const offers = createCarriedOffers({ ...deps, ...(extras === undefined ? {} : { paused: (origin: string) => extras.paused(origin, false) }) })
   return {
     install,
     icons,
-    ...(offers === undefined ? {} : { carriedOffers: offers.of }),
+    carriedOffers: offers.of,
     packageNames: deps.packageNames,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),

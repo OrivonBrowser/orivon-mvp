@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "profiles": 1,
+  "kinds": 1,
+  "origins": [
+    "https://nym.example",
+    "https://proxy.example",
+    "https://tor.example"
+  ],
+  "via": {
+    "https://proxy.example": "socks5",
+    "https://tor.example": "integration"
+  },
+  "off": [
+    "https://direct.example"
+  ],
+  "apart": [
+    "https://nym.example"
+  ],
+  "apartProxy": [
+    "https://proxy.example"
+  ],
+  "apartIntegration": [
+    "https://tor.example"
+  ],
+  "apartDirect": [
+    "https://direct.example"
+  ]
+}

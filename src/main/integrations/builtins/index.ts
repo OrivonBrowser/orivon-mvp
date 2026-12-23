@@ -4,7 +4,6 @@ import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
 import { cryptoSource } from '../../wallet/builtins.js'
-import { aiAgentSource } from './ai-agent.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
 import { engineRowsSource } from './engine.js'
@@ -12,10 +11,8 @@ import { linkSchemesSource } from './link-schemes.js'
 import { loadingGapsSource, loadingSource } from './loading.js'
 import { withMarks } from './marks.js'
 import { passwordsSource } from './passwords.js'
-import { paymentsSource } from './payments.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
-import { uniswapSource } from './uniswap.js'
 
 /** What a source may read when it describes its rows. */
 export interface BuiltinEnv {
@@ -42,9 +39,6 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   sqliteLibrarySource,
   cryptoSource,
   passwordsSource,
-  paymentsSource,
-  uniswapSource,
-  aiAgentSource
 ]
 
 /** Every row this build ships, in the order the sources are listed, each with the mark it shows (`marks.ts`). */

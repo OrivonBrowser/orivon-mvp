@@ -6,7 +6,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
 ## Network privacy
 
 - **Peers see your IP address unless you route the app.** An app, a website or the whole browser can
-  go through a tunnel: Nym, built in and the default, or your own SOCKS5 address, such as a Tor
+  go through a tunnel: one Orivon ships or you installed (Nym is the default), or your own SOCKS5 address, such as a Tor
   client's (Settings > Tunnels; an app's card in Apps; the tunnel button of a site or app in the
   address bar). Anything with no tunnel of its own, while the whole browser is not on one, connects from
   your real address, so a peer-to-peer app you have not routed shows it. A routed app resolves no
@@ -97,7 +97,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   (`.onion`, which a Tor proxy such as TorSocks opens, is the one you meet); it learns a domain is your proxy's when a tab on Your proxy, or
   on the tunnel you installed, opens a name under it (Name resolution lists it, found automatically). Until then, and again after you forget
   it there, the same name opened in a tab on another route goes to that route's resolver: the internet's DNS or your Secure DNS provider
-  with no tunnel, Nym's resolver on Nym, the proxy your system names behind a system proxy. That resolver learns the name and cannot
+  with no tunnel, Nym's resolver on a Nym tunnel, the proxy your system names behind a system proxy. That resolver learns the name and cannot
   answer it, or answers with an address of its own. Nothing moves a tab to your proxy to avoid it, so put the tab on the proxy before you
   open such a name for the first time. Once the domain is found, no other route looks its names up: the tab stops before any lookup and
   the sheet says where the name opens. Two things stay open. A domain found while the browser runs has no rule at launch until the next
@@ -112,7 +112,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   asks nothing of where the move came from, which would stop a domain being found by a link you click. A proxy that answers every name it
   is asked could therefore fill the list with domains nobody meant, and a new domain is then not recorded until you forget some in Name
   resolution. A domain DNS serves is never recorded, so no proxy can take a name DNS answers.
-- **An app cannot learn which domains your proxy resolves.** A refusal an app sees (Nym's provider, Chromium's resolver for a direct dial,
+- **An app cannot learn which domains your proxy resolves.** A refusal an app sees (a tunnel's refusal, Chromium's resolver for a direct dial,
   a routed app's `orivon.net` on a route that is not your proxy's, an app's third-party `https` and its web context) reads as a name that
   does not resolve, so an app on no route learns nothing of the domains found for your proxy. Orivon's own surfaces (the sheet over a tab,
   a refused request of its own, Name resolution) say where such a name opens.
@@ -204,7 +204,7 @@ servers for data. None of them is trusted to be right; each of them sees what it
   beacon server you leave empty keeps Orivon's server for it), and when they fail `.eth` names
   wait: Orivon's servers are not asked in their place. A key in an address you typed is stored in your
   settings file as typed, since the file is not encrypted; Orivon hides it wherever it shows or
-  records it, a private window held to Nym starts without your addresses, and an address on your
+  records it, a private window held to a tunnel starts without your addresses, and an address on your
   home network over `http` sends its key in the clear on that network.
 - **Slow content has a limit.** A `.eth` or content-addressed page whose content gives nothing for 45 s, or is still
   arriving after 135 s (longer through a tunnel), ends on an error page. A tab's page then loads again three times and

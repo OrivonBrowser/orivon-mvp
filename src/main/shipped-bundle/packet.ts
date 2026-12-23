@@ -73,8 +73,65 @@ export interface SettingCarry {
   readonly state?: string
 }
 
-export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry
+/** The key and the profile session an earlier build kept this tunnel under: the tunnel keeps both, so no website's storage moves. */
+export interface TunnelCarry {
+  readonly tunnel: string
+  readonly session: string
+  /** The declaration of this packet that provides the tunnel. */
+  readonly to: string
+}
 
+/**
+ * A service of an earlier build's payments that a declaration of this packet took over. The browser reads it from the build's own list at a start, gives the person's choice for the
+ * earlier row to the new one, and hands every stored leg of that service to `leg`.
+ */
+export interface PaymentCarry {
+  /** The earlier row's id. */
+  readonly payment: string
+  /** The declaration of this packet that took over. */
+  readonly declaration: string
+  /** The executor id the earlier build's stored legs name. */
+  readonly executor: string
+  /** The row that took over is the one whose card tells of the saved payments no version of this file reads. */
+  readonly keepsUnread?: true
+  /** A file under the profile's folder the legs need; read, never written or deleted. */
+  readonly beside?: string
+  /** One stored leg as this build reads it, `wait` when it cannot be told yet (the file cannot be read): the leg then stays as it is written and is tried at the next start. */
+  readonly leg: (leg: Record<string, unknown>, beside: string | undefined) => Record<string, unknown> | 'wait'
+  /**
+   * Of a carry that writes what a signed record says of its chain and its place under other names: the `network`, `chainId` and `nonce` such a record says, undefined when it does
+   * not say them whole. The browser keeps the carried leg only when they are the stored ones, every other member of the record is as it was, and a `move` in place of `expected`
+   * moves the leg's asset to the same address for the same amount.
+   */
+  readonly earlier?: (held: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>> | undefined
+}
+
+/**
+ * A setting an earlier build kept that the package's own door reads and acts on (`main/index.ts`), rather than a row or a page taking it: the
+ * settings file keeps it until the door drops it. Core names no key: this is where a packet does.
+ */
+export interface DoorCarry {
+  readonly keeps: string
+}
+
+/**
+ * A built-in row that an earlier build ran with a principal of its own, and the declaration of this packet that took it over. The person's switch for the row, its private
+ * windows choice, what they allowed it and the mode they chose for it are given to the new row once, when the profile first holds it.
+ */
+export interface BuiltInCarry {
+  /** The earlier row's id. */
+  readonly builtIn: string
+  /** The address the earlier build ran it at, whose principal for this declaration id holds its grants. */
+  readonly earlierOrigin: string
+  /** The declaration of this packet that took over, with the same id the earlier row declared. */
+  readonly declaration: string
+}
+
+export type PacketCarry = BuiltInCarry | RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry | PaymentCarry | DoorCarry
+
+export const isBuiltInCarry = (carry: PacketCarry): carry is BuiltInCarry => 'builtIn' in carry
+export const isDoorCarry = (carry: PacketCarry): carry is DoorCarry => 'keeps' in carry
+export const isPaymentCarry = (carry: PacketCarry): carry is PaymentCarry => 'payment' in carry
 export const isRowCarry = (carry: PacketCarry): carry is RowCarry => 'from' in carry
 export const isFileCarry = (carry: PacketCarry): carry is FileCarry => 'file' in carry
 export const isSecretCarry = (carry: PacketCarry): carry is SecretCarry => 'secret' in carry
@@ -105,6 +162,11 @@ export interface PacketListing {
    * being. What is refused is told in a notice, and it is not added again at a later start: the person adds it from the packet's site.
    */
   readonly optional?: readonly string[]
+  /**
+   * Those of `ids` a later build gave the package. A profile that already holds rows of the packet tries each once, under its own key in the record of tries, after
+   * bringing those rows to the build's files where that asks nothing; a profile the packet was removed from is never given them.
+   */
+  readonly later?: readonly string[]
   /** How the rows of some of those declarations start, by declaration id; a declaration left out starts as any added row does. */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */

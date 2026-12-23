@@ -2,19 +2,19 @@
 // typed data, or a transaction with its nonce, gas and fees filled in), and the Account's signature back into what the
 // site asked for. It never reads the facts of a request: those come from the decoder over the payload it hands back.
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { serializeTransaction } from 'viem'
+import { keccak256, serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import type { CryptoOperation, CoreCrypto, CryptoRefusal, FinishResult, PlainValue, PrepareResult, SigningSource } from '../../../wallet/crypto.js'
 import type { SignRequest } from '../../../wallet/account.js'
-import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
-import { ethDigest, ethPayload, MAX_MESSAGE_BYTES } from '../../../wallet/sign-payloads/eth.js'
-import type { EthPayloadType } from '../../../wallet/sign-payloads/eth.js'
-import { parseUnsignedTransaction } from '../../../wallet/sign-payloads/eth-transaction.js'
-import { integerValue, MAX_TYPED_DATA_BYTES, readTypedData } from '../../../wallet/sign-payloads/eth-typed-data.js'
-import { gasLimitOfBlock, gasWithMargin } from '../../../wallet/eth/gas-margin.js'
-import { ethAnswerParts } from '../../../wallet/eth/eth-answer.js'
-import { ETH_CODE, ETH_REQUIRES, ethAddressFromKey, MAX_GAS } from '../../../wallet/eth/eth-code.js'
-import type { EthNetCall } from '../../../wallet/eth/eth-code.js'
+import { parseAddress, toChecksumAddress } from '../../coin-lib/sign-payloads/eth-address.js'
+import { ethDigest, ethPayload, MAX_MESSAGE_BYTES } from '../../coin-lib/sign-payloads/eth.js'
+import type { EthPayloadType } from '../../coin-lib/sign-payloads/eth.js'
+import { parseUnsignedTransaction } from '../../coin-lib/sign-payloads/eth-transaction.js'
+import { integerValue, MAX_TYPED_DATA_BYTES, readTypedData } from '../../coin-lib/sign-payloads/eth-typed-data.js'
+import { gasLimitOfBlock, gasWithMargin } from '../../coin-lib/eth/gas-margin.js'
+import { ethAnswerParts } from '../../coin-lib/eth/eth-answer.js'
+import { ETH_CODE, ETH_REQUIRES, ethAddressFromKey, MAX_GAS } from '../../coin-lib/eth/eth-code.js'
+import type { EthNetCall } from '../../coin-lib/eth/eth-code.js'
 
 export interface EthCryptoDeps {
   readonly net: EthNetCall
@@ -27,11 +27,12 @@ const UINT256_MAX = (1n << 256n) - 1n
 const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
 const FIELDS = new Set(['from', 'to', 'gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'value', 'data', 'nonce', 'chainId'])
 
-class Refusal extends Error {
-  constructor (readonly reason: CryptoRefusal) { super(reason) }
+/** A refusal of a call: the standard's fixed word, and the words the asker is given when the word says too little. */
+export class Refusal extends Error {
+  constructor (readonly reason: CryptoRefusal, readonly words?: string) { super(reason) }
 }
 
-const refuse = (reason: CryptoRefusal): never => { throw new Refusal(reason) }
+const refuse = (reason: CryptoRefusal, words?: string): never => { throw new Refusal(reason, words) }
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Uint8Array)
 
 function quantity (value: unknown): bigint | undefined {
@@ -47,12 +48,12 @@ function whole (value: unknown, max: number): number | undefined {
 
 const hexOf = (value: bigint): string => `0x${value.toString(16)}`
 
-/** A bounded count of reads of the network, so a call can never cost the person's node more than `MAX_NET_READS`. */
-function limited (net: EthNetCall): EthNetCall {
+/** A bounded count of reads of the network, so a call can never cost the person's node more than `most` (`MAX_NET_READS` unless the call reads more by its nature). */
+export function limited (net: EthNetCall, most: number = MAX_NET_READS): EthNetCall {
   let reads = 0
   return async (fn, args) => {
     reads += 1
-    if (reads > MAX_NET_READS) return refuse('failed')
+    if (reads > most) return refuse('failed')
     try {
       return await net(fn, args)
     } catch {
@@ -61,7 +62,7 @@ function limited (net: EthNetCall): EthNetCall {
   }
 }
 
-async function chainOf (net: EthNetCall): Promise<bigint> {
+export async function chainOf (net: EthNetCall): Promise<bigint> {
   const chain = await net('chainId', [])
   return typeof chain === 'number' && Number.isSafeInteger(chain) && chain > 0 ? BigInt(chain) : refuse('unavailable')
 }
@@ -206,7 +207,10 @@ async function prepareOperation (operation: CryptoOperation, from: SigningSource
   return { ok: true, request: signRequest(type, payload, from), carry: { payload, address: from.address } }
 }
 
-async function finishOperation (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array): Promise<FinishResult> {
+/** The answer of `finish`; a signed transaction also says its hash, which is its name on the chain. */
+export type EthFinished = FinishResult & { readonly sent?: { readonly id: string } }
+
+async function finishOperation (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array): Promise<EthFinished> {
   const type = Object.hasOwn(PAYLOAD_OF, operation.name) ? PAYLOAD_OF[operation.name] : undefined
   if (type === undefined) return refused('unsupported-operation')
   if (!isRecord(carry) || !(carry.payload instanceof Uint8Array) || typeof carry.address !== 'string') return refused('failed')
@@ -226,7 +230,8 @@ async function finishOperation (operation: CryptoOperation, carry: PlainValue | 
   const transaction: TransactionSerializable = read.type === 0
     ? { type: 'legacy', ...common, gasPrice: read.maxFeePerGas }
     : { type: 'eip1559', ...common, maxPriorityFeePerGas: read.maxPriorityFeePerGas, maxFeePerGas: read.maxFeePerGas }
-  return { ok: true, result: hexToBytes(serializeTransaction(transaction, parts).slice(2)) }
+  const raw = serializeTransaction(transaction, parts)
+  return { ok: true, result: hexToBytes(raw.slice(2)), sent: { id: keccak256(raw) } }
 }
 
 /** The Crypto of ETH_0_1. `net` is how it reads the chain, nonce, gas and fees; the wallet gives it the read-only profile of ETH_NET_0_1. */

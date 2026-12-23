@@ -4,7 +4,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createRouteService } from '../route-service.js'
 import type { ProxySettings } from '../route-service.js'
-import type { NymSubsystem } from '../nym-subsystem.js'
 import type { TunnelKind } from '../route-state.js'
 import { RouteStore } from '../route-store.js'
 
@@ -15,7 +14,6 @@ const NODE = 'integration:https://node.example#btc'
 const NODE_OWN = 'integration:https://own.example#btc'
 const NODE_STRANGER = 'integration:https://stranger.example#btc'
 
-const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 1, secret: 's' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
 
 type Matcher = ((principal: string) => boolean) | undefined
 
@@ -28,16 +26,19 @@ function world (everywhere = false) {
   let wide = everywhere
   const listeners = new Set<(change: { readonly key: string }) => void>()
   const settings: ProxySettings = {
-    get: ((key: string) => key === 'network.route.kind' ? kind : key === 'network.route.proxy' ? proxy : key === 'network.nym.enabled' ? true : key === 'network.nym.privacy' ? 'balanced' : wide) as ProxySettings['get'],
+    get: ((key: string) => key === 'network.route.kind' ? kind : key === 'network.route.proxy' ? proxy : wide) as ProxySettings['get'],
     onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
   }
   const tell = (key: string): void => { for (const listener of [...listeners]) listener({ key }) }
   const routes = createRouteService({
-    store, savedProxy: proxy, savedKind: kind, savedEverywhere: everywhere, nym: FAKE_NYM,
+    store, savedProxy: proxy, savedKind: kind, savedEverywhere: everywhere,
     integrationBroker: () => ({ revokeIntegrations }),
     electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
   })
+  routes.followThirdPartyTunnels({ on: () => [{ key: 'nym', principal: 'integration:https://nym.example#nym', name: 'Nym' }], endpoint: async () => ({ port: 1, secret: 's' }), onChange: () => () => {} })
   routes.followSettings(settings)
+  revokeIntegrations.mockClear()
+  asked.length = 0
   return {
     store, routes, revokeIntegrations, asked,
     setProxy: (next: string) => { proxy = next; tell('network.route.proxy') },
@@ -117,9 +118,9 @@ describe('the sockets of an integration end when its route moves', () => {
 
   it('survives a broker that is not there yet or that rejects', async () => {
     const store = new RouteStore(null)
-    const routes = createRouteService({ store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', nym: FAKE_NYM, integrationBroker: () => undefined, electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} } })
+    const routes = createRouteService({ store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', integrationBroker: () => undefined, electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} } })
     expect(() => { store.setEntry(SITE, 'socks5') }).not.toThrow()
-    const failing = createRouteService({ store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', nym: FAKE_NYM, integrationBroker: () => ({ revokeIntegrations: async () => { throw new Error('boom') } }), electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} } })
+    const failing = createRouteService({ store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', integrationBroker: () => ({ revokeIntegrations: async () => { throw new Error('boom') } }), electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} } })
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
     failing.store.setEntry(SITE, 'socks5')
     await new Promise<void>((resolve) => { setTimeout(resolve, 5) })
@@ -139,7 +140,7 @@ describe('the sockets of the network nodes end when the answer about the system\
     const heard = new Set<() => void>()
     const revokeIntegrations = vi.fn(async (match?: (principal: string) => boolean, _cause?: 'route-moved') => { asked.push(match) })
     createRouteService({
-      store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, nym: FAKE_NYM,
+      store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true,
       integrationBroker: () => ({ revokeIntegrations }),
       nodeHost: (principal) => principal === NODE_HOST,
       onSystemProxyChange: (listener) => { heard.add(listener); return () => { heard.delete(listener) } },

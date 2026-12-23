@@ -8,7 +8,6 @@ import { endedAs } from '../../src/main/payments/executors/executor.js'
 import type { StoredPayment } from '../../src/main/payments/in-progress-model.js'
 import { fileText } from '../../src/main/payments/in-progress-model.js'
 import { BITCOIN_ASSET } from '../../src/payments/assets.js'
-import { DIRECT_TRANSFER_ID } from '../../src/payments/facilitators/direct-transfer.js'
 
 /** A Bitcoin address the page of the specs accepts and the earlier payment paid. */
 export const BITCOIN_PAYEE = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -45,7 +44,7 @@ export function earlierPayment (payee: string = BITCOIN_PAYEE): StoredPayment {
         duration: { expected: 600, worst: 3_600 },
         custody: 'none',
         ifItFails: 'nothing is lost',
-        facilitator: DIRECT_TRANSFER_ID,
+        facilitator: 'builtin:direct-transfer',
         provider: 'orivon://builtin',
         score: 'not-rated',
         inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['you'] }

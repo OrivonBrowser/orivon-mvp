@@ -1,7 +1,7 @@
 // The Web3 Score shield for a page opened right after the whole browser was put on the tunnel, while the Nym tunnel is
 // still coming up: the lookup waits for the tunnel and the score is shown once Nym answers, and a provider that truly
 // cannot be reached is said so in the shield's label instead of "no score yet". The Nym module is the stand-in
-// `e2e-app-routed-nym` uses (nym-stand-in.ts); the provider is a loopback server only the tunnel's name reaches.
+// `e2e-app-routed-nym` uses (test/support/stand-in-tunnel.ts); the provider is a loopback server only the tunnel's name reaches.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-nym-score-cold-tunnel.test.ts
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { navigateToFixture } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -39,10 +39,6 @@ async function listen (handler: Parameters<typeof createServer>[1]): Promise<{ s
 async function launched (fake: object) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-nym-score-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   const files = new Map<string, string>([
     ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
     [`/score/website/${bucketOf(SCORED)}.json`, bucketFile(SCORED, 3)]
@@ -75,7 +71,7 @@ async function launched (fake: object) {
   writeFileSync(logFile, '')
   writeFileSync(configFile, JSON.stringify({ ...fake, log: logFile, targets: { [`${PROVIDER}:${String(decoy.port)}`]: { host: '127.0.0.1', port: real.port } } }))
   const { app, chrome } = await launchShell({
-    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ORIVON_DEV_ORIGINS: '1', ...(await standInTunnel(configFile, { cleanups })).env },
     args: [`--host-resolver-rules=MAP ${PROVIDER} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.tunnel.everywhere': false, 'web3.scoreProvider': `http://${PROVIDER}:${String(decoy.port)}/score` } })) }
   })

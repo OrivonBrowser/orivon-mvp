@@ -69,29 +69,37 @@ describe('agentFloor', () => {
   })
 
   it('asks the person on every call of a section that writes or shares the person\'s resources', () => {
-    expect(agentFloor('write', 'network')).toBe('gate')
-    expect(agentFloor('write', 'local')).toBe('gate')
-    expect(agentFloor('resource-sharing', 'network')).toBe('gate')
-    expect(agentFloor('protocol', 'network')).toBe('gate')
+    for (const own of [true, false]) {
+      expect(agentFloor('write', 'network', own)).toBe('gate')
+      expect(agentFloor('write', 'local', own)).toBe('gate')
+      expect(agentFloor('resource-sharing', 'network', own)).toBe('gate')
+      expect(agentFloor('protocol', 'network', own)).toBe('gate')
+    }
   })
 
   it('leaves a call that only reads to the grant', () => {
     for (const section of ['read', 'addresses', 'crypto-access', 'name-resolution', 'data-gathering', 'score', 'integration-list'] as const) {
-      expect(agentFloor(section, 'network')).toBe('free')
-      expect(agentFloor(section, 'none')).toBe('free')
+      expect(agentFloor(section, 'network', false)).toBe('free')
+      expect(agentFloor(section, 'none', false)).toBe('free')
     }
   })
 
   it('leaves a call the Account or the payment already asks about to its own sheet, in any section', () => {
-    expect(agentFloor('account', 'none')).toBe('own-sheet')
-    expect(agentFloor('payments', 'none')).toBe('own-sheet')
-    for (const section of SECTIONS) expect(agentFloor(section, 'account')).toBe('own-sheet')
+    expect(agentFloor('account', 'none', true)).toBe('own-sheet')
+    expect(agentFloor('payments', 'none', true)).toBe('own-sheet')
+    for (const section of SECTIONS) expect(agentFloor(section, 'account', true)).toBe('own-sheet')
+  })
+
+  it('asks at each call about a payment or a signature no such sheet asks about, in any section', () => {
+    expect(agentFloor('account', 'none', false)).toBe('each-call')
+    expect(agentFloor('payments', 'none', false)).toBe('each-call')
+    for (const section of SECTIONS) expect(agentFloor(section, 'account', false)).toBe('each-call')
   })
 
   it('is never looser than the floor every caller has', () => {
     for (const section of SECTIONS) {
       for (const effect of ['none', 'local', 'network', 'account']) {
-        if (requiresCallConfirmation(section, effect)) expect(agentFloor(section, effect)).not.toBe('free')
+        for (const own of [true, false]) if (requiresCallConfirmation(section, effect)) expect(agentFloor(section, effect, own)).not.toBe('free')
       }
     }
   })

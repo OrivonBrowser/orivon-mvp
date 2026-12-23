@@ -1,20 +1,16 @@
-// The Available networks popup's one door: gathers what the nodes that run on this computer say (each installed node row, and the Nym tunnel), builds the view from it, notes a card or an
-// integration that failed so a report can be about it, and moves a card's switch by the rows or the setting Integrations and Settings use for the same thing, so they never disagree.
+// The Available networks popup's one door: gathers what the nodes that run on this computer say (each installed node row, and each tunnel in use), builds the view from it, notes a card or an
+// integration that failed so a report can be about it, and moves a card's switch by the rows Integrations and Settings use for the same thing, so they never disagree.
 // Electron-free: every source comes in.
 
 import type { SettingValue } from '../settings/schema.js'
-import type { SetResult } from '../settings/settings-store.js'
-import type { NymState } from '../route/nym-status.js'
 import type { TunnelKind } from '../route/route-state.js'
+import type { TunnelDescription } from '../route/route-domain.js'
 import type { WayWord } from '../../broker/system-proxy/way.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
-import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
-import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import { typeWords } from '../integrations/install-refusals.js'
 import { integrationNotes } from '../integrations/integration-problems.js'
 import type { ProblemRow } from '../integrations/integration-problems.js'
-import { problemOf } from './networks-problems.js'
 import { buildNetworksView, dotOf } from './networks-view.js'
 import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
 
@@ -59,30 +55,21 @@ export interface NetworksEnv {
   }
   readonly settings: {
     readonly get: (key: NetworkSettingKey) => SettingValue
-    readonly set: (key: string, value: unknown) => SetResult
-    /** Whether this process is held to the setting's value (a private window that always goes through Nym). */
-    readonly isHeld?: (key: NetworkSettingKey) => boolean
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
-  }
-  readonly nym: {
-    readonly state: () => NymState
-    readonly tunnels: () => { readonly connecting: number, readonly ready: number }
-    readonly processInfo: () => ProcessInfo | undefined
-    readonly onChange: (listener: () => void) => () => void
-    /** Whether any site, app or the whole browser goes through Nym; the tunnel chosen in Settings counts when this is left out. */
-    readonly usedByRoutes?: () => boolean
-    /** Called when what goes through Nym may have changed. Returns the removal. */
-    readonly onRoutesChange?: (listener: () => void) => () => void
   }
   /**
    * The tunnel the routes send the default through and the tunnel integration that is active. Absent, or reading `undefined` before
-   * the routes are published, the saved choice stands and no tunnel integration is known. A saved choice of the installed tunnel
-   * reads as Nym here while none is active, as it does for the routes.
+   * the routes are published, the saved choice stands and no tunnel integration is known.
    */
   readonly tunnel?: {
     readonly defaultKind: () => TunnelKind | undefined
     readonly integrationName: () => string | undefined
     readonly onChange: (listener: () => void) => () => void
+  }
+  /** The installed tunnels in use, and the switch of one: its row, on or off. */
+  readonly installedTunnels?: {
+    readonly list: () => readonly TunnelDescription[]
+    readonly use: (tunnel: TunnelDescription, on: boolean) => boolean
   }
   /** The installed integrations, with how each is doing (a row that is off reports so). Left out: no card of that kind is ever drawn. */
   readonly integrations?: {
@@ -95,26 +82,16 @@ export interface NetworksEnv {
   readonly metrics: () => readonly ProcessMetric[]
 }
 
-export type NetworkSettingKey = 'network.nym.enabled' | 'network.route.kind' | 'network.tunnel.everywhere' | 'network.tunnel.nodes'
+export type NetworkSettingKey = 'network.route.kind' | 'network.tunnel.everywhere' | 'network.tunnel.nodes'
 
-const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
-
-/** What the Nym tunnel's process is called to Electron's metrics, for a process whose pid the supervisor could not give. */
-const NYM_SERVICE = 'Orivon Nym tunnel'
-
-/** The setting a card's switch writes, and the value `on` gives it: the same key Settings uses for the same thing. Only the Nym card has one: a node's switch moves rows (`NetworksEnv.nodes.use`). */
-export function switchSetting (id: 'nym', on: boolean): { readonly key: string, readonly value: boolean } {
-  switch (id) {
-    case 'nym': return { key: 'network.nym.enabled', value: on }
-  }
-}
+const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
 
 export interface NetworksSource {
   /** The popup's view, with each running process's memory and CPU. */
   readonly view: () => NetworksView
   /** Only the toolbar dot: nothing is measured. */
   readonly dot: () => Dot
-  /** Where each card stands, for a bug report: the word on it, its tone and its switch, by the card's id (`nym` or a node row's id). Nothing is measured and no problem is noted. */
+  /** Where each card stands, for a bug report: the word on it, its tone and its switch, by the card's id (a tunnel's key or a node row's id). Nothing is measured and no problem is noted. */
   readonly states: () => ReadonlyArray<Pick<NetworkCard, 'status' | 'tone' | 'on'> & Pick<NodeFacts, 'atProxy'> & { readonly id: string }>
   /** Where a report about a failure opens: the note main made when the view last said the card (a node's, or an integration's by its row id) failed, never one the caller names. Undefined for something that is neither. */
   readonly reportPath: (id: unknown) => string | undefined
@@ -124,9 +101,9 @@ export interface NetworksSource {
   readonly onChange: (listener: () => void) => () => void
 }
 
-function processFactsOf (info: ProcessInfo | undefined, serviceName: string | undefined, metrics: readonly ProcessMetric[]): ProcessFacts | undefined {
+function processFactsOf (info: ProcessInfo | undefined, metrics: readonly ProcessMetric[]): ProcessFacts | undefined {
   if (info === undefined) return undefined
-  const metric = (info.pid === undefined ? undefined : metrics.find((candidate) => candidate.pid === info.pid)) ?? (info.pid === undefined ? serviceName === undefined ? undefined : metrics.find((candidate) => candidate.serviceName === serviceName) : undefined)
+  const metric = info.pid === undefined ? undefined : metrics.find((candidate) => candidate.pid === info.pid)
   return {
     startedAt: info.startedAt,
     ...(metric?.memoryKb === undefined ? {} : { memoryKb: metric.memoryKb }),
@@ -134,23 +111,11 @@ function processFactsOf (info: ProcessInfo | undefined, serviceName: string | un
   }
 }
 
-/** The tunnel the setting names; anything else reads as Nym, the built-in one. */
-function savedKind (value: SettingValue): TunnelKind {
-  return value === 'socks5' || value === 'integration' ? value : 'nym'
-}
-
 /** The tunnel a node goes through when the default tunnel is `kind`: its name, and what its peers see of it. */
-function throughOf (kind: TunnelKind, integration: string | undefined): { readonly name: string, readonly seen: string } {
-  if (kind === 'nym') return { name: 'Nym', seen: "Nym's exit" }
+function throughOf (kind: TunnelKind | undefined, integration: string | undefined, chosen: string | undefined): { readonly name: string, readonly seen: string } {
+  if (chosen !== undefined) return { name: chosen, seen: chosen }
   if (kind === 'integration' && integration !== undefined) return { name: integration, seen: integration }
   return { name: 'your tunnel', seen: 'your tunnel' }
-}
-
-/** What the Nym card says when Nym is not the default: the default tunnel, and the tunnel integration that serves the sites that chose it. */
-function insteadOf (kind: TunnelKind, integration: string | undefined): { readonly instead?: string, readonly alongside?: string } {
-  if (kind === 'nym') return integration === undefined ? {} : { alongside: integration }
-  if (kind === 'integration') return { instead: integration === undefined ? 'the tunnel you installed' : `${integration}, the tunnel you installed` }
-  return integration === undefined ? {} : { alongside: integration }
 }
 
 export function createNetworksSource (env: NetworksEnv): NetworksSource {
@@ -159,15 +124,19 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
   function facts (metrics: readonly ProcessMetric[]): NetworkFacts {
     // The nodes run through the tunnel while the whole browser is on it and the person asked them to follow (ADR-0087), or a proxy of the system's own applies; the card says the route they have, whatever put them there.
     const integration = env.tunnel?.integrationName()
-    const kind = env.tunnel?.defaultKind() ?? savedKind(env.settings.get('network.route.kind'))
-    const through = env.nodesThroughTunnel() ? throughOf(kind, integration) : undefined
+    const saved = env.settings.get('network.route.kind')
+    const kind = env.tunnel?.defaultKind() ?? (typeof saved === 'string' && saved !== '' ? saved : undefined)
+    const tunnels = env.installedTunnels?.list() ?? []
+    // The default tunnel's own name, when it is an installed one.
+    const chosen = tunnels.find((tunnel) => tunnel.isDefault)?.name
+    const through = env.nodesThroughTunnel() ? throughOf(kind, integration, chosen) : undefined
     const unusable = env.nodes.unusable?.() === true
-    const nymProcess = processFactsOf(env.nym.processInfo(), NYM_SERVICE, metrics)
     return {
       now: now(),
       integrations: env.integrations?.list() ?? [],
+      tunnels,
       nodes: env.nodes.list().map((row): NodeFacts => {
-        const process = processFactsOf(row.processInfo, undefined, metrics)
+        const process = processFactsOf(row.processInfo, metrics)
         return {
           id: row.id,
           name: row.name,
@@ -183,29 +152,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
           ...(unusable ? { unusable: true as const } : {}),
           ...(row.shipped === true ? { shipped: true as const } : {})
         }
-      }),
-      nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
-    }
-  }
-
-  /** The note made for each card that failed in the view last built, and the words and time it was made at. A press on "Report this problem" names only the card. */
-  const noted = new Map<string, { readonly id: string, readonly words: string, readonly at: number }>()
-
-  /**
-   * Notes every card that failed, and forgets the note of one that did not: only what the person is shown is noted. A failure
-   * that goes on is noted again once a minute, not on every draw, so the note's count says how long it lasted and not how
-   * often the popup was redrawn.
-   */
-  function noteFailures (read: NetworkFacts, view: NetworksView): void {
-    for (const card of view.cards) {
-      const problem = problemOf(card, read)
-      const earlier = noted.get(card.id)
-      if (problem === undefined) { noted.delete(card.id); continue }
-      const words = `${problem.area} ${problem.summary}`
-      if (earlier?.words === words && read.now - earlier.at < LOG_AGAIN_MS) continue
-      const id = noteProblem(problem)
-      if (id === undefined) noted.delete(card.id)
-      else noted.set(card.id, { id, words, at: read.now })
+      })
     }
   }
 
@@ -217,7 +164,9 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
   function noteIntegrations (read: NetworkFacts, view: NetworksView): NetworksView {
     const nodes = read.nodes.filter((node) => node.on).map((node): ProblemRow => ({ id: node.id, name: node.name, typeWords: typeWords('network-node'), health: node.health, ...(node.shipped === true ? { shipped: true as const } : {}) }))
     integrationNotes.sync([...read.integrations, ...nodes], read.now)
-    return { ...view, integrations: view.integrations.map((card) => integrationNotes.has(card.id) ? { ...card, canReport: true as const } : card) }
+    // A tunnel with a card of its own is not listed a second time under the integrations that do not work; one waiting for its publisher's yes is, for the buttons that answer it.
+    const carded = new Set((read.tunnels ?? []).map((tunnel) => tunnel.row))
+    return { ...view, integrations: view.integrations.filter((card) => card.needsOk === true || !carded.has(card.id)).map((card) => integrationNotes.has(card.id) ? { ...card, canReport: true as const } : card) }
   }
 
   /** What the last change left: the dot, until a node or a switch changes. A push of every window reads it, so it is never built from the nodes again meanwhile (the light client's view can read a file). */
@@ -226,8 +175,6 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
   const subscribe = (listener: () => void): (() => void) => {
     const stops = [
       env.nodes.onChange(listener),
-      env.nym.onChange(listener),
-      ...(env.nym.onRoutesChange === undefined ? [] : [env.nym.onRoutesChange(listener)]),
       ...(env.tunnel === undefined ? [] : [env.tunnel.onChange(listener)]),
       ...(env.integrations === undefined ? [] : [env.integrations.onChange(listener)]),
       env.settings.onChange(({ key }) => { if (WATCHED.has(key)) listener() })
@@ -238,12 +185,10 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
   return {
     view: () => {
       const read = facts(env.metrics())
-      const view = buildNetworksView(read)
-      noteFailures(read, view)
-      return noteIntegrations(read, view)
+      return noteIntegrations(read, buildNetworksView(read))
     },
     dot: () => {
-      // Watching starts with the first read, once Nym and the rest are there to be watched, and then lasts.
+      // Watching starts with the first read, once the sources are there to be watched, and then lasts.
       if (!watching) { watching = true; subscribe(() => { dot = undefined }) }
       if (dot === undefined) {
         const view = buildNetworksView(facts([]))
@@ -258,14 +203,14 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
         return { id, status, tone, on, ...(atProxy === undefined ? {} : { atProxy }) }
       })
     },
-    reportPath: (id) => id === 'nym' ? problemReportPath(noted.get(id)?.id) : integrationNotes.reportPath(id),
+    reportPath: (id) => integrationNotes.reportPath(env.installedTunnels?.list().find((tunnel) => tunnel.key === id)?.row ?? id),
     setSwitch: (id, on) => {
       if (typeof id !== 'string' || typeof on !== 'boolean') return false
       const card = buildNetworksView(facts([])).cards.find((candidate) => candidate.id === id)
       if (card === undefined || card.disabled) return false
-      if (id !== 'nym') return env.nodes.use(id, on)
-      const change = switchSetting(id, on)
-      return env.settings.set(change.key, change.value).ok
+      const tunnel = env.installedTunnels?.list().find((each) => each.key === id)
+      if (tunnel !== undefined) return env.installedTunnels?.use(tunnel, on) === true
+      return env.nodes.use(id, on)
     },
     // The cached dot goes first, so a listener that reads it on this very change reads the new one.
     onChange: (listener) => subscribe(() => { dot = undefined; listener() })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ATTACKER, channelRig, CONTRACT, OUTPUT, paidFor, PAYOUT, paying, quoteFor, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
+import { FeeNotCovered, LegError } from '../executor.js'
 import { PAYEE } from './rig.js'
 
 /** A public contract that pays this payee for other payers all day: the quote names it beside the facilitator's own. */
@@ -19,6 +20,20 @@ async function waiting (r: ChannelRig, executor = r.executor()) {
   r.world.status = () => ({ state: 'sent', transaction: PAYOUT })
   return { executor, state: mined }
 }
+
+describe('what the paying address holds at the turn of a leg', () => {
+  it.each([['the token that goes in', 'tokenBalance'], ['the Ether of the fee', 'balance']] as const)('signs nothing while %s cannot be read, and never calls it short', async (_what, read) => {
+    const r = channelRig()
+    r.world.from = 'DAI'
+    const leg = await r.confirm()
+    r.eth.port[read] = async () => { throw new Error('the node did not answer') }
+    const error: unknown = await r.executor().start(leg, r.signal).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(LegError)
+    expect(error).not.toBeInstanceOf(FeeNotCovered)
+    expect((error as LegError).kind).toBe('unavailable')
+    expect(r.eth.world.signs).toBe(0)
+  })
+})
 
 describe('a payout the facilitator names for a leg', () => {
   it('does not end the leg when it is another payer\'s transfer from a contract the quote also named, whichever block it is in', async () => {

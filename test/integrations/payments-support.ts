@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import type { DevPayments } from '../../src/main/payments/dev-fake-executor.js'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject } from '../support/confirm-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { userDataOf, visitInNewTab } from '../support/web3site-data-support.js'
@@ -30,8 +30,6 @@ export const problems = async (app: ElectronApplication): Promise<ReturnType<Dev
   await app.evaluate(() => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.problems())
 export const outcomes = async (app: ElectronApplication): Promise<DevPayments['outcomes']> =>
   await app.evaluate(() => [...(globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.outcomes])
-export const takeRefundIndex = async (app: ElectronApplication): Promise<number> =>
-  await app.evaluate(() => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.takeRefundIndex())
 export const dismiss = async (app: ElectronApplication, id: string): Promise<boolean> =>
   await app.evaluate((_electron, which) => (globalThis as unknown as { __orivonDevPayments: DevPayments }).__orivonDevPayments.dismiss(which), id)
 

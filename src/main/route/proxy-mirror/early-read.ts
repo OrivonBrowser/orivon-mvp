@@ -46,13 +46,13 @@ export function readEarly (read: SettingsReader | undefined): SettingsReader | u
   }
 }
 
-/** A private session held to Nym follows no setting of this computer (`held` in the mirror), and a read of them would be for nothing. */
-function heldToNym (argv: readonly string[]): boolean {
+/** A private session held to a tunnel follows no setting of this computer (`held` in the mirror), and a read of them would be for nothing. */
+function heldToTunnel (argv: readonly string[]): boolean {
   const parsed = parseLaunch(argv, '')
-  return parsed.ok && parsed.launch.kind === 'private' && parsed.launch.tunnel === 'nym'
+  return parsed.ok && parsed.launch.kind === 'private' && parsed.launch.tunnel !== undefined
 }
 
 /** What the route subsystem starts before the browser is ready: the read of this computer's settings, unless this process follows none. */
 export function startSystemRead (platform: string, env: Environment, argv: readonly string[]): SettingsReader | undefined {
-  return heldToNym(argv) ? undefined : readEarly(readerFor(sourceOf(platform, env), env))
+  return heldToTunnel(argv) ? undefined : readEarly(readerFor(sourceOf(platform, env), env))
 }

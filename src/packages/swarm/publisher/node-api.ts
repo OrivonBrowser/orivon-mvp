@@ -8,7 +8,7 @@ import type { SignedUpdate } from '../library/feed-update.js'
 import { parseStamps } from '../node-protocol/storage-plan.js'
 import type { Stamp } from '../node-protocol/storage-plan.js'
 import { CHUNK_TIMEOUT_SECONDS } from '../node-protocol/upload-clock.js'
-import { ERROR_DOCUMENT, INDEX_DOCUMENT } from '../node-protocol/site-tar.js'
+import { ERROR_DOCUMENT, INDEX_DOCUMENT } from '../../../protocols/tar/site-tar.js'
 import { verifyCollection, verifyFeedManifest } from './own-node/read-back.js'
 import type { ReadBack, SentFile } from './own-node/read-back.js'
 

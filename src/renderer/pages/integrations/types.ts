@@ -6,6 +6,7 @@ import type { SearchFacts } from '../../../main/integrations/builtins/search.js'
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { GrantIconKind } from '../shared/grant-icons.js'
+import type { DetailGrant } from './grant-types.js'
 import type { PackagesFeed } from './packages-feed.js'
 import type { Place } from './router.js'
 import type { SchemeOrderGroup } from './scheme-order-model.js'
@@ -189,10 +190,10 @@ export interface SetAsideCopy {
 
 /** What the Tunnel list reads of the browser's tunnel setting; a copy of `BrowserTunnelFacts` in `src/main/integrations/page-rows.ts`. */
 export interface BrowserTunnelFacts {
-  /** Whether the whole browser is sent through a tunnel. */
-  readonly everywhere: boolean
-  /** The tunnel that carries what has no choice of its own. */
-  readonly kind: 'nym' | 'socks5' | 'integration'
+  /** Whether the whole browser is sent through a tunnel, and the key of the one that carries what has no choice of its own. */
+  readonly everywhere: boolean, readonly kind: string
+  /** The id of that tunnel's row; absent while it has none. */
+  readonly row?: string
 }
 
 export interface Snapshot {
@@ -458,16 +459,6 @@ export interface DetailUse {
   readonly standardOff?: true
 }
 
-export interface DetailGrant {
-  readonly id: string
-  readonly words: string
-  readonly detail?: string
-  readonly icon: GrantIconKind
-  readonly risk: number
-  readonly optional: boolean
-  readonly on: boolean
-}
-
 export interface EntryDetail {
   readonly id: string
   readonly name: string
@@ -497,4 +488,5 @@ export interface EntryDetail {
   readonly removeWarning?: string
 }
 
+export type { DetailGrant }
 export type { CarriedMember, PackageMember, PackageCard, PackageDetail, PackagesAnswer, PackagePictureAnswer, PackageAnswer, PackageCandidate, FindPackageAnswer } from './package-types.js'

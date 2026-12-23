@@ -113,7 +113,7 @@ describe('a payment whose network fee the paying address cannot cover when its t
 describe('a payment whose network fee cannot be read, or is above what Orivon pays, when its turn comes', () => {
   const CASES = [
     ['unreadable', FEE_UNREADABLE_WORDS, 'Now: a step is waiting because its network fee, which is paid in Ether, could not be read. Use Ask again to try again.'],
-    ['too-high', FEE_TOO_HIGH_WORDS, 'Now: a step is waiting because the network asks a fee, paid in Ether, above what Orivon pays. Wait for the fee to fall, then use Ask again.']
+    ['too-high', FEE_TOO_HIGH_WORDS, 'Now: a step is waiting because the network asks a fee, paid in Ether, above what Orivon pays or this payment was planned with. Wait for the fee to fall, then use Ask again.']
   ] as const
 
   it.each(CASES)('parks a later leg that finds the fee %s, says which in words of its own, logs constant words, and pays it when asked again', async (problem, reason, words) => {

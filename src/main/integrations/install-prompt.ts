@@ -22,6 +22,7 @@ import { typeWords } from './install-refusals.js'
 import type { PlannedGrant } from './install-plan.js'
 import { integrationSays, onlyReads } from './planned-uses.js'
 import type { PlannedGroup, PlannedUse } from './planned-uses.js'
+import { holdsWalletAndWeb } from './reach-checks.js'
 import { CHANNEL_WORDS } from './reach-tables.js'
 import { UNPACKED_SOURCE_FACT, unpackedOriginLine, unpackedPlaceOf } from '../unpacked/unpacked-words.js'
 
@@ -50,14 +51,24 @@ export interface PromptItem {
   readonly namespaces?: readonly string[]
   /** An optional group starts switched on only when it only reads (`onlyReads`); each that writes, spends or publishes starts off and the person turns it on. Absent: every optional row starts on. */
   readonly readsStartOn?: true
+  /** An AI agent that holds the wallet's codes beside codes that can send data out, which only that type may: the question says so in one line. */
+  readonly walletAndWeb?: true
 }
+
+/** The mark of a question about an integration that holds both the wallet and the web, from all it would hold: an update's question lists only what is new. */
+export const walletAndWebOf = (type: IntegrationType, uses: readonly PlannedUse[]): Pick<PromptItem, 'walletAndWeb'> => holdsWalletAndWeb(type, uses) ? { walletAndWeb: true } : {}
+
+/** What the question says of an AI agent that holds both. True in every mode of the agent and of every code: the Account's or the payment's own sheet asks, and where neither does, the agent's confirmation, which no mode answers (`../agent-floor/gate.ts`). */
+const WALLET_AND_WEB_WORDS = 'can read the web and ask you to sign or pay: every payment and signature still needs your press.'
+
+const walletAndWebFacts = (list: readonly PromptItem[]): string[] => list.filter((item) => item.walletAndWeb === true).map((item) => `${list.length === 1 ? 'It' : item.name} ${WALLET_AND_WEB_WORDS}`)
 
 /** How an integration of `type` starts its optional rows: an AI agent with only the groups that read on, any other type with every one on. */
 export const readsStartOnOf = (type: IntegrationType): Pick<PromptItem, 'readsStartOn'> => type === 'ai-agent' ? { readsStartOn: true } : {}
 
 /**
  * What the questions of an AI agent say when its rows start with only the reads on: which rows start off, and where a row left off is
- * turned on later. The install question, the update question and the built-in agent's first question all say it, from here.
+ * turned on later. The install question and the update question both say it, from here.
  */
 export const READS_START_ON_WORDS = 'A row that only reads starts on; each that writes, changes a name or publishes starts off until you turn it on, here or later in the agent\'s entry under Integrations in Settings.'
 
@@ -284,6 +295,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
   const facts = [
     ...(model.source === undefined ? [] : [UNPACKED_SOURCE_FACT]),
     ...warningFacts(model.score.warnings ?? []),
+    ...walletAndWebFacts(list),
     ...leftOffFacts(list),
     scoreFact(model.score),
     ...(checked === undefined ? [] : [checked]),

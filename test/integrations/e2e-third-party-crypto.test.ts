@@ -11,7 +11,7 @@
 import { mnemonicToAccount } from 'viem/accounts'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { shortAddress } from '../../src/main/wallet/address-views.js'
 import { confirmGone, pressConfirm, pressReject, readByLine, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
@@ -223,6 +223,7 @@ it('asks before it replaces the Crypto in use, changes nothing on Keep, and on R
   expect(await keyNow(siteA)).toBe(keys.a)
   expect(await keyNow(siteB)).toBe(keys.b)
 
+  const before = (await cryptoState(app, NOSTR_PRINCIPAL)).calls
   const { signed, said: sheet, readBy, headline } = await sign(siteA, 'signed under the rules of Test Nostr')
   expect(sheet, 'the sheet shows what the Crypto read of the event').toContain('signed under the rules of Test Nostr')
   expect(headline, 'the headline is the Crypto\'s own words').toContain('Test Nostr reads a note')
@@ -230,7 +231,7 @@ it('asks before it replaces the Crypto in use, changes nothing on Keep, and on R
   expect(signed.pubkey).toBe(keys.a)
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
   const after = (await cryptoState(app, NOSTR_PRINCIPAL)).calls
-  expect([after.prepare, after.read, after.finish]).toEqual([1, 1, 1])
+  expect([after.prepare - before.prepare, after.read - before.read, after.finish - before.finish], 'one signature is prepared, read and finished once').toEqual([1, 1, 1])
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('draws the chips the Crypto answered as its own quoted words in the box that names it, and never as the browser\'s own pills', async () => {

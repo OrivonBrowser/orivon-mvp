@@ -1,12 +1,14 @@
 // Which tunnels have carried a response back, and who is told the first time: each route once, the routes read by a host that starts, and the route a front answers for.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { answeredRouteOf, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, DIRECT_PROFILE_ORIGIN } from '../route-hub.js'
-import { ANSWERED_ROUTES, TUNNEL_ROUTES } from '../../../protocols/verifier-host/protocol.js'
-import type { TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
-import { TUNNEL_KINDS } from '../route-state.js'
-import type { TunnelKind } from '../route-state.js'
+import { answeredRouteOf, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, DIRECT_PROFILE_ORIGIN, profileOrigin } from '../route-hub.js'
+import { isAnsweredRoute } from '../../../protocols/verifier-host/protocol.js'
+import { knownTunnels } from '../tunnel-keys.js'
+import { isTunnelKind } from '../route-state.js'
+import { isTunnelRoute } from '../../../protocols/verifier-host/tunnel-routes.js'
 import { forgetTunnelAnswered, noteTunnelAnswered, onTunnelAnswered, onTunnelForgotten, resetTunnelsAnswered, tunnelsAnswered } from '../tunnel-answered.js'
+
+const NYM_PROFILE_ORIGIN = profileOrigin('nym')
 
 afterEach(() => { resetTunnelsAnswered() })
 
@@ -51,11 +53,17 @@ describe('the tunnels that have answered', () => {
 })
 
 describe('the routes a latch can be answered for', () => {
-  it('are every tunnel main routes through, and the whole browser\'s', () => {
-    // Each direction is checked by the compiler as well: a tunnel one side lacks does not typecheck.
-    const kindsAreRoutes: readonly TunnelRoute[] = TUNNEL_KINDS
-    const routesAreKinds: readonly TunnelKind[] = TUNNEL_ROUTES
-    expect([...ANSWERED_ROUTES]).toEqual([...kindsAreRoutes, 'browser'])
-    expect([...routesAreKinds]).toEqual([...TUNNEL_KINDS])
+  it('are every tunnel main routes through, any installed one\'s key, and the whole browser\'s', () => {
+    for (const route of [...knownTunnels(), 't-0123456789abcdef', 'browser']) expect(isAnsweredRoute(route), route).toBe(true)
+  })
+
+  it('are never a word that stands for something else, or one no key can be', () => {
+    for (const route of ['off', 'direct', 'held', 'own', '', 'A', '-x', 'a b', 'x'.repeat(65)]) expect(isAnsweredRoute(route), route).toBe(false)
+  })
+
+  it('have one form on both sides of the host, which cannot import main\'s', () => {
+    for (const word of ['nym', 'socks5', 'integration', 't-0123456789abcdef', 'off', 'direct', 'held', 'own', 'browser', '', 'A', '-x', 'a b', 'x'.repeat(64), 'x'.repeat(65)]) {
+      expect(isTunnelRoute(word), word).toBe(isTunnelKind(word))
+    }
   })
 })

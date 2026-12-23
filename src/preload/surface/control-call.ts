@@ -21,7 +21,7 @@ export const TIMEOUT_MS = {
   /**
    * net.connect / net.close / net.setNoDelay / net.setKeepAlive. Must
    * exceed node-adapters.ts's own DIAL_TIMEOUT_MS (30_000) and the dial
-   * budget of a route that declares one (the Nym tunnel's 110_000, main/route/nym-provider.ts) -- otherwise a
+   * budget of a route that declares one (a tunnel's 110_000, main/route/integration-tunnel-server.ts) -- otherwise a
    * legitimately slow dial reports THIS timeout instead of the broker's
    * real 'timeout' answer, discarding the more specific error for a less
    * useful one.
@@ -114,18 +114,12 @@ export const TIMEOUT_MS = {
    */
   payStatus: 30_000,
   /**
-   * compat.*: one request of a wallet shim (`window.ethereum`, `window.bitcoin`, `window.nostr`). It can ask the person a question, then a
-   * signature, then broadcast, and each of those waits for a person or an Account, so the page sets no clock of its own (`NO_BUDGET`): the
-   * request ends when the wallet answers, the person cancels, or the page leaves. Whatever the request reads has the deadline of the
-   * function that reads it.
+   * door.request: one call of a page door (`window.<name>` a Crypto declared). It can ask the person a question, then a signature, then broadcast, and each of those waits for a
+   * person or an Account, so the page sets no clock of its own (`NO_BUDGET`): the call ends when main answers, the person cancels, or the page leaves.
    */
-  compat: NO_BUDGET,
-  compatBitcoin: NO_BUDGET,
-  /**
-   * compat.awaitEvent: ../ethereum.ts's long poll. Main ends each wait after 25 s by its own clock (`EVENT_WAIT_MS`), so this
-   * budget is always the later of the two and the answer is main's own, null for "none yet", as for `openUrl`.
-   */
-  compatEvents: 30_000,
+  door: NO_BUDGET,
+  /** door.wait: the long poll on a door's events. Main ends each wait by its own clock, so this budget is always the later of the two. */
+  doorWait: 30_000,
   /**
    * bare.run and bare.paths (provisional): a page on this computer is asked first, under the highest warning (a person's
    * own time, as `grant`'s), and a worker's pack is then written to disk, up to LIMITS.barePackMaxBytes.

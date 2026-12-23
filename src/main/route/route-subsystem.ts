@@ -19,7 +19,7 @@ import { lookedUpDirect } from './name-relay/direct-lookup.js'
 import { setLeavingRoutes } from './leaving-routes.js'
 import { answerChallengeOnly, answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
 import { followsSystem, hasOwnProxy } from './own-proxy.js'
-import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
+import { migrateRouteKinds, moveTunnelProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
 import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
@@ -31,7 +31,7 @@ import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mainFrameGuardAnswer, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
-import { createFoundDomainFence, foundRefusal } from './found-domain-fence.js'
+import { createFoundDomainFence, foundCarried } from './found-domain-fence.js'
 import { foundDomainReading, foundNameJudge } from './found-domain-reading.js'
 import { foundDomains } from './tunnel-domains-subsystem.js'
 import { createNameFence } from './name-fence.js'
@@ -52,8 +52,7 @@ import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
-import { startSystemRead } from './proxy-mirror/early-read.js'
-import type { SettingsReader } from './proxy-mirror/early-read.js'
+import { startSystemRead, type SettingsReader } from './proxy-mirror/early-read.js'
 import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
 import { createSystemSessions } from './system-sessions.js'
@@ -63,7 +62,7 @@ import { createSiteSessions } from './site-sessions.js'
 import { holdSiteSession } from './site-session-hold.js'
 import { mergeOf } from './cookie-mirror/session-ready.js'
 import { kindOfProfile, profilePartition, profilePartitionFor } from './site-partition.js'
-import { tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
+import { onTabRoutesMoved, tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
 import type { SiteSession } from './site-sessions.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
@@ -73,7 +72,6 @@ import { frontAnswerOf } from './proxy-mirror/name-test.js'
 import { announceWebsiteSession, forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createTemporaryRoutes, temporarySessionShowing } from './temporary-routes.js'
-import { createNym } from './nym-launch.js'
 import { createRouteService } from './route-service.js'
 import { SHARED_ORIGIN } from './route-hub.js'
 import type { TunnelKind } from './route-state.js'
@@ -135,13 +133,14 @@ export const routeSubsystem: Subsystem = {
     // The requests made with no session start on the dead end the launch switch names; the computer's own setting is theirs until the controller points them.
     if (launched !== undefined) await releaseAppRequests(async () => { await app.setProxy({ mode: 'system' }) })
     const deadEndRule = (): string => `http://127.0.0.1:${String(deadEnd.port)}`
-    // A private window held to Nym starts with everything on it, whatever its settings file says: the sessions are stopped before the first request.
-    const heldToNym = ctx.privateTunnel === 'nym'
-    const savedKind = heldToNym ? 'nym' : readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.kind')
+    // A private window held to a tunnel starts with everything on it, whatever its settings file says: the sessions are stopped before the first request.
+    const held = ctx.privateTunnel
+    const heldToATunnel = held !== null
+    const savedKind = held !== null ? held : readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.kind')
     // A private window held to a tunnel can give no origin an `off` entry or another tunnel. A file written before each origin named its own took the tunnel that was the choice.
-    const store = new RouteStore(ctx.privateSession ? null : join(userData, 'routes.json'), { ...(heldToNym ? { onlyKind: 'nym' as const } : {}), legacyKind: savedKind })
+    const store = new RouteStore(ctx.privateSession ? null : join(userData, 'routes.json'), { ...(held === null ? {} : { onlyKind: held }), legacyKind: savedKind })
     // Before any session is made: the folder a session opens is moved first, and the choice is not guessed when the settings cannot be read.
-    migrateRouteKinds(store, () => moveNymProfileToProxy(userData), settingsFileProblem(join(userData, 'settings.json')) === undefined)
+    migrateRouteKinds(store, () => moveTunnelProfileToProxy(userData), settingsFileProblem(join(userData, 'settings.json')) === undefined)
     const isolationSecret = profileIsolationSecret(userData)
     // A proxy the start names outranks the computer's setting in Chromium (a session set to `{ mode: 'system' }` reads the computer's instead): it is the base the mirror composes over, read once.
     const startProxy = startedWithProxy()
@@ -166,11 +165,10 @@ export const routeSubsystem: Subsystem = {
       onTunnelMoved: idleHost,
       savedProxy: readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.proxy'),
       // A settings file that cannot be used counts as the whole browser being on the tunnel (Settings says why).
-      savedEverywhere: heldToNym || everywhereBeforeReady(join(userData, 'settings.json')),
+      savedEverywhere: heldToATunnel || everywhereBeforeReady(join(userData, 'settings.json')),
       savedKind,
       // The nodes follow the tunnel from the first call of a node host that starts with the browser, as the person last said, not after the settings are followed.
       savedNodes: readSettingBeforeReady(join(userData, 'settings.json'), 'network.tunnel.nodes'),
-      nym: createNym(readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.privacy'), heldToNym || readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.enabled')),
       // Asked only when the list of tunnel settings cannot be read; the broker exists by then.
       installed: () => [...new Set([...(ctx.broker?.app.registeredOriginsSync() ?? []), ...(ctx.broker?.app.persistedAppsSync().map((installed) => installed.origin) ?? [])])],
       followRelay: (settings) => {
@@ -269,7 +267,7 @@ export const routeSubsystem: Subsystem = {
     const mirror = createProxyMirror({
       ...settingsReader(process.platform, process.env, startProxy, systemRead),
       ...(startProxy === undefined ? {} : { fallback: startProxy }),
-      held: heldToNym,
+      held: heldToATunnel,
       // The text of the script the system names is fetched direct by a session of its own; the system's session is made to read it again when the text changed.
       fetchScript: createPacFetch(() => session.fromPartition('orivon-pac-fetch')),
       reloadSystem: async () => { await systemProxySession().forceReloadProxyConfig() },
@@ -314,7 +312,7 @@ export const routeSubsystem: Subsystem = {
     }
     const relay = createRelaySwitch({
       environment: process.env,
-      heldToNym,
+      heldToTunnel: heldToATunnel,
       listen: async (onClosed) => await startRelayListener({
         // The system's answer for the URL a connection is for: never put a name the verifier serves to a script of the system's, and failing on the states `settingsMayRunCode` names (`system-proxy.ts`).
         systemAnswer: systemProxyFor,
@@ -350,7 +348,7 @@ export const routeSubsystem: Subsystem = {
     nameRelay = relay.link
     setNameRelayStatusSource(relay.status)
     setRelayReasonSource(relayFailures.reasonFor)
-    setBridgeSheetSource({ reasonFor: (host, port) => integrationFronts.nameReasonFor(host, port) ?? integrationFronts.bridgeReasonFor(host, port) ?? siteRefusals.reasonFor(host, port), onBridge: routes.controller.onFront })
+    setBridgeSheetSource({ reasonFor: (host, port) => integrationFronts.nameReasonFor(host, port) ?? integrationFronts.bridgeReasonFor(host, port) ?? siteRefusals.reasonFor(host, port), onBridge: routes.controller.onFront, goneTunnel: (session) => { const kind = routes.controller.tunnelOf(session); return kind === undefined || kind === 'held' ? undefined : routes.unavailableTunnel(kind) } })
     // Before the first read, so the first pass already finds the relay waiting for it.
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
     // Listening from the start, though no session is pointed at it yet.
@@ -388,7 +386,7 @@ export const routeSubsystem: Subsystem = {
       ensureSiteSession(partition, false)
       return createRequestFetch({ net, session: session.fromPartition(partition), answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, signingIn: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundRefusal(record, tunnel ?? lookupKind(origin), routes.activeTunnel()?.principal) === undefined })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, signingIn: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundCarried(record, tunnel ?? lookupKind(origin), routes.tunnelSupplier) })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,
@@ -401,13 +399,15 @@ export const routeSubsystem: Subsystem = {
         return mergeOf(target)
       }
     })
+    // Sockets a website opened before a tab took it through a tunnel are closed, as an app's are when its own route changes.
+    onTabRoutesMoved(() => { ctx.broker?.dropRerouted().catch((error: unknown) => { console.error('[route] closing the sockets a tab moved failed:', error) }) })
     // The verifier host reads whether a proxy applies once, when it starts, and fetches through the shared front when the whole browser is on the tunnel: it stops at once, with the local nodes, and starts again with the new setting when something asks for it, once the sessions follow.
     routes.hub.onChange((origin) => {
       if (origin === SHARED_ORIGIN) tunnelDefaultChanged()
     })
     setSiteRoutes({
       profileFor: routes.hub.profileFor,
-      ...(heldToNym ? { heldTo: 'nym' as const } : {}),
+      ...(held === null ? {} : { heldTo: held }),
       keepApart: (origin, profile) => { routes.store.keepApart(origin, profile) },
       sentLikeItsOwn: (partition, origin) => {
         const holder = partition === undefined ? session.defaultSession : session.fromPartition(partition)
@@ -437,7 +437,7 @@ export const routeSubsystem: Subsystem = {
     const temporary = createTemporaryRoutes({
       isolationSecret,
       controller: routes.controller,
-      targetOf: routes.presentTargetOf,
+      targetOf: routes.targetOf,
       providerFor: routes.providerFor,
       sessionFor: (partition) => session.fromPartition(partition),
       announce: (target, tunnel) => { announceWebsiteSession(target as unknown as Session, tunnel) },

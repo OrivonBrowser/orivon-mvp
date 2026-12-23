@@ -109,10 +109,19 @@ export const refusingNodes: NodeHosting = {
   start: async () => ({ ok: true, invokeFor: () => async () => { throw Object.assign(new Error('invalid'), { code: 'invalid' }) }, end: async () => undefined })
 }
 
+/** A host whose page answers for an AI model and offers none: it refuses each request of `LLM_0_1`'s tests as the standard says to, a model it does not serve among them. */
+export const modelNodes: NodeHosting = {
+  start: async () => ({
+    ok: true,
+    invokeFor: () => async (_fn, args) => { throw Object.assign(new Error('refused'), { code: (args[0] as { model?: string } | undefined)?.model === undefined ? 'invalid' : 'unavailable' }) },
+    end: async () => undefined
+  })
+}
+
 export const pressed = (response: number, chosen?: readonly string[]): QuestionResult =>
   ({ response, checkboxChecked: false, clicked: true, ...(chosen === undefined ? {} : { chosen }) })
 
-export function createRig (over: { site?: Partial<Site>, /** The content address the site's manifest is read at, as a content-addressed origin would say it. */ content?: ContentAddress, privateSession?: boolean, userData?: string, paired?: PairedNames, decoders?: InstallRunDeps['decoders'], libraries?: InstallRunDeps['libraries'], chain?: InstallRunDeps['chain'], codeGrants?: Partial<CodeGrantLedgerOptions>, /** What the score shield says of the asker; the default is a plain Level 3 badge. */ softening?: SofteningAnswer } = {}): Rig {
+export function createRig (over: { site?: Partial<Site>, /** The content address the site's manifest is read at, as a content-addressed origin would say it. */ content?: ContentAddress, privateSession?: boolean, userData?: string, paired?: PairedNames, decoders?: InstallRunDeps['decoders'], libraries?: InstallRunDeps['libraries'], codeGrants?: Partial<CodeGrantLedgerOptions>, /** What the score shield says of the asker; the default is a plain Level 3 badge. */ softening?: SofteningAnswer } = {}): Rig {
   const userData = over.userData ?? profile()
   const routes: Record<string, RouteSpec> = {}
   const site: Site = { integrations: [], files: {}, version: '1.0.0', ...over.site }
@@ -153,7 +162,6 @@ export function createRig (over: { site?: Partial<Site>, /** The content address
     provider: { fetchJson: async (url) => { providerReads.push(url); return { kind: 'missing' } } },
     ...(over.decoders === undefined ? {} : { decoders: over.decoders }),
     ...(over.libraries === undefined ? {} : { libraries: over.libraries }),
-    ...(over.chain === undefined ? {} : { chain: over.chain }),
     ask: vi.fn(async (_caller, spec: QuestionSpec) => {
       asked.push(spec)
       const on = script.on === undefined ? spec.choices?.filter((choice) => choice.on === true || choice.fixed === true).map((choice) => choice.id) ?? [] : script.on(spec)

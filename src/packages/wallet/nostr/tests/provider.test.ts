@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { signSchnorr } from '../../../../wallet/keys/secp256k1.js'
-import { NOSTR_SCHEME } from '../../../../wallet/nostr/nostr-code.js'
+import { signSchnorr } from '../../../coin-lib/keys/secp256k1.js'
+import { NOSTR_SCHEME } from '../../../coin-lib/nostr/nostr-code.js'
 import { decodePlain, encodePlain } from '../../../../wallet/plain-wire.js'
-import { nostrEventDigest } from '../../../../wallet/sign-payloads/nostr.js'
+import { nostrEventDigest } from '../../../coin-lib/sign-payloads/nostr.js'
 import table from '../../../../standards/coins/nostr-0-1.vectors.json'
 import { createNostrRules } from '../provider.js'
 
@@ -46,7 +46,7 @@ describe('the functions the Nostr Crypto answers to CRYPTO_RULES_0_2', () => {
   it('refuses a signature that is not the key\'s over this event, an operation that is no event, and a call of another coin', async () => {
     const text = operation('signEvent', EVENT)
     const prepared = await call('prepare', 'NOSTR_0_1', text, FROM)
-    expect(await call('finish', 'NOSTR_0_1', text, prepared['carry'], new Uint8Array(64), [])).toEqual({ ok: false, reason: 'failed' })
+    expect(await call('finish', 'NOSTR_0_1', text, prepared['carry'], new Uint8Array(64), [])).toEqual({ ok: false, reason: 'bad-signature' })
     expect(await call('prepare', 'NOSTR_0_1', operation('nip44Encrypt', 'ab'.repeat(32), 'x'), FROM)).toEqual({ ok: false, reason: 'unsupported-operation' })
     expect(await call('prepare', 'NOSTR_0_1', operation('signEvent', { ...EVENT, pubkey: first?.xOnlyPublicKey }), FROM)).toEqual({ ok: false, reason: 'bad-arguments' })
     expect(await call('prepare', 'ETH_0_1', text, FROM)).toEqual({ ok: false, reason: 'bad-arguments' })

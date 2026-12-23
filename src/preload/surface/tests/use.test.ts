@@ -181,11 +181,11 @@ describe('the timeouts of use', () => {
   })
 
   it('give no budget of the page\'s to a question or to a wallet shim: each waits for a person or an Account and ends when it is answered or the page leaves', () => {
-    for (const budget of [TIMEOUT_MS.useAsk, TIMEOUT_MS.payAsk, TIMEOUT_MS.compat, TIMEOUT_MS.compatBitcoin]) expect(budget).toBe(NO_BUDGET)
+    for (const budget of [TIMEOUT_MS.useAsk, TIMEOUT_MS.payAsk, TIMEOUT_MS.door]) expect(budget).toBe(NO_BUDGET)
   })
 
   it('keep the long polls and the stream reads, which wait on a clock of the browser\'s, on a finite budget', () => {
-    for (const budget of [TIMEOUT_MS.compatEvents, TIMEOUT_MS.payStatus, TIMEOUT_MS.openUrl, TIMEOUT_MS.useStream, TIMEOUT_MS.useNext]) expect(Number.isFinite(budget)).toBe(true)
+    for (const budget of [TIMEOUT_MS.doorWait, TIMEOUT_MS.payStatus, TIMEOUT_MS.openUrl, TIMEOUT_MS.useStream, TIMEOUT_MS.useNext]) expect(Number.isFinite(budget)).toBe(true)
   })
 
   it('send the budget of the step on each envelope', async () => {

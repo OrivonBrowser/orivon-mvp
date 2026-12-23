@@ -84,6 +84,8 @@ export interface ChannelDeps extends ChannelAgentDeps {
    * a text of at most 64 characters: the receiver keeps the rules of an id and of the matters one integration may hold, and drops what breaks them. `standing` is set when the report states what is wrong now.
    */
   readonly condition?: (id: string, words: string | undefined, standing?: true) => void
+  /** What the document says a bug report states of the integration (`orivonIntegration.report`); with neither, its statement broke a rule. */
+  readonly report?: (facts: unknown, detail: unknown) => void
   /** The component's background instance ended by itself, in this failure or by returning. */
   readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
   /** The document's implementation of a declared code lacks functions of a group it gives in part: the code was refused whole and nothing is routed to it. A group left out whole is no lack. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */
@@ -119,6 +121,8 @@ export interface InboundCall {
   readonly row?: CallRow
   /** The stamp of the site space the call serves, when it serves a site's own request: sent to the integration as `IntegrationCallContext.partition`, and with it only. */
   readonly partition?: string
+  /** A row above this one could not be asked (`IntegrationCallContext.passedOver`): sent to the integration with the call, and with it only. */
+  readonly passedOver?: true
   /** The id of the site the call serves (`IntegrationCallContext.siteId`), when it serves one: sent to the integration with the call, and with it only. */
   readonly siteId?: string
   /**

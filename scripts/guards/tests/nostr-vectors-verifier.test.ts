@@ -5,7 +5,7 @@ import { FLOORS, MINIMUM, verify } from '../vectors/nostr-vectors.mjs'
 import table from '../../../src/standards/coins/nostr-0-1.vectors.json'
 
 type Table = typeof table
-const nip44 = readFileSync(new URL('../../../src/wallet/nostr/nip44.vectors.json', import.meta.url))
+const nip44 = readFileSync(new URL('../../../src/packages/coin-lib/nostr/nip44.vectors.json', import.meta.url))
 const copy = (): Table => structuredClone(table)
 const lastDigit = (value: string): string => `${value.slice(0, -1)}${value.endsWith('1') ? '2' : '1'}`
 

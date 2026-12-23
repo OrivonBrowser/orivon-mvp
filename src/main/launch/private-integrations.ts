@@ -32,7 +32,7 @@ import { PACKAGE_NAMES_FILE } from '../integrations/package-names.js'
 import { PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../integrations/private-follow.js'
 import { readInstalledFile } from '../integrations/registry-store.js'
 import type { InstalledFile } from '../integrations/registry-store.js'
-import { ACCOUNT_KEYS_FILE, ACCOUNT_KEYS_NOT_COPIED, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, REVOCATIONS_FILE, WALLET_DIR } from '../integrations/stored-file.js'
+import { ACCOUNT_KEYS_FILE, ACCOUNT_KEYS_NOT_COPIED, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, PAGE_DOORS_FILE, REVOCATIONS_FILE, WALLET_DIR } from '../integrations/stored-file.js'
 
 export interface PrivateIntegrationsOptions {
   readonly log?: (message: string) => void
@@ -146,6 +146,19 @@ function copyPackageNames (from: string, into: string, copy: (from: string, to: 
   }
 }
 
+/** The names pages find coins under (`../wallet/page-doors.ts`), whatever a Crypto's own private switch says: a private window that offered fewer names would be told apart by its pages. */
+function copyPageDoors (from: string, into: string, copy: (from: string, to: string) => void, log: (message: string) => void): void {
+  const source = join(from, INTEGRATIONS_DIR, PAGE_DOORS_FILE)
+  if (!isFile(source)) return
+  const target = join(into, INTEGRATIONS_DIR, PAGE_DOORS_FILE)
+  try {
+    copy(source, target)
+  } catch (error) {
+    rmSync(target, { force: true })
+    log(`[private] the names pages find coins under could not be copied, so this private window offers its own: ${String(error)}`)
+  }
+}
+
 /** Whether `entry` is the dashboard in use and its site no longer holds the integration list in the profile: it stays behind, as a private window would otherwise give back a grant the person took away. */
 function lacksListGrant (from: string, entry: IntegrationEntry, log: (message: string) => void): boolean {
   if (entry.type !== 'dashboard' || entry.state !== 'on' || entry.origin === undefined) return false
@@ -253,6 +266,7 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
   try {
     copyRevocations(from, into, copy, log)
     copyPackageNames(from, into, copy, log)
+    copyPageDoors(from, into, copy, log)
     const kept = new Map<string, { readonly principal: string, readonly rows: IntegrationEntry[] }>()
     const installed = readInstalledFile(from, log)
     // A widget row has no principal, grants or bundle: it is a page of its site, so it is carried as the row it is (a private window shows it only when the person let it in).

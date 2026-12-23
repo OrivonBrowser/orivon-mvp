@@ -22,7 +22,7 @@ import { installCarried, isCarried } from './carried-extensions.js'
 import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
-import { describeInstall, fits, readInstallAnswer, readsStartOnOf } from './install-prompt.js'
+import { describeInstall, fits, readInstallAnswer, readsStartOnOf, walletAndWebOf } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem, PromptSource } from './install-prompt.js'
 import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -40,7 +40,7 @@ import type { StagedPage } from './page-stage.js'
 import { pinEarly } from './early-pin.js'
 import type { EarlyPin } from './early-pin.js'
 import { checkAll } from './item-run-checks.js'
-import type { Checked } from './item-run-checks.js'
+import type { CheckDeps, Checked } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
 import { ownRowsOf } from './listed-origins.js'
 import { liveOriginsOf } from './package-names.js'
@@ -81,8 +81,6 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly invokeFor?: ConformanceDeps['invokeFor']
   /** The tests of one declaration beyond its code's own: those of the schemes a protocol serves that Orivon defines. Absent, a code is held to its module's vectors alone. */
   readonly extraConformance?: ConformanceDeps['extraConformance']
-  /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked. */
-  readonly chain?: ConformanceDeps['chain']
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
   readonly replaceOffer?: ReplaceOffer
   /** The program the system hands a scheme's links to. A protocol row for a scheme it names, or one the person has the browser ask about each time, is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose or the browser asking holds a scheme. */
@@ -423,7 +421,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       ...(item.leftOff.length === 0 ? {} : { leftOff: item.leftOff.map((left) => left.words) }),
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
-      ...readsStartOnOf(item.declaration.type),
+      ...readsStartOnOf(item.declaration.type), ...walletAndWebOf(item.declaration.type, item.uses),
       ...(item.declaration.type === 'network-node' ? { connection: connections.get(item.id) ?? 'not rated' } : {}),
       ...(item.declaration.type === 'name-resolution' ? { namespaces: item.declaration.namespaces } : {}),
       ...(icon === undefined ? {} : { icon })

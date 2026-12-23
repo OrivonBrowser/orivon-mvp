@@ -65,6 +65,24 @@ describe('adding the sites a build lists', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('boom'))
   })
 
+  it('never adds a declaration that runs a program on this computer: the rest of its site is added, and a site with nothing else is neither tried nor written down', async () => {
+    const program = { type: 'network-node', id: 'chat', name: 'Chat', codes: ['LLM_0_1'], entry: 'node.html', capabilities: { native: { programs: [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: [] } }] } } } as unknown as Integration
+    const made = createRig({ site: { integrations: [standardDeclaration(), program], files: { 'trade.json': tradeFile(), 'node.html': '<!doctype html>' } } })
+    rigs.push(made)
+    const both = setup()
+    await createPreinstaller(withSites(both.base, [await listedFrom(made, ['trade', 'chat'])])).run()
+    expect(both.requests).toEqual([{ hintedUrl: `${ORIGIN}/`, ids: ['trade'] }])
+
+    for (const withExtensions of [true, false]) {
+      const alone = setup()
+      expect(await createPreinstaller({ ...withSites(alone.base, [await listedFrom(made, ['chat'])]), withExtensions }).run()).toEqual([{ origin: ORIGIN, outcome: 'skipped' }])
+      expect(alone.requests).toEqual([])
+      expect(alone.record.outcomeOf(ORIGIN)).toBeUndefined()
+      expect(alone.record.triesOf(ORIGIN)).toBe(0)
+      expect(alone.record.mayTry(ORIGIN)).toBe(true)
+    }
+  })
+
   it('never tries a site again, so what the person removed stays removed', async () => {
     const { base, requests } = setup()
     const listed = await listedFrom(rig(), ['trade'])

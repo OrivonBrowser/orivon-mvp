@@ -38,7 +38,7 @@ export class SettingsStore {
   private unreadable = false
   private readonly writer = new DebouncedWriter(async () => { this.writeNow() })
 
-  /** `held` is a value this process is held to for its whole life (a private window that must go through Nym): it is read as that value whatever the file says, and no change reaches it. */
+  /** `held` is a value this process is held to for its whole life (a private window that must go through one tunnel): it is read as that value whatever the file says, and no change reaches it. */
   constructor (private readonly filePath: string, private readonly held: ReadonlyMap<SettingKey, SettingValue> = new Map()) {}
 
   /** The settings this process is held to, which the Settings page shows as fixed. */
@@ -85,7 +85,7 @@ export class SettingsStore {
 
   /**
    * The file that holds the choices cannot be used, so what the person chose about the tunnel is not known: the whole browser
-   * goes through it (Nym, built in, unless the defaults say otherwise) until they say otherwise. A copy of the file is kept
+   * goes through it (the build's own, unless the defaults say otherwise) until they say otherwise. A copy of the file is kept
    * beside it, since the next change written replaces it.
    */
   private async holdTunnelOn (): Promise<void> {

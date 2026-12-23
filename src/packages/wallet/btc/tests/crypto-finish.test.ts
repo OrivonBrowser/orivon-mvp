@@ -2,14 +2,14 @@ import { base64, hex } from '@scure/base'
 import { SigHash } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { AnsweredKey, CryptoOperation, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
-import { signBtcPayload } from '../../../../wallet/sign-payloads/btc.js'
-import { signSimple, verifySimple } from '../../../../wallet/btc/bip322.js'
+import { signBtcPayload } from '../../../coin-lib/sign-payloads/btc.js'
+import { signSimple, verifySimple } from '../../../coin-lib/btc/bip322.js'
 import { createBtcCrypto } from '../crypto.js'
-import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../../../../wallet/btc/btc-paths.js'
-import { messagePayload } from '../../../../wallet/btc/message-frame.js'
-import { readPsbt } from '../../../../wallet/btc/psbt-inspect.js'
-import { digestV0, ecdsaOver, edited, honest, keyAt, pubAt, signer, withPartial } from '../../../../wallet/btc/tests/answer-fixtures.js'
-import { BIP84, BIP86, buildPsbt, ownAddress, ownScript, publicKeyAt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../../../coin-lib/btc/btc-paths.js'
+import { messagePayload } from '../../../coin-lib/btc/message-frame.js'
+import { readPsbt } from '../../../coin-lib/btc/psbt-inspect.js'
+import { digestV0, ecdsaOver, edited, honest, keyAt, pubAt, signer, withPartial } from '../../../coin-lib/btc/tests/answer-fixtures.js'
+import { BIP84, BIP86, buildPsbt, ownAddress, ownScript, publicKeyAt } from '../../../coin-lib/btc/tests/psbt-fixtures.js'
 
 const crypto = createBtcCrypto({ getTransaction: async () => null })
 const source = (path: string, kind: 'p2wpkh' | 'p2tr' = 'p2wpkh'): SigningSource => ({ accountId: 'main', path, scheme: ECDSA_SCHEME, address: ownAddress(path, kind) })
@@ -70,13 +70,30 @@ describe('finish of signTransaction', () => {
     const ready = await prepared(op('signTransaction', built.bytes), source(BIP84(0)))
     const keys = keysAt(BIP84(0))
     const answer = honest(ready.request.payload)
-    const refused = { ok: false, reason: 'failed' }
+    const refused = { ok: false, reason: 'bad-signature' }
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, edited(answer, (tx) => tx.updateOutput(0, { amount: 95_000n }, true)), keys)).toEqual(refused)
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, ready.request.payload, keys)).toEqual(refused)
     const tx = readPsbt(ready.request.payload)
     if (tx === null) throw new Error('not a PSBT')
     const none = withPartial(ready.request.payload, 0, pubAt(BIP84(0)), ecdsaOver(digestV0(tx, 0, pubAt(BIP84(0)), SigHash.NONE), keyAt(BIP84(0)), SigHash.NONE))
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, none, keys)).toEqual(refused)
+  })
+
+  const other = ownScript(BIP84(31), 'p2wpkh')
+  const second = spend(0, { amount: 100_001n })
+  it.each([
+    ['an output of another amount', [spend(0)], [{ script: destination, amount: 90_001n }]],
+    ['another payee', [spend(0)], [{ script: other, amount: 90_000n }]],
+    ['one more output', [spend(0)], [...pays, { script: destination, amount: 1_000n }]],
+    ['another coin in the place of the one asked', [second], pays],
+    ['one more coin', [spend(0), second], pays]
+  ])('refuses the signature of a transaction with %s than the one asked', async (_name, inputs, outputs) => {
+    const asked = buildPsbt([spend(0)], pays)
+    const ready = await prepared(op('signTransaction', asked.bytes), source(BIP84(0)))
+    const signed = await prepared(op('signTransaction', buildPsbt(inputs, outputs).bytes), source(BIP84(0)))
+    const answer = signBtcPayload(signed.request, signer)
+    if (!answer.ok) throw new Error('signing failed')
+    expect(await crypto.finish(op('signTransaction', asked.bytes), ready.carry, answer.signature, keysAt(BIP84(0)))).toEqual({ ok: false, reason: 'bad-signature' })
   })
 
   it('refuses when it has no carry, or one that is not the one prepare makes', async () => {
@@ -93,7 +110,7 @@ describe('finish of signTransaction', () => {
     const built = buildPsbt([spend(0)], pays)
     const ready = await prepared(op('signTransaction', built.bytes), source(BIP84(0)))
     const answer = honest(ready.request.payload)
-    expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, answer, keysAt(BIP84(1)))).toEqual({ ok: false, reason: 'failed' })
+    expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, answer, keysAt(BIP84(1)))).toEqual({ ok: false, reason: 'bad-signature' })
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, answer, [])).toEqual({ ok: false, reason: 'failed' })
     expect(await crypto.finish(op('signTransaction', built.bytes), ready.carry, answer)).toEqual({ ok: false, reason: 'failed' })
   })
@@ -122,7 +139,7 @@ describe('finish of signMessage', () => {
 
   it('refuses a signature under another key, of another message, or of another address', async () => {
     const ready = await prepared(op('signMessage', 'Hello World'), from)
-    const refused = { ok: false, reason: 'failed' }
+    const refused = { ok: false, reason: 'bad-signature' }
     const other = signSimple(text, keyAt(BIP84(5)), ownScript(BIP84(5), 'p2wpkh')) as Uint8Array
     const again = signSimple(new TextEncoder().encode('Hello Worle'), keyAt(BIP84(4)), ownScript(BIP84(4), 'p2wpkh')) as Uint8Array
     const mine = signSimple(text, keyAt(BIP84(4)), ownScript(BIP84(4), 'p2wpkh')) as Uint8Array
@@ -135,12 +152,13 @@ describe('finish of signMessage', () => {
 
   it('refuses bytes that are not a signature, and a request it cannot read', async () => {
     const ready = await prepared(op('signMessage', 'Hello World'), from)
-    const refused = { ok: false, reason: 'failed' }
+    const refused = { ok: false, reason: 'bad-signature' }
     expect(await crypto.finish(op('signMessage', 'Hello World'), ready.carry, new Uint8Array(3).fill(7))).toEqual(refused)
     expect(await crypto.finish(op('signMessage', 'Hello World'), ready.carry, new Uint8Array(5000).fill(1))).toEqual(refused)
     const mine = signSimple(text, keyAt(BIP84(4)), ownScript(BIP84(4), 'p2wpkh')) as Uint8Array
     for (const carry of [undefined, null, 'x', new Uint8Array(3), { payload: ready.request.payload }] as Array<PlainValue | undefined>) {
-      expect(await crypto.finish(op('signMessage', 'Hello World'), carry, mine)).toEqual(refused)
+      // A request that cannot be read is judged by nobody, so nothing is said against the Account.
+      expect(await crypto.finish(op('signMessage', 'Hello World'), carry, mine)).toEqual({ ok: false, reason: 'failed' })
     }
   })
 
@@ -151,13 +169,13 @@ describe('finish of signMessage', () => {
     if (!signed.ok) throw new Error('signing failed')
     expect((await crypto.finish(op('signMessage', 'x'), ready.carry, signed.signature)).ok).toBe(true)
     const other = signSimple(new TextEncoder().encode('x'), keyAt(BIP86(3)), ownScript(BIP86(3), 'p2tr')) as Uint8Array
-    expect(await crypto.finish(op('signMessage', 'x'), ready.carry, other)).toEqual({ ok: false, reason: 'failed' })
+    expect(await crypto.finish(op('signMessage', 'x'), ready.carry, other)).toEqual({ ok: false, reason: 'bad-signature' })
   })
 })
 
 describe('an operation it has not got', () => {
   it('is refused at finish as it is at prepare, and a refund is the wallet\'s own', async () => {
-    expect(await crypto.finish(op('signSwapRefund'), undefined, new Uint8Array(3).fill(7), [])).toEqual({ ok: false, reason: 'unsupported-operation' })
+    expect(await crypto.finish(op('signLeafSpend'), undefined, new Uint8Array(3).fill(7), [])).toEqual({ ok: false, reason: 'unsupported-operation' })
     expect(await crypto.finish(op('buildTransaction'), undefined, new Uint8Array(3).fill(7), [])).toEqual({ ok: false, reason: 'unsupported-operation' })
   })
 })

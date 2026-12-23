@@ -27,7 +27,8 @@ import { installedOrigins, putBackHeldForTest, putBackInstalled } from './put-ba
 import { createTurns } from '../integrations/turns.js'
 import { withFirstPassWrites } from '../preinstalled/first-pass-writes.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
-import { addedPackagesOf, addsOf, carriedPacketsOf, listedSites, pairedNamesOf, readListed, rowCarriesOf } from '../preinstalled/listed.js'
+import { addsOf, builtInCarriesOf, carriedPacketsOf, isOfferedOnly, listedSites, pairedNamesOf, readListed, rowCarriesOf, shelfPackagesOf } from '../preinstalled/listed.js'
+import { listedIconOf } from '../preinstalled/listed-icon.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
@@ -59,7 +60,7 @@ import { hostedWiringOf } from '../standards/hosted-wiring.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
 import { hostIdOf } from '../integration-host/host-pool.js'
 import { tellSiteDeleted } from '../web3site-data/site-deleted-hook.js'
-import { TUNNEL_KINDS } from '../route/route-state.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
 import { forgetCodeFiles, hostedSiteIds, idleHost, verifierCodePartition, verifierSiteId, verifierStore } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
@@ -67,7 +68,6 @@ import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues } from '../verifier/verifier-subsystem.js'
-import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
@@ -79,13 +79,16 @@ import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 
 // What the rest of the browser takes from `../preinstalled/`, which only this file imports: how long web pages wait for the packets, the origins the build lists and the names of the preference files its packets list, which only read,
 // and the one helper that copies those files into a private session, which writes inside that session's own directory. None of them adds a site or starts anything on import.
-export { preinstalledOrigins } from '../preinstalled/listed.js'
+export { paymentCarriesOf, preinstalledOrigins } from '../preinstalled/listed.js'
 export { carryPreferencesOrExit, preferenceFilesOf } from '../preinstalled/preference-files.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
 const FIRST_LOOK_MS = 60_000
 
 const CONNECTION_WAIT_MS = 3_000
+
+/** Whose address could not be compared when the wallet that knows the connected sites is not running. */
+const EVERY_SITE = 'each connected site'
 
 /** The longest web pages wait for the installed integrations to be put back; a host's start waits for it without a bound. Provisional. */
 export const PUT_BACK_WEB_WAIT_MS = 20_000
@@ -127,8 +130,8 @@ export const integrationInstallSubsystem: Subsystem = {
     const installDeps = {
       loader,
       integrations,
-      // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with, and a package the build lists and the profile added stays a package while it holds nothing.
-      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => addedPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).added) }),
+      // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with, and a package the build lists stays a package while it holds nothing once the profile added it, or while the person is the one who adds it.
+      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => shelfPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).added, !ctx.privateSession) }),
       standards: { view: standards.view, providers: standards.providers },
       // Read at the moment of the question: the shield is published once the shell exists.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
@@ -144,8 +147,6 @@ export const integrationInstallSubsystem: Subsystem = {
       invokeFor: testBuildInvokeFor(standards.view),
       // A protocol row for a scheme Orivon defines (web3) is held to the vectors of that scheme's file, as it is to its module's.
       extraConformance: schemeConformance,
-      // The contracts a name resolver declares are read through the person's own node, and only a proven answer counts.
-      chain: { provenRead: createRoutedProvenRead(standards.router) },
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedProvidersOf(ctx, standards, hostedWiring).hub, storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told the integration level of the content a node runs from before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
@@ -182,7 +183,7 @@ export const integrationInstallSubsystem: Subsystem = {
       // Last, once the files and the node's pins are gone: what the browser still had to tell the integration of the spaces it retired is owed to nothing that is left, so a reinstall hears none of it.
       forgetOwed: (principal: Principal) => {
         hostedForgetsOf(standards)?.released(principal)
-        hostedSiteIds.released([undefined, ...TUNNEL_KINDS].map((route) => hostIdOf(principal, route)))
+        hostedSiteIds.released([undefined, ...knownTunnels()].map((route) => hostIdOf(principal, route)))
       },
       // The sites whose libraries or files could not be removed with their last integration, and those an install pinned files for and did not finish: nothing else asks again.
       owed: createReleasesOwed({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') })
@@ -190,14 +191,15 @@ export const integrationInstallSubsystem: Subsystem = {
     const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
     // Shared with the first-start pre-install, so it never overlaps an install or a removal.
     const turns = createTurns()
-    // A site the person routed through a tunnel is never asked about from this machine, and neither is one that supplies the tunnel the browser needs; a folder is no site, so none is asked of the network for it.
+    // A site the person routed through a tunnel is never asked about from this machine; a folder is no site, so none is asked of the network for it.
     const watchPaused = integrationWatchPaused((origin) => ctx.routes?.hub.isRouted(origin) === true)
     const updateExtras: UpdateExtras = {
       hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
       relaunch: async () => { await ctx.integrationHost?.launch() },
+      addressesHeld: async (row) => await (seatedCryptoReplace()?.addressesHeld(row) ?? { addresses: [], unchecked: [EVERY_SITE] }),
       publisher,
       kept: createUpdateKept({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') }),
-      paused: (origin, suppliesTunnel) => watchPaused(origin) || (suppliesTunnel && ctx.routes?.hub.isEverywhere() === true),
+      paused: (origin) => watchPaused(origin),
       callerFor: (origin) => {
         const tab = ctx.openTabs?.on(origin)[0]
         return tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never))
@@ -240,7 +242,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), packageOrigins, sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds, updateExtras, moves: { hosts: updateExtras.hosts, relaunch: updateExtras.relaunch, addressesKept: async (row) => await (seatedCryptoReplace()?.addressesKept(row) ?? (async () => ({ unchecked: [EVERY_SITE] }))) } })
     // Only the two starts that add what the build carries ask for the way that starts no test host for a package it carries (`testHosts`): the pass of this start and its background rounds. Any other start, a person's Try again among them, makes every check.
     const notForCarried = (sites: typeof listed.packets): StartPreinstallsDeps => ({ ...preinstallOf(sites), testHosts: 'not-for-carried' })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
@@ -285,7 +287,9 @@ export const integrationInstallSubsystem: Subsystem = {
     // Adds the packets: it begins when the first window is shown, so it costs that window nothing, or after a cap when none is. With nothing to add (a private session, or a record that lets no packet be tried) it begins at once.
     // It never rejects, and settles once the packets' rows are in the registry and the namespaces of the resolvers not added are listed.
     // Read after `reopen`, which gives a resolver that was given up a fresh run of tries.
-    const toAdd = !ctx.privateSession && anyMayBeTried(ctx.app.getPath('userData'), listed.packets)
+    // A packet the person adds is never given to a pass, so it delays no start.
+    const startPackets = listed.packets.filter((packet) => !isOfferedOnly(packet))
+    const toAdd = !ctx.privateSession && anyMayBeTried(ctx.app.getPath('userData'), startPackets)
     const addPackets = async (): Promise<readonly PreinstallResult[]> => {
       if (toAdd && !await settledWithin(whenMarked('windowShown'), PACKETS_WINDOW_WAIT_MS)) console.log(`[preinstalled] no window was shown within ${String(PACKETS_WINDOW_WAIT_MS)} ms: the packages this browser carries are added without one`)
       // The pass, and what follows it, reads the registry and the standards as they are once what was installed is back.
@@ -294,7 +298,7 @@ export const integrationInstallSubsystem: Subsystem = {
       let results: readonly PreinstallResult[] = []
       try {
         await packetsHeldForTest()
-        results = await withFirstPassWrites(ctx.app.getPath('userData'), async () => await startPreinstalls(notForCarried(listed.packets)), (line) => { console.log(line) })
+        results = await withFirstPassWrites(ctx.app.getPath('userData'), async () => await startPreinstalls(notForCarried(startPackets)), (line) => { console.log(line) })
       } catch (error) {
         console.error('[preinstalled] the packages this browser carries were not added:', error)
       }
@@ -311,7 +315,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
     const declarations = (await reading).declarations
     const firstPass = addPackets()
-    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, resolverRows, rowCarries: rowCarriesOf(), carriedPacket: carriedPacketsOf(listed.packets), firstPass, putBack })
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, listedIcon: listedIconOf(listed.packets), resolverRows, rowCarries: rowCarriesOf(), builtInCarries: builtInCarriesOf(), carriedPacket: carriedPacketsOf(listed.packets), firstPass, putBack })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     // Nothing is released when putting back failed: what the rows and records say is then in doubt.

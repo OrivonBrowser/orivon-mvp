@@ -11,7 +11,7 @@ import { clearHostOffers, hostOfferOf } from '../../../../main/integration-host/
 import type { HostOffer } from '../../../../main/integration-host/host-offer.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
-import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { createCredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { clearReportSections } from '../../../../main/diagnostics/package-sections.js'
 import { lendSiteDeleted, tellSiteDeleted } from '../../../../main/web3site-data/site-deleted-hook.js'
 import { FEED_CARRY_PATH, FEED_CARRY_STATE, FEED_OWED_FILE, FEED_RECORDS_FILE, SWARM_NODE_ID } from '../../integration/declaration.js'

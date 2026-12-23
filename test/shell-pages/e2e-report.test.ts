@@ -129,7 +129,11 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(body['version']).toMatch(/^[0-9A-Za-z.+-]{1,32}$/)
     // The literal preview is what was sent: the diagnostics and the log of the moment the page asked.
     expect(body['diagnostics']).toEqual(full['diagnostics'])
-    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'hostedRoads', 'packages', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'tunnels', 'integrationScores', 'integrationHosts', 'webFetch', 'packages', 'integrationReports', 'loads', 'startup', 'recentCrashes', 'problems'])
+    // Where the tunnels stand: a word for each and counts of nothing else, so no address of the site a tunnel came from, and no key of it, is in the report.
+    const tunnels = (body['diagnostics'] as { tunnels: Array<Record<string, unknown>> }).tunnels
+    for (const tunnel of tunnels) expect(Object.keys(tunnel)).toEqual(['id', 'on', 'state', 'connections', 'strikes'])
+    expect(JSON.stringify(tunnels)).not.toMatch(/:\/\/|\.eth|[0-9a-f]{16}/)
     // The start-up record of this run: the launch's own marks, whole milliseconds, and the hooks that ran.
     const startup = (body['diagnostics'] as { startup: { complete: boolean, marks: Record<string, number | null>, hooks: Array<{ name: string, phase: string, ms: number }> } }).startup
     for (const name of ['entry', 'launched', 'bootStart', 'appReady', 'afterReadyDone', 'afterWindowDone', 'storesLoaded', 'firstWindowCreated']) expect(Number.isInteger(startup.marks[name])).toBe(true)
@@ -157,15 +161,13 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(browserBlock.settings).toHaveProperty(['web3.lightClientCarried'])
     expect(browserBlock.settings).toHaveProperty(['web3.nodeLightClientCarried'])
     // No call of a confirm-each-call group was asked about, and the browser owes no integration host a retirement: counts of nothing, in the words the report holds.
-    const counted = body['diagnostics'] as { browser: { confirmCalls: unknown }, integrationHosts: { owes: unknown }, hostedRoads: unknown }
+    const counted = body['diagnostics'] as { browser: { confirmCalls: unknown }, integrationHosts: { owes: unknown } }
     expect(counted.browser.confirmCalls).toEqual([])
     expect(counted.integrationHosts.owes).toEqual({ hosts: 0, spaces: 0 })
     // The installed apps' pins are counted as followed and fixed, with how many apps a report left unread: three whole numbers, and nothing that names an app, an address or a content id.
     const pins = (body['diagnostics'] as { browser: { installedPins: Record<string, unknown> } }).browser.installedPins
     expect(Object.keys(pins)).toEqual(['followed', 'fixed', 'unread'])
     expect(Object.values(pins).every((count) => Number.isSafeInteger(count) && (count as number) >= 0)).toBe(true)
-    // The hosted roads are the two that carry a key or a token: the models and the plan's sign-in.
-    expect(Object.keys(counted.hostedRoads as object)).toEqual(['models', 'sign-in'])
     // The packages add their own sections under one key, by package name: every value is a count, a switch or a fixed word, and nothing a site asked is in them.
     const packages = (body['diagnostics'] as { packages: Record<string, unknown> }).packages
     expect(Object.keys(packages)).toEqual(Object.keys(packages).sort())

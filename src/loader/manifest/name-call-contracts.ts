@@ -1,6 +1,6 @@
 // The `contracts` member of a name resolver (contracts/integrations.ts carries the meaning): read into exactly the members the contract names,
 // each of the shape it has there. This is the form only. Whether a contract may be declared, and whether the chain bears it out, is the
-// install's to decide (src/wallet/eth/name-call-check.ts and src/main/integrations/conformance-at-install.ts), so a refusal there reads in
+// install's to decide (src/main/integrations/name-call-check.ts and src/main/integrations/conformance-at-install.ts), so a refusal there reads in
 // words and none of its limits is restated here.
 import type { NameCallArg, NameCallRead, NameCallShape } from '../../contracts/index.js'
 import { MAX_LIST, compact, present, skip } from './integration-values.js'

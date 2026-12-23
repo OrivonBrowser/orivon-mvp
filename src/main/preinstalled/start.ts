@@ -17,9 +17,14 @@ import type { SiteExtensions } from '../integrations/carried-extensions.js'
 import { cameWithBuildOf } from '../integrations/carried-checks.js'
 import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
+import { createIntegrationUpdates } from '../integrations/integration-updates.js'
+import type { UpdateExtras } from '../integrations/integration-updates.js'
+import { compareVersions } from '../../broker/policy/version-order.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
 import { answerAsDrawn } from './as-drawn.js'
+import { moveCarriedCopies } from './carried-move.js'
+import type { MoveExtras } from './carried-move.js'
 import { landClaimsOnce } from './claims-landed.js'
 import type { Holds } from './holds.js'
 import type { ListedSite } from './listed.js'
@@ -53,6 +58,10 @@ export interface StartPreinstallsDeps {
   readonly retriedAtStart?: (origin: string) => Promise<boolean>
   /** Takes every site of a pass for the length of the pass (`PreinstallDeps.holds`), so the person's Try again waits for it. */
   readonly holds?: Holds
+  /** What an update is made of, for the rows a packet's later id is added beside (`PreinstallDeps.bringToBuild`). Absent, they are left as they are. */
+  readonly updateExtras?: UpdateExtras
+  /** Given, the copies the profile holds of these sites are moved to this build's before anything is added (`carried-move.ts`). */
+  readonly moves?: MoveExtras
 }
 
 /** The integrations `site` lists by id, as the manifest of its checked `files` declares them: what the browser ships of the package, never what the network holds now. */
@@ -93,7 +102,26 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
   // Only a site read from the build's own packet store is vouched for, and only the origins of the packages it carries are asked.
   const vouched = new Set(deps.sites.filter((listed) => listed.fromBuild === true).map((listed) => listed.site))
   const carriedBy = (site: PreinstalledSite, origin: string): boolean => deps.testHosts === 'not-for-carried' && deps.packageOrigins?.has(origin) === true && vouched.has(site)
+  const heldGrants = (origin: string): ReadonlyArray<{ readonly version?: string }> => base.integrations.grants.list().filter((grant) => grant.origin === origin)
+  /** The update a reload makes, from the packet's files: declarations as accepted move over other files, and one that would ask anything moves nothing, since the question is never shown. */
+  const bringToBuild = async (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>): Promise<'ready' | 'newer'> => {
+    const read = manifestOf(files)
+    if (read.ok && heldGrants(origin).some((grant) => grant.version !== undefined && (compareVersions(grant.version, read.manifest.version) ?? 0) > 0)) return 'newer'
+    if (deps.updateExtras === undefined || heldGrants(origin).length === 0) return 'ready'
+    const updates = createIntegrationUpdates({
+      ...base,
+      ...overFiles(base, deps.userData, origin, files),
+      ...deps.updateExtras,
+      ask: async (_caller, spec) => answerAsDrawn(spec),
+      publisher: async () => ({ ok: true, publisher: site.publisher }),
+      paused: () => false
+    }, deps.turns)
+    await updates.reload(origin)
+    return 'ready'
+  }
   return createPreinstaller({
+    holdsRows: (origin) => base.integrations.entries().some((row) => !row.builtIn && row.origin === origin),
+    bringToBuild,
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
     privateSession: deps.privateSession,
@@ -135,7 +163,16 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
 /** Starts the pre-install of `deps.sites`; what happened to each comes back through the promise, which a caller that needs the rows awaits and one that does not leaves running. */
 export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly PreinstallResult[]> {
   landClaimsOnce({ integrations: deps.install.integrations, own: ownOf(deps), userData: deps.userData })
-  return preinstallerOf(deps).run()
+  const { moves } = deps
+  // The same marks the first add carries: the package's rows are the browser's own, and no test host is started where this start starts none.
+  const vouched = (listed: ListedSite, origin: string, files: ReadonlyMap<string, Uint8Array>): Partial<InstallRunDeps> => {
+    const declared = declaredBy(listed.site, files)
+    return {
+      ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
+      ...(deps.testHosts !== 'not-for-carried' || deps.packageOrigins?.has(origin) !== true || listed.fromBuild !== true ? {} : { carriedByBuild: cameWithBuildOf(origin, declared) })
+    }
+  }
+  return moves === undefined ? preinstallerOf(deps).run() : moveCarriedCopies({ ...deps, moves, vouched }).then(async () => await preinstallerOf(deps).run())
 }
 
 /**

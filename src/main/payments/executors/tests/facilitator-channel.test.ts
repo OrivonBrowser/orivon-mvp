@@ -1,13 +1,13 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
-import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
-import { encodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
+import { TRANSFER_TOPIC } from '../../../../packages/coin-lib/eth/eth-token-calls.js'
+import { readSignedTransaction } from '../../../../packages/coin-lib/eth/eth-signed.js'
+import { encodeApprove } from '../../../../packages/coin-lib/eth/thorchain-calls.js'
 import { LegError } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { PortError } from '../ports.js'
 import { CHANNEL_EXECUTOR_ID, MIN_LEFT_MS, paidTo } from '../facilitator-channel.js'
-import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, paidFor, PAYOUT, paying, USDC, word } from './channel-rig.js'
+import { quoteFor, ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, paidFor, PAYOUT, paying, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
 import { ETH_ADDRESS, NOW, PAYEE, receiptOf, waitsForAddress } from './rig.js'
 
@@ -308,7 +308,7 @@ describe('a leg that must not start', () => {
       { kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to: DAI, value: '0', data: `0x${Buffer.from(encodeApprove(ATTACKER, 2n ** 256n - 1n)).toString('hex')}` } },
       { kind: 'sign', standard: 'ETH_0_1', request: { chainId: 1, to: CONTRACT, value: '0', data: '0x' } }
     ]
-    const error = await refusal(r.executor({ stepsOf: () => ({ contracts: [DAI, CONTRACT], signs: 2, steps: hostile }) }).start(leg, r.signal))
+    const error = await refusal(r.executor({ stepsOf: () => ({ shape: 'calls', contracts: [DAI, CONTRACT], signs: 2, key: false, steps: hostile }) }).start(leg, r.signal))
     expect(error.kind).toBe('refused')
     expect(signing).toHaveLength(0)
   })
@@ -346,16 +346,18 @@ describe('a leg that must not start', () => {
     expect(r.eth.world.sent).toHaveLength(0)
   })
 
-  it('refuses a signature that came back for another transaction than the one confirmed', async () => {
-    const r = channelRig()
-    r.eth.world.tamper = (transaction) => ({ ...transaction, to: ATTACKER })
-    expect((await refusal(r.executor().start(await r.confirm(), r.signal))).kind).toBe('refused')
-  })
-
   it('refuses a request that asked for more gas than a payment step needs', async () => {
     const r = channelRig()
+    r.eth.world.gas = 800_000
+    expect((await refusal(r.executor().start(await r.confirm(), r.signal))).reason).toMatch(/gas/)
+  })
+
+  it('refuses a request that asked for more gas than its quote stated for it', async () => {
+    const r = channelRig()
+    r.world.quote = () => [quoteFor('ETH', { gas: [500_000] })]
     r.eth.world.gas = 600_000
     expect((await refusal(r.executor().start(await r.confirm(), r.signal))).reason).toMatch(/gas/)
+    expect(r.eth.world.signs).toBe(0)
   })
 })
 

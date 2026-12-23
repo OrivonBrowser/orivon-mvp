@@ -41,12 +41,12 @@ interface OrivonSiteInfo {
   addIntegration: (id: string) => Promise<AddIntegrationResult | null>
   openIntegration: (id: string) => Promise<boolean>
   applyUpdate: (cid: string) => Promise<ApplyOutcome>
-  setTunnel: (kind: 'nym' | 'socks5' | 'integration' | null, shownOrigin?: string) => Promise<TunnelResult | null>
+  setTunnel: (kind: string | null, shownOrigin?: string) => Promise<TunnelResult | null>
   setSiteAlways: (on: boolean, shownOrigin: string) => Promise<TunnelResult | null>
-  setBrowserTunnel: (kind: 'nym' | 'socks5' | 'integration' | null) => Promise<TunnelResult | null>
+  setBrowserTunnel: (kind: string | null) => Promise<TunnelResult | null>
   setNodesTunnel: (on: boolean) => Promise<TunnelResult | null>
   setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
-  testTunnel: (kind: 'nym' | 'socks5') => Promise<unknown>
+  testTunnel: (kind: string) => Promise<unknown>
   openHome: () => Promise<void>
   openSupport: () => Promise<void>
   clearBrowserData: () => Promise<void>
@@ -60,6 +60,7 @@ interface OrivonSiteInfo {
   openLoadOrder: () => Promise<void>
   openSiteSettings: () => Promise<void>
   openTunnelSettings: (everywhere: boolean) => Promise<void>
+  openTunnelPage: (kind: string) => Promise<void>
   openExtensions: () => Promise<void>
   openCertificate: () => Promise<void>
   openScoreHelp: () => Promise<void>

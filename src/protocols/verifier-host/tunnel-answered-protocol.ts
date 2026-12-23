@@ -2,11 +2,12 @@
 // that leaves by the tunnel without passing the host (an integration's reader on that route, a page) is seen only at the front main keeps for the tunnel, so main says
 // it. The host's latch is answered by this and by nothing a reader answers. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
 
-import { TUNNEL_ROUTES } from './tunnel-routes.js'
+import { isTunnelRoute } from './tunnel-routes.js'
 
-/** The tunnels of a profile, and the one the whole browser is on while it is on one: every route there is, so a tunnel added to `TUNNEL_ROUTES` is answered for with no line here. */
-export const ANSWERED_ROUTES = [...TUNNEL_ROUTES, 'browser'] as const
-export type AnsweredRoute = (typeof ANSWERED_ROUTES)[number]
+/** The tunnel of a profile, by its key, or `browser`: the one the whole browser is on while it is on one. */
+export type AnsweredRoute = string
+
+export const isAnsweredRoute = (route: AnsweredRoute): boolean => route === 'browser' || isTunnelRoute(route)
 
 /** The routes that had carried a response back when the host started, so a host built after the first byte does not wait for one more. */
 export interface TunnelAnsweredConfig {

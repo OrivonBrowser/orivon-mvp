@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { createHostRouters } from '../host-routers.js'
+import { describe, expect, it, vi } from 'vitest'
+import { createHostRouters, releaseAtQuit } from '../host-routers.js'
 
 function router (log: string[], name: string, fails = false) {
   return {
@@ -54,5 +54,25 @@ describe('letting go of the routers of the live hosts at quit', () => {
     const routers = createHostRouters()
     const tracked = routers.track(router([], 'a'))
     expect(await tracked.open(49_200)).toEqual({ state: 'mapped', port: 49_200 })
+  })
+})
+
+describe('what a quit lets go of', () => {
+  const settled = async (work: Promise<void>): Promise<boolean> => await Promise.race([work.then(() => true), new Promise<boolean>((resolve) => { setTimeout(() => { resolve(false) }, 50) })])
+
+  it('ends the programs while a router has not answered, and waits for both', async () => {
+    let answer = (): void => {}
+    const programs = vi.fn(async () => {})
+    const quit = releaseAtQuit({ closeAll: async () => { await new Promise<void>((resolve) => { answer = resolve }) } }, { endAtQuit: programs })
+    expect(programs).toHaveBeenCalledOnce()
+    expect(await settled(quit)).toBe(false)
+    answer()
+    expect(await settled(quit)).toBe(true)
+  })
+
+  it('waits for the programs too, and needs none', async () => {
+    const quit = releaseAtQuit({ closeAll: async () => {} }, { endAtQuit: async () => { await new Promise(() => {}) } })
+    expect(await settled(quit)).toBe(false)
+    expect(await settled(releaseAtQuit({ closeAll: async () => {} }, undefined))).toBe(true)
   })
 })

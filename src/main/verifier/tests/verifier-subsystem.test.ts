@@ -538,7 +538,7 @@ describe('the verifier subsystem', () => {
     const frontsAsked: string[] = []
     const routes = (profile: 'nym' | 'socks5' | 'direct' | undefined, kind: 'nym' | 'socks5' = 'nym') => ({
       controller: { settled: async () => {} },
-      hub: { isRouted: () => false, front: async (origin: string) => { frontsAsked.push(origin); return FRONT }, profileFor: () => profile },
+      hub: { isRouted: () => false, front: async (origin: string) => { frontsAsked.push(origin); return FRONT }, profileFor: () => profile, askRouteOf: (origin: string) => ({ route: ({ 'orivon-tunnel-profile:nym': 'nym', 'orivon-proxy-profile': 'socks5', 'orivon-third-party-tunnel-profile': 'integration' } as Record<string, string>)[origin] }) },
       defaultKind: () => kind
     })
     type Sent = { type: string, config?: { profileFronts?: unknown }, request?: { kind: string, route?: string, partition: string } }
@@ -567,7 +567,7 @@ describe('the verifier subsystem', () => {
         await launchWithRoutes('nym', kind)
         const front = { port: 4242, username: 'orivon', password: 'profile-secret' }
         expect(sent().find((message) => message.type === 'start')?.config?.profileFronts, kind).toEqual({ nym: front, socks5: front, integration: front })
-        expect(frontsAsked.sort(), kind).toEqual(['orivon-proxy-profile', 'orivon-third-party-tunnel-profile', 'orivon-tunnel-profile'])
+        expect(frontsAsked.sort(), kind).toEqual(['orivon-proxy-profile', 'orivon-third-party-tunnel-profile', 'orivon-tunnel-profile:nym'])
       }
     })
 

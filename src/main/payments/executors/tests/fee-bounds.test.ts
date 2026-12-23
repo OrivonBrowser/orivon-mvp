@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
-import { BTC_DESTINATION, ETH_DESTINATION } from '../../../../payments/facilitators/tests/thorchain-support.js'
-import { MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
+import { MAX_BTC_FEE_RATE } from '../../../../packages/wallet/btc/money/fees.js'
+import { MAX_ETH_FEE_PER_GAS } from '../../../../packages/wallet/eth/money/fees.js'
 import { FEE_NOT_COVERED_WORDS, FEE_TOO_HIGH_WORDS, FEE_UNREADABLE_WORDS, FeeNotCovered, FeeOutOfBounds, INPUT_SHORT_WORDS } from '../executor.js'
 import { channelRig } from './channel-rig.js'
 import { ask, BTC_PAYEE, ETH_ADDRESS, FEES, PAYEE, rig } from './rig.js'
-import { thorRig } from './thorchain-rig.js'
-import { swapRig } from './uniswap-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC = ethereumAsset('mainnet', 'USDC')
-const DAI = ethereumAsset('mainnet', 'DAI')
 const SATS = 50_000n
 const WEI = 10n ** 17n
 const PLENTY = 10n ** 30n
@@ -42,20 +39,6 @@ const viaTransfer: Run = async (turn) => {
   return { error: await thrown(r.executor().start(leg, r.signal)), signs: r.eth.world.signs }
 }
 
-const viaSwap: Run = async (turn) => {
-  const r = swapRig()
-  const leg = await r.confirm({ from: turn.input === 'token' ? DAI : ETH, to: USDC, amount: 1_500_000_000n }, PAYEE)
-  turned(r.eth.world, turn)
-  return { error: await thrown(r.executor().start(leg, r.signal)), signs: r.eth.world.signs }
-}
-
-const viaThorchainEthereum: Run = async (turn) => {
-  const r = thorRig()
-  const leg = await r.confirm({ from: turn.input === 'token' ? USDC : ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
-  turned(r.eth.world, turn)
-  return { error: await thrown(r.executor().start(leg, r.signal)), signs: r.eth.world.signs }
-}
-
 const viaChannel: Run = async (turn) => {
   const r = channelRig()
   r.world.from = turn.input === 'token' ? 'DAI' : 'ETH'
@@ -71,22 +54,12 @@ const viaBitcoin: Run = async (turn) => {
   return { error: await thrown(r.executor().start(leg, r.signal)), signs: r.btc.world.signs }
 }
 
-const viaThorchainBitcoin: Run = async (turn) => {
-  const r = thorRig()
-  const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
-  if (turn.rate !== undefined) r.btc.world.rate = turn.rate
-  return { error: await thrown(r.executor().start(leg, r.signal)), signs: r.btc.world.signs }
-}
-
 const ETHEREUM: ReadonlyArray<{ name: string, run: Run }> = [
   { name: 'a transfer on Ethereum', run: viaTransfer },
-  { name: 'a swap on Uniswap', run: viaSwap },
-  { name: 'a deposit to THORChain from Ethereum', run: viaThorchainEthereum },
   { name: 'a leg of an installed facilitator', run: viaChannel }
 ]
 const BITCOIN: ReadonlyArray<{ name: string, run: Run }> = [
-  { name: 'a transfer on Bitcoin', run: viaBitcoin },
-  { name: 'a deposit to THORChain from Bitcoin', run: viaThorchainBitcoin }
+  { name: 'a transfer on Bitcoin', run: viaBitcoin }
 ]
 
 describe('the network fee an executor cannot read, or finds above what Orivon pays', () => {

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { followRecordedTunnels } from '../tunnel-keys.js'
 import { isHostPartition } from '../../integration-host/host-partition.js'
-import { canTunnel, isProfilePartition, kindOfProfile, PROFILES, profileOf, profileOfPartition, profilePartition, profilePartitionFor, profilePartitionsToClear } from '../site-partition.js'
+import { canTunnel, isProfilePartition, kindOfProfile, allProfiles, profileOf, profileOfPartition, profilePartition, profilePartitionFor, profilePartitionsHolding, profilePartitionsToClear } from '../site-partition.js'
 
 describe('the profile an entry puts a website in', () => {
   it('is the profile of its tunnel for a tunnel entry, the direct profile for an off one, and none for a website with no entry', () => {
@@ -72,7 +73,7 @@ describe('the third-party tunnel\'s profile and the sessions of integration host
   })
 
   it('has no name that starts with integration-, which only a host\'s session may', () => {
-    for (const profile of PROFILES) for (const persistable of [true, false]) expect(profilePartition(profile, persistable).replace(/^persist:/, ''), `${profile} ${String(persistable)}`).not.toMatch(/^integration-/)
+    for (const profile of allProfiles()) for (const persistable of [true, false]) expect(profilePartition(profile, persistable).replace(/^persist:/, ''), `${profile} ${String(persistable)}`).not.toMatch(/^integration-/)
   })
 })
 
@@ -101,5 +102,19 @@ describe('the profile sessions a clear of site data reaches', () => {
   it('names no session that was not made, and ignores any made session that is not a profile\'s', () => {
     expect(profilePartitionsToClear(() => false, [])).toEqual([])
     expect(profilePartitionsToClear(() => false, ['persist:tunnel-profile', 'orivon-route-tab-x'])).toEqual([])
+  })
+})
+
+describe('the storage of a removed tunnel', () => {
+  const GONE = 't-ffffffffffffffff'
+  afterEach(() => { followRecordedTunnels(() => []) })
+
+  it('is still reached by a Delete and by Clear browsing data: its session is named from what the routes recorded', () => {
+    followRecordedTunnels(() => [GONE])
+    const session = profilePartition(GONE, true)
+    expect(allProfiles()).toContain(GONE)
+    expect(profilePartitionsToClear((profile) => profile === GONE, [])).toEqual([session])
+    expect(profilePartitionsHolding('https://site.example', (_origin, profile) => profile === GONE)).toEqual([session])
+    expect(profileOfPartition(session)).toBe(GONE)
   })
 })

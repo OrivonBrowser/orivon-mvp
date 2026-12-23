@@ -12,10 +12,8 @@ const written = (over: Record<string, unknown>): unknown => ({ ...JSON.parse(JSO
 const KEPT_WORDS: ReadonlyArray<readonly [Ending, string]> = [
   ['superseded', 'a coin it spends was spent by another transaction that a block has, so it can no longer be mined'],
   ['may-arrive', 'the network did not show the transaction for three days; it may still arrive, and if it does it is this payment'],
-  ['watched-lockup', 'the coins were not on the chain three days after they were last seen; the swap is kept and watched, and the coins are taken back if they appear'],
   ['lockup-refunded', 'a refund signed with this wallet\'s key took the coins of the lockup back; the watch has ended'],
   ['lockup-spent-elsewhere', 'the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended'],
-  ['watched-lockup', 'the coins were not on the chain three days after they were last seen; the swap is kept, but Orivon no longer watches it']
 ]
 
 describe('the code a leg ended with, and the stamp of its intent to send', () => {
@@ -57,10 +55,12 @@ describe('the code a leg ended with, and the stamp of its intent to send', () =>
     expect(readHeld(written({ phase: 'confirming', arrivedLate: true }), KNOWN)).toMatchObject({ phase: 'confirming', arrivedLate: true })
     expect(readHeld(written({ phase: 'confirming' }), KNOWN)).not.toHaveProperty('arrivedLate')
     expect(readHeld(written({ phase: 'confirming', arrivedLate: false }), KNOWN)).toBeUndefined()
+    expect(readHeld(written({ phase: 'done', unchecked: true }), KNOWN)).toMatchObject({ unchecked: true })
+    expect(readHeld(written({ phase: 'done', unchecked: 'yes' }), KNOWN)).toBeUndefined()
     expect(readHeld(written({ phase: 'confirming', arrivedLate: 'yes' }), KNOWN)).toBeUndefined()
   })
 
   it('keep the code over the words when a record has both', () => {
-    expect(readHeld(written({ failure: KEPT_WORDS[0]?.[1], ending: 'watched-lockup' }), KNOWN)).toMatchObject({ ending: 'watched-lockup' })
+    expect(readHeld(written({ failure: KEPT_WORDS[0]?.[1], ending: 'watch-ended' }), KNOWN)).toMatchObject({ ending: 'watch-ended' })
   })
 })

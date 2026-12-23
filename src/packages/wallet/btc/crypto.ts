@@ -1,19 +1,18 @@
 // The Bitcoin Crypto: it holds no key. It turns a public key into an address, a site's call into the payload an Account signs (a PSBT with the proofs of its inputs read from the network, or the
 // BIP-322 frame of a message), and the Account's answer back into what the site asked for. It never reads the facts of a request: those come from the decoder over the payload it hands back.
-// What needs the Account's own keys or the wallet's own indexes (the refund of a swap, the payments' transaction builder, the receive indexes a payment spends) is the wallet's, in `src/wallet/btc/`.
+// What needs the Account's own keys or the wallet's own indexes (the refund of a swap, the payments' transaction builder, the receive indexes a payment spends) is the wallet's, in `src/packages/coin-lib/btc/`.
 import { base64, hex } from '@scure/base'
 import type { CryptoOperation, CoreCrypto, CryptoRefusal, FinishResult, PlainValue, PrepareResult, SigningSource } from '../../../wallet/crypto.js'
-import { BTC_PSBT, BTC_BIP322 } from '../../../wallet/sign-payloads/btc.js'
-import { verifySimple } from '../../../wallet/btc/bip322.js'
-import { scriptOfKey } from '../../../wallet/btc/btc-address.js'
-import { MAX_PROOF_READS } from '../../../wallet/btc/btc-build.js'
-import { BTC_CODE, BTC_REQUIRES, btcAddressFromKey, contextFor, networkOfSource, schemeFor } from '../../../wallet/btc/btc-code.js'
-import { KIND_OF_PURPOSE, parseBtcPath } from '../../../wallet/btc/btc-paths.js'
-import { messagePayload, readMessagePayload } from '../../../wallet/btc/message-frame.js'
-import { checkPsbtAnswer } from '../../../wallet/btc/psbt-answer.js'
-import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from '../../../wallet/btc/psbt-inspect.js'
-import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
+import { BTC_PSBT, BTC_BIP322 } from '../../coin-lib/sign-payloads/btc.js'
+import { lowSimple, verifySimple } from '../../coin-lib/btc/bip322.js'
+import { MAX_PROOF_READS } from '../../coin-lib/btc/btc-build.js'
+import { BTC_CODE, BTC_REQUIRES, btcAddressFromKey, contextFor, networkOfSource, schemeFor } from '../../coin-lib/btc/btc-code.js'
+import { messagePayload, readMessagePayload } from '../../coin-lib/btc/message-frame.js'
+import { checkPsbtAnswer } from '../../coin-lib/btc/psbt-answer.js'
+import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from '../../coin-lib/btc/psbt-inspect.js'
+import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
+import { ownedScripts } from './own.js'
 
 export interface BtcCryptoDeps {
   /** The bytes of a transaction by id, from the Bitcoin network read; null when unknown. */
@@ -30,28 +29,25 @@ function transactionCarry (carry: PlainValue | undefined): Uint8Array | null {
   return isRecord(carry) && carry.psbt instanceof Uint8Array ? carry.psbt : null
 }
 
-/** The scripts the person owns for the request, read from the keys the wallet pinned for it and never from the PSBT: each key the Account gave pays to the script of its own path's kind. */
-function ownedBy (keys: readonly AnsweredKey[]): Uint8Array[] {
-  const found = new Map<string, Uint8Array>()
-  for (const { path, publicKey } of keys) {
-    const parts = parseBtcPath(path)
-    const script = parts === null ? null : scriptOfKey(publicKey, KIND_OF_PURPOSE[parts.purpose])
-    if (script !== null) found.set(hex.encode(script), script)
-  }
-  return [...found.values()]
-}
-
 function finishTransaction (carry: PlainValue | undefined, answer: Uint8Array, keys: readonly AnsweredKey[]): FinishResult {
   const asked = transactionCarry(carry)
   if (asked === null) return refuse('failed')
-  const judged = checkPsbtAnswer(asked, ownedBy(keys), answer)
-  return judged.ok ? { ok: true, result: { psbt: judged.psbt, txHex: judged.txHex } } : refuse('failed')
+  const owned = [...ownedScripts(keys)].map((script) => hex.decode(script))
+  // With no key of the person's there is nothing to hold the answer to, so it is not judged and nothing is said against the Account.
+  if (owned.length === 0) return refuse('failed')
+  const judged = checkPsbtAnswer(asked, owned, answer)
+  if (!judged.ok) return refuse(judged.side === 'answer' ? 'bad-signature' : 'failed')
+  return { ok: true, result: { psbt: judged.psbt, txHex: judged.txHex } }
 }
 
 /** The proof of control of the address the request named, which is the answer when it verifies for that address and message. */
 function finishMessage (carry: PlainValue | undefined, signature: Uint8Array): FinishResult {
   const frame = carry instanceof Uint8Array ? readMessagePayload(carry) : null
-  return frame !== null && verifySimple(frame.address, frame.message, signature) ? { ok: true, result: base64.encode(signature) } : refuse('failed')
+  if (frame === null) return refuse('failed')
+  if (!verifySimple(frame.address, frame.message, signature)) return refuse('bad-signature')
+  // A high S is still the key's signature and is rewritten, so that the signer's choice of half is not a bit it can hand on.
+  const low = lowSimple(signature)
+  return low !== null && verifySimple(frame.address, frame.message, low) ? { ok: true, result: base64.encode(low) } : refuse('failed')
 }
 
 export function createBtcCrypto (deps: BtcCryptoDeps): CoreCrypto {

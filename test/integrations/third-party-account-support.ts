@@ -4,7 +4,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { hex } from '@scure/base'
 import { expect } from 'vitest'
 import { schnorr } from '@noble/curves/secp256k1'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
@@ -88,7 +88,7 @@ async function accountSites ({ bitcoin = false, signMany = false, late = false, 
     wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true, bitcoin })),
     ...(ethCrypto ? { ethcrypto: await ethCryptoSite() } : {}),
     ...(btcCrypto ? { btccrypto: await btcCryptoSite() } : {}),
-    ...(nostrCrypto ? { nostrcrypto: await nostrCryptoSite() } : {}),
+    ...(nostrCrypto === false ? {} : { nostrcrypto: await nostrCryptoSite({ testDoor: nostrCrypto === 'door' }) }),
     ...(ethNode === false ? {} : { [ETH_NODE_SITE]: await withDeclaredTree(ethNode === 'chain' ? ethChainSiteFiles() : ethNodePageSiteFiles({ uses: [] })) }),
     ...(device ? { device: await withDeclaredTree(testAccountSiteFiles({ appId: 'device.fixture.example', keyHeld: 'device' })) } : {}),
     ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {}),
@@ -115,8 +115,8 @@ export interface AccountLaunch {
   readonly ethCrypto?: boolean
   /** The rig serves the site of the fixture Bitcoin Crypto (`installBtcCrypto` installs it). */
   readonly btcCrypto?: boolean
-  /** The rig serves the site of the fixture Nostr Crypto (`installNostrCrypto` installs it). */
-  readonly nostrCrypto?: boolean
+  /** The rig serves the site of the fixture Nostr Crypto (`installNostrCrypto` installs it); `'door'`: the one whose pages also have the door `TestProviders.CoinProvider`. */
+  readonly nostrCrypto?: boolean | 'door'
   /** The rig serves the site of the Ethereum node that is a page (`installEthNode` in `eth-node-support.ts` installs it, from `ethNodeOrigin(rig, ETH_NODE_SITE)`); `'chain'`: the node that holds a chain and mines what it is sent (`eth-chain-support.ts`). */
   readonly ethNode?: boolean | 'chain'
   /** The built-in Account holds no account, so an installed Account is the only one that answers a wallet code and no question draws a picker. */
@@ -129,7 +129,7 @@ export interface AccountLaunch {
 
 /** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
 export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): Promise<ElectronApplication> {
-  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.device === true ? [[DEVICE_SITE, DEVICE_ORIGIN, 'device']] : []), ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late'], [RETRY_SITE, RETRY_ORIGIN, 'retry']] : []), ...(options.ethCrypto === true ? [[ETH_CRYPTO_SITE, ETH_CRYPTO_ORIGIN, 'ethcrypto']] : []), ...(options.btcCrypto === true ? [[BTC_CRYPTO_SITE, BTC_CRYPTO_ORIGIN, 'btccrypto']] : []), ...(options.nostrCrypto === true ? [[NOSTR_CRYPTO_SITE, NOSTR_CRYPTO_ORIGIN, 'nostrcrypto']] : [])] as const
+  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.device === true ? [[DEVICE_SITE, DEVICE_ORIGIN, 'device']] : []), ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late'], [RETRY_SITE, RETRY_ORIGIN, 'retry']] : []), ...(options.ethCrypto === true ? [[ETH_CRYPTO_SITE, ETH_CRYPTO_ORIGIN, 'ethcrypto']] : []), ...(options.btcCrypto === true ? [[BTC_CRYPTO_SITE, BTC_CRYPTO_ORIGIN, 'btccrypto']] : []), ...(options.nostrCrypto === true || options.nostrCrypto === 'door' ? [[NOSTR_CRYPTO_SITE, NOSTR_CRYPTO_ORIGIN, 'nostrcrypto']] : [])] as const
   const app = await launchPhase(rig, {
     names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
     owners: ownedByPublisher(...sites.map(([site]) => site)),

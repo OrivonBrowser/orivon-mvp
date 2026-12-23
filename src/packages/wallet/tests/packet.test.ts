@@ -1,4 +1,4 @@
-// test:changed reads src/wallet/ scripts/build/ src/main/shipped-bundle/ src/main/preinstalled/
+// test:changed reads src/wallet/ scripts/build/ src/main/shipped-bundle/ src/main/preinstalled/ src/packages/coin-lib/
 import { describe, expect, it } from 'vitest'
 import { builtPackets, carriedPackets, preinstalledRecords } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { checkSnapshot } from '../../../main/preinstalled/snapshot.js'
@@ -15,17 +15,17 @@ describe('the wallet packet as the build makes it', () => {
     const [built, ...rest] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
     expect(rest).toEqual([])
     expect(built?.store).toBe('wallet')
-    expect([...built?.files.keys() ?? []].sort()).toEqual(['/.well-known/orivon.json', '/btc-host.js', '/eth-host.js', '/host.js', '/icons/bitcoin.png', '/icons/ethereum.svg', '/icons/ledger.png', '/icons/nostr.png', '/icons/orivon.png', '/index.html', '/links.js', '/nostr-host.js', '/panel.html', '/panel.js'].sort())
-    expect(built?.site).toMatchObject({ address: 'wallet.orivon.eth', ids: ['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS], folder: 'wallet' })
+    expect([...built?.files.keys() ?? []].sort()).toEqual(['/.well-known/orivon.json', '/btc-host.js', '/eth-host.js', '/host.js', '/icons/bitcoin.png', '/icons/ethereum.svg', '/icons/ledger.png', '/icons/nostr.png', '/icons/orivon.png', '/index.html', '/links.js', '/nostr-host.js', '/panel.html', '/panel.js', '/transfer.js'].sort())
+    expect(built?.site).toMatchObject({ address: 'wallet.orivon.eth', ids: ['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS, 'transfer'], folder: 'wallet' })
     await expect(checkSnapshot(built!.site, built!.files)).resolves.toBeDefined()
     expect(carriedPackets([built!])).toEqual([{ store: 'wallet', bundleHash: built?.site.bundleHash, namespaces: [], look: built?.look, ...built?.facts }])
-    expect(preinstalledRecords([built!]).map((record) => record.fileName)).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS].map((id) => `shipped-integrations/preinstalled-wallet-${id}.json`))
+    expect(preinstalledRecords([built!]).map((record) => record.fileName)).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS, 'transfer'].map((id) => `shipped-integrations/preinstalled-wallet-${id}.json`))
   }, BUILD_TIMEOUT_MS)
 
   it('bundles scripts that name no network API and no browser-main module, with nothing left to load beside them', async () => {
     const [built] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
     const decoder = new TextDecoder()
-    for (const path of ['/host.js', '/panel.js', '/eth-host.js', '/btc-host.js', '/nostr-host.js', '/links.js']) {
+    for (const path of ['/host.js', '/panel.js', '/eth-host.js', '/btc-host.js', '/nostr-host.js', '/links.js', '/transfer.js']) {
       const code = decoder.decode(built?.files.get(path))
       expect(code.length, path).toBeGreaterThan(1000)
       expect(code, path).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection|sendBeacon|importScripts|require\(['"]electron/)

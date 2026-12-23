@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import type { NymState } from '../../route/nym-status.js'
 import { integrationNotes } from '../../integrations/integration-problems.js'
-import { createNetworksSource, switchSetting } from '../networks-source.js'
+import { createNetworksSource } from '../networks-source.js'
 import type { NetworksEnv, NodeRow, ProcessMetric } from '../networks-source.js'
 import type { IntegrationFacts } from '../networks-view.js'
 
@@ -14,8 +13,7 @@ const B = 'https://b.example#node'
 interface Rig {
   readonly env: NetworksEnv
   readonly values: Record<string, unknown>
-  readonly sets: Array<[string, unknown]>
-  readonly emit: { setting: (key: string) => void, nodes: () => void, nym: () => void }
+  readonly emit: { setting: (key: string) => void, nodes: () => void }
   /** The node rows the registry holds, in its order. */
   nodes: NodeRow[]
   /** What the switch asked the registry for: the node's id and the position. */
@@ -24,7 +22,6 @@ interface Rig {
   refuse: boolean
   /** Whether a file of the registry cannot be used. */
   unusable: boolean
-  nymState: NymState
   metrics: ProcessMetric[]
   /** Whether a proxy of the system's own applies now, which puts the nodes on the tunnel the whole browser is on whatever the nodes setting says. */
   proxied: boolean
@@ -35,11 +32,9 @@ interface Rig {
 }
 
 function rig (): Rig {
-  const values: Record<string, unknown> = { 'network.nym.enabled': true, 'network.route.kind': 'nym' }
-  const sets: Array<[string, unknown]> = []
+  const values: Record<string, unknown> = { 'network.route.kind': 't-1' }
   const settingListeners = new Set<(change: { key: string }) => void>()
   const nodeListeners = new Set<() => void>()
-  const nymListeners = new Set<() => void>()
   const subscribe = (listeners: Set<() => void>) => (listener: () => void) => { const own = (): void => { listener() }; listeners.add(own); return () => { listeners.delete(own) } }
   const r = {
     nodes: [
@@ -49,7 +44,6 @@ function rig (): Rig {
     used: [] as Array<[string, boolean]>,
     refuse: false,
     unusable: false,
-    nymState: { state: 'off' } as NymState,
     metrics: [] as ProcessMetric[],
     proxied: false
   }
@@ -70,18 +64,15 @@ function rig (): Rig {
     },
     settings: {
       get: (key) => values[key] as never,
-      set: (key, value) => { sets.push([key, value]); values[key] = value; return { ok: true } },
       onChange: (listener) => { settingListeners.add(listener); return () => { settingListeners.delete(listener) } }
     },
     nodesThroughTunnel: () => values['network.tunnel.everywhere'] === true && (values['network.tunnel.nodes'] === true || r.proxied),
-    nym: { state: () => r.nymState, tunnels: () => ({ connecting: 0, ready: 2 }), processInfo: () => undefined, onChange: subscribe(nymListeners) },
     metrics: () => r.metrics
   }
   return Object.assign(r, {
     env,
     values,
-    sets,
-    emit: { setting: (key: string) => { for (const listener of settingListeners) listener({ key }) }, nodes: () => { for (const listener of nodeListeners) listener() }, nym: () => { for (const listener of nymListeners) listener() } },
+    emit: { setting: (key: string) => { for (const listener of settingListeners) listener({ key }) }, nodes: () => { for (const listener of nodeListeners) listener() } },
     run: () => { first({ processInfo: { pid: 22, startedAt: 4_500_000 } }) },
     fail: (reason: string) => { first({ health: { status: 'failing', reason, since: 1, strikes: 3 } }) },
   }) as unknown as Rig
@@ -91,16 +82,15 @@ describe('the view the popup is drawn from', () => {
   it('draws a node from its row: its name, its package\'s summary and its icon, and the row\'s id as the card\'s', () => {
     const r = rig()
     r.nodes = [{ ...r.nodes[0] as NodeRow, summary: 'Reads pages from its network.', iconUrl: 'data:image/png;base64,AAAA' }, r.nodes[1] as NodeRow]
-    const [first, second, nym] = createNetworksSource(r.env).view().cards
+    const [first, second, ...others] = createNetworksSource(r.env).view().cards
     expect(first).toMatchObject({ id: A, name: 'First node', does: 'Reads pages from its network.', iconUrl: 'data:image/png;base64,AAAA', status: 'Asleep' })
     expect(second).toMatchObject({ id: B, name: 'Second node', does: '' })
-    expect(nym).toMatchObject({ id: 'nym', name: 'Nym tunnel' })
+    expect(others).toEqual([])
   })
 
   it('matches a node\'s host process to its figures by the process id, and shows only its running time when the supervisor gave no pid', () => {
     const r = rig()
     r.run()
-    r.nymState = { state: 'idle' }
     r.metrics = [
       { pid: 22, serviceName: 'Orivon IPFS node', memoryKb: 204_800, cpuPercent: undefined },
       { pid: 33, serviceName: 'Orivon Swarm node', memoryKb: 1, cpuPercent: 0 }
@@ -109,7 +99,6 @@ describe('the view the popup is drawn from', () => {
     expect(view.cards[0]).toMatchObject({ status: 'Running' })
     expect(view.cards[0]?.metrics).toContainEqual({ label: 'Memory', value: '200 MB' })
     expect(view.cards[0]?.metrics.map((metric) => metric.label)).not.toContain('CPU')
-    expect(view.cards[2]?.metrics).toEqual([{ label: 'Tunnels open', value: '2' }])
     // Memory not read yet is left out, never shown as another figure.
     r.metrics = [{ pid: 22, serviceName: undefined, memoryKb: undefined, cpuPercent: undefined }]
     expect(createNetworksSource(r.env).view().cards[0]?.metrics.map((metric) => metric.label)).not.toContain('Memory')
@@ -144,30 +133,16 @@ describe('the dot on a push', () => {
     expect(listed).toHaveBeenCalledTimes(2)
   })
 
-  it('follows a switch moved in Settings too', () => {
-    const r = rig()
-    r.nymState = { state: 'ready' }
-    const source = createNetworksSource(r.env)
-    expect(source.dot()).toBe('green')
-    r.values['network.nym.enabled'] = false
-    r.emit.setting('network.nym.enabled')
-    expect(source.dot()).toBe('none')
-  })
 })
 
 describe('moving a card\'s switch', () => {
-  it('writes the setting Settings uses for the same thing, and the value that means the switch\'s position', () => {
-    expect(switchSetting('nym', true)).toEqual({ key: 'network.nym.enabled', value: true })
-  })
-
-  it('asks the registry for the node by its row\'s id, whoever made it, and writes no setting for it', () => {
+  it('asks the registry for the node by its row\'s id, whoever made it, and moves no other one', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
     expect(source.setSwitch(A, false)).toBe(true)
     expect(source.setSwitch(B, false)).toBe(true)
     expect(source.setSwitch(A, true)).toBe(true)
     expect(r.used).toEqual([[A, false], [B, false], [A, true]])
-    expect(r.sets).toEqual([])
   })
 
   it('moves the node, and the next view shows the card off, and on again', () => {
@@ -198,36 +173,10 @@ describe('moving a card\'s switch', () => {
     expect(source.setSwitch(A, false)).toBe(true)
   })
 
-  it('refuses what is not a card or not on or off, writing nothing', () => {
+  it('refuses what is not a card or not on or off, moving nothing', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
     for (const [id, on] of [['nope', true], [5, true], [undefined, false], [A, 'yes'], [A, 1], [B, undefined]] as const) expect(source.setSwitch(id, on)).toBe(false)
-    expect(r.sets).toEqual([])
-  })
-
-  it('refuses Nym while the tunnel is the person\'s own address', () => {
-    const r = rig()
-    r.values['network.route.kind'] = 'socks5'
-    const source = createNetworksSource(r.env)
-    expect(source.setSwitch('nym', false)).toBe(false)
-    expect(r.sets).toEqual([])
-  })
-
-  it('takes Nym as in use while the tunnel is the person\'s own address, when a site or app goes through Nym, and redraws when that changes', () => {
-    const r = rig()
-    r.values['network.route.kind'] = 'socks5'
-    let used = false
-    const routeListeners = new Set<() => void>()
-    const env: NetworksEnv = { ...r.env, nym: { ...r.env.nym, usedByRoutes: () => used, onRoutesChange: (listener) => { routeListeners.add(listener); return () => { routeListeners.delete(listener) } } } }
-    const source = createNetworksSource(env)
-    const card = (): { note?: string, disabled?: boolean } | undefined => source.view().cards.find((one) => one.id === 'nym')
-    expect(card()?.disabled).toBe(true)
-    const redraw = vi.fn()
-    source.onChange(redraw)
-    used = true
-    for (const listener of routeListeners) listener()
-    expect(redraw).toHaveBeenCalled()
-    expect(card()?.disabled).toBe(false)
   })
 
   it('tells a node\'s card that the system\'s proxy carries it, once one of its connections went that way, and nothing of it while a tunnel carries the node', () => {
@@ -241,7 +190,7 @@ describe('moving a card\'s switch', () => {
     expect(source.states()[1]).not.toHaveProperty('atProxy')
     r.values['network.tunnel.everywhere'] = true
     r.values['network.tunnel.nodes'] = true
-    expect(source.view().cards[0]?.note).toMatch(/^Connected through Nym/)
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through your tunnel/)
   })
 
   it('tells the nodes\' cards which tunnel carries them while the whole browser and the nodes are on it, and redraws when that setting moves', () => {
@@ -253,7 +202,7 @@ describe('moving a card\'s switch', () => {
     // The nodes follow the tunnel only when the person asked them to.
     expect(source.view().cards[0]?.note).toBeUndefined()
     r.values['network.tunnel.nodes'] = true
-    expect(source.view().cards[0]?.note).toMatch(/^Connected through Nym/)
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through your tunnel/)
     r.values['network.route.kind'] = 'socks5'
     expect(source.view().cards[0]?.note).toMatch(/^Connected through your tunnel/)
     const redraw = vi.fn()
@@ -272,14 +221,14 @@ describe('moving a card\'s switch', () => {
     r.values['network.tunnel.everywhere'] = true
     expect(source.view().cards[0]?.note, 'the nodes setting is off and no proxy applies: the nodes run direct').toBeUndefined()
     r.proxied = true
-    expect(source.view().cards[0]?.note, 'a proxy of the system applies: the nodes run through the tunnel').toMatch(/^Connected through Nym/)
+    expect(source.view().cards[0]?.note, 'a proxy of the system applies: the nodes run through the tunnel').toMatch(/^Connected through your tunnel/)
     r.values['network.tunnel.everywhere'] = false
     r.values['network.tunnel.nodes'] = true
     expect(source.view().cards[0]?.note, 'the whole browser is not on a tunnel: the nodes run direct whatever the setting and the proxy say').toBeUndefined()
   })
 
   describe('with a tunnel integration the person installed', () => {
-    const tunnelRig = (saved: string, read: { kind: 'nym' | 'socks5' | 'integration' | undefined, name: string | undefined }) => {
+    const tunnelRig = (saved: string, read: { kind: 'socks5' | 'integration' | undefined, name: string | undefined }) => {
       const r = rig()
       r.values['network.route.kind'] = saved
       r.values['network.tunnel.everywhere'] = true
@@ -294,24 +243,11 @@ describe('moving a card\'s switch', () => {
     it('names the tunnel the nodes go through when that is the one, and the nodes\' peers see it by that name', () => {
       const { source } = tunnelRig('integration', { kind: 'integration', name: 'Relay tunnel' })
       expect(note(source, A)).toMatch(/^Connected through Relay tunnel: its peers see Relay tunnel, not your address\./)
-      expect(note(source, 'nym'), 'and Nym says it is not in use, naming it instead of the proxy').toBe('Nym is not in use: your tunnel is Relay tunnel, the tunnel you installed. Choose Nym under Tunnels in Settings to use it.')
-    })
-
-    it('says Nym after the tunnel went away: the saved choice stays, and the nodes follow Nym, not "your tunnel"', () => {
-      const { source } = tunnelRig('integration', { kind: 'nym', name: undefined })
-      expect(note(source, A)).toMatch(/^Connected through Nym: its peers see Nym's exit/)
-      expect(source.view().cards.find((one) => one.id === 'nym')).toMatchObject({ disabled: false })
-    })
-
-    it('shows both facts while the setting is Nym and an installed tunnel is active', () => {
-      const { source } = tunnelRig('nym', { kind: 'nym', name: 'Relay tunnel' })
-      expect(source.view().cards.find((one) => one.id === 'nym')?.does).toContain('Relay tunnel, the tunnel you installed, carries the sites that chose it.')
     })
 
     it('shows both facts while the setting is the proxy and an installed tunnel is active: the proxy is the default, the installed one carries the sites that chose it', () => {
       const { source } = tunnelRig('socks5', { kind: 'socks5', name: 'Relay tunnel' })
       expect(note(source, A)).toMatch(/^Connected through your tunnel: /)
-      expect(note(source, 'nym')).toBe('Nym is not in use: your tunnel is your own SOCKS5 address. Relay tunnel, the tunnel you installed, carries the sites that chose it. Choose Nym under Tunnels in Settings to use it.')
     })
 
     it('redraws when the tunnel integration changes, and falls back to the saved choice before the routes are published', () => {
@@ -322,12 +258,6 @@ describe('moving a card\'s switch', () => {
       for (const listener of listeners) listener()
       expect(redraw).toHaveBeenCalled()
     })
-  })
-
-  it('reports a setting that refused the value', () => {
-    const r = rig()
-    const source = createNetworksSource({ ...r.env, settings: { ...r.env.settings, set: () => ({ ok: false, reason: 'invalid-value' }) } })
-    expect(source.setSwitch('nym', false)).toBe(false)
   })
 
   it('refuses an id that is no card', () => {
@@ -343,17 +273,14 @@ describe('what wakes a listener', () => {
     const heard = vi.fn()
     const stop = createNetworksSource(r.env).onChange(heard)
     r.emit.nodes()
-    r.emit.nym()
-    expect(heard).toHaveBeenCalledTimes(2)
+    expect(heard).toHaveBeenCalledTimes(1)
     heard.mockClear()
     r.emit.setting('network.tunnel.nodes')
-    r.emit.setting('network.nym.enabled')
     r.emit.setting('toolbar.home')
-    expect(heard).toHaveBeenCalledTimes(2)
+    expect(heard).toHaveBeenCalledTimes(1)
     stop()
     heard.mockClear()
     r.emit.nodes()
-    r.emit.nym()
     r.emit.setting('network.tunnel.nodes')
     expect(heard).not.toHaveBeenCalled()
   })
@@ -469,7 +396,7 @@ describe('noting an integration that failed', () => {
     const asked = noter()
     const source = sourceOf()
     expect(source.dot()).toBe('red')
-    expect(source.states()).toHaveLength(3)
+    expect(source.states()).toHaveLength(2)
     expect(asked).toEqual([])
     expect(source.reportPath(NODE)).toBeUndefined()
   })
@@ -518,107 +445,14 @@ describe('noting an integration that failed', () => {
     expect(source.reportPath(A)).toBe('/problem/0000000000000001')
   })
 
-  it('still answers the tunnel\'s card by its name, and nothing for a name that is neither a card nor a noted integration', () => {
-    noter()
-    const source = sourceOf()
-    source.view()
-    expect(source.reportPath('nym')).toBe('/')
-    for (const id of ['https://other.example#node', '', 5, undefined, null, '0000000000000001']) expect(source.reportPath(id)).toBeUndefined()
-  })
 })
 
-describe('noting what failed', () => {
+describe('what a report asks of the view', () => {
   afterEach(() => { setProblemNoter(() => undefined) })
 
-  /** A noter that gives every distinct area and summary its own id, as diagnostics does, and keeps what it was asked. */
-  function noter () {
-    const asked: NewProblem[] = []
-    const ids = new Map<string, string>()
-    setProblemNoter((problem) => {
-      asked.push(problem)
-      const key = `${problem.area}|${problem.summary}`
-      if (!ids.has(key)) ids.set(key, String(ids.size + 1).padStart(16, '0'))
-      return ids.get(key)
-    })
-    return asked
-  }
-
-  it('notes a card that failed when the popup\'s view is read, and a card that did not is not noted', () => {
-    const asked = noter()
-    const r = rig()
-    r.nymState = { state: 'failed', reason: 'the Nym tunnel exited with code 1' }
-    const source = createNetworksSource(r.env)
-    expect(source.view().cards[2]).toMatchObject({ id: 'nym', tone: 'bad' })
-    expect(asked).toHaveLength(1)
-    expect(asked[0]).toMatchObject({ area: 'nym-tunnel', summary: 'Nym tunnel: Not running.', code: 'exit-1' })
-  })
-
-  it('notes nothing while no card failed, and nothing for the toolbar dot', () => {
-    const asked = noter()
-    const r = rig()
-    r.nymState = { state: 'failed', reason: 'it stopped' }
-    const source = createNetworksSource(r.env)
-    expect(source.dot()).toBe('red')
-    expect(source.states()).toHaveLength(3)
-    expect(asked).toEqual([])
-    r.nymState = { state: 'ready' }
-    source.view()
-    expect(asked).toEqual([])
-  })
-
-  it('notes a failure that goes on once a minute and not on every redraw, so its count is not the number of redraws', () => {
-    const asked = noter()
-    const r = rig()
-    r.nymState = { state: 'failed', reason: 'it stopped' }
-    let time = 1_000_000
-    const source = createNetworksSource({ ...r.env, now: () => time })
-    source.view()
-    time += 2_000
-    source.view()
-    source.view()
-    expect(asked).toHaveLength(1)
-    time += 58_000
-    source.view()
-    expect(asked).toHaveLength(2)
-  })
-
-  it('keeps one note while the reason of a failure changes, so its retries cannot push the other notes out', () => {
-    const asked = noter()
-    const r = rig()
-    r.nymState = { state: 'failed', reason: 'it stopped' }
-    const source = createNetworksSource(r.env)
-    source.view()
-    r.nymState = { state: 'failed', reason: 'it stopped again, differently' }
-    source.view()
-    expect(asked.map((problem) => problem.summary)).toEqual(['Nym tunnel: Not running.'])
-  })
-
-  it('opens the report at the note it made for the card, and at the plain form for a card with no note', () => {
-    noter()
-    const r = rig()
-    r.nymState = { state: 'failed', reason: 'it stopped' }
-    const source = createNetworksSource(r.env)
-    expect(source.reportPath('nym')).toBe('/')
-    source.view()
-    expect(source.reportPath('nym')).toBe('/problem/0000000000000001')
-    expect(source.reportPath(B), 'a node that does not fail has no note').toBeUndefined()
-  })
-
-  it('forgets the note of a card that recovered, so a press does not open a report about what no longer fails', () => {
-    noter()
-    const r = rig()
-    r.nymState = { state: 'failed', reason: 'it stopped' }
-    const source = createNetworksSource(r.env)
-    source.view()
-    r.nymState = { state: 'ready' }
-    source.view()
-    expect(source.reportPath('nym')).toBe('/')
-  })
-
   it('answers nothing for what is not a card, so a request for another name opens nothing', () => {
-    noter()
     const source = createNetworksSource(rig().env)
-    for (const id of ['tor', '', 5, undefined, null, { id: 'nym' }, '0000000000000001']) expect(source.reportPath(id)).toBeUndefined()
+    for (const id of ['tor', '', 5, undefined, null, { id: A }, '0000000000000001']) expect(source.reportPath(id)).toBeUndefined()
   })
 
   it('is read as plain words and flags by a bug report: each card\'s id, status, tone and switch, and nothing else', () => {
@@ -627,8 +461,7 @@ describe('noting what failed', () => {
     r.fail('it stopped')
     expect(createNetworksSource(r.env).states()).toEqual([
       { id: A, status: 'Not running', tone: 'bad', on: true },
-      { id: B, status: 'Off', tone: 'idle', on: false },
-      { id: 'nym', status: 'Asleep', tone: 'idle', on: true }
+      { id: B, status: 'Off', tone: 'idle', on: false }
     ])
   })
 })

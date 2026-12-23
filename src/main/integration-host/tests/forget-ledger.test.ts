@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { fileLedger } from '../forget-ledger.js'
-import { MAX_OWED_CLEARS, createForgetSender } from '../forget-sender.js'
+import { maxOwedClears, createForgetSender } from '../forget-sender.js'
 import type { ForgetLedger } from '../forget-sender.js'
 
 const SWARM = 'integration:orivon.swarm' as Principal
@@ -136,9 +136,9 @@ describe('the hosts owed a clear that a ledger holds', () => {
     const names = Array.from({ length: 5000 }, (_, at) => `integration:h${String(at)}`)
     writeFileSync(path, `${JSON.stringify({ version: 1, handed: {}, owed: {}, owedAll: names })}\n`)
     const loaded = fileLedger(path).load().owedAll
-    expect(loaded).toHaveLength(MAX_OWED_CLEARS)
-    expect(MAX_OWED_CLEARS).toBeGreaterThan(1024)
-    expect(loaded?.at(0)).toBe(`integration:h${String(5000 - MAX_OWED_CLEARS)}`)
+    expect(loaded).toHaveLength(maxOwedClears())
+    expect(maxOwedClears()).toBeGreaterThan(1024)
+    expect(loaded?.at(0)).toBe(`integration:h${String(5000 - maxOwedClears())}`)
     expect(loaded?.at(-1)).toBe('integration:h4999')
   })
 

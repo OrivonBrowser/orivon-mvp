@@ -15,6 +15,7 @@ import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorised } from '../policy/connect-routed.js'
 import { dialThroughRoute } from '../route/routed-socket.js'
+import { sameWay } from './net-reroute.js'
 import { checkLookup } from '../policy/lookup.js'
 import { checkBind } from '../policy/bind.js'
 import { createConnectSecure } from './net-connect-secure.js'
@@ -154,6 +155,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     // is not the app's, and nothing leaves the computer.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(opts.host)
+    const stillRouted = isLoopbackTarget(opts.host) ? undefined : sameWay(deps.routeFor, key, route)
     // An integration on no route: each connection goes the way the system sends it. This machine is reached directly, and the system is not asked about it.
     const ownWay = route === undefined && ways?.carries(key) === true
     const leg = ownWay && !isLoopbackTarget(opts.host) ? ways?.leg(key, opts.host, opts.port) : undefined
@@ -275,6 +277,12 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         throw fail('revoked', 'the grant authorising this connection was withdrawn')
       }
 
+      // Asked again: the way may have changed while the peer was being dialled.
+      if (stillRouted?.() === false) {
+        await dialed.destroy('revoked')
+        throw fail('revoked', 'the way this origin reaches the network changed while connecting')
+      }
+
       const { destroy, ...socketFields } = dialed
       const entry = handleTable.acquire({
         origin: key,
@@ -282,7 +290,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         authorisedBy: { by: 'grant', grantId: current.id },
         destroy,
         socketLimit: socketAllowance(key),
-        stillCovered
+        stillCovered,
+        ...(stillRouted === undefined ? {} : { stillRouted })
       })
       leg?.keep({ closed: entry.closed, end: () => { handleTable.abort(key, entry.id) } })
 

@@ -123,17 +123,23 @@ describe('opening a stream', () => {
     expect(bridge.size()).toBe(0)
   })
 
-  it('has a cap of its own, apart from the calls on the channel, and a refused open leaves the others untouched', async () => {
-    const rig = rigWith({ maxStreams: 2 })
-    const first = await open(rig)
-    const second = await open(rig)
+  it('has no cap of its own: the server in front of it bounds what one tunnel carries', async () => {
+    const rig = rigWith()
+    const made = []
+    for (let i = 0; i < 80; i++) made.push(await open(rig))
+    expect(rig.bridge.size()).toBe(80)
+    for (const stream of made) await stream.connection.close()
+    expect(rig.bridge.size()).toBe(0)
+  })
 
-    await expect(rig.bridge.openThrough('third.test', 443, ISOLATION, new AbortController().signal)).rejects.toMatchObject({ code: 'limit' })
-    expect(rig.bridge.size()).toBe(2)
-    await first.connection.close()
-    expect(rig.bridge.size()).toBe(1)
-    await expect(open(rig)).resolves.toBeDefined()
-    await second.connection.close()
+  it('says notFound or reset when the far end said no, and unreachable for any other refusal', async () => {
+    for (const [failure, code] of [['notFound', 'notFound'], ['reset', 'reset'], ['timeout', 'unreachable'], ['unreachable', 'unreachable']] as const) {
+      const rig = rigWith()
+      const pending = rig.bridge.openThrough('example.test', 443, ISOLATION, new AbortController().signal)
+      await settle()
+      rig.bridge.receive({ type: 'tunnel-opened', id: 1, ok: false, failure })
+      await expect(pending).rejects.toMatchObject({ code })
+    }
   })
 
   it('reads an answer for a stream that is not opening as nothing, and says so', async () => {

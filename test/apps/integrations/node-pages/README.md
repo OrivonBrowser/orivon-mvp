@@ -69,10 +69,10 @@ page holds.
 
 ## `swarm/`: a Swarm node that is a page
 
-`swarm/` is the bundle of a site whose page, `node.js`, provides `SWARM_0_2` from a table of files (`table.js`: a
+`swarm/` is the bundle of a site whose page, `node.js`, provides `SWARM_0_4` from a table of files (`table.js`: a
 reference and a path to the text the node answers) and keeps nothing: a read of a file it holds answers its text, a text that is no reference is
-`invalid`, as the standard's tests ask of a node, and one it does not hold is `unavailable`. The group that publishes is the browser's alone, so
-the page does not answer it. `window.nodeState()` tells what it was asked, in order and whether or not it could answer, so a spec can say which provider answered a read and that
+`invalid`, as the standard's tests ask of a node, and one it does not hold is `unavailable`. Every other function of the code answers what its conformance tests expect
+and does nothing. `window.nodeState()` tells what it was asked, in order and whether or not it could answer, so a spec can say which provider answered a read and that
 none was asked while the browser was still asking the person.
 
 `swarm-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node, with the table a spec hands it.
@@ -126,3 +126,6 @@ packet, the integration it brings beside the node (`companion`: its files and de
 explorer it reads, and `node-port/` reads `btc/probe.js` and `local-node/node.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
 
 **What it must never import.** Anything under `src/`.
+
+**`sepolia/` and `sepolia-site.mjs`.** A node that answers `SEPOLIA_NET_0_1`, a code only the browser's own calls reach. The block number and a
+broadcast go to the service named in its configuration, over the node's own connection; every other reading is a fixed value.

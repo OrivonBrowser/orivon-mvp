@@ -7,7 +7,7 @@
 //   node scripts/build/build-e2e.mjs && ORIVON_DEVNETS=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ethfs/e2e/e2e-ethfs-anvil.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone } from '../../../../test/support/confirm-support.js'
 import { skipReason, startAnvil } from '../../../../test/support/devnets/anvil.js'
 import type { RunningAnvil } from '../../../../test/support/devnets/anvil.js'

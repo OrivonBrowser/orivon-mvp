@@ -9,25 +9,26 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import type { ConnectDenialReason } from '../../broker/policy/connect.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
-import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
 import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook.js'
+import { setIntegrationReportsReader } from '../diagnostics/integration-reports.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
-import { declaresListener, hostHasNet } from '../integrations/declared-sockets.js'
+import { hasOneRoute, hostHasNet } from '../integrations/declared-sockets.js'
 import { holdsHid } from '../integrations/hid-grant.js'
 import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { publishIntegrationHost } from '../registry.js'
 import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
 import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
+import { tunnelRoutes } from '../route/found-domain-reading.js'
 import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { partitionsOfKind } from './host-partition.js'
 import { electronSharedHosts, workerMemberOf } from './shared-hosting.js'
 import { createHostPool, hostIdOf } from './host-pool.js'
 import { readMemory } from './memory-pressure.js'
-import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
+import type { HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
@@ -46,15 +47,15 @@ import { endHostsOnMove } from './host-moves.js'
 import { TUNNEL_HOLDS } from './tunnel-holds.js'
 import { hideSite, labelledSink } from './host-label.js'
 import { createLifetimeManager } from './lifetime-manager.js'
-import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
+import type { LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
 import type { FunctionsOf } from './installed-host-spec.js'
-import { builtinAgentSpec, builtinHostSource } from '../builtin-agent/host-spec.js'
 import { answerEgressAsks, holdsNetKind } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import { netForHost, routerForHost } from './install-check-net.js'
 import { createRouterOfHost } from './host-router.js'
-import { createHostRouters } from './host-routers.js'
+import { createHostRouters, releaseAtQuit } from './host-routers.js'
+import { createNativeHosts } from './native-bridge.js'
 import { createConnectAsker } from '../consent/ask-connect.js'
 import { createConnectPrompt } from '../consent/ask-connect-prompt.js'
 import type { ConnectAskBroker } from '../consent/ask-connect.js'
@@ -71,38 +72,9 @@ import { createLoopbackRule, createRouteInstances, hostNetOptions } from './rout
 import { routeNet } from './route-net.js'
 import type { RouteInstances, RouteLabel } from './route-instances.js'
 import type { TunnelKind } from '../route/route-state.js'
-import type { TunnelConditions } from './tunnel-conditions.js'
+import type { IntegrationHost } from './integration-host.js'
 
-/** The pool, and the one way an installed integration's host is started. */
-export interface IntegrationHost extends HostPool {
-  /**
-   * Starts the host of an installed integration, or finds it live; resolves once its document is up. With `route`, the instance on that tunnel's route: its own
-   * requests leave by that tunnel, whatever route its offering site has, and it starts at the first call that needs it.
-   */
-  start: (principal: Principal, route?: TunnelKind) => Promise<AcquireResult>
-  /** Starts the host of a page node an install is testing, from the spec it builds, and resolves once its document is up. `end` ends it like any host. */
-  startUnderTest: (spec: HostSpec) => Promise<AcquireResult>
-  /** Calls `observer` with the principal, the adapter, the route (none for the own host) and the kind of every host the pool forks, before the document is opened. The channel of the host is made there. */
-  onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route: TunnelKind | undefined, kind: HostSpec['kind']) => unknown) => void
-  /** How long each host lives and whether the integration behind it is well. */
-  readonly lifetime: IntegrationLifetime
-  /** Starts the host of every integration given Background execution. Once the channels can be made (the standards' providers are installed), and never rejects. */
-  launch: () => Promise<void>
-  /** The control budget every door of an integration's host counts against, per principal. The browser's panel of an Account counts against it too, so a panel is metered as its host is. */
-  readonly limiter: ControlLimiter
-  /** The loopback SOCKS5 server of each tunnel integration that carries something now, over the streams its host opens. */
-  readonly tunnels: IntegrationTunnels
-  /** Whether the connections a tunnel integration is asked to open are being refused, and why: what its row says while it is, read when the row's health is asked. */
-  readonly tunnelHealth: Pick<TunnelConditions, 'conditionOf' | 'onChange'>
-  /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
-  functionsFrom: (read: FunctionsOf) => void
-  /** Sets where the host of an integration its site brought for itself is read from, when the principal is not an installed one. The on-the-fly service hands it over: this subsystem never reaches it. */
-  onTheFlyFrom: (read: (principal: Principal) => HostSpec | null) => void
-  /** The removal of an installed integration begins: from here no host and no tunnel server starts for it, though its row is still listed, until `allowStarts`. Counted. */
-  refuseStarts: (principal: Principal, why?: string) => void
-  /** One removal of the integration is over, because its row is gone or the removal was refused. */
-  allowStarts: (principal: Principal) => void
-}
+export type { IntegrationHost } from './integration-host.js'
 
 /** Whether the system may send a connection through a proxy, for a reader that cannot wait: unknown counts as one, and so do settings that send some addresses through it. */
 const systemProxyMayApply = (): boolean => systemProxyKnown() || systemProxyAppliesNow()
@@ -115,6 +87,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
   let ledgerWatch: (() => void) | undefined
   // The ports hosts hold on the person's router are let go of before Orivon ends, and waited for.
   const routers = createHostRouters()
+  // The programs hosts have started are ended with their host, with what allowed them, and before Orivon ends.
+  let natives: ReturnType<typeof createNativeHosts> | undefined
   return {
     name: 'integration-host',
     afterReady: (ctx) => {
@@ -151,9 +125,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
        * The sockets of a host on `route` (the declaration's own host when none): the broker's own, read when asked, with the route the host runs on and the loopback
        * rule; a listener or a datagram socket the host opens holds its local port for its route until it closes.
        */
+      const viaTunnel = tunnelRoutes(routes)
       const netOf = (route: TunnelKind | undefined, answerRefused?: (reason: ConnectDenialReason) => void): HostNetDeps['net'] => {
         const label: RouteLabel = route ?? 'own'
-        return routeNet(() => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback, answerRefused)), label, loopback)
+        return routeNet(() => liveBroker().netOn(hostNetOptions(route, viaTunnel, loopback, answerRefused)), label, loopback)
       }
       const limiter = createControlLimiter(() => Date.now())
       const workerHosts = electronSharedHosts(routes.controller, (origin, bundleHash) => ctx.integrationInstall?.carriedPacket?.(origin, bundleHash) === true)
@@ -189,6 +164,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
         const adapter = made.adapterOf(principal, route)
         return adapter !== undefined && (bridges.get(adapter)?.size() ?? 0) > 0
       }
+      natives = createNativeHosts({ integrations, broker: () => ctx.broker, limiter, privateSession: ctx.privateSession, home: app.getPath('home'), workRoot: join(userData, 'native-work'), log: warn })
+      const programs = natives
+      integrations.onChange(() => { programs.recheck() })
+      integrations.grants.onChange(() => { programs.recheck() })
       const made = createHostPool({
         privateSession: ctx.privateSession,
         // An instance on a route is no state of the integration's own host: the lifetime reads the declaration's own host alone.
@@ -218,7 +197,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession),
                 egress: spec.egress,
                 tunnel: spec.tunnel,
+                ...(spec.tunnelDatagrams === true ? { tunnelDatagrams: true } : {}),
                 ...(spec.agent === true ? { agent: true } : {}),
+                ...(spec.native === true ? { native: true } : {}),
                 // A test build hands a page host the value it was given under the name of its own package, and no other (`orivonIntegration.testValue`).
                 ...(packageName === undefined ? {} : { packageName }),
                 ...(spec.component === undefined ? {} : { component: spec.component }),
@@ -229,6 +210,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                     const hostSecrets = createHostSecrets({ mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), door: secretsDoor(spec.principal, () => ctx.broker, limiter, () => runsNow(spec.principal), spec.route) })
                     contents.ipc.handle(INTEGRATION_HOST_SECRETS_CHANNEL, async (event, envelope) => await hostSecrets.handle(event, envelope))
                   }
+                  if (spec.native === true && spec.component === undefined) programs.attach(spec, contents)
                   if (!spec.egress) return
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
@@ -304,8 +286,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit) ??
-          builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, warn),
+        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit),
         onTheFly: (principal) => onTheFlySpec(principal)
       })
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))]
@@ -321,20 +302,23 @@ export function createIntegrationHostSubsystem (): Subsystem {
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,
         nameOf: (principal) => integrations.entries().find((entry) => entry.principal === principal)?.name,
+        isAgent: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         privateSession: ctx.privateSession,
         log: warn
       })
       lifetime = manager
       const kept = manager
+      // What each integration says of itself in a bug report, read when a report is made, under the name the person knows it by.
+      setIntegrationReportsReader(() => kept.statements().map(({ principal, ...statement }) => ({ ...statement, name: integrations.entries().find((entry) => entry.principal === principal)?.name ?? 'An integration' })))
       // A host that answers a call it was handed for a tunnel goes on with the route its next connection reads: when that route moves the host leaves, and one that runs in the background starts again on the new one.
       endHostsOnMove({ pool: made, holds: TUNNEL_HOLDS, onMoved: routes.onHostsMoved, restart: async (principal) => { await kept.applyBackground(principal) }, log: warn })
       // The tunnels' websites are served by an instance on their route; every instance is put to sleep when a tunnel moves, and starts again at its next call.
       const onRoutes = createRouteInstances({
         pool: made,
         specOf,
-        // A page that declares a port to listen on is a node: it has one route, so no instance of it is made on another.
-        oneRoute: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.declaration !== undefined && declaresListener(entry.declaration)),
+        // A page that declares a port to listen on, or a program to run, has one route, so no instance of it is made on another.
+        oneRoute: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.declaration !== undefined && hasOneRoute(entry.declaration)),
         busy: (principal, route) => carriesConnections(principal, route),
         // Whether the nodes serve a tunnel's websites decides what an instance's loopback may reach and whether it may listen, asked when it connects or listens: when it changes, each starts again with what it now is.
         onNodeServing: onNodeServingChanged,
@@ -379,7 +363,11 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // The first time the broker is there its ledger is listened to, and what is held then is the baseline a later revocation is measured from.
       const settleGrants = (): void => {
         if (ledgerWatch === undefined && ctx.broker !== undefined) {
-          ledgerWatch = ctx.broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') for (const revocation of revocations) revocation.settle() }, 'integration-hosts')
+          ledgerWatch = ctx.broker.onGrantsChanged((_principal, scope) => {
+            if (scope === 'code') return
+            programs.recheck()
+            for (const revocation of revocations) revocation.settle()
+          }, 'integration-hosts')
           for (const revocation of revocations) revocation.settle()
         }
         for (const revocation of revocations) revocation.settle()
@@ -409,7 +397,16 @@ export function createIntegrationHostSubsystem (): Subsystem {
           if (bridge === undefined) throw fail('unreachable', 'this integration is not a tunnel')
           made.touch(principal)
           return await tunnelConditions.watch(principal, host, async () => await bridge.openThrough(host, port, isolation, signal))
-        }
+        },
+        openDatagrams: async (principal, isolation, signal) => {
+          const started = await kept.start(principal)
+          if (!started.ok) throw fail('unreachable', 'the tunnel integration cannot be started')
+          const bridge = bridges.get(started.adapter)
+          if (bridge === undefined) throw fail('unreachable', 'this integration is not a tunnel')
+          made.touch(principal)
+          return await bridge.openDatagrams(isolation, signal)
+        },
+        carriesDatagrams: (principal) => specOf(principal)?.tunnelDatagrams === true
       })
       servers = tunnels
       // A server of a tunnel that stopped being one the person allowed does not keep listening.
@@ -453,17 +450,21 @@ export function createIntegrationHostSubsystem (): Subsystem {
         refuseStarts: removal.refuse,
         allowStarts: removal.allow,
         lifetime: {
-          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: heldCondition(removal, kept.conditionOf), report: kept.report,
+          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: heldCondition(removal, kept.conditionOf), report: kept.report, reportFacts: kept.reportFacts,
           strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
         limiter,
         tunnels,
+        tunnelConnections: (principal) => {
+          const adapter = made.adapterOf(principal as Principal)
+          return adapter === undefined ? 0 : bridges.get(adapter)?.size() ?? 0
+        },
         tunnelHealth: tunnelConditions
       })
     },
     beforeQuit: async () => {
       ledgerWatch?.()
-      await routers.closeAll()
+      await releaseAtQuit(routers, natives)
       await servers?.stopAll()
       lifetime?.shutdown()
       instances?.shutdown()

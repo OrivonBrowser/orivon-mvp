@@ -7,16 +7,18 @@ import { composeRoutes } from '../../../../payments/compose.js'
 import type { ComposeResult } from '../../../../payments/compose.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import { withLaterLegMargin } from '../../../../payments/fees.js'
-import { heldCoinsOf } from '../../../../payments/network-fee.js'
+import { BITCOIN_ASSET } from '../../../../payments/assets.js'
+import { mostOf } from '../../holdings.js'
+import { btcMoneyOver } from '../../../../packages/wallet/btc/money/tests/held-coins.js'
 import { pair, quoted, quoter } from '../../../../payments/tests/fixtures.js'
-import type { Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
-import { buildTransaction } from '../../../../wallet/btc/btc-build.js'
-import type { BuildDeps, BuildInput } from '../../../../wallet/btc/btc-build.js'
-import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
-import { BIP84, BIP86, funding, ownAddress, ownScript, publicKeyAt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import type { AssetRef, Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
+import { buildTransaction } from '../../../../packages/coin-lib/btc/btc-build.js'
+import type { BuildDeps, BuildInput } from '../../../../packages/coin-lib/btc/btc-build.js'
+import { decodeAddress } from '../../../../packages/coin-lib/btc/btc-address.js'
+import { BIP84, BIP86, funding, ownAddress, ownScript, publicKeyAt } from '../../../../packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { FeeNotCovered, LegError } from '../executor.js'
-import { ask, FEES, NOW, PAYEE, rig } from './rig.js'
-import { swapRig } from './uniswap-rig.js'
+import { pricesOver } from '../../tests/prices.js'
+import { ask, FEES, NOW, PAYEE, PAYER, rig } from './rig.js'
 
 const SUPPORTED = directSupportedAssets(false)
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -30,7 +32,9 @@ const refusalOf = async (promise: Promise<unknown>): Promise<LegError | undefine
 
 /** The routes the planner offers for `holdings`, for a payee that is a contract (`true`), an account (`false`) or cannot be told (`null`). */
 async function planned (quoters: readonly Facilitator[], holdings: readonly Holding[], plan: PaymentAsk, code: boolean | null = false): Promise<ComposeResult> {
-  return await composeRoutes({ ask: plan, holdings, quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => code })
+  const price = pricesOver({ ethereumFees: async () => FEES, code: async () => { if (code === null) throw new Error('no node'); return code ? Uint8Array.of(1) : new Uint8Array() } })(PAYER.origin)
+  const payeeCost = async (asset: AssetRef): Promise<bigint | undefined> => (await price(asset.code, [{ kind: 'transfer', asset: asset.asset, to: PAYEE, amount: '1' }]))?.reserve
+  return await composeRoutes({ ask: plan, holdings, quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => code, payeeCost })
 }
 
 describe('Ether to a payee that is a contract', () => {
@@ -192,106 +196,16 @@ describe('a fee that rises before a later leg', () => {
   })
 })
 
-describe('Uniswap: a swap paid in Ether that the node says needs over 240,000 gas', () => {
-  const plan: PaymentAsk = { unit: { symbol: 'USD', decimals: 2 }, accepts: [{ asset: USDC, amount: '1500' }] }
-  const request = (from: string): LegRequest => ({ from: ethereumAsset('mainnet', from), to: USDC, amount: 1_500_000_000n })
-  // 260,000 and a quarter more is 325,000 signed; the planner reserves the most the swap may be given, 700,000.
-  const NEEDED = 325_000n * FEES.maxFeePerGas
-  const CAP = 700_000n * FEES.maxFeePerGas
-
-  it('is offered with the cap, and the executor signs wherever it is offered', async () => {
-    const leg = (await swapRig().confirm(request('ETH'))).leg
-    expect(leg.network?.kind === 'gas' ? leg.network.amount : -1n).toBe(CAP)
-    for (const gas of [leg.fee.amount, NEEDED - 1n, NEEDED, CAP - 1n, CAP]) {
-      const r = swapRig()
-      r.eth.world.gas = 260_000
-      r.eth.world.coin = leg.input + gas
-      const offered = (await planned([r.facilitator], [{ asset: ETH, balance: leg.input + gas }], plan)).routes.length > 0
-      const refused = await refusalOf(r.executor().start(await r.confirm(request('ETH')), r.signal))
-      expect(offered, `planner with ${String(gas)} wei over the swap`).toBe(gas >= CAP)
-      expect(refused === undefined, `executor with ${String(gas)} wei over the swap`).toBe(gas >= NEEDED)
-      if (offered) expect(refused).toBeUndefined()
-    }
-  })
-
-  it('also when it is the first leg of a route of two: the gas of the payment that follows is held beside it', async () => {
-    // ETH to USDC through Uniswap, then the USDC to the payee. The swap is estimated at 350,000 here, so it is signed at 437,500, more than the 300,000 and the 87,500 a
-    // quote used to allow for the two legs together.
-    const probe = swapRig()
-    const swapLeg = (await probe.confirm(request('ETH'))).leg
-    const TOKEN_TRANSFER = withLaterLegMargin(150_000n * FEES.maxFeePerGas)
-    const SIGNED = 437_500n * FEES.maxFeePerGas
-    for (const gas of [SIGNED, CAP, CAP + TOKEN_TRANSFER - 1n, CAP + TOKEN_TRANSFER]) {
-      const swaps = swapRig()
-      const sends = rig()
-      swaps.eth.world.gas = 350_000
-      swaps.eth.world.coin = swapLeg.input + gas
-      const result = await planned([swaps.facilitator, sends.facilitator], [{ asset: ETH, balance: swapLeg.input + gas }], plan)
-      const twoLegs = result.routes.some((route) => route.legs.length === 2 && route.legs[0]?.from.asset === 'ETH')
-      expect(twoLegs, `planner with ${String(gas)} wei`).toBe(gas >= CAP + TOKEN_TRANSFER)
-      if (twoLegs) expect(await refusalOf(swaps.executor().start(await swaps.confirm(request('ETH')), swaps.signal))).toBeUndefined()
-    }
-  })
-})
-
-describe('Uniswap: a token swap', () => {
-  const plan: PaymentAsk = { unit: { symbol: 'USD', decimals: 2 }, accepts: [{ asset: USDC, amount: '1500' }] }
-  const request: LegRequest = { from: ethereumAsset('mainnet', 'DAI'), to: USDC, amount: 1_500_000_000n }
-  const WITH_ALLOWANCES = 1_000_000n * FEES.maxFeePerGas
-  const SWAP = 700_000n * FEES.maxFeePerGas
-  // What a quote once assumed for the swap and the two allowances together: 300,000 and 60,000 each.
-  const ASSUMED = 420_000n * FEES.maxFeePerGas
-
-  async function started (ether: bigint, allowances: boolean) {
-    const r = swapRig()
-    const leg = (await r.confirm(request)).leg
-    r.eth.world.coin = ether
-    r.eth.world.token = leg.input
-    if (allowances) {
-      r.world.tokenAllowance = 2n ** 200n
-      r.world.permit2 = { amount: 2n ** 150n, expiration: BigInt(Math.floor(NOW / 1000)) + 10_000_000n }
-    }
-    const refused = await refusalOf(r.executor().start(await r.confirm(request), r.signal))
-    return { r, refused }
-  }
-
-  it('is refused before the first allowance, not after the allowances are paid for, when the Ether covers what was assumed and not what may be signed', async () => {
-    for (const ether of [ASSUMED, WITH_ALLOWANCES - 1n]) {
-      const { r, refused } = await started(ether, false)
-      expect(refused, `${String(ether)} wei`).toBeInstanceOf(FeeNotCovered)
-      expect(r.eth.world.signs).toBe(0)
-      expect(r.eth.world.sent).toEqual([])
-    }
-    const { r, refused } = await started(WITH_ALLOWANCES, false)
-    expect(refused).toBeUndefined()
-    expect(r.eth.world.signs).toBe(3)
-  })
-
-  it('needs only the swap\'s cap when the allowances are already given, and is offered at the cap of all three, which it cannot know it has', async () => {
-    const lacking = await started(SWAP - 1n, true)
-    expect(lacking.refused).toBeInstanceOf(FeeNotCovered)
-    expect(lacking.r.eth.world.signs).toBe(0)
-    const given = await started(SWAP, true)
-    expect(given.refused).toBeUndefined()
-    expect(given.r.eth.world.signs).toBe(1)
-    for (const [ether, covers] of [[WITH_ALLOWANCES, true], [WITH_ALLOWANCES - 1n, false], [ASSUMED, false]] as const) {
-      const r = swapRig()
-      const leg = (await r.confirm(request)).leg
-      r.eth.world.token = leg.input
-      const holdings: Holding[] = [{ asset: ethereumAsset('mainnet', 'DAI'), balance: leg.input }, { asset: ETH, balance: ether }]
-      expect((await planned([r.facilitator], holdings, plan)).routes.length > 0, `planner with ${String(ether)} wei`).toBe(covers)
-    }
-  })
-})
-
 describe('a Bitcoin holding made of coins of both kinds', () => {
   const sats = 30_000
   const segwit = ownAddress(BIP84(0), 'p2wpkh')
   const taproot = ownAddress(BIP86(0), 'p2tr')
 
   it('is no holding a payment can use: the planner prices none of it, and the wallet\'s own build refuses it', async () => {
-    expect(heldCoinsOf([{ sats, address: segwit }, { sats, address: taproot }])).toBeUndefined()
-    expect(heldCoinsOf([{ sats, address: segwit }, { sats, address: segwit }])).toEqual({ sats: [sats, sats], kind: 'p2wpkh' })
+    const money = btcMoneyOver(async (fn, args) => await Promise.resolve(fn === 'estimateFees' ? { fast: 10 } : [{ txid: String(args[0]) === taproot ? 'aa'.repeat(32) : 'bb'.repeat(32), index: 0, sats, height: 1 }]))
+    const most = async (...addresses: string[]): Promise<bigint | undefined> => await mostOf(money, { asset: BITCOIN_ASSET, feeRate: 10, sources: addresses.map((address) => ({ path: 'm', address })) })
+    expect(await most(segwit, taproot)).toBeUndefined()
+    expect(await most(segwit)).toBe(BigInt(sats - (11 + 43 + 68) * 10))
 
     // The build the executor calls, not a fake: it spends only from addresses of the kind of the one it pays from.
     const funded = new Map<string, Uint8Array>()
@@ -305,18 +219,5 @@ describe('a Bitcoin holding made of coins of both kinds', () => {
     const input = (chosen: BuildInput['coins']): BuildInput => ({ recipients: [{ script: decodeAddress(ownAddress(BIP84(900), 'p2wpkh'))?.script ?? new Uint8Array(), amount: 20_000n }], data: null, feeRate: 10, coins: chosen })
     expect(await buildTransaction(input(coins), BIP84(0), 'mainnet', deps)).toEqual({ ok: false, reason: 'bad-arguments' })
     expect((await buildTransaction(input([coins[0] as BuildInput['coins'][number]]), BIP84(0), 'mainnet', deps)).ok).toBe(true)
-  })
-
-  it('is refused by the executor, in words that name the coins and not the network fee, before anything is signed', async () => {
-    const r = rig()
-    r.btc.world.coins = [
-      { txid: '01'.repeat(32), index: 0, sats, address: segwit },
-      { txid: '02'.repeat(32), index: 0, sats, address: taproot }
-    ]
-    const refused = await refusalOf(r.executor().start(await r.confirm(ask({ code: 'BTC_0_1', asset: 'BTC' }, 20_000n), ownAddress(BIP84(900), 'p2wpkh')), r.signal))
-    expect(refused?.kind).toBe('refused')
-    expect(refused).not.toBeInstanceOf(FeeNotCovered)
-    expect(refused?.message).toMatch(/addresses of both kinds|cannot be spent together/)
-    expect(r.btc.world.signs).toBe(0)
   })
 })

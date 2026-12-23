@@ -36,6 +36,7 @@ function standing (fn: Fn, bridge: Partial<HostBridge> = {}): { api: Api, dispat
     callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} }),
     progress: () => {},
     condition: () => {},
+    report: () => {},
     ...bridge
   }
   const target: { orivonIntegration?: unknown } = {}
@@ -161,7 +162,7 @@ describe('a request made with proof, in the main world', () => {
     let streamed = 0
     const target: { orivonIntegration?: unknown } = {}
     ;(target as Record<symbol, unknown>)[Symbol.for('orivon.code-stream')] = (source: { next: () => Promise<unknown> }, revive: (error: unknown) => Error) => ({ read: async () => await source.next().catch((error: unknown) => { throw revive(error) }) })
-    serialised({ provide: () => {}, onForget: () => {}, condition: () => {}, use: async (codes) => await Promise.resolve(codes.map((code) => ({ code, functions: ['chainId', 'watch'], streams: ['watch'] }))), callCode: async () => await Promise.resolve(1), callStream: () => { streamed += 1; return { next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} } }, progress: () => {} }, target)
+    serialised({ provide: () => {}, onForget: () => {}, condition: () => {}, report: () => {}, use: async (codes) => await Promise.resolve(codes.map((code) => ({ code, functions: ['chainId', 'watch'], streams: ['watch'] }))), callCode: async () => await Promise.resolve(1), callStream: () => { streamed += 1; return { next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} } }, progress: () => {} }, target)
     const handle = await (target.orivonIntegration as Api).use(CODE, { proof: 'only' })
     await expect(handle.watch().read()).rejects.toMatchObject({ code: 'invalid' })
     expect(streamed).toBe(0)
@@ -270,5 +271,15 @@ describe('a function told what its caller asked of the proof', () => {
     await send(4, { proof: 'always' })
     expect(handed.map((args) => args[5])).toEqual(['with', 'only', undefined])
     expect(port.sent.filter((message) => message['id'] === 4)).toEqual([])
+  })
+})
+
+describe('a row above that was passed over, in the main world', () => {
+  it('is on the context only when the browser said so', async () => {
+    const seen: unknown[] = []
+    const { dispatch } = standing((context) => { seen.push('passedOver' in context ? (context as { passedOver?: unknown }).passedOver : 'absent'); return 1 })
+    await dispatch(1, 'chainId', 1, Date.now() + 60_000, [], undefined, undefined, undefined, undefined, true)
+    await run(dispatch, 2)
+    expect(seen).toEqual([true, 'absent'])
   })
 })

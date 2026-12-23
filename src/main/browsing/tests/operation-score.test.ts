@@ -24,15 +24,13 @@ describe('createOperationScore', () => {
     expect(OPERATION_WAIT_MS).toBe(1500)
   })
 
-  it('hands the providers the read of the contract\'s code identifier, to be made only when they ask, for the contract and the app it is for', async () => {
+  it('hands the providers the read of a code identifier a caller of a named subject gives, to be made only when they ask', async () => {
     const operationFor = vi.fn<MixedScoreClient['operationFor']>(async () => RATED)
-    const copyOf = vi.fn(async (): Promise<CopyRead> => ({ kind: 'read', id: 'evmcode:eip155:1:0x00' }))
-    const lookup = createOperationScore({ scores: { operationFor }, copyOf })
-    expect(await lookup.scoreOf({ chainId: 1, address: TOKEN }, 'https://shop.example')).toBe(RATED)
-    expect(operationFor).toHaveBeenCalledWith(ID, OPERATION_WAIT_MS, 'https://shop.example', expect.any(Function))
-    expect(copyOf).not.toHaveBeenCalled()
-    expect(await operationFor.mock.calls[0]?.[3]?.()).toEqual({ kind: 'read', id: 'evmcode:eip155:1:0x00' })
-    expect(copyOf).toHaveBeenCalledWith({ chainId: 1, address: TOKEN }, 'https://shop.example')
+    const copy = vi.fn(async (): Promise<CopyRead> => ({ kind: 'read', id: 'evmcode:eip155:1:0x00' }))
+    const lookup = createOperationScore({ scores: { operationFor } })
+    expect(await lookup.scoreSubject(ID, 'https://shop.example', copy)).toBe(RATED)
+    expect(operationFor).toHaveBeenCalledWith(ID, OPERATION_WAIT_MS, 'https://shop.example', copy)
+    expect(copy).not.toHaveBeenCalled()
   })
 
   it('reads not rated, and asks no one, for a chain or an address it has no subject for', async () => {

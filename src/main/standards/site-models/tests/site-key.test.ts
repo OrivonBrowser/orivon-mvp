@@ -1,7 +1,7 @@
 // The key the browser keeps so that the ids it makes for a site cannot be matched by another site: made once, kept in the credential vault, and the
 // same on every read afterwards.
 import { describe, expect, it } from 'vitest'
-import type { CredentialVault } from '../../model-providers/credential-vault.js'
+import type { CredentialVault } from '../../../keyring/credential-vault.js'
 import { SITE_KEY_ID, createSiteKey } from '../site-key.js'
 
 function memoryVault (keeps = true): CredentialVault & { readonly held: Map<string, string> } {

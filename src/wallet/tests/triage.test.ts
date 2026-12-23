@@ -3,7 +3,7 @@ import { add, backToBuiltIn, makeDefault, remove, replaceActive, setState } from
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { MAIN_GROUP_ID, MAX_ADDRESSES, allocateGroup, emptyTriageState, ensureIndex, forgetSite, groupOf, indexOf, setSiteChoice } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
-import { accountVerdicts, compatibleAccounts, listVerdicts, listsFor, siteAddressFor } from '../triage.js'
+import { accountVerdicts, compatibleAccounts, listVerdicts, listsFor, placesOfCaller, siteAddressFor } from '../triage.js'
 import type { SiteAddress, TriageSources } from '../triage.js'
 import {
   BIP84, BIP86, BTC, BTC_REQUIRES, ETH, ETH_REQUIRES, LEDGER, LEDGER_LIVE, LEGACY, METAMASK, MNEMONIC, NIP06, NOSTR, VAULT,
@@ -34,6 +34,32 @@ const address = (sources: TriageSources, at: TriageState, principal: string, cod
   return result.address
 }
 const ids = (lists: ReadonlyArray<{ id: string }>): string[] => lists.map((info) => info.id.replace('builtin:', ''))
+
+describe('placesOfCaller', () => {
+  const sources = freshSources()
+  const silent: TriageSources = { ...sources, accounts: [] }
+
+  it('holds the address a caller is given, told with no account answering', () => {
+    const at = state(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, BTC))
+    const places = placesOfCaller(silent, at, SHOP, BTC)
+    for (const listId of ['builtin:btc-bip84', 'builtin:btc-bip86']) {
+      const { path, scheme, format } = address(sources, at, SHOP, BTC, { listId })
+      expect(places, listId).toContainEqual({ path, scheme, ...(format === undefined ? {} : { format }) })
+    }
+  })
+
+  it('names the one list and account the person chose for a site', () => {
+    let at = state(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, ETH))
+    at = state(setSiteChoice(at, { principal: SHOP, code: ETH, groupId: MAIN_GROUP_ID, listId: 'builtin:eth-ledger-live', accountEntryId: 'builtin:mnemonic', accountId: 'main' }))
+    expect(placesOfCaller(silent, at, SHOP, ETH)).toEqual([{ path: 'm/44\'/60\'/0\'/0/0', scheme: 'secp256k1-ecdsa', account: { entryId: 'builtin:mnemonic', id: 'main' } }])
+  })
+
+  it('has none for a caller that was given no index, and cannot tell while a list that is on has not described itself', () => {
+    expect(placesOfCaller(silent, emptyTriageState(), SHOP, ETH)).toEqual([])
+    const at = state(ensureIndex(emptyTriageState(), MAIN_GROUP_ID, ETH))
+    expect(placesOfCaller({ ...silent, lists: silent.lists.slice(1) }, at, SHOP, silent.lists[0]?.code ?? ETH)).toBeUndefined()
+  })
+})
 
 describe('siteAddressFor', () => {
   const sources = freshSources()

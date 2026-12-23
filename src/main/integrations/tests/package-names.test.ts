@@ -89,6 +89,17 @@ describe('the names of the packages a profile holds', () => {
     expect(createPackageNames({ userData: undefined }).listed()).toEqual([])
   })
 
+  it('gives the words the build embedded for a listed package, which its page shows before it is added, and none past the manifest\'s limits', () => {
+    const names = createPackageNames({ userData: undefined, listed: () => [
+      { name: 'orivon.nodes', origin: 'https://nodes.orivon.eth', summary: 'Runs nodes.', description: 'Whose terms apply.' },
+      { name: 'orivon.long', origin: 'https://long.orivon.eth', summary: 'x'.repeat(121), description: 'x'.repeat(4001) }
+    ] })
+    expect(names.listed()).toEqual([
+      { name: 'orivon.nodes', origin: 'https://nodes.orivon.eth', summary: 'Runs nodes.', description: 'Whose terms apply.' },
+      { name: 'orivon.long', origin: 'https://long.orivon.eth' }
+    ])
+  })
+
   it('refuses a name no package may have, and never writes the browser\'s own prefix', () => {
     const names = createPackageNames({ userData: undefined })
     expect(names.keep({ ...PRICES, name: 'orivon.ipfs' }, LIVE)).toBeUndefined()

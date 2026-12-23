@@ -3,6 +3,8 @@
 // process holds one broker, one grant ledger and one set of stores, all under
 // one data directory. Pure: reading the command line, and no more.
 import { basename, dirname, isAbsolute, join } from 'node:path'
+import { isTunnelKind } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
 
 /** `home` is where the default profile keeps what it keeps: the directory Electron chose for the app. Other profiles sit inside it. */
 export type Launch =
@@ -11,8 +13,8 @@ export type Launch =
   /** `dir` is a fresh directory the session owns, made by the browser that opened it (with a copy of its settings in it); null when nothing made one. */
   | { readonly kind: 'private', readonly home: string, readonly dir: string | null, readonly tunnel?: PrivateTunnel, readonly identity?: string }
 
-/** What a private session is forced to send everything through, from its first instant to its end. Absent: the session follows the settings it began with. */
-export type PrivateTunnel = 'nym'
+/** The key of the tunnel a private session is forced to send everything through, from its first instant to its end. Absent: the session follows the settings it began with. */
+export type PrivateTunnel = TunnelKind
 
 export const DEFAULT_PROFILE_ID = 'default'
 /** The shape of an id this browser made: twelve random lowercase hexadecimal characters, never a path. Checked before any path is built from one. */
@@ -60,9 +62,9 @@ export function parseLaunch (command: readonly string[], home: string): LaunchPa
     const dir = argv.find((argument) => argument.startsWith(PRIVATE_DIR_FLAG))?.slice(PRIVATE_DIR_FLAG.length)
     if (tunnels.length > 1) return { ok: false, problem: 'more than one tunnel was named' }
     const named = tunnels[0]?.slice(PRIVATE_TUNNEL_FLAG.length)
-    // A tunnel this build does not know is refused, never read as none: the session was asked to stay inside one.
-    if (named !== undefined && named !== 'nym') return { ok: false, problem: `"${named}" is not a tunnel a private session can be held to` }
-    return { ok: true, launch: { kind: 'private', home, dir: dir === undefined || dir === '' ? null : dir, ...(named === undefined ? {} : { tunnel: 'nym' as const }), ...(identity === undefined ? {} : { identity }) } }
+    // A value that is no tunnel's key is refused, never read as none: the session was asked to stay inside one. Whether this browser holds the tunnel is asked when the session starts. The person's own address is not one.
+    if (named !== undefined && (!isTunnelKind(named) || named === 'socks5')) return { ok: false, problem: `"${named}" is not a tunnel a private session can be held to` }
+    return { ok: true, launch: { kind: 'private', home, dir: dir === undefined || dir === '' ? null : dir, ...(named === undefined ? {} : { tunnel: named }), ...(identity === undefined ? {} : { identity }) } }
   }
   const named = profiles[0]?.slice(PROFILE_FLAG.length)
   if (named === undefined || named === DEFAULT_PROFILE_ID) return { ok: true, launch: { kind: 'default', home, dir: home } }

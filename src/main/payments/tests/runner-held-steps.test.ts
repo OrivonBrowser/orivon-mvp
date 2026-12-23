@@ -5,18 +5,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../../payments/rules.js'
-import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
+import { readSignedTransaction } from '../../../packages/coin-lib/eth/eth-signed.js'
 import { AddressHeldError, LegError } from '../executors/executor.js'
 import type { PendingStep } from '../executors/executor.js'
 import { CHANNEL_EXECUTOR_ID } from '../executors/facilitator-channel.js'
 import { channelRig, ROW } from '../executors/tests/channel-rig.js'
 import type { ChannelRig } from '../executors/tests/channel-rig.js'
 import { ETH_ADDRESS, PAYEE as RIG_PAYEE, PAYER } from '../executors/tests/rig.js'
-import { createNonceLedger } from '../executors/nonce-ledger.js'
+import { createPlaceLedger } from '../executors/place-ledger.js'
 import { DISMISS_ARM_MS, DISMISS_GAP_MS } from '../../wallet/dismiss-arm.js'
-import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
+import type { HoldNote, PlaceLedger } from '../executors/place-ledger.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { confirmedPayment, createPaymentRunner } from '../runner.js'
 import type { PaymentRunner } from '../runner.js'
@@ -33,7 +32,7 @@ function fakeHolds (live: Map<string, HoldNote>) {
   const letGone: string[] = []
   /** The number each let go named as the nonce it waits behind, in order: undefined for a transaction that is let go with no gap. */
   const behinds: Array<number | undefined> = []
-  const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = { holdOn: (txid) => live.get(txid), letGo: (txid, behind) => { live.delete(txid); letGone.push(txid); behinds.push(behind) } }
+  const holds: Pick<PlaceLedger, 'holdOn' | 'letGo'> = { holdOn: (txid) => live.get(txid), letGo: (txid, behind) => { live.delete(txid); letGone.push(txid); behinds.push(behind) } }
   return { holds, letGone, behinds }
 }
 
@@ -44,7 +43,7 @@ interface Made {
 }
 
 /** A runner over `executors` on a folder, whose polling payments take a turn of the clock between steps. */
-function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[], after?: (ms: number, fire: () => void) => () => void, now?: () => number } = {}): Made {
+function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<PlaceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[], adoptStep?: (step: PendingStep, payer: string) => void, after?: (ms: number, fire: () => void) => () => void, now?: () => number } = {}): Made {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-held-steps-'))
   const facilitator = fakeFacilitator()
   const runner = createPaymentRunner({
@@ -59,6 +58,7 @@ function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<Nonc
     now: options.now ?? (() => NOW),
     delay: async () => { await new Promise((resolve) => setTimeout(resolve, 1)) },
     ...options.holds === undefined ? {} : { holds: options.holds },
+    ...options.adoptStep === undefined ? {} : { adoptStep: options.adoptStep },
     ...options.after === undefined ? {} : { after: options.after },
     log: (message) => { options.logs?.push(message) }
   })
@@ -108,15 +108,13 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     expect(second.runner.view().items).toHaveLength(1)
   })
 
-  it('is taken up again at the next launch through the direct transfer\'s executor when the executor of its own facilitator is gone', async () => {
+  it('is taken up again at the next launch through the chain reads alone when the executor of its own facilitator is gone', async () => {
     const first = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })])
     first.runner.begin(planOf([legOf(true)]))
     await first.runner.settled()
 
-    const direct = fakeExecutor(DIRECT_TRANSFER_ID)
     const taken: Array<[PendingStep, string]> = []
-    direct.adoptStep = (step, payer) => { taken.push([step, payer]) }
-    const second = runnerOf([direct], { dir: first.dir, known: ['fake'] })
+    const second = runnerOf([], { dir: first.dir, known: ['fake'], adoptStep: (step, payer) => { taken.push([step, payer]) } })
     second.runner.resume()
     await second.runner.settled()
     expect(taken).toEqual([[PENDING, SITE]])
@@ -477,10 +475,10 @@ describe('an earlier transaction of a real executor that the quote outlived', ()
     const r: ChannelRig = channelRig()
     r.world.from = 'DAI'
     r.world.mine = false
-    const nonces = createNonceLedger(() => r.world.now)
+    const nonces = createPlaceLedger(() => r.world.now)
     const executor = r.executor({ nonces })
     const dir = mkdtempSync(join(tmpdir(), 'orivon-held-steps-'))
-    const over = (ledger: NonceLedger, withExecutor = executor): PaymentRunner => createPaymentRunner({
+    const over = (ledger: PlaceLedger, withExecutor = executor): PaymentRunner => createPaymentRunner({
       dir,
       privateSession: false,
       executorFor: (id) => id === ROW.id ? withExecutor : undefined,
@@ -501,7 +499,7 @@ describe('an earlier transaction of a real executor that the quote outlived', ()
     return { r, runner, nonces, executor, over, dir, id: begun.ok ? begun.id : '' }
   }
 
-  const held = async (nonces: NonceLedger): Promise<boolean> => {
+  const held = async (nonces: PlaceLedger): Promise<boolean> => {
     const cancel = new AbortController()
     const outcome = nonces.exclusive(KEY, async () => false, cancel.signal).catch(() => true)
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -520,7 +518,7 @@ describe('an earlier transaction of a real executor that the quote outlived', ()
 
   it('holds the address again at the next launch, from the record alone', async () => {
     const { r, over, dir } = await stranded()
-    const fresh = createNonceLedger(() => r.world.now)
+    const fresh = createPlaceLedger(() => r.world.now)
     const next = over(fresh, r.executor({ nonces: fresh }))
     expect(await held(fresh)).toBe(false)
     next.resume()

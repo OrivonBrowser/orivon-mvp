@@ -10,13 +10,11 @@ import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
-import type { CheckNetworks } from '../integrations/node-hosting.js'
 import { REQUEST_BUCKET, createChannel } from './channel.js'
 import { createTokenBucket } from './channel-bucket.js'
 import type { ForgetSender } from './forget-sender.js'
 import { functionGroups } from './channel-groups.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
-import { withCheckNetworks } from './check-networks.js'
 import type { ChannelDeps, ChannelDoors, HostLogSink, IntegrationChannel } from './channel.js'
 import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import type { TunnelKind } from '../route/route-state.js'
@@ -51,6 +49,8 @@ export interface ChannelHubDeps {
   readonly lacks?: (principal: Principal, code: string, missing: readonly string[]) => void
   /** What the document of `principal` says of how the integration stands (`ChannelDeps.condition`). */
   readonly condition?: (principal: Principal, id: string, words: string | undefined, standing?: true) => void
+  /** What the document of `principal` says a bug report states of it (`ChannelDeps.report`). */
+  readonly report?: (principal: Principal, facts: unknown, detail: unknown) => void
   /** The Account's door, read at every request: the wallet starts after the standards. */
   readonly accountDoor?: () => AccountDoorSeat | undefined
   /** The floors of `principal` when it is an AI agent, from the registry's record of what it is; undefined for any other host. */
@@ -81,16 +81,14 @@ export interface ChannelHub {
   /**
    * What the declaration of `principal` provides and uses, for a host started before any row of it exists (an install testing a
    * node); read when the pool forks the host, so it is given first. `functionsOf` names the functions of a code where the browser's
-   * own standards do not hold it yet: a code the node's site defines in the same install. `networks` answers the codes the host uses
-   * in place of the router and the broker's doors (`check-networks.ts`), which give a host with no row and no grant nothing. Returns the withdrawal.
+   * own standards do not hold it yet: a code the node's site defines in the same install. Returns the withdrawal.
    */
-  expecting: (principal: Principal, declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>, functionsOf?: (code: string) => readonly string[], networks?: CheckNetworks) => () => void
+  expecting: (principal: Principal, declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>, functionsOf?: (code: string) => readonly string[]) => () => void
 }
 
 interface Expected {
   readonly declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>
   readonly functionsOf: ((code: string) => readonly string[]) | undefined
-  readonly networks: CheckNetworks | undefined
 }
 
 /**
@@ -122,7 +120,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
    * made from this and what only its document has (the host's report, its Account door, its route), so a door added here reaches a page's channel as the host's. `mustBeOn` refuses a call while the
    * integration is off. Undefined while the broker or the router is not published.
    */
-  function channelDepsFor (principal: Principal, io: { readonly send: (message: ToIntegration) => void, readonly strike?: (reason: string) => void }, shape: { readonly declared: ChannelDeps['declared'], readonly functionsOf: (code: string) => readonly string[], readonly mustBeOn: () => void, readonly networks?: CheckNetworks }): ChannelDeps | undefined {
+  function channelDepsFor (principal: Principal, io: { readonly send: (message: ToIntegration) => void, readonly strike?: (reason: string) => void }, shape: { readonly declared: ChannelDeps['declared'], readonly functionsOf: (code: string) => readonly string[], readonly mustBeOn: () => void }): ChannelDeps | undefined {
     const broker = deps.broker()
     const router = deps.router()
     if (broker === undefined || router === undefined) return undefined
@@ -146,15 +144,13 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       requireStandardOn: (code) => { broker.requireStandardOn(code) }
     }
     const deadlineMsOf = (code: string, fn: string): number | undefined => declaredDeadlineMs(deps.registry, code, fn)
-    // A host an install tests is answered by the networks the test brought for the codes it uses; any other host, and any other code, by the router and the broker's doors.
-    const seats = shape.networks === undefined ? { router, doors: brokerDoors } : withCheckNetworks(shape.networks, { principal, router, doors: brokerDoors, functionsOf, deadlineMsOf, now: Date.now })
     return {
       principal,
       ...(deps.answersOnCallRoute?.(principal) === true ? { answersOnCallRoute: true as const } : {}),
       ...(deps.nodeRoute === undefined ? {} : { nodeRoute: () => deps.nodeRoute?.(principal) }),
       send: io.send,
-      router: seats.router,
-      doors: seats.doors,
+      router,
+      doors: brokerDoors,
       declared,
       functionsOf,
       functionGroupsOf: (code) => functionGroups(functionsOf, deps.registry, code),
@@ -181,7 +177,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     const mustBeOn = (): void => {
       if (!deps.mayRun(principal) && !(awaited !== undefined && expected.has(principal))) throw fail('denied', 'this integration is off')
     }
-    const base = declared === undefined ? undefined : channelDepsFor(principal, { send: (message) => { adapter.postMessage(message) } }, { declared, functionsOf, mustBeOn, ...(awaited?.networks === undefined ? {} : { networks: awaited.networks }) })
+    const base = declared === undefined ? undefined : channelDepsFor(principal, { send: (message) => { adapter.postMessage(message) } }, { declared, functionsOf, mustBeOn })
     if (base === undefined) {
       deps.log?.(`[integration-host] ${principal} has no channel: the broker, the router or its declaration is not there`)
       return adapter
@@ -195,6 +191,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
       condition: (id, words, standing) => { deps.condition?.(principal, id, words, standing) },
+      report: (facts, detail) => { deps.report?.(principal, facts, detail) },
       connected: adapter.opened,
       account: {
         offers: () => deps.accountDoor?.()?.offers(principal) ?? null,
@@ -228,8 +225,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
   return {
     attach,
     openGui,
-    expecting (principal, declared, functionsOf, networks) {
-      const held: Expected = { declared, functionsOf, networks }
+    expecting (principal, declared, functionsOf) {
+      const held: Expected = { declared, functionsOf }
       expected.set(principal, held)
       return () => { if (expected.get(principal) === held) expected.delete(principal) }
     },

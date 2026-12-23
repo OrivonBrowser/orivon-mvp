@@ -3,14 +3,14 @@ import { schnorr } from '@noble/curves/secp256k1'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { descriptorServes } from '../../../../wallet/compatibility.js'
 import type { CryptoOperation, SigningSource } from '../../../../wallet/crypto.js'
-import { nostrEventDigest } from '../../../../wallet/sign-payloads/nostr.js'
+import { nostrEventDigest } from '../../../coin-lib/sign-payloads/nostr.js'
 import { MNEMONIC, kindOf, LEDGER, descriptor, ECDSA } from '../../../../wallet/tests/fixtures.js'
-import { signSchnorr } from '../../../../wallet/keys/secp256k1.js'
-import { nostrAnswerHolds } from '../../../../wallet/nostr/nostr-code.js'
-import { NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrKeyAnswer } from '../../../../wallet/nostr/nostr-code.js'
+import { signSchnorr } from '../../../coin-lib/keys/secp256k1.js'
+import { nostrAnswerHolds } from '../../../coin-lib/nostr/nostr-code.js'
+import { NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrKeyAnswer } from '../../../coin-lib/nostr/nostr-code.js'
 import { createNostrCrypto } from '../crypto.js'
 import table from '../../../../standards/coins/nostr-0-1.vectors.json'
-import { hexOf } from '../../../../wallet/nostr/npub.js'
+import { hexOf } from '../../../coin-lib/nostr/npub.js'
 
 const crypto = createNostrCrypto()
 const [first, second] = table.nip06
@@ -121,7 +121,7 @@ describe('signing an event', () => {
     const good = signSchnorr(digest ?? new Uint8Array(), KEY)
     expect(schnorr.verify(good, digest ?? new Uint8Array(), PUBKEY)).toBe(true)
     for (const signature of [wrong, signedByOther, good.slice(1), new Uint8Array(64), good.subarray(0, 63)]) {
-      expect(await crypto.finish(operation, prepared.carry, signature)).toEqual({ ok: false, reason: 'failed' })
+      expect(await crypto.finish(operation, prepared.carry, signature)).toEqual({ ok: false, reason: 'bad-signature' })
     }
     expect((await crypto.finish(operation, prepared.carry, good)).ok).toBe(true)
   })

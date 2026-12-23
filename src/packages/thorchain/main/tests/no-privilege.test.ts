@@ -1,4 +1,4 @@
-// test:changed reads src/main/ src/broker/ src/integrations/ src/protocols/ src/renderer/ src/trust/ src/wallet/
+// test:changed reads src/main/ src/broker/ src/integrations/ src/protocols/ src/renderer/ src/trust/ src/wallet/ src/packages/coin-lib/
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
  * it: the node is a row added from a site's files, and reaches the router as any installed node does, through its row and its declaration. No file of core names the package: the list
  * of the packets the build pre-installs is in `src/packages/`.
  */
-const FOLDERS = ['src/main', 'src/broker', 'src/integrations', 'src/protocols', 'src/renderer', 'src/trust', 'src/wallet']
+const FOLDERS = ['src/main', 'src/broker', 'src/integrations', 'src/protocols', 'src/renderer', 'src/trust', 'src/wallet', 'src/packages/coin-lib']
 const LISTS_THE_PACKETS = 'src/packages/preinstalled.ts'
 
 const NAMES_THE_ROW = /builtin:thornode|builtin-thornode|thorchain\.orivon\.(?:invalid|eth)|packages\/thorchain|\bTHORNODE_(?:ROW_ID|DECLARATION\w*)\b|\bTHORCHAIN_(?:PACKET|ADDRESS|SHIPPED)\b|embeddedThorchain/

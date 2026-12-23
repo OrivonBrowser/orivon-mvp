@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../assets.js'
 import { composeRoutes } from '../compose.js'
-import { createDirectTransferFacilitator } from '../facilitators/direct-transfer.js'
-import type { DirectTransferDeps } from '../facilitators/direct-transfer.js'
+import { transferFacilitator } from '../../packages/wallet/transfer/tests/transfer-facilitator.js'
+import type { TransferReads } from '../../packages/wallet/transfer/tests/transfer-facilitator.js'
+import { heldCoins, mostHeldAt } from '../../packages/wallet/btc/money/tests/held-coins.js'
 import { fundingOf } from '../network-fee.js'
 import type { AssetRef, Holding, Leg, PaymentAsk } from '../types.js'
 import { BTC, pair, quoted, quoter } from './fixtures.js'
@@ -13,8 +14,8 @@ const MAX_FEE_PER_GAS = 30_000_000_000n
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC = ethereumAsset('mainnet', 'USDC')
 
-function facilitator (over: Partial<DirectTransferDeps> = {}) {
-  return createDirectTransferFacilitator({
+function facilitator (over: Partial<TransferReads> = {}) {
+  return transferFacilitator({
     now: () => NOW,
     testNetworks: () => false,
     receiptsProvable: () => true,
@@ -29,15 +30,15 @@ const askOf = (asset: AssetRef, amount: string, symbol = asset.asset): PaymentAs
 const bitcoinAsk = (amount: string): PaymentAsk => askOf(BITCOIN_ASSET, amount)
 
 /** The payee is a plain account unless a test says otherwise. */
-async function plan (holdings: readonly Holding[], ask: PaymentAsk, over: Partial<DirectTransferDeps> = {}, payeeHasCode: boolean | null = false) {
-  return await composeRoutes({ ask, holdings, quoters: [facilitator(over)], supported: SUPPORTED, now: NOW, payeeHasCode: async () => payeeHasCode })
+async function plan (holdings: readonly Holding[], ask: PaymentAsk, over: Partial<TransferReads> = {}, payeeHasCode: boolean | null = false) {
+  return await composeRoutes({ ask, holdings, quoters: [facilitator(over)], supported: SUPPORTED, now: NOW, payeeHasCode: async () => payeeHasCode, payeeCost: async () => 150_000n * MAX_FEE_PER_GAS, most: async (asked) => await mostHeldAt(await over.bitcoinFeeRate?.() ?? 10)(asked) })
 }
 
-const sats = (balance: bigint, coins?: readonly number[]): Holding => ({ asset: BITCOIN_ASSET, balance, ...(coins === undefined ? {} : { coins: { sats: coins, kind: 'p2wpkh' as const } }) })
+const sats = (balance: bigint, coins: readonly number[] = [Number(balance)]): Holding => heldCoins(coins)
 
 describe('a route is offered only when the holding also covers the network fee', () => {
   it('plans no Bitcoin route for a payment of the whole holding', async () => {
-    const result = await plan([{ asset: BITCOIN_ASSET, balance: 50_000n }], bitcoinAsk('0.0005'))
+    const result = await plan([sats(50_000n)], bitcoinAsk('0.0005'))
     expect(result.routes).toEqual([])
   })
 
@@ -119,7 +120,8 @@ describe('a route is offered only when the holding also covers the network fee',
         holdings: [{ asset: ETH, balance: 500_000_000_000_000_000n }, { asset: USDC, balance: 25_000_000n }],
         quoters: [facilitator()],
         supported: SUPPORTED,
-        now: NOW
+        now: NOW,
+        most: mostHeldAt(10)
       })
       // The Ether covers its amount and not the gas on top of it; the token's gas comes out of that Ether.
       expect(result.routes.map((route) => route.legs[0]?.from)).toEqual([USDC])
@@ -132,7 +134,8 @@ describe('a route is offered only when the holding also covers the network fee',
         holdings: [sats(50_000n)],
         quoters: [facilitator(), quoter('plain', [pair(BTC, BTC)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount })])],
         supported: SUPPORTED,
-        now: NOW
+        now: NOW,
+        most: mostHeldAt(10)
       })
       expect(result.routes.map((route) => route.legs[0]?.facilitator)).toEqual(['plain'])
       expect(result.feeShort).toEqual([])

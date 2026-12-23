@@ -51,13 +51,13 @@ export interface ConfirmFacts {
   readonly shellHeadline?: true
 }
 
-/** A piece of a provider's sentence: its own words, or a value Orivon read from the call's data. */
+/** A piece of a provider's sentence: its own words, or a value read from the call's data. */
 export type ConfirmSentencePart = { readonly text: string } | { readonly value: string }
 
 /**
  * What a Web3 Score provider says a contract call does, drawn apart from the shell's own lines as the provider's (`by` names it). The
- * words are the provider's; every `value` is Orivon's own reading of the call's data, never the provider's, and a string among them is the
- * data's own text. Set by main, for a call to a contract none of the wallet's own readers claimed, and for no other request.
+ * words are the provider's, which main holds to what that provider gave (`../../wallet/provider-words.ts`); every `value` is the reading of the call's data by whoever the sheet names as
+ * its reader, never the provider's, and a string among them is the data's own text. Set by main, for a call to a contract none of the wallet's own readers claimed, and for no other request.
  */
 export interface ConfirmExplained {
   readonly by: string
@@ -124,7 +124,7 @@ export interface ConfirmSpec {
 export type ConfirmPhase = 'ask' | 'waiting' | 'failed'
 
 /**
- * Whose refusal a failed sheet reports. `browser` is Orivon's own, made before the Account was asked to sign, in a sentence that stands alone; a failure
+ * Whose refusal a failed sheet reports. `browser` is Orivon's own, in a sentence that stands alone and says itself whose word it rests on; a failure
  * with no kind is the Account's, and the sheet says so ahead of its reason. A fixed word main chooses, never a part of the text.
  */
 export type FailureKind = 'browser'
@@ -179,7 +179,7 @@ export interface ConfirmView {
 
 /**
  * What one sheet lists and how long a row may be. A sign-in lists every part of what it signs (its statement whole, one row for each of its
- * resources: `MAX_DRAWN` and `MAX_RESOURCES` in `src/wallet/eth`, which a test holds under these), so a row may hold the longest text a message can carry
+ * resources: `MAX_DRAWN` and `MAX_RESOURCES` in `src/packages/coin-lib/eth`, which a test holds under these), so a row may hold the longest text a message can carry
  * (the five characters a byte is drawn as at most, quotes included) and a sheet eighty rows. The rows scroll inside the strip, bounded by the room the window leaves the sheet (`ConfirmView.room`), and the headline, the pill and the two buttons stay where they are, so the length is never a way to push them out of reach.
  */
 export const MAX_ROWS = 80
@@ -202,7 +202,7 @@ const MAX_ADDRESS = 128
 const MAX_NOTICE = 200
 const MAX_AGENT_WORDS = 160
 const MAX_ROUTE_ID = 32
-const MAX_CHECK = 240
+export const MAX_CHECK = 240
 const MAX_GAS = 60
 
 /** The labels the shell's own rows may wear. A row of any other label is the payload's, whatever its flag says. */

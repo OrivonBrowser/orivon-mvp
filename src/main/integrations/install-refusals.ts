@@ -15,6 +15,7 @@ export type RefusalCode =
   | 'unknown-integration'
   | 'unsafe-origin'
   | 'not-runnable'
+  | 'not-a-model'
   | 'no-page'
   | 'cycle'
   | 'wrong-kind'
@@ -39,6 +40,9 @@ export type RefusalCode =
   | 'account-reach'
   | 'payment-route'
   | 'wallet-coin'
+  | 'door-read'
+  | 'signed-send'
+  | 'door-code'
   | 'on-the-fly-coin'
   | 'on-the-fly-keys'
   | 'dropped-integration'
@@ -158,6 +162,9 @@ export const unsafeOrigin = (origin: string): Refusal =>
 export const notRunnable = (type: IntegrationType): Refusal =>
   refusal('not-runnable', `This version of Orivon cannot run ${TYPE_WORDS[type]} integrations yet.`)
 
+export const programNotForAModel = (name: string): Refusal =>
+  refusal('not-a-model', `${name} asks to run a program on this computer, which only an AI model's integration may.`)
+
 export const noPage = (name: string): Refusal =>
   refusal('no-page', `${name} names no page to run, so it cannot be added.`)
 
@@ -208,6 +215,18 @@ export const sendsOut = (type: IntegrationType, code: StandardCode, channel: str
 /** A code that can send data out, used beside one that reaches the person's keys or payments: what the second shows the integration, the first could carry out. */
 export const sendsOutBesideKeys = (type: IntegrationType, code: StandardCode, channel: string, keyCode: StandardCode): Refusal =>
   refusal('sends-out', `${subject(type)} cannot use ${code}, which can ${channel.replace(/^Can /, '')}, while it uses your keys or payments (${keyCode}).`)
+
+/** A read a door names for pages nobody connected that is not one the browser makes for them. */
+export const doorRead = (code: StandardCode, fn: string): Refusal =>
+  refusal('door-read', `Orivon reads for a site you did not connect only what a network's own nodes say of the network, and ${code}.${fn} is not that.`)
+
+/** A way for a signed transaction that is not one: the browser hands what the person signed to a function made for it, and to nothing else. */
+export const notASend = (node: StandardCode, fn: string): Refusal =>
+  refusal('signed-send', `Orivon sends what you sign only through a function of a network's nodes that takes a signed transaction, and ${node}.${fn} is not one.`)
+
+/** A code a door names that no page can be given. */
+export const doorCode = (code: StandardCode): Refusal =>
+  refusal('door-code', `A site can be answered only through the nodes of a network a site may be given, and ${code} is not one of them.`)
 
 export const notOrivonsCode = (type: IntegrationType, code: StandardCode): Refusal =>
   refusal('not-orivons-code', `${subject(type)} can use only the codes Orivon itself defines, and ${code} is not one of them.`)
@@ -302,8 +321,8 @@ export const paymentNoLegs = (): Refusal =>
 
 const LEG_WORDS: Readonly<Record<LegRefusal, (text: string) => string>> = {
   form: (text) => `The route ${text} is not written as mechanism:FROM>TO, for example swap:ETH>USDC.`,
-  mechanism: (text) => `This version of Orivon can carry out swaps, atomic swaps and bridges for a third party, so it cannot offer ${text}.`,
-  asset: (text) => `This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer ${text}.`,
+  mechanism: (text) => `This version of Orivon can carry out swaps, atomic swaps, bridges and invoice payments for a third party, so it cannot offer ${text}.`,
+  asset: (text) => `This version of Orivon can pay from a coin or token it knows, into one of those or an invoice, so it cannot offer ${text}.`,
   same: (text) => `The route ${text} starts and ends in the same asset.`
 }
 

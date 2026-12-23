@@ -3,7 +3,7 @@
 // declares only tells the person what it intends. A call that needs the person goes through only on the person's press: no model, provider or
 // setting answers for them. A no reaches the agent as `denied`, the same whichever question it was, so it learns no more than that the person
 // did not allow it. The person's mode for the agent (modes.ts) decides which of these questions are asked: Manual asks them all, and the others
-// answer some themselves, which is counted. No Electron: the questions are handed in.
+// answer some themselves, which is counted; none answers for a payment or a signature. No Electron: the questions are handed in.
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Section } from '../../standards/floors.js'
@@ -184,13 +184,13 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
       plans.end(principal)
       const mode = modeOf(principal)
       const views = read.steps.map((step) => ({ step, call: callViewOf(deps.view, step.code, step.fn) }))
-      const asking = views.filter((entry) => entry.call !== null && entry.call.floor !== 'free')
-      const sections = asking.map((entry) => (entry.call as CallView).section)
+      const asking = views.flatMap(({ call }) => call === null || call.floor === 'free' ? [] : [call])
+      const sections = asking.map((call) => call.section)
       const verdicts = views.flatMap((entry) => entry.call === null ? [] : [verdictOf(mode, entry.call)])
       if (!planCardShown(mode, verdicts)) {
-        // What Manual would have put to the person is answered by the mode. Such a plan is not kept as accepted: it covers nothing if the person later asks again.
+        // What Manual would have put to the person is answered by the mode, but for the steps that still ask, each at its call. Such a plan is not kept as accepted: it covers nothing if the person later asks again.
         if (asking.length === 0) plans.accept(principal, read.steps)
-        else deps.counts?.answered(mode, 'went', sections)
+        else deps.counts?.answered(mode, 'went', asking.filter((call) => verdictOf(mode, call) === 'go').map((call) => call.section))
         return
       }
       state.declaring = true
@@ -228,11 +228,12 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
       await inTurn(state, call.signal, async (signal) => {
         ended(signal)
         if (settled(call.principal, view)) return
+        const mode = modeOf(call.principal)
         let step = plans.covers(call.principal, view.moduleCode, view.fn)
-        if (step === undefined) {
+        // Auto draws no plan card: what still asks there is asked once, on the sheet of the call.
+        if (step === undefined && mode !== 'auto') {
           const accepted = plans.accepted(call.principal)
           const added: PlanStep = { code: view.moduleCode, fn: view.fn, why: '' }
-          const mode = modeOf(call.principal)
           const card: PlanCard = { agent, steps: [...cardSteps(mode, accepted), cardStep(mode, view, added, true)], changed: true, ...(mode === 'manual' ? {} : { mode }) }
           const answer = await ask(signal, async (asks) => await asks.planCard(card, signal))
           if ((answer !== 'go' && answer !== 'go-edits') || signal.aborted) {
@@ -243,9 +244,9 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
           plans.accept(call.principal, [...accepted, added])
           step = added
         }
-        // The Account's or the payment's own sheet is the confirmation of these, for every caller.
-        if (view.floor !== 'gate') return
-        const spec = agentConfirmSpec({ agent, call: view, args: call.args, why: step.why, decode: deps.decode })
+        // The Account's or the payment's own sheet is the confirmation of these, for every caller. No plan stands for the confirmation of any other call.
+        if (view.floor === 'own-sheet') return
+        const spec = agentConfirmSpec({ agent, call: view, args: call.args, why: step?.why ?? '', decode: deps.decode })
         const answer = await ask(signal, async (asks) => await asks.confirm(spec, signal))
         if (answer !== 'confirm' || signal.aborted) {
           note('confirm', outcomeOf(answer, signal), [view.section])

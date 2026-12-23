@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE, createConformanceAccount } from '../../../wallet/nostr/conformance.js'
-import { NOSTR_SCHEME, NOSTR_SPELLING } from '../../../wallet/nostr/nostr-code.js'
+import { CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE, createConformanceAccount } from '../../../packages/coin-lib/nostr/conformance.js'
+import { NOSTR_SCHEME } from '../../../packages/coin-lib/nostr/nostr-code.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { cryptoSource } from '../builtins.js'
@@ -54,18 +54,98 @@ function cryptosOf (entries: () => readonly IntegrationEntry[], extra: Partial<I
 }
 
 describe('the installed Cryptos the wallet reads', () => {
+  describe('what can be held and paid', () => {
+    const assets = [{ code: 'NOSTR_0_1' as const, asset: 'ZAP', title: 'Zaps', decimals: 0 }, { code: 'ETH_0_1' as const, asset: 'ETH', title: 'Ethereum', decimals: 18 }]
+    const listing = (): readonly IntegrationEntry[] => replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+      .map((row) => row.id === NOSTR_ROW ? { ...row, declaration: { ...(row.declaration as object), type: 'crypto', assets } as never } : row)
+
+    it('is what the active installed Crypto declares for its code, and nothing of a code it is not the Crypto of', () => {
+      expect(cryptosOf(listing).cryptos.assets()).toEqual([assets[0]])
+    })
+
+    it('has no rows once the Crypto is revoked, keeps failing or is removed', () => {
+      expect(cryptosOf(listing, { revocationOf: () => 'turned off' }).cryptos.assets()).toEqual([])
+      expect(cryptosOf(listing, { skipped: () => true }).cryptos.assets()).toEqual([])
+      expect(cryptosOf(() => registry()).cryptos.assets()).toEqual([])
+    })
+  })
+
+  describe('who spells a key for the wallet\'s own views', () => {
+    // With no other Crypto of the coin to hand it back to, as in the build.
+    const active = (): readonly IntegrationEntry[] => replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1').filter((row) => !row.builtIn || row.type !== 'crypto')
+
+    it('is the active installed Crypto, asked on the wallet\'s own behalf', async () => {
+      const { cryptos, calls } = cryptosOf(active)
+      await cryptos.speller('NOSTR_0_1')?.addressFromKey(new Uint8Array(32).fill(1), { path: 'm/44\'/1237\'/0\'/0/0' })
+      expect(calls.map((call) => call.fn)).toEqual(['addressFromKey'])
+    })
+
+    it('is nobody once the Crypto is revoked, keeps failing or is removed', () => {
+      expect(cryptosOf(active, { revocationOf: () => 'turned off' }).cryptos.speller('NOSTR_0_1')).toBeUndefined()
+      expect(cryptosOf(active, { skipped: () => true }).cryptos.speller('NOSTR_0_1')).toBeUndefined()
+      expect(cryptosOf(() => registry()).cryptos.speller('NOSTR_0_1')).toBeUndefined()
+    })
+  })
+
+  describe('where a signed transaction goes', () => {
+    const way = { code: 'NOSTR_0_1', node: 'BTC_NET_0_1', fn: 'broadcastTransaction', takes: 'bytes' } as const
+    const sending = (): readonly IntegrationEntry[] => replaced(registry(installed({ ...nostr, sends: [way, { ...way, code: 'ETH_0_1' }] } as Integration, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+
+    it('is what the active Crypto of the code says of it, and nowhere for a code it is not the Crypto of', () => {
+      const { cryptos } = cryptosOf(sending)
+      expect(cryptos.sends('NOSTR_0_1')).toEqual([way])
+      expect(cryptos.sends('ETH_0_1')).toEqual([])
+    })
+
+    it('is nowhere while the Crypto is not the active one, or once it is revoked', () => {
+      expect(cryptosOf(() => registry(installed({ ...nostr, sends: [way] } as Integration, 'NOSTR_0_1'))).cryptos.sends('NOSTR_0_1')).toEqual([])
+      expect(cryptosOf(sending, { revocationOf: () => 'turned off' }).cryptos.sends('NOSTR_0_1')).toEqual([])
+    })
+  })
+
+  describe('what a finished signature is told as', () => {
+    const serving = { signal: new AbortController().signal } as never
+    const finish = async (reply: object, within: never | undefined = serving): Promise<unknown[]> => {
+      const told: unknown[] = []
+      const active = replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+      const { cryptos } = cryptosOf(() => active, { call: () => async () => reply, finished: (code, result, context) => { told.push([code, result, context === serving]) } })
+      await cryptos.clientFor('NOSTR_0_1', within as never)?.finish({ name: 'signTransaction', args: [] }, undefined, new Uint8Array(64), [])
+      return told
+    }
+
+    it('is its answer, for one the Crypto named a transaction, with the call it was made in', async () => {
+      expect(await finish({ ok: true, result: '"02f8"', sent: { id: 'ab' } })).toEqual([['NOSTR_0_1', '02f8', true]])
+    })
+
+    it('is nothing for a signature that is no transaction, one the Crypto refused, or one it named in no shape the standard has', async () => {
+      expect(await finish({ ok: true, result: '"02f8"' })).toEqual([])
+      expect(await finish({ ok: false, reason: 'bad-signature' })).toEqual([])
+      expect(await finish({ ok: true, result: '"02f8"', sent: { id: 5 } })).toEqual([])
+    })
+  })
+
   describe('which Crypto answers', () => {
+    it('spells an address again once other files run, whatever their declaration says, and once for each key of the same files', async () => {
+      let files = 'one'
+      const { cryptos, calls } = cryptosOf(() => replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1'), { bundleOf: () => files, call: () => async (fn, args) => { calls.push({ principal: '', code: '', fn, args }); return `npub1${files}` } })
+      const spelled = async (): Promise<string | null | undefined> => await cryptos.clientFor('NOSTR_0_1', {} as never)?.addressFromKey(new Uint8Array(32), { path: 'm/44\'/1237\'/0\'/0/0' })
+      expect([await spelled(), await spelled()]).toEqual(['npub1one', 'npub1one'])
+      expect(calls).toHaveLength(1)
+      files = 'two'
+      expect(await spelled()).toBe('npub1two')
+    })
+
     it('is the build\'s while the installed one is idle, and the installed one once it is active', () => {
       const idle = registry(installed(nostr, 'NOSTR_0_1'))
       expect(idle.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
       const { cryptos } = cryptosOf(() => idle)
       expect(cryptos.effective(idle)).toBe(idle)
-      expect(cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
+      expect(cryptos.clientFor('NOSTR_0_1', {} as never)).toBeUndefined()
 
       const active = replaced(idle, NOSTR_ROW, 'NOSTR_0_1')
       const second = cryptosOf(() => active)
-      expect(second.cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)?.code).toBe('NOSTR_0_1')
-      expect(second.cryptos.cryptoFor('ETH_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
+      expect(second.cryptos.clientFor('NOSTR_0_1', {} as never)?.code).toBe('NOSTR_0_1')
+      expect(second.cryptos.clientFor('ETH_0_1', {} as never)).toBeUndefined()
     })
 
     it('hands a Crypto Orivon turned off, or one that keeps failing, back to the build\'s own for the wallet', () => {
@@ -75,7 +155,7 @@ describe('the installed Cryptos the wallet reads', () => {
         const rows = cryptos.effective(active)
         expect(rows.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
         expect(rows.find((row) => row.id === NOSTR_CRYPTO_ID)?.state).toBe('on')
-        expect(cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
+        expect(cryptos.clientFor('NOSTR_0_1', {} as never)).toBeUndefined()
       }
     })
 
@@ -229,12 +309,11 @@ describe('the installed Cryptos the wallet reads', () => {
     const read = await account.accountGetKey(CONFORMANCE_ACCOUNT_ID, { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path })
     if (!read.ok) throw new Error('no key')
     const key = read.publicKey
-    const builtin = NOSTR_SPELLING
-    const candidate = cryptos.candidate(row, builtin)
+    const candidate = cryptos.clientCandidate(row)
     await candidate?.addressFromKey(key, { path: 'm/1' })
     const active = replaced(entries, NOSTR_ROW, 'NOSTR_0_1')
     const context = { signal: new AbortController().signal } as never
-    await cryptosOf(() => active, { call: (principal, code) => async (_fn, _args, serving) => { calls.push({ principal, code, serving }); return null } }).cryptos.cryptoFor('NOSTR_0_1', builtin, context)?.addressFromKey(key, { path: 'm/1' })
+    await cryptosOf(() => active, { call: (principal, code) => async (_fn, _args, serving) => { calls.push({ principal, code, serving }); return null } }).cryptos.clientFor('NOSTR_0_1', context)?.addressFromKey(key, { path: 'm/1' })
     expect(PRINCIPAL).toBe(row.principal)
     expect(calls.map((call) => [call.principal, call.code, call.serving === undefined])).toEqual([[PRINCIPAL, 'CRYPTO_RULES_0_2', true], [PRINCIPAL, 'CRYPTO_RULES_0_2', false]])
   })

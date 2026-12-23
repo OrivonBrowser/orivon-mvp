@@ -10,10 +10,12 @@ import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { FrontRefusal } from '../front.js'
 import type { FrontTarget, RouteFront } from '../front.js'
-import { askRouteOfIdentity, createRouteHub, DIRECT_PROFILE_ORIGIN, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
+import { askRouteOfIdentity, createRouteHub, DIRECT_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, profileOrigin } from '../route-hub.js'
 import type { RouteHub, RouteHubOptions } from '../route-hub.js'
 import type { TunnelKind } from '../route-state.js'
 import { RouteStore } from '../route-store.js'
+
+const NYM_PROFILE_ORIGIN = profileOrigin('nym')
 
 const APP = 'https://app.example'
 const SITE = 'https://site.example'
@@ -71,7 +73,7 @@ describe('a tunnel front and a host on the integration path', () => {
   })
 
   it.each<[string, string, TunnelKind]>([['Nym', NYM_PROFILE_ORIGIN, 'nym'], ['the proxy', PROXY_PROFILE_ORIGIN, 'socks5'], ['the third-party tunnel', THIRD_PARTY_PROFILE_ORIGIN, 'integration']])('tells a tunnel profile\'s front which tunnel it is: %s', async (_name, identity, tunnel) => {
-    const { hub, opened } = setup({ everywhere: () => false, thirdPartyPending: () => false, activeTunnelPrincipal: () => 'integration:https://tunnel.example#t' })
+    const { hub, opened } = setup({ everywhere: () => false, tunnelPrincipal: () => 'integration:https://tunnel.example#t' })
     await statusOf(await hub.front(identity), 'shop.orv:443')
     expect(opened.map((open) => open.tunnel)).toEqual([tunnel])
   })

@@ -68,7 +68,7 @@ widget `name` has the same 60-character bound as an integration's.
 | `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
 | `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install and again when an update adds it, with its `why` quoted as the integration's own words under the first row of the code (led by the integration's name, so it never reads as the browser's), and on the integration's page |
-| `capabilities` | What the integration asks for as a site does: the manifest's own `capabilities` member (the [capability API](capability-api.md)), read by the same reader with the same refusals and limits, and kept in the declaration. Declaring it grants nothing. An Account and a Crypto, the two types that hold keys, may declare no network member (`net`, `fetch`, `web`) and the reader refuses one with its reason; an Account asks for devices and the camera through `hid` and `camera`, so it declares no `devices` or `media` here; a library has no grants of its own and declares none; every other type may declare any member a site can |
+| `capabilities` | What the integration asks for as a site does: the manifest's own `capabilities` member (the [capability API](capability-api.md)), read by the same reader with the same refusals and limits, and kept in the declaration. Declaring it grants nothing. An Account and a Crypto, the two types that hold keys, may declare no network member (`net`, `fetch`, `web`, `native`) and the reader refuses one with its reason; `native`, the programs it runs, only a network node may declare, and it is installed only when every code it provides is an AI model's (`nodeKind` `model`), since a program acts as the person; an Account asks for devices and the camera through `hid` and `camera`, so it declares no `devices` or `media` here; a library has no grants of its own and declares none; every other type may declare any member a site can |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
 | `icon` | An image drawn beside the name, as a path in the site's bundle (section The icon) |
 
@@ -80,9 +80,9 @@ lower-case hexadecimal digits.
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
 | `account` | Key holding and signing | `descriptors` (required), `hid?`, `camera?` | `page` |
-| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
+| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes`, `page?` (at most 4 names pages find the coin under, as data the browser draws them from; `codes` of one names the node codes its requests may call as the page), `assets?` (at most 64 coins and tokens that can be held and paid with it), `sends?` (at most 8 node functions the browser itself sends a signed payment through) | `page` |
 | `address-list` | Addresses for a crypto code | `codes`, `paths?` (only with `data`: section Hosting shapes) | `page` |
-| `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
+| `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_2` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `tunnelOnly?`, `net?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`), `net?` | `page` |
 | `name-resolution` | The records of a namespace such as `.sol`, the account a name is paid to and the account that controls it | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`, `NAMES_OWNER_0_1`; `NAMES_0_1` when left out, and `NAMES_PAY_0_1` and `NAMES_OWNER_0_1` only beside one of the first three), `contracts?` (section Name resolution) | `page` |
@@ -113,6 +113,8 @@ those skips the entry and is listed, as an unknown member of another type does. 
 (`src/packages/search/`) and adds at a profile's first start, so each is a row of that site, read the way an installed one is, and the address bar tells none of them apart. An engine is listed only while its address's scheme is served: `https`, a protocol the
 browser carries, or a scheme an installed protocol integration claims. A declared keyword takes effect only while no other engine holds it: the person's own keywords are never replaced, and of
 two engines that declare one word the first in the person's order keeps it. The install question names the keyword. With no engine of the mode on, nothing is searched and the address bar says so.
+
+A `native` declaration holds 1 to 4 programs (`NativeProgram` in `manifest.ts`): `file` is a file name and never a path, each command is a whole command line, a fixed list of arguments that a connect names and cannot add to. The install question has one row, `Run <title>, a program on this computer`, at the top of the risk scale, saying that it runs as the person and that only a file of that name is started, one that belongs to the person or to the computer's administrator (Windows does not tell Orivon whose a file is, and the row says so there). Under it are the command lines, led as the author's words: each argument but a plain option is quoted, what could end the quotes or break the line is spelled, at most 8 lines of 400 characters are drawn, and what is left out is counted. A program's name is the grant's pattern, so an update that describes a program in any other way asks again, and says which part of it changed.
 
 An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
 `capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
@@ -178,13 +180,9 @@ the agent in use runs: one added beside it is idle, its host does not start, and
 question after its install) asks 'Replace your AI agent?' first, then makes the old one idle and ends its host. The browser,
 not the agent, decides which of its calls the person confirms.
 
-The agent that comes with the browser is such a row too (`builtin:orivon-agent`, a built-in that carries a principal, an origin and a
-declaration, `NewBuiltIn.hosted`). Its bundle is embedded in the browser when it is built and pinned there; its host is started
-from a `HostSpec` like an installed agent's, with the files served through the loader's own path (the pin is read back and the
-whole tree re-verified before a byte is served). Its principal is an integration principal at an origin no site can be
-published at (`agent.orivon.invalid`), and nothing is granted to it until the person answers the question an install asks.
-Going back to it from an installed agent asks nothing; it is the one already trusted. Where its path differs from an installed
-agent's is listed in [`src/main/builtin-agent/README.md`](../../src/main/builtin-agent/README.md).
+The AI agent the browser brings is an installed agent like any other: the package `orivon.agent`, a site the build carries and adds at a profile's first start
+([`src/packages/agent/`](../../src/packages/agent/README.md)). It is added with the uses that only read switched on, its page says to the bug report what it
+holds through `orivonIntegration.report`, and going back to it from another agent asks the same question as any change of agent.
 
 A row that runs files the browser ships is identified to the Web3 Score providers by those files, as an installed copy of the same bundle is:
 `integration:<bundle hash>#<declaration id>`, the hash the build pinned them under (`NewBuiltIn.hosted.bundleHash`). A release that ships
@@ -261,9 +259,9 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `protocol` per scheme, `ai-agent` (one for the browser) |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `protocol` per scheme, `ai-agent` (one for the browser) |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
-| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
+| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, `tunnel` (every row that is on can be picked, one of them the default), and a `dashboard` widget (`widget:<id>`) |
 
 An address list keeps one default per crypto code and search keeps one: the list a site gets unless
 the person picks another. Replacing the active row of an exclusive key leaves the old one installed
@@ -417,10 +415,8 @@ integration takes, so each is an installed row of its package's origin, removabl
 | `https://nodes.orivon.eth#prices` (the prices node, one row for each code) | Network node (ordered), `ETH_PRICE_0_1` and `BTC_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY`; a Worker of the same site, declared with no server | as the Bitcoin node's |
 | `https://thorchain.orivon.eth#thornode` (the THORNode node, an added row of the package `orivon.thorchain`) | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1`; a hidden page of the site `thorchain.orivon.eth`, declared as an installed node declares itself, with `thornode.ninerealms.com` and `gateway.liquify.com` as its servers | its row in the registry and its record of what the person accepted, `browser-calls` among it, written at the first start as an Add of the same files writes them; removable, and off in a private window until the person allows it |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
-| `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
-| `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
-| `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
-| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels and Make default on these rows both write, through the settings store |
+| `https://uniswap.orivon.eth#swap`, `https://boltz.orivon.eth#swap` and `https://thorchain.orivon.eth#swap` (the swaps of the packages `orivon.uniswap`, `orivon.boltz` and `orivon.thorchain`) | Payment (additive), `payment` | each provides `FACILITATOR_0_2`; Uniswap uses the Ethereum codes, Boltz the Bitcoin codes and `BOLTZ_NET_0_1`, THORChain the Ethereum and Bitcoin codes and `THORNODE_NET_0_1` | its row in the registry |
+| `builtin:socks5` | Tunnel (ordered), `browser` | none | `network.route.kind`, which holds the key of the default tunnel and which Settings under Tunnels and the tunnel button's Browser-wide panel both write, through the settings store |
 | `builtin:load-owner`, `builtin:load-https` and `builtin:load-http`, the three sources of 'Load sites from' that are no integration's | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view and the migration of `web3.loadOrder`; every other source is a row of the integration that brings it |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
@@ -462,7 +458,7 @@ read their switch first ('Turned off in Settings' for a tunnel; a node's is its 
 while it has not caught up). A row that works on its own but uses a code that nothing which is on and works can
 answer needs setup for that code: ENS reads 'no Ethereum node' while Helios is off, and the Health view
 offers to find one for the code. A payment facilitator reads the same way for the node or service its
-executors ask through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin node' or 'no Boltz node'). The direct
+page asks through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin node' or 'no Boltz node'). The direct
 transfer pays in the coin it is asked to pay, so it lists its Ether uses and its Bitcoin uses as two families and needs
 setup only when neither family is answered whole: a person who pays in Ether only, with the Bitcoin node off, sees it
 working. THORChain swaps between the two chains, so every swap has a side on each and it needs both. A use counts as
@@ -478,7 +474,7 @@ the build read for the site (`src/main/preinstalled/sites.ts`; the files are in 
 `src/packages/` into such a site (`src/packages/preinstalled.ts`; `src/main/preinstalled/README.md` says how a package becomes a packet). Either way the
 build writes the site's files to a folder of the packet store beside the main build, `out/main/packets/<store>/`, and embeds in the main build only that folder's
 name, bundle hash and what the build read of its checked manifest (namespaces, look, declarations, `package` block); a run reads the folder back and refuses the site when a file is missing or is not the one the build hashed, and reads nothing else of it at a start. Which sites a build carries is
-a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account, and the packet `boltz.orivon.eth`, which adds the Boltz node (`BOLTZ_NET_0_1`, row id `https://boltz.orivon.eth#boltz-node`). Nothing about a row says it came from here.
+a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account, and the packet `boltz.orivon.eth`, which adds the Boltz node (`BOLTZ_NET_0_1`, row id `https://boltz.orivon.eth#boltz-node`) and the Boltz swap. Nothing about a row says it came from here.
 
 - **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
   person's normal profile only. The runner reads the manifest and fetches the files from the packet store's folder through the loader's own path, so the
@@ -551,9 +547,15 @@ the others of the same site still are.
 gathering, tunnel, protocol) uses no code that reaches keys, addresses, an Account or payments. A type that holds
 keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
 whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
-profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
+profile, prices and scores. It uses no group in section `write` (what a crypto names in `sends` and in the `codes` of a page's name is no
+use of its own: the browser sends what the person signed, and a page's request runs on the page's grants;
+`main/integrations/crypto-nodes.ts` holds both to Orivon's codes of a chain's nodes), and no read whose argument picks the party
 it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may use those, and the prompt
 names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
+No type but an AI agent uses a code that reaches keys, addresses or payments beside another that can send data out: an
+agent may, whoever made it, because the browser asks the person about what an agent does call by call, and the question that
+adds one says so ([ADR-TBD](../decisions/ADR-TBD-an-ai-agent-may-hold-the-wallet-beside-the-web.md)). An agent that declares a
+network of its own uses no code that reaches keys.
 A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
 verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sending data out.
 
@@ -570,7 +572,7 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 | Network node | A node that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, so its tests run against what would be added. The standards the site defines in the same install or update count beside the browser's own, so a node is tested against the code its site defines, and a standard the site edited replaces the held one for those tests (a code another origin defines is never replaced). A component's Worker is given no network in that host, and each socket it opens is refused, so its glue may name sockets and a test that needs an answer from the network is one the author marks `live` |
 | Name resolver | The contracts it declares are vetted first (section Name resolution). A resolver that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, with no network and no grant, and the vectors of each names code it lists go through that host's channel, so a resolver whose page answers what the standard says to refuse is refused with the count of the tests it failed, the same as a node. A build that cannot start the host refuses the resolver rather than add it unchecked |
-| Payment | Every route it declares is one the browser's executors can carry out (a swap between a coin or a pinned token and a pinned token on Ethereum), it uses no code that reaches the person's keys or payments, every code it uses is defined beside it or by Orivon, and its page, started as a host of its own over the files just pinned, answers `FACILITATOR_0_1` as the standard says ('This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer atomic-swap:BTC>XMR.'). It is never carried into a private window |
+| Payment | Every route it declares is one the browser's executors can carry out (from Ether, a pinned token or Bitcoin, into one of those or a Lightning invoice), it uses no code that reaches the person's keys or payments, every code it uses is defined beside it or by Orivon, and its page, started as a host of its own over the files just pinned, answers `FACILITATOR_0_2` as the standard says ('This version of Orivon can pay from Ether, Bitcoin or a token it knows, into one of those or a Lightning invoice, so it cannot offer atomic-swap:BTC>XMR.'). It is never carried into a private window |
 
 An integration that provides a code also runs the vectors of the module that defines it, through a host of its own. A package the build carries
 runs none of them at its first start, and its record holds no count (section Pre-installed sites). The tests that passed are kept in
@@ -835,7 +837,7 @@ a resolver lists it in `codes` beside a code that looks names up (`NAMES_0_1`, `
 that provides it, and a payment power inside `NAMES_0_3` would tie it to the power to send a name to a server. The manifest refuses `NAMES_PAY_0_1` alone, because a row
 that answered payments and nothing else would leave every name of its namespace unloadable. A resolver that lists it says so at install ("says which account a name is paid
 to"), at the risk of the type, and its reach is `sends`, as `resolve`'s is. The coin type is ENSIP-9's number: `0` Bitcoin, `60` Ethereum, `0x80000000` together with a chain id from 2 for an EVM chain.
-`src/protocols/resolution/coin-types.ts` says which of them a name may be paid on and reads an account from text or from ENSIP-9 bytes: an EVM account in EIP-55 case, the zero account
+`src/standards/pay-accounts.ts` says, from the standard's own data (`pay-accounts.json`), which of them a name may be paid on and reads an account from text, and the ENS package reads one from ENSIP-9 bytes (`src/packages/ens/integration/coin-types.ts`): an EVM account in EIP-55 case, the zero account
 as `null`, a mainnet Bitcoin address in lower case and never a testnet one. The router keeps three rules for `payTo` (`src/main/standards/call-rules.ts`). A coin type this build cannot check an account of ends the call `invalid` before any resolver is asked. The first
 resolver of the name's namespace in the person's order that lists the code answers alone: when it fails, times out or is not to be asked, the call ends and no other resolver is asked in its place,
 which `resolve`'s walk still does, because asking a second row only when the first is down would change who decides where money goes. A row the person has not turned off keeps that place when it cannot answer (revoked by Orivon, passed over for failing, asking, stopped or with no provider running): the call ends `unavailable` at it, and only a row the person turned off is skipped. And the answer is written in its canonical text, or the call
@@ -997,9 +999,9 @@ section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/mo
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a move above the engine row of a group the internet answers asks first), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
-On the Tunnel type, Default is the default tunnel: `network.route.kind`, the setting Settings > Tunnels sets, so Make default on a row writes it through the settings store, the function Settings calls (`default-tunnel.ts`), and a choice made
-in Settings shows on the rows at once. A built-in row is written and nothing else. An installed tunnel is asked about first, in the words Settings asks, and is switched on as well, so the tunnel button, the tunnel page of a site and Settings offer
-it. One that is switched on while Settings chose another tunnel reads Make default, keeps its own health, and is still offered. The default tunnel is what a request with no choice of its own goes through while `network.tunnel.everywhere` is on.
+The Tunnel type is one ordered list with a switch on every row and no Make default: every tunnel that is on is offered by the tunnel button, the tunnel page of a site and Settings, in the person's order, and an installed one
+lands on top of that order. A tunnel list has no built-in to go back to. The default tunnel is `network.route.kind`, which holds a tunnel's key (empty means the build's default) and which Settings, under Tunnels, and the tunnel
+button's Browser-wide panel write. It is what a request with no choice of its own goes through while `network.tunnel.everywhere` is on.
 The type's PATH draws that, and no more: no tunnel until a site is sent through one, then the default tunnel, and a tunnel that is failing is drawn as failing.
 
 Unpacked folders have a view of their own, `/integrations/unpacked`, with a line in the index after Libraries that counts the folders while the switch is on. The view opens
@@ -1159,11 +1161,24 @@ How each is hosted, and what a page or a component is handed, is in [`integratio
 
 None of them needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
 
+## A Crypto's page names, assets and sends
+
+A `crypto` declaration says more than its codes (`src/contracts/crypto-integration.ts`), all of it data the browser reads:
+
+- `page`: the names pages find its coin under, such as `window.ethereum`, with their functions, events, failures and announcement. The browser draws them, no code of the
+  Crypto runs in a page, and each request is answered by the Crypto's `page` function one step at a time, under the page's own grants. A name is one the coin's file
+  lists or `CoinProviders.Coin`; `quiet` is what the browser answers a site that holds nothing of the coin.
+- `assets`: what can be held and paid, which the send form, the popover and the payments read.
+- `sends`: the node code, function and form that take a signed transaction. The browser sends there the bytes the person signed; no Crypto may use a code that can send.
+
+The Crypto's `read` says what the person is shown on a sheet and its `finish` whether the Account's answer is the signature. What one for `CRYPTO_RULES_0_2` must do:
+[`crypto-rules-0-2.md`](../../src/standards/official/crypto-rules-0-2.md).
+
 ## The panel
 
 An account or a payment integration often has something to show while a person confirms an
 operation: the steps on a hardware device, its options, a QR code. `panel` names that page. The
-browser draws the frame (who asks, the Web3 Score), the facts it decoded from the payload itself,
+browser draws the frame (who asks, the Web3 Score), the facts of the request as the installed Crypto read it,
 and the Reject and Confirm buttons; the panel fills the space between. It is sandboxed at the
 integration's own origin, it can reject, and it cannot confirm.
 
@@ -1238,7 +1253,7 @@ description, the homepage, the member of each integration and the Web3 Score of 
 every picture out and marks a card that has one with `hasPicture`; `packagePicture` answers the vetted `data:` URL of one package's picture, read from
 that package's origin alone, so the index draws every card at once and asks for a picture only when its card is in view. A package the browser carries as a packet is the rows of one origin, as an installed one is, and has no
 line in [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which describes only the rows core still holds
-(the components, the payment facilitators, Nym, Gnosis Chain's light client). The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
+(the components, the direct transfer and saved passwords, SQLite). The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
 (the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap,
 Default Extensions (the browser extensions a new profile starts with: uBlock Origin, declared as a site declares a carried extension and filed under the package by the file it was added from; the page of the package adds one back after the install question, and its GUI is the Extensions list), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
 proxy, the Orivon agent, Attila and every standard Orivon defines). The standards are one row each, made from the standard modules the build holds, so

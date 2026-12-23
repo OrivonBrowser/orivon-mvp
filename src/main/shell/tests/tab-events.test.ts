@@ -574,7 +574,7 @@ describe('wireView -- context menu', () => {
     editFlags: { canCut: false, canCopy: false, canPaste: false, canSelectAll: true }
   }
   const services = (isPrivate: boolean): Record<string, unknown> => ({
-    isPrivate, profiles: { openPrivate: vi.fn(), openPrivateNym: vi.fn() }, settings: { get: () => true, set: vi.fn() }
+    isPrivate, profiles: { openPrivate: vi.fn(), openPrivateTunnel: vi.fn() }, settings: { get: () => true, set: vi.fn() }
   })
   const menuItems = (): Array<{ label?: string, click?: () => void }> => (buildFromTemplate.mock.calls.at(-1)?.[0] ?? []) as Array<{ label?: string, click?: () => void }>
   const choose = (label: string): void => { menuItems().find((item) => item.label === label)?.click?.() }
@@ -607,14 +607,14 @@ describe('wireView -- context menu', () => {
     expect(host.openWindow).toHaveBeenCalledWith('https://example.com/a', undefined, 'nym')
   })
 
-  it('holds a private window opened from a Nym tab to Nym, and offers none from a tab set to the proxy, which a private session cannot be held to', () => {
-    const profiles = (shared: Record<string, unknown>): { openPrivate: ReturnType<typeof vi.fn>, openPrivateNym: ReturnType<typeof vi.fn> } => shared['profiles'] as never
+  it('holds a private window opened from a tunnelled tab to that tunnel, and offers none from a tab set to the proxy, which a private session cannot be held to', () => {
+    const profiles = (shared: Record<string, unknown>): { openPrivate: ReturnType<typeof vi.fn>, openPrivateTunnel: ReturnType<typeof vi.fn> } => shared['profiles'] as never
     const nymWc = fakeContents()
     const nym = services(false)
     wireView('tab-1', { ...record(nymWc, undefined, fakeHost({ services: nym as never })), tunnelChoice: 'nym' })
     nymWc.emit('context-menu', {}, LINK_PARAMS)
     choose('Open Link in Private Window')
-    expect(profiles(nym).openPrivateNym).toHaveBeenCalledWith('https://example.com/a')
+    expect(profiles(nym).openPrivateTunnel).toHaveBeenCalledWith('https://example.com/a', 'nym')
     expect(profiles(nym).openPrivate).not.toHaveBeenCalled()
 
     const proxyWc = fakeContents()
@@ -630,7 +630,7 @@ describe('wireView -- context menu', () => {
     directWc.emit('context-menu', {}, LINK_PARAMS)
     choose('Open Link in Private Window')
     expect(profiles(direct).openPrivate).toHaveBeenCalledWith('https://example.com/a')
-    expect(profiles(direct).openPrivateNym).not.toHaveBeenCalled()
+    expect(profiles(direct).openPrivateTunnel).not.toHaveBeenCalled()
   })
 
   it('offers no private window from inside a private one', () => {

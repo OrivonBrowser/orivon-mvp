@@ -2,36 +2,33 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration, NameCallContract } from '../../../contracts/index.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
-import type { ProvenRead } from '../../standards/routed-proven-read.js'
 import { confirmedBy } from '../../../trust/operation-mix.js'
 import type { MixProvider } from '../../../trust/score-mix.js'
-import { nameCallHashOf } from '../../wallet/name-call-context.js'
+import { nameCallHashOf } from '../../../packages/wallet/eth/told/told-input.js'
 import { buildInstallPlan } from '../install-plan.js'
 import { createInstallRunner } from '../install-runner.js'
 import { installedOf, planUpdate } from '../update-plan.js'
-import type { InstallRunDeps, InstallRunResult } from '../install-runner.js'
+import type { InstallRunResult } from '../install-runner.js'
 import { add } from '../../../integrations/registry-edit.js'
 import { ORIGIN, createRig, refusingNodes } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { updatesRig } from './updates-rig.js'
 import { installed, OTHER_ORIGIN } from './support.js'
-import { FUNCTIONS, NAMESPACE, OTHER, REGISTRY, SIGNATURES, describing, nodeOver, plain, resolverOf } from './name-call-world.js'
-import type { Deployed } from './name-call-world.js'
+import { FUNCTIONS, NAMESPACE, OTHER, REGISTRY, SIGNATURES, describing, plain, resolverOf } from './name-call-world.js'
 
 const FILES = { 'resolver.html': '<!doctype html><title>resolver</title>' }
-const ROW = 'Reads calls to 2 contracts on Ethereum for .demo names, once your Web3 Score providers check it'
+const ROW = 'Reads calls to 2 contracts on the Ethereum network for .demo names, once your Web3 Score providers check it'
 
 const rigs: Rig[] = []
 afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); vi.restoreAllMocks() })
 
 const held = plain()
-const WORLD: Record<string, Deployed> = { [REGISTRY]: held, [OTHER]: held }
 const honest = (): readonly NameCallContract[] => [describing(held), describing(held, { address: OTHER })]
 const withPage = (declaration: Integration): Integration => ({ ...declaration, entry: 'resolver.html' }) as Integration
 
-/** A site that offers `integrations`, a node that answers over `world`, and a runner that can reach a page resolver. */
-function install (integrations: readonly Integration[], world: Readonly<Record<string, Deployed>> = WORLD, chain?: InstallRunDeps['chain']): { readonly made: Rig, readonly run: () => Promise<InstallRunResult> } {
-  const made = createRig({ site: { integrations: integrations.map(withPage), files: FILES }, chain: chain ?? { provenRead: nodeOver(world).read } })
+/** A site that offers `integrations` and a runner that can reach a page resolver. */
+function install (integrations: readonly Integration[]): { readonly made: Rig, readonly run: () => Promise<InstallRunResult> } {
+  const made = createRig({ site: { integrations: integrations.map(withPage), files: FILES } })
   rigs.push(made)
   const runner = createInstallRunner({ ...made.deps, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
   return { made, run: async () => await runner.install({ hintedUrl: ORIGIN }) }
@@ -73,41 +70,16 @@ describe('adding a name resolver that declares the contracts of its name system'
     expect(made.integrations.grants.get(integrationPrincipal(ORIGIN, 'demo') ?? '')?.grants).toEqual([{ id: 'name-resolution', risk: 6, optional: false, on: true }])
   })
 
-  it('adds it when the node does not answer, the contracts unchecked, with the same question', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const unreachable = async (): Promise<ProvenRead> => { throw new Error('no node') }
-    const { made, run } = install([resolverOf(honest())], WORLD, { provenRead: unreachable })
-    expect(await run()).toMatchObject({ outcome: 'installed' })
-    expect(made.asked[0]?.choices?.some((choice) => choice.message === ROW)).toBe(true)
-  })
-
-  it('adds it, unchecked, in a build that has no node to ask', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const made = createRig({ site: { integrations: [withPage(resolverOf(honest()))], files: FILES } })
-    rigs.push(made)
-    const runner = createInstallRunner({ ...made.deps, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
-    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
-  })
-
   it.each([
     ['claims transfer(address,uint256)', () => {
       const claiming = { signature: 'transfer(address,uint256)', shape: 'give-name' as const, args: [{ role: 'account' as const }, { role: 'token' as const }] }
       const code = plain([...SIGNATURES, 'transfer(address,uint256)'])
-      return { world: { [REGISTRY]: code }, contracts: [describing(code, { functions: [...FUNCTIONS, claiming] })], code: 'contract-declaration', words: 'it claims a function the wallet reads itself' }
+      return { contracts: [describing(code, { functions: [...FUNCTIONS, claiming] })], code: 'contract-declaration', words: 'it claims a function the wallet reads itself' }
     }],
-    ['names code that is not the code at its address', () => ({ world: { [REGISTRY]: plain([...SIGNATURES, 'extra(bytes32)']) }, contracts: [describing(held)], code: 'contract-code', words: 'its code is not the code it names' })],
-    ['names a function that is not in the code', () => {
-      const thin = plain(SIGNATURES.filter((signature) => signature !== 'claim(bytes32)'))
-      return { world: { [REGISTRY]: thin }, contracts: [describing(thin)], code: 'contract-code', words: 'a function it names is not in the code' }
-    }],
-    ['declares an ending the integration does not serve', () => ({ world: WORLD, contracts: [describing(held, { namespace: '.other' })], code: 'contract-declaration', words: 'it is for an ending this integration does not serve' })],
-    ['is a proxy with a beacon', () => {
-      const proxy = plain([], [0x5a, 0xf4])
-      return { world: { [REGISTRY]: { ...proxy, implementation: OTHER, beacon: OTHER }, [OTHER]: held }, contracts: [describing(proxy, { implementation: { address: OTHER, codeHash: describing(held).codeHash } })], code: 'contract-code', words: 'hands calls to a beacon' }
-    }]
+    ['declares an ending the integration does not serve', () => ({ contracts: [describing(held, { namespace: '.other' })], code: 'contract-declaration', words: 'it is for an ending this integration does not serve' })]
   ])('refuses the whole install, with nothing written and nobody asked, for a declaration that %s', async (_what, build) => {
-    const { world, contracts, code, words } = build()
-    const { made, run } = install([resolverOf(contracts), { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' }], world)
+    const { contracts, code, words } = build()
+    const { made, run } = install([resolverOf(contracts), { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' }])
     const result = await run()
     expect(refusalOf(result)?.code).toBe(code)
     expect(refusalOf(result)?.words).toContain(words)
@@ -144,9 +116,9 @@ describe('a new version of a name resolver that declares contracts', () => {
   const ALT = '.second'
   const widened = (contracts: readonly NameCallContract[]): Integration => withPage(resolverOf(contracts, { namespaces: [NAMESPACE, ALT] }))
 
-  /** The honest resolver added through the updates rig, so its publisher is recorded, then the site serving `next`; the node answers over `WORLD` throughout. */
+  /** The honest resolver added through the updates rig, so its publisher is recorded, then the site serving `next`. */
   async function installedThenServing (next: Integration, accepted: readonly NameCallContract[] = [describing(held)]) {
-    const made = createRig({ site: { integrations: [withPage(resolverOf(accepted))], files: FILES }, chain: { provenRead: nodeOver(WORLD).read } })
+    const made = createRig({ site: { integrations: [withPage(resolverOf(accepted))], files: FILES } })
     rigs.push(made)
     const up = updatesRig(made, { skipRunnableGate: true, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
     expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
@@ -155,14 +127,7 @@ describe('a new version of a name resolver that declares contracts', () => {
     return { made, up }
   }
 
-  it('refuses the update, in words about an update, for a contract whose code is not the code it names', async () => {
-    const forged = describing(plain([...SIGNATURES, 'extra(bytes32)']), { address: OTHER, namespace: ALT })
-    const { made, up } = await installedThenServing(widened([describing(held), forged]))
-    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'refused', words: ['Demo names was not updated, so nothing of this site was. Its declaration of the contract at 0x2222...2222 is refused: its code is not the code it names.'] })
-    expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration).toMatchObject({ namespaces: [NAMESPACE] })
-  })
-
-  it('updates when the contracts it keeps are its own and the ones it adds are borne out', async () => {
+  it('updates when the contracts it keeps are its own and the ones it adds claim only what they may', async () => {
     const { made, up } = await installedThenServing(widened([describing(held), describing(held, { address: OTHER, namespace: ALT })]))
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration).toMatchObject({ namespaces: [NAMESPACE, ALT] })

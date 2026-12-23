@@ -1,4 +1,4 @@
-// The table of what each mode does to a call of an AI agent, as the browser's gate and the built-in agent both read it from here.
+// The table of what each mode does to a call of an AI agent, as the browser's gate and the agent's package both read it from here.
 import { describe, expect, it } from 'vitest'
 import { AGENT_MODES } from '../../contracts/index.js'
 import type { AgentMode } from '../../contracts/index.js'
@@ -6,15 +6,15 @@ import { callVerdict, staysHere } from '../agent-modes.js'
 import type { CallVerdict } from '../agent-modes.js'
 import type { AgentFloor } from '../floors.js'
 
-const FLOORS: readonly AgentFloor[] = ['free', 'gate', 'own-sheet']
+const FLOORS: readonly AgentFloor[] = ['free', 'gate', 'own-sheet', 'each-call']
 const EFFECTS = ['none', 'local', 'network', 'account'] as const
 
 /** The verdict of each mode for a floor, and for the effects `none`, `local`, `network` and `account` in that order. */
 const TABLE: Readonly<Record<AgentMode, Readonly<Record<AgentFloor, readonly CallVerdict[]>>>> = {
-  manual: { free: ['go', 'go', 'go', 'go'], gate: ['ask', 'ask', 'ask', 'ask'], 'own-sheet': ['ask', 'ask', 'ask', 'ask'] },
-  edits: { free: ['go', 'go', 'go', 'go'], gate: ['go', 'go', 'ask', 'ask'], 'own-sheet': ['ask', 'ask', 'ask', 'ask'] },
-  plan: { free: ['go', 'go', 'go', 'go'], gate: ['refuse', 'refuse', 'refuse', 'refuse'], 'own-sheet': ['refuse', 'refuse', 'refuse', 'refuse'] },
-  auto: { free: ['go', 'go', 'go', 'go'], gate: ['go', 'go', 'go', 'go'], 'own-sheet': ['go', 'go', 'go', 'go'] }
+  manual: { free: ['go', 'go', 'go', 'go'], gate: ['ask', 'ask', 'ask', 'ask'], 'own-sheet': ['ask', 'ask', 'ask', 'ask'], 'each-call': ['ask', 'ask', 'ask', 'ask'] },
+  edits: { free: ['go', 'go', 'go', 'go'], gate: ['go', 'go', 'ask', 'ask'], 'own-sheet': ['ask', 'ask', 'ask', 'ask'], 'each-call': ['ask', 'ask', 'ask', 'ask'] },
+  plan: { free: ['go', 'go', 'go', 'go'], gate: ['refuse', 'refuse', 'refuse', 'refuse'], 'own-sheet': ['refuse', 'refuse', 'refuse', 'refuse'], 'each-call': ['refuse', 'refuse', 'refuse', 'refuse'] },
+  auto: { free: ['go', 'go', 'go', 'go'], gate: ['go', 'go', 'go', 'go'], 'own-sheet': ['go', 'go', 'go', 'go'], 'each-call': ['ask', 'ask', 'ask', 'ask'] }
 }
 
 describe('what a call of an AI agent gets in each mode', () => {

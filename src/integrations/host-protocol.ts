@@ -9,6 +9,8 @@ import { isUsableName } from '../standards/type-spec.js'
 import { fractionOf } from '../protocols/resolution/progress.js'
 import { MAX_CONDITION_ID_CHARS, isConditionWords } from './condition-report.js'
 import { isProgressLine } from './progress-line.js'
+import { statementOf } from './report-facts.js'
+import type { ReportFactSet } from './report-facts.js'
 
 /** Most arguments one call carries, the bound `use.call` has. */
 const MAX_ARGS = 16
@@ -89,8 +91,8 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
  * `deadlineAt` as the moment it must be answered by, or `Infinity` when the browser sets no time for it (a function of an Account that declares no deadline).
  */
 export type ToIntegration =
-  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. `partition` only on a call that serves a site's own request, handed on as `IntegrationCallContext.partition`. `siteId` only on a call that serves a site, handed on as `IntegrationCallContext.siteId`. */
-  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk, readonly partition?: string, readonly siteId?: string }
+  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. `partition` only on a call that serves a site's own request, handed on as `IntegrationCallContext.partition`. `siteId` only on a call that serves a site, handed on as `IntegrationCallContext.siteId`. `passedOver` only when a row above could not be asked, handed on as `IntegrationCallContext.passedOver`. */
+  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk, readonly partition?: string, readonly siteId?: string, readonly passedOver?: true }
   /** The partitions the browser retired, for the function `OrivonIntegrationHost.onForget` registered: at most `MAX_FORGET_PARTITIONS`. With `all` the person cleared cached data, every stamp is retired and `partitions` is empty. `siteIds` only on a Delete: the site ids of the retired sites that this integration was handed, at most `MAX_FORGET_PARTITIONS`, beside the stamps the Delete retired or, when the host holds none of them, alone; a clear names none. */
   | { readonly type: 'forget', readonly id: number, readonly partitions: readonly string[], readonly all?: true, readonly siteIds?: readonly string[] }
   | { readonly type: 'cancel', readonly id: number }
@@ -104,6 +106,8 @@ export type ToIntegration =
   /** `platformCode` is `BUDGET_REASON` when the failure is a `limit` that is a spent daily budget, the one `platformCode` a document may rely on, and is absent otherwise. */
   | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly platformCode?: typeof BUDGET_REASON }
   | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
+  /** A datagram channel for one identity: the stream has no far end of its own, since each datagram names one. */
+  | { readonly type: 'tunnel-open', readonly id: number, readonly kind: 'udp', readonly isolation: string }
   /** The answer to a `row-fetch`: the server's response as data, its body read to the end within `ROW_FETCH.bodyBytes`. A failure carries the code alone. */
   | { readonly type: 'row-fetched', readonly id: number, readonly ok: true, readonly status: number, readonly statusText: string, readonly headers: ReadonlyArray<readonly [string, string]>, readonly body: Uint8Array }
   | { readonly type: 'row-fetched', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
@@ -114,7 +118,8 @@ export type ToIntegration =
  * answering, which this request is made inside.
  */
 export type FromIntegration =
-  | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: true }
+  /** `tunnel` says `provideTunnel` has run, and `datagrams` that it was given an opener of datagram channels too. */
+  | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: boolean, readonly datagrams?: boolean }
   /** The host's preload refused to take `code` because the implementation lacks `missing`, functions of the standard that the integration was built without. */
   | { readonly type: 'lacks', readonly code: string, readonly missing: readonly string[] }
   /** `proven` (true, when the function said its answer is proven by `IntegrationCallContext.prove`) and `block` (the block it said it proved it at) travel beside the value, never inside it. */
@@ -157,6 +162,8 @@ export type FromIntegration =
    * or are empty once cleaned, which the browser drops and logs the same way. `standing` is the page's `{ standing: true }`: the report states what is wrong now, and it comes only with words.
    */
   | { readonly type: 'condition', readonly id: string, readonly words?: string, readonly standing?: true }
+  /** `orivonIntegration.report(facts, detail?)`: what a bug report states of the integration. With neither, the page gave a statement that breaks a rule, which the browser logs and drops. */
+  | { readonly type: 'report', readonly facts?: ReportFactSet, readonly detail?: string }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
   /**
@@ -220,12 +227,12 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
   const { type, id } = data
   switch (type) {
     case 'ready': {
-      const extra = keysOnly(data, ['type', 'provides', 'tunnel'])
+      const extra = keysOnly(data, ['type', 'provides', 'tunnel', 'datagrams'])
       if (extra !== undefined) return refuse(undefined, extra)
       if (!Array.isArray(data.provides) || data.provides.length > MAX_PROVIDED || !data.provides.every((code) => typeof code === 'string' && parseStandardCode(code) !== null)) return refuse(undefined, 'provides is a list of standard codes')
-      if (data.tunnel === undefined) return { ok: true, message: { type, provides: [...data.provides as string[]] } }
-      if (data.tunnel !== true) return refuse(undefined, 'tunnel is true when the integration registered its opener')
-      return { ok: true, message: { type, provides: [...data.provides as string[]], tunnel: true } }
+      if (data.tunnel !== undefined && data.tunnel !== true) return refuse(undefined, 'tunnel is true when the integration registered its opener')
+      if (data.datagrams !== undefined && typeof data.datagrams !== 'boolean') return refuse(undefined, 'datagrams is true or false')
+      return { ok: true, message: { type, provides: [...data.provides as string[]], ...(data.tunnel === true ? { tunnel: true } : {}), ...(data.datagrams === true ? { datagrams: true } : {}) } }
     }
     case 'lacks': {
       const extra = keysOnly(data, ['type', 'code', 'missing'])
@@ -331,6 +338,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (data.standing === undefined) return { ok: true, message: { type, id: data.id, words: data.words } }
       return data.standing === true ? { ok: true, message: { type, id: data.id, words: data.words, standing: true } } : refuse(undefined, 'a condition is standing as true, or it has no mark')
     }
+    case 'report': {
+      const extra = keysOnly(data, ['type', 'facts', 'detail'])
+      if (extra !== undefined) return refuse(undefined, extra)
+      if (data.facts === undefined && data.detail === undefined) return { ok: true, message: { type } }
+      const statement = statementOf(data.facts, data.detail)
+      return statement === undefined ? refuse(undefined, 'report facts are within the rules of the report member, or neither facts nor detail is sent') : { ok: true, message: { type, ...statement } }
+    }
     case 'tunnel-opened': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'failure', 'detail'])
       if (extra !== undefined) return refuse(id, extra)
@@ -377,16 +391,17 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
   if (!isId(id)) return refuse(undefined, 'a message names its request')
   switch (type) {
     case 'call': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof', 'row', 'partition', 'siteId'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof', 'row', 'partition', 'siteId', 'passedOver'])
       if (extra !== undefined) return refuse(id, extra)
-      const { code, fn, args, depth, deadlineAt, proof, row, partition, siteId } = data
+      const { code, fn, args, depth, deadlineAt, proof, row, partition, siteId, passedOver } = data
       if (typeof code !== 'string' || parseStandardCode(code) === null || !isUsableName(fn) || !isArgs(args)) return refuse(id, 'call names a code, a function and a list of arguments')
       if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !(Number.isFinite(deadlineAt) || deadlineAt === Number.POSITIVE_INFINITY)) return refuse(id, 'call carries its depth and its deadline')
       if (proof !== undefined && !isProofAsk(proof)) return refuse(id, 'proof is with or only')
+      if (passedOver !== undefined && passedOver !== true) return refuse(id, 'passedOver is true or left out')
       if (row !== undefined && !isRowAsk(row)) return refuse(id, 'row names a row of the load order')
       if (partition !== undefined && !isPartition(partition)) return refuse(id, 'partition is the text the browser stamped a site with')
       if (siteId !== undefined && !isSiteId(siteId)) return refuse(id, 'siteId is the text the browser made for a site')
-      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: rowAskOf(row) }), ...(partition === undefined ? {} : { partition }), ...(siteId === undefined ? {} : { siteId }) } }
+      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: rowAskOf(row) }), ...(partition === undefined ? {} : { partition }), ...(siteId === undefined ? {} : { siteId }), ...(passedOver === undefined ? {} : { passedOver }) } }
     }
     case 'forget': {
       const extra = keysOnly(data, ['type', 'id', 'partitions', 'all', 'siteIds'])
@@ -436,12 +451,14 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       return { ok: true, message: { type, id, ok: true, status, statusText, headers: (headers as Array<[string, string]>).map(([name, value]): [string, string] => [name, value]), body } }
     }
     case 'tunnel-open': {
-      const extra = keysOnly(data, ['type', 'id', 'host', 'port', 'isolation'])
+      const udp = data.kind !== undefined
+      const extra = keysOnly(data, udp ? ['type', 'id', 'kind', 'isolation'] : ['type', 'id', 'host', 'port', 'isolation'])
       if (extra !== undefined) return refuse(id, extra)
-      const { host, port, isolation } = data
-      if (typeof host !== 'string' || host.length === 0 || host.length > MAX_HOST_LENGTH || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65_535) return refuse(id, 'tunnel-open names a host and a port')
+      const { kind, host, port, isolation } = data
+      if (udp && kind !== 'udp') return refuse(id, 'the only kind a tunnel-open names is udp')
+      if (!udp && (typeof host !== 'string' || host.length === 0 || host.length > MAX_HOST_LENGTH || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65_535)) return refuse(id, 'tunnel-open names a host and a port')
       if (typeof isolation !== 'string' || isolation.length === 0 || isolation.length > MAX_ISOLATION_LENGTH) return refuse(id, 'tunnel-open carries the isolation token of the connection')
-      return { ok: true, message: { type, id, host, port, isolation } }
+      return { ok: true, message: udp ? { type, id, kind: 'udp', isolation } : { type, id, host: host as string, port: port as number, isolation } }
     }
     default:
       return refuse(id, 'an unknown message type')

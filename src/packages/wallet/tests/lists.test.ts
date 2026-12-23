@@ -1,4 +1,4 @@
-// test:changed reads src/main/integrations/ src/standards/ src/wallet/ src/loader/
+// test:changed reads src/main/integrations/ src/standards/ src/wallet/ src/loader/ src/packages/coin-lib/
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { describe, expect, it } from 'vitest'
 import { parseManifest } from '../../../loader/manifest/manifest.js'
@@ -12,13 +12,13 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { pinOfList } from '../../../wallet/address-list.js'
 import type { DerivationListInfo } from '../../../wallet/address-list.js'
-import { formatText, parseFormat, taprootPartnerOf } from '../../../wallet/btc/btc-format.js'
-import { PURPOSE_OF_KIND, coinOf } from '../../../wallet/btc/btc-paths.js'
+import { formatText, parseFormat, taprootPartnerOf } from '../../coin-lib/btc/btc-format.js'
+import { PURPOSE_OF_KIND, coinOf } from '../../coin-lib/btc/btc-paths.js'
 import { listFits } from '../../../wallet/compatibility.js'
 import { coinRequires } from '../../../wallet/crypto.js'
 import { createEthCrypto } from '../eth/crypto.js'
-import { derivePrivateKey } from '../../../wallet/keys/hd.js'
-import { seedFromPhrase } from '../../../wallet/keys/mnemonic.js'
+import { derivePrivateKey } from '../../coin-lib/keys/hd.js'
+import { seedFromPhrase } from '../../coin-lib/keys/mnemonic.js'
 import { parseTemplate, templatesCollide } from '../../../wallet/key-list.js'
 import { ACCOUNT_DESCRIPTORS, LINKS_DECLARATION_ID, walletManifest } from '../integration/declaration.js'
 import { LIST_DECLARATIONS, LIST_IDS, LIST_STARTS, WALLET_LISTS } from '../integration/lists.js'
@@ -53,10 +53,10 @@ describe('the Address lists of the wallet package', () => {
       const list = WALLET_LISTS[at] as WalletList
       expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'data', icon: list.icon, codes: [list.code], paths: [{ code: list.code, pathTemplate: list.pathTemplate, ...(list.format === undefined ? {} : { format: list.format }) }] })
     }
-    const paths = ['index.html', 'panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js']
+    const paths = ['index.html', 'panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js', 'transfer.js']
     const read = parseManifest(walletManifest(paths))
     expect(read.ok).toBe(true)
-    expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS])
+    expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS, 'transfer'])
     expect(read.ok ? read.manifest.integrations?.filter((declaration) => declaration.type === 'address-list') : []).toEqual(LIST_DECLARATIONS)
   })
 
@@ -65,8 +65,8 @@ describe('the Address lists of the wallet package', () => {
     expect(Object.keys(packet.scripts).filter((path) => path.includes('list'))).toEqual([])
   })
 
-  it('are listed in the build with the Account, the Ethereum Crypto and the links row, in the one listing of the packet', () => {
-    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS])
+  it('are listed in the build with the Account, the Ethereum Crypto, the links row and the transfer, in the one listing of the packet', () => {
+    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS, 'transfer'])
   })
 
   it('start off for the four networks that hold no value, and as any added row starts otherwise: no list is allowed in a private window from the start', () => {

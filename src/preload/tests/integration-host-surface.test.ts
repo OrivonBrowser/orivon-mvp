@@ -287,11 +287,11 @@ describe('a call from the browser', () => {
     provideOne(runtime.bridge, CODE, dispatch)
     port.arrive(call({ args: ['0xabc'] }))
     await flush()
-    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'], undefined, undefined, undefined, undefined)
+    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'], undefined, undefined, undefined, undefined, undefined)
     expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 4, ok: true, value: { height: 5 } })
   })
 
-  it('hands the function the id of the site the call serves as its last argument, and none when the call names none', async () => {
+  it('hands the function the id of the site the call serves, and none when the call names none', async () => {
     const runtime = createHostRuntime({ [CODE]: ['chainId'] })
     const port = end()
     runtime.accept(port)
@@ -300,8 +300,19 @@ describe('a call from the browser', () => {
     port.arrive(call({ partition: 'space-a', siteId: 'id-a' }))
     port.arrive(call({ id: 5 }))
     await flush()
-    expect(dispatch).toHaveBeenNthCalledWith(1, 4, 'chainId', 2, 99, [], undefined, undefined, 'space-a', 'id-a')
-    expect(dispatch).toHaveBeenNthCalledWith(2, 5, 'chainId', 2, 99, [], undefined, undefined, undefined, undefined)
+    expect(dispatch).toHaveBeenNthCalledWith(1, 4, 'chainId', 2, 99, [], undefined, undefined, 'space-a', 'id-a', undefined)
+    expect(dispatch).toHaveBeenNthCalledWith(2, 5, 'chainId', 2, 99, [], undefined, undefined, undefined, undefined, undefined)
+  })
+
+  it('hands the function that a row above was passed over only when the call says so', async () => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    const port = end()
+    runtime.accept(port)
+    const dispatch = vi.fn(async () => await Promise.resolve({ ok: true, value: null }))
+    provideOne(runtime.bridge, CODE, dispatch)
+    port.arrive(call({ passedOver: true }))
+    await flush()
+    expect(dispatch).toHaveBeenNthCalledWith(1, 4, 'chainId', 2, 99, [], undefined, undefined, undefined, undefined, true)
   })
 
   it('replies the code the function threw, and unavailable for any other spelling or a dispatcher that fails', async () => {
@@ -426,6 +437,22 @@ describe('a call from the browser', () => {
     expect(runtime.tunnel).toBe(bridge)
     post?.({ type: 'tunnel-opened', id: 8, ok: true })
     expect(port.sent).toEqual([{ type: 'tunnel-opened', id: 8, ok: true }])
+  })
+
+  it('hands a datagram channel to the tunnel, and a host that is no tunnel\'s refuses it as denied', () => {
+    const opened: unknown[] = []
+    const runtime = createHostRuntime({}, () => ({ bridge: { provide: () => {} }, open: (message) => { opened.push(message) } }))
+    const port = end()
+    runtime.accept(port)
+    port.arrive({ type: 'tunnel-open', id: 8, kind: 'udp', isolation: 'token' })
+    expect(opened).toEqual([{ type: 'tunnel-open', id: 8, kind: 'udp', isolation: 'token' }])
+    expect(port.sent).toEqual([])
+
+    const other = createHostRuntime({})
+    const plain = end()
+    other.accept(plain)
+    plain.arrive({ type: 'tunnel-open', id: 9, kind: 'udp', isolation: 'token' })
+    expect(plain.sent).toEqual([{ type: 'tunnel-opened', id: 9, ok: false, failure: 'denied' }])
   })
 
   it('drops a tunnel-open without the isolation token as a message it cannot read', () => {

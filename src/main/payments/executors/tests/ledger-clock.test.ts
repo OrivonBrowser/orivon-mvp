@@ -5,15 +5,13 @@ import { emptyTriageState } from '../../../../wallet/address-groups.js'
 import { createPaymentsServices } from '../../payments-subsystem.js'
 import type { PaymentsOptions } from '../../payments-subsystem.js'
 import { createChannelExecutor } from '../facilitator-channel.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
-import { createThorchainExecutor } from '../thorchain.js'
-import { createUniswapExecutor } from '../uniswap.js'
+import { directExecutor } from './rig.js'
 
 const clocks = vi.hoisted(() => ({ made: [] as Array<(() => number) | undefined> }))
 
-vi.mock('../nonce-ledger.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../nonce-ledger.js')>()
-  return { ...real, createNonceLedger: (now?: () => number, after?: Parameters<typeof real.createNonceLedger>[1]) => { clocks.made.push(now); return real.createNonceLedger(now, after) } }
+vi.mock('../place-ledger.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../place-ledger.js')>()
+  return { ...real, createPlaceLedger: (now?: () => number, after?: Parameters<typeof real.createPlaceLedger>[1]) => { clocks.made.push(now); return real.createPlaceLedger(now, after) } }
 })
 
 const NEVER = (): never => { throw new Error('no ports here') }
@@ -22,10 +20,8 @@ const monotonic = (): number => 7
 
 describe('the ledger an executor makes when it is given none', () => {
   it.each([
-    ['a direct transfer', () => createDirectTransferExecutor({ now, monotonic, testNetworks: () => false, receiptsProvable: () => true, portsFor: NEVER })],
-    ['a swap on Uniswap', () => createUniswapExecutor({ now, monotonic, receiptsProvable: () => true, portsFor: NEVER })],
-    ['a leg of an installed facilitator', () => createChannelExecutor({ now, monotonic, receiptsProvable: () => true, portsFor: NEVER, stepsOf: () => undefined, statusOf: async () => undefined }, 'facilitator')],
-    ['a swap on THORChain', () => createThorchainExecutor({ now, monotonic, receiptsProvable: () => true, portsFor: NEVER })]
+    ['a direct transfer', () => directExecutor({ now, monotonic, testNetworks: () => false, receiptsProvable: () => true, portsFor: NEVER })],
+    ['a leg of an installed facilitator', () => createChannelExecutor({ now, monotonic, receiptsProvable: () => true, portsFor: NEVER, source: NEVER, sign: NEVER, send: async () => 'unsent', money: () => undefined, stepsOf: () => undefined, statusOf: async () => undefined }, 'facilitator')]
   ])('reads time on the monotonic clock of the executor of %s', (_name, make) => {
     clocks.made.length = 0
     make()
@@ -42,6 +38,8 @@ describe('the ledger the payments services share among the executors', () => {
       entries: () => [],
       callInternal: () => undefined,
       provenRead: () => undefined,
+      broadcastSigned: () => undefined,
+      money: () => undefined,
       readers: () => undefined,
       triage: emptyTriageState,
       testNetworks: () => false,

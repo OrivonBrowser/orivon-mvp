@@ -25,6 +25,9 @@ interface AssetRow {
   readonly decimals: number
   readonly label: string
   readonly chain: string
+  readonly code: string
+  /** What the sentence of a coin no Account can send calls it. */
+  readonly coin: string
 }
 
 interface SendContext {
@@ -83,7 +86,6 @@ let pause: ReturnType<typeof setTimeout> | undefined
 let poller: ReturnType<typeof setTimeout> | undefined
 let misses = 0
 
-const coinOf = (asset: AssetRow): string => asset.chain === 'Bitcoin' ? 'BTC_0_1' : 'ETH_0_1'
 const assetNow = (): AssetRow | undefined => known?.assets.find((asset) => asset.id === form.asset)
 
 function answerOf (reply: Record<string, unknown>): Answer | null {
@@ -94,7 +96,8 @@ function answerOf (reply: Record<string, unknown>): Answer | null {
 
 /** The sentence for a reply that is no answer: the code main refused with, or the page's plain refusal. */
 function refusalOf (reply: Record<string, unknown>, text: string, asset: AssetRow): string {
-  if (typeof reply['refused'] === 'string') return lookupRefusalWords(reply['refused'], text, asset)
+  // A refusal of the typed text carries its sentence: main's, or the one the Crypto of the coin wrote.
+  if (typeof reply['refused'] === 'string') return typeof reply['words'] === 'string' ? reply['words'] : lookupRefusalWords(reply['refused'], text, asset)
   const words = refusalWords(reply)
   return words === null || words === '' ? lookupRefusalWords('', text, asset) : words
 }
@@ -238,7 +241,7 @@ function paint (): void {
   show(ui.to, form.text)
   show(ui.amount, form.amount)
   ui.unit.textContent = row.unit
-  const from = known.from[coinOf(row)]
+  const from = known.from[row.code]
   replaceChildren(ui.from,
     from === undefined ? noFromWords(row) : 'From ',
     from === undefined ? null : h('strong', { textContent: from.label }),

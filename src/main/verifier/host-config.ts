@@ -12,6 +12,8 @@ import { ccipDirectFor, proxyAsksNow, recordHttpDirectFor, tunnelFront, tunnelPr
 import type { InstalledSources } from './installed-sources.js'
 import { localNodeStandsIn } from './local-nodes.js'
 import { loopbackPort, routePort } from './loopback-port.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
+import type { TunnelKind } from '../route/route-state.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { hostShell } from './shell-serves.js'
 import { ethTestSeam, loadOrderOverrideLine, tellOverrideOnce } from './test-seam.js'
@@ -32,6 +34,8 @@ export interface HostConfigInputs {
   readonly requestsCarried: () => boolean
   /** The tunnels that have carried a response back already, read with it. Left out in a test that has none. */
   readonly tunnelsAnswered?: () => readonly AnsweredRoute[]
+  /** The names of the tunnels (`tunnel-names.ts`), read with them. Left out in a test that has none. */
+  readonly tunnelNames?: () => Readonly<Record<TunnelKind, string>>
   /** The address schemes integrations claim, with the row that answers each, as the address table holds them. */
   readonly protocolSchemes: () => readonly SchemeClaim[]
   readonly store: () => VerifierStore
@@ -55,6 +59,9 @@ export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam 
   return rows.map((row): LoadRow => declaredGateways(row) ? { ...row, mode: 'on' } : row)
 }
 
+/** `of`, for every tunnel there is or has been. */
+const forEachTunnel = <T>(of: (tunnel: TunnelKind) => T): Record<TunnelKind, T> => Object.fromEntries(knownTunnels().map((tunnel) => [tunnel, of(tunnel)]))
+
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {
   const { routesOf } = inputs
   const seam = ethTestSeam()
@@ -77,7 +84,8 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const protocolSchemes = inputs.protocolSchemes()
   return {
     port: loopbackPort(),
-    routePorts: { nym: routePort('nym'), socks5: routePort('socks5'), integration: routePort('integration') },
+    routePorts: forEachTunnel(routePort),
+    ...(inputs.tunnelNames && { tunnelNames: inputs.tunnelNames() }),
     nameResolvers,
     namePaths,
     ...(requestsCarried && { requestsCarried: true }),
@@ -94,8 +102,9 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(front === undefined ? {} : { front }),
     profileFronts,
     dnsOverHttps: seam?.dnsOverHttps ?? DEFAULT_ENDPOINTS.dnsOverHttps,
-    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
-    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
+    tunnelSitesReadNodes: forEachTunnel(nodesMayServeTunnelSites),
+    tunnelSitesReadIntegrations: forEachTunnel(integrationsMayServeTunnelSites),
+    ...(nodesRunThroughTunnel() && { nodesRouted: true }),
     nameSchemes: stored.allNameSchemes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }) }),
     shell: hostShell(), ...proxyAsksNow(),

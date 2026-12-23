@@ -2,11 +2,30 @@
 // site Level 4, no provider warns, the person has not switched the rule off, and the person has not taken this site's
 // connection back. Pure: the facts are handed in and the answer is plain data.
 
+import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
+import { COIN_CODES } from '../../standards/coins/index.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
+
 /** The codes a site connection is made of. Everything else a site asks for, a network or a store of files included, is asked. */
-export const WALLET_CONNECT_CODES: ReadonlySet<string> = new Set(['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'])
+export const WALLET_CONNECT_CODES: ReadonlySet<string> = new Set(COIN_CODES)
 
 /** The read-only network codes a connect may ask beside the wallet's own: reading the chain changes nothing and spends nothing, so it does not put the question to the person. */
 const READ_ONLY_NETWORK: ReadonlyMap<string, string> = new Map([['ETH_NET_0_1_READONLY', 'read'], ['BTC_NET_0_1_READONLY', 'read']])
+
+/** Whether `code` is one no site may hold (`browserOnly`): a site's ask for it is answered as for a code nothing defines, so a connect never carries it. */
+const closedToSites = (code: string): boolean => OFFICIAL_MODULES.some((module) => module.browserOnly === true && satisfiesCode(module.code, code))
+
+/**
+ * The same list made from what the active Cryptos declare they use: the read-only form of a network code among their uses, asked by its `read` group.
+ * A code that can do more than read (a full network code, whose `read` group a site asks by name) is not one, and neither is the read-only form of any
+ * other kind of code or of a network closed to sites, which a Crypto may read for itself (a test network).
+ */
+export function readOnlyNetworksOf (uses: readonly { readonly code: string }[]): ReadonlyMap<string, string> {
+  return new Map(uses.flatMap(({ code }) => {
+    const parsed = parseStandardCode(code)
+    return parsed?.profile === 'READONLY' && parsed.name.endsWith('_NET') && !closedToSites(code) ? [[code, 'read'] as const] : []
+  }))
+}
 
 export const isWalletConnectCode = (code: string): boolean => WALLET_CONNECT_CODES.has(code)
 
@@ -46,7 +65,7 @@ export interface AskedRow {
  * or the read group of a read-only network code. A single row of any other code (a broadcast, a store of files, a code no module describes) puts the whole question to the person, because one
  * answer names every row it grants.
  */
-export function onlyWalletRows (rows: readonly AskedRow[]): boolean {
+export function onlyWalletRows (rows: readonly AskedRow[], readOnly: ReadonlyMap<string, string> = READ_ONLY_NETWORK): boolean {
   return rows.some((row) => isWalletConnectCode(row.code)) &&
-    rows.every((row) => row.group !== undefined && (isWalletConnectCode(row.code) || READ_ONLY_NETWORK.get(row.code) === row.group))
+    rows.every((row) => row.group !== undefined && (isWalletConnectCode(row.code) || readOnly.get(row.code) === row.group))
 }

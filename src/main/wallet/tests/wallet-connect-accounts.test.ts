@@ -1,11 +1,11 @@
 // More than one Account can answer for a code: the question names them, draws each with where it is kept and the address it would
 // give, and what is kept when it is answered is the Account the person was shown.
+import { compressedPublicKey } from '../../../../test/support/recorded-coin-bytes.js'
 import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { describe, expect, it } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { choiceFor } from '../../../wallet/address-groups.js'
-import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 
 import { addressText, shortAddress } from '../address-views.js'
 import { createConnections } from '../connections.js'
@@ -15,7 +15,7 @@ import { applyChoices } from '../site-choice.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
-import { OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
+import { OTHER_SITE, SITE, walletFixture, testSpeller } from './wallet-fixture.js'
 import { btcTestCryptoOffer } from './btc-package-support.js'
 import { ethTestCryptoOffer } from './eth-package-support.js'
 import { TEST_LISTS } from './wallet-lists.js'
@@ -47,6 +47,7 @@ async function twoAccounts (label = 'Savings', order = 50) {
     triage: fixture.triage,
     kindOf: () => undefined,
     events: createWalletEvents(),
+    speller: testSpeller,
     installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS })
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })

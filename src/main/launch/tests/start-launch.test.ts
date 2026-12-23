@@ -2,6 +2,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { NYM_ID } from '../../../packages/nym/declaration.js'
+import { NYM_PACKET } from '../../../packages/nym/listing.js'
+import { serializeInstalled } from '../../integrations/entry-codec.js'
+import { INSTALLED_FILE, INTEGRATIONS_DIR } from '../../integrations/stored-file.js'
 import { PACKAGE_PROGRAM, SOURCE_PROGRAM } from '../program-names.js'
 import { everywhereBeforeReady } from '../../settings/settings-file.js'
 import { startLaunch, takeSourceIdentity } from '../start-launch.js'
@@ -25,6 +31,18 @@ function fakeApp (lock: boolean): { app: Parameters<typeof startLaunch>[0], call
   const setPath = vi.fn()
   const app = { getPath: () => home, setPath, exit, requestSingleInstanceLock: calls, releaseSingleInstanceLock: release, isPackaged: true, getAppPath: () => '/app', commandLine: { hasSwitch: () => false } }
   return { app: app as unknown as Parameters<typeof startLaunch>[0], calls, exit, release, setPath }
+}
+
+/** The row of the Nym package as the first start adds it, in the profile at \`dir\`: a private session is held to a tunnel only where a row of it is on. */
+function addNym (dir: string): void {
+  const origin = `https://${NYM_PACKET.address}`
+  const declaration = { id: NYM_ID, name: 'Nym', type: 'tunnel' as const, hosting: 'page' as const, kinds: ['tcp' as const] }
+  const row = {
+    id: `${origin}#${NYM_ID}`, principal: `integration:${origin}#${NYM_ID}`, type: 'tunnel', key: 'browser', origin, builtIn: false, name: 'Nym', scope: 'browser', state: 'on', order: 1, installedAt: 0,
+    declaration, declarationHash: declarationHashOf(declaration)
+  } as unknown as IntegrationEntry
+  mkdirSync(join(dir, INTEGRATIONS_DIR), { recursive: true })
+  writeFileSync(join(dir, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([row], []))
 }
 
 const run = (app: Parameters<typeof startLaunch>[0], ...args: string[]): ReturnType<typeof startLaunch> => startLaunch(app, ['/opt/Orivon/orivon', ...args], {}, '/opt/Orivon/orivon', tmp)
@@ -138,6 +156,7 @@ describe('a first start of a profile', () => {
   })
 
   it('held to Nym, knows it in its runtime and reads settings that already hold the tunnel, whether it made its directory or was given one', () => {
+    addNym(home)
     const made = run(fakeApp(false).app, '--orivon-private', '--orivon-private-tunnel=nym')
     expect(made?.launch).toMatchObject({ kind: 'private', tunnel: 'nym' })
     expect(everywhereBeforeReady(join(made?.dir ?? '', 'settings.json'))).toBe(true)
@@ -145,6 +164,7 @@ describe('a first start of a profile', () => {
     // A directory the opener made with a settings file that does not hold it: this process writes it again before anything reads it.
     const given = join(tmp, 'orivon-private-abc123')
     mkdirSync(given)
+    addNym(given)
     writeFileSync(join(given, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.tunnel.everywhere': false } }))
     const named = run(fakeApp(false).app, '--orivon-private', `--orivon-private-dir=${given}`, '--orivon-private-tunnel=nym')
     expect(named?.dir).toBe(given)
@@ -157,10 +177,19 @@ describe('a first start of a profile', () => {
     expect(everywhereBeforeReady(join(plain, 'settings.json'))).toBe(false)
   })
 
+  it.each(['t-0123456789abcdef', 'nym'])('does not start, and leaves no directory, when the tunnel it was asked to go through (%s) is not installed', (tunnel) => {
+    const { app, exit } = fakeApp(false)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(run(app, '--orivon-private', `--orivon-private-tunnel=${tunnel}`)).toBeNull()
+    expect(exit).toHaveBeenCalledWith(2)
+    expect(readdirSync(tmp)).toEqual([])
+  })
+
   it('held to Nym, does not start when its settings cannot be set up', () => {
     const given = join(tmp, 'orivon-private-abc125')
     mkdirSync(given)
     mkdirSync(join(given, 'settings.json'))
+    addNym(given)
     const { app, exit } = fakeApp(false)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(run(app, '--orivon-private', `--orivon-private-dir=${given}`, '--orivon-private-tunnel=nym')).toBeNull()
@@ -168,6 +197,7 @@ describe('a first start of a profile', () => {
   })
 
   it('held to Nym, does not start when the directory it would make cannot be set up', () => {
+    addNym(home)
     mkdirSync(join(home, 'settings.json'))
     const { app, exit } = fakeApp(false)
     vi.spyOn(console, 'error').mockImplementation(() => {})

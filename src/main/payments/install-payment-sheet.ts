@@ -40,7 +40,7 @@ export function createShellPaymentSheet (sources: PaymentSheetSources): PaymentS
   return createPaymentSheet({
     plan: () => {
       const services = paymentsServices()
-      return services === undefined ? undefined : { facilitators: services.facilitators, supportedAssets: services.supportedAssets, holdings: services.holdings, codeAt: services.codeAt, rules: currentPaymentRules, scores, now: Date.now }
+      return services === undefined ? undefined : { facilitators: services.facilitators, supportedAssets: services.supportedAssets, holdings: services.holdings, most: services.most, transferCost: services.transferCost, codeAt: services.codeAt, rules: currentPaymentRules, scores, now: Date.now }
     },
     runner: paymentsRunner,
     pending: () => paymentsRunner()?.pending() ?? [],

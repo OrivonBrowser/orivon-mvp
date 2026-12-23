@@ -1,6 +1,6 @@
 // The mark of a built-in integration beside its name, or the letter tile when it names none or the build bundles none.
 // The ids are the ones main sends (each built-in row names its own in `NewBuiltIn.icon`); each file is in `assets/integrations/`, whose
-// README says where it came from, except Nym's, which the tunnel list already bundles.
+// README says where it came from.
 import { h } from './dom.js'
 import { letterTile } from './letter-tile.js'
 
@@ -8,7 +8,6 @@ import { letterTile } from './letter-tile.js'
 export const SERVICE_MARKS: Readonly<Record<string, string>> = {
   anthropic: new URL('../../assets/integrations/anthropic.png', import.meta.url).href,
   bitcoin: new URL('../../assets/integrations/bitcoin.png', import.meta.url).href,
-  boltz: new URL('../../assets/integrations/boltz.svg', import.meta.url).href,
   claude: new URL('../../assets/integrations/claude.png', import.meta.url).href,
   ens: new URL('../../assets/integrations/ens.svg', import.meta.url).href,
   ethereum: new URL('../../assets/integrations/ethereum.svg', import.meta.url).href,
@@ -16,15 +15,12 @@ export const SERVICE_MARKS: Readonly<Record<string, string>> = {
   ipfs: new URL('../../assets/integrations/ipfs.svg', import.meta.url).href,
   ledger: new URL('../../assets/integrations/ledger.png', import.meta.url).href,
   nostr: new URL('../../assets/integrations/nostr.png', import.meta.url).href,
-  nym: new URL('../../assets/tunnels/nym.png', import.meta.url).href,
   ollama: new URL('../../assets/integrations/ollama.png', import.meta.url).href,
   openai: new URL('../../assets/integrations/openai.png', import.meta.url).href,
   openrouter: new URL('../../assets/integrations/openrouter.png', import.meta.url).href,
   orivon: new URL('../../assets/integrations/orivon.png', import.meta.url).href,
   sqlite: new URL('../../assets/integrations/sqlite.png', import.meta.url).href,
   swarm: new URL('../../assets/integrations/swarm.png', import.meta.url).href,
-  thorchain: new URL('../../assets/integrations/thorchain.png', import.meta.url).href,
-  uniswap: new URL('../../assets/integrations/uniswap.svg', import.meta.url).href,
   xai: new URL('../../assets/integrations/xai.png', import.meta.url).href
 }
 

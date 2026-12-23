@@ -4,7 +4,7 @@
 // Windows may hold a file open in the profile's process, so every file is copied on its own and a failure is logged, never
 // raised (a private window must open whatever happens here).
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readdir, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -14,7 +14,7 @@ import { normalizePrefs, parsePrefsFile, serializePrefs } from '../extensions/ex
 import type { ExtensionPrefs } from '../extensions/extension-prefs.js'
 import { parseRegistry, serializeRegistry } from '../extensions/registry.js'
 import type { InstalledExtension } from '../extensions/registry.js'
-import { PROFILES, profilePartition } from '../route/site-partition.js'
+import { allProfiles, profileOfPartition, profilePartition } from '../route/site-partition.js'
 
 const EXTENSION_ID = /^[a-p]{32}$/
 
@@ -54,9 +54,23 @@ function dataFolders (id: string): readonly string[] {
   ]
 }
 
-/** The folders that hold sessions of the profile: the default session's is the profile's own, the others are the tunnels'. */
+/**
+ * The folders that hold sessions of the profile: the default session's is the profile's own, the others are the tunnels'. A tunnel's folder is found on disk too,
+ * since this may run before every tunnel is known.
+ */
 function sessionRoots (profileDir: string): readonly string[] {
-  return [profileDir, ...PROFILES.map((profile) => join(profileDir, 'Partitions', profilePartition(profile, true).replace(/^persist:/, '')))]
+  const partitions = join(profileDir, 'Partitions')
+  const known = allProfiles().map((profile) => profilePartition(profile, true).replace(/^persist:/, ''))
+  const kept = folderNames(partitions).filter((name) => profileOfPartition(`persist:${name}`) !== undefined)
+  return [profileDir, ...[...new Set([...known, ...kept])].map((name) => join(partitions, name))]
+}
+
+function folderNames (path: string): readonly string[] {
+  try {
+    return readdirSync(path)
+  } catch {
+    return []
+  }
 }
 
 /** Runs at most `limit` tasks at a time, in the order they were asked for. */

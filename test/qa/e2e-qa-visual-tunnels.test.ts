@@ -16,7 +16,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { closeSiteInfo, NAMED_HOST_RULES, startAppServer, underName } from '../integrations/use-support.js'
 import { activateTunnel, LONG_TUNNEL_NAME, openTunnelPopup, seedInstalledTunnel, TUNNEL_FROM } from '../integrations/third-party-tunnel-support.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
@@ -62,14 +62,11 @@ for (const scheme of SCHEMES) {
     const titled = await startServer((req, res) => { html(res, `<!doctype html><meta charset="utf-8"><title>Tab ${req.url ?? ''}: a page whose title is long enough to need an ellipsis in the list</title><body>page`) })
     const site = `http://site.qa.test:${new URL(titled.origin).port}/`
     const dir = mkdtempSync(join(tmpdir(), 'orivon-qa-tunnels-'))
-    mkdirSync(join(dir, 'module'))
-    writeFileSync(join(dir, 'module', 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-    writeFileSync(join(dir, 'module', 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
     writeFileSync(join(dir, 'fake.json'), JSON.stringify({ failStart: false, log: join(dir, 'fake.log'), targets: {} }))
     writeFileSync(join(dir, 'fake.log'), '')
     const { app, chrome } = await launchShell({
       scheme,
-      env: { ORIVON_TEST_NYM_MODULE: join(dir, 'module'), ORIVON_TEST_NYM_FAKE: join(dir, 'fake.json') },
+      env: { ...(await standInTunnel(join(dir, 'fake.json'))).env },
       args: ['--host-resolver-rules=MAP site.qa.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
       seedProfile: (userDataDir: string) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.tunnel.everywhere': true } })) }
     })
@@ -106,7 +103,7 @@ for (const scheme of SCHEMES) {
         const off = await roomOf(list)
         check('the first panel with the proxy\'s address field open fits the popup, with no scrollbar', off.content <= off.room, JSON.stringify(off))
         await state(check, app, `tunnel-list-website-always-off-${scheme}`, {
-          expected: 'The popup under the tunnel button on a website, headed "Tunnels" with the website\'s address under the heading, a two-part control "This tab" (selected) and "Browser-wide", two tunnels "Nym" and "Your proxy" with switches that are off, a row "Always use for this site" with a switch that is off and the line "Keeps this choice after the tab closes.", and one sentence under it: "Sites in this tab go direct. A site saved to a tunnel keeps it.". There is no scrollbar. Nothing is cut off and the popup sits inside the window.',
+          expected: 'The popup under the tunnel button on a website, headed "Tunnels" with the website\'s address under the heading, a two-part control "This tab" (selected) and "Browser-wide", two tunnels "Nym mixnet" (with "from nym.orivon.eth" and a small "Open" link under its name) and then "Your proxy", with switches that are off, a row "Always use for this site" with a switch that is off and the line "Keeps this choice after the tab closes.", and one sentence under it: "Sites in this tab go direct. A site saved to a tunnel keeps it.". There is no scrollbar. Nothing is cut off and the popup sits inside the window.',
           action: 'Sent a new tab direct under a tunnelled browser, opened a website in it and pressed the tunnel button.',
           ignore: [FIXTURE_ADDRESS, claim]
         })
@@ -163,7 +160,8 @@ for (const scheme of SCHEMES) {
         const settings = await openSettings(app, chrome, 'tunnels')
         await settings.waitForSelector('#row-route-kind select')
         const label = `${LONG_TUNNEL_NAME} · from ${TUNNEL_FROM}`
-        check('the choice lists the two built in and the installed tunnel named with its site', (await settings.locator('#row-route-kind option').allTextContents()).join('|') === `Nym (built in)|Your own SOCKS5 address|${label}`)
+        const choices = await settings.locator('#row-route-kind option').allTextContents()
+        check('the choice lists the person\'s proxy, the Nym tunnel and the installed tunnel named with its site', choices.length === 3 && choices.includes('Your own SOCKS5 address') && choices.includes(label) && choices.some((choice) => choice.startsWith('Nym')), choices.join('|'))
         check('the saved choice shows it selected', await settings.locator('#row-route-kind select').inputValue() === 'integration')
         check('its row does not run past the page', await settings.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await prepareWindow(app)
@@ -177,7 +175,7 @@ for (const scheme of SCHEMES) {
         await settings.waitForSelector('#row-route-kind .route-confirm')
         await settings.mouse.move(1180, 300)
         checkState(check, await captureState(app, `settings-tunnels-integration-ask-${scheme}`, {
-          expected: 'orivon://settings on Tunnels, the "Default tunnel" row now showing "Nym (built in)" in its drop-down because nothing was saved yet. Under the help text sits a tinted rounded box holding a paragraph in dim type that starts "While all of Orivon\'s traffic goes through the default tunnel, Orivon\'s own requests depend on Mixer relay that gives every tab a circuit of its own, wider" and goes on to say that the list that can switch integrations off goes through it and that there is no other tunnel and no direct connection to fall back to. Under the paragraph two buttons: Cancel and "Use Mixer relay that gives every tab a circuit of its own, wider" (the whole name on one line, inside the button). The text wraps inside the box and nothing is cut at its edges.',
+          expected: 'orivon://settings on Tunnels, the "Default tunnel" row now showing the Nym tunnel in its drop-down because nothing was saved yet. Under the help text sits a tinted rounded box holding a paragraph in dim type that starts "While all of Orivon\'s traffic goes through the default tunnel, Orivon\'s own requests depend on Mixer relay that gives every tab a circuit of its own, wider" and goes on to say that the list that can switch integrations off goes through it and that there is no other tunnel and no direct connection to fall back to. Under the paragraph two buttons: Cancel and "Use Mixer relay that gives every tab a circuit of its own, wider" (the whole name on one line, inside the button). The text wraps inside the box and nothing is cut at its edges.',
           action: 'Picked Nym, then picked the installed tunnel again in the Default tunnel drop-down, without pressing Use.'
         }))
       })
@@ -195,25 +193,25 @@ for (const scheme of SCHEMES) {
         await visit(app, chrome, `${underName(served).origin}/`)
         const popup = await openTunnelPopup(app, chrome)
         const rowsOf = async (): Promise<string> => (await popup.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['tunnel'] ?? ''}`))).join('|')
-        check('three tunnels, the installed one last, named with the site it came from', await rowsOf() === 'nym|socks5|integration' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`)
+        check('three tunnels in the person\'s order, the tunnel added to the profile after the other on top and the proxy last, each named with the site it came from', await rowsOf() === 'nym|integration|socks5' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`, await rowsOf())
         check('the popup does not scroll sideways', await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-tunnels-integration-${scheme}`, {
-          expected: 'The tunnel popup under the tunnel button of the address bar is open on its tab panel: a bold title "Tunnels" over the page\'s address, a two-part control "This tab" (selected) and "Browser-wide", then three rounded rows, each with a round icon at the left, its name and a switch at the right, every switch off. The first reads "Nym" with its logo, the second "Your proxy" with the generic tunnel icon. The third has the generic tunnel icon and its long name "Mixer relay that gives every tab a circuit of its own, wider" wrapped over several lines inside the row, with the dim line "from https://tunnels.long-named-site.example" under it; the switch stays at the right end, in its place, and no text runs under it or past the popup\'s edge. Under the rows a row "Always use for this site" with a switch that is off, and the one sentence under it. Nothing overlaps or is cut.',
+          expected: 'The tunnel popup under the tunnel button of the address bar is open on its tab panel: a bold title "Tunnels" over the page\'s address, a two-part control "This tab" (selected) and "Browser-wide", then three rounded rows, each with the generic tunnel icon at the left, its name and a switch at the right, every switch off. The first reads "Nym mixnet" with the dim line "from nym.orivon.eth" and a small "Open" link under it, the third "Your proxy" with its address field under it. The second has its long name "Mixer relay that gives every tab a circuit of its own, wider" wrapped over several lines inside the row, with the dim line "from https://tunnels.long-named-site.example" under it; the switch stays at the right end, in its place, and no text runs under it or past the popup\'s edge. Under the rows a row "Always use for this site" with a switch that is off, and the one sentence under it. Nothing overlaps or is cut.',
           action: 'Visited a website on a mapped name in a profile that had a tunnel installed and active, and pressed the tunnel button.',
           ignore: [NAMED_ADDRESS, POPUP_ORIGIN]
         })
 
         await popup.click('#tunnel-tab-browser')
         await popup.waitForSelector('.tunnel-row[data-tunnel="integration"]')
-        check('the Browser-wide panel lists the same three tunnels, the installed one last', await rowsOf() === 'nym|socks5|integration')
+        check('the Browser-wide panel lists the same three tunnels in the same order', await rowsOf() === 'nym|integration|socks5', await rowsOf())
         await popup.click('#tunnel-switch-integration')
         await popup.waitForSelector('#tunnel-prompt-installed')
         check('turning the installed tunnel on browser-wide asks first, naming it', (await popup.locator('#tunnel-prompt-installed').textContent())?.includes(LONG_TUNNEL_NAME) === true)
         check('the question and its buttons stay in view', await popup.evaluate(() => (document.querySelector('#tunnel-prompt-proceed') as HTMLElement).getBoundingClientRect().bottom <= window.innerHeight && document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-browser-wide-integration-ask-${scheme}`, {
-          expected: 'The tunnel popup on its Browser-wide panel ("Browser-wide" selected in the two-part control), the three tunnel rows as before, the switch of the third one now pressed, then a row "Also use for IPFS and Swarm nodes" with its switch off, and a tinted rounded box with a paragraph in dim type that starts "While all of Orivon\'s traffic goes through" and names "Mixer relay that gives every tab a circuit of its own, wider", wrapped inside the box. Under the paragraph the buttons "Cancel" and "Proceed" are fully visible. The box and the popup sit inside the window and nothing is cut off.',
+          expected: 'The tunnel popup on its Browser-wide panel ("Browser-wide" selected in the two-part control), the three tunnel rows as before, the switch of the second one (the long name) now pressed, then a row "Also use for IPFS and Swarm nodes" with its switch off, and a tinted rounded box with a paragraph in dim type that starts "While all of Orivon\'s traffic goes through" and names "Mixer relay that gives every tab a circuit of its own, wider", wrapped inside the box. Under the paragraph the buttons "Cancel" and "Proceed" are fully visible. The box and the popup sit inside the window and nothing is cut off.',
           action: 'Opened the Browser-wide panel of the tunnel popup and pressed the switch of the installed tunnel, without pressing Proceed.',
           ignore: [NAMED_ADDRESS, POPUP_ORIGIN]
         })

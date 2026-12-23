@@ -4,7 +4,7 @@
 import type { Integration, IntegrationType, IntegrationWidget } from '../../contracts/index.js'
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
-import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, fitsDeclaration, groupOf, isWidgetKey, scopeOfKey, widgetKey } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, fitsDeclaration, groupOf, isWidgetKey, scopeOfKey, statesOf, widgetKey } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import { declarationHashOf, readIntegrations } from '../../loader/manifest/integrations.js'
 import { declaredRowAt } from '../../integrations/load-rows.js'
@@ -184,7 +184,9 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
   if (expected === null || principal !== expected || (id !== base && declared === undefined)) return null
   const entryType = declared === undefined ? pinned.type : 'data-gathering'
   if (type !== entryType || (declared === undefined && !keyFits(pinned, key))) return null
-  if (!isState(state) || !STATES_BY_GROUP[groupOf(entryType, key)].includes(state) || !isOrder(order)) return null
+  // A tunnel an earlier build kept idle beside the active one is on: it can be picked, and carries nothing until it is.
+  const held = entryType === 'tunnel' && state === 'idle' ? 'on' : state
+  if (!isState(held) || !statesOf(entryType, key).includes(held) || !isOrder(order)) return null
   if ((isDefault !== undefined && typeof isDefault !== 'boolean') || (privateWindows !== undefined && typeof privateWindows !== 'boolean') || (enginePlaced !== undefined && typeof enginePlaced !== 'boolean')) return null
   if (typeof installedAt !== 'number' || !Number.isFinite(installedAt)) return null
   return {
@@ -196,7 +198,7 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
     builtIn: false,
     name: declared?.source ?? pinned.name,
     scope: pinned.type === 'tunnel' ? scopeOfKey(key) : BROWSER_SCOPE,
-    state,
+    state: held,
     order,
     ...(isDefault === true ? { isDefault: true } : {}),
     ...(privateWindows === undefined ? {} : { privateWindows }),

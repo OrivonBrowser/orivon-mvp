@@ -2,32 +2,30 @@
 
 **What lives here.** The interfaces of the three wallet layers and the view that joins them to the registry. The
 **Account** holds keys and signs (`account.ts`: `AccountProvider`, `AccountSummary`, `SignRequest`, `CipherRequest`).
-A **Crypto** implements one crypto code and holds no key (`crypto.ts`: `CryptoProvider`, `CryptoRequires`). An
+A **Crypto** implements one crypto code and holds no key (`crypto.ts`: `CoreCrypto`, `CryptoRequires`). An
 **Address list** turns an Account and a Crypto into addresses by index and holds no key (`address-list.ts`). What an
 Account can do is the contract's `AccountDescriptor` (`descriptor.ts` adds the checks its shape does not carry),
 written in the one path grammar of `key-list.ts`, which every reader of a derivation path uses. `compatibility.ts`
 says whether a descriptor can serve a Crypto and a list may be used with them. `address-groups.ts` holds the
 derivation state and its edits (among them `takeUnusedIndex`, which gives an address no group holds and keeps its index in the
 state's `ownIndexes`), `triage-state.ts` reads the file that state is kept in, and `triage.ts` is the view:
-`compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, `answer-check.ts` is the one check of an Account's answer for each payload type, run by the signing flow on every answer whoever the Account and the Crypto are (the Ethereum types and Nostr events by the checks `eth/eth-crypto.ts` and `nostr/nostr-code.ts` export, a digest by `sign-payloads/digest.ts`, each Bitcoin type by `btc/answer-checks.ts`, which reads the keys the wallet pinned for the request and hands the Crypto the request's own transaction with only the checked signatures written in; a payload type with no check is refused), `answer-verdict.ts` is what such a check gives back: the answer to hand on, or a refusal that says whose it is (the answer's, which is counted against the Account, or the request's, which cannot be judged and is counted against no one),, `account-label.ts` makes a label an Account chose for an account safe to show (it strips the characters of [`../standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts), the one list of those that draw as nothing or as a blank, which the three coins' decoders spell out instead), and
-`plain-wire.ts` is the JSON wire for the plain data a Crypto keeps between `prepare` and `finish` and answers as a result, the form an installed Crypto's host speaks it in, and `sign-payloads/by-code.ts` the payload types a request for each crypto code may name (a digest type is on none of them). `sign-payloads/index.ts` is the one list of payload types an Account signs, and the wallet package's `account/handlers.ts` is the map from each type to the handler its signer signs through (`digest.ts` signs 32 bytes nobody decoded, and refuses every path a built-in list serves; its types, `sign-payloads/signing-keys.ts`, stay here because core's `digest.ts` reads them). [`nostr/`](nostr/README.md) is the Nostr coin's library: the
-code of `NOSTR_0_1`, the check of a signature, NIP-44 version 2, the decoder, the list of NIP-06 and the NIP-07 mapping of `window.nostr` (the Crypto itself is the wallet package's). [`eth/`](eth/README.md) is the Ethereum coin: the
-Crypto of `ETH_0_1`, its decoder, its three lists and the read of a Chainlink price feed (`chainlink.ts`). [`btc/`](btc/README.md) is
-the Bitcoin coin: the Crypto of `BTC_0_1`, its Address lists, its decoder and the PSBT, BIP-322 and BIP-137 handler it signs through
-(`sign-payloads/btc.ts`). [`compat/`](compat/README.md) is the mapping of a wallet global's request (`window.ethereum`) to the work it asks for. [`policy/`](policy/) holds `connect-policy.ts` (whether a wallet connection is made without a question: the pure `connectDecision`) and `sign-screening.ts`: how loudly a signature is asked for, rated from the payload's own bytes and the asking origin, with the contract and the address that gains power over the person's assets that a sheet rates by, and the data of a call no reader of the wallet claimed with the coin it sends (`call`), the one request whose function a Web3 Score provider may explain. `call-risk.ts` is the rule that gives such a call its risk label from the providers' facts (`riskOfCall`), lowering a High call to Medium or Low and no other. `reading-warnings.ts` is the one table of what the browser's own reading of a request warns of, by payload type: each coin's decoder declares its own when it loads and the screening reads the table, so it names no coin. The design is in
+`compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps. `digest-check.ts` checks an Account's signature of a bare digest, the one answer the wallet judges itself. `answer-verdict.ts` is what the Bitcoin checks of an answer give back: the answer to hand on, or a refusal that says whose it is. `account-label.ts` makes a label an Account chose for an account safe to show (it strips the characters of [`../standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts), the one list of those that draw as nothing or as a blank), `plain-wire.ts` is the JSON wire for the plain data a Crypto keeps between `prepare` and `finish` and answers as a result, with the bytes of an operation too long for one text carried beside it as parts, and `policy/connect-policy.ts` says whether a wallet connection is made without a question.
+
+**The coin library.** `eth/` ([README](../packages/coin-lib/eth/README.md)), `btc/` ([README](../packages/coin-lib/btc/README.md)), `nostr/` ([README](../packages/coin-lib/nostr/README.md)) and `sign-payloads/` are the codecs, decoders and payload handlers of the three coins. The wallet package's Cryptos and Account import them, and core reads no request with them: a Crypto says what a request is ([`ADR-TBD`](../../docs/decisions/ADR-TBD-the-installed-crypto-reads-and-checks-a-request-and-core-does-not.md)). `sign-payloads/index.ts` lists the payload types an Account signs, and `sign-payloads/by-code.ts` the types a request for each crypto code may name (a digest type is on none of them); `digest.ts` signs 32 bytes nobody decoded and refuses every path a built-in list serves. The design is in
 [`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
-rows), [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar) and
+rows), [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar),
+[`src/standards/coins/`](../standards/coins/README.md) and the official modules (the coins, and which codes are closed to sites, for `connect-policy.ts`) and
 [`src/standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts) (the list of characters that draw as blank, and how they are spelled). Nothing else,
-except [`keys/`](keys/README.md), the key layer, [`nostr/`](nostr/README.md), [`eth/`](eth/README.md) and [`btc/`](btc/README.md), which also depend on the pinned noble and
-scure packages (`btc/` on `@scure/btc-signer`, `eth/` on `viem`), `sign-payloads/nostr.ts` on the NIP-01 id of [`nostr/`](nostr/README.md), and `nostr/` and `eth/` on the
+except [`keys/`](../packages/coin-lib/keys/README.md), the key layer, [`nostr/`](../packages/coin-lib/nostr/README.md), [`eth/`](../packages/coin-lib/eth/README.md) and [`btc/`](../packages/coin-lib/btc/README.md), which also depend on the pinned noble and
+scure packages (`btc/` on `@scure/btc-signer`, `eth/` on `viem`), `sign-payloads/nostr.ts` on the NIP-01 id of [`nostr/`](../packages/coin-lib/nostr/README.md), and `nostr/` and `eth/` on the
 types of [`src/standards/`](../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`).
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/preload/`, `src/loader/`, or anything in
 `src/broker/` but the code grammar named above. A principal is checked by a function main passes in
 (`ParseOptions.acceptPrincipal`), because a principal is authority and only main builds one. A coin library (`viem`)
-is imported only inside a coin's own folder (`src/wallet/eth/`), never in this layer; a coin's signing library (`@scure/btc-signer`) likewise stays inside its folder and `sign-payloads/`.
+is imported only inside a coin's own folder (`src/packages/coin-lib/eth/`), never in this layer; a coin's signing library (`@scure/btc-signer`) likewise stays inside its folder and `sign-payloads/`.
 
 **Tied to Electron?** No: pure data and decisions. Every type that crosses a channel is plain data.
 
@@ -73,5 +71,4 @@ key has one spelling. A template must sit inside one pattern: a union that happe
 conversation key inside the Account and returns only the text. An Account answers `accountCipher` only when a descriptor
 lists `nip44-v2`, and `accountOperateMany` only when the descriptor that serves each request lists `sign-many`.
 
-**No facts from the Crypto.** `prepare` returns `{ request, carry }` and nothing else. The facts a person confirms are
-decoded from `request.payload` by the code's decoder, never taken from the Crypto.
+**The facts are the Crypto's.** What a person confirms is the active Crypto's reading of the very bytes the Account is handed; core holds the path, the payload type and the press, and decodes nothing.

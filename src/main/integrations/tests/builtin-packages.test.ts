@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isPackageName, isReservedPackageName } from '../../../integrations/package-name.js'
 import { isReservedOrigin } from '../../../integrations/reserved-origin.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
-import { BUILTIN_PACKAGES, isNoPackageRow, modelPackageOf, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
+import { BUILTIN_PACKAGES, isNoPackageRow, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
 import { builtinEnv } from '../seed-builtins.js'
@@ -64,7 +64,7 @@ describe('the packages this build ships', () => {
 
   it('gather the standards, the loaders of the web and the parts of Orivon\'s own in Orivon Components, with no package of their own', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
-    for (const id of ['builtin:socks5', 'builtin:orivon-agent', 'builtin:newtab', 'builtin:featured', 'builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:std-ETH_0_1']) expect(of(id), id).toBe('orivon.components')
+    for (const id of ['builtin:socks5', 'builtin:newtab', 'builtin:featured', 'builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:std-ETH_0_1']) expect(of(id), id).toBe('orivon.components')
     expect(rows.filter((row) => row.id.startsWith('builtin:std-')).length).toBeGreaterThan(10)
     expect(BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined).map((each) => each.name)).toEqual(['orivon.components'])
   })
@@ -74,7 +74,8 @@ describe('the packages this build ships', () => {
     expect(rows.filter((row) => row.type === 'search')).toEqual([])
     expect(of('builtin:gnosis-light-client')).toBeUndefined()
     expect(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes')).toEqual([])
-    expect(of('builtin:thorchain')).toBe('orivon.thorchain')
+    // THORChain, Boltz and Uniswap are packages of their packets alone: core describes no row of them, so no card is left for them here.
+    for (const name of ['orivon.thorchain', 'orivon.boltz', 'orivon.uniswap']) expect(BUILTIN_PACKAGES.some((each) => each.name === name), name).toBe(false)
     // EthFS is a package of its own made by its packet: core describes no row of it, so no card is left for it here.
     expect(of('builtin:ethfs')).toBeUndefined()
     expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ethfs')).toBe(false)
@@ -93,18 +94,9 @@ describe('the packages this build ships', () => {
     // The ENS resolver is the packet's row too: core ships no row of it, so no card is left for it here.
     expect(of('builtin:ens')).toBeUndefined()
     expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ens')).toBe(false)
-    expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
-    expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
-    expect(of('builtin:thorchain')).toBe('orivon.thorchain')
+    // A plain transfer is the wallet packet's integration: core ships no payment row.
+    expect(of('builtin:direct-transfer')).toBeUndefined()
     expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')
-  })
-
-  it('make a package of each model connection, named by its id and titled by its name', () => {
-    const made = modelPackageOf({ id: 'builtin:model-0123456789ab', name: 'My server' })
-    expect(made).toEqual({ name: 'orivon.model-0123456789ab', title: 'My server', rows: ['builtin:model-0123456789ab'] })
-    expect(isPackageName(made?.name ?? '')).toBe(true)
-    expect(modelPackageOf({ id: 'builtin:model-nothex', name: 'X' })).toBeUndefined()
-    expect(packageNameOfRow({ id: 'builtin:model-0123456789ab', name: 'My server' })).toBe('orivon.model-0123456789ab')
   })
 
   it('hold nothing for a row of the load order\'s stand-ins or an engine', () => {

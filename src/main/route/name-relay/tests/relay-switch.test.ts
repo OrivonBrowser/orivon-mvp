@@ -38,7 +38,7 @@ function rig (over: Partial<RelaySwitchDeps> = {}): Rig {
   }
   const deps: RelaySwitchDeps = {
     environment: {},
-    heldToNym: false,
+    heldToTunnel: false,
     listen: async (onClosed) => {
       state.events.push('listen')
       if (state.listenFails > 0) { state.listenFails -= 1; throw new Error('EADDRINUSE') }
@@ -176,7 +176,7 @@ describe('turning the relay on', () => {
   })
 
   it('never starts in a window held to Nym', async () => {
-    const r = rig({ heldToNym: true })
+    const r = rig({ heldToTunnel: true })
     r.relay.setEnabled(true)
     r.relay.onPass(pass(COPIED, ['PROXY a:1', 'DIRECT']))
     await r.relay.settled()

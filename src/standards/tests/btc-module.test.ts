@@ -10,12 +10,11 @@ const address = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
 const call = (fn: string, args: unknown[]) => registry.checkCall(CODE, fn, args)
 
 describe('BTC_0_1', () => {
-  it('is a valid crypto module with the decoder it names', () => {
+  it('is a valid crypto module', () => {
     expect(module).toBeDefined()
     expect(validateModule(module).ok).toBe(true)
     expect(module?.kind).toBe('crypto')
-    expect(module?.decoder).toEqual({ kind: 'builtin', id: 'btc-0-1' })
-    expect(Object.keys(module?.functions ?? {})).toEqual(['getAddresses', 'getAddressLists', 'buildTransaction', 'signTransaction', 'signMessage', 'swapRefundKey', 'signSwapRefund'])
+    expect(Object.keys(module?.functions ?? {})).toEqual(['getAddresses', 'getAddressLists', 'buildTransaction', 'signTransaction', 'signMessage', 'legKey', 'signLeafSpend'])
   })
 
   it('asks each call of the sign group to be confirmed, at no less than the account floor', () => {
@@ -33,21 +32,21 @@ describe('BTC_0_1', () => {
   })
 
   it('keeps the swap refund to the browser: both groups are browser-only, and the signature asks for confirmation at the account floor', () => {
-    expect(module?.groups['swap-key']?.browserOnly).toBe(true)
-    expect(module?.groups.swap?.browserOnly).toBe(true)
-    expect(registry.isBrowserOnly(CODE, 'swap-key')).toBe(true)
-    expect(registry.isBrowserOnly(CODE, 'swap')).toBe(true)
+    expect(module?.groups['leg-key']?.browserOnly).toBe(true)
+    expect(module?.groups['leaf-spend']?.browserOnly).toBe(true)
+    expect(registry.isBrowserOnly(CODE, 'leg-key')).toBe(true)
+    expect(registry.isBrowserOnly(CODE, 'leaf-spend')).toBe(true)
     expect(registry.isBrowserOnly(CODE, 'sign')).toBe(false)
-    expect(registry.needsConfirmation(CODE, 'signSwapRefund')).toBe(true)
-    expect(registry.riskOf(CODE, 'swap')).toBeGreaterThanOrEqual(8)
-    expect(call('swapRefundKey', [4]).ok).toBe(true)
-    expect(call('swapRefundKey', [-1]).ok).toBe(false)
-    expect(call('signSwapRefund', [new Uint8Array([1]), 4]).ok).toBe(true)
-    expect(call('signSwapRefund', [new Uint8Array([1])]).ok).toBe(false)
-    expect(call('signSwapRefund', [new Uint8Array([1]), 4, "m/84'/0'/0'/0/7"]).ok).toBe(true)
-    expect(call('signSwapRefund', [new Uint8Array([1]), 4, 7]).ok).toBe(false)
-    expect(call('signSwapRefund', [new Uint8Array([1]), 4, 'x'.repeat(65)]).ok).toBe(false)
-    expect(call('signSwapRefund', [new Uint8Array([1]), 4, "m/84'/0'/0'/0/7", 'extra']).ok).toBe(false)
+    expect(registry.needsConfirmation(CODE, 'signLeafSpend')).toBe(true)
+    expect(registry.riskOf(CODE, 'leaf-spend')).toBeGreaterThanOrEqual(8)
+    expect(call('legKey', [4]).ok).toBe(true)
+    expect(call('legKey', [-1]).ok).toBe(false)
+    expect(call('signLeafSpend', [new Uint8Array([1]), 4]).ok).toBe(true)
+    expect(call('signLeafSpend', [new Uint8Array([1])]).ok).toBe(false)
+    expect(call('signLeafSpend', [new Uint8Array([1]), 4, "m/84'/0'/0'/0/7"]).ok).toBe(true)
+    expect(call('signLeafSpend', [new Uint8Array([1]), 4, 7]).ok).toBe(false)
+    expect(call('signLeafSpend', [new Uint8Array([1]), 4, 'x'.repeat(65)]).ok).toBe(false)
+    expect(call('signLeafSpend', [new Uint8Array([1]), 4, "m/84'/0'/0'/0/7", 'extra']).ok).toBe(false)
   })
 
   it('holds a call to its declared shape', () => {
