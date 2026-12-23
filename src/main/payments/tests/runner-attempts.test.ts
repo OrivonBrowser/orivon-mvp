@@ -1,6 +1,6 @@
 // What becomes of a leg whose beginning failed: a leg that sent a transaction of its own is never begun again, whichever way it failed.
 import { describe, expect, it } from 'vitest'
-import { AddressHeldError, LegError } from '../executors/executor.js'
+import { AddressHeldError, LegError, UnreadPaymentError } from '../executors/executor.js'
 import { afterFailedStart, repeatsOf, tellsThePerson } from '../runner-attempts.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
 
@@ -14,6 +14,12 @@ describe('what becomes of a leg whose beginning failed', () => {
     expect(afterFailedStart(unavailable, { ...later, sent: undefined })).toEqual({ kind: 'retry' })
     expect(afterFailedStart(unavailable, { ...firstLeg, tries: 3, sent: undefined })).toEqual({ kind: 'end', reason: 'network-failed', event: 'broke' })
     expect(afterFailedStart(unavailable, { ...later, tries: 3, sent: undefined })).toEqual({ kind: 'park', reason: 'waiting-signature' })
+  })
+
+  it('never asks again for a payment its Crypto could not read: a first leg ends and a later one waits', () => {
+    const unread = new UnreadPaymentError('Acme Crypto')
+    expect(afterFailedStart(unread, { ...firstLeg, sent: undefined })).toEqual({ kind: 'end', reason: 'not-read', event: 'broke' })
+    expect(afterFailedStart(unread, { ...later, sent: undefined })).toEqual({ kind: 'park', reason: 'not-read' })
   })
 
   it.each(['allowance', 'step'] as const)('ends a leg that sent %s when the network did not answer, never asking it again, whatever its place or its tries', (sent) => {

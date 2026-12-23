@@ -243,6 +243,11 @@ export class LegError extends Error {
   constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
 }
 
+/** The wallet was asked to sign a payment whose bytes the active Crypto did not read: asking again would be read the same way, so it is told and not retried. `crypto` is the Crypto's name. */
+export class UnreadPaymentError extends LegError {
+  constructor (readonly crypto: string) { super('unavailable', 'the active Crypto could not read the payment') }
+}
+
 /** Why a payment waits for an address that another payment has not finished with (signed and held, sent and not in a block, or still being made), in Orivon's own words. */
 export const HELD_UNSENT_WORDS = 'an earlier payment from this address had not gone through yet'
 
