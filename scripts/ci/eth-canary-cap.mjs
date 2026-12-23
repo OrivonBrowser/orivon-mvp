@@ -20,7 +20,7 @@ const LOOKUPS = 'delegated-ipfs.dev'
 
 const CUT_CONTENT = 'the site\'s blocks come from gateways in the ranges that freeze, and a block over 16 kB never ends'
 const CUT_CHAIN = 'the light client\'s first answers are over 16 kB each, and no beacon server gives them in parts'
-const BLOCKED = 'with the first beacon server refused the second one\'s block is often too old, and with every DNS-over-HTTPS server dropped the site\'s providers are not found'
+const BLOCKED = 'with the first beacon server refused the second one\'s block is often too old, and with every DNS-over-HTTPS server dropped the IPFS node\'s name lookups outlast the time its searches have'
 
 /**
  * `cap` names the networks whose connections freeze, or `all` for every connection there is. `strict-` rows are the kinds
