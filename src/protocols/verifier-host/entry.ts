@@ -83,6 +83,7 @@ function main (): void {
         resolveForCheck: relayed.resolve,
         post,
         startLightClient: startHeliosLightClient,
+        oneConnection: createOutsideFetch(createDirectFetch({ keepAlive: false }), resolveHost),
         fixturesAllowed: FIXTURES_ALLOWED,
         directFetch: createDirectFetch(),
         ccipFetch: createDirectFetch({ allowPost: true, allowRedirect: true }),

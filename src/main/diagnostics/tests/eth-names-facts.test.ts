@@ -20,7 +20,7 @@ describe('ethNamesFacts', () => {
       checkpoint: { source: 'release', ageHours: 25, problem: null, fetchProblem: null },
       clock: { measured: true, secondsBehind: 31 },
       ownServers: { execution: false, consensus: false },
-      servers: [{ role: 'execution', place: 2, answered: 3, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }],
+      servers: [{ role: 'execution', place: 2, answered: 3, cut: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }],
       secureDns: { ...DNS, forSeconds: null, failedTries: null },
       nodeDns: { ipfs: { lastAnswer: 'system', changes: 3, notPublic: 2, wrongCertificate: 1, resting: true }, swarm: null },
       ipfsNode: { source: 'node', state: 'ready', reason: null, peers: 12, path: 'proxy' },

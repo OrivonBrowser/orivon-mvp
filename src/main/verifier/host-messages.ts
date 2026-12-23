@@ -163,7 +163,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
     case 'status': return isLightClientState(message['status'])
     case 'eth-servers': return isReadonlyArray(message['servers'], isServerCounts)
-    case 'beacon-reach': return typeof message['silent'] === 'boolean'
+    case 'beacon-reach': return typeof message['silent'] === 'boolean' && (message['cut'] === undefined || message['cut'] === true)
     case 'eth-page': return (message['result'] === 'opened' || message['result'] === 'name' || message['result'] === 'content') && isCount(message['ms']) && (message['failure'] === undefined || (typeof message['failure'] === 'string' && Object.hasOwn(PAGE_FAILURES, message['failure'])))
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])

@@ -1,10 +1,10 @@
-// How often each Ethereum server answered, refused, stayed silent or could not be found, for the bug report: counts and
+// How often each Ethereum server answered, stopped part way, refused, stayed silent or could not be found, for the bug report: counts and
 // a place in the list asked, never an address. A problem is read from the fixed words `rpc-failover.ts` makes of it.
 
 import type { WebFetch } from '../egress.js'
-import { NO_ANSWER, problemOf } from './rpc-failover.js'
+import { CUT_SHORT, NO_ANSWER, problemOf } from './rpc-failover.js'
 
-export const SERVER_OUTCOMES = ['answered', 'refused', 'silent', 'nameNotFound', 'unreachable'] as const
+export const SERVER_OUTCOMES = ['answered', 'cut', 'refused', 'silent', 'nameNotFound', 'unreachable'] as const
 export type ServerOutcome = typeof SERVER_OUTCOMES[number]
 export const SERVER_ROLES = ['execution', 'consensus', 'checkpoint'] as const
 export type ServerRole = typeof SERVER_ROLES[number]
@@ -15,6 +15,7 @@ export type ServerCounts = { readonly role: ServerRole, readonly place: number }
 /** What `problem`, as `rpc-failover.ts` words it, says happened; no problem is an answer. */
 export function outcomeOf (problem: string | undefined): ServerOutcome {
   if (problem === undefined) return 'answered'
+  if (problem === CUT_SHORT) return 'cut'
   if (problem === NO_ANSWER) return 'silent'
   if (problem.startsWith('answered')) return 'refused'
   const code = /\(([A-Z0-9_]+)\)$/.exec(problem)?.[1] ?? ''
@@ -33,7 +34,7 @@ export class ServerTally {
     let counts = this.counts.get(key)
     const first = counts === undefined
     if (counts === undefined) {
-      counts = { role, place, answered: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0 }
+      counts = { role, place, answered: 0, cut: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0 }
       this.counts.set(key, counts)
     }
     counts[outcome]++

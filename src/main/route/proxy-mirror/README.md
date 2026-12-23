@@ -20,7 +20,7 @@ A session that follows the system takes the copy through the route controller's 
 | `pac-wrapper.ts` | The system's proxy script made into a script of Orivon's own that answers `DIRECT` for every routed name before the system's text runs, and runs that text where it cannot reach what decides it | Durable: pure text, which Chromium's PAC context runs |
 | `pac-fetch.ts` | Fetches the text of the script the system names, direct, with no cookies or credentials, at most a megabyte and 30 seconds, decoded as Chromium decodes it | Tied to Electron: it makes a session of its own and asks it |
 | `canaries.ts` | The addresses the copy is checked with: two ordinary sites and up to three the system's exceptions cover, never one that names a host the verifier serves, since asking `orivon-system-proxy` about it would run the system's script with the name | Durable: pure |
-| `proxy-mirror.ts` | The poller: reads every 30 seconds, asks Chromium's own answer every 2 seconds, fetches the script the settings name when it is due, checks a copy before applying it, sets the sessions again until each has taken it, and puts every session back on `{ mode: 'system' }` whenever it cannot read, fetch, carry or check (a copy already applied outlasts a failed read or a check with no answer); `onPass` tells listeners the status, the base answers and a count of changes | Free of Electron, over the calls it is handed; its checks rest on how Chromium's `system` mode answers (tied to Chromium) |
+| `proxy-mirror.ts`, `listeners.ts` | The poller: reads every 30 seconds, asks Chromium's own answer every 2 seconds, fetches the script the settings name when due, checks a copy before applying it, sets the sessions until each has taken it, and puts every session back on `{ mode: 'system' }` whenever it cannot read, fetch, carry or check (a copy already applied outlasts a failed read or a check with no answer); `onPass` tells the status, the base answers and a count of changes | Free of Electron, over the calls it is handed; its checks rest on how Chromium's `system` mode answers (tied to Chromium) |
 | `mirror-status.ts` | What `orivon://report` and the log say about the mirror: four fixed words | Durable: pure |
 
 **What it depends on.** [`../system-follow.ts`](../system-follow.ts) (the config's type), [`../within.ts`](../within.ts), [`../name-relay/quiet-session.ts`](../name-relay/quiet-session.ts) (the spell checker taken off the session that fetches a script), [`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) (which suffixes the verifier serves), and
@@ -144,12 +144,12 @@ later, so the delay a person sees is the mirror's own two-second question.
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` (`ProxyEnable`, `ProxyServer`, `ProxyOverride`, `AutoConfigURL`,
 `AutoDetect`) are what most tools write; the `DefaultConnectionSettings` blob under its `Connections` key (flags 1 direct, 2 proxy, 4 script,
 8 detect, then the three strings) is what Internet Options writes beside them. The values are the manual proxy's when `ProxyEnable` is on (with
-no `ProxyServer` that is no proxy), or off beside a `ProxyServer` (no proxy, whatever the blob holds); without a `ProxyEnable` value, or with
-one that is off and no `ProxyServer`, the blob is, and a `ProxyServer` value alone is ignored. A script comes from the `AutoConfigURL` value or
+no `ProxyServer` that is no proxy), or off beside a `ProxyServer` or an `AutoDetect` value of 0 (no proxy, whatever the blob holds); else the
+blob is (`tests/read-windows.test.ts` holds each form). A script comes from the `AutoConfigURL` value or
 from a blob with flag 4 and an address, and wins over a
 manual proxy in both forms; a blob address under flag 1 is not used. A running session follows a change of either form at its next question.
 Detection is reported from the `AutoDetect` value or the blob's flag 8, which of them Windows honours was not measured (the runners have no
-detection server); beside a manual proxy it changes nothing here, since the manual part is copied and the canary check judges it. `ProxyServer`
+detection server); beside a manual proxy it is marked on it (`detect`), for where no copy agrees (DESIGN.md). `ProxyServer`
 and `ProxyOverride` pass as written, because `setProxy` reads them with the parser that reads them in `system` mode, and the override list is
 split at the separators Chromium's Windows reader splits it at (`;`, `,` and white space), so no entry holds one. The machine policy that
 makes the settings per machine (`ProxySettingsPerUser` 0) is `unsupported`; a blob cut short or of a layout this reader does not know is

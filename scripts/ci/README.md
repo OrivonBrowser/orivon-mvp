@@ -23,6 +23,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `eth-canary-system-proxy.mjs` | The setting where Windows' or macOS's own proxy is a program on the computer |
 | `eth-canary-network-rules.mjs` | What a network row does to the network, and whether it took |
 | `eth-canary-ports.mjs` | The rows of a network that lets out only DNS and the web's two ports |
+| `eth-canary-cap.mjs` | The rows of a national network that freezes long answers, alone and with names and servers blocked too; `eth-canary-ranges.json` holds the hosting networks' address ranges |
 | `eth-canary-inspect.mjs` | A program that inspects HTTPS with a root of its own, for the network rows; `eth-canary-probe.mjs` checks from inside a row's namespace that the network is as asked |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
@@ -201,7 +202,8 @@ node scripts/build/build-e2e.mjs
 node scripts/ci/eth-canary.mjs --settings default,profile-non-ascii,profile-long
 ```
 
-The `registry-tools-off` settings (Windows runners) put the policy that blocks `reg.exe` in place for their row.
+The `registry-tools-off` settings (Windows runners) put the policy that blocks `reg.exe` in place for their row, and `proxy-leftover`
+the values a proxy program leaves when it stops badly.
 
 To run some bad-network rows alone, give their ids as the workflow's `rows` input (`all` for every row the
 nightly run has; an `onDemand` row runs only when named; the other jobs are then skipped), and `repeat` to run each several times on different runners, for a before and after:
@@ -225,6 +227,14 @@ Quad9 as the browser starts, which its note names.
 
 An `only-web-ports` row (`eth-canary-ports.mjs`) lets out DNS and TCP 80 and 443 alone, as a hotel or office
 firewall does: everything else is dropped, UDP to 443 too, and in the `-reject` row TCP is answered with a reset.
+
+A `cap-16k-` row (`eth-canary-cap.mjs`) lets every connection to some hosting networks begin and freezes it once 16 kB
+have come in, as some national networks do: Cloudflare's ranges, those and Hetzner's, OVH's and DigitalOcean's, or
+every connection. The ranges are in `eth-canary-ranges.json` with the day they were read; a range a network took since
+is not capped. Before the load a long answer from those networks must be cut, and the table counts the connections that
+froze by the servers Orivon asks (some share an address, and are named together). `strict-dns-first` drops every
+DNS-over-HTTPS server, answers some names wrongly and resets the first beacon server and the first IPFS lookup
+service; `strict-all` is that and the freezing together.
 
 An `ipv6` row's namespace has no IPv4 route; one dummy adapter holds 172.17.0.1, as a container bridge does. Its DNS server (unbound) answers every name with an address
 inside `64:ff9b::/96`, and a translator outside (tayga) carries the connections on. A runner has no IPv6 of its own, so
