@@ -1,14 +1,14 @@
 // A send made in the wallet page, through the real shell to the network: the form, the payment sheet, the signature sheet, the key and the raw transaction the Ethereum fixture chain receives. The
 // test build's fake executor signs a fixed payee whatever the leg pays, so these sends run the real direct transfer over the chain fixture, and what they prove is read on the chain's side: the
 // fixture's record of every raw transaction it took says what was sent and, for a send that must not happen, that nothing was.
-// The Account is the fixture Account of test/apps/integrations/test-account/ (it holds no key: the spec plays its device, signing what it is asked) and the Ethereum Crypto the fixture Crypto of a site
-// (test/apps/integrations/eth-crypto-fixture/); the name resolver is the fixture of test/apps/integrations/fixturens-resolver.
+// The Account is the fixture Account of test/apps/integrations/test-account/ (it holds no key: the spec plays its device, signing what it is asked), and the Ethereum Crypto is the wallet package's, which counts
+// what the Account holds and words the transaction; the name resolver is the fixture of test/apps/integrations/fixturens-resolver.
 //   - A name that answers the same after the last Confirm: both sheets name the name, who answered and the account, the chain receives one transaction to the account, and the resolver was asked
 //     the same question twice, the form's and the recheck's, with the same keys of context.
 //   - A name whose answer changed after Pay and before Confirm: the sheet says so, the chain receives nothing, the Account is asked for no signature, the signing log has no signed line for it, the form says so, a new lookup pays the new
 //     account, and the report counts it and notes it in fixed words that name neither the name nor an account.
 //   - A name whose resolver does not answer the recheck: the sheet and the form say it could not be asked again, the Account is asked for no signature, and the chain receives nothing.
-//   - A typed address: both sheets say the person typed it and name the account, neither says who answered or what proves it, the installed Crypto's rows are drawn as the request's own, the Account signs
+//   - A typed address: both sheets say the person typed it and name the account, neither says who answered or what proves it, the installed Crypto's reading is drawn under its name, the Account signs
 //     once, and the chain receives one transaction to the address for the form's amount.
 // A send that reaches the chain ends "Sending", never "Sent": the fixture chain's receipts are not proven (only the light client proves one), so a mainnet payment stays under way, and the payments hold
 // an address's nonce until a proven block. Each case therefore starts a shell of its own. The form's words for a paid send are proven by the unit test of its words. A name paid in Bitcoin is
@@ -38,6 +38,8 @@ const CHANGED_ON_SHEET = 'The account a name is paid to changed after the person
 const UNREAD_ON_SHEET = 'A name could not be looked up again right before a send was signed, so the send was stopped and nothing was sent.'
 const CENT = 10n ** 16n
 const SEND_TIMEOUT_MS = QA_TEST_TIMEOUT_MS * 4
+/** Whose words the headline and the rows of the transaction are, as the signature sheet says it. */
+const READ_BY_CRYPTO = 'Read by Orivon Ethereum (as it names itself), Not rated'
 
 let mainnet: RunningEthRpcFixture
 let sending: SendRig
@@ -47,7 +49,7 @@ let wallet: Page
 
 beforeAll(async () => {
   mainnet = await startMiningFixture()
-  sending = await startSendRig(mainnet.url, PAY_TABLE, { fixtures: true })
+  sending = await startSendRig(mainnet.url, PAY_TABLE, { fixtures: true, walletCryptos: true })
 }, 120_000)
 
 afterAll(async () => {
@@ -143,10 +145,11 @@ it('sends to a name that answers the same after the last Confirm: both sheets na
 
     const said = await readConfirm(signing)
     expect(said.asker).toContain('Your wallet')
-    // The headline is the installed Crypto's own words, drawn as the request's; the wallet package holds the words of its Crypto.
-    expect(said.headline).toBe('Send a transaction')
+    // The headline is the installed Crypto's own words, and the sheet says they are its.
+    expect(said.headline).toBe('Send 0.01 ETH to 0x5aAe...eAed')
+    expect(said.readBy).toBe(READ_BY_CRYPTO)
     // What the person confirms is what the key signs: the rows the installed Crypto read out of the transaction name the account the name answered and the form's amount.
-    expect(said.payloadRows).toEqual(expect.arrayContaining([`To: ${SHOP}`, `Value (wei): ${CENT.toString()}`]))
+    expect(said.payloadRows).toEqual(expect.arrayContaining([`To: ${SHOP}`, 'Amount: 0.01 ETH']))
     expect(said.shellRows).toEqual(expect.arrayContaining(['Paid to: shop.fixturens', `Account: ${SHOP}`, ANSWERED_BY_RESOLVER, NOT_PROVEN_WORDS]))
     expect(said.chips).toContain(NOT_PROVEN_CHIP)
     expect(mainnet.sends).toHaveLength(start)
@@ -192,7 +195,7 @@ it('sends nothing to a name whose answer changed after Pay and before Confirm: t
     const reread = await readConfirm(again.signing)
     expect(reread.shellRows).toContain(`Account: ${ADDRESS_TWO}`)
     // The transaction the Crypto read is to the new answer, never to the account the person saw first.
-    expect(reread.payloadRows).toEqual(expect.arrayContaining([`To: ${ADDRESS_TWO}`, `Value (wei): ${CENT.toString()}`]))
+    expect(reread.payloadRows).toEqual(expect.arrayContaining([`To: ${ADDRESS_TWO}`, 'Amount: 0.01 ETH']))
     expect(reread.payloadRows).not.toContain(`To: ${ADDRESS_ONE}`)
     await confirmAndSign(again.signing)
     expect(await waitFor(() => mainnet.sends.length === start + 1, 30_000)).toBe(true)
@@ -247,11 +250,12 @@ it('sends to a typed address: both sheets say the address was typed and name the
 
     const said = await readConfirm(signing)
     expect(said.asker).toContain('Your wallet')
-    expect(said.headline).toBe('Send a transaction')
+    expect(said.headline).toBe('Send 0.01 ETH to 0xd8dA...6045')
+    expect(said.readBy).toBe(READ_BY_CRYPTO)
     expect(said.shellRows).toContain(TYPED_ROW)
     expect(said.shellRows).toContain(`Account: ${CHECKSUMMED}`)
-    // The installed Crypto reads the transaction: the sheet draws every row of it as the request's own, never as the browser's.
-    expect(said.payloadRows).toEqual(expect.arrayContaining([`To: ${CHECKSUMMED}`, `Value (wei): ${CENT.toString()}`]))
+    // The installed Crypto reads the transaction: its rows are drawn under its name, never as the browser's.
+    expect(said.payloadRows).toEqual(expect.arrayContaining([`To: ${CHECKSUMMED}`, 'Amount: 0.01 ETH']))
     expect(said.shellRows.some((row) => row.startsWith('Answered by') || row.startsWith('Proof'))).toBe(false)
     expect(mainnet.sends).toHaveLength(start)
 
