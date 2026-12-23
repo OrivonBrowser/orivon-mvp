@@ -177,7 +177,7 @@
     "src/main/wallet/install-wallet-codes.ts": 1,
     "src/main/wallet/net-reads.ts": 6,
     "src/main/wallet/send-begin.ts": 2,
-    "src/main/wallet/send-book.ts": 13,
+    "src/main/wallet/send-book.ts": 3,
     "src/main/wallet/send-door.ts": 3,
     "src/main/wallet/series-item.ts": 4,
     "src/main/wallet/series-sender.ts": 1,
