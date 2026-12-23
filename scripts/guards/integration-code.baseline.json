@@ -126,6 +126,7 @@
     "src/main/payments/install-pay.ts": 2,
     "src/main/payments/install-payment-sheet.ts": 6,
     "src/main/payments/install-wallet-payments.ts": 1,
+    "src/main/payments/leg-names.ts": 8,
     "src/main/payments/leg-scores.ts": 5,
     "src/main/payments/leg-states.ts": 1,
     "src/main/payments/own-send.ts": 8,
