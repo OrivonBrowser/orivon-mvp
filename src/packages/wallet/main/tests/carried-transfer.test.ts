@@ -8,12 +8,11 @@ import { receiptOf, rig, USDC } from '../../../../main/payments/executors/tests/
 import { transferExecutor } from '../../../../main/payments/executors/tests/transfer-rig.js'
 import { readPayment } from '../../../../main/payments/in-progress-model.js'
 import { paymentCarriesOf } from '../../../../main/preinstalled/listed.js'
-import { DIRECT_TRANSFER_PAYMENT_CARRY } from '../earlier-legs.js'
 import { WALLET_PACKET } from '../index.js'
 
 const ID = 'https://wallet.orivon.eth#transfer'
 const KNOWN = new Set(['facilitator-channel'])
-const CARRIES = paymentCarriesOf([{ ...WALLET_PACKET, carries: [DIRECT_TRANSFER_PAYMENT_CARRY] }])
+const CARRIES = paymentCarriesOf([WALLET_PACKET])
 
 /** The record as the store takes it up: kept only when it reads back equal to what is written. */
 function takenUp (name: string): LegState {
@@ -25,7 +24,7 @@ function takenUp (name: string): LegState {
 }
 
 describe('a carried transfer', () => {
-  it.each(['eth-signed-not-sent', 'eth-sent', 'usdc-signed-not-sent', 'usdc-sent', 'sepolia-signed-not-sent', 'sepolia-sent'])('recorded %s is followed to its end with the bytes it was signed with', async (name) => {
+  it.each(['eth-signed-not-sent', 'eth-sent', 'eth-let-go', 'usdc-signed-not-sent', 'usdc-sent', 'sepolia-signed-not-sent', 'sepolia-sent'])('recorded %s is followed to its end with the bytes it was signed with', async (name) => {
     const r = rig()
     r.settings.testNetworks = true
     const asked: string[] = []
@@ -41,6 +40,17 @@ describe('a carried transfer', () => {
     expect(r.eth.world.sent.every((raw) => Buffer.from(raw).toString('hex') === held.signedHex)).toBe(true)
     expect(r.eth.world.signs).toBe(0)
     expect(asked).toEqual([])
+  })
+
+  it('recorded eth-failed stays failed, and nothing is signed or asked for it', async () => {
+    const r = rig()
+    const asked: string[] = []
+    const executor = transferExecutor(r, ID, asked)
+    const held = takenUp('eth-failed')
+    executor.adopt(held)
+    const after = await executor.watch?.(held, r.signal) ?? held
+    expect(after).toMatchObject({ phase: 'failed', txid: held.txid, signedHex: held.signedHex, nonce: held.nonce })
+    expect([r.eth.world.signs, r.eth.world.sent.length, asked.length]).toEqual([0, 0, 0])
   })
 
   it.each(['btc-signed-not-sent', 'btc-sent', 'btc-confirming', 'btc-may-arrive'])('recorded %s goes on under its id and is never signed again', async (name) => {

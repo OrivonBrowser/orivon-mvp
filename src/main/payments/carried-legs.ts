@@ -10,6 +10,7 @@ export interface LegCarry {
   readonly payment: string
   /** The id the facilitator has now: `origin#declaration`. */
   readonly to: string
+  readonly keepsUnread?: PaymentCarry['keepsUnread']
   /** A file under the profile's folder the carry reads; never written or deleted. */
   readonly beside?: string
   readonly leg: PaymentCarry['leg']

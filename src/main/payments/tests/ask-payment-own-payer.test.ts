@@ -2,7 +2,7 @@
 // signature its payment asks for is found for that payment's send alone.
 import { describe, expect, it } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { QuotedLeg } from '../../../payments/types.js'
 import { ownSendPayer } from '../../wallet/own-send-origin.js'
 import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
@@ -10,7 +10,7 @@ import { NOW, ETH, USDC, asked, setup } from './ask-payment-rig.js'
 import type { Opened } from './ask-payment-rig.js'
 
 const direct: Facilitator = {
-  id: DIRECT_TRANSFER_ID,
+  id: TRANSFER_ID,
   origin: 'https://direct.example',
   mechanisms: ['transfer'],
   serves: (from, to) => from.asset === 'USDC' && to.asset === 'USDC',

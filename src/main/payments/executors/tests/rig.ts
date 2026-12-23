@@ -6,14 +6,13 @@ import { bytesToHex as viemHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { checkQuotedLeg } from '../../../../payments/check-quote.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
-import { createDirectTransferFacilitator } from '../../../../payments/facilitators/direct-transfer.js'
+import { directExecutor, transferFacilitator, TRANSFER_ID } from '../../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { AssetRef, LegRequest } from '../../../../payments/types.js'
 import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
 import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
 import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { BtcPort, Coin, EthPort, EthReceipt, EthTransaction, Outspend, SignPort } from '../ports.js'
@@ -311,13 +310,15 @@ export interface Rig {
   signal: AbortSignal
 }
 
+export { directExecutor }
+
 export function rig (): Rig {
   const settings: Settings = { testNetworks: false, receiptsProvable: true }
   const eth = ethWorld()
   const btc = btcWorld()
   const origins: string[] = []
   const clock = { now: NOW, skew: 0 }
-  const facilitator = createDirectTransferFacilitator({
+  const facilitator = transferFacilitator({
     now: () => NOW,
     testNetworks: () => settings.testNetworks,
     receiptsProvable: () => settings.receiptsProvable,
@@ -327,7 +328,7 @@ export function rig (): Rig {
   })
   return {
     settings, eth, btc, facilitator, origins, clock, signal: new AbortController().signal,
-    executor: (unresolved) => createDirectTransferExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, testNetworks: () => settings.testNetworks, receiptsProvable: () => settings.receiptsProvable, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } }, ...(unresolved === undefined ? {} : { unresolved }) }),
+    executor: (unresolved) => directExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, testNetworks: () => settings.testNetworks, receiptsProvable: () => settings.receiptsProvable, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } }, ...(unresolved === undefined ? {} : { unresolved }) }),
     async confirm (request, destination, payer = PAYER) {
       const [quoted] = await facilitator.quote(request)
       const checked = checkQuotedLeg(quoted, request, facilitator, NOW, { maxQuoteLifetimeMs: 300_000 })

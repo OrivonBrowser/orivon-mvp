@@ -54,7 +54,7 @@ const SINCE_WORDS = /^ \u00b7 since \d\d:\d\d$/
 async function sinceClock (app: ElectronApplication, page: Page): Promise<Array<{ words: string, mask: Rect | null }>> {
   const view = (await windowGeometry(app))[0]?.views.find((candidate) => candidate.visible && candidate.url === page.url())
   if (view === undefined) throw new Error('the Settings page is not in the window')
-  const spans = await page.evaluate(() => [...document.querySelectorAll('.health-card[data-id="builtin:direct-transfer"] .card-since')].map((each) => {
+  const spans = await page.evaluate(() => [...document.querySelectorAll('.health-card[data-id="https://wallet.orivon.eth#transfer"] .card-since')].map((each) => {
     const words = each.textContent ?? ''
     const time = /\d\d:\d\d$/.exec(words)
     const node = each.firstChild
@@ -236,14 +236,14 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of the Health view with a payment that could not be read', async (check) => {
         const page = await openIntegrations(app, chrome, '/health')
-        check('the direct transfer has a card', await waitFor(async () => (await page.locator('.health-card[data-id="builtin:direct-transfer"]').count()) === 1, 30_000))
+        check('the direct transfer has a card', await waitFor(async () => (await page.locator('.health-card[data-id="https://wallet.orivon.eth#transfer"]').count()) === 1, 30_000))
         await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await prepareWindow(app)
         const clock = await sinceClock(app, page)
         check('the failing card ends its status with " \u00b7 since HH:MM", and the time alone is masked', clock.length === 1 && SINCE_WORDS.test(clock[0]?.words ?? '') && clock[0]?.mask !== null, JSON.stringify(clock))
         checkState(check, await captureState(app, `payments-health-unreadable-${scheme}`, {
-          expected: 'orivon://settings/integrations/health is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, and in the content the link "Integrations" with a chevron pointing left over the heading "Health". A framed card is named "Direct transfer (built in)" followed by a small grey "Web?" mark and a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations/health is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, and in the content the link "Integrations" with a chevron pointing left over the heading "Health". A framed card is named "Orivon direct transfer" with the mark of Orivon, followed by a small grey "Web?" mark and a small grey line "Payment · wallet.orivon.eth", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
           action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://settings/integrations/health.',
           ignore: clock.flatMap((each) => each.mask === null ? [] : [each.mask])
         }))

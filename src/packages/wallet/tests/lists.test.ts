@@ -53,10 +53,10 @@ describe('the Address lists of the wallet package', () => {
       const list = WALLET_LISTS[at] as WalletList
       expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'data', icon: list.icon, codes: [list.code], paths: [{ code: list.code, pathTemplate: list.pathTemplate, ...(list.format === undefined ? {} : { format: list.format }) }] })
     }
-    const paths = ['index.html', 'panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js']
+    const paths = ['index.html', 'panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js', 'transfer.js']
     const read = parseManifest(walletManifest(paths))
     expect(read.ok).toBe(true)
-    expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS])
+    expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS, 'transfer'])
     expect(read.ok ? read.manifest.integrations?.filter((declaration) => declaration.type === 'address-list') : []).toEqual(LIST_DECLARATIONS)
   })
 
@@ -65,8 +65,8 @@ describe('the Address lists of the wallet package', () => {
     expect(Object.keys(packet.scripts).filter((path) => path.includes('list'))).toEqual([])
   })
 
-  it('are listed in the build with the Account, the Ethereum Crypto and the links row, in the one listing of the packet', () => {
-    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS])
+  it('are listed in the build with the Account, the Ethereum Crypto, the links row and the transfer, in the one listing of the packet', () => {
+    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS, 'transfer'])
   })
 
   it('start off for the four networks that hold no value, and as any added row starts otherwise: no list is allowed in a private window from the start', () => {

@@ -11,6 +11,7 @@ import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
+import { TRANSFER_DECLARATION } from '../../../packages/wallet/transfer/declaration.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { ENS_PACKET_KEY, ENS_PACKET_PROVIDER, ENS_PACKET_ROW_ID, ensPacketRow } from '../../integrations/tests/ens-packet-row.test-helpers.js'
@@ -73,6 +74,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     expect(integrations.install(installed(BTC_CRYPTO_DECLARATION, 'BTC_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
     expect(integrations.install(installed(ETH_CRYPTO_DECLARATION, 'ETH_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
     expect(integrations.install(installed(NOSTR_CRYPTO_DECLARATION, 'NOSTR_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
+    expect(integrations.install(installed(TRANSFER_DECLARATION, 'payment', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
   }
   const verifier: BuiltinVerifier = {
     verifierCodePartition: vi.fn(() => 'code:test'),

@@ -24,7 +24,6 @@ import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, WALLET_ADDRESS } from '
 import { SWAP_DECLARATION as BOLTZ_SWAP } from '../../../packages/boltz/integration/declaration.js'
 import { SWAP_DECLARATION as THORCHAIN_SWAP } from '../../../packages/thorchain/integration/declaration.js'
 import { SWAP_DECLARATION as UNISWAP_SWAP, UNISWAP_ORIGIN } from '../../../packages/uniswap/integration/declaration.js'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { UNREAD_SERVER_WORDS } from '../unread-server.js'
 import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
@@ -46,8 +45,8 @@ const swapRows = (): NewInstalled[] => [
   installed(THORCHAIN_SWAP, 'payment', THORCHAIN_ORIGIN),
   installed(BOLTZ_SWAP, 'payment', 'https://boltz.orivon.eth')
 ]
-/** A row a service reports failing: the direct transfer, one of the rows the build describes. */
-const OWN_ROW_ID = DIRECT_TRANSFER_ID
+/** A row a service reports failing: the proxy tunnel, one of the rows the build describes. */
+const OWN_ROW_ID = 'builtin:socks5'
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
 const PRICES_ROW_ID = `${NODES_ORIGIN}#${PRICES_DECLARATION.id}`
 /** The Ethereum node as the first start leaves it: the row added from the site of the Helios packet. */
@@ -290,7 +289,7 @@ describe('what a row uses', () => {
     const of = healthOver(w)
     const off = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'off') as { entries: readonly IntegrationEntry[] }).entries }
     const on = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'on') as { entries: readonly IntegrationEntry[] }).entries }
-    for (const id of [UNISWAP_ID, DIRECT_TRANSFER_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) expect(of(id)).toEqual({ status: 'working' })
+    for (const id of [UNISWAP_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) expect(of(id)).toEqual({ status: 'working' })
     ethereumNode(w, 'off')
     expect(of(UNISWAP_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
@@ -306,29 +305,6 @@ describe('what a row uses', () => {
     expect(of(THORCHAIN_ID)).toEqual({ status: 'working' })
     off(THORNODE_ROW_ID, THORNODE_CODE)
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no THORChain node', code: 'THORNODE_NET_0_1' })
-  })
-
-  it('has the direct transfer, which pays in the coin it is asked to pay, need setup only when neither coin can be paid', () => {
-    const w = world()
-    const of = healthOver(w)
-    const off = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'off') as { entries: readonly IntegrationEntry[] }).entries }
-    const on = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'on') as { entries: readonly IntegrationEntry[] }).entries }
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
-    // A person who pays in Ether switches the Bitcoin node off: Bitcoin is not paid, Ether still is, and nothing is wrong.
-    off(BITCOIN_ROW_ID, 'BTC_NET_0_1')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
-    // The Ethereum node is off too: no coin can be paid, and the first use nothing answers is named.
-    ethereumNode(w, 'off')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
-    // A person who pays in Bitcoin has the Ethereum node off alone.
-    on(BITCOIN_ROW_ID, 'BTC_NET_0_1')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
-    // A family answered in part is not whole: the Bitcoin wallet is off and the Ethereum node is off.
-    off(BITCOIN_WALLET_ID, 'BTC_0_1')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
-    // The Ethereum node is back: the Ethereum family is whole again whatever the Bitcoin wallet does.
-    ethereumNode(w, 'on')
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
   })
 
   it('asks the router when no row stands for the code, and does not mind a use the row can do without', () => {
@@ -392,7 +368,7 @@ describe('whether a row can answer a use', () => {
       const w = world()
       state.apply(w)
       const health = builtinHealthOver(w)
-      for (const id of [ENS_ID, UNISWAP_ID, DIRECT_TRANSFER_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) {
+      for (const id of [ENS_ID, UNISWAP_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) {
         const row = rowOf(w, id)
         const warned = usesFactsOf(row, w.entries, undefined, { serves: health.serves }).filter((fact) => !fact.optional && !fact.answered && !fact.spared).map((fact) => fact.code)
         const status = health.healthOf(row)

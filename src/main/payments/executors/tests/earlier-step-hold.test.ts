@@ -3,14 +3,13 @@
 // leg ended holds the address again. A leg sent behind a nonce nothing is known at is said to be stuck there.
 import { describe, expect, it } from 'vitest'
 import { ethereumAsset } from '../../../../payments/assets.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState, PendingStep, SentStep } from '../executor.js'
 import { createPlaceLedger, GAP_AFTER_MS, PROBE_EVERY_MS } from '../place-ledger.js'
 import type { After, PlaceLedger } from '../place-ledger.js'
 import { channelRig, CONTRACT, ETH_INPUT, preparedFor, quoteFor } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
-import { ask, ETH_ADDRESS, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
+import { ask, directExecutor, ETH_ADDRESS, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
 
 const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
 const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
@@ -185,7 +184,7 @@ describe('a leg sent behind a nonce nothing is known at', () => {
   async function behindGap () {
     const plain = rig()
     const nonces = createPlaceLedger(() => plain.clock.now)
-    const executor = createDirectTransferExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    const executor = directExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
     nonces.take(KEY, 5)
     const state = await executor.start(await plain.confirm(ask(ethereumAsset('mainnet', 'ETH'), 10n ** 17n), PAYEE), plain.signal)
     expect(state.nonce).toBe(6)

@@ -1,6 +1,6 @@
 // What the sheet of a send made in the wallet is: the browser's own payment, planned over the transfers alone, named for the person who made it.
 import { describe, expect, it, vi } from 'vitest'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
 import type { OwnSendFacts } from '../../wallet/send-door.js'
@@ -32,7 +32,7 @@ const services = (ids: readonly string[]): PlanServices => ({ facilitators: () =
 describe('the facilitators of an own send', () => {
   it('plans over the transfers alone: a swap facilitator is never asked to quote', () => {
     const swap = facilitator('builtin:swap')
-    const direct = facilitator(DIRECT_TRANSFER_ID)
+    const direct = facilitator(TRANSFER_ID)
     const planned = ownSendServices({ ...services([]), facilitators: () => [swap, direct] } as unknown as PlanServices, NAMED)
     expect(planned.facilitators(OWN_SEND_ORIGIN)).toEqual([direct])
     expect(swap.quote).not.toHaveBeenCalled()
@@ -49,7 +49,7 @@ describe('the facilitators of an own send', () => {
   })
 
   it('leaves a site\'s planning as it was: every facilitator, the very same services', () => {
-    const same = services(['builtin:swap', DIRECT_TRANSFER_ID])
+    const same = services(['builtin:swap', TRANSFER_ID])
     expect(ownSendServices(same, undefined)).toBe(same)
   })
 })

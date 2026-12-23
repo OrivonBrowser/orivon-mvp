@@ -30,7 +30,8 @@ const WEARS: Readonly<Record<string, string>> = {
   'btc-bip86-testnet': 'icons/bitcoin.png',
   'btc-bip84-regtest': 'icons/bitcoin.png',
   'btc-bip86-regtest': 'icons/bitcoin.png',
-  'nostr-nip06': 'icons/nostr.png'
+  'nostr-nip06': 'icons/nostr.png',
+  transfer: 'icons/orivon.png'
 }
 
 const served = Object.keys(packet.pages).concat(Object.keys(packet.scripts), Object.keys(packet.files ?? {})).map((path) => path.slice(1))
@@ -57,8 +58,8 @@ describe('the marks of the wallet package\'s rows', () => {
     }
   })
 
-  /** What a row of each type is kept under in the registry: the code it answers, the scheme it reads, or the one key of an Account. */
-  const keyOf = (declaration: Integration): string => 'codes' in declaration && declaration.codes !== undefined ? declaration.codes[0] as string : 'schemes' in declaration ? declaration.schemes[0] as string : 'account'
+  /** What a row of each type is kept under in the registry: the code it answers, the scheme it reads, or the one key of a payment or an Account. */
+  const keyOf = (declaration: Integration): string => 'codes' in declaration && declaration.codes !== undefined ? declaration.codes[0] as string : 'schemes' in declaration ? declaration.schemes[0] as string : declaration.type === 'payment' ? 'payment' : 'account'
 
   const drawnFor = async (origin: string, held: Record<string, string>): Promise<Map<string, string>> => {
     const icons = createInstalledIcons({

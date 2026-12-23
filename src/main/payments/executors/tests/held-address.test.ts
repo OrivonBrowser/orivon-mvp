@@ -4,13 +4,12 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
 import type { LegRequest } from '../../../../payments/types.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { confirmedLeg } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from '../executor.js'
 import { createPlaceLedger } from '../place-ledger.js'
 import { PortError } from '../ports.js'
 import type { PlaceLedger } from '../place-ledger.js'
-import { ask, ETH_ADDRESS, NOW, PAYEE, rig } from './rig.js'
+import { ask, directExecutor, ETH_ADDRESS, NOW, PAYEE, rig } from './rig.js'
 import { channelRig } from './channel-rig.js'
 
 const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
@@ -46,7 +45,7 @@ async function direct (): Promise<Case> {
   const plain = rig()
   const clock = { now: NOW }
   const nonces = heldLedger(() => clock.now)
-  const executor = createDirectTransferExecutor({ now: () => clock.now, monotonic: () => clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+  const executor = directExecutor({ now: () => clock.now, monotonic: () => clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
   const leg = await plain.confirm(ask(ETH, 10n ** 17n), PAYEE)
   return { nonces, start: async (signal, waiting) => await executor.start(told(leg, waiting), signal), signs: () => plain.eth.world.signs, lapse: () => {}, drain: () => { plain.eth.world.coin = 0n } }
 }
@@ -142,7 +141,7 @@ describe('a leg the runner ends without a step of its own', () => {
   async function signedDirect (): Promise<Signed> {
     const plain = rig()
     const nonces = createPlaceLedger(() => NOW)
-    const executor = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    const executor = directExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
     return { nonces, executor, plain, state: await executor.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), plain.signal) }
   }
 

@@ -5,7 +5,7 @@ import { emptyTriageState } from '../../../../wallet/address-groups.js'
 import { createPaymentsServices } from '../../payments-subsystem.js'
 import type { PaymentsOptions } from '../../payments-subsystem.js'
 import { createChannelExecutor } from '../facilitator-channel.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
+import { directExecutor } from './rig.js'
 
 const clocks = vi.hoisted(() => ({ made: [] as Array<(() => number) | undefined> }))
 
@@ -20,7 +20,7 @@ const monotonic = (): number => 7
 
 describe('the ledger an executor makes when it is given none', () => {
   it.each([
-    ['a direct transfer', () => createDirectTransferExecutor({ now, monotonic, testNetworks: () => false, receiptsProvable: () => true, portsFor: NEVER })],
+    ['a direct transfer', () => directExecutor({ now, monotonic, testNetworks: () => false, receiptsProvable: () => true, portsFor: NEVER })],
     ['a leg of an installed facilitator', () => createChannelExecutor({ now, monotonic, receiptsProvable: () => true, portsFor: NEVER, stepsOf: () => undefined, statusOf: async () => undefined }, 'facilitator')]
   ])('reads time on the monotonic clock of the executor of %s', (_name, make) => {
     clocks.made.length = 0

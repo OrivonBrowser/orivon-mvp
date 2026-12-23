@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
+import { directExecutor } from './rig.js'
 import { createGraces, REFUSAL_GRACE_MS } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { releaseHold, settleHold, unholdStep } from '../place-holds.js'
@@ -35,7 +35,7 @@ describe('a direct payment after a transaction was let go', () => {
   function direct () {
     const plain = rig()
     const nonces = createPlaceLedger(() => plain.clock.now)
-    const executor = createDirectTransferExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    const executor = directExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
     return { plain, nonces, executor }
   }
 

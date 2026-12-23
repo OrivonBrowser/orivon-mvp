@@ -26,7 +26,7 @@ import type { StepsMemo } from '../facilitator-channel.js'
 import { abandonBitcoin, advanceBitcoin, DEPOSIT_LATE_FAILURE, SEEN_STEP_MS, signDeposit, startBitcoin, watchSend } from './coins-transfer.js'
 import type { BitcoinDeps } from './coins-transfer.js'
 import { transferNames } from '../leg-names.js'
-import type { PaymentPorts } from './direct-transfer.js'
+import type { PaymentPorts } from './ports.js'
 import { abandonEthereum, adoptEthereum, advanceEthereum, startEthereum } from './numbered-transfer.js'
 import type { EthereumDeps } from './numbered-transfer.js'
 import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
@@ -384,7 +384,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
 
   async function stepBitcoin (state: LegState, signal: AbortSignal): Promise<LegState> {
     const late = tooLate(deps.now(), state.sendBy)
-    // The send is the direct transfer's; it is shown the leg as a plain send, so that a mined deposit is all it judges.
+    // The send is a plain transfer's; it is shown the leg as a plain send, so that a mined deposit is all it judges.
     const next = await advanceBitcoin(bitcoinFor(state.payer), { ...state, expected: { kind: 'bitcoin', to: state.expected.to, amount: '0' } }, signal, late ? { send: false } : {})
     const leg = tracked({ ...undelivered(next), expected: state.expected }, signal)
     if (next.phase !== 'done') return leg
@@ -407,7 +407,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
           current = { ...gone, phase: 'broadcast' }
         }
       }
-      // The send and the person's own receipt are the direct transfer's; it is shown the leg as a plain Ether send so that a mined
+      // The send and the person's own receipt are a plain transfer's; it is shown the leg as a plain Ether send so that a mined
       // transaction is all it judges, and what the leg is for is judged here, from the payout.
       const mined = await advanceEthereum(sender, { ...current, expected: { kind: 'ether', to: current.expected.to, amount: '0' } }, signal)
       const next: LegState = { ...mined, expected: current.expected }

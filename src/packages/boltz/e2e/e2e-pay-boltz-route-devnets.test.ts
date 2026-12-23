@@ -187,7 +187,7 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     const deps = { now: Date.now, graces, ...person.ports }
     const paid = await signPayment(deps, { payer, destination: payee, amount: owed }, signal)
     expect(person.requests.map((request) => request.ownIndexes)).toEqual([[index]])
-    let leg: LegState = { executor: 'direct-transfer', phase: 'signed', network: 'bitcoin', payer: payer.origin, from: paid.from, signedHex: bytesToHex(paid.raw), txid: paid.txid, expected: { kind: 'bitcoin', to: payee, amount: owed.toString() }, signedAt: Date.now() }
+    let leg: LegState = { executor: 'facilitator-channel', phase: 'signed', network: 'bitcoin', payer: payer.origin, from: paid.from, signedHex: bytesToHex(paid.raw), txid: paid.txid, expected: { kind: 'bitcoin', to: payee, amount: owed.toString() }, signedAt: Date.now() }
     leg = await advanceBitcoin(deps, leg, signal)
     expect(leg.phase).toBe('confirming')
     await (bitcoin as BitcoindEsplora).mine(1)

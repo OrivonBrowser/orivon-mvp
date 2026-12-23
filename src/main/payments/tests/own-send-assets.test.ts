@@ -1,5 +1,5 @@
-// Every asset the send form offers can be sent: its amount is read by the gate, and the built-in direct transfer plans a route for it, and no asset it does not offer has a route. The door
-// is the real one over the real gate, the planner the real one over the real direct transfer, and the chain both read is the real read over the payments' ports; only the payment sheet,
+// Every asset the send form offers can be sent: its amount is read by the gate, and the wallet's transfer integration plans a route for it, and no asset it does not offer has a route. The door
+// is the real one over the real gate, the planner the real one over the real transfer integration, and the chain both read is the real read over the payments' ports; only the payment sheet,
 // the tab and what the browser's Ethereum answers are stood in for.
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
@@ -12,7 +12,7 @@ import type { SendAsset } from '../../wallet/send-assets.js'
 import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
 import { sendRequests } from '../../wallet/wallet-send-domain.js'
 import type { InternalCaller } from '../../pages/internal-ipc.js'
-import { directTransferSource } from '../direct-transfer-source.js'
+import { transferFacilitator, TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import { createRouterPorts } from '../executors/router-ports.js'
 import type { RouterPortsDeps } from '../executors/router-ports.js'
 import { chainReadOf, createOwnSends } from '../own-send.js'
@@ -75,9 +75,11 @@ function reads (chain: number | null): ReturnType<typeof createRouterPorts> {
   return createRouterPorts({ callInternal, provenRead: async () => { throw new Error('not asked in this test') }, ownBitcoinAddresses: async (receive) => [receive] })
 }
 
-/** The real direct transfer, reading the chain the way it does for a send of the wallet page, the person holding plenty of everything. */
+/** The real transfer integration, reading the chain the way it does for a send of the wallet page, the person holding plenty of everything. */
 function planning (chain: number | null): PlanServices {
-  const direct = directTransferSource({ now: () => NOW, testNetworks: () => true, receiptsProvable: () => true, portsFor: reads(chain) }).create(OWN_SEND_ORIGIN)
+  const ports = reads(chain)(OWN_SEND_ORIGIN)
+  const cancel = new AbortController().signal
+  const direct = transferFacilitator({ now: () => NOW, testNetworks: () => true, receiptsProvable: () => true, ethereumChain: async () => await ports.eth.chainId(cancel).catch((): null => null), ethereumFees: async () => await ports.eth.fees(cancel), bitcoinFeeRate: async () => await ports.btc.feeRate(cancel) }, OWN_SEND_ORIGIN)
   const supported = directSupportedAssets(true)
   return {
     facilitators: () => [direct],
@@ -128,7 +130,7 @@ describe('every asset of the send form', () => {
       expect((await form(chain).offered()).map((each) => each.id)).toEqual(offeredIds)
     })
 
-    it.each(assets.map((each) => [each.id, each] as const))('%s: the gate reads the amount, and the direct transfer plans one route that pays it exactly when the form offers it', async (_id, asset) => {
+    it.each(assets.map((each) => [each.id, each] as const))('%s: the gate reads the amount, and the transfer integration plans one route that pays it exactly when the form offers it', async (_id, asset) => {
       const offered = (await form(chain).offered()).some((each) => each.id === asset.id)
       const amount = asset.decimals >= 6 ? '1.5' : '0.001'
       const through = await throughTheDoor(asset, amount)
@@ -136,7 +138,7 @@ describe('every asset of the send form', () => {
       expect(through.offer.accepts).toHaveLength(1)
       expect(through.offer.accepts[0]?.asset).toEqual(asset.ref)
       const planned = await planRoutes(planning(chain), OWN_SEND_ORIGIN, through.ask, new AbortController().signal)
-      expect(planned.routes.map((route) => route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset]))).toEqual(offered ? [[['builtin:direct-transfer', 'transfer', asset.ref.asset, asset.ref.asset]]] : [])
+      expect(planned.routes.map((route) => route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset]))).toEqual(offered ? [[[TRANSFER_ID, 'transfer', asset.ref.asset, asset.ref.asset]]] : [])
     })
   })
 
