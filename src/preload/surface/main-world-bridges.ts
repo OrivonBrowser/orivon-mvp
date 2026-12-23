@@ -18,7 +18,7 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
-import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, CapabilityRequest, GroupOptions, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
 
@@ -132,6 +132,11 @@ export interface MainWorldUdpBridge {
   readonly onFatal: (cb: (code: OrivonErrorCode) => void) => void
   readonly reportConsumed: (datagrams: number, bytes: number) => void
   readonly send: (datagram: MainWorldDatagram) => Promise<void>
+  /** `UdpMulticast` (contracts/datagram.ts), one control-channel call each. */
+  readonly joinGroup: (group: string, options?: GroupOptions) => Promise<void>
+  readonly leaveGroup: (group: string, options?: GroupOptions) => Promise<void>
+  readonly setMulticastInterface: (address: string) => Promise<void>
+  readonly setMulticastLoopback: (on: boolean) => Promise<void>
   readonly closed: Promise<void>
   readonly close: () => Promise<void>
 }
@@ -256,7 +261,7 @@ export interface MainWorldBridge {
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-sockets.ts`'s `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
-  netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
+  netUdpBind: (opts: { port: number, scope?: BindScope, reuseAddress?: true }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   /** net.listenSecure's own closure -- resolves to netListen's bridge shape, each connection's bridge carrying its `tls`. The options, key material included, cross once, here, and the broker validates them. */
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>

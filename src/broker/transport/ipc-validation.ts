@@ -38,6 +38,7 @@ export type ControlMethod =
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
   | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel' | 'net.localAddresses'
+  | 'net.udpJoinGroup' | 'net.udpLeaveGroup' | 'net.udpMulticastInterface' | 'net.udpMulticastLoopback'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
@@ -59,6 +60,8 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
     method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
     method === 'net.lookup' || method === 'net.cancel' || method === 'net.localAddresses' ||
+    method === 'net.udpJoinGroup' || method === 'net.udpLeaveGroup' ||
+    method === 'net.udpMulticastInterface' || method === 'net.udpMulticastLoopback' ||
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
@@ -117,7 +120,7 @@ export interface NetConnectParams { readonly host: string, readonly port: number
  * file where zero is not a shape error. policy/bind.ts decides what it is
  * allowed to resolve to; this only checks it is an integer in range.
  */
-export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily }
+export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily, readonly reuseAddress?: boolean }
 export interface NetCloseParams { readonly id: string }
 /** `net.cancel` (ADR-0071): the id of the page's own pending `net.connect` or `net.connectSecure` request, not a handle id. */
 export interface NetCancelParams { readonly requestId: string }
@@ -210,7 +213,8 @@ export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams
 
 export function isNetUdpBindParams (payload: unknown): payload is NetUdpBindParams {
   if (typeof payload !== 'object' || payload === null) return false
-  const { port, scope, family } = payload as { port?: unknown, scope?: unknown, family?: unknown }
+  const { port, scope, family, reuseAddress } = payload as { port?: unknown, scope?: unknown, family?: unknown, reuseAddress?: unknown }
+  if (reuseAddress !== undefined && typeof reuseAddress !== 'boolean') return false
   // `scope` is exactly 'local', 'network' or absent (an explicit `undefined`
   // is absent: it is what a caller that omitted it looks like after a
   // structured clone). Anything else is a shape error, never a default.

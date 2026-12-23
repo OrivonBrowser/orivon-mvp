@@ -17,6 +17,9 @@
 import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
 import type { ResourcesCapability } from './resources.js'
+import type { UdpCapability } from './datagram.js'
+
+export type { UdpCapability }
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
@@ -211,16 +214,6 @@ export interface TcpCapability {
    * them (ADR-0034). See `BindScopes`.
    */
   readonly listen?: BindScopes
-}
-
-export interface UdpCapability {
-  /**
-   * Port ranges to receive datagrams on, split by who may reach them
-   * (ADR-0034). Same rules as `TcpCapability.listen`.
-   */
-  readonly bind?: BindScopes
-  /** host:port patterns, same rules as tcp.connect. */
-  readonly send?: readonly Pattern[]
 }
 
 /**
@@ -467,6 +460,8 @@ export type CapabilityKind =
   /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'udp.bind.network'
   | 'udp.send'
+  /** Multicast and broadcast on the local network (`UdpCapability.discovery`); no patterns. */
+  | 'udp.discovery'
   | 'https.connect'
   | 'fs'
   | 'id'

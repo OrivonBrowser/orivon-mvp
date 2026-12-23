@@ -49,7 +49,7 @@ export interface OrivonNet {
   connectSecure(opts: SecureConnectOptions): Promise<SecureTcpSocket>
   listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
   listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
-  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: true }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
   resolve(opts: ResolveOptions): Promise<readonly DnsRecord[]>
   localAddresses(): Promise<readonly LookupAddress[]>
@@ -95,6 +95,7 @@ export type ConsentGranularity =
   | 'per-capability'
 == datagram.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { BindScopes, Pattern } from './manifest.js'
 export interface Datagram {
   data: Uint8Array
   address: string
@@ -106,6 +107,21 @@ export interface SendRefusal {
   readonly address: string
   readonly port: number
   readonly code: OrivonErrorCode
+}
+export interface GroupOptions {
+  address?: string
+  source?: string
+}
+export interface UdpMulticast {
+  joinGroup?: (group: string, options?: GroupOptions) => Promise<void>
+  leaveGroup?: (group: string, options?: GroupOptions) => Promise<void>
+  setMulticastInterface?: (address: string) => Promise<void>
+  setMulticastLoopback?: (on: boolean) => Promise<void>
+}
+export interface UdpCapability {
+  readonly bind?: BindScopes
+  readonly send?: readonly Pattern[]
+  readonly discovery?: true
 }
 == devices.ts
 export interface HidDeviceFilter {
@@ -198,10 +214,11 @@ export interface OrivonFs {
 }
 == handles.ts
 import type { OrivonErrorCode } from './errors.js'
-import type { Datagram, SendRefusal } from './datagram.js'
+import type { Datagram, SendRefusal, UdpMulticast } from './datagram.js'
 import type { DirectoryEntry, FileStat } from './fs-entries.js'
 import type { FolderChange, FolderWatch, FolderWatchOptions } from './fs-watch.js'
 export type { Datagram, SendRefusal }
+export type { GroupOptions, UdpMulticast } from './datagram.js'
 export type { DirectoryEntry, FileStat, FolderChange, FolderWatch, FolderWatchOptions }
 export interface Handle {
   readonly id: string
@@ -242,7 +259,7 @@ export interface TcpServer extends Handle {
   readonly localAddress: string
   readonly localPort: number
 }
-export interface UdpSocket extends Handle {
+export interface UdpSocket extends Handle, UdpMulticast {
   readonly readable: ReadableStream<Datagram>
   readonly writable: WritableStream<Datagram>
   readonly localAddress: string
@@ -298,6 +315,8 @@ export type {
   PeerCertificate,
   TcpServer,
   UdpSocket,
+  UdpMulticast,
+  GroupOptions,
   Datagram,
   SendRefusal,
   LookupAddress,
@@ -544,13 +563,20 @@ export const LIMITS = {
     programs: 64,
     threads: 512,
     sharedMemoryBytes: 256 * 1024 * 1024
-  } as const)
+  } as const),
+  discoveryDatagramsPerSecond: 50,
+  discoveryDatagramBurst: 100,
+  maxDiscoveryDatagramBytes: 9000,
+  maxRoutedMulticastHops: 4,
+  maxGroupsPerSocket: 20
 } as const
 export type Limits = typeof LIMITS
 == manifest.ts
 import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
 import type { ResourcesCapability } from './resources.js'
+import type { UdpCapability } from './datagram.js'
+export type { UdpCapability }
 export type GrantId = string
 export type Pattern = string
 export interface Manifest {
@@ -589,10 +615,6 @@ export interface NetCapability {
 export interface TcpCapability {
   readonly connect?: readonly Pattern[]
   readonly listen?: BindScopes
-}
-export interface UdpCapability {
-  readonly bind?: BindScopes
-  readonly send?: readonly Pattern[]
 }
 export interface BindScopes {
   readonly local?: readonly Pattern[]
@@ -638,6 +660,7 @@ export type CapabilityKind =
   | 'udp.bind.local'
   | 'udp.bind.network'
   | 'udp.send'
+  | 'udp.discovery'
   | 'https.connect'
   | 'fs'
   | 'id'

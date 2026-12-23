@@ -65,6 +65,9 @@ Linux, `process.report` on macOS (no higher than the 10,240 the system gives a p
 **A datagram with its own `ttl` is sent alone** (`udp-hop-limit.ts`): the option is per socket
 and read when the packet leaves, after Node's address lookup and any queue.
 
+**Multicast** (`udp-multicast.ts`) only calls the system: which group, card and destination are allowed is
+decided above it.
+
 **Clean closes.** `destroySocket`'s drain deadline and the reason a file's `destroy` has none:
 `CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `node-fs-adapter.ts`'s `openFile` doc.
 

@@ -333,7 +333,12 @@ orivon.net.listenSecure({ port, scope, family, ...tls }) // => Promise<SecureTcp
                                       //   key; listen()'s grant, no capability of its own
 orivon.net.udpBind({ port, scope, family })  // => Promise<UdpSocket>   // same scope, same default
                                       //   family: 'ipv4' (default) | 'ipv6' | 'both'; a datagram
-                                      //   sent may carry ttl (1-255)
+                                      //   sent may carry ttl (1-255); reuseAddress shares a
+                                      //   discovery port (udp.discovery)
+socket.joinGroup(group, { address, source }) / leaveGroup / setMulticastInterface(address)
+                                      //   / setMulticastLoopback(on)  needs udp.discovery and
+                                      //   scope 'network'; multicast and broadcast sends then
+                                      //   need no udp.send pattern
 orivon.net.localAddresses()          // => Promise<LookupAddress[]>  needs tcp.listen.network or
                                       //   udp.bind.network; empty behind a proxy or tunnel
 

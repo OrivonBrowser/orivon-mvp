@@ -37,6 +37,7 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   if (bindNetwork !== undefined) set['udp.bind.network'] = bindNetwork
   const send = capabilities.net?.udp?.send
   if (send !== undefined) set['udp.send'] = send
+  if (capabilities.net?.udp?.discovery === true) set['udp.discovery'] = []
   // ADR-0017's TLS-terminated capability -- a SEPARATE grant from
   // tcp.connect (manifest.ts's own HttpsCapability doc), and until this fix
   // (2026-09-10, P4-1) it had no mapping here at all: a manifest update that

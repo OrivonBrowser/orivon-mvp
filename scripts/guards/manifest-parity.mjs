@@ -27,6 +27,7 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
+const DATAGRAM_CONTRACT_FILE = 'src/contracts/datagram.ts'
 const RESOURCES_CONTRACT_FILE = 'src/contracts/resources.ts'
 
 /**
@@ -42,7 +43,7 @@ export const PARITY_MAP = [
   { interfaceName: 'Capabilities', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CAPABILITIES_KEYS' },
   { interfaceName: 'NetCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'NET_KEYS' },
   { interfaceName: 'TcpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TCP_KEYS' },
-  { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS' },
+  { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS', contractFile: DATAGRAM_CONTRACT_FILE },
   { interfaceName: 'BindScopes', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'BIND_SCOPES_KEYS' },
   { interfaceName: 'HttpsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'HTTPS_KEYS' },
   { interfaceName: 'FsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'FS_KEYS' },

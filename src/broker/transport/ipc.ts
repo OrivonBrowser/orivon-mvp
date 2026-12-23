@@ -53,7 +53,7 @@ import { dispatchApp } from './dispatch/app.js'
 import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
 import { dispatchId } from './dispatch/id.js'
-import { dispatchNet } from './dispatch/net.js'
+import { dispatchNet, isNetControlMethod } from './dispatch/net.js'
 import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
@@ -99,6 +99,8 @@ async function dispatch (
 ): Promise<unknown> {
   if (!isControlMethod(method)) throw fail('invalid', `unknown control method: ${method}`)
 
+  // Every `net.*` call has one dispatcher, which routes each of its own exhaustively.
+  if (isNetControlMethod(method)) return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
   switch (method) {
     case 'app.manifest':
     case 'app.grants':
@@ -148,18 +150,6 @@ async function dispatch (
     case 'id.publicKey':
     case 'id.sign':
       return await dispatchId(broker, origin, method, payload)
-    case 'net.connect':
-    case 'net.connectSecure':
-    case 'net.udpBind':
-    case 'net.listen':
-    case 'net.listenSecure':
-    case 'net.close':
-    case 'net.setNoDelay':
-    case 'net.setKeepAlive':
-    case 'net.lookup':
-    case 'net.cancel':
-    case 'net.localAddresses':
-      return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
     case 'web.openContext':
     case 'web.evaluate':
     case 'web.close':

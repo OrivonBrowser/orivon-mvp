@@ -76,7 +76,7 @@ const KITCHEN_SINK: FullManifest = {
     net: {
       concurrentSockets: 64,
       tcp: { connect: ['*:*'], listen: { network: ['1024-65535'] } },
-      udp: { bind: { network: ['1024-65535'] }, send: ['*:*'] },
+      udp: { bind: { network: ['1024-65535'] }, send: ['*:*'], discovery: true },
       https: { connect: ['*:*'] }
     },
     fs: { quotaBytes: 104857600 },

@@ -68,6 +68,9 @@ from a loopback listener, but not an IPv6-only listener: what loads from it load
 `net-local-addresses.ts` answers `localAddresses` for an origin holding a `.network` bind grant,
 and with nothing where such a bind would be refused (a route, a system proxy).
 
+`net-udp-discovery.ts` is what `udp.discovery` adds to a UDP socket: group memberships, the sends that need no
+`udp.send` pattern, their pace per origin, and which origin holds which port, so a shared one is never another's.
+
 A connection the listener accepts while the origin is at its socket allowance is destroyed, and the
 same pending read waits for the next one, so a full allowance never stops the listener from
 accepting once a slot frees.

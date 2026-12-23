@@ -212,7 +212,17 @@ export const LIMITS = {
     programs: 64,
     threads: 512,
     sharedMemoryBytes: 256 * 1024 * 1024
-  } as const)
+  } as const),
+
+  /** Multicast and broadcast datagrams one app may send, sustained and in one burst (`UdpMulticast`, ./datagram.js). */
+  discoveryDatagramsPerSecond: 50,
+  discoveryDatagramBurst: 100,
+  /** The largest multicast or broadcast datagram; the largest multicast DNS message (RFC 6762). */
+  maxDiscoveryDatagramBytes: 9000,
+  /** The highest hop limit for a multicast group a router may forward (the UPnP default for SSDP). */
+  maxRoutedMulticastHops: 4,
+  /** Group memberships one socket may hold (Linux's own default for a socket). */
+  maxGroupsPerSocket: 20
 } as const
 
 export type Limits = typeof LIMITS

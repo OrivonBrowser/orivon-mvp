@@ -5,7 +5,7 @@
 // Spec: docs/architecture/handle-contracts.md. See ./handles.ts's header for
 // why this directory holds state at all and what it may and may not import.
 
-import type { Datagram, DirectoryHandle, FileHandle, GrantId, Handle, OrivonErrorCode, Pattern, TcpSocket } from '../../contracts/index.js'
+import type { Datagram, DirectoryHandle, FileHandle, GrantId, Handle, OrivonErrorCode, Pattern, TcpSocket, UdpMulticast } from '../../contracts/index.js'
 
 /**
  * What kind of resource a handle names.
@@ -311,7 +311,7 @@ export interface FailableTcpSocket extends TcpSocket {
  * 'revoked' produce the same close, and it exists only so the two stay
  * distinguishable in a fault log.
  */
-export interface FailableUdpSocket extends Handle {
+export interface FailableUdpSocket extends Handle, UdpMulticast {
   readonly readable: ReadableStream<Datagram>
   readonly send: (datagram: Datagram) => Promise<import('../broker-contracts.js').SendOutcome>
   readonly localAddress: string

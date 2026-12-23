@@ -23,6 +23,7 @@ import { cappedRows, describeConnectCapability, portsPhrase, WARNING_MARK } from
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { describeEmbedGrant } from './grant-prompt-embed.js'
 import { describeDevicesGrant } from './grant-prompt-devices.js'
+import { describeDiscoveryGrant } from './grant-prompt-discovery.js'
 import { describeMediaGrant } from './grant-prompt-media.js'
 import { describeResourcesGrant } from './grant-prompt-resources.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
@@ -127,6 +128,8 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
         'This app can send data to any computer on the internet, not just specific ones.',
         patterns
       )
+    case 'udp.discovery':
+      return describeDiscoveryGrant()
     // ADR-0034: two scopes per direction, each its own capability kind and
     // its own wording -- "another program on this computer" is a materially
     // narrower, less alarming claim than "any computer that can reach this

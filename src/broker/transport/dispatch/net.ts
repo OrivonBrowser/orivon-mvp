@@ -10,7 +10,8 @@
 import { fail } from '../../errors.js'
 import type { Broker, FailableSecureTcpSocket } from '../../broker-contracts.js'
 import type { FailableTcpSocket } from '../../handles/handle-contracts.js'
-import type { BindScope, IpFamily, SecureHandshake } from '../../../contracts/index.js'
+import type { BindScope, IpFamily, SecureHandshake, UdpMulticast } from '../../../contracts/index.js'
+import { parseGroupParams, parseMulticastInterfaceParams, parseMulticastLoopbackParams } from '../multicast-params.js'
 import { parseSecureConnectParams } from '../secure-connect-params.js'
 import { parseSecureListenParams } from '../secure-listen-params.js'
 import { createSocketRelay } from '../relay/socket.js'
@@ -28,6 +29,11 @@ import { LIMITS } from '../../../contracts/index.js'
 
 /** The `net.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
 export type NetControlMethod = Extract<ControlMethod, `net.${string}`>
+export function isNetControlMethod (method: ControlMethod): method is NetControlMethod {
+  return method.startsWith('net.')
+}
+
+type MulticastMethod = Extract<NetControlMethod, 'net.udpJoinGroup' | 'net.udpLeaveGroup' | 'net.udpMulticastInterface' | 'net.udpMulticastLoopback'>
 
 /**
  * Everything net.connect and net.connectSecure share once the broker has
@@ -126,6 +132,39 @@ function bindOptions ({ port, scope, family }: NetUdpBindParams): { port: number
   return { port, ...(scope === undefined ? {} : { scope }), ...(family === undefined ? {} : { family }) }
 }
 
+/** `id`'s multicast controls, when `origin` holds that UDP socket. One answer for a stranger's id and a closed one. */
+function multicastOf (transport: PortTransport | undefined, origin: string, id: string): UdpMulticast | undefined {
+  const entry = transport?.registry.get(origin, id)
+  return entry?.kind === 'udp' ? entry.multicast : undefined
+}
+
+async function dispatchMulticast (origin: string, method: MulticastMethod, payload: unknown, transport: PortTransport | undefined): Promise<undefined> {
+  const gone = (): Error => fail('closed', 'no open UDP socket has this id')
+  const invalid = (): Error => fail('invalid', `${method}: the arguments are not the shape it takes`)
+  if (method === 'net.udpMulticastInterface') {
+    const params = parseMulticastInterfaceParams(payload)
+    if (params === null) throw invalid()
+    const socket = multicastOf(transport, origin, params.id)
+    if (socket?.setMulticastInterface === undefined) throw gone()
+    await socket.setMulticastInterface(params.address)
+  } else if (method === 'net.udpMulticastLoopback') {
+    const params = parseMulticastLoopbackParams(payload)
+    if (params === null) throw invalid()
+    const socket = multicastOf(transport, origin, params.id)
+    if (socket?.setMulticastLoopback === undefined) throw gone()
+    await socket.setMulticastLoopback(params.on)
+  } else {
+    const params = parseGroupParams(payload)
+    if (params === null) throw invalid()
+    const socket = multicastOf(transport, origin, params.id)
+    // Leaving a group of a socket that is gone is already done.
+    if (method === 'net.udpLeaveGroup') await socket?.leaveGroup?.(params.group, params.options)
+    else if (socket?.joinGroup === undefined) throw gone()
+    else await socket.joinGroup(params.group, params.options)
+  }
+  return undefined
+}
+
 /** `net.*`'s dispatch cases, unchanged from ../ipc.ts's own switch. */
 export async function dispatchNet (
   broker: Broker,
@@ -163,7 +202,7 @@ export async function dispatchNet (
     case 'net.udpBind': {
       if (!isNetUdpBindParams(payload)) throw fail('invalid', "net.udpBind requires { port: number, scope?: 'local' | 'network' }")
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const socket = await broker.net.udpBind(origin, bindOptions(payload))
+      const socket = await broker.net.udpBind(origin, { ...bindOptions(payload), ...(payload.reuseAddress === true ? { reuseAddress: true } : {}) })
 
       const pair = transport.createPortPair()
       const relay = createDatagramRelay({
@@ -273,6 +312,11 @@ export async function dispatchNet (
     }
     case 'net.localAddresses':
       return await broker.net.localAddresses(origin)
+    case 'net.udpJoinGroup':
+    case 'net.udpLeaveGroup':
+    case 'net.udpMulticastInterface':
+    case 'net.udpMulticastLoopback':
+      return await dispatchMulticast(origin, method, payload, transport)
     default: {
       // Exhaustiveness check, same reasoning as ../ipc.ts's own dispatch():
       // if NetControlMethod ever gains a member no case above names, this

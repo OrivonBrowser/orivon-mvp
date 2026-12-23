@@ -465,8 +465,10 @@ interface UdpSocket extends Handle {
   list routinely names addresses outside a grant, so the first excluded peer would kill a working
   swarm. Counting keeps `denied` uniform as well: the app learns *that* a send was dropped, never
   which pattern excluded it (section Errors). Not yet confirmed; `open-questions.md` A87.
-- No multicast support (`addMembership`/`dropMembership` are not part of this
-  contract), matching the recorded limitation that local peer discovery is unavailable.
+- **Multicast and broadcast need a grant of their own**, `udp.discovery`, and a socket bound for
+  the network: `joinGroup`, `leaveGroup`, `setMulticastInterface`, `setMulticastLoopback`
+  (`UdpMulticast`, `src/contracts/datagram.ts`). A socket that holds a group or a shared port
+  closes `revoked` when that grant is withdrawn.
 
 ## FileHandle
 

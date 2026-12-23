@@ -137,6 +137,16 @@ function usbIcon (): SVGSVGElement {
   return el
 }
 
+function radarIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(
+    path('M19.07 4.93A10 10 0 0 0 6.99 3.34M4 6h.01M2.29 9.62A10 10 0 1 0 21.31 8.35', '2'),
+    path('M16.24 7.76A6 6 0 1 0 8.23 16.67M12 18h.01M17.99 11.66A6 6 0 0 1 15.77 16.67', '2'),
+    path('M12 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4M13.41 10.59l5.66-5.66', '2')
+  )
+  return el
+}
+
 function bellIcon (): SVGSVGElement {
   const el = svg('0 0 24 24')
   el.append(
@@ -152,6 +162,8 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   'tcp.connect': globeIcon,
   'https.connect': globeIcon,
   'udp.send': globeIcon,
+  // Finding other devices on the local network.
+  'udp.discovery': radarIcon,
   // Inbound, this device only.
   'tcp.listen.local': monitorIcon,
   'udp.bind.local': monitorIcon,
