@@ -261,8 +261,12 @@ describe('a call that needs no key', () => {
     expect(fixture.sheets).toEqual([])
   })
 
-  it('goes on with the caller\'s address when the Crypto needs one', async () => {
-    const { fixture, tab } = await ready({ prepare: noAddress({ ok: false, reason: 'unavailable' }) })
+  it.each([
+    ['refuses', { ok: false, reason: 'unavailable' }],
+    ['answers the empty address it was given', { ok: true, kind: 'answer', value: '[""]' }],
+    ['answers an empty list', { ok: true, kind: 'answer', value: '[]' }]
+  ])('goes on with the caller\'s address when the Crypto %s before it is told one', async (_name, reply) => {
+    const { fixture, tab } = await ready({ prepare: noAddress(reply) })
     const read = vi.spyOn(fixture.account, 'accountGetKey')
     await fixture.call('ETH_0_1', 'getAddresses', [], { tab }).catch(() => undefined)
     expect(read).toHaveBeenCalled()

@@ -48,7 +48,9 @@ async function earlierCopy (): ReturnType<typeof listFixtureSite> {
     if (each['type'] !== 'crypto') continue
     delete each['page']
     delete each['assets']
-    if (Array.isArray(each['uses'])) each['uses'] = (each['uses'] as Array<{ optional?: boolean }>).filter((use) => use.optional !== true)
+    const uses = (each['uses'] as Array<{ optional?: boolean }> | undefined)?.filter((use) => use.optional !== true) ?? []
+    if (uses.length > 0) each['uses'] = uses
+    else delete each['uses']
   }
   files[MANIFEST_PATH.slice(1)] = JSON.stringify(manifest)
   files[ETH_HOST_SCRIPT_PATH.slice(1)] = `${AS_BEFORE}${files[ETH_HOST_SCRIPT_PATH.slice(1)] as string}`

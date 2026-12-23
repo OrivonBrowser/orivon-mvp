@@ -39,6 +39,8 @@ export function installPageDoorHost (ctx: SubsystemContext, deps: PageDoorInstal
     userData: ctx.app.getPath('userData'),
     isPrivate: ctx.privateSession,
     entries,
+    // Read when it is asked for: the install starts after the wallet does.
+    carried: () => ctx.integrationInstall?.listedDeclarations ?? [],
     icons: async (rows) => await ctx.integrationInstall?.icons.urlsFor(rows) ?? new Map()
   })
   const refresh = (): void => { book.refresh().catch((error: unknown) => { console.warn('[wallet] the names pages find coins under could not be read:', error) }) }

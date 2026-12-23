@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import type { PageDoor, StandardCode } from '../../contracts/index.js'
+import type { Integration, PageDoor, StandardCode } from '../../contracts/index.js'
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readPageDoors } from '../../loader/manifest/crypto-members.js'
@@ -78,6 +78,17 @@ export function declaredDoors (entries: readonly IntegrationEntry[], iconFor: (i
   return bounded(found)
 }
 
+/** The doors of the Cryptos among `declarations`: what a profile that holds them all would offer. */
+function doorsOfDeclarations (declarations: readonly Integration[]): HeldDoor[] {
+  return bounded(declarations.flatMap((each): HeldDoor[] => {
+    if (each.type !== 'crypto' || !isCodes(each.codes)) return []
+    return (each.page ?? []).flatMap((page): HeldDoor[] => {
+      const door = checkedDoor(page)
+      return door === undefined ? [] : [{ door, icon: '', codes: each.codes }]
+    })
+  }))
+}
+
 const fileOf = (userData: string): string => join(userData, INTEGRATIONS_DIR, PAGE_DOORS_FILE)
 
 /** The doors a file of `userData` holds, each checked again; undefined when there is no file a door can be read from. */
@@ -102,6 +113,8 @@ export interface DoorBookDeps {
   /** A private session offers the doors it was given and writes none. */
   readonly isPrivate: boolean
   readonly entries: () => readonly IntegrationEntry[]
+  /** The declarations of the packages this build carries, which a private session with no profile behind it offers the doors of: a first normal window would hold them. */
+  readonly carried?: () => readonly Integration[]
   /** The vetted pictures of rows, by row id (`../integrations/installed-icons.ts`); absent, doors carry none. */
   readonly icons?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
 }
@@ -116,8 +129,7 @@ export interface DoorBook {
 export function createDoorBook (deps: DoorBookDeps): DoorBook {
   const given = readDoorFile(deps.userData)
   if (deps.isPrivate) {
-    const doors = given ?? declaredDoors(deps.entries(), () => undefined)
-    return { doors: () => doors, refresh: async () => {} }
+    return { doors: () => given ?? doorsOfDeclarations(deps.carried?.() ?? []), refresh: async () => {} }
   }
   // Pictures kept from the last run draw the first page before the files are read again.
   const icons = new Map<string, string>()

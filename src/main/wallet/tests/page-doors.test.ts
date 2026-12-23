@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDoorBook, declaredDoors, holderOf, readDoorFile } from '../page-doors.js'
 import { FIXTURE_DOOR, row } from './page-door-support.js'
+import type { Integration } from '../../../contracts/index.js'
 
 const ICON = 'data:image/png;base64,AAAA'
 let userData: string
@@ -47,6 +48,13 @@ describe('the file of a profile', () => {
     await book.refresh()
     expect(book.doors().map((each) => each.door.name)).toEqual(['fixture'])
     expect(readFileSync(file(), 'utf8')).toBe(before)
+  })
+
+  it('offers the doors of the packages the build carries in a private session with no profile behind it, as a first normal window does', () => {
+    const carried = [row().declaration as Integration]
+    const names = (isPrivate: boolean): string[] => createDoorBook({ userData, isPrivate, entries: () => isPrivate ? [] : [row()], carried: () => carried }).doors().map((each) => each.door.name)
+    expect(names(true)).toEqual(['fixture'])
+    expect(names(true)).toEqual(names(false))
   })
 
   it('is written by a normal session with the pictures, and not before there is a door', async () => {

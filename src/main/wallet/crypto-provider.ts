@@ -206,6 +206,13 @@ async function cipher (deps: WalletProvidersDeps, call: Call, session: Session, 
 /** The `from` of a call asked before any address was read. */
 const NOBODY: SigningSource = { accountId: '', path: '', scheme: '', address: '' }
 
+/** Whether `value` says something: no empty text or empty list anywhere in it. A Crypto that answers a call with the address it was given has nothing to say before one is read. */
+function saysSomething (value: PlainValue): boolean {
+  if (typeof value === 'string' || value instanceof Uint8Array) return value.length > 0
+  if (Array.isArray(value)) return value.length > 0 && value.every(saysSomething)
+  return typeof value !== 'object' || value === null || Object.values(value).every(saysSomething)
+}
+
 /**
  * The answer of a call that needs no key, asked of the Crypto before any address is read: the network, a series the browser keeps. No Account is asked anything for one, so
  * a caller with no address, or whose Account needs setup, is answered all the same and shown nothing. Undefined when the Crypto cannot answer it so: the call then goes on with
@@ -215,7 +222,7 @@ async function answeredWithoutKey (deps: WalletProvidersDeps, call: Call, operat
   if (call.section !== 'addresses' && call.section !== 'write') return undefined
   const asked = await call.crypto.prepare(operation, NOBODY, null, await aboutOf(deps, call, call.parties.caller, false))
   mustBeWanted(call.context)
-  if (asked.ok && asked.kind === 'answer') return { value: asked.value }
+  if (asked.ok && asked.kind === 'answer' && saysSomething(asked.value)) return { value: asked.value }
   if (asked.ok && asked.kind === 'record') return { value: await kept(deps, call, asked) }
   return undefined
 }
