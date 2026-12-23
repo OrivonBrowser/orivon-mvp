@@ -7,6 +7,27 @@ const KEY = 'sk-service-key-0123456789'
 const HOSTED = { kind: 'openai', name: 'My service', key: KEY } as const
 const HOME = { kind: 'ollama', name: 'Home server' } as const
 
+describe('a key that cannot be deleted from this computer', () => {
+  it('keeps its connection listed and says so, and both go at the next try', async () => {
+    const r = rig()
+    await r.service.add(HOSTED)
+    const id = r.store.list()[0]?.id as string
+    const remove = vi.spyOn(r.kept, 'remove').mockImplementation(() => { throw new Error('read-only disk') })
+    expect(await r.service.remove(id)).toMatchObject({ ok: false, reason: 'not-removed' })
+    expect(r.store.list().map((each) => each.id)).toEqual([id])
+    remove.mockRestore()
+    expect(await r.service.remove(id)).toEqual({ ok: true })
+    expect([r.store.list(), r.keys.has(id)]).toEqual([[], false])
+  })
+
+  it('is said of a sign-in too', async () => {
+    const r = rig({ plan: fakePlan({ forget: () => { throw new Error('read-only disk') } }) })
+    const id = await r.plan()
+    expect(await r.service.remove(id)).toMatchObject({ ok: false, reason: 'not-removed' })
+    expect(r.store.get(id)).toBeDefined()
+  })
+})
+
 describe('adding a connection', () => {
   it('tells the change again once the key is kept, so what was told when the connection was listed, before its key, is not the last word', async () => {
     const r = rig()

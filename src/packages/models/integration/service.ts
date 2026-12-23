@@ -70,13 +70,20 @@ export function createModelService (deps: ServiceDeps): ModelService {
   const setSignIn = (next: SignInState): void => { signIn = next; deps.changed() }
   const efforts = async (kind: ConnectionKind): Promise<ReadonlyMap<string, readonly EffortLevel[]>> => await engine.effortLevels(kind).catch(() => new Map<string, readonly EffortLevel[]>())
 
-  function forget (id: string): void {
+  function forgetSecrets (id: string): void {
     keys.remove(id)
+    deps.plan?.forget(id)
+  }
+  /** What else is held of a connection that is gone. */
+  function forgetUse (id: string): void {
     engine.forget(id)
     health.forget(id)
     deps.usage.forget(id)
-    deps.plan?.forget(id)
     tried.delete(id)
+  }
+  function forget (id: string): void {
+    forgetSecrets(id)
+    forgetUse(id)
   }
 
   async function refresh (id: string): Promise<boolean> {
@@ -185,12 +192,14 @@ export function createModelService (deps: ServiceDeps): ModelService {
       if (connection === undefined) return no('unknown-connection')
       // Revoked at the service first. A service that cannot be reached does not keep the connection listed.
       if (connection.kind === PLAN_KIND && deps.plan !== undefined && !await deps.plan.revoke(id)) console.warn('the sign-in of a removed ChatGPT plan could not be revoked at the service')
+      // What is secret goes before the row: when it cannot be deleted the connection stays listed, so the person can try again and no key is left behind with no row.
       try {
+        forgetSecrets(id)
         store.remove(id)
-        forget(id)
       } catch {
         return no('not-removed')
       }
+      forgetUse(id)
       return DONE
     },
     order: (id, direction) => store.move(id, direction) ? DONE : no('unknown-connection'),
