@@ -8,7 +8,7 @@ const DOCS = { site: 'docs.swarm.eth' }
 export const WEB_PORTS_ROWS = [
   { id: 'only-web-ports', block: { webPortsOnly: 'drop' } },
   { id: 'only-web-ports-id', site: 'id.orivon.eth', block: { webPortsOnly: 'drop' } },
-  { id: 'only-web-ports-swarm', ...DOCS, block: { webPortsOnly: 'drop' } },
+  { id: 'only-web-ports-swarm', ...DOCS, block: { webPortsOnly: 'drop' }, known: 'the Swarm node is still finding peers when the page gives up: most peers are on other ports' },
   { id: 'only-web-ports-reject', block: { webPortsOnly: 'reject' } }
 ]
 
