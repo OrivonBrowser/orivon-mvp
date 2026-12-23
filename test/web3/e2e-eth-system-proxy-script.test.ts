@@ -16,7 +16,7 @@ import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { CANCELLED, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsScriptProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
+import { CANCELLED, contentThrough, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsScriptProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -279,7 +279,7 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
 
   it('carries a script that answers differently at every question by the bridge, which opens a name without ever asking the script about it', async () => {
     // A different proxy at every question: no copy can agree with Chromium's own session, and a guard that trusted one answer would let a request out that the next answer sends to a proxy.
-    scripts.serve('function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }')
+    scripts.serve(`function FindProxyForURL(url, host) { ${contentThrough(proxy.port)} return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }`)
     const { app, chrome } = await launchShell(gnomeScriptProxy(mkdtempSync(join(scratchDir, 'alternating-')), scripts.url).env)
     try {
       const settled = await waitFor(() => mainOutput(app).includes('(gnome, script, disagrees)'), 60_000)

@@ -21,8 +21,8 @@ import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { bridgePort, CANCELLED, gnomeProxy, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, startScriptServer, visitReporting, windowsScriptProxy } from './system-proxy-support.js'
-import type { Running, ScriptServer } from './system-proxy-support.js'
+import { bridgePort, CANCELLED, contentThrough, gnomeProxy, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, startLoggingProxy, startScriptServer, verifierNames, visitReporting, windowsScriptProxy } from './system-proxy-support.js'
+import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support.js'
 import { readConnectedAddresses, readNetLog, readPacAlerts, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
 
@@ -34,18 +34,24 @@ const MACOS = process.platform === 'darwin'
 const ON_RUNNER = MACOS && process.env['GITHUB_ACTIONS'] === 'true'
 const SETUP_TIMEOUT_MS = 240_000
 
-/** Says which host it is run with, resolves `<host>.leak.test` for it, and sends it to a proxy no question repeats: no copy of it can agree with Chromium's own session. */
-const LEAKING_SCRIPT = 'function FindProxyForURL(url, host) { alert("asked " + host); dnsResolve(host + ".leak.test"); return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }'
+/**
+ * Says which host it is run with, resolves `<host>.leak.test` for it, and sends it to a proxy no question repeats: no copy of it can agree with Chromium's own session. The servers a site's
+ * files are read from go to `carrier`, the one proxy there is, so that a name can open at all.
+ */
+const leakingScript = (carrier: number): string => `function FindProxyForURL(url, host) { alert("asked " + host); dnsResolve(host + ".leak.test"); ${contentThrough(carrier)} return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }`
 
 let scratch = ''
 let rig: Rig
+let carrier: LoggingProxy
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-system-script-never-asked-'))
   rig = await startRig({ site: SITE }, {})
+  carrier = await startLoggingProxy({ content: rig.gateway })
 })
 
 afterAll(async () => {
+  await carrier.close()
   await rig.close()
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -95,7 +101,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
 
   beforeAll(async () => {
     scripts = await startScriptServer()
-    scripts.serve(LEAKING_SCRIPT)
+    scripts.serve(leakingScript(carrier.port))
     desktop = await computer.set(scripts.url)
     running = await launchShellOn(rig, desktop.env)
     const { app, chrome } = running
@@ -149,6 +155,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     expectOnlyTheBridge(facts.logged.name, bridge)
     expect(facts.logged.connected, 'the bridge was dialled').toContain(bridge)
     expect(facts.logged.alerts.filter((said) => said.includes('fixture.eth'))).toEqual([])
+    expect(verifierNames(carrier.seen), 'and the proxy was not asked for it').toEqual([])
   })
 
   it('carries the shell\'s own fetch of the name, and a plain request for it says it opens only over https', () => {
@@ -166,7 +173,7 @@ describe.skipIf(!LINUX)('a computer whose proxy script is turned on while the br
 
   beforeAll(async () => {
     scripts = await startScriptServer()
-    scripts.serve(LEAKING_SCRIPT)
+    scripts.serve(leakingScript(carrier.port))
     const desktop = gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), 1)
     desktop.off()
     running = await launchShellOn(rig, desktop.env)
