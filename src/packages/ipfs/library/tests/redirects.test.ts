@@ -1,6 +1,6 @@
 // The cases of the Web Redirects File specification (specs.ipfs.tech) and of its reference parser.
 import { describe, expect, it } from 'vitest'
-import { GatewayPool } from '../../gateways/gateways.js'
+import { GatewayPool } from '../../../../protocols/gateways/gateways.js'
 import { BlockSource } from '../blockstore.js'
 import { DEFAULT_LIMITS } from '../limits.js'
 import { MAX_REDIRECTS_BYTES, matchRedirect, parseRedirects, redirectLocation } from '../redirects.js'
