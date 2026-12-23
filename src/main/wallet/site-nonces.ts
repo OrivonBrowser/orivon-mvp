@@ -17,12 +17,12 @@ export type AddressHolder = 'site' | 'series' | 'other' | 'request'
  */
 export const lineOf = (key: string, address: string): string => `${key.replace(/^eip155:/, '')}:${address.toLowerCase()}`
 
-/** How the chain is asked about a transaction after its call is over, which the Crypto that placed it answers as the wallet. Either rejects when it cannot tell. */
+/** How the chain is asked about a transaction after its call is over, which the Crypto that placed it answers for the site of that call. Either rejects when it cannot tell. */
 export interface Follow {
   /** The next free place of the address: a place below it is taken by a block. */
-  readonly count: () => Promise<number>
+  readonly count: (signal: AbortSignal) => Promise<number>
   /** What became of the signed bytes `raw`, whose transaction is `id`. */
-  readonly look: (id: string, raw: Uint8Array) => Promise<'none' | 'known' | 'mined' | 'failed' | 'replaced'>
+  readonly look: (id: string, raw: Uint8Array, signal: AbortSignal) => Promise<'none' | 'known' | 'mined' | 'failed' | 'replaced'>
 }
 
 /** One site transaction's place in the queue of an address. */

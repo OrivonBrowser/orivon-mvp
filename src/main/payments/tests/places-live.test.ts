@@ -2,7 +2,7 @@
 // transaction stands (`place`) and signs at the place core took (`about.place`), over the payments' own ledger.
 import { describe, expect, it } from 'vitest'
 import { cryptoOver, newAsked, sendMany } from '../../wallet/tests/many-support.js'
-import { ETH_ADDRESS_0, MINED, walletFixture } from '../../wallet/tests/wallet-fixture.js'
+import { ETH_ADDRESS_0, MINED, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import type { SeriesProgress } from '../../wallet/series-store.js'
 import { createPlaceLedger, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../executors/place-ledger.js'
@@ -51,6 +51,10 @@ async function world (clock?: () => number) {
   }
   const fixture: Awaited<ReturnType<typeof walletFixture>> = await walletFixture({ onePath: { clientFor: () => cryptoOver(fixture, newAsked()) }, nonces })
   fixture.auto.answer = 'confirm'
+  const asked: unknown[] = []
+  const cryptos = fixture.providerDeps.cryptos as { placesFor: NonNullable<NonNullable<typeof fixture.providerDeps.cryptos>['placesFor']> }
+  const { placesFor } = cryptos
+  cryptos.placesFor = (code, serving) => { asked.push(serving); return placesFor(code, serving) }
   const base = fixture.reply.eth
   fixture.reply.eth = (fn, args) => fn === 'getTransactionCount' ? 7 : fn === 'getTransactionReceipt' ? MINED : base(fn, args)
   await fixture.call('ETH_0_1', 'getAddresses', [], { tab: fixture.newTab(1) })
@@ -65,8 +69,11 @@ async function world (clock?: () => number) {
       return nonce
     })
   }
-  return { ledger, door, fixture, signed, site, payment, sending: (on: boolean) => { sends = on } }
+  return { ledger, door, fixture, signed, site, payment, sending: (on: boolean) => { sends = on }, asked }
 }
+
+/** The site each reading made with no call going on was made for. */
+const sitesOf = (asked: readonly unknown[]): unknown[] => asked.filter((serving) => typeof serving !== 'object' || serving === null || !('deadlineAt' in serving)).map((serving) => (serving as { readonly onBehalfOf?: string } | undefined)?.onBehalfOf)
 
 describe('two transactions of one address never take the same place', () => {
   it('the ledger spells a Crypto\'s line as a payment of that address does', () => {
@@ -82,7 +89,8 @@ describe('two transactions of one address never take the same place', () => {
   it('gives a series, a second series, a site\'s transaction and a payment started at once numbers that do not repeat', async () => {
     const w = await world()
     const steps = [{ to: PAYEE, value: '0x1', gas: 21_000 }, { to: PAYEE, value: '0x2', gas: 21_000 }]
-    const series = async (): Promise<SeriesProgress> => await sendMany({ fixture: w.fixture, asked: newAsked() }, 'sendSeries', { chainId: 1, steps })
+    const said = newAsked()
+    const series = async (): Promise<SeriesProgress> => await sendMany({ fixture: w.fixture, asked: said }, 'sendSeries', { chainId: 1, steps })
     // The other three come once the person has answered for the first: before that they are told a request waits.
     const first = series()
     for (let turn = 0; turn < 500 && !w.fixture.logs.some((line) => line.includes(' started: ')); turn += 1) await new Promise((resolve) => setImmediate(resolve))
@@ -91,6 +99,9 @@ describe('two transactions of one address never take the same place', () => {
     expect(done.map((each) => each.status)).toEqual(['fulfilled', 'rejected', 'fulfilled', 'fulfilled'])
     for (let turn = 0; turn < 200 && w.signed.length < 4; turn += 1) await new Promise((resolve) => setTimeout(resolve, 10))
     expect(w.signed).toHaveLength(4)
+    // What the payment behind the series asked of its places was asked for the site of the series.
+    expect(sitesOf(said.served).length).toBeGreaterThan(0)
+    expect(new Set(sitesOf(said.served))).toEqual(new Set([SITE]))
     expect([...w.signed].sort((a, b) => a - b)).toEqual([7, 8, 9, 10])
   })
 })
@@ -133,5 +144,8 @@ describe('a transaction a site had signed and that never reached the network', (
     await paid
     clearTimeout(late)
     expect(w.signed).toEqual([7, 7])
+    // The chain was asked for the site the transaction is of, so by the site's own route.
+    expect(sitesOf(w.asked).length).toBeGreaterThan(0)
+    expect(new Set(sitesOf(w.asked))).toEqual(new Set([SITE]))
   })
 })

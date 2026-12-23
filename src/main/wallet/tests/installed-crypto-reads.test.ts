@@ -48,7 +48,7 @@ function walletOver (row: ReturnType<typeof installed>, parties: ServedParties) 
   const ctx = {
     standards: {
       router: { partiesOf: () => parties },
-      view: { lookup: () => ({ functions: { read: { deadlineMs: 10_000 }, look: { deadlineMs: 30_000 } } }), checkResult: () => ({ ok: true }) }
+      view: { lookup: () => ({ functions: { read: { deadlineMs: 10_000 }, look: { deadlineMs: 30_000 }, landed: { deadlineMs: 30_000 } } }), checkResult: () => ({ ok: true }) }
     },
     integrations: { entries: () => entries, revocationOf: () => undefined, grants: { get: () => undefined } },
     integrationHost: { lifetime: { skipped: () => false, strike: () => {} } }
@@ -123,5 +123,17 @@ describe.each(CRYPTOS)('the money of $name Crypto, asked for a payment that runs
     expect(sent.map(({ serves }) => serves.onBehalfOf)).toEqual([SITE, undefined])
     expect(new Set(sent.map(({ serves }) => serves.caller)).size).toBe(1)
     expect(sent[0]?.signal).toBe(signal)
+  })
+})
+
+describe.each(CRYPTOS)('what became of a transaction a site had $name Crypto sign, asked once the call is over', ({ rows }) => {
+  it('is asked for that site, whether the site called itself or an integration did for it, so that its reads go where the site\'s go', async () => {
+    for (const parties of [{ caller: SITE }, { caller: THIRD_PARTY_PRINCIPAL, onBehalfOf: SITE }]) {
+      const { cryptos, sent } = walletOver(rows(), parties as unknown as ServedParties)
+      const { signal } = new AbortController()
+      await cryptos.clientFor('ETH_0_1', {} as ProviderContext)?.landed(request)
+      await cryptos.moneyFor('ETH_0_1', { onBehalfOf: SITE, signal })?.look('0x01', '02', null)
+      expect(sent.map(({ fn, serves }) => [fn, serves.onBehalfOf])).toEqual([['landed', SITE], ['look', SITE]])
+    }
   })
 })
