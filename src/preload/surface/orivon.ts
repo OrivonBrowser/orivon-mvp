@@ -7,6 +7,7 @@ import { call, TIMEOUT_MS } from './control-call.js'
 import { watchFolder } from './folder-watch.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netResolveBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
+import { appOpenDevTools, appSetProgress } from './tab-marks.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
@@ -294,7 +295,7 @@ function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
-    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection },
+    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection },
     fs: {
       readFile: deniedRejection,
       writeFile: deniedRejection,
@@ -354,6 +355,8 @@ export function buildOrivonBridge (): MainWorldBridge {
     appOnOpenUrl,
     appRequestSchemeHandler,
     appIsSchemeHandler,
+    appSetProgress,
+    appOpenDevTools,
     fsReadFile,
     fsWriteFile,
     fsSync: fsSyncEnvelope,

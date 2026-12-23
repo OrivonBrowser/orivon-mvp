@@ -217,6 +217,8 @@ export interface MainWorldBridge {
   appOnOpenUrl: (listener: (url: string) => void) => () => void
   appRequestSchemeHandler: (scheme: string) => Promise<boolean>
   appIsSchemeHandler: (scheme: string) => Promise<boolean>
+  appSetProgress: (value: number | 'busy' | null) => Promise<void>
+  appOpenDevTools: () => Promise<boolean>
   fsReadFile: (path: string) => Promise<Uint8Array>
   fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   /**

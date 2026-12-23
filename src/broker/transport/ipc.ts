@@ -108,6 +108,7 @@ async function dispatch (
     case 'app.nextOpenUrl':
     case 'app.requestSchemeHandler':
     case 'app.isSchemeHandler':
+    case 'app.setProgress': case 'app.setBadge': case 'app.openDevTools':
       // Both closures re-read `event.sender` LIVE, whenever the dialog
       // actually calls them (A153), never a value captured here. `id` is
       // `event.sender` itself: a stable per-tab identity for
@@ -117,7 +118,8 @@ async function dispatch (
         window: () => windowForSender?.(event.sender),
         stillOn: (checkedOrigin) => !event.sender.isDestroyed() && callerKeyFromSenderFrame(event.sender.mainFrame) === checkedOrigin,
         id: event.sender,
-        contents: () => event.sender
+        contents: () => event.sender,
+        topFrame: () => event.senderFrame === event.sender.mainFrame
       }, abandoned)
     case 'fs.readFile':
     case 'fs.writeFile':

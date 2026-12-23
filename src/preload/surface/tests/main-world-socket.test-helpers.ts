@@ -184,6 +184,7 @@ export function fakeBridge (
   appRequestGrant: (request: { capability: string, patterns?: readonly string[] }) => Promise<boolean>
   appOnOpenUrl: (listener: (url: string) => void) => () => void
   appRequestSchemeHandler: (scheme: string) => Promise<boolean>, appIsSchemeHandler: (scheme: string) => Promise<boolean>
+  appSetProgress: (value: number | 'busy' | null) => Promise<void>, appOpenDevTools: () => Promise<boolean>
   fsReadFile: (path: string) => Promise<Uint8Array>, fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   fsSync: (op: string, args: unknown[]) => ResponseEnvelope<unknown>
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
@@ -220,6 +221,8 @@ export function fakeBridge (
     appOnOpenUrl: () => () => {},
     appRequestSchemeHandler: async () => false,
     appIsSchemeHandler: async () => false,
+    appSetProgress: async () => {},
+    appOpenDevTools: async () => false,
     fsReadFile: async () => new Uint8Array(),
     fsWriteFile: async () => {},
     fsSync,

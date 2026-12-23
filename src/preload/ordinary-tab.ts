@@ -3,6 +3,7 @@ import { exposeFetchRoute } from './expose-fetch-route.js'
 import { installDisplayCapture } from './display-capture.js'
 import { installHidAnnounce } from './hid-announce.js'
 import { exposeShimGlobals } from './expose-shim-globals.js'
+import { exposeAppBadge } from './expose-app-badge.js'
 import { exposeChildHostConnect } from './expose-child-host-connect.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
@@ -66,6 +67,8 @@ export function exposeOrdinaryTabSurface (): void {
   // for a real app tab, gated on the identical --orivon-app-tab flag
   // exposeFetchRoute() reads -- see expose-shim-globals.ts's own header.
   exposeShimGlobals()
+  // A registered app's own navigator.setAppBadge, drawn on its tab.
+  exposeAppBadge()
   // S4-2: the discovery trigger. Order relative to the calls above does
   // not matter -- this never touches window.orivon, only the DOM and
   // ipcRenderer.

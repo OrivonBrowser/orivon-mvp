@@ -15,6 +15,7 @@ import type { BindScope, CapabilityRequest, IpFamily, Pattern, RequestEnvelope, 
 import { LIMITS } from '../../contracts/index.js'
 import { isBindScope, isIpFamily } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
+import type { TabSurfaceCtx } from './tab-surface.js'
 
 /**
  * The wired control operations. Anything else is 'invalid'.
@@ -30,7 +31,7 @@ import { MAX_PATTERNS } from '../policy/connect.js'
  * the correct reuse, not a second mechanism).
  */
 export type ControlMethod =
-  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'fs.readFile' | 'fs.writeFile'
+  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.setProgress' | 'app.setBadge' | 'app.openDevTools' | 'fs.readFile' | 'fs.writeFile'
   | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes' | 'fs.chmod'
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
@@ -45,7 +46,7 @@ export type ControlMethod =
 
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
-    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' ||
+    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' || method === 'app.setProgress' || method === 'app.setBadge' || method === 'app.openDevTools' ||
     method === 'fs.readFile' || method === 'fs.writeFile' ||
     method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
     method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' || method === 'fs.chmod' ||
@@ -152,6 +153,8 @@ export interface RequestGrantCaller {
   readonly id?: unknown
   /** The calling tab's `WebContents`, opaque here: `../../main/consent/request-grant.js`'s `DialogCaller.contents`. */
   readonly contents?: () => unknown
+  /** Whether the calling frame is the tab's own top document. */
+  readonly topFrame?: () => boolean
 }
 
 /**
@@ -201,7 +204,7 @@ export interface SchemeCtx {
 }
 
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & TabSurfaceCtx
 
 /** A URI scheme name, lower case as the manifest holds it (RFC 3986), short enough that no honest caller is refused. */
 export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams {

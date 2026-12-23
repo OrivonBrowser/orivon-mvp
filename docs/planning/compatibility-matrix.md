@@ -1081,7 +1081,7 @@ the reference set, and whether this build has it.
 | Service workers | ➖ | Chromium's own default applies to ordinary web content; extension service workers are separate (Table 7). On an installed app's origin the served policy allows `worker-src 'self' blob:`, and no `Service-Worker-Allowed` header is sent, so a worker's scope is its script's directory (not measured). No end-to-end test registers a service worker on an app origin |
 | Background sync | ❌ | Not found |
 | Periodic background sync | ❌ | Not found |
-| Badging API (`setAppBadge`) | ❌ | Not found |
+| Badging API (`setAppBadge`) | ⚠️ | A registered app's own top page draws a number or a dot on its tab, and the count reaches the dock or taskbar for a site the person lets notify, never from a private window (Windows shows a dot with the count in its description). Any other website keeps the engine's own, which sets the dock's count and draws nothing on a tab ([ADR-TBD](../decisions/ADR-TBD-an-app-marks-its-own-tab-and-opens-developer-tools.md)) |
 | Web Share API | ❌ | `navigator.share` is absent in pages and not polyfilled; the Share menu is Orivon's own (see Updates, crash reporting, OS integration) |
 | Payment Request API | ⚠️ | No Electron permission name exists for it and no payment UI is built; Chromium's default in this build applies (not measured) |
 | `registerProtocolHandler` | ❌ | Not found |

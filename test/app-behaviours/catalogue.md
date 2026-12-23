@@ -403,6 +403,14 @@ the row back; the porting skill keeps both sides.
 | `navigation-keeps-the-referrer` | A link, a form, a script's `location.assign` or a `window.open` that takes a tab into another session (an installed app's own, or the profile of a site's tunnel) reaches the page with the referrer Chromium would have sent for that navigation, in `document.referrer` and the `Referer` header: the document's policy, a link's `rel="noreferrer"` and `referrerpolicy`, and a form's own rules decide, and it is never more than Chromium sends; where the policy cannot be told it is none | apps that read where a visitor came from, sign-in and payment flows that check the referrer, analytics | - | [`e2e-navigation-referrer`](../tabs/e2e-navigation-referrer.test.ts) |
 | `manifest-support-link-in-site-panel` | A site whose manifest names `support.issues` has "Report a problem with this site" in its site panel, installed or not, and it opens that `https://` address in a new tab; a manifest that names none shows no such row | an app whose publisher takes problem reports on a tracker of its own | every port | [`e2e-site-info-support-link`](../sites/e2e-site-info-support-link.test.ts) |
 
+## Tabs
+
+| Id | What an app relies on | Who relies on it | Ports | Proven by |
+|---|---|---|---|---|
+| `tab-progress` | `orivon.app.setProgress` with a number from 0 to 1, or `'busy'`, draws a line on the app's own tab and fills the taskbar's bar of its window; `null`, a reload, a navigation or closing takes it away; any other value rejects `invalid`; many calls cost at most four updates a second; a website that is no registered app is refused, a private window shows nothing on the taskbar | apps with long transfers, imports or syncs | none | [`e2e-app-tab-marks`](./e2e-app-tab-marks.test.ts) |
+| `tab-badge` | On a registered app's own top page, `navigator.setAppBadge(n)`, `setAppBadge()` and `clearAppBadge()` show a number (`99+` past 99), a dot or nothing on its tab, with the standard's errors; the dock or taskbar adds up the counts, one for each site, only for a site the person lets notify and never from a private window | chat and mail apps that show unread counts | none | [`e2e-app-tab-marks`](./e2e-app-tab-marks.test.ts) |
+| `app-opens-developer-tools` | `orivon.app.openDevTools()` from a click opens for its own tab what F12 opens, after the question F12 asks about an app, and resolves true; without a click the browser saw, or where F12 does nothing, it resolves false | apps with a developer-tools menu item | none | [`e2e-app-tab-marks`](./e2e-app-tab-marks.test.ts) |
+
 ## Capability coverage
 
 Every capability kind in `src/contracts/manifest.ts` has a line here: the rows that say what an app can count
