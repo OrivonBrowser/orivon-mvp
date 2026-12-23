@@ -29,7 +29,7 @@ describe('the Clear data button of an AI agent', () => {
     await clears.get(ID)?.()
     expect(closed).toEqual([principal])
     expect(ended).toEqual([principal])
-    expect(told).toHaveBeenCalledOnce()
+    expect(told.mock.calls).toEqual([[principal]])
   })
 
   it('deletes what the agent\'s package has still to bring in before its session is cleared, and says it is done only when both are', async () => {
