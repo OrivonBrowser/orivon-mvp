@@ -192,7 +192,7 @@ it('answers from the browser\'s own Crypto in a private window when the installe
   const outside = await sign(kept)
   expect(outside.pubkey).toBe(key)
   expect(verifies(outside.sig, outside.id, outside.pubkey)).toBe(true)
-  expect((await cryptoState(kept.app, BUILT_IN_PRINCIPAL)).calls.prepare, 'the browser\'s own Crypto built the request').toBe(1)
+  expect((await cryptoState(kept.app, BUILT_IN_PRINCIPAL)).calls, 'the browser\'s own Crypto built the request, read it and finished it, once').toMatchObject({ prepare: expect.any(Number), read: 1, finish: 1 })
   expect(await noNativeDialogs(kept.app)).toEqual([])
   await leave(kept)
 
@@ -212,7 +212,7 @@ it('answers from the browser\'s own Crypto in a private window when the installe
   const inside = await sign(allowed)
   expect(inside.pubkey).toBe(key)
   expect(verifies(inside.sig, inside.id, inside.pubkey)).toBe(true)
-  expect((await cryptoState(allowed.app, NOSTR_PRINCIPAL)).calls.prepare, 'the copy of the Crypto built the request').toBe(1)
+  expect((await cryptoState(allowed.app, NOSTR_PRINCIPAL)).calls, 'the copy of the Crypto built the request, read it and finished it, once').toMatchObject({ prepare: expect.any(Number), read: 1, finish: 1 })
   expect((await cryptoState(allowed.app, BUILT_IN_PRINCIPAL)).calls.prepare, 'the browser\'s own Crypto, no longer the one in use, was not asked').toBe(0)
   expect(await noNativeDialogs(allowed.app)).toEqual([])
   await closeElectron(allowed.app)

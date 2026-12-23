@@ -179,7 +179,7 @@ it('answers from the browser\'s own Crypto in a private window when the installe
   const inside = await sign(allowed)
   expect(inside.pubkey).toBe(key)
   expect(verifies(inside.sig, inside.id, inside.pubkey)).toBe(true)
-  expect((await cryptoState(allowed.app, NOSTR_PRINCIPAL)).calls.prepare, 'the copy of the Crypto built the request').toBe(1)
+  expect((await cryptoState(allowed.app, NOSTR_PRINCIPAL)).calls, 'the copy of the Crypto built the request, read it and finished it, once').toMatchObject({ prepare: expect.any(Number), read: 1, finish: 1 })
   expect(await noNativeDialogs(allowed.app)).toEqual([])
   await closeElectron(allowed.app)
   open.splice(open.indexOf(allowed.app), 1)
