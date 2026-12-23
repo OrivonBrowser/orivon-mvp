@@ -14,8 +14,10 @@ import type { ResponseEnvelope } from '../../contracts/index.js'
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { INTEGRATION_HOST_NATIVE_CHANNEL } from '../channels.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { QUIT_GRACE_MS } from '../native/limits.js'
 import { createNativeDoor } from '../native/native-door.js'
 import type { NativeDoor } from '../native/native-door.js'
+import { sweepWorkFolders } from '../native/work-folders.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import { integrationRuns } from './integration-off.js'
 import type { HostSpec } from './host-pool.js'
@@ -81,11 +83,14 @@ export async function answerNative (door: NativeDoor, deps: Pick<NativeHostsDeps
 export interface NativeHosts {
   attach: (spec: Pick<HostSpec, 'principal' | 'kind'>, contents: NativeContents) => void
   recheck: () => void
-  closeAll: () => Promise<void>
+  /** Ends every program of every host at the browser's quit, a deaf one within `QUIT_GRACE_MS`: nothing is left to end it once the browser is gone. */
+  endAtQuit: () => Promise<void>
 }
 
 export function createNativeHosts (deps: NativeHostsDeps): NativeHosts {
   const doors = new Set<NativeDoor>()
+  // Before the first host is attached, so no program of this run has a folder yet.
+  sweepWorkFolders(deps.workRoot, deps.log).catch((error: unknown) => { deps.log(`[native] the folders an earlier run left were not looked at: ${String(error)}`) })
   return {
     attach: (spec, contents) => {
       const door = nativeDoorOf(deps, spec)
@@ -101,6 +106,6 @@ export function createNativeHosts (deps: NativeHostsDeps): NativeHosts {
     recheck: () => {
       for (const door of doors) door.recheck().catch((error: unknown) => { deps.log(`[native] ending a program that is no longer allowed failed: ${String(error)}`) })
     },
-    closeAll: async () => { await Promise.all([...doors].map(async (door) => { await door.closeAll() })) }
+    endAtQuit: async () => { await Promise.all([...doors].map(async (door) => { await door.closeAll(QUIT_GRACE_MS) })) }
   }
 }

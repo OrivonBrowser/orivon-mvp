@@ -4,12 +4,15 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { MANIFEST_PATH } from '../../broker/policy/canonical-path.js'
+import { widenedKinds } from '../../broker/policy/manifest-patterns.js'
 import { compareVersions } from '../../broker/policy/version-order.js'
+import type { Integration } from '../../contracts/index.js'
 import { judgePublisher } from '../../integrations/publisher.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/asset.js'
 import { declarationHashOf } from '../../loader/manifest/integrations.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { runsPrograms } from '../integrations/declared-sockets.js'
 import { originOf } from '../integrations/install-entry-points.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import { createIntegrationUpdates } from '../integrations/integration-updates.js'
@@ -109,6 +112,18 @@ function differs (deps: CarriedMoveDeps, listed: ListedSite, origin: string, hel
   return deps.install.integrations.entries().some((row) => !row.builtIn && row.origin === origin && row.declaration !== undefined && offered.has(row.declaration.id) && offered.get(row.declaration.id) !== row.declarationHash)
 }
 
+/**
+ * Whether `offered` asks for a program of an integration held from `origin` that the person did not allow as it is described now. The update question is answered with nobody
+ * there, and a program runs as the person, so such a copy waits for them: the update of the site itself asks.
+ */
+function asksForAProgram (rows: readonly IntegrationEntry[], origin: string, offered: readonly Integration[]): boolean {
+  return rows.some((row) => {
+    if (row.builtIn || row.origin !== origin || row.declaration === undefined) return false
+    const next = offered.find((declaration) => declaration.id === row.declaration?.id)
+    return next !== undefined && runsPrograms(next) && widenedKinds(row.declaration.capabilities, next.capabilities).includes('native.run')
+  })
+}
+
 /** Why the build's copy did not take the place of the one held, or undefined once it did (or there is nothing for it to replace). */
 async function move (deps: CarriedMoveDeps, listed: ListedSite, origin: string): Promise<string | undefined> {
   const { integrations } = deps.install
@@ -123,6 +138,7 @@ async function move (deps: CarriedMoveDeps, listed: ListedSite, origin: string):
   if (!read.ok) return read.reason
   // The site itself may have published a newer version than the build carries: that one is not taken back.
   if (held.some((grant) => grant.version !== undefined && (compareVersions(grant.version, read.manifest.version) ?? 0) > 0)) return undefined
+  if (asksForAProgram(integrations.entries(), origin, read.manifest.integrations ?? [])) return 'it asks to run a program on this computer that only the person may allow'
   const cryptos = integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.type === 'crypto' && row.state === 'on')
   const earlier = cryptos.length === 0 || deps.moves.addressProblem === undefined ? undefined : await pinnedFiles(deps.install, origin)
   if (cryptos.length > 0 && deps.moves.addressProblem !== undefined && earlier === undefined) return 'the files it runs from could not be read, so it could not be put back if a site\'s address moved'

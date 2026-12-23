@@ -19,8 +19,8 @@ export interface NativeConnectionHandle {
   /** The next lines, waiting for at least one; `end` once they are all read and the program is gone. One read at a time. */
   read: () => Promise<NativeRead>
   send: (line: unknown) => Promise<void>
-  /** Ends the program and everything it started; resolves once it is gone. */
-  close: () => Promise<void>
+  /** Ends the program and everything it started, `graceMs` after the polite signal at most; resolves once it is gone. Called again, the shorter of the two waits holds. */
+  close: (graceMs?: number) => Promise<void>
   /** Resolves when the program is gone, its output read. */
   readonly ended: Promise<NativeEnd>
   readonly running: () => boolean
@@ -120,10 +120,10 @@ export function connectionOf (child: ChildProcess, options: { readonly maxLineBy
         stdin.write(`${line}\n`, (error) => { if (error === null || error === undefined) resolve(); else reject(fail('closed', 'the program is gone')) })
       })
     },
-    close: async () => {
+    close: async (graceMs) => {
       if (end !== undefined) return
       if (!exited) closedByUs = true
-      await killTree(child)
+      await killTree(child, graceMs === undefined ? {} : { graceMs })
       await ended
     },
     ended,

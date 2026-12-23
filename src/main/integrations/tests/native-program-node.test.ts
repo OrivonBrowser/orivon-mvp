@@ -1,8 +1,9 @@
-// A program runs for an AI model only: a network node that declares `native` is refused unless every code it provides is a model's.
+// A program runs for an AI model only: a network node that declares `native` is refused unless every code it provides is Orivon's own code of a model.
 import { describe, expect, it } from 'vitest'
 import type { Integration, StandardCode } from '../../../contracts/index.js'
 import { checkDeclaration } from '../install-plan.js'
 import { capabilityGrantId, capabilityRowsOf } from '../planned-grants.js'
+import { nativeWords } from '../program-words.js'
 import { standardsWith } from './plan-support.js'
 
 const node = (codes: readonly string[], native = true): Integration => ({
@@ -19,11 +20,11 @@ const refusals = (declaration: Integration): readonly string[] =>
   checkDeclaration(declaration, { origin: 'https://node.eth', entries: [], standards: standardsWith([]), revocationFor: () => undefined, skipRunnableGate: true }).map((refusal) => refusal.code)
 
 describe('a node that runs a program', () => {
-  it('is accepted when every code it provides is an AI model\'s', () => {
+  it('is accepted when every code it provides is Orivon\'s code of an AI model', () => {
     expect(refusals(node(['LLM_0_1']))).toEqual([])
   })
 
-  it.each([['another kind of node', ['IPFS_0_1']], ['a model beside another', ['LLM_0_1', 'IPFS_0_1']], ['a code nobody defines', ['NOPE_0_1']]])('is refused for %s', (_what, codes) => {
+  it.each([['another kind of node', ['IPFS_0_1']], ['a model beside another', ['LLM_0_1', 'IPFS_0_1']], ['a code nobody defines', ['NOPE_0_1']], ['a code of its own that it says is a model\'s', ['CHAT_0_1@node.eth']]])('is refused for %s', (_what, codes) => {
     expect(refusals(node(codes))).toContain('not-a-model')
   })
 
@@ -38,7 +39,7 @@ describe('the install row of a program', () => {
       id: capabilityGrantId('native.run'),
       risk: 10,
       words: 'Run Tool, a program on this computer',
-      detail: 'It runs as you, with everything you can open. Orivon starts only a file named tool that is yours.',
+      detail: nativeWords([{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: [] } }]).detail,
       optional: false,
       own: true,
       capability: 'native.run'

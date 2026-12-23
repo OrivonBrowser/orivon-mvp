@@ -6,7 +6,7 @@ export interface NativeProgramReading {
   readonly program: string
   readonly running: number
   /** Why the last start of it that was refused was; absent when none was. */
-  readonly refused?: ProgramRefusalCode | 'denied' | 'invalid'
+  readonly refused?: ProgramRefusalCode | 'denied' | 'invalid' | 'limit'
 }
 
 const running = new Map<string, number>()

@@ -8,7 +8,6 @@ import { isCarriedByBuild } from './carried-checks.js'
 import type { CarriedByBuild } from './carried-checks.js'
 import { checkComponent } from './component-checks.js'
 import { withSiteStandards } from './conformance-at-install.js'
-import { programRefusals } from './reach-checks.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import type { ClaimedContract } from '../../wallet/eth/name-call-check.js'
 import { templateOfPin } from '../../wallet/address-list.js'
@@ -132,9 +131,6 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const carried = isCarriedByBuild(deps.carriedByBuild, plan.origin, item.declaration.id)
     const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}), ...(carried ? { carried } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
-    // Standards come first, so the site's own codes are held by now: a program is for an AI model's code and no other.
-    const programRefused = programRefusals(item.declaration, nodeView, true)[0]
-    if (programRefused !== undefined) return { refusal: { code: 'not-a-model', words: programRefused.refusal.words } }
     claims.push(...claimsOf(item.declaration))
     if (checked.module !== undefined) {
       modules.set(item.id, checked.module)

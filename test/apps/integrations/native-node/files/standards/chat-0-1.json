@@ -1,11 +1,11 @@
 {
   "format": "orivon-standard/1",
-  "code": "NATIVE_CHAT_0_1@native.eth",
+  "code": "NATIVE_CHAT_0_1@other.eth",
   "kind": "network-node",
   "nodeKind": "model",
   "title": "Native chat",
   "waitWords": "Asking the program",
-  "description": "Answers through a program on this computer. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "description": "A code this site defines and calls a model's. A fixture of Orivon's own tests: no integration may run a program for it.",
   "groups": {
     "chat": {
       "words": "Answer with a model",
@@ -38,63 +38,10 @@
       },
       "deadlineMs": 60000,
       "effect": "none"
-    },
-    "ask": {
-      "group": "chat",
-      "args": [
-        {
-          "name": "command",
-          "type": {
-            "kind": "string",
-            "maxLength": 4096
-          }
-        }
-      ],
-      "result": {
-        "kind": "object",
-        "fields": {
-          "text": {
-            "kind": "string",
-            "maxLength": 8000
-          }
-        }
-      },
-      "deadlineMs": 60000,
-      "effect": "none"
-    },
-    "start": {
-      "group": "chat",
-      "args": [],
-      "result": {
-        "kind": "object",
-        "fields": {
-          "text": {
-            "kind": "string",
-            "maxLength": 8000
-          }
-        }
-      },
-      "deadlineMs": 60000,
-      "effect": "none"
-    },
-    "stop": {
-      "group": "chat",
-      "args": [],
-      "result": {
-        "kind": "object",
-        "fields": {
-          "text": {
-            "kind": "string",
-            "maxLength": 8000
-          }
-        }
-      },
-      "deadlineMs": 60000,
-      "effect": "none"
     }
   },
   "behaviour": {
-    "text": "say echoes through a program; ask runs one declared command; start and stop hold one; when the browser refuses, each answers the words refused: and the code.",
+    "text": "say answers nothing: the integration that provides it is refused.",
     "vectors": []
   }
 }
