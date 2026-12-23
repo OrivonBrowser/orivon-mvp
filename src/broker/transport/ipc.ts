@@ -473,10 +473,8 @@ export const brokerIpcSubsystem: Subsystem = {
     const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry() }
     const limiter = createControlLimiter(realNow)
     const broker = createBroker(deps)
-    // publishBroker (src/main/registry.ts) is the one sanctioned way to set
-    // ctx.broker -- it throws instead of silently overwriting if this ever
-    // runs twice, so a later subsystem is guaranteed to read this same
-    // instance rather than a second, disagreeing one.
+    // publishBroker (src/main/registry.ts) is the one sanctioned way to set ctx.broker -- it throws instead of silently
+    // overwriting if this ever runs twice, so a later subsystem reads this same instance and no second one.
     publishBroker(ctx, broker)
     // subsystems.ts lists ../../main/sessions/session-attribution.ts's own
     // subsystem above this one precisely so this is never undefined here --
