@@ -15,6 +15,7 @@ import { installWebGpuAsk } from './webgpu-ask.js'
 import { installWorkerControlReport } from './worker-control.js'
 import { installPageKeys } from './page-keys.js'
 import { installPageVisibility } from './page-visibility.js'
+import { installNotificationFocus } from './notification-focus.js'
 import { hideUserAgentDataOnSignInHosts } from './sign-in-identity.js'
 
 /**
@@ -51,6 +52,8 @@ export function exposeOrdinaryTabSurface (): void {
   installPermissionQuery()
   // ADR-0106: a website's page asks for its WebGPU adapter through the person's answer for the site -- ./webgpu-ask.ts.
   installWebGpuAsk()
+  // A click on a notification brings the tab forward when the page calls window.focus() -- ./notification-focus.ts.
+  installNotificationFocus()
   // ADR-0068: tells the page's navigator.hid a device the person just allowed has connected. Idle until main sends.
   installHidAnnounce()
   // ADR-0046: lets a real app tab's page reach its app's child host, gated

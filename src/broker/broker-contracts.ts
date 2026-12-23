@@ -235,6 +235,8 @@ export interface Broker {
      * Reads the ledger, never the manifest, so a declared kind nobody granted is false. Never throws.
      */
     heldSync(origin: string, capability: CapabilityKind): boolean
+    /** Does `origin`'s manifest declare `capability`, or does it hold it? Such a kind is the grant's to decide; any other is decided as for a website (ADR-0133). Synchronous and never throws. */
+    declaresSync(origin: string, capability: CapabilityKind): boolean
     /** The patterns `capability` is granted over to `origin` now, or undefined when it is not granted. Synchronous and never throws, like `heldSync`. */
     grantedPatternsSync(origin: string, capability: CapabilityKind): readonly Pattern[] | undefined
     /** Every origin the broker has an app loaded for this session. Synchronous

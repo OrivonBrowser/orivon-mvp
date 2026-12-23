@@ -130,6 +130,7 @@ export function stubBroker (
         return overrides.hasGrantsSync?.(origin) ?? false
       },
       heldSync: () => false,
+      declaresSync: () => false,
       grantedPatternsSync: () => undefined,
       tlsListenersSync: (origin) => overrides.tlsListenersSync?.(origin) ?? [],
       socketAllowanceSync: (origin) => {

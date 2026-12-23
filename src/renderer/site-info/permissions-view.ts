@@ -16,6 +16,8 @@ export interface PermissionsModel {
   readonly moreOpen: boolean
   /** An answer changed: the page in front still runs on the old one until it reloads. */
   readonly changed: boolean
+  /** An app's capability rows stand above: these rows carry the same list on, with no heading of their own. */
+  readonly joined: boolean
 }
 
 export interface PermissionsCallbacks {
@@ -49,10 +51,11 @@ function rowList (rows: readonly SiteKindRow[], callbacks: PermissionsCallbacks,
 
 export function renderSitePermissions (model: PermissionsModel, callbacks: PermissionsCallbacks): HTMLElement {
   const { listed, more } = splitRows(model.view, model.touched)
-  const section = h('section', { className: 'permissions' }, h('p', { className: 'section-heading', textContent: 'Permissions' }))
+  const section = h('section', { className: 'permissions' })
   section.setAttribute('aria-label', 'Permissions')
-  if (listed.length === 0) section.append(h('p', { className: 'empty-state', textContent: 'This site has not asked for anything.' }))
-  else section.append(rowList(listed, callbacks))
+  if (!model.joined) section.append(h('p', { className: 'section-heading', textContent: 'Permissions' }))
+  if (listed.length > 0) section.append(rowList(listed, callbacks))
+  else if (!model.joined) section.append(h('p', { className: 'empty-state', textContent: 'This site has not asked for anything.' }))
   if (more.length > 0) {
     const toggle = h('button', { type: 'button', className: `nav-row add-permission${model.moreOpen ? ' open' : ''}`, onclick: callbacks.onToggleMore }, h('span', { textContent: 'Add a permission…' }), chevronIcon())
     toggle.setAttribute('aria-expanded', String(model.moreOpen))

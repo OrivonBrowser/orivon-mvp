@@ -20,6 +20,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 - On Windows computers whose policy blocks the registry editing tools, `.eth` names never opened: the proxy settings are now read through PowerShell there.
 - A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
 
+### Added
+
+- An app can ask for notifications, location, the clipboard and every other permission a website can, with the same question and the same switches. A click on a notification brings its tab forward.
+
 ### Changed for apps
 
 What an app that runs on Orivon must now do differently. One line per behaviour, naming its id from
@@ -30,6 +34,12 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`dns-records-of-a-granted-name`**, **`dns-records-only-of-granted-names`**: new. `orivon.net.resolve({ hostname, type, signal })` works under the grant `net.lookup` uses, and covers `_service` names in front of a granted host. Apps change nothing. Recheck: none.
 - **`picked-folder-watch-hears-other-programs`**: new. `watch({ path, recursive })` on a picked folder answers a `FolderWatch`, whose `changes` name the paths to look at again; it rejects `notFound` or `limit`. An app that lists a folder every few seconds may watch it instead. Recheck: none.
 - **`tab-progress`**, **`tab-badge`**, **`app-opens-developer-tools`**: new. `orivon.app.setProgress`, `navigator.setAppBadge` on an app's own top page, and `orivon.app.openDevTools`. Apps change nothing. Recheck: none.
+- **`app-with-grants-is-asked-as-a-website`**, **`installed-app-without-grants-is-asked-as-a-website`**, **`permission-query-reads-prompt-when-a-request-would-ask`**, **`app-media-undeclared-is-asked-as-a-website`**, **`app-screen-undeclared-shows-the-picker`**, **`app-hid-undeclared-is-a-websites`**: an app is no longer refused a web permission the browser gives websites. An app that shows its own explanation because the browser refused may now simply ask. Recheck ports that use notifications, location, clipboard or camera.
+- **`page-cannot-take-the-focus`**: reworded. `window.focus()` right after a click on one of the page's notifications brings its tab forward; at any other time it does nothing, as before. Apps change nothing. Recheck: ports that open their window from a notification.
+- **`app-content-rules-apply`**: an image, sound, pop-up, automatic-download or WebGPU block the person set now applies to apps (a JavaScript block only to an app loaded from the network). An app loses nothing else it had.
+- **`webgpu-asked-per-site`**: an app holding grants still gets its adapter with no question, and now gets none where the person set its site to Block (a default of Block already refused it). Apps that use WebGPU must handle a `null` adapter, as a website does. Recheck: ports that use WebGPU.
+- **`app-media-undeclared-is-refused`**, **`app-screen-undeclared-is-refused`**, **`app-hid-undeclared-is-refused`**: removed. A camera, microphone, screen or HID device the manifest does not declare is no longer refused outright: the app is treated as a website for it (the rows above). Apps change nothing. Recheck: ports that rely on the refusal.
+
 - **`file-calls-past-the-rate-wait`**: new row. A call that names a file, on the app's own files or in a picked folder, draws on a budget of its own and waits for its turn past it, where it was refused `limit` past 200 at once and 100 a second; reading or writing a large whole file counts as many calls (`contracts/limits.ts`). Apps change nothing and may drop a delay or a retry written for the refusal. Recheck: none.
 - **`contracts/limits.ts`**: a site may hold 1,024 open files, was 64; past 4,096 across all sites, a site already holding 64 is refused `limit`. No app needs to change.
 - **`contracts/dns.ts`**, **`contracts/fs-watch.ts`** (new), **`contracts/capability-api.ts`**, **`contracts/handles.ts`**, **`contracts/app.ts`**, **`contracts/limits.ts`** and **`contracts/index.ts`**: types only, ahead of the code. `orivon.net.resolve` for DNS records of any kind, `watch` on a picked folder, `orivon.app.setProgress` and `orivon.app.openDevTools`; a browser without one answers `undefined` for it. Apps change nothing. Recheck: none.

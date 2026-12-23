@@ -76,7 +76,7 @@ import { forgetNameLookups } from '../route/name-relay/lookup-forget.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
-import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
+import { declaresCapability } from '../site-settings/app-origin.js'
 import { isWebOrigin } from '../site-settings/site-settings-controller.js'
 import { resetAllSiteSettings, sitesDomain } from '../site-settings/sites-domain.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
@@ -119,7 +119,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // An app's devices are listed on its Apps card, a website's under Sites; the origin decides which (ADR-0068).
   // An app not opened this session is still an app: its record on disk says so.
   const deviceRows = createDeviceRows(services.hidDevices, (origin) =>
-    isWebOrigin(origin) && !isRegisteredAppOrigin(ctx, origin) && ctx.broker?.app.persistedAppsSync().some((app) => app.origin === origin) !== true)
+    isWebOrigin(origin) && !declaresCapability(ctx, origin, 'devices.hid') && ctx.broker?.app.persistedAppsSync().find((app) => app.origin === origin)?.grants['devices.hid'] === undefined)
   if (ctx.extensions === undefined) {
     throw new Error('startInternalPages requires ctx.extensions -- check extensionsSubsystem\'s position in subsystems.ts')
   }
@@ -212,6 +212,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       siteSessions: () => profilePartitionsToClear((profile) => routes.store.apart(profile).length > 0, madeSiteSessions()).map((partition) => session.fromPartition(partition)),
       // The allowed apps that run where websites run: their data is in the sessions above, under their origin, apart from the websites'.
       appOrigins: relayableOrigins,
+      forgetAppAnswers: async () => {
+        for (const origin of [...relayableOrigins(), ...(await permissions.list()).map((app) => app.origin)]) siteSettings.resetSite(origin)
+      },
       // Every CACHE-SERVED app has a partition registered, which holds what the app stored there: all of it for an app with its own
       // partition, and what an earlier run left for one that now runs in the websites' sessions.
       // A granted-without-install app has none, and calling session.fromPartition on it would only mint a fresh, never-used,
@@ -233,7 +236,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       deleteFile: async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
       clearShared: async () => { await session.fromPartition(LOCAL_FILES_PARTITION).clearData() }
     }),
-    apps: afterStartTail(appsDomain({ permissions, switches: createAppSwitches(ctx, scoreLevelOverrideFor, announceEntryChange), devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, changed: announceEntryChange })),
+    apps: afterStartTail(appsDomain({ permissions, answers: siteSettings, switches: createAppSwitches(ctx, scoreLevelOverrideFor, announceEntryChange), devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, changed: announceEntryChange })),
     route: afterStartTail(routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' })),
     web3: web3Domain({
       view: verifierView,
