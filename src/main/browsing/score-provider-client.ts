@@ -16,7 +16,7 @@ import { mainRoutePace } from '../route/main-pace.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { asOwnRead } from '../../loader/fetch/own-read.js'
 import { decideBeforeOwnRead } from '../route/own-read-decision.js'
-import { fetchSigningInToNames, ownFetch, ownRequestsTunnelled } from '../route/own-requests.js'
+import { fetchSigningInToNames, ownFetch, ownRequestsTunnelled, signingInToProxies } from '../route/own-requests.js'
 import { fetchThroughRoute } from '../route/routed-fetch.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { readCapped } from './favicon-fetch.js'
@@ -350,7 +350,7 @@ export async function netFetchJson (url: string, origin?: string, maxBytes: numb
       await decideBeforeOwnRead(undefined, target)
       return { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options.headers)), forNoTab) }
     }
-    const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, await marked(url, init)) : await ordinary(url, init)
+    const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, await marked(url, init)) : await (direct === undefined ? signingInToProxies(ordinary) : ordinary)(url, init)
     clock.progress()
     if (response.status === 404) return { kind: 'missing' }
     if (!response.ok) {

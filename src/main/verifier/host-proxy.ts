@@ -72,8 +72,5 @@ export async function tunnelProfileFronts (routes: RouteService | undefined): Pr
   return fronts
 }
 
-/** Whether main answers a proxy that asks the host's own requests for a sign-in: not while the tunnel's front, which the host signs in to itself, carries them. */
-export const signInThroughMain = (): boolean => !ownRequestsTunnelled()
-
 /** What a starting host is told of a sign-in the system's proxy still waits for. */
 export const proxyAsksNow = (): Pick<HostConfig, 'proxyAsks'> => proxySignIns.asks() ? { proxyAsks: true } : {}

@@ -5,7 +5,7 @@ import { GRACE_MS, readHeader } from '../checkpoint-answers.js'
 import type { BeaconGet, FetchOutcome } from '../checkpoint-fetch.js'
 import { BEACON_HEDGE_MS } from '../light-client/pace.js'
 import { A, B, NOW, OTHER, ROOT, SERVED, SLOT, header, servers } from './beacon-servers.js'
-import type { RootAnswers } from './beacon-servers.js'
+import type { BootstrapAnswers, RootAnswers, World } from './beacon-servers.js'
 
 describe('readHeader', () => {
   it('reads the root and slot of a finalized header', () => {

@@ -16,9 +16,9 @@ export function header (root = ROOT, slot: number | string = SLOT, extra: Record
 /** What a server answers about a slot's block root: a root, `'none'` for a slot with no block (a 404), or an Error to throw. */
 export type RootAnswers = (server: string, slot: number) => string | 'none' | Error
 /** What the consensus server answers to a bootstrap request for a root: the slot of its header, `'missing'` for a 404, or an Error to throw. */
-type BootstrapAnswers = (root: string) => number | 'missing' | Error
+export type BootstrapAnswers = (root: string) => number | 'missing' | Error
 
-interface World { readonly roots?: RootAnswers, readonly bootstraps?: BootstrapAnswers, readonly seen?: string[] }
+export interface World { readonly roots?: RootAnswers, readonly bootstraps?: BootstrapAnswers, readonly seen?: string[] }
 
 /** The newest epoch's first slot holds ROOT, and the bootstrap of ROOT is served from that slot. */
 export const SERVED: Required<Pick<World, 'roots' | 'bootstraps'>> = {

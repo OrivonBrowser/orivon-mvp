@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { clearHostOffers, hostOfferOf, hostValuesOf } from '../../../../main/integration-host/host-offer-hook.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
-import { notePageAsked } from '../../../../main/integration-host/pages-asked.js'
-import { ASKED_VALUE } from '../../integration/asked.js'
+import { notePageAsked, noteProxySignIn } from '../../../../main/integration-host/pages-asked.js'
+import { ASKED_VALUE, SIGNED_IN_VALUE } from '../../integration/asked.js'
 import { HELD_VALUE, chainsOfText } from '../../integration/held.js'
 import { HELIOS_DECLARATION_ID } from '../../integration/declaration.js'
 import { HELIOS_PACKET, lendHeliosSettings } from '../index.js'
@@ -62,6 +62,13 @@ describe('the choice of servers a process is held to, lent to the package\'s pag
     const before = Number(hostValuesOf(PRINCIPAL)?.()[ASKED_VALUE])
     notePageAsked()
     expect(Number(hostValuesOf(PRINCIPAL)?.()[ASKED_VALUE])).toBe(before + 1)
+  })
+
+  it('lends the number of sign-ins given to the system\'s proxy beside it', () => {
+    lend([], false)
+    const before = Number(hostValuesOf(PRINCIPAL)?.()[SIGNED_IN_VALUE])
+    noteProxySignIn()
+    expect(Number(hostValuesOf(PRINCIPAL)?.()[SIGNED_IN_VALUE])).toBe(before + 1)
   })
 
   it('still carries nothing into a private window: no offer of the earlier servers is lent there', () => {

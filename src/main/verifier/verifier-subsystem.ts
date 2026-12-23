@@ -42,6 +42,7 @@ import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartD
 import { VerifierStore } from './verifier-store.js'
 import { createVerifierView, hostConditionWords } from './verifier-view.js'
 import { verifierPageLoads } from './page-loads.js'
+import { pageAsked, retryWhenPossible } from './retry-now.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
@@ -109,7 +110,7 @@ export const followNameResolvers = (integrations: { readonly onChange: (listener
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
-const pageLoads = verifierPageLoads({ hostComing: () => listeningGate.coming() })
+const pageLoads = verifierPageLoads({ hostComing: () => listeningGate.coming(), pageAsked })
 /** Asks for the host: starts it if it is not running and restarts its idle wait. */
 let startHost: () => void = () => {}
 /** Whether any open tab shows an origin the verifier serves; set once the shell's windows exist. */
@@ -409,6 +410,7 @@ export const verifierSubsystem: Subsystem = {
       })
     })
     supervisor = host
+    retryWhenPossible({ host })
     const responder = serveShell(host)
     followLocalNodes((name, node) => followNode(node, host, changed, { name, reads: localNodeReads(name) }))
     const lifecycle = new HostLifecycle({
