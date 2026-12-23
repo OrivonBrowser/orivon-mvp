@@ -32,8 +32,7 @@ import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilita
 import { createGraces } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
 import { adoptStep } from './executors/place-holds.js'
-import type { SendAnswer } from './executors/chain-port.js'
-import { codeOfLeg } from './leg-names.js'
+import type { SendSigned } from './executors/chain-port.js'
 import { broadcastSignedOf } from '../wallet/broadcast-signed.js'
 import type { BroadcastSigned } from '../wallet/broadcast-signed.js'
 import { signedBytesOf } from '../wallet/signed-bytes.js'
@@ -107,8 +106,8 @@ export interface PaymentsOptions {
   readonly callInternal: () => RouterPortsDeps['callInternal'] | undefined
   /** The proven read over the router, or undefined until the standards have started. */
   readonly provenRead: () => RouterPortsDeps['provenRead'] | undefined
-  /** How the browser sends bytes the person signed; undefined until the standards have started, and nothing is sent then. Left out, a leg's bytes go through the ports of its site. */
-  readonly broadcastSigned?: () => BroadcastSigned | undefined
+  /** How the browser sends bytes the person signed; undefined until the standards have started, and nothing is sent then. */
+  readonly broadcastSigned: () => BroadcastSigned | undefined
   readonly readers: () => WalletReaders | undefined
   readonly triage: () => TriageState
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). */
@@ -180,23 +179,20 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   })
   const payoutClaims = new Set<string>()
   const { broadcastSigned } = options
-  const sendLeg = broadcastSigned === undefined
-    ? undefined
-    : async (state: LegState, signal: AbortSignal): Promise<SendAnswer> => {
-      const { move, payer, signedHex } = state
-      return await broadcastSigned()?.({ code: codeOfLeg(state), raw: signedHex, ...(move === undefined ? {} : { asset: move.asset }), origin: payer, signal }) ?? 'unsent'
-    }
+  // Every signed transaction of a payment goes out here: a leg's own, one it sends ahead of its own, and a later step.
+  const send: SendSigned = async ({ payer, ...transaction }, signal) => await broadcastSigned()?.({ ...transaction, origin: payer, signal }) ?? 'unsent'
   const channelExecutors = new Map<string, LegExecutor>()
   // A leg of an installed facilitator goes on whether or not its row is still there: what is signed is sent and followed, and what needs the page waits for it (`awayOf`).
   const channelExecutorFor = (facilitatorId: string): LegExecutor | undefined => {
     if (originOfFacilitator(facilitatorId) === undefined) return undefined
     const have = channelExecutors.get(facilitatorId)
     if (have !== undefined) return have
-    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, testNetworks: options.testNetworks, portsFor, ...(sendLeg === undefined ? {} : { send: sendLeg }), nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, testNetworks: options.testNetworks, portsFor, send, nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
     const executor: LegExecutor = {
       ...made,
       refund: createLaterStep({
         portsFor,
+        send,
         next: async (origin, transaction, keep, details, signal) => ({ kind: 'spend', standard: 'BTC_0_1', ...await channel.nextOf(facilitatorId, origin, transaction, keep, details, signal) }),
         // What the facilitator's `status` says now, for a step that is due: it may have been paid after all, or the coins may have come back another way.
         recheck: async (state, _payer: Payer, signal) => {

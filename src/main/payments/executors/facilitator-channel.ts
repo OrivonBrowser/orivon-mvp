@@ -24,7 +24,8 @@ import { isPinnedContract as isContractOfTheBrowser } from '../../../wallet/eth/
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { abandonTransfer, adoptPlace, advanceTransfer, SEEN_STEP_MS, watchTransfer } from './chain-transfer.js'
-import type { ChainPort } from './chain-port.js'
+import { signedOut } from './chain-port.js'
+import type { SendSigned } from './chain-port.js'
 import type { TransferDeps } from './chain-transfer.js'
 import { createCoinsPort, signDeposit, startBitcoin } from './coins-transfer.js'
 import type { BitcoinDeps } from './coins-transfer.js'
@@ -40,7 +41,6 @@ import { createPlaceLedger } from './place-ledger.js'
 import { payout, settled, transfersTo } from './facilitator-payout.js'
 import type { PayoutDeps } from './facilitator-payout.js'
 import type { EthLog } from './ports.js'
-import { PortError } from './ports.js'
 import { createUnresolvedSends } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 
@@ -60,8 +60,8 @@ export interface ChannelExecutorDeps {
   /** Whether the person has test networks on: a plain transfer of a test asset is signed only then. Left out, they are off. */
   readonly testNetworks?: () => boolean
   readonly portsFor: (origin: string) => PaymentPorts
-  /** How the bytes a leg holds are sent, whatever coin they are of. Left out, they go through the ports of the paying site. */
-  readonly send?: ChainPort['send']
+  /** How signed bytes are sent, whatever coin they are of: a leg's own, and those of a transaction it sends ahead of its own. */
+  readonly send: SendSigned
   readonly nonces?: PlaceLedger
   /** The Bitcoin sends that were tried and that no node shows, which a deposit is built against; shared with every executor that sends Bitcoin for the same coins. */
   readonly unresolved?: UnresolvedSends
@@ -161,7 +161,7 @@ async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Pro
 async function sendAndWait (run: Run, turn: Turn, step: SignStep, cap: bigint): Promise<void> {
   checkTime(run)
   const signed = await signStep(run, turn, step, await gasFor(run, step, cap))
-  const pending: PendingStep = { chainId: run.chainId, from: run.from, nonce: signed.nonce, txid: signed.txid, sentAt: run.deps.now() }
+  const pending: PendingStep = { chainId: run.chainId, from: run.from, nonce: signed.nonce, txid: signed.txid, sentAt: run.deps.now(), signedHex: bytesToHex(signed.raw) }
   const unsent = (why: string, kind: 'unavailable' | 'refused' = 'unavailable'): never => {
     unholdStep(run.nonces, pending)
     run.nonces.release(keyOf(run), signed.nonce)
@@ -172,14 +172,11 @@ async function sendAndWait (run: Run, turn: Turn, step: SignStep, cap: bigint): 
   // payment at once: asking the person to sign again would fail the same way.
   if (!run.report.announce('step', pending)) return unsent('the payment could not be saved before a transaction it needs was sent', 'refused')
   holdStep(run.nonces, run.ports.eth, run.graces, pending, true)
-  try {
-    await run.ports.eth.send(signed.raw, run.signal)
-  } catch (error) {
-    // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or never took, ends the payment.
-    if (!(error instanceof PortError) || error.kind !== 'unknown') {
-      run.report.refused()
-      return unsent('the network did not take a transaction the payment needs')
-    }
+  const answer = await run.deps.send({ code: run.leg.from.code, raw: bytesToHex(signed.raw), payer: run.payer.origin }, run.signal)
+  // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or that reached nobody, ends the payment.
+  if (answer === 'refused' || answer === 'unsent') {
+    run.report.refused()
+    return unsent('the network did not take a transaction the payment needs')
   }
   run.report.went('step')
   const sleep = run.deps.sleep ?? wait
@@ -373,7 +370,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     const port = state.network === 'bitcoin' ? createCoinsPort({ btc, graces, unresolved }) : createNumberedPort(eth)
     return {
       now: deps.now, graces, places: nonces, unresolved, unproven: (leg) => leg.move !== undefined && isTestLeg(leg) && deps.testNetworks?.() === true,
-      port: deps.send === undefined ? port : { ...port, send: deps.send }
+      port: { ...port, send: async (leg, signal) => await deps.send(signedOut(leg), signal) }
     }
   }
   const tracked = (state: LegState, signal?: AbortSignal): LegState => {

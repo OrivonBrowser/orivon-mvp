@@ -1,6 +1,7 @@
 // A transaction a leg sends ahead of its own (an allowance, or a call that moves no Ether) holds the paying address from its send, whether or not a block shows it before
 // the quote ends: the leg ends, its record keeps the transaction, a payment from the address waits until the chain shows the transaction gone, and a launch that finds the
 // leg ended holds the address again. A leg sent behind a nonce nothing is known at is said to be stuck there.
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { ethereumAsset } from '../../../../payments/assets.js'
 import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
@@ -97,6 +98,8 @@ describe.each(cases)('%s', (_name, make, kind) => {
     await world.first(told)
     expect(told).toHaveLength(1)
     expect(told[0]).toMatchObject({ step: kind, pending: { chainId: 1, from: ETH_ADDRESS, nonce: 5, txid: expect.stringMatching(/^0x[0-9a-f]{64}$/) } })
+    // The record holds the bytes that went out, so that the next launch knows them again.
+    expect(told[0]?.pending?.signedHex).toBe(bytesToHex(world.eth.world.sent[0] as Uint8Array))
   })
 
   it('holds the address after the quote ended on it, and the leg ended on an error that says it was not mined', async () => {

@@ -7,6 +7,7 @@ import type { ChannelFacilitatorsDeps } from '../../../../main/payments/channel-
 import { createChannelExecutor } from '../../../../main/payments/executors/facilitator-channel.js'
 import type { ChannelExecutorDeps } from '../../../../main/payments/executors/facilitator-channel.js'
 import type { LegExecutor } from '../../../../main/payments/executors/executor.js'
+import { sendOver } from '../../../../main/payments/executors/tests/send-over.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import type { EthFees } from '../../../../payments/fees.js'
 import { TRANSFER_DECLARATION } from '../declaration.js'
@@ -46,6 +47,6 @@ export function transferFacilitator (reads: TransferReads, origin = 'https://sho
 }
 
 /** The executor that runs this integration's legs, the one a plain transfer goes through. A transfer is followed on the chain alone: the integration is asked nothing. */
-export function directExecutor (deps: Omit<ChannelExecutorDeps, 'stepsOf' | 'statusOf'>): LegExecutor {
-  return createChannelExecutor({ ...deps, stepsOf: () => undefined, statusOf: async () => { throw new Error('a transfer asks its integration nothing') } }, TRANSFER_ID)
+export function directExecutor (deps: Omit<ChannelExecutorDeps, 'stepsOf' | 'statusOf' | 'send'> & Partial<Pick<ChannelExecutorDeps, 'send'>>): LegExecutor {
+  return createChannelExecutor({ send: sendOver(deps.portsFor), ...deps, stepsOf: () => undefined, statusOf: async () => { throw new Error('a transfer asks its integration nothing') } }, TRANSFER_ID)
 }

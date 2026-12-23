@@ -4,6 +4,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { createLaterStep } from '../executors/facilitator-step.js'
 import type { LaterStepDeps } from '../executors/facilitator-step.js'
 import type { LegState, Payer } from '../executors/executor.js'
+import { sendOver } from '../executors/tests/send-over.js'
 import type { PaymentPorts } from '../executors/ports.js'
 import type { AwayIntegration } from '../runner-types.js'
 import { createPaymentRunner } from '../runner.js'
@@ -81,6 +82,7 @@ export function portsOf (w: World): LaterStepDeps['portsFor'] {
 
 export const stepDeps = (w: World, over: Partial<LaterStepDeps> = {}): LaterStepDeps => ({
   portsFor: portsOf(w),
+  send: sendOver(portsOf(w)),
   next: async (_origin, _transaction, _keep, details) => { w.during.next?.(); w.calls.next.push(details); return { kind: 'spend', standard: 'BTC_0_1', psbt: new Uint8Array([1]), ends: 'returned' } },
   log: () => {},
   ...over

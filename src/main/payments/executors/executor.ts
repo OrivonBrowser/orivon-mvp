@@ -37,6 +37,8 @@ export interface PendingStep {
   readonly nonce: number
   readonly txid: string
   readonly sentAt: number
+  /** The signed transaction, hex, kept as a leg's is: a launch knows it again as one signed here. Absent on a record an earlier version wrote. */
+  readonly signedHex?: string
 }
 
 /**

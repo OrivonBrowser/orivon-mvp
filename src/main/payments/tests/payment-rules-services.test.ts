@@ -21,6 +21,7 @@ function over (entries: () => readonly IntegrationEntry[], path: string | null =
     entries,
     callInternal: () => undefined,
     provenRead: () => undefined,
+    broadcastSigned: () => undefined,
     readers: () => undefined,
     triage: emptyTriageState,
     testNetworks: () => false,

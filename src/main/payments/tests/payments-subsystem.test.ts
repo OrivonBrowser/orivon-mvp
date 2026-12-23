@@ -46,6 +46,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
       throw fail('unavailable', 'no')
     }) as never,
     provenRead: () => undefined,
+    broadcastSigned: () => undefined,
     readers: () => undefined,
     triage: emptyTriageState,
     testNetworks: () => false,
