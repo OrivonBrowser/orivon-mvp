@@ -5,13 +5,14 @@
 // is a copy of the runtime the spec runs on, a native file (test/apps/integrations/native-node/).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-native.test.ts
-import { chmodSync, copyFileSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { KILL_GRACE_MS } from '../../src/main/native/limits.js'
+import { alive } from '../../src/main/native/tests/support.js'
 import { PROGRAM_FILE, nativeNodeBundle } from '../apps/integrations/native-node/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -32,13 +33,11 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 3 + DEFAULT_ACTION_TIMEO
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
+const folderOfAnother = (file: string): string | undefined => {
+  for (let folder = dirname(realpathSync(file)); folder !== dirname(folder); folder = dirname(folder)) {
+    if (![process.getuid?.(), 0].includes(statSync(folder).uid)) return folder
   }
+  return undefined
 }
 
 it('[app:integration-native-program] a node the person added runs its declared program for a site\'s call, ends its whole tree, and a site, another type and a code of its own are refused', async () => {
@@ -47,6 +46,8 @@ it('[app:integration-native-program] a node the person added runs its declared p
     const program = join(dir, process.platform === 'win32' ? `${PROGRAM_FILE}.exe` : PROGRAM_FILE)
     copyFileSync(process.execPath, program)
     chmodSync(program, 0o700)
+    // Orivon starts no program under a folder that is neither the person's nor root's, which a shared machine's temporary folder can be.
+    if (process.platform !== 'win32') expect(folderOfAnother(program), 'a folder above the fixture program belongs to another user: set TMPDIR to a folder under yours').toBeUndefined()
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     const started: number[] = []
