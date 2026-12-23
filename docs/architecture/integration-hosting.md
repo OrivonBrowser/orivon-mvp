@@ -200,15 +200,13 @@ browser tells a node to stop sharing, so the line says what the node does.
 
 ### Answering the browser's own calls
 
-A code only the browser calls is `browserOnly` in its module ([`standard-boundary-module.md`](standard-boundary-module.md)): the payments read
-and make a swap at Boltz and read the vaults of THORChain through such codes. A network node whose module is of kind `network-node` may provide
+A code only the browser calls is `browserOnly` in its module ([`standard-boundary-module.md`](standard-boundary-module.md)). A network node whose module is of kind `network-node` may provide
 one, and no other type may provide a code that is browser-only unless the browser itself calls it on that type (an Account, a payment, a protocol).
 A site never reaches the code, whoever answers it: its ask reads as one for a code nothing defines, so an installed node is asked by the browser's
 own payments and by nothing else. A node that provides one is asked for a grant of its own, `browser-calls`, "Answers your browser's own payments".
 It is required, shown in the install question and on the integration's page, and asked again in an update that adds a browser-only code the
 person did not accept. Its risk is a payment integration's, raised to the highest group of the codes it covers (*provisional*, as every type's
-row is), and its second line is what the modules of those codes say the node learns: for Boltz the invoice, the refund key and the address the
-coins are locked at, for THORChain the pair, the amount and the deposit's transaction id. Any network node with such a code gets the same grant;
+row is), and its second line is what the modules of those codes say the node learns. Any network node with such a code gets the same grant;
 nothing in the browser names a code or a package. The node is a row among the providers of its code, so it answers where the person's order puts it.
 
 ## The page-hosted API

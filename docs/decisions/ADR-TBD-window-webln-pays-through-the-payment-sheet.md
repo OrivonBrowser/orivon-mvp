@@ -12,17 +12,17 @@
 `window.webln` is a compatibility shim over `orivon.pay`, installed like `window.ethereum`. Its one working method, `sendPayment`,
 becomes a payment for the invoice: the browser decodes it, builds the ask from the invoice's own amount, and enters the gate a page's
 `orivon.pay` passes (the person's click spent on the tab, the site's `PAY_0_1` right to ask, one payment on screen per tab, the notice of
-a private window), so the payment sheet and the Boltz leg do the rest. `enable()` resolves with no question; `getInfo`, `keysend`,
+a private window), so the payment sheet and whichever facilitator carries the Lightning leg do the rest. `enable()` resolves with no question; `getInfo`, `keysend`,
 `makeInvoice`, `signMessage`, `verifyMessage` and `lnurl` reject `not supported`.
 
 - **The right to ask is `PAY_0_1`'s.** There is no Lightning code this session, and a shim that skipped the grant would break the rule
   that taking a site's payments back stops every way it can ask. `enable()` asks nothing; the question is drawn at the first
   `sendPayment`. A site whose payments are switched off is refused with no sheet.
 - **The browser checks the invoice before the person sees anything.** It must be a main-network BOLT 11 invoice (a regtest one only
-  where a test build points Boltz at loopback), whose signature verifies, with a payment hash and an amount that is a whole number of
-  satoshis, not expired, and good for longer than a Boltz lockup takes to confirm: an invoice that lapses first would be paid after
+  where a test build points the node at loopback), whose signature verifies, with a payment hash and an amount that is a whole number of
+  satoshis, not expired, and good for longer than a lockup takes to confirm: an invoice that lapses first would be paid after
   it died, and the person's coins would wait for the swap timeout, hours away, because refunds are script-path only. The same line
-  is held again at Pay, by the Boltz leg. The invoice's expiry is also the payment's deadline, so the sheet offers no route that would
+  is held again at Pay, by the facilitator's `check`. The invoice's expiry is also the payment's deadline, so the sheet offers no route that would
   end after it and the runner signs no leg past it, whichever facilitator carries the Lightning leg. A string longer than any invoice is
   refused before it reaches a decoder. The words of a refusal say what is wrong and carry nothing the invoice said.
 - **The sheet shows the browser's reading, never the page's.** The amount is the invoice's, in satoshis and named Lightning
@@ -57,7 +57,7 @@ person's (a node's identity, an invoice, a signature), and no node of the person
 
 - A site that calls `getInfo` after `enable()` and treats the rejection as no wallet will not show its Lightning button; the
   practice tests record which sites do.
-- A payment from a page through Boltz needs Bitcoin on chain; a person with only Ether or tokens sees the sheet say nothing they hold can
+- A payment from a page through a submarine swap needs Bitcoin on chain; a person with only Ether or tokens sees the sheet say nothing they hold can
   pay it.
 - Lightning is asked under `PAY_0_1`, so the question a person answers for `orivon.pay` and for `window.webln` is the same one.
 
