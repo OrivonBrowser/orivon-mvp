@@ -9,6 +9,7 @@ import { createConnectionStore } from '../connection-store.js'
 import type { NewConnection } from '../connection.js'
 import { createKeyStore } from '../key-store.js'
 import { createModelHealth } from '../model-health.js'
+import { createMoveRecord } from '../move-notes.js'
 import { createProvider } from '../provider.js'
 import { createModelService } from '../service.js'
 import type { PlanPort } from '../plan-port.js'
@@ -138,7 +139,7 @@ export function rig (over: { plan?: PlanPort, secrets?: OrivonSecrets, kept?: Ke
   const keys = createKeyStore({ secrets, kept })
   const health = createModelHealth(now, engine.failureWords)
   const usage = createUsageRecord({ kept, now })
-  const shared = { engine, store, keys, health, usage, fetchFor: () => async () => new Response('{}'), ...(over.plan === undefined ? {} : { plan: over.plan }) }
+  const shared = { engine, store, keys, health, usage, moved: createMoveRecord({ kept, store }), fetchFor: () => async () => new Response('{}'), ...(over.plan === undefined ? {} : { plan: over.plan }) }
   const service = createModelService({ ...shared, now, changed: () => {} })
   const provider = createProvider({ ...shared, errors, now })
 

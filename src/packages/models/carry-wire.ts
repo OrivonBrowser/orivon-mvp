@@ -17,18 +17,21 @@ export interface ModelCarry {
   readonly plans: Readonly<Record<string, string>>
   /** The sealed key of the identity the sign-in is given, base64url. */
   readonly hostKey?: string
+  /** The connections the person had put below their Claude plan: the page keeps those that bill by the request off, unless the person allowed paying. */
+  readonly behindPlan?: readonly string[]
 }
 
+const ids = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === 'string')
 const texts = (value: unknown): value is Record<string, string> => typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((each) => typeof each === 'string')
 
 /** The carry a text holds, or undefined for text that is not one. */
 export function carryOf (text: unknown): ModelCarry | undefined {
   if (typeof text !== 'string') return undefined
   try {
-    const { v, connections, keys, plans, hostKey } = JSON.parse(text) as Record<string, unknown>
+    const { v, connections, keys, plans, hostKey, behindPlan } = JSON.parse(text) as Record<string, unknown>
     if (v !== 1 || !Array.isArray(connections) || !connections.every((each) => typeof each === 'object' && each !== null && typeof (each as { id?: unknown }).id === 'string')) return undefined
-    if (!texts(keys) || !texts(plans) || (hostKey !== undefined && typeof hostKey !== 'string')) return undefined
-    return { v, connections: connections as Array<Record<string, unknown>>, keys, plans, ...(hostKey === undefined ? {} : { hostKey }) }
+    if (!texts(keys) || !texts(plans) || (hostKey !== undefined && typeof hostKey !== 'string') || (behindPlan !== undefined && !ids(behindPlan))) return undefined
+    return { v, connections: connections as Array<Record<string, unknown>>, keys, plans, ...(hostKey === undefined ? {} : { hostKey }), ...(behindPlan === undefined ? {} : { behindPlan }) }
   } catch {
     return undefined
   }

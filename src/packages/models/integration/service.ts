@@ -9,6 +9,7 @@ import type { KeyStore } from './key-store.js'
 import { changeChoice } from './model-choice.js'
 import type { ChoiceChange, ChoiceRefusal } from './model-choice.js'
 import type { ModelHealth } from './model-health.js'
+import type { MoveRecord } from './move-notes.js'
 import type { PlanPort } from './plan-port.js'
 import type { UsageRecord } from './usage-record.js'
 
@@ -23,6 +24,7 @@ export interface ServiceDeps {
   readonly health: ModelHealth
   readonly usage: UsageRecord
   readonly plan?: PlanPort
+  readonly moved: MoveRecord
   readonly fetchFor: (connection: ModelConnection) => EngineCall['fetch']
   readonly now: () => number
   /** Told when how the sign-in stands changes. */
@@ -52,6 +54,8 @@ export interface ModelService {
   check: (id: string) => Promise<Outcome>
   resume: (id: string) => Outcome
   setPaid: (on: boolean) => Outcome
+  /** The person has read what the move of their earlier connections left to say. */
+  movedSeen: () => Outcome
   /** Asks again for each list that is older than `REFRESH_MS` and was not tried within `RETRY_MS`, one at a time. */
   refreshDue: () => Promise<void>
   /** Starts the plan's sign-in; answers once its address is there to open, or the sign-in ended before it was. */
@@ -227,6 +231,10 @@ export function createModelService (deps: ServiceDeps): ModelService {
     },
     setPaid (on) {
       store.setPaid(on)
+      return DONE
+    },
+    movedSeen () {
+      deps.moved.seen()
       return DONE
     },
     async refreshDue () {
