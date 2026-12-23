@@ -6,7 +6,6 @@ import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import type { SignedAs } from '../../../standards/call-context.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { ONE_CRYPTO_PATH } from '../one-path.js'
 import { createDeclarations } from '../crypto-told.js'
 import { FIXTURE_CRYPTO_ID, FIXTURE_CRYPTO_NAME, fixtureCrypto } from './one-path-support.js'
 import type { Replaced } from './one-path-support.js'
@@ -20,11 +19,11 @@ const FOREIGN_KEY = { scheme: 'secp256k1-ecdsa', path: 'm/84\'/0\'/0\'/0/0' }
 
 afterEach(() => { setProblemNoter(() => undefined) })
 
-type Extra = Omit<NonNullable<FixtureOptions['onePath']>, 'clientFor'>
+type Extra = Omit<NonNullable<FixtureOptions['over']>, 'clientFor'>
 
 async function ready (replace: Readonly<Record<string, Replaced>> = {}, extra: Extra = {}): Promise<{ fixture: WalletFixture, crypto: ReturnType<typeof fixtureCrypto>, tab: ReturnType<WalletFixture['newTab']>, sign: () => Promise<unknown> }> {
   const crypto = fixtureCrypto(replace)
-  const fixture = await walletFixture({ onePath: { clientFor: crypto.clientFor, ...extra } })
+  const fixture = await walletFixture({ over: { clientFor: crypto.clientFor, ...extra } })
   fixture.auto.answer = 'confirm'
   const tab = fixture.newTab(1)
   return { fixture, crypto, tab, sign: async () => await fixture.call('ETH_0_1', 'signMessage', [message], { tab }) }
@@ -35,11 +34,7 @@ const answers = (value: unknown): Replaced => () => value
 const changed = (change: (reply: Reply) => Reply): Replaced => async (_args, own) => change(await own() as Reply)
 const also = (more: Reply): Replaced => changed((reply) => ({ ...reply, ...more }))
 
-describe('the one path', () => {
-  it('is the way every coin is answered', () => {
-    expect(ONE_CRYPTO_PATH).toBe(true)
-  })
-
+describe('the one provider of the crypto codes', () => {
   it('shows the Crypto\'s reading under its name and has the Account sign the very bytes that reading was of', async () => {
     const { fixture, crypto, sign } = await ready()
     expect(await sign()).toBeInstanceOf(Uint8Array)

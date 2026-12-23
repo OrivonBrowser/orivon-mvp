@@ -27,12 +27,11 @@ import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js
 import type { ConfirmAnswer, ConfirmSpec, FailureKind } from '../../shell/confirm-sheet/confirm-spec.js'
 import { builtinCryptoFor } from '../builtin-cryptos.js'
 import { ethMoneyOver } from './many-support-money.js'
-import { createWalletCoreProviders, createWalletProviders } from '../code-providers.js'
-import type { WalletProvidersDeps } from '../code-providers.js'
+import { createWalletCoreProviders, createWalletProviders } from '../crypto-provider.js'
+import type { WalletProvidersDeps } from '../crypto-provider.js'
 import type { InstalledCryptos } from '../installed-cryptos.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import type { SendBook } from '../send-book.js'
-import type { NameCalls } from '../name-call-context.js'
 import { createNetReads } from '../net-reads.js'
 import { watchSeriesGrant } from '../series-grant.js'
 import { createSeriesStore } from '../series-store.js'
@@ -113,8 +112,6 @@ export interface FixtureOptions {
   readonly nonces?: SiteNonces
   /** The sends the wallet's own page is making, for the one signature each asks; left out, an own send signs nothing. */
   readonly sends?: SendBook
-  /** What the sheet reads of a call to a contract a name system declared; left out, such a call reads as any unknown call. */
-  readonly nameCalls?: NameCalls
   /** Whether the grants a series is sent under cannot be read at all, as when the broker holds none. */
   readonly grantUnread?: boolean
   /** The records of the series sites send; the wallet's own over the fixture's node when left out, and none at all when `null`. */
@@ -250,7 +247,6 @@ export async function walletFixture (options: FixtureOptions = {}) {
     log: (message) => { logs.push(message) },
     ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
     ...(options.sends === undefined ? {} : { sends: options.sends }),
-    ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
     // The Ethereum, Bitcoin and Nostr Cryptos are the package's, in-process, behind the client core asks an installed Crypto through.
     cryptos: {
       clientFor: (options.over ?? fixtureCrypto(options.replace ?? {}, (code, fn, args) => {
@@ -258,8 +254,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
         return code === 'BTC_NET_0_1' ? reply.btc(fn, args) : reply.eth(fn, args)
       })).clientFor,
       // The active Crypto holds and pays, so a transaction takes its place as it says.
-      placesFor: (code: string) => code === 'ETH_0_1' ? ethMoneyOver((fn, args) => reply.eth(fn, args)) : undefined,
-      cryptoFor: (_code, builtin) => builtin
+      placesFor: (code: string) => code === 'ETH_0_1' ? ethMoneyOver((fn, args) => reply.eth(fn, args)) : undefined
     },
     ...(series === undefined ? {} : { series }),
     ...options.over,

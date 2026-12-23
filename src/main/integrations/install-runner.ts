@@ -65,7 +65,7 @@ import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
 import type { Turn, Turns } from './turns.js'
 
-export interface InstallRunDeps extends InstallPlanDeps, Pick<CheckDeps, 'onePath'> {
+export interface InstallRunDeps extends InstallPlanDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
@@ -81,8 +81,6 @@ export interface InstallRunDeps extends InstallPlanDeps, Pick<CheckDeps, 'onePat
   readonly invokeFor?: ConformanceDeps['invokeFor']
   /** The tests of one declaration beyond its code's own: those of the schemes a protocol serves that Orivon defines. Absent, a code is held to its module's vectors alone. */
   readonly extraConformance?: ConformanceDeps['extraConformance']
-  /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked. */
-  readonly chain?: ConformanceDeps['chain']
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
   readonly replaceOffer?: ReplaceOffer
   /** The program the system hands a scheme's links to. A protocol row for a scheme it names, or one the person has the browser ask about each time, is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose or the browser asking holds a scheme. */
