@@ -42,3 +42,4 @@ held is not made again once the record says `installed`.
 
 An active Crypto is asked, after the move, whether every connected site keeps its address (the check Replace uses), and the earlier files are moved back when one would not. A check that cannot be made (a locked Account) leaves the copy moved: the wallet holds an installed Crypto to the browser's own spelling of an address.
 
+**The files and the answer have no request field.** The files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install request, so no page, IPC message or test hook can take them.

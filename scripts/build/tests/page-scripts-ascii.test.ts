@@ -1,4 +1,4 @@
-// test:changed reads src/packages/ src/builtin-agent/ scripts/build/
+// test:changed reads src/packages/ scripts/build/
 // Every page script the build makes is ASCII, so V8 keeps it at one byte a character. The preloads are the other scripts of that kind: the same step is a plugin of their build and fails it
 // on a character outside ASCII (ascii-output-plugin.test.ts holds both).
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
