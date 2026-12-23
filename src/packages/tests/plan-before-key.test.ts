@@ -16,7 +16,8 @@ import { createClaudeProvider } from '../claude-code/integration/provider.js'
 import { createSettings } from '../claude-code/integration/settings.js'
 import { fakeNative } from '../claude-code/tests/fake-native.js'
 import type { FakeNative } from '../claude-code/tests/fake-native.js'
-import { context, model, rig as modelsRig } from '../models/integration/tests/support.js'
+import { createProvider } from '../models/integration/provider.js'
+import { context, fakePlan, model, rig as modelsRig } from '../models/integration/tests/support.js'
 
 const OPUS = 'claude-opus-4-8'
 /** What the program lists: its default by an alias, and one model by the maker's own id, which a key offers under the same id. */
@@ -42,6 +43,9 @@ function installed (name: string, page: () => Promise<IntegrationImplementation>
   })
 }
 
+/** The AI models package over what `rig` holds, with the refusals the browser hands a page. */
+const modelsPage = (r: ReturnType<typeof modelsRig>): IntegrationImplementation => createProvider({ ...r.shared, errors: host, now: Date.now })
+
 /** Claude Code first and an API key second, each offering the same two models, with the paid switch of both packages off. */
 async function setup (over: { readonly page?: (answers: IntegrationImplementation) => Promise<IntegrationImplementation> } = {}) {
   const fake = fakeNative({ models: LISTED })
@@ -57,7 +61,7 @@ async function setup (over: { readonly page?: (answers: IntegrationImplementatio
 
   const rigged: Rig = routerRig([
     installed('claude-code', async () => over.page === undefined ? claude : await over.page(claude), () => rigged.router),
-    installed('models', async () => paid.provider, () => rigged.router)
+    installed('models', async () => modelsPage(paid), () => rigged.router)
   ], { sites: [SITE, AGENT] })
   return { fake, settings, rigged, billed: () => paid.engine.calls.length, restart: () => { claude = start() } }
 }
@@ -113,6 +117,41 @@ describe('a call the plan above cannot answer, with paying per request off', () 
     s.restart()
     for (const call of [1, 2]) expect((await respondOf(s.rigged, { model: 'claude-haiku-4-5' }, AGENT)).error?.code, `call ${String(call)}`).toBe('limit')
     expect(s.billed()).toBe(0)
+  })
+})
+
+describe('a ChatGPT plan and an aggregator that names the same model otherwise, inside the AI models package', () => {
+  const GPT = 'gpt-5.5'
+  /** The two connections in the order given, behind the face; the engine says which model of the maker's each id is. */
+  async function both (order: ReadonlyArray<'plan' | 'aggregator'>) {
+    const plan = fakePlan()
+    const r = modelsRig({ plan })
+    Object.assign(r.engine, { knownOf: async (_kind: unknown, id: string) => ({ id: id.replace(/^openai\//, ''), name: GPT }) })
+    const ids: Record<string, string> = {}
+    for (const each of order) ids[each] = each === 'plan' ? await r.plan() : await r.add({ models: [model(`openai/${GPT}`)] })
+    r.store.setModels(ids['plan'] as string, [model(GPT)])
+    const rigged: Rig = routerRig([installed('models', async () => modelsPage(r), () => rigged.router)])
+    return { rigged, signOut: () => { plan.signedOut.add(ids['plan'] as string) }, setPaid: (on: boolean) => { r.store.setPaid(on) }, asked: () => r.engine.calls.map((call) => Object.keys(ids).find((name) => ids[name] === call.connection.id)) }
+  }
+
+  it('ends with `limit` when the plan asked first is signed out', async () => {
+    const s = await both(['plan', 'aggregator'])
+    s.signOut()
+    expect((await modelsOf(s.rigged) as Array<{ id: string }>).map((each) => each.id)).toEqual([GPT])
+    expect((await respondOf(s.rigged, { model: GPT })).error?.code).toBe('limit')
+    expect(s.asked()).toEqual([])
+  })
+
+  it('is answered by the aggregator when the person put it first, or allows paying per request', async () => {
+    const first = await both(['aggregator', 'plan'])
+    first.signOut()
+    expect((await respondOf(first.rigged, { model: GPT })).error).toBeUndefined()
+    expect(first.asked()).toEqual(['aggregator'])
+    const allowed = await both(['plan', 'aggregator'])
+    allowed.signOut()
+    allowed.setPaid(true)
+    expect((await respondOf(allowed.rigged, { model: GPT })).error).toBeUndefined()
+    expect(allowed.asked()).toEqual(['aggregator'])
   })
 })
 
