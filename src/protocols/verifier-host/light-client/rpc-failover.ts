@@ -271,7 +271,9 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         if (inTurn || started < order.length || (order.length > 1 && (running === 1 || kind.silence !== undefined))) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
         else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
       }
-      timer = setTimeout(giveUpIfItPays, attemptTimeoutMs)
+      // Once another has only asked to be waited for, one that was silent last time is given the hedge's time, not its whole time again.
+      const suspect = silences.has(endpoint) || options.heldBack?.(endpoint) === true
+      timer = setTimeout(giveUpIfItPays, kind.silence !== undefined && limited.size > 0 && suspect ? Math.min(attemptTimeoutMs, timing.hedgeAfterMs) : attemptTimeoutMs)
       const heard = kind.silence === undefined
         ? undefined
         : (): void => {

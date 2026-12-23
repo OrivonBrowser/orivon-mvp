@@ -252,6 +252,17 @@ describe('failoverBeacon, a server that has sent nothing', () => {
     expect(s.asked.slice(0, 2)).toEqual([atC, atB])
   })
 
+  it('goes back to one that asked to be waited for after the hedge\'s time, not the silent one\'s', async () => {
+    let asks = 0
+    const s = servers({ [atA]: silent, [atB]: () => ++asks === 2 ? new Response('{}', { status: 429 }) : json()() })
+    const beacon = hedged(s.fetch)
+    await get(beacon)
+    const began = Date.now()
+    await get(beacon)
+    expect(Date.now() - began).toBeLessThan(BOUND_MS)
+    expect(s.asked.slice(-1)).toEqual([atB])
+  })
+
   it('asks a server held back after the others', async () => {
     const s = servers({ [atA]: json(), [atB]: json() })
     await get(hedged(s.fetch, { heldBack: (server) => server === A }))

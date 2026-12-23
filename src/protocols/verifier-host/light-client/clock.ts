@@ -37,6 +37,8 @@ const MIN_LEAD_MS = 2_000
 const MAX_SPREAD_MS = 30_000
 /** Long enough for a tunnel's first request, which is slow to open. */
 const PROBE_TIMEOUT_MS = 15_000
+/** How long the rest are waited for once most servers have said the time. */
+export const CLOCK_GRACE_MS = 2_000
 
 export interface ClockReading {
   /** The server's `Date` header, in ms since the epoch. */
@@ -109,11 +111,26 @@ async function readClock (url: string, fetch: WebFetch, now: () => number): Prom
   }
 }
 
-/** A `Date` reading of each origin among `servers`, once each, and how many were asked. */
+/** A `Date` reading of each origin among `servers`, once each, and how many were asked. A server that says nothing for `CLOCK_GRACE_MS` after most have answered is left out. */
 export async function readClocks (servers: readonly string[], fetch: WebFetch, now: () => number = Date.now): Promise<{ readonly readings: ClockReading[], readonly asked: number }> {
   const origins = [...new Set(servers.map((server) => new URL(server).origin))]
-  const readings = await Promise.all(origins.map(async (origin) => await readClock(`${origin}/`, fetch, now)))
-  return { readings: readings.filter((reading): reading is ClockReading => reading !== undefined), asked: origins.length }
+  const readings: ClockReading[] = []
+  let grace: ReturnType<typeof setTimeout> | undefined
+  await new Promise<void>((resolve) => {
+    let waiting = origins.length
+    if (waiting === 0) resolve()
+    for (const origin of origins) {
+      // orivon:floating-ok -- `readClock` never rejects
+      void readClock(`${origin}/`, fetch, now).then((reading) => {
+        if (reading !== undefined) readings.push(reading)
+        if (--waiting === 0) resolve()
+        else if (readings.length * 2 > origins.length) grace ??= setTimeout(resolve, CLOCK_GRACE_MS)
+      })
+    }
+  })
+  clearTimeout(grace)
+  // A copy: an answer that comes later changes nothing.
+  return { readings: [...readings], asked: origins.length }
 }
 
 /** What the consensus server and every execution RPC say of the clock. See `judgeClock` for what comes back. */
