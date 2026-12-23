@@ -424,7 +424,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   function resume (): void {
     if (inert) return
-    tellExecutors(payments, executorFor, log, deps.adoptStep)
+    tellExecutors(payments, executorFor, log, deps.adoptStep, deps.readBack)
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
       // A first signature that was never given is not asked for at a later launch (nothing has moved); one that sent an allowance first is ended and kept, saying so, and not signed late.

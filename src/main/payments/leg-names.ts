@@ -43,6 +43,9 @@ export function readNames (held: Json): Json | undefined {
   return { ...rest, network: at === undefined ? 'bitcoin' : 'ethereum', ...at, expected, code, ...(move === undefined ? {} : { move }) }
 }
 
+/** The standard code of the coin a held leg's transaction is of, in either spelling. */
+export const codeOfLeg = (held: Pick<LegState, 'code' | 'network'>): string => held.code ?? (held.network === 'bitcoin' ? BITCOIN_CODE : ETHEREUM_CODE)
+
 /** A held leg as the file has it: under the spelling it was read in, or was made in. */
 export function writeNames (held: LegState): unknown {
   if (held.code === undefined) return held

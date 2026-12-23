@@ -24,6 +24,7 @@ import { isPinnedContract as isContractOfTheBrowser } from '../../../wallet/eth/
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { abandonTransfer, adoptPlace, advanceTransfer, SEEN_STEP_MS, watchTransfer } from './chain-transfer.js'
+import type { ChainPort } from './chain-port.js'
 import type { TransferDeps } from './chain-transfer.js'
 import { createCoinsPort, signDeposit, startBitcoin } from './coins-transfer.js'
 import type { BitcoinDeps } from './coins-transfer.js'
@@ -59,6 +60,8 @@ export interface ChannelExecutorDeps {
   /** Whether the person has test networks on: a plain transfer of a test asset is signed only then. Left out, they are off. */
   readonly testNetworks?: () => boolean
   readonly portsFor: (origin: string) => PaymentPorts
+  /** How the bytes a leg holds are sent, whatever coin they are of. Left out, they go through the ports of the paying site. */
+  readonly send?: ChainPort['send']
   readonly nonces?: PlaceLedger
   /** The Bitcoin sends that were tried and that no node shows, which a deposit is built against; shared with every executor that sends Bitcoin for the same coins. */
   readonly unresolved?: UnresolvedSends
@@ -367,9 +370,10 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
   /** The one sender for a leg. `testNetworks` is asked only for a plain transfer: a facilitator's own leg is never of a test network. */
   const senderFor = (state: LegState): TransferDeps => {
     const { btc, eth } = deps.portsFor(state.payer)
+    const port = state.network === 'bitcoin' ? createCoinsPort({ btc, graces, unresolved }) : createNumberedPort(eth)
     return {
       now: deps.now, graces, places: nonces, unresolved, unproven: (leg) => leg.move !== undefined && isTestLeg(leg) && deps.testNetworks?.() === true,
-      port: state.network === 'bitcoin' ? createCoinsPort({ btc, graces, unresolved }) : createNumberedPort(eth)
+      port: deps.send === undefined ? port : { ...port, send: deps.send }
     }
   }
   const tracked = (state: LegState, signal?: AbortSignal): LegState => {
