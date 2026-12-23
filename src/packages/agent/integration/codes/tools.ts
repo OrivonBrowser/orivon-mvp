@@ -8,6 +8,7 @@ import { checkArgs } from '../../../../standards/call-shape.js'
 import { agentFloor } from '../../../../standards/floors.js'
 import { isStreamResult } from '../../../../standards/module-format.js'
 import type { FunctionSpec, GroupSpec, StandardModule } from '../../../../standards/module-format.js'
+import { hasOwnSheet } from '../../../../standards/own-sheet.js'
 import { BASE_CHARS, toolWords } from '../modes.js'
 import type { ToolAsks } from '../modes.js'
 import { MAX_TOOL_DESCRIPTION_CHARS } from '../request.js'
@@ -67,7 +68,7 @@ export function toolsOfCode (handle: CodeHandle, module: StandardModule, deps: C
       continue
     }
     const count = (outcome: CallOutcome): void => { deps.counted(module.code, outcome) }
-    const floor = agentFloor(group.section, spec.effect)
+    const floor = agentFloor(group.section, spec.effect, hasOwnSheet(module, spec.group))
     // A tool whose calls ask something is described in the mode the agent is in at each request (../modes.ts); this is its description in Manual, the browser's default.
     const asks: ToolAsks | undefined = floor === 'free' ? undefined : { floor, effect: spec.effect, base: describeFunction(module, fn, group, BASE_CHARS) }
     if (asks !== undefined) asked.set(name, asks)

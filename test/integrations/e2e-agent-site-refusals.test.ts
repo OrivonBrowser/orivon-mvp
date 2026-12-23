@@ -2,7 +2,7 @@
 // journey spec: Not now on the plan stops every write in it, even one a model tries anyway; Reject on a call's sheet and Not now on the gate's own
 // question for the announce ("Allow this?") each stop that one call and reach the model as words saying the person did not allow it, and the agent says what it could not do; so does Not now on the question for
 // Swarm, which publishing a folder raises; a change
-// of the name, which the ENS resolver answers unavailable, ends as a call that failed, with no sheet and nothing signed; the tool that keeps the built folder stops at the first call the person
+// of the name, which the ENS resolver answers unavailable, ends as a call that failed after its own sheet, with nothing signed; the tool that keeps the built folder stops at the first call the person
 // refuses, outside a plan or on a sheet, and sends no more of the folder; the card, the Record and the report read each of those calls as the
 // person's no ("declined"), never as done and never as a failure, and a task in which nothing else happened is not headed Done; and a group the person
 // switched off in the first question leaves its tools out, so a model that asks for one anyway reaches nothing. After every refusal nothing was announced,
@@ -153,15 +153,15 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
         callsOf(notUploaded.card)[1] === 'publish_folder: declined refused: the person did not allow it' && notUploaded.card?.heading === 'Nothing done after 3 steps: you said no')
       check('and nothing was announced, uploaded or signed', await quiet() && await nothingOut())
 
-      // ---- 5. the change of the name: no sheet of the wallet, the call fails and the model reads that nothing could answer it ----
+      // ---- 5. the change of the name: its own sheet and none of the wallet, then the call fails and the model reads that nothing could answer it ----
       const notNamed = await sendTask(journey, panel, [
         planOf('p5', [{ code: 'NAMES_0_2', function: 'setRecord', why: NAME_WHY }]),
         callStep('x1', 'NAMES_0_2__setRecord', { name: NAME, recordType: 'contenthash', value: `ipfs://${kept.cid}` }, 'Pointing the name.'),
         finalStep('The name could not be changed from here, so it still points where it did.')
-      ], 'Point site.eth at it', [{ kind: 'question', press: 'Go ahead' }])
+      ], 'Point site.eth at it', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }])
       const afterName = await lastRequestOf(journey, 3)
-      check(`the question for the plan is the only sheet, the model read that nothing could answer the call, and the agent said what it could not do (${afterName.slice(afterName.indexOf('<untrusted-tool-result')).slice(0, 200)})`,
-        notNamed.sheets.length === 1 && afterName.includes('The call failed: nothing could answer it just now') && (notNamed.card?.steps.at(-1)?.text ?? '').startsWith('The name could not be changed'))
+      check(`the plan and the sheet of the call are all that was asked, the model read that nothing could answer the call, and the agent said what it could not do (${afterName.slice(afterName.indexOf('<untrusted-tool-result')).slice(0, 200)})`,
+        notNamed.sheets.length === 2 && titleOf(notNamed.sheets[1]) === 'Call setRecord of Names' && afterName.includes('The call failed: nothing could answer it just now') && (notNamed.card?.steps.at(-1)?.text ?? '').startsWith('The name could not be changed'))
       check(`and the change of the name is shown as failed, not done and not declined (${JSON.stringify([callsOf(notNamed.card), notNamed.card?.heading])})`,
         callsOf(notNamed.card)[1]?.startsWith('NAMES_0_2 setRecord: failed') === true && notNamed.card?.state === 'done' && notNamed.card.heading === 'Done in 3 steps')
       check('and nothing was announced, uploaded or signed, and the name still points where it did', await quiet() && await nothingOut())

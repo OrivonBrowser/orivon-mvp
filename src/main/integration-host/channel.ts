@@ -289,7 +289,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (door !== undefined) {
         // The host is offered the door, so it is told why a switched-off Account waits (a host that is not is refused `denied` below, as always); an answer the switch went off during is withheld.
         doors.requireStandardOn(message.code)
-        // An AI agent's call of the Account's door meets the floors like any other: a plan first, then the Account's own sheet.
+        // An AI agent's call of the Account's door meets the floors like any other.
         // The person's answer to the floors is bound as a call is, and by nothing for a function of an Account that declares no deadline.
         await agentSteps.ask(message, message.args, [], deps.deadlineMsOf(message.code, message.fn) === undefined ? NO_DEADLINE : now() + USE_LIMITS.maxCallMs)
         const value = await callAccount(message, door)

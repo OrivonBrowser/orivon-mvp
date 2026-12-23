@@ -3,8 +3,8 @@
 // that holds the person's name. The person describes a site; the agent starts it from a template, writes its page and builds it; keeps the built folder
 // on this computer, announced to no one, and asks for its preview, which the IPFS integration answers with the address of a copy of the folder that the person opens and looks at; then declares a plan the person accepts, and every
 // write in it is its own sheet with the browser's facts: the announce (and the question every call the IPFS standard marks raises, "Allow this?", built
-// from the standard's own words), the Swarm upload of the folder by the agent's own tool, with the browser's question for Swarm; the change of the name is asked
-// too and answered unavailable, since the ENS resolver only reads names. The files the preview shows are the files of the content id that is announced, worked out here
+// from the standard's own words), the Swarm upload of the folder by the agent's own tool, with the browser's question for Swarm; the change of the name is its own sheet
+// too, then answered unavailable, since the ENS resolver only reads names. The files the preview shows are the files of the content id that is announced, worked out here
 // from the files the build leaves, and nothing was announced or uploaded before the person pressed, and nothing was signed.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-journey.test.ts
@@ -134,9 +134,10 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
         { kind: 'confirm', press: 'Confirm' },
         { kind: 'confirm', press: 'Confirm' },
         { kind: 'confirm', press: 'Confirm' },
-        { kind: 'question', press: 'Allow', meanwhile: () => { check('nothing has been uploaded while the question for Swarm is up', swarm.posts('/bzz').length === 0) } }
+        { kind: 'question', press: 'Allow', meanwhile: () => { check('nothing has been uploaded while the question for Swarm is up', swarm.posts('/bzz').length === 0) } },
+        { kind: 'confirm', press: 'Confirm' }
       ])
-      const [plan2, announce, announceAsk, begun, part, upload, uploadAsk] = published.sheets
+      const [plan2, announce, announceAsk, begun, part, upload, uploadAsk, naming] = published.sheets
       const plan = questionOf(plan2)
       check(`the second plan names the five calls in the group's own words, each with the agent's reason (${JSON.stringify(plan.detail)})`,
         plan.title === `${AGENT_NAME} plans these steps` && plan.facts.join(' ').includes('Steps: 5, and all of them ask you each time') && plan.detail.includes('Publish files from this computer to the IPFS network (provide), asks you each time') &&
@@ -156,7 +157,8 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       check(`then the gate's question for the upload, made of the Swarm standard's words: it may not be possible to take back, what the integration learns, and Not now first (${JSON.stringify(uploading)})`,
         uploading.title === TITLE && uploading.warning && uploading.buttons.join() === 'Not now,Allow' && uploading.message.includes(`asks to: ${SWARM.groups.publish.words}.`) && uploading.message.includes('may not be possible to take back') &&
         uploading.detail.includes(SWARM.groups.publish.privacy) && uploading.facts.includes(`Standard: ${SWARM.title}`) && uploading.facts.includes(`What the integration learns: ${SWARM.groups.publish.learns}`))
-      check(`and the change of the name drew no sheet of the wallet: the sheets were the plan, the announce and the upload (${String(published.sheets.length)})`, published.sheets.length === 7)
+      check(`the change of the name is a sheet too, with the name, the address and the agent's reason apart, and is the last: the wallet drew none (${String(published.sheets.length)})`,
+        published.sheets.length === 8 && confirmOf(naming).headline === 'Call setRecord of Names' && confirmOf(naming).payloadRows.join(' ').includes(NAME) && reasonOf(naming) === NAME_WHY)
       const doneCalls = published.card?.steps.map((step) => step.calls[0] ?? '') ?? []
       check(`the task is done in five steps with the plan allowed, the announce and the upload done and the change of the name failed, nothing having answered it (${JSON.stringify(doneCalls)})`,
         published.card?.heading === 'Done in 5 steps' && doneCalls.slice(0, 3).join('|') === `plan: done the person allowed it|IPFS_0_2 provide: done|publish_folder: done published 2 files, ${String(bytes)} bytes` && doneCalls[3]?.startsWith('NAMES_0_2 setRecord: failed') === true)

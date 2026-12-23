@@ -4,7 +4,8 @@ import { createOfficialRegistry } from '../../../standards/official/index.js'
 import type { AgentFloor, Section } from '../../../standards/floors.js'
 import { createAgentCounts } from '../counts.js'
 import { createAgentGate, MAX_WAITING, type AgentAsks, type AgentCall, type CallAnswer, type PlanAnswer } from '../gate.js'
-import { PLAN_VALID_MS } from '../plan.js'
+import { PLAN_VALID_MS, type PlanView } from '../plan.js'
+import { MODULES, standardsWith } from '../../integrations/tests/plan-support.js'
 import type { ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { PlanCard } from '../plan-card.js'
 
@@ -35,12 +36,12 @@ function rig (): { rig: Rig, asks: AgentAsks } {
   }
 }
 
-function build (options: { seated?: boolean, now?: () => number } = {}) {
+function build (options: { seated?: boolean, now?: () => number, view?: PlanView } = {}) {
   const { rig: asked, asks } = rig()
   const counts = createAgentCounts()
   let seated = options.seated !== false
   const gate = createAgentGate({
-    view: registry,
+    view: options.view ?? registry,
     agentNamed: (principal) => principal === AGENT ? 'Helper' : undefined,
     asks: () => seated ? asks : undefined,
     now: options.now ?? (() => 0),
@@ -125,6 +126,30 @@ describe('the floors of an AI agent', () => {
     expect(await refusal(gate.admit(call('IPFS_0_1', 'nothing')))).toMatchObject({ code: 'denied' })
     expect(await refusal(gate.admit(call('NOPE_0_1', 'add')))).toMatchObject({ code: 'denied' })
     expect(asked.cards).toHaveLength(0)
+  })
+})
+
+describe('a payment or a signature no sheet of the browser\'s own asks about', () => {
+  it.each([MODULES.payments.code, MODULES.signing.code, MODULES.account.code])('is confirmed at each call of %s, also inside a plan the person accepted', async (code) => {
+    const { gate, asked, call } = build({ view: standardsWith().view })
+    await gate.declare(AGENT, [{ code, fn: 'act', why: 'Pay the invoice' }], uses, never)
+    expect(asked.cards[0]?.steps.map((step) => step.asks)).toEqual([true])
+    for (const _ of [1, 2, 3]) await gate.admit(call(code, 'act'))
+    expect(asked.cards).toHaveLength(1)
+    expect(asked.sheets).toHaveLength(3)
+    expect(asked.sheets[2]).toMatchObject({ asker: { label: 'AI agent: Helper' }, code, confirmLabel: 'Allow', agentWords: 'Pay the invoice' })
+  })
+
+  it('is one the browser\'s own code defines too, when a resolver answers it: the change of a name\'s record', async () => {
+    const { gate, asked, call } = build()
+    await gate.admit(call('NAMES_0_2', 'setRecord', ['a.eth', 'contenthash', 'ipfs://x']))
+    expect({ cards: asked.cards.length, sheets: asked.sheets.length }).toEqual({ cards: 1, sheets: 1 })
+  })
+
+  it('goes no further on a Reject', async () => {
+    const { gate, asked, call } = build({ view: standardsWith().view })
+    asked.confirm = 'reject'
+    expect(await refusal(gate.admit(call(MODULES.payments.code, 'act')))).toMatchObject({ code: 'denied' })
   })
 })
 

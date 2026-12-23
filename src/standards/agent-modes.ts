@@ -7,7 +7,7 @@ import type { AgentFloor } from './floors.js'
 
 /**
  * What a call of an AI agent gets: `go` (no question), `ask` (the question the floor names: the plan card for a call outside the plan, and for a
- * `gate` floor the confirmation sheet) or `refuse` (denied at once, with no question and no place in the line).
+ * `gate` or `each-call` floor the confirmation sheet) or `refuse` (denied at once, with no question and no place in the line).
  */
 export type CallVerdict = 'go' | 'ask' | 'refuse'
 
@@ -21,7 +21,7 @@ export const MODE_WORDS: Readonly<Record<AgentMode, ModeWords>> = Object.freeze(
   manual: { label: 'Manual', line: 'Asks before each change, and for a plan that changes something.' },
   edits: { label: 'Edit automatically', line: 'Changes that stay on this computer go ahead. Anything that leaves it still asks.' },
   plan: { label: 'Plan', line: 'Reads and plans only. Every change is refused until you approve its plan.' },
-  auto: { label: 'Auto', line: 'Asks nothing of its own. Signing and paying still use your Account and payment sheets.' }
+  auto: { label: 'Auto', line: 'Asks nothing of its own. Signing and paying still ask you each time.' }
 })
 
 /** The effects that change nothing outside this computer. Any other effect, and any a newer module adds, leaves it. */
@@ -43,7 +43,8 @@ export type AnsweredByMode = (caller: string, question: AutoAnswer) => boolean
 
 /**
  * What a call of floor `floor` and effect `effect` gets in `mode`. A `free` call is the grant's alone, in every mode. In Auto an `own-sheet` call goes
- * past the agent floor and the Account's or the payment's own sheet, which every caller gets, still asks.
+ * past the agent floor and the Account's or the payment's own sheet, which every caller gets, still asks; an `each-call` call, a payment or a signature no such
+ * sheet asks about, is asked on the agent's confirmation sheet, with no plan card.
  */
 export function callVerdict (mode: AgentMode, floor: AgentFloor, effect: string): CallVerdict {
   if (floor === 'free') return 'go'
@@ -51,6 +52,6 @@ export function callVerdict (mode: AgentMode, floor: AgentFloor, effect: string)
     case 'manual': return 'ask'
     case 'edits': return floor === 'gate' && staysHere(effect) ? 'go' : 'ask'
     case 'plan': return 'refuse'
-    case 'auto': return 'go'
+    case 'auto': return floor === 'each-call' ? 'ask' : 'go'
   }
 }
