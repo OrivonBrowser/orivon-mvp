@@ -28,7 +28,8 @@ proxy uses the answer**: pages in every session, the verifier host (light client
   ([`proxy-trial.ts`](../../src/main/auth/proxy-trial.ts)): a `HEAD` of the server whose address met the proxy, with no path, in a session nothing else
   uses. When the proxy takes the answer, everybody who waits has it; when it refuses it, the sheet asks again and nobody else ever sent it. A
   proxy that says nothing for ten seconds is waited for no longer, since a page waits too: refusals come within two or three seconds, a
-  sign-in service's usual delay. The answer then goes to those who wait, as in any browser, and a node still tries it one connection at a
+  sign-in service's usual delay. The same holds where no trial can be made: its connection fails, or the proxy is named by a switch of
+  Chromium's (`--proxy-server`), which a session on the system's settings does not see. The answer then goes to those who wait, as in any browser, and a node still tries it one connection at a
   time, each until the proxy's word or for the fifteen seconds it gives any connection. An answer refused later is forgotten everywhere at
   once and asked for again. A sheet the person cancels is not raised again until they open or reload a page, which one that loads itself again is not; the `.eth` page says that the proxy asks for a
   sign-in, with a button to be asked again. Once answered, the light client, the checkpoint and the nodes try again and the page loads.

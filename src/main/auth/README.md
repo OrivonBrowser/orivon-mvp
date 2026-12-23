@@ -40,7 +40,7 @@ of any session, the verifier host's requests (a `login` event with no web conten
 [`../route/lookup-session.ts`](../route/lookup-session.ts)) and a local node's. The sheet goes over a tab that waits
 ([`../verifier/waiting-pages.ts`](../verifier/waiting-pages.ts)) and stays through that tab's reloads (`staysOnNavigation`), since the
 question is not the page's. A sheet that goes with its tab is no answer and moves on; one the person closes is not raised again until
-they open a page. An answer is given to nobody before `proxy-trial.ts` has the proxy's word on it, or ten seconds have passed: handed to all
+they open a page. An answer is given to nobody before `proxy-trial.ts` has the proxy's word on it, has waited ten seconds, or could not ask: handed to all
 who wait, a typing error would be sent as often as requests wait. Why each part is so: [`ADR-0128`](../../../docs/decisions/ADR-0128-a-proxy-that-asks-for-a-sign-in-is-answered-once-by-the-person-and-the-answer-goes-to-that-proxy-alone.md) and security-model T95. **Never log a proxy's host,
 realm, username or password here.**
 

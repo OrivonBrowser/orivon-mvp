@@ -365,11 +365,12 @@ describe('what is written down', () => {
 describe('an answer nobody has tried yet', () => {
   const URL_OF_IT = 'https://server.test/'
   /** A world whose trials end with the words of `say`, one after another. */
-  function trying (waiting: string[]): { w: World, tried: Array<{ readonly server: ProxyServer, readonly answer: Credentials, readonly url: string }>, say: (word: 'taken' | 'refused' | undefined) => Promise<void> } {
+  function trying (waiting: string[]): { w: World, tried: Array<{ readonly server: ProxyServer, readonly answer: Credentials, readonly url: string }>, ended: () => boolean, say: (word: 'taken' | 'refused' | undefined) => Promise<void> } {
     const tried: Array<{ readonly server: ProxyServer, readonly answer: Credentials, readonly url: string }> = []
     let end: (word: 'taken' | 'refused' | undefined) => void = () => {}
-    const w = world(waiting, async (server, answer, url) => { tried.push({ server, answer, url }); return await new Promise((resolve) => { end = resolve }) })
-    return { w, tried, say: async (word) => { end(word); await new Promise((resolve) => { setImmediate(resolve) }) } }
+    let last: AbortSignal | undefined
+    const w = world(waiting, async (server, answer, url, moved) => { tried.push({ server, answer, url }); last = moved; return await new Promise((resolve) => { end = resolve }) })
+    return { w, tried, ended: () => last?.aborted === true, say: async (word) => { end(word); await new Promise((resolve) => { setImmediate(resolve) }) } }
   }
   const met = (ask: Partial<ProxyAsk<string>> = {}): ProxyAsk<string> => own({ url: URL_OF_IT, ...ask })
 
@@ -427,10 +428,12 @@ describe('an answer nobody has tried yet', () => {
   })
 
   it('goes to nobody when the system\'s proxy moved before the word came', async () => {
-    const { w, say } = trying(['site.eth'])
+    const { w, say, ended } = trying(['site.eth'])
     const answer = w.signIns.ask(met())
     w.sheets[0]?.end(RIGHT)
+    expect(ended()).toBe(false)
     w.signIns.proxyMoved()
+    expect(ended(), 'the trial itself ends too').toBe(true)
     expect(await answer).toEqual(NONE)
     await say('taken')
     expect(await w.signIns.ask(met({ knownOnly: true }))).toEqual(NONE)

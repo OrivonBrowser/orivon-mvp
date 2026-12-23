@@ -48,6 +48,9 @@ function inFront (tab: ProxyTab): boolean {
   return tab.window.window.isFocused() || !BaseWindow.getAllWindows().some((window) => window.isFocused())
 }
 
+/** The last trial of an answer: the next waits for it, since each begins by ending every connection of the session they share. */
+let lastTrial: Promise<unknown> = Promise.resolve()
+
 export const proxySignIns: ProxySignIns<ProxyTab> = new ProxySignIns<ProxyTab>({
   waitingTab: (besides, others = []) => {
     const contents = new Set([...waitingPages.waiting(), ...others.map((tab) => tab.contents)])
@@ -58,9 +61,12 @@ export const proxySignIns: ProxySignIns<ProxyTab> = new ProxySignIns<ProxyTab>({
   same: (one, other) => one.contents === other.contents,
   inFront,
   raise: (tab, server, first, username, done) => raiseProxySheet({ challenges, ask: requestSlot, loadOf }, tab, server, first, username, done),
-  attempt: (server, answer, url) => {
+  attempt: (server, answer, url, moved) => {
     const through = systemOnlySession()
-    return through === undefined ? undefined : tryAtProxy(net, through, server, answer, url)
+    if (through === undefined) return undefined
+    const word = lastTrial.then(async () => await tryAtProxy(net, through, server, answer, url, moved))
+    lastTrial = word
+    return word
   },
   changed: () => { for (const listener of askListeners) listener(proxySignIns.asks()) },
   given: () => { for (const listener of givenListeners) listener() },

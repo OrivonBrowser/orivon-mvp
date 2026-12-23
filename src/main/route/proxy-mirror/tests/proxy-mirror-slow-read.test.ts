@@ -107,6 +107,58 @@ describe('a proxy turned on while a slow read of the settings is under way', () 
   })
 })
 
+describe('a proxy that comes when the mirror has just had a busy moment', () => {
+  it('is told as fast after a pass whose question got no answer: that is no script that answers otherwise each time', async () => {
+    const { mirror, world } = await started(NONE)
+    world.says = () => { throw new Error('a busy moment') }
+    await mirror.refresh()
+    world.says = undefined
+    await mirror.refresh()
+    world.readMs = SLOW_MS
+    world.passes.length = 0
+    world.now = CORP
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
+    expect(world.passes.map(({ answers }) => answers)).toEqual([[THROUGH, THROUGH]])
+    expect(nothingTold(mirror.status())).toBe(true)
+    mirror.stop()
+  })
+
+  it('is told as fast when it moves once more while it is being read about', async () => {
+    const { mirror, world } = await started(NONE)
+    await whileReading(world)
+    world.now = CORP
+    // The read of before ends, and the one after it is under way.
+    await vi.advanceTimersByTimeAsync(SLOW_MS + ANSWER_EVERY_MS)
+    world.passes.length = 0
+    world.now = MOVED
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
+    expect(world.passes.map(({ answers }) => answers)).toEqual([['PROXY proxy.test:3129', 'PROXY proxy.test:3129']])
+    mirror.stop()
+  })
+})
+
+it('a proxy that comes during the first read of all is not taken for none', async () => {
+  const world: { now: SystemSettings, reads: number } = { now: NONE, reads: 0 }
+  const mirror = createProxyMirror({
+    source: 'windows',
+    read: async () => { world.reads += 1; const found = world.now; await new Promise((resolve) => { setTimeout(resolve, 3_000) }); return found },
+    systemAnswer: async () => world.now.kind === 'manual' ? THROUGH : 'DIRECT',
+    check: { set: async () => {}, answer: async () => THROUGH },
+    apply: async () => true,
+    log: () => {}
+  })
+  const starting = mirror.start()
+  await vi.advanceTimersByTimeAsync(1_000)
+  world.now = CORP
+  await vi.advanceTimersByTimeAsync(2_500)
+  expect(world.reads).toBe(2)
+  expect(nothingTold(mirror.status())).toBe(true)
+  await vi.advanceTimersByTimeAsync(3_000)
+  await starting
+  expect(mirror.status()).toMatchObject({ mode: 'manual', state: 'mirrored' })
+  mirror.stop()
+})
+
 describe('a proxy that comes, moves or goes between two reads, when the read it starts is slow', () => {
   it.each([['comes', NONE, CORP, THROUGH], ['moves', CORP, MOVED, 'PROXY proxy.test:3129'], ['goes', CORP, NONE, 'DIRECT']] as const)('is told at once when it %s', async (_what, from, to, answer) => {
     const { mirror, world } = await started(from)

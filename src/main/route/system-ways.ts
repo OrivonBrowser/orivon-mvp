@@ -50,7 +50,11 @@ const SCRIPT = 'script'
 /** The mirror's own count of the changes of the settings, as of its last pass. */
 let revision = 0
 let refresh: (() => Promise<void>) | undefined
-const listeners = new Set<() => void>()
+/** The way of the ordinary addresses when a move was told with the settings still to be read. */
+let unread: string | undefined
+/** `settled`: the read after a move that was told before it has come in, and ordinary addresses go as they were told to then. */
+type Moved = (settled: boolean) => void
+const listeners = new Set<Moved>()
 
 type Mode = MirrorStatus['mode']
 /** Settings that may send one address one way and the next another, so ordinary addresses going direct says nothing of a peer's. */
@@ -60,13 +64,16 @@ const BY_ADDRESS: ReadonlySet<Mode> = new Set<Mode>(['manual', 'script', 'unsupp
 function note (answers: readonly string[], mode: Mode): void {
   const before = known ?? NONE
   const said = answers.join('\n')
-  // A read that failed, or is still to come, says nothing against what the last one found, unless ordinary addresses go another way now.
-  if ((mode === 'unreadable' || mode === 'unknown') && [SCRIPT, said].some((way) => before.startsWith(`${way} `))) return
+  const notRead = mode === 'unreadable' || mode === 'unknown'
+  // A read that failed, or is still to come, says nothing against the script the last one found, whatever it answers now, nor against other settings while ordinary addresses go the same way.
+  if (notRead && [SCRIPT, said].some((way) => before.startsWith(`${way} `))) return
   const direct = answers.every((answer) => answer === 'DIRECT')
   // A script may answer an ordinary address otherwise each time, so its own answers are no part of the word.
   known = direct && !BY_ADDRESS.has(mode) ? NONE : [mode === 'script' ? SCRIPT : said, String(BY_ADDRESS.has(mode) ? revision : 0)].join(' ')
+  const settled = !notRead && unread === said
+  unread = notRead ? said : undefined
   if (known === before) return
-  for (const listener of [...listeners]) listener()
+  for (const listener of [...listeners]) listener(settled)
 }
 
 /** Whether the settings could be a script nobody has seen: not read yet, a read that failed, a script in the environment a desktop leaves to Chromium. Detection is judged by its answers. */
@@ -108,12 +115,13 @@ export function setSystemRefresh (next: (() => Promise<void>) | undefined): void
 /** Forgets what was known, for a test. */
 export function forgetSystemProxy (): void {
   known = undefined
+  unread = undefined
   revision = 0
   refresh = undefined
 }
 
 /** Called when the system's proxy came, went or moved. Returns the unsubscribe. */
-export function onSystemProxyMoved (listener: () => void): () => void {
+export function onSystemProxyMoved (listener: Moved): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }

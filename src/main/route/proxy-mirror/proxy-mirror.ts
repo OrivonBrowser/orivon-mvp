@@ -10,7 +10,7 @@
 
 import type { SystemProxyConfig } from '../system-follow.js'
 import { withinAwake } from '../within.js'
-import { BASE_CANARIES, exceptionCanaries } from './canaries.js'
+import { BASE_CANARIES, exceptionCanaries, otherWay, UNANSWERED } from './canaries.js'
 import { mirroredConfig, mirroredScriptConfig } from './mirrored-config.js'
 import { nothingTold } from './mirror-status.js'
 import type { MirrorProbe, MirrorReason, MirrorStatus } from './mirror-status.js'
@@ -40,8 +40,6 @@ export const FAILS_FOR_GOOD = 3
 const SCRIPT_CALL_MS = 35_000
 
 const SYSTEM: SystemProxyConfig = { mode: 'system' }
-/** What `sample` says of an address Chromium did not answer for. */
-const UNANSWERED = 'unanswered'
 
 /** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. */
 type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'] } | 'kept'
@@ -124,6 +122,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   let looked: readonly string[] = []
   /** Chromium's answers moved since the read of the pass now running began, so what it finds may be the settings of before. */
   let overtaken = false
+  /** The pass now running was made because the one before it was overtaken. */
+  let reread = false
   /** Until then a change in Chromium's answers alone starts no read: a script that answers by the clock or at random changes them at every question, and each read of the settings spawns a process. */
   let answersQuietUntil = 0
   /** What the pass now running did with the script, so that it fetches and reloads once and not again for the same difference. */
@@ -166,7 +166,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   function moved (answers: string): boolean {
     const before = looked
     looked = answers.split('\n').map((answer, at) => answer === UNANSWERED ? before[at] ?? answer : answer)
-    return before.some((answer, at) => answer !== UNANSWERED && answer !== looked[at])
+    return otherWay(before, looked)
   }
 
   /** What the probe says now: nothing, where no answer was taken after the last read or the last is old. */
@@ -298,6 +298,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     if (read === undefined || stopped) return undefined
     passFetched = false
     passReloaded = false
+    reread = overtaken
     overtaken = false
     try {
       let settings = await read()
@@ -336,8 +337,11 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       built = undefined
     }
     const inputs = JSON.stringify([settings, scriptVersion])
-    // Settings that say nothing of the system's runs, read as before although Chromium's answers moved: they may be of before.
-    if (moved(answers) && inputs === lastInputs && (settings.kind === 'none' || settings.kind === 'detect') && Date.now() >= answersQuietUntil) overtake()
+    const turned = moved(answers) && inputs === lastInputs && (settings.kind === 'none' || settings.kind === 'detect')
+    // A first read has nothing before it to have moved from: it found no proxy, and Chromium names one.
+    const missed = lastInputs === '' && settings.kind === 'none' && looked.some((answer) => answer !== 'DIRECT' && answer !== UNANSWERED)
+    // What was read may be the settings of before Chromium's answers moved.
+    if ((turned || missed) && Date.now() >= answersQuietUntil) overtake()
     if (settings.kind !== 'unreadable' && inputs !== revised) {
       revised = inputs
       revision += 1
@@ -353,7 +357,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       await retryApply()
       return answers
     }
-    answersQuietUntil = inputs === lastInputs && answers !== lastAnswers ? Date.now() + ANSWERS_QUIET_MS : 0
+    // Answers that moved during the read are the next read's to explain, so they are no sign yet of a script that answers otherwise each time.
+    answersQuietUntil = inputs === lastInputs && otherWay(lastAnswers.split('\n'), answers.split('\n')) && (!overtaken || reread) ? Date.now() + ANSWERS_QUIET_MS : 0
     lastInputs = inputs
     lastAnswers = answers
     const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.config === SYSTEM ? 'system' : 'mirrored', reason: outcome.reason }
@@ -449,7 +454,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     if (stopped) return
     const answers = await sample()
     if (stopped) return
-    const heard = moved(answers) && Date.now() >= answersQuietUntil
+    // Not looked at while quiet, so that what moved meanwhile is heard afterwards.
+    const heard = Date.now() >= answersQuietUntil && moved(answers)
     if (heard) {
       // The read that says what the settings are now may take a minute: whoever acts on a move hears of this one before it.
       if (running !== undefined) overtake()

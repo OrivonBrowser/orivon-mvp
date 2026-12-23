@@ -79,11 +79,11 @@ and the nodes alike.
 - A script is run with the addresses a node dials and with its servers' and peers' host names, as every page load runs it with a site's.
 - For about two seconds after a proxy is turned on, until the mirror sees it, a node that runs without one keeps its connections. The
   mirror sees it from Chromium's own answer, which it goes on asking for while a read of the settings is under way, so a read that takes
-  a minute (PowerShell in place of a blocked `reg.exe`) delays nobody. For a script that leaves ordinary addresses alone it is until the
-  settings are read again, thirty seconds and that read at most, and the script is fetched. They are also read as each node starts
-  without a proxy.
+  a minute (PowerShell in place of a blocked `reg.exe`) does not delay it. For a script that leaves ordinary addresses alone, and for a
+  script that gives way to other settings, it is until the settings are read again, thirty seconds and that read at most: a script's own
+  answers may differ each time and show nothing. The settings are also read as each node starts without a proxy.
 - Where the settings are read slowly, a proxy that comes ends the connections of a node twice: when Chromium's answer shows it, and when
-  the read says what the settings are.
+  the read says what the settings are, since an exception may have been edited in between.
 - The IPFS node's own resolver may ask `1.1.1.1`, through the proxy and in plain text, for a host a peer's record names, whatever it is.
 
 ## Reversibility

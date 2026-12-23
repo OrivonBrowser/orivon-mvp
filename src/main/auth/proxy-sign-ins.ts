@@ -47,8 +47,8 @@ export interface ProxySignInDeps<Tab> {
    * it had. Returns what takes the sheet away.
    */
   readonly raise: (tab: Tab, server: ProxyServer, first: boolean, username: string, done: (answer: Credentials | null | undefined) => void) => () => void
-  /** One request with the answer, for `url` through that proxy: what the proxy says of it. Undefined where none can be made; never rejects. */
-  readonly attempt?: (server: ProxyServer, answer: Credentials, url: string) => Promise<ProxyWord> | undefined
+  /** One request with the answer, for `url` through that proxy, given up on when `moved` fires: what the proxy says of it. Undefined where none can be made; never rejects. */
+  readonly attempt?: (server: ProxyServer, answer: Credentials, url: string, moved: AbortSignal) => Promise<ProxyWord> | undefined
   /** Whether a proxy asks Orivon's own requests for a sign-in nobody gave (`asks`) may have changed. */
   readonly changed: () => void
   /** The person answered: what failed for want of it is worth trying again. */
@@ -237,8 +237,9 @@ export class ProxySignIns<Tab> {
     }
     this.turnedAway.delete(addressOf(question.server))
     this.deps.log("a sign-in to the system's proxy was given")
-    question.withdraw = () => {}
-    const word = question.url === undefined ? undefined : this.deps.attempt?.(question.server, answer, question.url)
+    const moved = new AbortController()
+    question.withdraw = () => { moved.abort() }
+    const word = question.url === undefined ? undefined : this.deps.attempt?.(question.server, answer, question.url, moved.signal)
     if (word === undefined) {
       this.give(key, question, answer, false)
       return

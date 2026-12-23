@@ -32,18 +32,18 @@ function isFrom (server: ProxyServer, info: ProxyChallenge): boolean {
     info.scheme?.toLowerCase() === server.kind.toLowerCase() && info.realm === server.realm
 }
 
-/** Asks for the server of `url`, an address that met the proxy, and signs in with `answer` where that very proxy asks. Never rejects. */
-export async function tryAtProxy (net: Pick<Net, 'request'>, session: TrialSession, server: ProxyServer, answer: Credentials, url: string, waitMs = WORD_MS): Promise<ProxyWord> {
+/** Asks for the server of `url`, an address that met the proxy, and signs in with `answer` where that very proxy asks, until `moved` fires: the system's proxy is another by then. One at a time in a session. Never rejects. */
+export async function tryAtProxy (net: Pick<Net, 'request'>, session: TrialSession, server: ProxyServer, answer: Credentials, url: string, moved: AbortSignal): Promise<ProxyWord> {
   let sent = false
   let word: ProxyWord
   const over = new AbortController()
   try {
     // Nothing of the address but its server: a path may hold a key.
     const root = new URL('/', url).href
-    // A session that does not send the address through that proxy would show it to another, or go round it.
-    if (server.transport === 'unknown' || await proxyTransport(server.host, server.port, [async () => await session.resolveProxy(root)]) !== server.transport) return undefined
     // What an earlier trial left would be sent ahead of this answer.
     await within(Promise.all([session.clearAuthCache(), session.closeAllConnections()]), FORGET_MS)
+    // Last before the request: a session that does not send the address through that proxy, the same way, would show it to another, or go round it.
+    if (server.transport === 'unknown' || await proxyTransport(server.host, server.port, [async () => await session.resolveProxy(root)]) !== server.transport) return undefined
     const response = await createRequestFetch({
       net,
       session: session as Session,
@@ -54,7 +54,7 @@ export async function tryAtProxy (net: Pick<Net, 'request'>, session: TrialSessi
         callback()
         over.abort()
       }
-    })(root, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.any([over.signal, AbortSignal.timeout(waitMs)]) })
+    })(root, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.any([over.signal, moved, AbortSignal.timeout(WORD_MS)]) })
     response.body?.cancel().catch(() => {})
     if (sent && response.status !== REFUSED_STATUS) word = 'taken'
   } catch (error) {

@@ -4,7 +4,7 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import type { Net } from 'electron'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { ProxyServer } from '../proxy-sign-ins.js'
 import { tryAtProxy, WORD_MS } from '../proxy-trial.js'
@@ -41,11 +41,13 @@ const session = (way = 'PROXY proxy.corp:3128'): { resolveProxy: Mock<(url: stri
 async function begun (server = CORP): Promise<{ one: Made, word: Promise<string | undefined>, through: ReturnType<typeof session> }> {
   const { net, made } = network()
   const through = session(server.transport === 'https' ? 'HTTPS proxy.corp:3128' : undefined)
-  const word = tryAtProxy(net, through, server, ANSWER, URL_OF_IT)
+  const word = tryAtProxy(net, through, server, ANSWER, URL_OF_IT, moved.signal)
   await vi.waitFor(() => { expect(made).toHaveLength(1) })
   return { one: made[0] as Made, word, through }
 }
 
+let moved = new AbortController()
+beforeEach(() => { moved = new AbortController() })
 afterEach(() => { vi.useRealTimers() })
 
 describe('the word of the proxy', () => {
@@ -76,7 +78,7 @@ describe('the word of the proxy', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const limit = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => { const over = new AbortController(); setTimeout(() => { over.abort(new Error('timed out')) }, ms); return over.signal })
     const { net, made } = network()
-    const word = tryAtProxy(net, session(), CORP, ANSWER, URL_OF_IT)
+    const word = tryAtProxy(net, session(), CORP, ANSWER, URL_OF_IT, moved.signal)
     await vi.advanceTimersByTimeAsync(0)
     made[0]?.asks()
     await vi.advanceTimersByTimeAsync(WORD_MS)
@@ -118,7 +120,22 @@ describe('where the answer goes in a trial', () => {
     ['is not known', 'PROXY proxy.corp:3128', { ...CORP, transport: 'unknown' as const }]
   ])('nowhere, and no request is made, when the way %s', async (_what, way, server) => {
     const { net, made } = network()
-    expect(await tryAtProxy(net, session(way), server, ANSWER, URL_OF_IT)).toBeUndefined()
+    expect(await tryAtProxy(net, session(way), server, ANSWER, URL_OF_IT, moved.signal)).toBeUndefined()
+    expect(made).toEqual([])
+  })
+
+  it('nowhere any more once the system\'s proxy moved', async () => {
+    const { one, word } = await begun()
+    moved.abort()
+    expect(await word).toBeUndefined()
+    expect(one.request.aborted).toBe(true)
+  })
+
+  it('to that proxy as the settings are after the clearing, which takes a while', async () => {
+    const { net, made } = network()
+    const through = session('HTTPS proxy.corp:3128')
+    through.closeAllConnections.mockImplementation(async () => { through.resolveProxy.mockResolvedValue('PROXY proxy.corp:3128') })
+    expect(await tryAtProxy(net, through, { ...CORP, transport: 'https' }, ANSWER, URL_OF_IT, moved.signal)).toBeUndefined()
     expect(made).toEqual([])
   })
 
