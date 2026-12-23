@@ -78,7 +78,7 @@ export function listSites (packets: readonly PacketListing[], sites: readonly Pr
       : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look, declarations: found.declarations, ...(found.info === undefined ? {} : { info: found.info }), ...(fromBuild === undefined ? {} : { fromBuild }) }
   }
   return {
-    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.later === undefined ? {} : { later: packet.later }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher }, true)),
+    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.later === undefined ? {} : { later: packet.later }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), ...(packet.ownWallet === undefined ? {} : { ownWallet: packet.ownWallet }), bundleHash: '', publisher: packet.publisher }, true)),
     sites: sites.map((site) => from(siteStore(site.folder), site))
   }
 }
@@ -325,7 +325,14 @@ function seamed (env: NodeJS.ProcessEnv): Listed {
   return { packets: packets === undefined ? [...swapped(own, read(swap)), ...read(alsoPackets)] : read(packets), sites: read(sites) }
 }
 
-/** `packets` with each of `swap` in the place of the packet of its own folder; a swap whose folder no packet has is left out, so a fixture never adds a package. */
+/**
+ * `packets` with each of `swap` in the place of the packet of its own folder; a swap whose folder no packet has is left out, so a fixture never adds a package.
+ * A fixture standing in for the build's own wallet is that wallet.
+ */
 function swapped (packets: readonly ListedSite[], swap: readonly ListedSite[]): readonly ListedSite[] {
-  return packets.map((packet) => swap.find((each) => each.site.folder === packet.site.folder) ?? packet)
+  return packets.map((packet) => {
+    const found = swap.find((each) => each.site.folder === packet.site.folder)
+    if (found === undefined) return packet
+    return packet.site.ownWallet === true ? { ...found, site: { ...found.site, ownWallet: true } } : found
+  })
 }

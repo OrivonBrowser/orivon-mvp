@@ -1,5 +1,5 @@
-// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with six things changed.
-// The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; the publisher
+// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with seven things changed.
+// The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn, and an answer that would give keys, addresses or payments is kept only for the build's own wallet (`build-answer.ts`); the publisher
 // recorded is the one the build read; a package's protocol rows serve their schemes whatever program the system hands the links to (`addedByBuild`);
 // the question's rating of a node (`connectionOf`) is left out, since the question is never shown; and, only where the caller asks (`testHosts`), a package the build
 // carries starts no test host: its files are held to the hash the build embedded, and the build's tests run the vectors (`carriedByBuild`, `../integrations/carried-checks.ts`).
@@ -14,6 +14,7 @@ import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.
 import { originOf } from '../integrations/install-entry-points.js'
 import { ownRowsOf } from '../integrations/listed-origins.js'
 import type { SiteExtensions } from '../integrations/carried-extensions.js'
+import { withoutKeys } from '../integrations/build-answer.js'
 import { cameWithBuildOf } from '../integrations/carried-checks.js'
 import { addedByBuildOf } from '../integrations/preinstalled-adds.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
@@ -150,6 +151,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
         ...(carried === undefined ? {} : { siteExtensions: carried }),
         ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
         ...(carriedBy(site, origin) ? { carriedByBuild: cameWithBuildOf(origin, declared) } : {}),
+        ...(site.ownWallet === true ? {} : { judge: withoutKeys }),
         ask: async (_caller, spec) => {
           if (spec.kind === 'notice') notices.push(spec.message)
           return answerAsDrawn(spec)

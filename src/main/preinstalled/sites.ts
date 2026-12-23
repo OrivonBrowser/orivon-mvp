@@ -18,6 +18,8 @@ export interface PreinstalledSite {
   readonly later?: readonly string[]
   /** How the rows of some of those ids start (`PacketListing.starts`). */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
+  /** The site is the build's own wallet (`PacketListing.ownWallet`). */
+  readonly ownWallet?: true
   /** The bundle hash of the site's files, which every integration added from them is judged under. */
   readonly bundleHash: string
   /** Who published the site when the files were read: the baseline each added integration records, which a later look at the site is compared with. */
