@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { measureClonedBytes } from '../../../../broker/transport/use-validation.js'
+import { USE_LIMITS } from '../../../../contracts/index.js'
 import type { Integration, IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
 import { readIntegrations } from '../../../../loader/manifest/integrations.js'
 import type { IntegrationEntry } from '../../../../integrations/registry-model.js'
@@ -34,6 +36,7 @@ function rig (chainId: number | null = 1) {
   const call = async (fn: string, ...args: readonly unknown[]): Promise<any> => {
     const answer = await (row[fn] as (...given: unknown[]) => Promise<unknown>)(context, ...args)
     expect(registry.checkResult('FACILITATOR_0_2', fn, answer), fn).toMatchObject({ ok: true })
+    expect(measureClonedBytes(answer, USE_LIMITS.resultBytes), `${fn}: the channel takes the reply as plain data`).not.toBeNull()
     return answer
   }
   const entry = { id: `${ORIGIN}#transfer`, type: 'payment', origin: ORIGIN, state: 'on', builtIn: false, declaration: TRANSFER_DECLARATION } as unknown as IntegrationEntry
@@ -109,5 +112,14 @@ describe('a transfer, read by the browser as any facilitator\'s leg', () => {
     expect(await rig(11_155_111).facilitator.quote({ from: sepolia, to: sepolia, amount: 1n }, undefined)).toHaveLength(1)
     const ether = ethereumAsset('mainnet', 'ETH')
     expect(await rig(null).facilitator.quote({ from: ether, to: ether, amount: 1n }, undefined)).toEqual([])
+  })
+})
+
+describe('the reply of a quote', () => {
+  it('is plain data the channel takes even when the request names one object as both assets', async () => {
+    const { call } = rig()
+    const asset = { standard: 'ETH_0_1', asset: 'ETH' }
+    const answer = await call('quote', { from: asset, to: asset, amount: '5' })
+    expect(answer.legs).toHaveLength(1)
   })
 })

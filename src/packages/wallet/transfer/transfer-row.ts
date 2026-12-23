@@ -34,14 +34,14 @@ export function createTransferRow (now: () => number = Date.now): IntegrationImp
       if (!bitcoin && (ether === undefined || await chainOf(context) !== ether.chainId)) return { legs: [] }
       return {
         legs: [{
-          from,
-          to,
+          from: { ...from },
+          to: { ...to },
           mechanism: 'transfer',
           shape: 'transfer',
           input: amount,
           output: amount,
-          // The browser states the fee of its own send; this one is replaced.
-          fee: { asset: from, amount: '0' },
+          // The browser states the fee of its own send; this one is replaced. Every asset is a copy: a reply that holds one object twice is refused.
+          fee: { asset: { ...from }, amount: '0' },
           expiresAt: now() + QUOTE_LIFETIME_MS,
           duration: bitcoin ? BITCOIN_DURATION : ETHEREUM_DURATION,
           custody: 'none',
