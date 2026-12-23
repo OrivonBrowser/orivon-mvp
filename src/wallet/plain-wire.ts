@@ -21,7 +21,7 @@ function bytesOfHex (text: string): Uint8Array | null {
   return Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16))
 }
 
-interface Budget { values: number, readonly parts?: Uint8Array[] }
+interface Budget { values: number, readonly parts?: Uint8Array[], readonly unset?: boolean }
 
 function toJson (value: unknown, depth: number, budget: Budget): unknown {
   budget.values += 1
@@ -32,10 +32,11 @@ function toJson (value: unknown, depth: number, budget: Budget): unknown {
     return value
   }
   if (value instanceof Uint8Array) return budget.parts === undefined ? { [BYTES_KEY]: hexOf(value) } : { [PART_KEY]: budget.parts.push(value.slice()) - 1 }
-  if (Array.isArray(value)) return value.map((item) => toJson(item, depth + 1, budget))
+  if (Array.isArray(value)) return value.map((item) => (item === undefined && budget.unset === true ? null : toJson(item, depth + 1, budget)))
   if (typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
     const written: Record<string, unknown> = {}
     for (const [key, item] of Object.entries(value)) {
+      if (item === undefined && budget.unset === true) continue
       Object.defineProperty(written, key.startsWith('$') ? `$${key}` : key, { value: toJson(item, depth + 1, budget), enumerable: true, writable: true, configurable: true })
     }
     return written
@@ -75,6 +76,16 @@ function fromJson (value: unknown, depth: number, budget: Budget): PlainValue {
 export function encodePlain (value: unknown, maxLength: number): string | null {
   try {
     const text = JSON.stringify(toJson(value, 0, { values: 0 }))
+    return typeof text === 'string' && text.length <= maxLength ? text : null
+  } catch {
+    return null
+  }
+}
+
+/** `encodePlain` for a page's own call, read as JSON reads it: a member left `undefined` is one that is not there (a library builds `{ method, params }` and leaves `params` unset), and `undefined` in a list is null. */
+export function encodeCall (value: unknown, maxLength: number): string | null {
+  try {
+    const text = JSON.stringify(toJson(value, 0, { values: 0, unset: true }))
     return typeof text === 'string' && text.length <= maxLength ? text : null
   } catch {
     return null

@@ -9,7 +9,7 @@ import type { CryptoIntegration, PageDoor, QuietRead, StandardCode } from '../..
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { PlainValue } from '../../wallet/crypto.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
+import { decodePlain, encodeCall } from '../../wallet/plain-wire.js'
 import { pageKeyOf } from './compat-page.js'
 import type { DoorAlso } from './page-door-also.js'
 import type { DoorEvents } from './page-door-events.js'
@@ -283,7 +283,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
           return failed(held, 'declined')
         }
         const { env, asked, paid } = noted(envFor(origin, tools, held, holder, asks))
-        const args = decodePlain(encodePlain(request.args as PlainValue, MAX_TEXT) ?? '', MAX_TEXT)
+        const args = decodePlain(encodeCall(request.args, MAX_TEXT) ?? '', MAX_TEXT)
         if (args === undefined) return { ok: false, code: -32602, message: "The request's parameters could not be sent." }
         const outcome = await runDoor(env, { kind: 'request', method: request.method, args, origin, holds: env.held() as unknown as PlainValue, ...(deps.testNetwork === undefined ? {} : { test: deps.testNetwork }) })
         if (stranger && !paid() && (outcome.do === 'answer' || outcome.do === 'fail' || outcome.do === 'unanswered') && !holdsAny(tools, held)) {
