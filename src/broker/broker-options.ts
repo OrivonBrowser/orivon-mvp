@@ -8,6 +8,7 @@ import type { BareHost } from './bare-contracts.js'
 import type { StandardRegistryView, StandardSwitch } from './use-contracts.js'
 import type { ConnectDenialReason, Resolver } from './policy/connect.js'
 import type { RouteBrokerOptions } from './route/provider.js'
+import type { SystemProxy } from './system-proxy/way.js'
 import type { BrokerFs, PickPath } from './fs-contracts.js'
 import type { WebContextHost } from './web-context-contracts.js'
 import type { Keychain, LentSeedReader } from './secrets-contracts.js'
@@ -59,6 +60,11 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly listenSecure: ListenSecure
   readonly resolve: Resolver
   readonly proxyConfigured: ProxyProbe
+  /**
+   * The proxy the system sets, for the connections of an integration that is on no tunnel: each goes the way the system sends it (./system-proxy/). Every other caller is refused while a proxy
+   * applies (`proxyConfigured`), and so is an integration where this is left out.
+   */
+  readonly systemProxy?: SystemProxy
   /**
    * True for a loopback port Orivon listens on (verifier, local node, route front), and for one an installed integration's declaration says its page listens on unless `caller`
    * is that integration and no listener of another principal runs there: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call. A datagram reads

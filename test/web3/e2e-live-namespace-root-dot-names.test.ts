@@ -335,7 +335,7 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts t
   let facts: Facts
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell(gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port, ['localhost', '127.0.0.0/8', '::1', '*.eth', '*.orivon', `*.${LIVE}`]).env)
     facts = await ask(running, 'desktop proxy')
@@ -360,7 +360,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
   let bridge = ''
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     running = await launchShell(proxyEnvironment(proxy.url))
     bridge = `PROXY 127.0.0.1:${String(await bridgePort(running.app))}`
     await waitForAnswer(running.app, ORDINARY, exactly(bridge), 60_000)

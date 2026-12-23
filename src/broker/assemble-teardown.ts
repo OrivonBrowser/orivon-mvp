@@ -31,7 +31,7 @@ export interface Teardown {
   readonly revokeUserSelectedPath: (origin: string, pickId: string) => Promise<boolean>
   readonly dropOrigin: (origin: string) => Promise<void>
   readonly dropRerouted: () => Promise<void>
-  readonly endIntegrationSockets: (match?: (principal: string) => boolean) => Promise<void>
+  readonly endIntegrationSockets: (match?: (principal: string) => boolean, cause?: 'route-moved') => Promise<void>
   readonly endVisit: (origin: string) => Promise<void>
   readonly forgetCodeGrants: (origin: string) => Promise<void>
   readonly forgetAllSiteCodeGrants: () => Promise<void>
@@ -170,13 +170,15 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
   /**
    * Ends every socket, listener and call in flight that an integration principal `match` accepts opened under a grant of a network kind (all of them
    * when omitted), `revoked`, and leaves the grants as they are. For a change under a live socket that no grant made: the route its traffic leaves by
-   * moved, or the integration was turned off. A principal's next connect is served by its grant as before.
+   * moved, or the integration was turned off. A principal's next connect is served by its grant as before. A route that moved leaves a loopback listener
+   * and what it accepted: no route carries them, and a page whose listener ends is without its port until its host starts again.
    */
-  async function endIntegrationSockets (match: (principal: string) => boolean = () => true): Promise<void> {
+  async function endIntegrationSockets (match: (principal: string) => boolean = () => true, cause?: 'route-moved'): Promise<void> {
     const ended: Array<Promise<void>> = []
     for (const key of handleTable.origins()) {
       if (parsePrincipal(key)?.kind !== 'integration' || !match(key)) continue
       for (const kind of SOCKET_KINDS) {
+        if (cause === 'route-moved' && kind === 'tcp.listen.local') continue
         const live = ledger.currentGrant(key, kind)
         if (live === undefined) continue
         ended.push(handleTable.revoke(key, live.id))

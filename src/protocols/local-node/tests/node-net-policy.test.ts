@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import type { Datagram, LookupAddress, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../../contracts/index.js'
-import { DNS_PORT, MAX_ACCEPTED, MAX_ANSWERS, MAX_LISTENERS, MAX_SOCKETS, limitNet, resolversOnly } from '../node-net-policy.js'
+import { DNS_PORT, MAX_ACCEPTED, MAX_ANSWERS, MAX_LISTENERS, MAX_SOCKETS, NO_PEER_AFTER_MS, limitNet, resolversOnly, watchPeers } from '../node-net-policy.js'
 
 /** A handle that ends when `end` is called, and counts `close()` calls. */
 function ending (): { closed: Promise<void>, end: () => void, closes: () => number, close: () => Promise<void> } {
@@ -185,5 +185,36 @@ describe('resolversOnly', () => {
     const first = await reader.read()
     expect(first.value).toMatchObject({ address: '1.1.1.1', port: DNS_PORT })
     expect(udp.droppedInbound).toBe(2)
+  })
+})
+
+describe('a node none of whose peers answer', () => {
+  /** What a node that dials `ports` in turn is heard to say by `NO_PEER_AFTER_MS`, and after one more dial of 4001 that opens. */
+  async function heard (ports: readonly number[], opens: (port: number) => boolean = () => false): Promise<{ first: boolean[], later: boolean[] }> {
+    vi.useFakeTimers()
+    try {
+      const said: boolean[] = []
+      let open = opens
+      const net = watchPeers({ connect: async ({ port }) => { if (!open(port)) throw new Error('refused'); return socket() }, listen: async () => server(), udpBind: async () => datagramSocket(), lookup: async () => [] }, (none) => { said.push(none) })
+      for (const port of ports) await net.connect({ host: '8.8.8.8', port }).catch(() => {})
+      await vi.advanceTimersByTimeAsync(NO_PEER_AFTER_MS)
+      const first = [...said]
+      open = () => true
+      await net.connect({ host: '8.8.8.8', port: 4001 })
+      await vi.advanceTimersByTimeAsync(NO_PEER_AFTER_MS)
+      return { first, later: said }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it('says so once, a while after the first was dialled, and takes it back when one answers later', async () => {
+    expect(await heard([1634, 1635, 4001])).toEqual({ first: [true], later: [true, false] })
+  })
+
+  it('says nothing when one opened, when only one was tried, and of the servers of the web and of DNS', async () => {
+    expect((await heard([1634, 1635, 4001], (port) => port === 4001)).later).toEqual([])
+    expect((await heard([1634])).first).toEqual([])
+    expect((await heard([443, 80, 53])).first).toEqual([])
   })
 })

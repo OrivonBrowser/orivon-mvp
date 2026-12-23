@@ -20,7 +20,7 @@ type Matcher = ((principal: string) => boolean) | undefined
 function world (everywhere = false) {
   const store = new RouteStore(null)
   const asked: Matcher[] = []
-  const revokeIntegrations = vi.fn(async (match?: (principal: string) => boolean) => { asked.push(match) })
+  const revokeIntegrations = vi.fn(async (match?: (principal: string) => boolean, _cause?: 'route-moved') => { asked.push(match) })
   let proxy = '127.0.0.1:9050'
   let kind: TunnelKind = 'socks5'
   let wide = everywhere
@@ -84,6 +84,7 @@ describe('the sockets of an integration end when its route moves', () => {
 
     expect(revokeIntegrations).toHaveBeenCalledTimes(1)
     expect(accepted(asked[0])).toEqual([NODE, NODE_STRANGER])
+    expect(revokeIntegrations.mock.calls[0]?.[1], 'as a move of the route, which a loopback listener outlives').toBe('route-moved')
   })
 
   it('ends those of every site that follows the default when the default tunnel changes (proxy of the shared identity)', () => {
@@ -137,7 +138,7 @@ describe('the sockets of the network nodes end when the answer about the system\
   function nodeWorld () {
     const asked: Matcher[] = []
     const heard = new Set<() => void>()
-    const revokeIntegrations = vi.fn(async (match?: (principal: string) => boolean) => { asked.push(match) })
+    const revokeIntegrations = vi.fn(async (match?: (principal: string) => boolean, _cause?: 'route-moved') => { asked.push(match) })
     createRouteService({
       store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true,
       integrationBroker: () => ({ revokeIntegrations }),
@@ -156,6 +157,7 @@ describe('the sockets of the network nodes end when the answer about the system\
 
     expect(revokeIntegrations).toHaveBeenCalledTimes(1)
     expect([NODE_HOST, NOT_A_NODE, SITE, 'internal:browser'].filter((principal) => asked[0]?.(principal) === true)).toEqual([NODE_HOST])
+    expect(revokeIntegrations.mock.calls[0]?.[1], 'as a move of the route, so a node\'s page keeps the port it serves its reads on').toBe('route-moved')
   })
 
   it('ends them at each change', () => {

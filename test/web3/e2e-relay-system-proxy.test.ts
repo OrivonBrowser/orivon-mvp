@@ -25,7 +25,7 @@ import { appManifest, grantApp, startAppServer } from '../app-behaviours/app-beh
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { startRig } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
-import { gnomeProxy, launchShellOn, macosProxy, report, resolved, startLoggingProxy, verifierNames, visitReporting, waitForAnswer, windowsManualProxy } from './system-proxy-support.js'
+import { gnomeProxy, launchShellOn, macosProxy, readsContent, report, resolved, startLoggingProxy, verifierNames, visitReporting, waitForAnswer, windowsManualProxy } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 import { readConnectedAddresses, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
@@ -188,7 +188,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
   }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     doh = await startFakeDoh(tls)
     tlsSite = await startFakeSite('relayed site', tls, ICON_HOST, APP_HOST)
     plainSite = await startFakeSite('plain relayed site')
@@ -398,10 +398,10 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     expect(facts.on.tlsHosts).toContain(APP_HOST)
   })
 
-  it('opens a .eth name through the relay with the proxy seeing nothing, and sends a host the system\'s exceptions list direct', () => {
+  it('opens a .eth name through the relay with the proxy seeing nothing of the name, and sends a host the system\'s exceptions list direct', () => {
     expect(facts.on.eth.result, JSON.stringify(facts.on.eth)).toBe('page')
     expect(verifierNames(facts.on.seen)).toEqual([])
-    expect(facts.on.ethSeen, 'what the proxy was asked while the name opened').toEqual([])
+    expect(facts.on.ethSeen.filter((line) => !readsContent(line)), 'what the proxy was asked while the name opened, but for the servers its files are read from').toEqual([])
     for (const kind of Object.keys(facts.on.ethSessions)) expect(facts.on.ethSessions[kind], `${kind} session, .eth: the relay's listener, never DIRECT and never the computer's proxy`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
     expect(facts.on.excepted.result, JSON.stringify(facts.on.excepted)).toBe('page')
     expect(facts.on.directHosts.length).toBeGreaterThan(0)

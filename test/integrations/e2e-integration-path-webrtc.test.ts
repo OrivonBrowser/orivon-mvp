@@ -23,7 +23,7 @@ import { selfSigned } from '../support/self-signed.js'
 import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startRecordServer } from '../web3/record-server-support.js'
-import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, startLoggingProxy, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
+import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, carryContent, startLoggingProxy, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 
 const LINUX = process.platform === 'linux'
@@ -83,6 +83,7 @@ it.skipIf(!LINUX)('a page on the integration path has its STUN name under the re
     const server = await startRecordServer({ files: { '/': pageFor(stunServers, SETTLED), '/confined': pageFor(stunServers, SETTLED_CONFINED) }, tls })
     const resolver = await withDeclaredTree(web2ResolverFiles({ title: 'Web2 names', namespaces: ['.com'], addresses: { [HOST]: '127.0.0.1' } }))
     const rig = await startRig({ resolver }, {})
+    carryContent(proxy, rig.gateway)
     let running: ElectronApplication | undefined
     try {
       const desktop = gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port)

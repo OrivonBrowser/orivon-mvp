@@ -16,7 +16,7 @@ import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { CANCELLED, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsScriptProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
+import { CANCELLED, contentThrough, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsScriptProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -87,8 +87,8 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, other: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, ethRootDot: Record<string, string>, ordinarySessions: Record<string, string>, otherSessions: Record<string, string>, fromMain: string, refusals: string[] }
 
   beforeAll(async () => {
-    first = await startLoggingProxy()
-    second = await startLoggingProxy()
+    first = await startLoggingProxy({ content: rig.gateway })
+    second = await startLoggingProxy({ content: rig.gateway })
     first.serve('ordinary.test:8080', 'ordinary via the first proxy')
     second.serve('other.test:8080', 'other via the second proxy')
     scripts = await startScriptServer()
@@ -198,8 +198,8 @@ const HOSTILE: ReadonlyArray<{ readonly name: string, readonly text: (proxy: str
 
 for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer whose ${computer.name} name a proxy script that goes after the copy`, () => {
   it.each(HOSTILE)('$name: a .eth name is answered with the name front in every session and neither proxy is asked about it', async (hostile) => {
-    const first = await startLoggingProxy()
-    const second = await startLoggingProxy()
+    const first = await startLoggingProxy({ content: rig.gateway })
+    const second = await startLoggingProxy({ content: rig.gateway })
     first.serve('ordinary.test:8080', 'ordinary via the first proxy')
     const scripts = await startScriptServer()
     scripts.serve(hostile.text(`PROXY 127.0.0.1:${String(first.port)}`))
@@ -243,7 +243,7 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
   let scratchDir: string
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     proxy.serve('plain.eth', 'served by the proxy as plain.eth')
     scripts = await startScriptServer()
@@ -279,7 +279,7 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
 
   it('carries a script that answers differently at every question by the bridge, which opens a name without ever asking the script about it', async () => {
     // A different proxy at every question: no copy can agree with Chromium's own session, and a guard that trusted one answer would let a request out that the next answer sends to a proxy.
-    scripts.serve('function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }')
+    scripts.serve(`function FindProxyForURL(url, host) { ${contentThrough(proxy.port)} return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }`)
     const { app, chrome } = await launchShell(gnomeScriptProxy(mkdtempSync(join(scratchDir, 'alternating-')), scripts.url).env)
     try {
       const settled = await waitFor(() => mainOutput(app).includes('(gnome, script, disagrees)'), 60_000)

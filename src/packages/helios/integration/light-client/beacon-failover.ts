@@ -21,6 +21,12 @@ const PATIENCE = 3
 /** How long a server that went silent is asked after the others. */
 const SILENT_ASIDE_MS = 60_000
 
+/** How long a server that stopped part way through an answer is asked only for the short ones. */
+export const CUT_FOR_MS = 60 * 60_000
+
+/** The answers of a few kilobytes. Every other one (a bootstrap, an update, a block) is over the 16 kB some networks let a connection bring in. */
+const SHORT_ANSWER = /\/light_client\/(?:finality|optimistic)_update$/
+
 /** How old a finality update may be before another server is asked: a few slots, inside the 60 s past which Helios refuses its own head. */
 export const FINALITY_FRESH_SECONDS = 48
 
@@ -76,6 +82,7 @@ export function failoverBeacon (servers: readonly string[], name: string, fetch:
     // A server with no other beside it is taken at its word, however old.
     problem: (response, text) => beaconProblem(response, text, servers.length > 1 ? network : undefined),
     silence: { asideMs: SILENT_ASIDE_MS },
+    cuts: { short: (url) => SHORT_ANSWER.test(url), forMs: CUT_FOR_MS },
     replaces,
     waitsOutRateLimits: true,
     nobody: 'no beacon server answered'

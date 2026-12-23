@@ -63,13 +63,17 @@ describe('minimalEnvironment', () => {
   })
 })
 
+/** What Node gives every process it starts on Windows, whatever environment it was asked for. */
+const ADDED_ON_WINDOWS = ['HOMEDRIVE', 'HOMEPATH', 'LOGONSERVER', 'SYSTEMDRIVE', 'SYSTEMROOT', 'TEMP', 'USERDOMAIN', 'USERNAME', 'USERPROFILE', 'WINDIR']
+
 describe('startBareProcess', () => {
   it('starts the entry in the pack folder with the arguments after it, and an environment that holds only what is kept', async () => {
     const worker = await start(ECHO_WORKER, ['one', 'two'], { PATH: '/usr/bin', HOME: '/h', ELECTRON_RUN_AS_NODE: '1', HTTPS_PROXY: 'http://p' })
     const line = JSON.parse(await firstLine(worker)) as { argv: string[], cwd: string, env: string[] }
     expect(line.argv).toEqual(['one', 'two'])
     expect(line.cwd).toBe(await realpath(dir))
-    expect(line.env).toEqual(['HOME', 'PATH'])
+    if (process.platform === 'win32') expect(line.env.filter((name) => !ADDED_ON_WINDOWS.includes(name.toUpperCase()))).toEqual(['PATH'])
+    else expect(line.env).toEqual(['HOME', 'PATH'])
   })
 
   it('carries bytes both ways on file descriptor 3, half-closes it, and says how the process ended', async () => {
@@ -103,7 +107,7 @@ describe('stopBareProcess', () => {
     expect(Date.now() - before).toBeLessThan(4000)
   })
 
-  it.skipIf(process.platform === 'win32')('kills the process, and every process below it, once the grace time has passed', async () => {
+  it('kills the process, and every process below it, once the grace time has passed', async () => {
     const worker = await start(STUBBORN_WORKER)
     const grandchild = Number((await firstLine(worker)).split(' ')[1])
     expect(alive(grandchild)).toBe(true)

@@ -10,6 +10,7 @@ import { MAX_ADDRESS_NAME, isShownScheme, ADDRESSES } from '../../protocols/addr
 import { retiredSpaces } from './retired-spaces.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
+import { readKeptJson } from './kept-json.js'
 import { SiteIds } from './site-ids.js'
 
 /** Kept at once; the least recently touched dropped first. Any page can make the host mount any number of names, so this must not grow with however many it asks for. A name dropped shows its default scheme until it is next mounted. */
@@ -28,15 +29,9 @@ const SHOWN_SCHEME = {
   replaces: (): boolean => true
 }
 
-function readJson (path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
-    return undefined
-  }
-}
-
 export class VerifierStore {
+  private unkeptSalt: string | undefined
+  private unkeptScopeSalt: string | undefined
   private readonly saltPath: string
   private readonly keyScopeSaltPath: string
   private readonly dir: string
@@ -92,7 +87,17 @@ export class VerifierStore {
    * once per profile and kept here, and handed to the verifier host alone. Replaced by `rotatePartitionSalt`. The file's name is a stored name: the salt of an existing profile is read from it.
    */
   partitionSalt (): string {
-    const kept = readJson(this.saltPath)
+    try {
+      return this.storedSalt()
+    } catch (error) {
+      // A full or read-only profile: a salt for this run, so that names still open; what is kept under it is not found again.
+      if (this.unkeptSalt === undefined) console.warn('[verifier] could not keep the partition salt:', error)
+      return (this.unkeptSalt ??= randomBytes(32).toString('hex'))
+    }
+  }
+
+  private storedSalt (): string {
+    const kept = readKeptJson(this.saltPath)
     if (typeof kept === 'object' && kept !== null && typeof (kept as { salt?: unknown }).salt === 'string' && /^[0-9a-f]{64}$/.test((kept as { salt: string }).salt)) return (kept as { salt: string }).salt
     return this.writeNewSalt()
   }
@@ -114,9 +119,15 @@ export class VerifierStore {
       if (/^[0-9a-f]{64}$/.test(kept)) return kept
       throw new Error('the key scope salt file is not a salt; it is left as it is')
     }
-    const salt = randomBytes(32).toString('hex')
-    mkdirSync(this.dir, { recursive: true })
-    writeFileAtomic(this.keyScopeSaltPath, salt)
+    const salt = this.unkeptScopeSalt ?? randomBytes(32).toString('hex')
+    try {
+      mkdirSync(this.dir, { recursive: true })
+      writeFileAtomic(this.keyScopeSaltPath, salt)
+    } catch (error) {
+      // As with the partition salt, a salt for this run. No file is there, so no key was made with another.
+      if (this.unkeptScopeSalt === undefined) console.warn('[verifier] could not keep the key scope salt:', error)
+      this.unkeptScopeSalt = salt
+    }
     return salt
   }
 

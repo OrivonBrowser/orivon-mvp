@@ -11,3 +11,14 @@ export function notePageAsked (): void {
 export function pagesAsked (): number {
   return asked
 }
+
+let signedIn = 0
+
+/** The person signed in to the system's proxy: what failed for want of it says nothing of its servers. */
+export function noteProxySignIn (): void {
+  signedIn += 1
+}
+
+export function proxySignInsGiven (): number {
+  return signedIn
+}

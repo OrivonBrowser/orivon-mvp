@@ -52,6 +52,25 @@ describe('a sign-in the verifier host\'s request meets', () => {
     }
   })
 
+  it('leaves a proxy it has nothing for to the other listeners while the host leaves by the system\'s settings, and never a server', () => {
+    let system = true
+    const login = createHostLogin(source, () => system)
+    const host = child(HOST_PID)
+    login.forked(host)
+    host.spawn()
+    const ask = (asked: unknown): { handled: boolean, answer: ReturnType<typeof vi.fn> } => { const answer = vi.fn(); return { handled: login.answer(null, details(), asked, answer), answer } }
+    const proxy = ask(info({ host: 'proxy.example', port: 3128, realm: 'Accounts' }))
+    expect(proxy.handled).toBe(false)
+    expect(proxy.answer).not.toHaveBeenCalled()
+    const server = ask(info({ isProxy: false, host: 'gateway.example' }))
+    expect(server.handled).toBe(true)
+    expect(server.answer).toHaveBeenCalledExactlyOnceWith()
+    system = false
+    const tunnelled = ask(info({ host: 'proxy.example' }))
+    expect(tunnelled.handled).toBe(true)
+    expect(tunnelled.answer).toHaveBeenCalledExactlyOnceWith()
+  })
+
   it('is left to the other listeners when it comes from a page, or from a process that is not the host', () => {
     const { ask } = rig()
     const page = ask({ id: 7 }, details(), info())

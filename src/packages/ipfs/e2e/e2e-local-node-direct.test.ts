@@ -3,6 +3,7 @@
 //   - With the whole browser on a tunnel and the setting left off (its default) the node connects directly: the shell opens an ipfs:// address, the node's page holds its API port
 //     and runs the node, and not one of its connections reaches the tunnel's fixture, which refuses everything. The browser's own requests still go to the tunnel (a tab's request
 //     to a name only the fixture maps proves the tunnel carries them).
+//   - Turning the tunnel or the setting on or off while the node runs ends the connections it had, never the port it answers on.
 //   - With the setting on, the same node's connections arrive at the fixture as the node's integration (e2e-local-node-routed.test.ts holds that case for every connection and socket).
 // What a node outside the tunnel does on the network is bounded as the node it replaced was: it holds no datagram socket, and the one plain-DNS path it has is its own resolver's
 // TCP connections to 1.1.1.1 and 1.0.0.1 for the names of its peers; every other lookup is the broker's, answered by the browser's resolver (e2e-local-node-lookups.test.ts says
@@ -21,6 +22,7 @@ import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.t
 import type { Socks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
+import { openSettings } from '../../../../test/support/web3sites-kept-support.js'
 import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
 import { launchShell } from '../../../../test/support/qa-helpers.js'
 import { delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
@@ -83,6 +85,23 @@ describe.skipIf(!fetched)('the IPFS node beside the tunnel', () => {
     expect(datagrams(held), 'the node holds no datagram socket').toEqual([])
     expect(dnsOutside(held), 'its port-53 connections go only to 1.1.1.1 and 1.0.0.1').toEqual([])
   }, 300_000)
+
+  it.skipIf(process.platform !== 'linux')('[local-node-keeps-its-port] answers on its port whichever way the tunnel and "Use tunnel to run network nodes" are switched while it runs', async () => {
+    const run = await launchOnTunnel(false)
+    const pid = run.app.process().pid as number
+    const listens = (): boolean => listensOn(socketsOf(pid), NODE_API_PORT)
+    expect(await waitFor(listens, 120_000), 'the node\'s page holds its API port').toBe(true)
+    const settings = await openSettings(run.app, run.chrome, '/tunnels')
+    for (const [key, value] of [['network.tunnel.everywhere', false], ['network.tunnel.nodes', true], ['network.tunnel.nodes', false], ['network.tunnel.everywhere', true]] as const) {
+      const answer = await settings.evaluate(async (change) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('settings', { type: 'set', ...change }), { key, value })
+      expect(answer, `${key} is set`).toMatchObject({ ok: true })
+      // A switch ends the sockets it moves within half a second.
+      for (let check = 0; check < 10; check += 1) {
+        await delay(200)
+        expect(listens(), `the port stays held after ${key} is ${String(value)}`).toBe(true)
+      }
+    }
+  }, 240_000)
 
   it('[local-node-follows-the-nodes-setting] with the whole browser on the tunnel and "Use tunnel to run network nodes" on, the node\'s connections arrive at the tunnel as its integration', async () => {
     const run = await launchOnTunnel(true)

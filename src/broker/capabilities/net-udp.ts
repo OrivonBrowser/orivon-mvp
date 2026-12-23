@@ -12,6 +12,7 @@ import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
+import { canonicalAddress } from '../policy/address.js'
 import { checkConnect } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
@@ -22,6 +23,7 @@ import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import { sameWay } from './net-reroute.js'
 import type { ListenerRegistry } from './listener-registry.js'
+import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
 export interface UdpBindOptions {
@@ -32,9 +34,11 @@ export interface UdpBindOptions {
   readonly socketAllowance: (origin: string) => number
   /** The broker's record of the UDP sockets each principal holds, apart from its TCP listeners: a port another principal's socket holds is taken for a bind, and held against a datagram of the integration that declared it. */
   readonly sockets: ListenerRegistry
+  /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
+  readonly ways?: IntegrationWays | undefined
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets, ways }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
   /**
    * Authorises ONE outbound datagram, then sends it.
    *
@@ -64,17 +68,29 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
    * also read live, and when it has appeared or gone since the bind, only
    * this machine can be reached, so a socket never sends where its app's
    * route does not say.
+   *
+   * AN INTEGRATION BEHIND THE SYSTEM'S PROXY (`unbound`) holds no socket of
+   * this computer: what its grant covers is handed to the stand-in, which
+   * answers DNS questions and refuses the rest (../system-proxy/dns-datagrams.ts).
+   * The system is not asked, since nothing leaves in a datagram.
    */
   async function authorisedSend (
     key: string,
     rawSend: BoundUdpSocket['send'],
     datagram: Datagram,
-    routing: RoutedUdpBinding | undefined
+    routing: RoutedUdpBinding | undefined,
+    unbound: boolean
   ): Promise<SendOutcome> {
     const grant = ledger.currentGrant(key, 'udp.send')
     if (grant === undefined) return { sent: false, code: 'denied' }
 
     const live = deps.routeFor?.(key)
+    if (unbound) {
+      const address = live === undefined ? canonicalAddress(datagram.address) : null
+      if (address === null) return { sent: false, code: 'denied' }
+      const covered = await checkConnect(grant.patterns, address, datagram.port, NO_RESOLVER, ledger.parsedPatternsFor(grant))
+      return covered.allowed ? await rawSend({ ...datagram, address }) : { sent: false, code: 'denied' }
+    }
     const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
     if (!direct) {
       if (routing === undefined || live === undefined) return { sent: false, code: 'denied' }
@@ -143,6 +159,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // routed app binds loopback only.
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
+    const own = route === undefined && ways?.carries(key) === true ? ways : undefined
+    const since = own?.now()
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
     // A port Orivon's own listeners hold, the port kept closed, or a listener of another principal holds is taken, to the adapter's bind loop, as one another program holds is: nothing is bound there.
     // A port an integration's declaration lists and nothing has opened is not taken: a declaration holds nothing for a bind. Every check below runs for a taken port as for any other.
@@ -150,19 +168,22 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
+      /** Whether no socket of this computer is held, since the system may send connections through a proxy (../system-proxy/dns-datagrams.ts). */
+      let unbound = false
       try {
         // A bind names no destination to probe (../policy/proxy-guard.ts's
         // own doc on GENERIC_PROXY_PROBE_URL) -- T20 still applies: a raw
         // listening socket is reachable however the person's traffic is
         // routed, proxy or not.
-        if (route === undefined && await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)) {
+        unbound = own !== undefined && await own.behindProxy()
+        if (route === undefined && own === undefined && await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)) {
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
         // Before the bind, as a listener's (./net-listen.ts): an origin at its allowance opens no socket it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
         const bindWith = deps.nodeWay?.applies(key) === true ? deps.nodeWay.bind : deps.bind
-        bound = await bindWith(ranges, signal, scope, taken)
+        bound = unbound && own !== undefined ? own.datagrams(key, ranges) : await bindWith(ranges, signal, scope, taken)
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -179,7 +200,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       // A check that throws closes the socket too: it is bound, and nothing else holds it.
       let landedHeld: boolean
       try {
-        landedHeld = landedOnTaken(deps, sockets, bound.localPort, key)
+        landedHeld = !unbound && landedOnTaken(deps, sockets, bound.localPort, key)
       } catch (error) {
         await bound.destroy('failed')
         throw error
@@ -210,7 +231,9 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         stillCovered: (patterns) => checkBind(patterns, bound.localPort).allowed,
         ...(stillRouted === undefined ? {} : { stillRouted })
       })
-      forget = sockets.add(key, bound.localPort)
+      // A stand-in holds no port, so none is recorded as held.
+      if (!unbound) forget = sockets.add(key, bound.localPort)
+      if (own !== undefined && since !== undefined) own.keep({ closed: entry.closed, end: () => { handleTable.fail(key, entry.id, 'unreachable') } }, since)
 
       // BUILT FIELD BY FIELD, NOT SPREAD, unlike `connect`'s socketFields.
       // `droppedInbound` is a GETTER on the adapter's object, and spreading
@@ -222,7 +245,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         localAddress: socket.localAddress,
         localPort: socket.localPort,
         get droppedInbound () { return socket.droppedInbound },
-        send: async (datagram: Datagram) => await authorisedSend(key, socket.send, datagram, routing),
+        send: async (datagram: Datagram) => await authorisedSend(key, socket.send, datagram, routing, unbound),
         id: entry.id,
         closed: entry.closed,
         close: async (): Promise<void> => { await handleTable.release(key, entry.id) },

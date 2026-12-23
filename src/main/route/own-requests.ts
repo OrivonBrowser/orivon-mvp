@@ -19,6 +19,8 @@ export interface OwnRequests {
   readonly isRouted: (origin: string) => boolean
   /** A request made in the default session, which then is the tunnel's, answering its front. */
   readonly tunnel: OwnFetch
+  /** An ordinary request made again, in the same session, when the system's proxy answered it by asking for a sign-in: this one can give it. */
+  readonly signingIn?: OwnFetch
   /** A request made in a session that follows the system's proxy, for an origin set to off. */
   readonly direct: OwnFetch
   /**
@@ -172,6 +174,24 @@ async function carryingFound (record: FoundDomain | undefined, current: OwnReque
   return await send()
 }
 
+/** How `net.fetch` fails at a proxy that asks for a sign-in: it raises no `login` event for a request of main's, so nobody could answer. */
+const PROXY_ASKED = /\bERR_(PROXY_AUTH_REQUESTED|TUNNEL_CONNECTION_FAILED)\b/
+const PROXY_ASKED_STATUS = 407
+
+/** `ordinary`, made again by a request that can sign in when the system's proxy refused it for want of that. The answer is then kept by the session, so the next one passes the first time. */
+export function signingInToProxies (ordinary: OwnFetch): OwnFetch {
+  return async (url, init) => {
+    try {
+      const response = await ordinary(url, init)
+      if (response.status !== PROXY_ASKED_STATUS || source?.signingIn === undefined) return response
+      response.body?.cancel().catch(() => {})
+    } catch (error) {
+      if (source?.signingIn === undefined || !(error instanceof Error && PROXY_ASKED.test(error.message)) || init?.signal?.aborted === true) throw error
+    }
+    return await source.signingIn(url, init)
+  }
+}
+
 /**
  * `plain`, except for a URL whose host the router puts on the integration path, which is asked for with a request that signs in to the name front. `net.fetch` and
  * `Session.fetch` raise no `login` event for the application, so a default session whose script sends the name to the front would end `plain` at the front's 407,
@@ -191,7 +211,8 @@ export function fetchSigningInToNames (plain: OwnFetch): OwnFetch {
  * person's address (or another tunnel's exit) to a site they only open through that tunnel. A name under a found domain is refused unless
  * the request leaves through that domain's carrier and the domain is on: no other way out looks the name up where it is held.
  */
-export function ownFetch (ordinary: OwnFetch, origin?: string): OwnFetch {
+export function ownFetch (sent: OwnFetch, origin?: string): OwnFetch {
+  const ordinary = signingInToProxies(sent)
   return async (url, init) => {
     if (source !== undefined) await sessionsFollowSetting(source)
     const current = source

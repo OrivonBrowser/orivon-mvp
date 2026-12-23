@@ -92,6 +92,23 @@ describe('raceAddresses', () => {
     expect(await outcome).toMatchObject({ code: 'unreachable', message: 'second' })
   })
 
+  it('keeps what an address answered over an IPv6 one that failed for want of IPv6 on this computer, whichever ended last', async () => {
+    for (const missing of ['EAFNOSUPPORT', 'EADDRNOTAVAIL']) {
+      const refused = fail('unreachable', 'could not connect to 127.0.0.1:1', undefined, 'ECONNREFUSED')
+      const none = fail('unreachable', 'could not connect to ::1:1', undefined, missing)
+      for (const order of [['127.0.0.1', '::1'], ['::1', '127.0.0.1']]) {
+        const { attempts, race } = harness()
+        const outcome = race(order).catch((error: unknown) => error)
+        for (const at of [0, 1]) { attempts[at]?.reject(attempts[at]?.address === '::1' ? none : refused); await vi.advanceTimersByTimeAsync(0) }
+        expect(await outcome, `${missing}, ${order.join(' then ')}`).toBe(refused)
+      }
+      const { attempts, race } = harness()
+      const alone = race(['::1']).catch((error: unknown) => error)
+      attempts[0]?.reject(none)
+      expect(await alone, 'the only address there was').toBe(none)
+    }
+  })
+
   it('discards a loser that connects after the race was won', async () => {
     const { attempts, discarded, race } = harness()
     const outcome = race(['1.1.1.1', '1.1.1.2'])

@@ -99,6 +99,7 @@ const site: MountedSite = {
   open: async (p, r, signal) => {
     opened.push(p)
     if (p === '/file-root') return fileRoot(r)
+    if (p === '/own-404') return { ...open('/app.js'), status: 404 }
     if (p === '/slow.html') throw new ResolutionError('unavailable', 'no answer in time')
     if (p === '/off.html') throw Object.assign(new ResolutionError('unavailable', 'the node is off'), { lasting: true })
     if (p === '/sub' || p === '/sub/') return await openPath(folderSource, folder.root, p, r, signal ?? new AbortController().signal, () => {})
@@ -448,6 +449,18 @@ describe('the .eth loopback server', () => {
     const missingName = await get('/', { host: 'nobody.eth' })
     expect(missingName.status).toBe(404)
     expect(missingName.headers['x-orivon-content-root']).toBeUndefined()
+  })
+
+  it('names the root on the 404 a site answers with a page of its own, and none where nothing vouches for one', async () => {
+    const own = await get('/own-404')
+    expect(own.status).toBe(404)
+    expect(own.body.toString()).toBe('run()')
+    expect(own.headers['x-orivon-content-root']).toBe((await get('/missing.js')).headers['x-orivon-content-root'])
+    expect(own.headers['x-orivon-content-root']).toBeDefined()
+    expect((await get('/app.js')).headers['x-orivon-content-root']).toBeUndefined()
+    const rootlessOwn = await get('/own-404', { host: 'rootless.eth' })
+    expect(rootlessOwn.status).toBe(404)
+    expect(rootlessOwn.headers['x-orivon-content-root']).toBeUndefined()
   })
 
   it('asks to retry while the light client is syncing', async () => {

@@ -7,6 +7,7 @@ import type { SlotClaim } from '../resolution/slots.js'
 import { sleepOrAbort } from '../resolution/timing.js'
 import { GatewayFailure } from './gateways.js'
 import type { GatewayPool } from './gateways.js'
+import { plainFailure } from './plain-failure.js'
 import { racePass } from './race.js'
 import type { AttemptOutcome, PassResult } from './race.js'
 
@@ -14,6 +15,8 @@ import type { AttemptOutcome, PassResult } from './race.js'
 export const MAX_PASSES = 3
 
 export interface PassDeps {
+  /** The name the person knows the searched network by, for the words of a failure. */
+  readonly network: string
   readonly pool: GatewayPool
   readonly hedgeDelayMs: number
   /** What the answer is of, as the pool was told when a gateway forged it (`GatewayPool.refuse`): a read that finds nobody left to answer it ends as that forgery. */
@@ -152,8 +155,13 @@ export async function fetchAcrossGateways<T> (
     if (!result.retryable && unwell.size === 0) break
   }
 
-  if (deps.pool.usable().length === 0) throw new ResolutionError('unverifiable', `${what}: every gateway was dropped this session for sending bytes that failed their hash`, true)
-  const forgedBefore = !anyLied && deps.resource !== undefined && deps.pool.forgedAbout(deps.resource)
+  const dropped = deps.pool.usable().length === 0
+  const forgedBefore = !dropped && !anyLied && deps.resource !== undefined && deps.pool.forgedAbout(deps.resource)
   if (forgedBefore) reasons.push('a gateway that is not asked now sent bytes that failed their hash')
-  throw new ResolutionError(anyLied || forgedBefore ? 'unverifiable' : 'unavailable', `${what}: ${reasons.join('; ') || 'no gateway answered'}`, anyLied || forgedBefore)
+  const lied = anyLied || forgedBefore
+  const error = dropped
+    ? new ResolutionError('unverifiable', `${what}: every gateway was dropped this session for sending bytes that failed their hash`, true)
+    : new ResolutionError(lied ? 'unverifiable' : 'unavailable', `${what}: ${reasons.join('; ') || 'no gateway answered'}`, lied)
+  error.plain = plainFailure(deps.network, deps.pool.sources(), reasons, lied || dropped ? what : undefined)
+  throw error
 }

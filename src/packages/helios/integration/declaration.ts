@@ -2,6 +2,7 @@
 // codes from the light client it runs. It is declared exactly as a site that offers a network node declares itself, and the browser adds it from the site's files as it adds any
 // other. Imported by the build (which writes the manifest), by the packet and by its tests.
 import type { NetworkNodeIntegration } from '../../../contracts/index.js'
+import { ETHEREUM_ENDPOINTS, GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS } from './endpoints.js'
 
 /** The site as 'Add from a site...' takes it, and the origin the integration is added from. */
 export const HELIOS_ADDRESS = 'helios.orivon.eth'
@@ -42,9 +43,15 @@ export const HELIOS_ICON = 'helios.png'
 /** The script the package's own page loads. */
 export const HELIOS_GUI_SCRIPT_PATH = '/gui.js'
 
+/** The hosts of the servers Orivon ships for each chain, each once. */
+const SHIPPED_HOSTS: readonly string[] = [...new Set([ETHEREUM_ENDPOINTS, ...Object.values(TESTNET_ENDPOINTS), GNOSIS_ENDPOINTS]
+  .flatMap((servers) => Object.values(servers).flat())
+  .flatMap((server) => typeof server === 'string' ? [new URL(server).hostname] : []))]
+
 /**
  * Every server the node asks is an https address on port 443, whether Orivon's or the person's, and a server on this computer is named by its own pattern. Nothing else is
- * reached: the light client sends no other request, and the broker holds the page to these patterns as it holds a site.
+ * reached: the light client sends no other request, and the broker holds the page to these patterns as it holds a site. The servers Orivon ships are written out beside the wildcard,
+ * which already covers them, because a system's proxy is given a name only where the grant holds that very name (`../../../broker/system-proxy/README.md`), and many proxies open nothing to a bare address.
  */
 export const HELIOS_DECLARATION: NetworkNodeIntegration = {
   type: 'network-node',
@@ -54,7 +61,7 @@ export const HELIOS_DECLARATION: NetworkNodeIntegration = {
   entry: HELIOS_ENTRY,
   icon: HELIOS_ICON,
   codes: [...HELIOS_CODES],
-  capabilities: { net: { https: { connect: ['*:443', 'localhost:*'] }, tcp: { connect: ['localhost:*'] } } }
+  capabilities: { net: { https: { connect: ['*:443', 'localhost:*', ...SHIPPED_HOSTS.map((host) => `${host}:443`)] }, tcp: { connect: ['localhost:*'] } } }
 }
 
 /** The manifest of the site: `assets` lists every file but the entry and the manifest, as a site's does. */

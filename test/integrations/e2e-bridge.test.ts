@@ -58,7 +58,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy Orivon doe
       const resolver = await withDeclaredTree(fixturensResolverFiles({ title: OWN, names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
       const rig = await startRig({ resolver, page: PAGE }, {})
       // A stock proxy tunnels only to 443, so the plain site reaches it only if the bridge sends it a plain request as Chromium does.
-      const proxy = await startLoggingProxy({ tunnelPorts: [443] })
+      const proxy = await startLoggingProxy({ tunnelPorts: [443], content: rig.gateway })
       proxy.serve('ordinary.test:8080', BRIDGED_TITLE)
       let running: ElectronApplication | undefined
       try {

@@ -13,6 +13,7 @@ import type { ConformanceDeps } from '../../../main/integrations/conformance-at-
 import type { StartedNode } from '../../../main/integrations/node-hosting.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
+import { ETHEREUM_ENDPOINTS, GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS } from '../integration/endpoints.js'
 import { ETHEREUM_WASM_PATH, GNOSIS_FOLDER, GNOSIS_GLUE_PATH, GNOSIS_WASM_PATH, HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_GUI_SCRIPT_PATH, HELIOS_ICON, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
 import { OFFER_INDEX, OFFER_REPORT, OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { HELIOS_PACKET } from '../main/index.js'
@@ -52,7 +53,14 @@ describe('the files of the Helios packet, made from the package folder', () => {
     expect(manifest).toMatchObject({ orivonApiVersion: 0, id: 'orivon.helios', name: 'Helios', entry: HELIOS_ENTRY, capabilities: {}, package: { gui: HELIOS_GUI } })
     expect(manifest['integrations']).toEqual([JSON.parse(JSON.stringify(HELIOS_DECLARATION))])
     expect(HELIOS_DECLARATION.codes).toEqual(['ETH_NET_0_1', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1', 'GNOSIS_NET_0_1'])
-    expect(HELIOS_DECLARATION.capabilities).toEqual({ net: { https: { connect: ['*:443', 'localhost:*'] }, tcp: { connect: ['localhost:*'] } } })
+    const { net } = HELIOS_DECLARATION.capabilities as { net: { https: { connect: string[] }, tcp: { connect: string[] } } }
+    expect(net.tcp).toEqual({ connect: ['localhost:*'] })
+    const [any, own, ...shipped] = net.https.connect
+    expect([any, own]).toEqual(['*:443', 'localhost:*'])
+    // Each server Orivon ships is written out, so that a system's proxy may be given its name, and nothing besides.
+    const servers = [ETHEREUM_ENDPOINTS, TESTNET_ENDPOINTS, GNOSIS_ENDPOINTS].flatMap((one) => JSON.stringify(one).match(/https:\/\/[^"]+/g) ?? [])
+    expect(servers.length).toBeGreaterThan(15)
+    expect([...shipped].sort()).toEqual([...new Set(servers.map((server) => `${new URL(server).hostname}:443`))].sort())
   })
 })
 

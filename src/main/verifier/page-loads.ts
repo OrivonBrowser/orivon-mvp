@@ -2,6 +2,7 @@
 // (cut-loads.ts). No `electron` import beyond types.
 
 import { CutLoads, watchCutLoads } from './cut-loads.js'
+import { watchWaitingPages } from './waiting-pages.js'
 import type { App } from 'electron'
 
 export type PageAsked = (details: { readonly url: string, readonly method: string, readonly webContentsId?: number | undefined }) => void
@@ -9,6 +10,8 @@ export type PageAsked = (details: { readonly url: string, readonly method: strin
 export interface PageLoadDeps {
   /** Whether a host is on its way up. */
   readonly hostComing: () => boolean
+  /** A page was asked for in the tab with these web contents. */
+  readonly pageAsked: (contentsId: number | undefined) => void
 }
 
 export interface VerifierPageLoads {
@@ -19,12 +22,18 @@ export interface VerifierPageLoads {
   readonly watch: (app: Pick<App, 'on'>) => void
 }
 
-export function verifierPageLoads ({ hostComing }: PageLoadDeps): VerifierPageLoads {
+export function verifierPageLoads ({ hostComing, pageAsked }: PageLoadDeps): VerifierPageLoads {
   let lost = 0
   const cutLoads = new CutLoads({ hostsLost: () => lost, hostComing })
   return {
-    asked: (page) => { cutLoads.requested(page) },
+    asked: (page) => {
+      cutLoads.requested(page)
+      pageAsked(page.webContentsId)
+    },
     hostLost: () => { lost++ },
-    watch: (app) => { watchCutLoads(app, cutLoads) }
+    watch: (app) => {
+      watchCutLoads(app, cutLoads)
+      watchWaitingPages(app)
+    }
   }
 }

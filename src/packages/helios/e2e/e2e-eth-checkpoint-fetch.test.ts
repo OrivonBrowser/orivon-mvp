@@ -4,7 +4,8 @@
 // that refuses connections or limits how often a block root is asked does not stop it. When they disagree it is not used,
 // the page says why, and the servers are not asked again for a while. With the servers' time an hour ahead of this
 // computer's, the checkpoint is judged by theirs and a bug report says so. While no server answers, the page that could
-// not open asks again with nothing done, and Try again ends the wait at once. The servers are loopback fixtures the test build
+// not open asks again with nothing done, and Try again ends the wait at once. When every server begins its bootstrap and
+// stops part way, the page says the network cuts answers short. The servers are loopback fixtures the test build
 // lends the page (`orivonIntegration.testValue`), with the age the release's checkpoint is taken to be (30 days); the spec
 // reads what the page says of its checkpoint through the host seam's call of the page's `orivonHeliosCheckpoint`.
 import { afterAll, expect, it } from 'vitest'
@@ -54,6 +55,8 @@ interface Behaviour {
   readonly down?: () => boolean
   /** Requests are read and none is answered for this long after the server started, as on a network that says it is online and reaches nobody. */
   readonly silentForMs?: number
+  /** The bootstrap is begun and never ended, as on a network that lets a connection bring in only so much. */
+  readonly cutsBootstrap?: true
 }
 
 /**
@@ -93,6 +96,10 @@ async function startBeacon (root: string, behaviour: Behaviour = {}): Promise<Be
       return
     }
     const answer = answers.get(url)
+    if (behaviour.cutsBootstrap === true && url.includes('/light_client/bootstrap/')) {
+      response.writeHead(200, { 'content-type': 'application/json', 'content-length': '54000' }).write('{"version":"fulu","da')
+      return
+    }
     if (answer === undefined) response.writeHead(404, { 'content-type': 'application/json' }).end('{"message":"not found"}')
     else response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
   })
@@ -213,6 +220,27 @@ it('uses nothing when the servers disagree, says why, and does not ask them agai
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       a.server.close()
       b.server.close()
+    }
+  })
+}, 120_000)
+
+it('says the network cuts answers short when a server stops part way through its bootstrap while short answers arrive', async () => {
+  await runPhase('checkpoint-fetch-cut-short', async (check) => {
+    const a = await startBeacon(ROOT_A, { cutsBootstrap: true })
+    const b = await startBeacon(ROOT_A)
+    let app: ElectronApplication | undefined
+    try {
+      app = await launch([a, b])
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
+      await waitForAddressBarStable(findChrome(app))
+      await openEthAddress(app, 'checkpoint-cut.eth')
+      let reading: CheckpointReading | undefined
+      const said = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === false && reading.fetchProblem !== undefined }, 30_000)
+      check(`the attempt ends on the silence of a begun answer, and says so (${JSON.stringify(reading)})`, said && reading?.ok === false && reading.fetchProblem === 'cut-short')
+      expect([said, reading?.ok === false && reading.fetchProblem]).toEqual([true, 'cut-short'])
+    } finally {
+      if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      for (const { server } of [a, b]) { server.closeAllConnections(); server.close() }
     }
   })
 }, 120_000)

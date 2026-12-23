@@ -31,7 +31,8 @@ const NEVER_KEPT = /^(ELECTRON_|NODE_|ORIVON_)|proxy/i
  * without which the network libraries do not load, and the shell, the extensions it runs and the application folders. Not
  * kept: `ELECTRON_*`, `NODE_*`, `ORIVON_*`, every proxy variable, and anything else, so a switch Orivon runs under never
  * changes what a worker does and a proxy the person's shell sets is not applied behind their back (a worker that dials
- * the network is refused when a proxy applies at all).
+ * the network is refused when a proxy applies at all). On Windows Node adds to every process it starts the few names Windows
+ * itself needs, the computer's sign-in server, domain and system drive among them.
  */
 export function minimalEnvironment (source: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): Record<string, string> {
   const windows = platform === 'win32'
@@ -64,6 +65,9 @@ const quiet = (): void => {}
 
 /** Pids of the workers that are running, so the process's own exit can end them. */
 const live = new Set<number>()
+/** Those of them `endTree` ended on Windows, where the system names no signal: `taskkill` leaves exit code 1, as an exit of the worker's own would. */
+const taskkilled = new Set<number>()
+const TASKKILL_CODE = 1
 let exitHookSet = false
 
 /**
@@ -88,7 +92,8 @@ export async function startBareProcess (options: StartOptions): Promise<StartRes
   const exited = new Promise<BareExit>((resolve) => {
     child.once('exit', (code, signal) => {
       if (child.pid !== undefined) live.delete(child.pid)
-      resolve({ code, signal })
+      const killed = child.pid !== undefined && taskkilled.delete(child.pid) && signal === null && code === TASKKILL_CODE
+      resolve(killed ? { code: null, signal: 'SIGKILL' } : { code, signal })
     })
   })
   // A stream error (the worker closing its end mid-write) must not reach `uncaughtException`: the page sees the stream close.
@@ -169,6 +174,7 @@ function windowsKiller (pid: number): [string, string[]] {
 export async function endTree (pid: number, platform: NodeJS.Platform = process.platform): Promise<void> {
   if (platform === 'win32') {
     const [file, args] = windowsKiller(pid)
+    if (live.has(pid)) taskkilled.add(pid)
     await new Promise<void>((resolve) => { execFile(file, args, { windowsHide: true, timeout: 10_000 }, () => { resolve() }) })
     return
   }

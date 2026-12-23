@@ -6,7 +6,7 @@ import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
 import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import { WasiTerminated } from '@orivon/shim/wasi/termination.js'
 import type { Handle, OrivonNet } from '../../../contracts/index.js'
-import { NODE_NET_LIMITS, limitNet, resolversOnly } from '../../../protocols/local-node/node-net-policy.js'
+import { NODE_NET_LIMITS, limitNet, resolversOnly, watchPeers } from '../../../protocols/local-node/node-net-policy.js'
 import type { NetLimits } from '../../../protocols/local-node/node-net-policy.js'
 
 /** What the page's `orivonIntegration.net` gives the node: connect, listen, datagram bind and lookup. */
@@ -18,9 +18,10 @@ export interface StoppableNet {
   readonly stop: () => Promise<void>
 }
 
-export function swarmNodeNet (net: PageNet, limits: NetLimits = NODE_NET_LIMITS): StoppableNet {
+/** `noPeers` hears whether the node goes on with none of its peers reached (`watchPeers`). */
+export function swarmNodeNet (net: PageNet, limits: NetLimits = NODE_NET_LIMITS, noPeers: (noneReached: boolean) => void = () => {}): StoppableNet {
   const base = socketNetOf(net)
-  const limited = limitNet({ ...base, udpBind: async (options) => resolversOnly(await base.udpBind(options)) }, limits)
+  const limited = limitNet(watchPeers({ ...base, udpBind: async (options) => resolversOnly(await base.udpBind(options)) }, (noneReached) => { if (!stopped) noPeers(noneReached) }), limits)
   const open = new Set<Handle>()
   let stopped = false
   const alive = async <T extends Handle>(make: () => Promise<T>): Promise<T> => {

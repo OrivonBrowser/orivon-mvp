@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { FILTERED, FILTER_ADDRESS, filteredAnswer, question } from '../eth-canary-filter.mjs'
+import { hostsIn } from '../eth-canary-ipv6.mjs'
 import { OTHER_SITES, SITES } from '../eth-canary-sites.mjs'
-import { ROWS, blockAges, chosenRows, gather, groupsOf, netemArgs, notApplied, passedOn, readingFiles, rowRed, ruleset, table, verdict } from '../eth-canary-network.mjs'
+import { ASKED_FILES, ROWS, blockAges, chosenRows, gather, groupsOf, netemArgs, notApplied, passedOn, readingFiles, rowRed, ruleset, table, verdict } from '../eth-canary-network.mjs'
 
 const opened = { attempt: { ok: true, ms: 12_300, title: 'x', words: '' } }
 const failed = { attempt: { ok: false, ms: 120_000, title: 'Cannot verify this name yet', words: 'a | b' } }
@@ -15,9 +16,14 @@ describe('the eth canary\'s network rows', () => {
     expect(new Set(ROWS.map((row) => row.id)).size).toBe(ROWS.length)
     const names = [...SITES, ...OTHER_SITES].map((site) => site.name)
     expect(ROWS.filter((row) => row.site !== undefined && !names.includes(row.site))).toEqual([])
-    const asked = ['src/packages/helios/integration/endpoints.ts', 'src/packages/ipfs/node/config.ts'].map((file) => readFileSync(file, 'utf8')).join('') + 'dns.quad9.net cloudflare-dns.com mozilla.cloudflare-dns.com chrome.cloudflare-dns.com one.one.one.one dns.google'
+    const asked = ASKED_FILES.map((file) => readFileSync(file, 'utf8')).join('') + 'dns.quad9.net cloudflare-dns.com mozilla.cloudflare-dns.com chrome.cloudflare-dns.com one.one.one.one dns.google'
     const blocked = ROWS.flatMap((row) => [...row.block?.drop ?? [], ...row.block?.reject ?? []])
     expect(blocked.filter((host) => !asked.includes(host))).toEqual([])
+  })
+
+  it('knows by name the servers of the light client, of the name lookups and of the IPFS node, so that a frozen or translated one is told', () => {
+    const known = hostsIn(ASKED_FILES.map((file) => readFileSync(file, 'utf8')))
+    expect(known).toEqual(expect.arrayContaining(['ethereum-beacon-api.publicnode.com', 'lodestar-mainnet.chainsafe.io', 'cloudflare-dns.com', 'delegated-ipfs.dev']))
   })
 
   it('takes the rows asked for, two to a job, and refuses one it does not have', () => {
@@ -142,7 +148,7 @@ describe('the filtering provider', () => {
     expect(answer?.readUInt16BE(6)).toBe(0)
   })
 
-  it('has its rows: alone, on a slow line, and with Quad9 blocked', () => {
-    expect(ROWS.filter((row) => row.filtered !== undefined).map((row) => row.id)).toEqual(['filtered-dns', 'filtered-dns-slow', 'filtered-dns-quad9', 'nxdomain-first-beacon'])
+  it('has its rows: alone, on a slow line, with Quad9 blocked, and with every other kind of blocking', () => {
+    expect(ROWS.filter((row) => row.filtered !== undefined).map((row) => row.id)).toEqual(['filtered-dns', 'filtered-dns-slow', 'filtered-dns-quad9', 'nxdomain-first-beacon', 'strict-dns-first', 'strict-all'])
   })
 })

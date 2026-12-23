@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 import { LookupRefusal } from '../proxied-lookup.js'
-import type { LookupAnswer, ProxyEntry } from '../proxied-lookup.js'
+import type { LookupAnswer } from '../proxied-lookup.js'
+import type { ProxyEntry } from '../../../../broker/route/proxy-upstream.js'
 import { RelayRefusal } from '../relay-failures.js'
 import { createRelayLookup } from '../relay-lookup.js'
 

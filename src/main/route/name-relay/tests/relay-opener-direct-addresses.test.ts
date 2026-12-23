@@ -7,7 +7,7 @@ import type { FrontTarget } from '../../front.js'
 import { createRelayFailures, RelayRefusal } from '../relay-failures.js'
 import { createRelayCarrier, NO_LOOKUP } from '../relay-opener.js'
 import type { DirectAddresses } from '../relay-opener.js'
-import { closeAll, keep, readBytes, startConnectProxy, startEcho } from './upstream-fixtures.test-helpers.js'
+import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 
 afterEach(closeAll)
 

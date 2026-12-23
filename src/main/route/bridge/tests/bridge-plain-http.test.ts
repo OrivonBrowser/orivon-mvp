@@ -5,7 +5,7 @@
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startSocks5Fixture } from '../../../../broker/route/tests/socks5-fixture.test-helpers.js'
-import { closeAll, closeLater, listening } from '../../name-relay/tests/upstream-fixtures.test-helpers.js'
+import { closeAll, closeLater, listening } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 import { BRIDGE_SIGN_IN } from '../bridge-opener.js'
 import { closeFronts, getThrough, rig, startPlainProxy } from './bridge-rig.test-helpers.js'
 

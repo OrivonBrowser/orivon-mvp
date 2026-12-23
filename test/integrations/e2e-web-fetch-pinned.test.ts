@@ -161,6 +161,7 @@ describe(`a computer whose ${computer?.name ?? 'system settings'} carry a manual
     settings = await computer.set(proxy.port)
     run = await launchReader({
       pages,
+      proxy,
       env: { ...settings.env, ORIVON_TEST_NAME_RELAY_DOH_URL: `https://${DOH_HOST}/dns-query` },
       resolver: RESOLVER,
       trusts: [tls.spki],

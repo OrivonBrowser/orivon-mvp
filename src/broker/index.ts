@@ -36,6 +36,7 @@ import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
 import { createNetCapability } from './capabilities/net.js'
+import { createIntegrationWays } from './system-proxy/integration-ways.js'
 import { bindCheckOf, listenedByOthers } from './capabilities/net-bind-grant.js'
 import { createIdCapability } from './capabilities/id.js'
 import { createWebCapability } from './capabilities/web.js'
@@ -122,7 +123,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // A listener of Orivon's own (a route front, say) may come up on a port a page already listens on: that page's listener is ended when the browser next tells the broker (it does at each change
   // of the integration registry, not when the front opens), and one opened there later is refused. A declaration holds no port for a bind, so an integration installed or updated to declare one ends no listener.
   deps.heldPortsChanged?.(() => { listeners.endWhere((origin, port) => bindCheckOf(deps)?.(port, origin) === true) })
-  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, udpSockets, socketAllowance: socketAllowanceSync })
+  // One for the broker, whichever host a connection is for: what an integration has open, and the sign-ins to the system's proxy, end together when that proxy moves.
+  const ways = deps.systemProxy === undefined ? undefined : createIntegrationWays({ system: deps.systemProxy, resolve: deps.resolve, resolveLookup: deps.resolveLookup })
+  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, udpSockets, ways, socketAllowance: socketAllowanceSync })
   /**
    * `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave
    * differs. A host on a route has no test stand-in either: a test's server is reached by the route the host is on, never by a direct loopback dial around it.
@@ -137,6 +140,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       canonical,
       listeners,
       udpSockets,
+      ways,
       socketAllowance: socketAllowanceSync
     })
   }

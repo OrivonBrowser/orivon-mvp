@@ -44,6 +44,8 @@ import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
 import { startSecretOf } from './secret.js'
 import { startPageNode } from './start.js'
+import { NEW_STORE_WORDS, NO_STORE_WORDS } from './store-recovery.js'
+import type { StoreUse } from './store-recovery.js'
 import { extraRootsOf } from './extra-roots.js'
 import { createOpenPortChoice } from './open-port-choice.js'
 import { createPunchPort } from './punch-port.js'
@@ -83,6 +85,16 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     if (message.type === 'failed') host.condition('node', message.message)
   }
 
+  /** Whether the node that runs has no store, so it is asked to keep nothing. */
+  let storeless = false
+  /** What the run is over, said where the person reads how the node stands: a store that was damaged once, and one that cannot be used for as long as it cannot. */
+  function onStore (use: StoreUse): void {
+    storeless = use === 'none'
+    if (use === 'none') host.condition('store', NO_STORE_WORDS, { standing: true })
+    else if (use === 'new') host.condition('store', NEW_STORE_WORDS)
+    else host.condition('store')
+  }
+
   // The person's earlier choice of opening a port is lent in the offer the page takes before its node starts, and kept in this page's storage.
   const openChoice = createOpenPortChoice({ storage: window.localStorage, log: (line) => { console.log(line) } })
   // The node's settings are this page's own: kept in its storage, answered to the package's page over the channel of the origin, and read here for the routing the component starts with.
@@ -118,7 +130,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
       await clock.refresh()
       await publishing.settle()
       const start = { apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }
-      const running = standIn ? standInRun() : await startPageNode(start, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin }, clockLead: clock.nodeLead, extraRoots: await extraRootsOf(async (path) => await fetch(path)) })
+      const running = standIn ? standInRun() : await startPageNode(start, { fs, closeOpen: fs.closeOpen, onStore, warn: (line) => { console.warn(`[orivon][ipfs-node] ${line}`) }, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin }, clockLead: clock.nodeLead, extraRoots: await extraRootsOf(async (path) => await fetch(path)) })
       // A node that starts has forgotten the records it kept for sites: each is put to it again.
       names.nodeReady()
       return running
@@ -217,7 +229,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
-  const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
+  const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, storeless: () => storeless, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
   const namedReads = createNamedReads({ node: keepDeps, reader, sequences })
   // The copies of kept folders that sites open: their spaces are listed in the page's own durable storage, and what an earlier run listed is let go of once the page has taken in what an earlier node left.

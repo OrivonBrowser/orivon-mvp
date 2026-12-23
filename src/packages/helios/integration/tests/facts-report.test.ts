@@ -5,7 +5,7 @@ import type { ChainFacts, ChainFactsNotes } from '../facts-report.js'
 import type { ServerCounts } from '../light-client/server-tally.js'
 
 const ORIVON = { execution: false, consensus: false }
-const counts = (place: number, answered: number): ServerCounts => ({ role: 'execution', place, answered, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0 })
+const counts = (place: number, answered: number): ServerCounts => ({ role: 'execution', place, answered, cut: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0 })
 
 function page (): { notes: ChainFactsNotes, said: () => Promise<ChainFacts>, answers: { ok: boolean }, clock: { now: number }, reading: { value: CheckpointReading } } {
   const waiting: Array<() => void> = []
@@ -49,7 +49,7 @@ describe('what the page says of a chain for the bug report', () => {
     second([counts(1, 1)])
     second([counts(1, 3)])
     notes.checkpointServer(2, 'silent', ORIVON)
-    expect((await said()).servers).toEqual([{ role: 'checkpoint', place: 2, answered: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }, counts(1, 5)].sort((a, b) => a.role === 'execution' ? -1 : b.role === 'execution' ? 1 : 0))
+    expect((await said()).servers).toEqual([{ role: 'checkpoint', place: 2, answered: 0, cut: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }, counts(1, 5)].sort((a, b) => a.role === 'execution' ? -1 : b.role === 'execution' ? 1 : 0))
     const own = { execution: true, consensus: true }
     notes.client(own)([counts(2, 9)])
     notes.checkpointServer(3, 'answered', own)
@@ -88,5 +88,12 @@ describe('what the page says of a chain for the bug report', () => {
     reading.value = { ok: false, problem: 'too-old', ageSeconds: 90_000, fetchProblem: 'disagree', asked: [] }
     notes.changed()
     expect(await said()).toMatchObject({ state: 'off', problem: 'too-old', ageHours: 25, fetchProblem: 'disagree' })
+  })
+})
+
+describe('the counts of a server in a report', () => {
+  it('are left out when they are not one for each way a request can end', () => {
+    const report = { factsChain: 'ethereum', factsRun: 1, factsState: 'synced', factsFailed: 0, factsOwn: 0, factsExecution1: '1,0,0,0,0', factsExecution2: '1,2,0,0,0,0' }
+    expect(factsOfReport(report)?.servers).toEqual([{ ...counts(2, 1), cut: 2 }])
   })
 })

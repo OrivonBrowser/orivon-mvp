@@ -6,6 +6,8 @@ chain, the checks of a name's record). The protocol itself, its `ipfs` and `ipns
 ([`../`](../README.md)): it answers `PROTOCOL_0_1` over this gatherer, and the browser holds no descriptor of it. A CAR's bytes are written by [`../../../protocols/car/`](../../../protocols/car/README.md), which names no service; [`car-root.ts`](car-root.ts) reads a CAR's header.
 [`ADR-0030`](../../../../docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md) is the design, and its 2026-09-26 amendment the gateway scheduling.
 
+A path a site does not have is answered by its `_redirects` file, read by [`redirects.ts`](redirects.ts).
+
 **Not tied to Electron.** Durable. It runs over an injected `fetch` and an injected TXT resolver.
 
 **What it depends on.** [`../../../protocols/resolution/`](../../../protocols/resolution/) and [`../../../protocols/gateways/`](../../../protocols/gateways/); `multiformats`, `@ipld/dag-pb`,

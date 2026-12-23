@@ -95,18 +95,6 @@ export function refusalSentence (word: RefusalWord, provider = 'your Secure DNS 
   }
 }
 
-/** The schemes of a proxy's challenge that authenticate a connection, not a client: once the connection is made the proxy has no memory of who signed in. */
-const PER_CONNECTION_SCHEME = /(?:^|,)\s*(?:negotiate|ntlm)(?=[\s,]|$)/i
-const QUOTED_STRING = /"(?:[^"\\]|\\.)*"/g
-
-/**
- * Whether a proxy's 407 asks for a sign-in that only the connection it came on can answer (NTLM or Negotiate, whatever else the proxy offers beside them: Chromium takes the strongest).
- * `challenges` are the values of the `Proxy-Authenticate` headers it carried. A realm is skipped, so a word inside one names no scheme.
- */
-export function answersPerConnection (challenges: readonly string[]): boolean {
-  return challenges.some((challenge) => PER_CONNECTION_SCHEME.test(challenge.replace(QUOTED_STRING, '""')))
-}
-
 type RefusalStatus = ConstructorParameters<typeof FrontRefusal>[0]
 
 /** A listener refusal that says why in a word, for the sheet, the report and a wrapper that counts. */

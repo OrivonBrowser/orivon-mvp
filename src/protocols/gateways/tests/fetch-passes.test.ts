@@ -25,7 +25,7 @@ describe('a read whose live gateways both sent bytes that fail the check, while 
       pool.note(C, { kind: 'unreachable' })
       return { kind: 'failed', retryable: true, reason: `${C} refused the connection` }
     }
-    const ended = fetchAcrossGateways('block x', { pool, hedgeDelayMs: 2_000, resource: 'x' }, attempt, new AbortController().signal).then(() => undefined, (error: unknown) => error)
+    const ended = fetchAcrossGateways('block x', { network: 'IPFS', pool, hedgeDelayMs: 2_000, resource: 'x' }, attempt, new AbortController().signal).then(() => undefined, (error: unknown) => error)
 
     await vi.advanceTimersByTimeAsync(1_000)
     expect(asked.map((a) => a.gateway)).toEqual([B, C]) // the read is still open: the down gateway is the only one left to wait for

@@ -173,7 +173,7 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
   it('[app:integration-namespace-live] serves a resolver installed while the browser runs at once, never puts the name to the computer, and follows the order of its group on every load', async () => {
     await runPhase(`name-resolver-live-${computer.name.replaceAll(' ', '-')}`, async (check) => {
       const rig = await resolverRig()
-      const proxy = await startLoggingProxy({ tunnelPorts: [443] })
+      const proxy = await startLoggingProxy({ tunnelPorts: [443], content: rig.gateway })
       proxy.serve('ordinary.test:8080', ORDINARY_TITLE)
       const scripts = await startScriptServer()
       const ordinaryServer = computer.tunnel === true ? await startOrdinary() : undefined

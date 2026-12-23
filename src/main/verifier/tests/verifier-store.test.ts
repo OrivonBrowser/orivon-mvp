@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -199,6 +199,40 @@ describe('the partition salt', () => {
     kept.partitionSalt()
     writeFileSync(join(dir, 'ipfs-node-partition-salt.json'), '{"salt":"short"}')
     expect(kept.partitionSalt()).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+describe('a profile that cannot be written, or a file a power cut damaged', () => {
+  it('gives salts for the run, the same each time, when none can be kept, so that names still open', () => {
+    const { dir } = store()
+    writeFileSync(dir, 'not a folder')
+    const kept = new VerifierStore(dir)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(kept.partitionSalt()).toMatch(/^[0-9a-f]{64}$/)
+    expect(kept.partitionSalt()).toBe(kept.partitionSalt())
+    warn.mockRestore()
+  })
+
+  it('does not throw at quit when what was learned cannot be written', () => {
+    const { dir } = store()
+    writeFileSync(dir, 'not a folder')
+    const kept = new VerifierStore(dir)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    kept.saveNameScheme('swarm.eth', 'bzz')
+    expect(() => { kept.flushSync() }).not.toThrow()
+    error.mockRestore()
+  })
+
+  it.each(['', '{"swarm.eth":', '\u0000\u0000\u0000'])('reads a name schemes file holding %j as none, and says so once in the log', async (text) => {
+    const { store: first, dir } = store()
+    first.saveNameScheme('swarm.eth', 'bzz')
+    await first.flush()
+    writeFileSync(join(dir, 'name-schemes.json'), text)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(new VerifierStore(dir).nameScheme('swarm.eth')).toBeUndefined()
+    expect(new VerifierStore(dir).nameScheme('swarm.eth')).toBeUndefined()
+    expect(warn.mock.calls.map(([line]) => String(line))).toEqual([expect.stringContaining('name-schemes.json cannot be read') as string])
+    warn.mockRestore()
   })
 })
 

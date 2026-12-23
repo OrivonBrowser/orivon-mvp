@@ -59,10 +59,10 @@ const DEFAULT_TEXT: LoadErrorText = { title: 'This page couldn\'t be loaded', bo
 
 /** Whether `value` is one of the reasons Orivon cancels a load before sending it (`../route/load-refusals.ts`). */
 export function isLoadRefusal (value: unknown): value is LoadRefusal {
-  return value === 'found-proxy' || value === 'found-tunnel' || value === 'found-off' || value === 'would-see' || value === 'unsure' || value === 'plain' || value === 'sign-in'
+  return value === 'found-proxy' || value === 'found-tunnel' || value === 'found-off' || value === 'would-see' || value === 'unsure' || value === 'plain' || value === 'sign-in' || value === 'untold' || value === 'unasked'
 }
 
-const BY_REFUSAL: Readonly<Record<Exclude<LoadRefusal, FoundRefusal>, LoadErrorText>> = { 'would-see': NAME_NOT_OPENED, unsure: NAME_NOT_KNOWN, plain: NAME_NOT_PLAIN, 'sign-in': NAME_NEEDS_SIGN_IN }
+const BY_REFUSAL: Readonly<Record<Exclude<LoadRefusal, FoundRefusal>, LoadErrorText>> = { 'would-see': NAME_NOT_OPENED, unsure: NAME_NOT_KNOWN, plain: NAME_NOT_PLAIN, 'sign-in': NAME_NEEDS_SIGN_IN, untold: NAME_NOT_KNOWN, unasked: NAME_NOT_KNOWN }
 
 /** The found domain `url`'s host is a name under, as a namespace (`.tunnelled`): the one the sheet names, never text a page could have written beyond a top-level label; undefined for an address that is no name. */
 export function foundDomainOfUrl (url: string): string | undefined {

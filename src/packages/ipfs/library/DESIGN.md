@@ -83,3 +83,9 @@ stays, since it is the node's own memory.
 canonical base36 spelling (a DNS name has no key that signs, and the spelling is what the node writes), and a record is the name's own when the key of the name signed it and it has not
 ended. The checks run before the node is asked anything, so a record that is not the name's costs the node no request, and the browser never holds a key: the next record is the key
 holder's to sign. They sit in separate files so that main can use the spelling without loading the signature library.
+
+**A path the site does not have follows `_redirects`.** [`redirects.ts`](redirects.ts) reads the file at the site's root as
+the IPFS Web Redirects File specification and its reference parser do: at most 64 KiB, the first matching rule wins, and a
+file that does not read is a 500 naming the line. Only a missing path is looked up in it, so a file the site has is never
+intercepted, and Orivon's own `/.well-known/orivon*` files are never looked up in it. A 200, 404, 410 or 451 rule names a path of the same site, read and verified like any file; only a redirect may
+leave it, and a redirect whose `to` is a path never leads elsewhere, whatever the asked path put into it.

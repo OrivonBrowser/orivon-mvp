@@ -10,6 +10,8 @@ after a delay, the first verified answer wins; an answer that has versions, an I
 partition with one in-flight fetch shared by every caller of a key, and the `BlockMemory` interface a protocol keeps them in, which may have a slower store behind its cache (`recallKept`, read on a turn of the event loop of its own). Two small neighbours serve the verifier host and the local nodes alike: [`allowlisted-fetch.ts`](allowlisted-fetch.ts), a fetch that reaches only a list of origins and follows no redirect, and [`doh-query.ts`](doh-query.ts), one DNS-over-HTTPS query and a host's A and AAAA answers as the provider wrote them. The IPFS and Swarm protocols read
 blocks and chunks through it; and [`bounded.ts`](bounded.ts), `mapBounded`, a map over a list with at most a limit in flight, which only the EthFS library reads (a file's chunks).
 
+[`plain-failure.ts`](plain-failure.ts) words a failed fetch for a person, under the network name its caller gives, and keeps each source's answer for the log.
+
 **Not tied to Electron.** Durable. It runs over an injected `fetch`.
 
 **What it depends on.** [`../resolution/`](../resolution/) only.

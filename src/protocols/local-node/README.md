@@ -69,8 +69,8 @@ Nothing in a node's own code decides which address it reaches: a hostile peer's 
 **A name a node's route cannot resolve is resolved over DNS-over-HTTPS, and nothing asks this computer.** A route that has no name resolution of its own (`resolvingByRoute` in [`../../main/route/route-providers.ts`](../../main/route/route-providers.ts), for a network node on a SOCKS5 proxy, Nym or a
 tunnel integration) looks a name up with [`../../main/route/node-dns.ts`](../../main/route/node-dns.ts) over the DNS-over-HTTPS endpoints the verifier host uses, carried by the route ([`../../main/route/node-route.ts`](../../main/route/node-route.ts)): a name the endpoints cannot answer stays unresolved. The broker checks the answers the same way as any other, so a non-public answer refuses the whole name.
 
-A system proxy configured in the shell: a node does not start, because its sockets would go around the proxy
-(`docs/architecture/security-model.md`, T20). Main decides the route ([`node-route.ts`](../../main/verifier/node-route.ts)); the broker refuses each socket (`policy/proxy-guard.ts`).
+**With a proxy in the system's settings, a node's connections go the way the system sends each**: the broker's work, for every
+integration ([`../../broker/system-proxy/`](../../broker/system-proxy/README.md)); the page is told nothing of it.
 
 **With the whole browser on the tunnel, a node runs through it, or does not run.** The node's page then connects through the tunnel: its host runs on the route, so the broker hands the route each
 connect (the name unresolved for a name the grant names, the checked literal for an address), carries a datagram through the route's UDP channel, answers a lookup by DNS-over-HTTPS over a TLS connection the tunnel

@@ -16,7 +16,8 @@ import { closeElectron } from '../support/launch-electron.mjs'
 import { selfSigned } from '../support/self-signed.js'
 import { findChrome, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
-import { launchWithoutDesktop } from '../web3/system-proxy-support.js'
+import { carryContent, launchWithoutDesktop } from '../web3/system-proxy-support.js'
+import type { LoggingProxy } from '../web3/system-proxy-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { FETCH_CODE, READ_CODE, READER_SITE, pageReaderBundle } from '../apps/integrations/page-reader/site.mjs'
@@ -212,6 +213,8 @@ async function reading<T> (app: ElectronApplication, method: 'reads' | 'answers'
 export interface ReaderOptions {
   /** The page server, when the spec started it first to tell a proxy where it is. It is closed with the run. */
   readonly pages?: PageServer
+  /** The proxy of the computer's settings, which then carries the reads of the reader's own site: they go through it like any connection of an integration. */
+  readonly proxy?: Pick<LoggingProxy, 'tunnelTo'>
   /** The environment of the launch beyond the fixtures (a desktop's proxy settings, the address of a DNS server for the name relay). */
   readonly env?: Record<string, string>
   /** The resolver switch of the launch; by default every fixture name is mapped to this computer. */
@@ -226,6 +229,7 @@ export interface ReaderOptions {
 export async function launchReader (options: ReaderOptions = {}): Promise<ReaderRun> {
   const pages = options.pages ?? await startPageServer()
   const rig = await startRig({ v1: await withDeclaredTree(pageReaderBundle()) }, {})
+  if (options.proxy !== undefined) carryContent(options.proxy, rig.gateway)
   let app: ElectronApplication | undefined
   try {
     const rules = options.resolver ?? `--host-resolver-rules=${MAPPED_HOSTS.map((host) => `MAP ${host} 127.0.0.1`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`

@@ -43,7 +43,7 @@ describe('Windows\' proxy settings', () => {
   })
 
   it.each([
-    [1, { kind: 'none' }], [3, { kind: 'manual', proxyRules: 'p.test:8080', exceptions: [] }], [5, { kind: 'script', url: 'http://pac.test/p.pac' }], [9, { kind: 'detect' }], [0x0b, { kind: 'manual', proxyRules: 'p.test:8080', exceptions: [] }]
+    [1, { kind: 'none' }], [3, { kind: 'manual', proxyRules: 'p.test:8080', exceptions: [] }], [5, { kind: 'script', url: 'http://pac.test/p.pac' }], [9, { kind: 'detect' }], [0x0b, { kind: 'manual', proxyRules: 'p.test:8080', exceptions: [], detect: true }]
   ])('read the blob\'s flags %i when no value says otherwise', (flags, expected) => {
     expect(parse({}, blobHex(flags, 'p.test:8080', '', 'http://pac.test/p.pac'))).toEqual(expected)
   })
@@ -70,6 +70,28 @@ describe('Windows\' proxy settings', () => {
     expect(parse({ enable: 0 }, blobHex(1))).toEqual({ kind: 'none' })
   })
 
+  // Every form a proxy switched on or off can leave behind, and the server Chromium on a Windows runner answered for each
+  // ('values' for the ProxyServer value's, 'blob' for the blob's, none for DIRECT). The blob's detection flag changed no answer.
+  describe.each([
+    ['on', 1], ['off', 0], ['not there', undefined]
+  ] as const)('with ProxyEnable %s', (_, enable) => {
+    it.each([['named', 'values.test:3128'], ['empty', ''], ['not there', undefined]] as const)('and ProxyServer %s', (__, server) => {
+      for (const autoDetect of [undefined, 0, 1]) {
+        for (const held of ['proxy', 'no proxy', 'no blob'] as const) {
+          for (const flag of [0, 8]) {
+            const hex = held === 'no blob' ? undefined : blobHex(1 | (held === 'proxy' ? 2 : 0) | flag, 'blob.test:3129')
+            const got = parse({ ...(enable === undefined ? {} : { enable }), ...(server === undefined ? {} : { server }), ...(autoDetect === undefined ? {} : { detect: autoDetect }) }, hex)
+            const named = server !== undefined && server !== ''
+            const chromium = enable === 1
+              ? (named ? server : undefined)
+              : enable === 0 && (named || autoDetect === 0) ? undefined : held === 'proxy' ? 'blob.test:3129' : undefined
+            expect(got.kind === 'manual' ? got.proxyRules : undefined, `AutoDetect ${String(autoDetect)}, ${held}, flag ${String(flag)}`).toBe(chromium)
+          }
+        }
+      }
+    })
+  })
+
   it('are a script when a value names one or the blob does, beside a manual proxy too, since the script is what Chromium asks first', () => {
     const script = { kind: 'script', url: 'http://pac.test/p.pac' }
     expect(parse({ enable: 0, scriptUrl: 'http://pac.test/p.pac' }, blobHex(1))).toEqual(script)
@@ -84,7 +106,7 @@ describe('Windows\' proxy settings', () => {
   it('are detection when a value or the blob says so, and a manual proxy beside detection is still copied', () => {
     expect(parse({ enable: 0, detect: 1 }, blobHex(1))).toEqual({ kind: 'detect' })
     expect(parse({ enable: 0, detect: 0 }, blobHex(9))).toEqual({ kind: 'detect' })
-    expect(parse({ ...MANUAL, detect: 1 }, blobHex(0x0b, '127.0.0.1:3128', '<local>;*.corp.test'))).toEqual({ kind: 'manual', proxyRules: '127.0.0.1:3128', exceptions: ['<local>', '*.corp.test'] })
+    expect(parse({ ...MANUAL, detect: 1 }, blobHex(0x0b, '127.0.0.1:3128', '<local>;*.corp.test'))).toEqual({ kind: 'manual', proxyRules: '127.0.0.1:3128', exceptions: ['<local>', '*.corp.test'], detect: true })
   })
 
   it('carry ProxyServer and ProxyOverride as written: a rule for each scheme, a SOCKS server, a list split at the separators Chromium splits at', () => {

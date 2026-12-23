@@ -255,6 +255,18 @@ describe('how the node stands, as the page itself saw it', () => {
     expect(changed).toHaveBeenCalledTimes(4)
   })
 
+  it('says what keeps a running node from serving, until it no longer does', () => {
+    const changed = vi.fn()
+    const facts = createNodeFacts(changed)
+    facts.starting()
+    facts.running()
+    facts.running('None of its peers answered.')
+    expect(facts.now()).toEqual({ state: 'ready', why: 'None of its peers answered.' })
+    facts.running()
+    expect(facts.now()).toEqual({ state: 'ready' })
+    expect(changed).toHaveBeenCalledTimes(4)
+  })
+
   it('records a start as starting while it runs and running once it has, and hands on what it made', async () => {
     const facts = createNodeFacts()
     let release: () => void = () => {}

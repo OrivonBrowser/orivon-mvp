@@ -46,6 +46,8 @@ export interface GetDeps {
   readonly refusal: (reason: string) => Error
   readonly limit: (reason: string) => Error
   readonly unavailable: (words: string) => Error
+  /** Why the node cannot serve anything now, when it says: told in place of what a read that got no answer says. */
+  readonly standstill?: () => string | undefined
 }
 
 export type Get = (context: IntegrationCallContext, reference: unknown, path?: unknown) => Promise<Uint8Array>
@@ -62,7 +64,7 @@ async function readFile (deps: GetDeps, site: Pick<MountedSite, 'open'>, path: s
 
 /** What a failed read means for the asker: a lie, a missing path and a node that could not serve all end the same way, nothing is handed over and the next provider is asked. */
 function readError (deps: GetDeps, error: unknown): never {
-  if (error instanceof ResolutionError) throw error.failure === 'invalid-name' || error.failure === 'unsupported' ? deps.refusal(clip(error.message)) : deps.unavailable(clip(error.message))
+  if (error instanceof ResolutionError) throw error.failure === 'invalid-name' || error.failure === 'unsupported' ? deps.refusal(clip(error.message)) : deps.unavailable(clip((error.failure === 'unavailable' ? deps.standstill?.() : undefined) ?? error.message))
   throw error
 }
 
