@@ -57,8 +57,7 @@ broker: `spawn` runs a WebAssembly program, `fork` a Web Worker
 ([`ADR-0046`](docs/decisions/ADR-0046-an-app-s-children-live-until-its-last-page-closes.md),
 [`ADR-0040`](docs/decisions/ADR-0040-native-shaped-node-features-run-as-webassembly.md)). Orivon's
 own services are integrations, whose pages and components run in hosts that reach the same broker
-under the grants their declarations name (section Where things live); the verifier host and the Nym
-tunnel are the two services that run in utility processes apart from this path, and a page never
+under the grants their declarations name (section Where things live); the verifier host is the one service that runs in a utility process apart from this path, and a page never
 reaches a node's port.
 
 ## Where things live
@@ -72,7 +71,7 @@ on, what it must never import.
 | [`src/contracts/`](src/contracts/) | the `orivon.*` surface, as types; imports nothing outside itself (`npm run check:contracts`) | **No: the asset** |
 | [`src/broker/`](src/broker/) | the capability broker: pure decisions in `policy/`, grants, handles, tunnel routes, real I/O in `adapters/` | only `transport/` |
 | [`src/loader/`](src/loader/) | how an address becomes an app: manifest, fetch, hash, cache, serve | only `electron/` |
-| [`src/protocols/`](src/protocols/) | how a name or address becomes a page beyond DNS and HTTP: the registry and the load walk, address forms, the verifying readers and gateway scheduling the packages share, the verifier host, the node library, the Nym tunnel | only `verifier-host/`, `local-node/`, `nym-tunnel/` |
+| [`src/protocols/`](src/protocols/) | how a name or address becomes a page beyond DNS and HTTP: the registry and the load walk, address forms, the verifying readers and gateway scheduling the packages share, the verifier host, the node library | only `verifier-host/`, `local-node/` |
 | [`src/packages/`](src/packages/) | every service the browser ships (the Ethereum light client, ENS and `.og`, IPFS, Swarm, EthFS, web3://, the wallet, the network nodes, search, the Web3 Score provider, the default extensions), one folder each, installed at a profile's first start as an added integration is; not core: core reaches a package through two doors, and a package never imports another | `main/` is; `renderer/` is durable DOM code over the bridge |
 | [`src/trust/`](src/trust/) | the Website level | No |
 | [`src/telemetry/`](src/telemetry/) | opt-in statistics: consent, accounting, what is sent | mostly no |
@@ -90,9 +89,9 @@ website holds, in the one grant ledger, and an integration says whether its answ
 ([`ADR-TBD`](docs/decisions/ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md)). What
 core keeps is the machinery between them: the registry, the standards, the code router, the broker, the
 integration host, the name router and the load walk, the Wallet System's generic layers, trust and the Web3
-Score, and the pages that draw what integrations declare. The services still in core, each planned to leave,
-are the AI (the model connections, Claude Code, the agent), the Nym tunnel, the payment facilitators and
-executors, and the chains' payload codecs and decoders of the Wallet System;
+Score, and the pages that draw what integrations declare. AI models, Claude Code, tunnels and swap services are packages. What core still holds of a service, each planned
+to leave, is the direct transfer's row, facilitator and executors, the AI agent's built-in row, and the chains'
+payload codecs and decoders of the Wallet System;
 the ADR lists them, with the files that keep a service's name until the step that moves them, and the service code
 no step names yet.
 
