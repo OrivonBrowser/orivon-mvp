@@ -26,6 +26,7 @@ import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow
 import { noteHostRoad } from './host-road.js'
 import { HOST_LOGIN, setHostLoginCredentials } from '../verifier/host-login-fork.js'
 import { hostFrontCredentials } from './host-front-credentials.js'
+import { noteSystemPass, setSystemRefresh } from './system-ways.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -46,7 +47,7 @@ import { createBridgePriming } from './bridge-priming.js'
 import { isPrimingRequest, primingGate } from './priming-gate.js'
 import { letThroughNetworkServiceHold } from '../sessions/network-service-hold.js'
 import { createDirectFetch } from './direct-fetch.js'
-import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
+import { setMirrorStatusSource, setMirrorWaits } from './proxy-mirror/mirror-status.js'
 import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
@@ -284,11 +285,10 @@ export const routeSubsystem: Subsystem = {
     })
     proxyMirror = mirror
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
-    // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.
+    setMirrorWaits({ next: mirror.nextFinding, onTold: mirror.onTold })
+    // A session set to the name front, the bridge or the name relay's listener is set to a listener of Orivon's own, which opens a name on the integration path through the name chain: the guard accepts exactly those answers.
     setNameFrontAnswer(() => { const port = integrationFronts.nameFront()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
-    // The same for a session set to the bridge, which hands a name on the integration path to the name chain.
     setBridgeAnswer(() => { const port = integrationFronts.bridge()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
-    // And for a session set to the name relay's listener, which opens a host on the integration path through the same opener.
     setRelayAnswer(() => { const port = nameRelay?.port(); return port === undefined ? undefined : frontAnswerOf(port) })
     // And for a session set to one of Orivon's route fronts (a tunnel's, an app's, a website's), which opens such a host through the name router or refuses it.
     setOwnFrontAnswer((answer) => {
@@ -356,7 +356,8 @@ export const routeSubsystem: Subsystem = {
     // Listening from the start, though no session is pointed at it yet.
     await integrationFronts.start().catch((error: unknown) => { console.error('[route]', error instanceof Error ? error.message : 'a front did not start') })
     installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
-    mirror.onPass((pass) => { relay.onPass(pass) })
+    mirror.onPass((pass) => { relay.onPass(pass); noteSystemPass(pass) })
+    setSystemRefresh(mirror.refresh)
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
     const onIntegrationPath = (url: string): boolean => {
@@ -387,7 +388,7 @@ export const routeSubsystem: Subsystem = {
       ensureSiteSession(partition, false)
       return createRequestFetch({ net, session: session.fromPartition(partition), answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundRefusal(record, tunnel ?? lookupKind(origin), routes.activeTunnel()?.principal) === undefined })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, signingIn: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundRefusal(record, tunnel ?? lookupKind(origin), routes.activeTunnel()?.principal) === undefined })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,

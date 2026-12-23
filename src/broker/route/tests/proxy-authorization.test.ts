@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { proxyAuthorization, readProxyChallenge } from '../proxy-authorization.js'
+import { answersPerConnection, proxyAuthorization, readProxyChallenge } from '../proxy-authorization.js'
 
 const LOGIN = { username: 'Mufasa', password: 'Circle of Life' }
 
@@ -65,5 +65,34 @@ describe('the header that answers it', () => {
     const challenge = { kind: 'digest', realm: 'r', stronger: false, digest: { nonce: 'n', qop: true, stale: false } } as const
     expect(proxyAuthorization(challenge, { username: 'a\r\nHost: x', password: 'p' }, 'h:1')).toBeUndefined()
     expect(proxyAuthorization(challenge, { username: 'a"b\\c', password: 'p' }, 'h:1')).toContain('username="a\\"b\\\\c"')
+  })
+})
+
+describe('a challenge only a connection can answer', () => {
+  it.each([
+    [['NTLM']],
+    [['Negotiate']],
+    [['negotiate YIIGZQYGKwYBBQUCoIIGWT']],
+    [['ntlm TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw==']],
+    [['Basic realm="corp"', 'NTLM']],
+    [['Basic realm="corp", Negotiate']],
+    [['NTLM, Negotiate']],
+    [['Digest realm="corp", nonce="abc"', ' Negotiate ']]
+  ])('is read from %j', (values) => {
+    expect(answersPerConnection(values)).toBe(true)
+  })
+
+  it.each([
+    [[]],
+    [['Basic realm="corp"']],
+    [['Digest realm="corp", nonce="abc", qop="auth"']],
+    [['Bearer']],
+    [['Basic realm="needs NTLM, then Negotiate"']],
+    [['Basic realm=NTLM']],
+    [['Basic realm="a\\" Negotiate"']],
+    [['NTLMv2']],
+    [['Negotiated']]
+  ])('is not read from %j: the proxy remembers its client, or the sign-in is another scheme\'s', (values) => {
+    expect(answersPerConnection(values)).toBe(false)
   })
 })

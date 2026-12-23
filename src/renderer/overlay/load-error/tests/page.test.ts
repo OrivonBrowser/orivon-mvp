@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isLoadErrorView, loadErrorActions } from '../page.js'
 
-const VIEW = { title: 'T', body: 'B', address: 'a', name: 'ERR_X', canReport: false }
+const VIEW = { title: 'T', body: 'B', address: 'a', note: '', name: 'ERR_X', canReport: false }
 
 describe('the load-error sheet\'s buttons', () => {
   it('has Try again alone unless main offers the report', () => {
@@ -18,6 +18,6 @@ describe('the load-error sheet\'s buttons', () => {
   it('takes a view with a yes or no on the report and nothing less', () => {
     expect(isLoadErrorView(VIEW)).toBe(true)
     expect(isLoadErrorView({ ...VIEW, canReport: true })).toBe(true)
-    for (const bad of [undefined, null, {}, { ...VIEW, canReport: undefined }, { ...VIEW, canReport: 'yes' }, { ...VIEW, name: 1 }]) expect(isLoadErrorView(bad)).toBe(false)
+    for (const bad of [undefined, null, {}, { ...VIEW, canReport: undefined }, { ...VIEW, canReport: 'yes' }, { ...VIEW, name: 1 }, { ...VIEW, note: undefined }]) expect(isLoadErrorView(bad)).toBe(false)
   })
 })

@@ -16,8 +16,9 @@ import type { TunnelKind } from '../../route-state.js'
 import { createRelayFailures, RelayRefusal } from '../relay-failures.js'
 import { createRelayCarrier, createRelayOpener } from '../relay-opener.js'
 import type { RelayOpenerDeps } from '../relay-opener.js'
-import type { LookupAbout, ProxyEntry } from '../proxied-lookup.js'
-import { closeAll, keep, readBytes, startConnectProxy, startEcho } from './upstream-fixtures.test-helpers.js'
+import type { ProxyEntry } from '../../../../broker/route/proxy-upstream.js'
+import type { LookupAbout } from '../proxied-lookup.js'
+import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(async () => {

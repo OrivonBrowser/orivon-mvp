@@ -10,7 +10,8 @@ import type { IsFoundName } from '../found-names.js'
 import { FrontRefusal } from '../front.js'
 import type { ForwardJudge, FrontTarget } from '../front.js'
 import { asChromiumReads } from '../name-relay/relay-opener.js'
-import { answersPerConnection, RelayRefusal } from '../name-relay/relay-failures.js'
+import { answersPerConnection } from '../../../broker/route/proxy-authorization.js'
+import { RelayRefusal } from '../name-relay/relay-failures.js'
 import type { RefusalWord } from '../name-relay/relay-failures.js'
 
 /** The host a session's request is made to so that the bridge's sign-in is answered in advance (`../bridge-priming.ts`): the bridge refuses it, counts nothing and asks nobody, and no site has the name. */

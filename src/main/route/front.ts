@@ -88,7 +88,9 @@ export interface RouteFrontOptions {
 export const EARLY_LIMIT_BYTES = 64 * 1024
 
 const USERNAME = 'orivon'
-const PROXY_AUTHENTICATE = 'Basic realm="orivon-route"'
+/** The realm a front names in its challenge, which is Orivon's to answer and never the person's. */
+export const FRONT_REALM = 'orivon-route'
+const PROXY_AUTHENTICATE = `Basic realm="${FRONT_REALM}"`
 /**
  * Set on every answer the front makes itself to a plain http request: a refusal, a caller without the secret, a route that failed. A listener on the session sees
  * the front's answer as it sees a site's, so this is how the two are told apart (`found-discovery.ts`). An answer forwarded from the route never carries it: the
@@ -137,7 +139,7 @@ function absoluteHttpTarget (text: string): { host: string, port: number, author
  * setting answers each scheme for itself, so every port but 443 is asked about under both. Undefined for a host that is no URL's,
  * which only a front with `open` refuses.
  */
-function connectUrls (host: string, port: number): readonly string[] | undefined {
+export function connectUrls (host: string, port: number): readonly string[] | undefined {
   const authority = host.includes(':') ? `[${host}]` : host
   const about = (scheme: 'http' | 'https'): string => new URL(`${scheme}://${authority}:${String(port)}/`).href
   try {
