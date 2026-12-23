@@ -7,7 +7,8 @@ const state = vi.hoisted(() => ({
   given: [] as Array<() => void>,
   changed: [] as Array<() => void>,
   signIns: { pageLoading: vi.fn((_byPerson: boolean) => false), proxyMoved: vi.fn() },
-  byPerson: true
+  byPerson: true,
+  tab: { isDestroyed: () => false, isLoading: () => false, reload: vi.fn() }
 }))
 vi.mock('../../auth/proxy-sign-in-state.js', () => ({
   onProxyAsks: (listener: (asks: boolean) => void) => { state.asks.push(listener) },
@@ -15,6 +16,7 @@ vi.mock('../../auth/proxy-sign-in-state.js', () => ({
   onProxyAnswersChanged: (listener: () => void) => { state.changed.push(listener) },
   proxySignIns: state.signIns
 }))
+vi.mock('electron', () => ({ webContents: { fromId: (id: number) => id === 7 ? state.tab : undefined } }))
 vi.mock('../../auth/person-opened.js', () => ({ openedByPerson: () => state.byPerson }))
 
 const { announceNetworkReturn } = await import('../ethereum-signals.js')
@@ -25,8 +27,7 @@ const host = { send: vi.fn() }
 const renewal = { networkReturned: vi.fn(), proxyAnswers: vi.fn() }
 const node = { reconsider: vi.fn(), signInsChanged: vi.fn() }
 retryWhenPossible({ host, renewal, nodes: [node] })
-const tab = { id: 7, isDestroyed: () => false, isLoading: () => false, reload: vi.fn() }
-waitingPages.created(tab as never)
+const { tab } = state
 
 /** What was set going since the last look. */
 function set (): Record<string, number | unknown[]> {

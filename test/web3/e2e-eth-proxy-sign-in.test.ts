@@ -187,14 +187,20 @@ describe.skipIf(process.platform !== 'linux')('a computer whose proxy asks for a
     const html = await pageHtml('one.eth', 'Your proxy asks for a sign-in')
     expect(html).toContain('Sign in to the proxy')
     expect(html, 'the page does not load again by itself').not.toContain('http-equiv="refresh"')
-    const shown = running().windows().find((one) => one.url().startsWith('https://one.eth'))
-    if (shown !== undefined) await shoot(running(), chrome, shown, 'proxy-asks-page')
+    const shown = running().windows().find((one) => one.url().startsWith('https://one.eth')) as Page
+    await shoot(running(), chrome, shown, 'proxy-asks-page')
     await delay(8_000)
     expect(await overlayShown(running(), 'auth-sheet'), 'no request in the background asks again').toBe(false)
 
-    await running().evaluate(async ({ webContents }) => {
-      await webContents.getAllWebContents().find((one) => one.getURL().startsWith('https://one.eth'))?.executeJavaScript('document.getElementById("sign-in-to-proxy").click()', true)
-    })
+    // A page that loads itself again, by a script here, is not the person: its request goes unanswered as before.
+    const before = proxy.seen.length
+    await shown.evaluate(() => { document.getElementById('sign-in-to-proxy')?.click() }).catch(() => {})
+    expect(await waitFor(() => proxy.seen.length > before), 'the page loaded again, and what it needs was asked for').toBe(true)
+    expect(await pageHtml('one.eth', 'Your proxy asks for a sign-in')).toContain('Sign in to the proxy')
+    await delay(ABSENCE_SETTLE_MS)
+    expect(await overlayShown(running(), 'auth-sheet')).toBe(false)
+
+    await safely(shown.click('#sign-in-to-proxy'))
     await answer(ANN)
     expect((await waitForTab(chrome, { title: TITLE }, 60_000)).ok, 'the page opened by itself').toBe(true)
   }, TIMEOUT_MS)

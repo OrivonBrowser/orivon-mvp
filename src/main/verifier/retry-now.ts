@@ -1,6 +1,7 @@
 // What makes everything a verified page needs try again at once, instead of when its own wait ends: the computer is back online, or a
 // proxy that asked for a sign-in has been given one. Also keeps the host told that a proxy asks, which its error pages then say.
 
+import { webContents } from 'electron'
 import type { ToHost } from '../../protocols/verifier-host/protocol.js'
 import { openedByPerson } from '../auth/person-opened.js'
 import { onProxyAnswersChanged, onProxyAsks, onProxySignedIn, proxySignIns } from '../auth/proxy-sign-in-state.js'
@@ -40,7 +41,7 @@ export function retryWhenPossible ({ host, renewal, nodes }: RetryDeps): void {
 
 /** A page of the verifier's loads in this tab. If a proxy refused what such a page needs, that is asked for again now, while there is a tab to ask over. */
 export function pageAsked (contentsId: number | undefined): void {
-  waitingPages.requested(contentsId)
-  const contents = contentsId === undefined ? undefined : waitingPages.contents(contentsId)
+  const contents = contentsId === undefined ? undefined : webContents.fromId(contentsId)
+  if (contents !== undefined) waitingPages.requested(contents)
   if (proxySignIns.pageLoading(contents !== undefined && openedByPerson(contents))) retry()
 }

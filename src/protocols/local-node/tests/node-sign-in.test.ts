@@ -105,6 +105,7 @@ describe('a node whose proxy asks for a sign-in', () => {
     const held = refused(n.connect(4001))
     await vi.waitFor(() => { expect(silent.size).toBe(1) })
     await n.connect(4002)
+    expect(corp.seen.find(({ requestLine }) => requestLine.includes(':4002 '))?.headers['proxy-authorization'], 'one nobody has judged yet is not sent ahead').toBeUndefined()
     n.reset()
     await held
   }, 10_000)
