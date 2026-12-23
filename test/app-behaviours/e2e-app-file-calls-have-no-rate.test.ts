@@ -28,7 +28,7 @@ it('[app:file-calls-have-no-rate] thousands of file calls, hundreds in flight, a
         stat: (path: string) => Promise<{ size: number }>
         readdir: (path: string) => Promise<readonly string[]>
         readFileSync: (path: string) => Uint8Array
-        open: (path: string, flags: string) => Promise<{ write: (data: Uint8Array, position: number) => Promise<number>, close: () => Promise<void> }>
+        open: (path: string, flags: string) => Promise<{ write: (opts: { position: number, data: Uint8Array }) => Promise<number>, close: () => Promise<void> }>
       } } }).orivon.fs
       await fs.writeFile('d/a', new Uint8Array([1]))
       const refused: string[] = []
@@ -50,7 +50,7 @@ it('[app:file-calls-have-no-rate] thousands of file calls, hundreds in flight, a
         }
       }))
       const file = await fs.open('d/h', 'w')
-      await Promise.all(Array.from({ length: 1000 }, async (_, at) => { await count(async () => await file.write(new Uint8Array([2]), at)) }))
+      await Promise.all(Array.from({ length: 1000 }, async (_, at) => { await count(async () => await file.write({ position: at, data: new Uint8Array([2]) })) }))
       await file.close()
       for (let i = 0; i < 2000; i++) await count(() => fs.readFileSync('d/a'))
       return { answered, refused: refused.slice(0, 5) }
