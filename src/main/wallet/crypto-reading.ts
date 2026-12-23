@@ -22,6 +22,8 @@ import type { RequestReading, SignFlowDeps } from './sign-flow.js'
 import { mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
+/** The tag a line of the log begins with. One in a Crypto's note is dropped, so its words never read as a line another part of the browser wrote. */
+const TAG = /^\[[^\]]*\] */
 /** A request with no risk of the Crypto's is asked at High. */
 const UNSAID_RISK = 8
 /** The longest the addresses published for a site are waited for. */
@@ -113,8 +115,8 @@ export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSou
   }
   if (reading === null) return { facts: shell(UNREADABLE_FACTS), risk: 'severe', score: rating.score, names: [], conditions: [], unread: true }
 
-  if (reading.note !== undefined) say(`[sheet-words] ${cleanLine(crypto.by.name, 60)}: ${cleanLine(reading.note, 80)}`)
-  if (rating.code !== undefined && rating.code !== 'by-code') say(`[sheet-words] no code id: ${rating.code}`)
+  if (reading.note !== undefined) say(`[sheet-words] ${cleanLine(crypto.by.name, 60)}: ${cleanLine(reading.note, 80).replace(TAG, '')}`)
+  if (rating.code !== undefined) say(`[sheet-words] ${rating.code === 'by-code' ? 'rated by its code' : `no code id: ${rating.code}`}`)
   const power = subjects.find((subject) => subject.role === 'power')
   return {
     facts: withSpenderNamed(shell(quoted(reading.facts)), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id)),

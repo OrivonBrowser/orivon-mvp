@@ -197,7 +197,9 @@ async function sheetOf (id: string, to: string, data: string, answer: 'reject' |
   return read
 }
 
-const wordsLines = (): string[] => mainOutput(app).split('\n').filter((line) => line.includes('[sheet-words]')).map((line) => line.slice(line.indexOf('[sheet-words]')))
+const BY_CODE = '[sheet-words] rated by its code'
+/** The lines the signing sheet leaves in the log, without the name of the Crypto that read the request. */
+const wordsLines = (): string[] => mainOutput(app).split('\n').filter((line) => line.includes('[sheet-words]')).map((line) => line.slice(line.indexOf('[sheet-words]')).replace('[sheet-words] Orivon Ethereum: ', '[sheet-words] '))
 
 it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider that explains the function says it does, with the values read from the data and the signer marked, and keeps the sentence in a tight window', async () => {
   const before = wordsLines().length
@@ -213,8 +215,8 @@ it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider t
     shown: true,
     folded: []
   })
-  // The Account draws its panel in the sheet, which leaves no Details list: the provider's note goes in the block, under its label.
-  expect(roomy.explain?.note).toBe(`What ${FIRST} says ${NOTE}`)
+  // The provider's note is on the sheet once, under its label: in the block where the Account draws its panel, else in the Details list.
+  expect([roomy.explain?.note ?? '', ...roomy.details].filter((text) => text.startsWith(`What ${FIRST} says`) && text.endsWith(NOTE)), JSON.stringify(roomy.details)).toHaveLength(1)
   expect(roomy.shellRows.concat(roomy.payloadRows).some((row) => row.startsWith('Data:'))).toBe(false)
   expect(roomy.saidChips).toEqual([])
   expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk medium by flag`])
@@ -291,7 +293,7 @@ it('[app:eth-0-1-sign-rates-a-copy-by-its-code] explains a call to a per-person 
   expect(copy.operation).toBe(`Operation L3 (${FIRST})`)
   expect(copy.explain).toMatchObject({ caption: `${FIRST} explains`, does: 'Reserves a name for you before it is paid for', tags: [] })
   expect([copy.risk, copy.confirm]).toEqual(['Low risk', 'Sign'])
-  expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk low by agreed; by code`])
+  expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk low by agreed`, BY_CODE])
   expect(first.asked).toContain(`/score/operation/${bucketOf(CODE_ID)}.json`)
 
   const calls = rpc.calls.filter((call) => String(call.params[0]).toLowerCase() === CLONE).map((call) => call.method)
@@ -309,7 +311,7 @@ it('[app:eth-0-1-sign-rates-a-copy-by-its-code] explains a call to a per-person 
     expect(off.operation).toContain('not rated')
     expect(off.explain).toBeNull()
     expect([off.risk, off.confirm]).toEqual(['High risk', 'Sign (press twice)'])
-    expect(wordsLines()).toEqual(['[sheet-words] not explained: none; risk high by not-judged; no code id: not-proven'])
+    expect(wordsLines()).toEqual(['[sheet-words] not explained: none; risk high by not-judged', '[sheet-words] no code id: not-proven'])
   } finally {
     await closeElectron(app).catch(() => {})
     app = proven.app
@@ -351,10 +353,10 @@ it('[app:eth-0-1-sign-explains-the-calls-a-multicall-makes] draws the sentence o
 
   const said = wordsLines().slice(before)
   expect(said).toEqual([
-    `[sheet-words] explained by ${FIRST}; 2 items; risk low by agreed; by code`,
-    `[sheet-words] explained by ${FIRST}; 5 items; risk low by agreed; by code`,
-    '[sheet-words] not explained: no-fit (item-unexplained); risk high by no-fit; by code',
-    '[sheet-words] not explained: no-fit (dns-name); risk high by no-fit; by code'
+    `[sheet-words] explained by ${FIRST}; 2 items; risk low by agreed`, BY_CODE,
+    `[sheet-words] explained by ${FIRST}; 5 items; risk low by agreed`, BY_CODE,
+    '[sheet-words] not explained: no-fit (item-unexplained); risk high by no-fit', BY_CODE,
+    '[sheet-words] not explained: no-fit (dns-name); risk high by no-fit', BY_CODE
   ])
   for (const line of said) for (const secret of [CLONE, SIGNER, 'alice', 'example.eth', RESOLVER, setAddressData('alice.v1.example.eth').slice(0, 8)]) expect(line.toLowerCase()).not.toContain(secret.toLowerCase())
 }, QA_TEST_TIMEOUT_MS * 5)
