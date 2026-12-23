@@ -4,12 +4,15 @@
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { CutLoads, watchCutLoads } from './cut-loads.js'
 import type { PageLoads } from './session-checks.js'
+import { watchWaitingPages } from './waiting-pages.js'
 import type { App } from 'electron'
 
 export interface PageLoadDeps {
   readonly renewal: { readonly hurry: () => void, readonly renewForHost: () => Promise<void> | undefined }
   /** Whether a host is on its way up. */
   readonly hostComing: () => boolean
+  /** A page was asked for in the tab with these web contents. */
+  readonly pageAsked: (contentsId: number | undefined) => void
 }
 
 export interface VerifierPageLoads extends PageLoads {
@@ -18,7 +21,7 @@ export interface VerifierPageLoads extends PageLoads {
   readonly watch: (app: Pick<App, 'on'>) => void
 }
 
-export function verifierPageLoads ({ renewal, hostComing }: PageLoadDeps): VerifierPageLoads {
+export function verifierPageLoads ({ renewal, hostComing, pageAsked }: PageLoadDeps): VerifierPageLoads {
   let lost = 0
   const cutLoads = new CutLoads({ hostsLost: () => lost, hostComing })
   return {
@@ -26,6 +29,7 @@ export function verifierPageLoads ({ renewal, hostComing }: PageLoadDeps): Verif
       // A page asked for (typed, reloaded, Try again) ends the wait after a failed checkpoint fetch.
       renewal.hurry()
       cutLoads.requested(page)
+      pageAsked(page.webContentsId)
     },
     // A name the light client proves waits for a checkpoint being asked for; an address needs none.
     waitsFor: (url) => {
@@ -33,6 +37,9 @@ export function verifierPageLoads ({ renewal, hostComing }: PageLoadDeps): Verif
       return namespace === undefined || namespace.endsWith(':') ? undefined : renewal.renewForHost()
     },
     hostLost: () => { lost++ },
-    watch: (app) => { watchCutLoads(app, cutLoads) }
+    watch: (app) => {
+      watchCutLoads(app, cutLoads)
+      watchWaitingPages(app)
+    }
   }
 }

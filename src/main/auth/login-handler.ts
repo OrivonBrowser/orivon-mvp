@@ -1,10 +1,13 @@
-// What happens when a server asks for a username and password: a tab gets a sheet, anything else keeps
-// Electron's own answer (cancel). Pure over its dependencies, so a fake app can drive it.
+// What happens when a server or a proxy asks for a username and password. A server: a tab gets a sheet, anything else keeps
+// Electron's own answer (cancel). A proxy is everybody's: proxy-login.ts answers it. Pure over its dependencies, so a fake app can
+// drive it.
 import type { AuthenticationResponseDetails, AuthInfo, WebContents } from 'electron'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { AUTH_SHEET_OVERLAY } from './auth-names.js'
 import type { AuthChallenges, AuthServer } from './auth-queue.js'
+import { answerProxy } from './proxy-login.js'
+import type { AskedRequests, ProxyLoginDeps } from './proxy-login.js'
 
 export interface LoginDeps {
   readonly challenges: AuthChallenges
@@ -14,6 +17,7 @@ export interface LoginDeps {
   readonly ask: typeof requestSlot
   /** Shows the address a page is waiting on in the tab, or null to stop: the sheet names its server, the tab names the page. */
   readonly pending?: (contents: WebContents, url: string | null) => void
+  readonly proxies: ProxyLoginDeps & { readonly requests: AskedRequests }
 }
 
 /** `isMainFrame` is reported but not typed. A build that does not report it leaves every request to be judged by the page the tab is on: a frame's navigation is a navigation request too. */
@@ -49,6 +53,11 @@ export function handleLogin (
   // Answered already by a listener ahead of this one (the front of a routed app answers its own proxy's challenge).
   if (event.defaultPrevented === true) return
   const found = contents === null || contents === undefined ? null : deps.findTab(contents)
+  if (info.isProxy) {
+    event.preventDefault()
+    loginToProxy(deps, contents ?? undefined, found, details, info, callback)
+    return
+  }
   // Not a tab (an extension's page, a guest, a shell view, a request of the app's own): Electron cancels it.
   if (found === null || contents === null || contents === undefined) return
   event.preventDefault()
@@ -60,7 +69,7 @@ export function handleLogin (
     return
   }
   const showPending = (url: string | null): void => { deps.pending?.(contents, url) }
-  const server: AuthServer = { scheme: url.protocol.replace(/:$/, ''), host: info.host, port: info.port, isProxy: info.isProxy, realm: info.realm }
+  const server: AuthServer = { scheme: url.protocol.replace(/:$/, ''), host: info.host, port: info.port, isProxy: false, realm: info.realm }
   const mainFrame = details.isMainFrame === true
   const challenge = deps.challenges.add({
     owner: found.window,
@@ -68,9 +77,9 @@ export function handleLogin (
     load: deps.loadOf(contents),
     server,
     first: details.firstAuthAttempt,
-    insecure: !info.isProxy && url.protocol === 'http:',
+    insecure: url.protocol === 'http:',
     // A main-frame request is the page the person asked for; anything else is a part of some page.
-    mismatch: !info.isProxy && !mainFrame && !isPageOfServer(contents.getURL(), server)
+    mismatch: !mainFrame && !isPageOfServer(contents.getURL(), server)
   }, (answer) => {
     showPending(null)
     if (answer === null) callback()
@@ -85,5 +94,24 @@ export function handleLogin (
     overlay: AUTH_SHEET_OVERLAY,
     payload: { id: challenge.id },
     closed: () => { deps.challenges.cancel(challenge.id) }
+  })
+}
+
+/** A request with no web contents is a host process's (Orivon's own); web contents that are no tab (an extension's page, a shell view) get an answer already given, and never a sheet. */
+function loginToProxy (deps: LoginDeps, contents: WebContents | undefined, found: ReturnType<LoginDeps['findTab']>, details: LoginDetails, info: AuthInfo, callback: (username?: string, password?: string) => void): void {
+  const opened = found !== null && details.isMainFrame === true
+  const showPending = (url: string | null): void => { if (opened && contents !== undefined) deps.pending?.(contents, url) }
+  showPending(details.url)
+  void answerProxy(deps.proxies, {
+    info,
+    request: deps.proxies.requests.of(contents === undefined ? `process ${String(details.pid)}` : `contents ${String(contents.id)}`, details.url, details.firstAuthAttempt),
+    ...(found === null || contents === undefined ? {} : { tab: { ...found, contents } }),
+    opened,
+    knownOnly: contents !== undefined && found === null,
+    contents
+  }, (username, password) => {
+    showPending(null)
+    if (username === undefined) callback()
+    else callback(username, password)
   })
 }

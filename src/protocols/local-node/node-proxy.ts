@@ -19,6 +19,8 @@ import { createNodeLookup } from './node-dns.js'
 import type { NodeLookupOptions } from './node-dns.js'
 import type { NodeNetDeps } from './node-net.js'
 import { routedDial, routedFetch } from './node-route.js'
+import { createNodeSignIn } from './node-sign-in.js'
+import type { AskSignIn } from './node-sign-in.js'
 import type { DialLimits, Trace } from './node-route.js'
 import type { AskWay } from './way-source.js'
 
@@ -34,8 +36,10 @@ export const PORT_REST_MS = 5 * 60_000
 const HTTPS_PORT = 443
 
 export interface ProxiedOptions {
-  /** The proxy asks for a sign-in, which the node cannot give. */
-  readonly onSignIn?: () => void
+  /** Asks for the person's answer to a proxy that wants a sign-in; without it none is given. */
+  readonly signIn?: AskSignIn
+  /** The proxy asks for a sign-in nobody gave, or, with true, for a kind the node cannot give. */
+  readonly onSignIn?: (unsupported: boolean) => void
   readonly log?: (line: string) => void
   readonly now?: () => number
   /** The NAT64 prefix of a network with only IPv6, for a connection the system sends outside any proxy. */
@@ -57,6 +61,7 @@ export function createProxyRoute (ask: AskWay, options: ProxiedOptions = {}): Pr
   const refusals = new Map<number, { times: number, restingUntil: number }>()
   // A proxy that keeps connections apart by their sign-in gives the node circuits no page of the person's shares.
   const own = { userId: randomBytes(16).toString('hex'), password: randomBytes(16).toString('hex') }
+  const signIn = createNodeSignIn(options.signIn ?? (async () => ({ none: 'unanswered' })), (unsupported) => { options.onSignIn?.(unsupported) })
   /** Ends every connection opened, or being opened, under the answers of now; replaced when the proxy moves. */
   let current = new AbortController()
 
@@ -74,20 +79,24 @@ export function createProxyRoute (ask: AskWay, options: ProxiedOptions = {}): Pr
 
   async function through (proxies: readonly ProxyEntry[], isolate: boolean, host: string, port: number, signal: AbortSignal): Promise<Socket> {
     let last: UpstreamFailure | undefined
+    let answered: ProxyEntry | undefined
     for (const proxy of proxies) {
       try {
-        const socket = await connectThroughProxy(proxy, host, port, signal, { ...(isolate ? { credentials: own } : {}), ...(options.roots === undefined ? {} : { roots: options.roots }) })
+        const socket = await connectThroughProxy(proxy, host, port, signal, { signIn, ...(isolate ? { credentials: own } : {}), ...(options.roots === undefined ? {} : { roots: options.roots }) })
         refusals.delete(port)
         return socket
       } catch (error) {
         if (!(error instanceof UpstreamFailure)) throw error
         last = error
+        answered = proxy
         // Only a proxy that cannot be reached gives way to the next of the list; one that answered has answered.
         if (error.effect !== 'proxy') break
       }
     }
-    if (last?.word === 'sign-in') options.onSignIn?.()
-    else if (last?.effect === 'final') noteRefusal(port)
+    // A SOCKS proxy has no way to be signed in to here; one asked over CONNECT has said so already.
+    if (last?.word !== 'sign-in') {
+      if (last?.effect === 'final') noteRefusal(port)
+    } else if (answered?.scheme === 'socks5' || answered?.scheme === 'socks4') options.onSignIn?.(true)
     throw last?.effect === 'final' ? refused(port) : fail('unreachable', 'the system\'s proxy could not reach the address', undefined, 'EHOSTUNREACH')
   }
 
@@ -115,6 +124,7 @@ export function createProxyRoute (ask: AskWay, options: ProxiedOptions = {}): Pr
       current.abort()
       current = new AbortController()
       refusals.clear()
+      signIn.forget()
       for (const socket of [...open]) socket.destroy()
     }
   }

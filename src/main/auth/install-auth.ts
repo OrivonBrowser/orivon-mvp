@@ -1,6 +1,6 @@
-// Wires the two questions a server can ask of a tab before it answers: a username and password (`login`) and a
-// client certificate (`select-client-certificate`). Each is answered by a sheet over the tab that asked; anything
-// that is not a tab keeps Electron's own answer, which is no.
+// Wires the two questions a server can ask of a tab before it answers: a username and password (`login`, which a proxy
+// asks too, of Orivon's own requests as well as a tab's) and a client certificate (`select-client-certificate`). Each is
+// answered by a sheet over a tab; for a server or a certificate, anything that is not a tab keeps Electron's own answer, no.
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { askChooser } from './ask-chooser.js'
 import { forgetCertErrors, watchCertErrors } from './cert-error-watch.js'
@@ -11,6 +11,9 @@ import { hostsOfTabs } from './certificate-open.js'
 import { certificates } from './note-certificate.js'
 import { loadOf } from './tab-load.js'
 import { requestSlot } from '../overlays/tab-slots.js'
+import { answerProxy, AskedRequests } from './proxy-login.js'
+import { connectProxySignIns, proxyTransport, proxySignIns } from './proxy-sign-in-state.js'
+import { setProxySignInSource } from '../route/lookup-session.js'
 import { upgradeTracker } from '../privacy/https-fallback.js'
 import { setPendingAddress } from '../shell/signals/pending-address.js'
 
@@ -20,7 +23,9 @@ export const installAuth: ShellInstaller = {
   name: 'auth',
   install: (app, services) => {
     const findTab = (contents: Parameters<typeof services.windows.findTab>[0]): ReturnType<typeof services.windows.findTab> => services.windows.findTab(contents)
-    const login = { challenges, findTab, loadOf, ask: requestSlot, pending: setPendingAddress }
+    connectProxySignIns(findTab)
+    const login = { challenges, findTab, loadOf, ask: requestSlot, pending: setPendingAddress, proxies: { signIns: proxySignIns, transport: proxyTransport, requests: new AskedRequests() } }
+    setProxySignInSource(({ host, port, scheme = '', realm = '' }, callback, request) => { void answerProxy(login.proxies, { info: { host, port, scheme, realm }, request }, callback) })
     const certificate = { findTab, ask: askChooser, formatDate, now: Date.now }
     app.on('login', (event, contents, details, info, callback) => { handleLogin(login, event, contents, details, info, callback) })
     app.on('select-client-certificate', (event, contents, url, list, callback) => { handleSelectClientCertificate(certificate, event, contents, url, list, callback) })

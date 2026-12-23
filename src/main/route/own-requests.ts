@@ -18,6 +18,8 @@ export interface OwnRequests {
   readonly isRouted: (origin: string) => boolean
   /** A request made in the default session, which then is the tunnel's, answering its front. */
   readonly tunnel: OwnFetch
+  /** An ordinary request made again, in the same session, when the system's proxy answered it by asking for a sign-in: this one can give it. */
+  readonly signingIn?: OwnFetch
   /** A request made in a session that follows the system's proxy, for an origin set to off. */
   readonly direct: OwnFetch
   /** That session, for a caller that makes its own requests with `net.request`. */
@@ -142,6 +144,24 @@ async function carryingOnion (onion: boolean, current: OwnRequests, origin: stri
   return await send()
 }
 
+/** How `net.fetch` fails at a proxy that asks for a sign-in: it raises no `login` event for a request of main's, so nobody could answer. */
+const PROXY_ASKED = /\bERR_(PROXY_AUTH_REQUESTED|TUNNEL_CONNECTION_FAILED)\b/
+const PROXY_ASKED_STATUS = 407
+
+/** `ordinary`, made again by a request that can sign in when the system's proxy refused it for want of that. The answer is then kept by the session, so the next one passes the first time. */
+export function signingInToProxies (ordinary: OwnFetch): OwnFetch {
+  return async (url, init) => {
+    try {
+      const response = await ordinary(url, init)
+      if (response.status !== PROXY_ASKED_STATUS || source?.signingIn === undefined) return response
+      response.body?.cancel().catch(() => {})
+    } catch (error) {
+      if (source?.signingIn === undefined || !(error instanceof Error && PROXY_ASKED.test(error.message)) || init?.signal?.aborted === true) throw error
+    }
+    return await source.signingIn(url, init)
+  }
+}
+
 /**
  * `ordinary`, unless the whole browser is on the tunnel, when the request goes through it. `origin` is the website or app
  * the request is about, if any: one the person set to off is asked for directly, and a website with a tunnel of its own is asked
@@ -149,7 +169,8 @@ async function carryingOnion (onion: boolean, current: OwnRequests, origin: stri
  * person's address (or another tunnel's exit) to a site they only open through that tunnel. An onion address is refused unless
  * the request leaves through the person's own SOCKS5 tunnel: no other way out passes the name on unresolved.
  */
-export function ownFetch (ordinary: OwnFetch, origin?: string): OwnFetch {
+export function ownFetch (sent: OwnFetch, origin?: string): OwnFetch {
+  const ordinary = signingInToProxies(sent)
   return async (url, init) => {
     const onion = isOnionUrl(url)
     if (source !== undefined) await sessionsFollowSetting(source)

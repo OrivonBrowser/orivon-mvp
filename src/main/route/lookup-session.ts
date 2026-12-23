@@ -5,6 +5,7 @@
 // for one: the request answers the front's proxy challenge itself, through `answerRouteChallenge`.
 
 import type { Session } from 'electron'
+import type { AnswerChallenge, ProxyChallenge } from '../../loader/electron/request-fetch.js'
 
 type LookupSessionSource = (origin: string) => Promise<Session | undefined>
 
@@ -30,20 +31,30 @@ export function setRouteChallengeSource (next: RouteChallengeSource): void {
   challenge = next
 }
 
-/** For a `login` listener on a request made from main: signs in to an app's front, and cancels any other challenge, as a request with no listener does. */
-export function answerRouteChallenge (info: Parameters<RouteChallengeSource>[0], callback: (username?: string, password?: string) => void): void {
-  const credentials = challenge?.(info)
-  if (credentials === undefined) callback()
-  else callback(credentials.username, credentials.password)
+/** Answers a challenge of a proxy that is none of Orivon's fronts: with what the person gave for that very proxy, or with nothing, which cancels it. */
+type ProxySignInSource = (info: ProxyChallenge, callback: Parameters<AnswerChallenge>[1], request: { readonly url: string }) => void
+let systemProxy: ProxySignInSource | undefined
+
+/** Called once at start by whoever asks the person. */
+export function setProxySignInSource (next: ProxySignInSource): void {
+  systemProxy = next
 }
 
-/** For a `login` listener on a request made from main: signs in only where `source` answers (the name relay's listener), and cancels every other challenge, an app's front's included. */
-export function answerChallengeOnly (source: () => RouteChallengeSource | undefined): (info: Parameters<RouteChallengeSource>[0], callback: (username?: string, password?: string) => void) => void {
-  return (info, callback) => {
-    const credentials = source()?.(info)
-    if (credentials === undefined) callback()
-    else callback(credentials.username, credentials.password)
-  }
+function answerWith (source: RouteChallengeSource | undefined, info: ProxyChallenge, callback: Parameters<AnswerChallenge>[1], request: Parameters<AnswerChallenge>[2] | undefined): void {
+  const credentials = source?.(info)
+  if (credentials !== undefined) callback(credentials.username, credentials.password)
+  else if (info.isProxy && request !== undefined && systemProxy !== undefined) systemProxy(info, callback, request)
+  else callback()
+}
+
+/** For a `login` listener on a request made from main: signs in to an app's front, and to the system's proxy with what the person gave for it when `request` says what asks. */
+export function answerRouteChallenge (info: ProxyChallenge, callback: Parameters<AnswerChallenge>[1], request?: Parameters<AnswerChallenge>[2]): void {
+  answerWith(challenge, info, callback, request)
+}
+
+/** For a `login` listener on a request made from main in a session that no front carries: signs in where `source` answers (the name relay's listener), and to the system's proxy. */
+export function answerChallengeOnly (source: () => RouteChallengeSource | undefined): AnswerChallenge {
+  return (info, callback, request) => { answerWith(source(), info, callback, request) }
 }
 
 /**

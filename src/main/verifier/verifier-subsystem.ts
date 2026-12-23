@@ -33,21 +33,21 @@ import { answerNamesHere } from './resolver-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
-import { announceEthereumConnecting, onNetworkReturn } from './ethereum-signals.js'
+import { announceEthereumConnecting } from './ethereum-signals.js'
+import { pageAsked, retryWhenPossible } from './retry-now.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs, type EthTestSeam } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { chooseNameEvidence } from './name-evidence.js'
 import { lastProvenance } from './kept-provenance.js'
 import type { NameEvidence } from './name-evidence.js'
-import { lightClientLog, lightClientView } from './status-view.js'
+import { lightClientLog, lightClientView, type LightClientView } from './status-view.js'
 import { lightClientConfig, tellNoCheckpoint } from './light-client-config.js'
 import { verifierPageLoads } from './page-loads.js'
 import { EthServersSource } from './eth-servers-source.js'
 import { ipfsReadFromNode, nodeEndpointNames, swarmEndpoints } from './node-endpoints.js'
 import type { EthServers } from './eth-servers.js'
-import type { LightClientView } from './status-view.js'
 import { answerAddressLookup } from './address-lookup.js'
-import { ccipDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
+import { ccipDirectFor, proxyAsksNow, signInThroughMain, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
@@ -204,7 +204,7 @@ function consensusOf (): { readonly url: string, readonly local: boolean, readon
 }
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, stayedOff: () => { tellStillOff() }, consensus: consensusOf, clockServers: () => { const { executionRpcs, consensusRpc, localEndpoints } = ethServers.current(); return { urls: [...executionRpcs, consensusRpc], local: localEndpoints } }, heard: (place, outcome) => { ethReport.checkpointServer(place, outcome) } })
-const pageLoads = verifierPageLoads({ renewal, hostComing: () => listeningGate.coming() })
+const pageLoads = verifierPageLoads({ renewal, hostComing: () => listeningGate.coming(), pageAsked })
 const ipfsFromNode = (seam: EthTestSeam | undefined): boolean => ipfsReadFromNode(seam, ipfsSourceChoice())
 
 /** Set with the host: tells it that a later attempt at a checkpoint gave none either. */
@@ -240,7 +240,7 @@ async function hostConfig (): Promise<HostConfig> {
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }), ...(seam.needCheckpoint === true && { fixturesNeedCheckpoint: true }) }),
-    shell: hostShell()
+    shell: hostShell(), ...proxyAsksNow()
   }
 }
 
@@ -382,7 +382,7 @@ export const verifierSubsystem: Subsystem = {
     forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, pageLoads) })
     pageLoads.watch(app)
     const host = new HostSupervisor({
-      fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
+      fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1', signInThroughMain }),
       config: hostConfig,
       events: {
         starting: () => {
@@ -465,7 +465,7 @@ export const verifierSubsystem: Subsystem = {
     })
     supervisor = host
     tellStillOff = () => { tellNoCheckpoint(host, renewal, ethServers.current()) }
-    onNetworkReturn(() => { renewal.networkReturned(); host.send({ type: 'network-back' }) })
+    retryWhenPossible({ host, renewal, nodes: NODES.values() })
     const responder = serveShell(host)
     followNodes(NODES, host, changed)
     const lifecycle = new HostLifecycle({

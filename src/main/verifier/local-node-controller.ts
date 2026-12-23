@@ -12,7 +12,8 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
 import type { NodeDns } from '../diagnostics/eth-names-facts.js'
-import type { LocalNodeConfig, LocalNodeState, NodeDnsReading, PinnedFile, RouteEndpoint, SystemWay } from '../../protocols/local-node/protocol.js'
+import type { ProxyEntry } from '../../broker/route/proxy-upstream.js'
+import type { LocalNodeConfig, LocalNodeState, NodeDnsReading, PinnedFile, RouteEndpoint, SignInAnswer, SignInAsk, SystemWay } from '../../protocols/local-node/protocol.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { RefusedToStart } from './process-supervisor.js'
 import type { HostProcess, ProcessInfo } from './process-supervisor.js'
@@ -24,8 +25,11 @@ export const READY_WAIT_MS = 20_000
 /** A refusal is answered from memory for this long before the files are looked at again. */
 export const REFUSAL_MEMORY_MS = 10_000
 
-export function signInReason (identity: NodeIdentity): string {
-  return `your system's proxy asks for a sign-in, which the ${identity.noun} cannot give it`
+/** Why a node stopped at the system's proxy: nobody gave the sign-in it asks for, or it asks for a kind the node has not (`unsupported`). */
+export function signInReason (identity: NodeIdentity, unsupported = false): string {
+  return unsupported
+    ? `your system's proxy asks for a sign-in of a kind the ${identity.noun} cannot give it, such as a Windows account's`
+    : "your system's proxy asks for a sign-in, and it has not been given one"
 }
 
 /** Why a node that reached none of its peers does not get further, said while it goes on trying. */
@@ -40,9 +44,13 @@ export interface NodeProxy {
   readonly applies: () => Promise<boolean>
   /** Which way the system sends a connection. Never rejects: what cannot be told is refused. */
   readonly wayTo: (host: string, port: number) => Promise<SystemWay>
+  /** The person's answer for a proxy that asks the node for a sign-in, one `wayTo` named to it. Never rejects. */
+  readonly signIn?: (ask: SignInAsk) => Promise<SignInAnswer>
   /** Called when the system's proxy came, went or moved. Returns the unsubscribe. */
   readonly onMoved: (listener: () => void) => () => void
 }
+
+const proxyKey = ({ scheme, host, port }: Pick<ProxyEntry, 'scheme' | 'host' | 'port'>): string => `${scheme}://${host}:${String(port)}`
 
 /** The tunnel that carries a node while the whole browser is on the tunnel. */
 export interface NodeRoute {
@@ -127,6 +135,8 @@ export class LocalNodeController {
   private readonly stopWatchingClock: (() => void) | undefined
   /** Counts the starts of the process, so an answer to a route ask goes only to the process that asked. */
   private starts = 0
+  /** The proxies this process was sent through since the system's last moved: a sign-in is given for no other. */
+  private readonly named = new Set<string>()
   /** The one ask of the tunnel in flight: every ask that arrives meanwhile is answered from it. */
   private endpointAsk: Promise<RouteEndpoint> | undefined
 
@@ -136,7 +146,7 @@ export class LocalNodeController {
       fork: deps.fork,
       config: async () => await this.configure(),
       events: {
-        starting: () => { this.starts += 1; this.leaves = undefined; this.lookups = undefined; this.set({ state: 'starting' }) },
+        starting: () => { this.starts += 1; this.named.clear(); this.leaves = undefined; this.lookups = undefined; this.set({ state: 'starting' }) },
         idle: () => { this.set({ state: 'off' }) },
         failed: (stage) => {
           this.portWasTaken = stage === 'port'
@@ -149,10 +159,12 @@ export class LocalNodeController {
         ready: (peers) => { this.set({ state: 'ready', peers }) },
         wayAsk: (id, host, port) => { this.answerWay(id, host, port).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for a way failed:`, error) }) },
         noPeerReached: () => { if (this.current.state === 'starting' && (this.current.peers ?? 0) === 0) this.set({ ...this.current, reason: NO_PEER_REASON }) },
-        proxySignIn: () => {
-          console.error(`[${deps.kind.name}] ${signInReason(deps.kind)}`)
+        signInAsk: (id, ask) => { this.answerSignIn(id, ask).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for a sign-in failed:`, error) }) },
+        proxySignIn: (unsupported) => {
+          const reason = signInReason(deps.kind, unsupported)
+          console.error(`[${deps.kind.name}] ${reason}`)
           this.supervisor.idle()
-          this.refuse(signInReason(deps.kind))
+          this.refuse(reason)
         },
         routeAsk: (id) => { this.answerRoute(id).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for its route failed:`, error) }) },
         down: (reason, restarting) => {
@@ -363,6 +375,7 @@ export class LocalNodeController {
    */
   private proxyMoved (): void {
     this.proxyMoves += 1
+    this.named.clear()
     const path = this.path()
     if (path === 'proxy') this.supervisor.send({ type: 'route-reset' })
     if (path !== 'direct') return
@@ -386,7 +399,17 @@ export class LocalNodeController {
       // An answer from before the proxy moved is no answer: it is asked again.
       way = this.leaves === 'proxy' && this.deps.route?.required() !== true ? await this.deps.proxy.wayTo(host, port) : { kind: 'refused' }
     }
-    if (asker === this.starts) this.supervisor.send({ type: 'way', id, way })
+    if (asker !== this.starts) return
+    if (way.kind === 'proxies') for (const proxy of way.proxies) this.named.add(proxyKey(proxy))
+    this.supervisor.send({ type: 'way', id, way })
+  }
+
+  /** The person's answer for a proxy this very process was sent through; nothing for any other a node could name. */
+  private async answerSignIn (id: number, ask: SignInAsk): Promise<void> {
+    const asker = this.starts
+    const known = this.leaves === 'proxy' && this.named.has(proxyKey(ask.proxy))
+    const answer: SignInAnswer = known ? await this.deps.proxy.signIn?.(ask) ?? { none: 'unanswered' } : { none: 'unanswered' }
+    if (asker === this.starts) this.supervisor.send({ type: 'sign-in', id, answer })
   }
 
   /** A routed node asks where its tunnel is; it is answered with the address, or with why there is none, and only if it is still the process that asked and the tunnel still carries it. */

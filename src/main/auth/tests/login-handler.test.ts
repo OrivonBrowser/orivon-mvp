@@ -4,12 +4,18 @@ import type { SlotAsk } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { AuthChallenges } from '../auth-queue.js'
 import { handleLogin, isPageOfServer } from '../login-handler.js'
+import { AskedRequests } from '../proxy-login.js'
+import { raiseProxySheet } from '../proxy-sheet.js'
+import type { ProxyTab } from '../proxy-sheet.js'
+import { ProxySignIns } from '../proxy-sign-ins.js'
 
 const WINDOW = {} as ShellWindow
 const TAB = {} as WebContents
 const PAGE = 'https://site.example/page'
 
-function setup (over: { tab?: boolean, pageUrl?: string } = {}): {
+const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
+
+function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean } = {}): {
   deps: Parameters<typeof handleLogin>[0]
   challenges: AuthChallenges
   asks: SlotAsk[]
@@ -22,14 +28,22 @@ function setup (over: { tab?: boolean, pageUrl?: string } = {}): {
   const asks: SlotAsk[] = []
   const cancel = vi.fn()
   const pending: Array<string | null> = []
-  const contents = { getURL: () => over.pageUrl ?? PAGE } as unknown as WebContents
+  const contents = { id: 7, getURL: () => over.pageUrl ?? PAGE } as unknown as WebContents
+  const sheet = { challenges, ask: (ask: SlotAsk) => { asks.push(ask); return { cancel } }, loadOf: () => 1 }
+  const signIns = new ProxySignIns<ProxyTab>({
+    waitingTab: (besides) => over.waiting === true && besides === undefined ? { window: WINDOW, tabId: 'waiting', contents: TAB } : undefined,
+    inFront: () => true,
+    raise: (...args) => raiseProxySheet(sheet, ...args),
+    changed: () => undefined,
+    given: () => undefined,
+    log: () => undefined
+  })
   return {
     deps: {
-      challenges,
+      ...sheet,
       findTab: (candidate) => candidate === contents && over.tab !== false ? { window: WINDOW, tabId: 't1' } : null,
-      loadOf: () => 1,
-      ask: (ask) => { asks.push(ask); return { cancel } },
-      pending: (_contents, url) => { pending.push(url) }
+      pending: (_contents, url) => { pending.push(url) },
+      proxies: { signIns, transport: async () => 'http', requests: new AskedRequests() }
     },
     challenges, asks, cancel, contents, pending
   }
@@ -117,9 +131,10 @@ describe('handleLogin', () => {
     expect(s.cancel).toHaveBeenCalledOnce()
   })
 
-  it('flags a proxy, never calls it insecure, and never compares it with the page', () => {
+  it('flags a proxy, never calls it insecure, and never compares it with the page', async () => {
     const s = setup()
     run(s, details({ url: 'http://example.com/', isMainFrame: false }), info({ isProxy: true, host: 'proxy.lan', port: 3128 }))
+    await settle()
     expect(s.challenges.get('c1')).toMatchObject({ insecure: false, mismatch: false, server: { isProxy: true } })
   })
 
@@ -174,6 +189,108 @@ describe('handleLogin', () => {
     s.challenges.answer('c1', { username: 'alice', password: 'no' })
     run(s, details({ firstAuthAttempt: false }))
     expect(s.challenges.get('c2')).toMatchObject({ first: false, username: 'alice' })
+  })
+})
+
+describe('a proxy\'s challenge', () => {
+  const PROXY = info({ isProxy: true, host: 'proxy.lan', port: 3128, realm: 'Corp' })
+  const HOST = { isMainFrame: false, isRequestForNavigation: false, pid: 40 }
+  const submit = (s: ReturnType<typeof setup>, id: string, password: string): void => { s.challenges.answer(id, { username: 'ann', password }) }
+
+  it('is asked over the tab whose page met it, and the page it waits for is shown meanwhile', async () => {
+    const s = setup()
+    const { prevented, callback } = run(s, details({ url: 'http://news.example/' }), PROXY)
+    await settle()
+    expect(prevented).toBe(true)
+    expect(s.asks).toMatchObject([{ tabId: 't1', slot: 'center', overlay: 'auth-sheet', payload: { id: 'c1' } }])
+    submit(s, 'c1', 'right')
+    await settle()
+    expect(callback).toHaveBeenCalledWith('ann', 'right')
+    expect(s.pending).toEqual(['http://news.example/', null])
+  })
+
+  it('from a host process, which has no page, is asked over a tab that waits, and answered once for all its requests', async () => {
+    const s = setup({ waiting: true })
+    const calls = ['https://one.example/', 'https://two.example/'].map((url) => run(s, details({ ...HOST, url }), PROXY, null))
+    await settle()
+    expect(s.asks).toMatchObject([{ tabId: 'waiting' }])
+    submit(s, 'c1', 'right')
+    await settle()
+    for (const { prevented, callback } of calls) {
+      expect(prevented).toBe(true)
+      expect(callback.mock.calls).toEqual([['ann', 'right']])
+    }
+    const later = run(s, details({ url: 'http://news.example/' }), PROXY)
+    await settle()
+    expect(later.callback).toHaveBeenCalledWith('ann', 'right')
+    expect(s.asks).toHaveLength(1)
+  })
+
+  it('from a host process while no tab waits ends the request, with no sheet', async () => {
+    const s = setup()
+    const { callback } = run(s, details(HOST), PROXY, null)
+    await settle()
+    expect(callback.mock.calls).toEqual([[]])
+    expect(s.asks).toEqual([])
+  })
+
+  it('asks again with the username when the answer was wrong, and tells one request\'s refusal from another\'s first ask', async () => {
+    const s = setup({ waiting: true })
+    const [a, b] = ['https://one.example/', 'https://two.example/']
+    run(s, details({ ...HOST, url: a }), PROXY, null)
+    await settle()
+    submit(s, 'c1', 'wrong')
+    await settle()
+    const again = run(s, details({ ...HOST, url: a, firstAuthAttempt: false }), PROXY, null)
+    const other = run(s, details({ ...HOST, url: b }), PROXY, null)
+    await settle()
+    expect(s.challenges.get('c2')).toMatchObject({ first: false, username: 'ann' })
+    expect(other.callback, 'the refused answer is not tried for another request').not.toHaveBeenCalled()
+    submit(s, 'c2', 'right')
+    await settle()
+    expect([again.callback.mock.calls, other.callback.mock.calls]).toEqual([[['ann', 'right']], [['ann', 'right']]])
+  })
+
+  it('from web contents that are no tab gets an answer already given, and never a sheet', async () => {
+    const s = setup({ waiting: true })
+    const page = { id: 9, getURL: () => 'chrome-extension://x/' } as unknown as WebContents
+    const before = run(s, details(HOST), PROXY, page)
+    await settle()
+    expect(before.callback).toHaveBeenCalledWith()
+    expect(s.asks).toEqual([])
+    run(s, details(HOST), PROXY, null)
+    await settle()
+    submit(s, 'c1', 'right')
+    const after = run(s, details(HOST), PROXY, page)
+    await settle()
+    expect(after.callback).toHaveBeenCalledWith('ann', 'right')
+  })
+
+  it('of one of Orivon\'s own fronts that nobody answered is cancelled: it is no proxy the person knows', async () => {
+    const s = setup({ waiting: true })
+    const { callback } = run(s, details(), info({ isProxy: true, host: '127.0.0.1', port: 41_234, realm: 'orivon-route' }))
+    await settle()
+    expect(callback).toHaveBeenCalledWith()
+    expect(s.asks).toEqual([])
+  })
+
+  it('is over when its sheet goes with the tab, and turned away when the person closes it', async () => {
+    const gone = setup({ waiting: true })
+    const first = run(gone, details(HOST), PROXY, null)
+    await settle()
+    gone.asks[0]?.closed('tab-closed')
+    await settle()
+    expect(first.callback).toHaveBeenCalledWith()
+    run(gone, details(HOST), PROXY, null)
+    await settle()
+    expect(gone.asks, 'nobody said no: the next request asks').toHaveLength(2)
+    const away = setup({ waiting: true })
+    run(away, details(HOST), PROXY, null)
+    await settle()
+    away.asks[0]?.closed('escape')
+    run(away, details(HOST), PROXY, null)
+    await settle()
+    expect(away.asks).toHaveLength(1)
   })
 })
 

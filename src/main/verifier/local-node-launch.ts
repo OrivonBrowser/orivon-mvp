@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
 import { envName } from '../../protocols/local-node/protocol.js'
+import { signInForNode } from '../auth/proxy-sign-in-state.js'
 import { hostForker } from '../diagnostics/host-fork.js'
 import { LocalNodeController } from './local-node-controller.js'
 import { locateArtifact } from './local-node-artifact.js'
@@ -46,6 +47,7 @@ export function createLocalNodeController (spec: LocalNodeSpec): LocalNodeContro
     proxy: {
       applies: async () => proxyOnCommandLine() || await systemUsesProxy(),
       wayTo: async (host, port) => await systemWayTo(host, port, proxyOnCommandLine() ? async (url) => await app.resolveProxy(url) : undefined),
+      signIn: signInForNode,
       onMoved: onSystemProxyMoved
     },
     route: { required: nodesRunThroughTunnel, endpoint: async () => await ownNodeEndpoint(spec.kind.name), onMoved: onOwnNodeRouteMoved },

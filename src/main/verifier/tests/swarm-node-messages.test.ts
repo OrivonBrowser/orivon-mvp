@@ -4,6 +4,8 @@ import { isFromHost, isFromNode } from '../host-messages.js'
 import { swarmNodeView } from '../status-view.js'
 import { QUIET_PORTS, loopbackPort, swarmNodePort } from '../loopback-port.js'
 
+const ASK = { proxy: { scheme: 'http', host: 'proxy.corp', port: 3128 }, kind: 'basic', realm: 'corp' }
+
 describe('isFromNode, for a failure message', () => {
   it('accepts one of the longest length the node sends, and refuses a longer one', () => {
     expect(isFromNode({ type: 'failed', stage: 'run', message: 'x'.repeat(MAX_FAILURE_MESSAGE) })).toBe(true)
@@ -19,7 +21,8 @@ describe('isFromNode', () => {
   it.each([
     { type: 'listening' }, { type: 'peers', count: 0 }, { type: 'peers', count: 120 }, { type: 'ready', peers: 8 },
     { type: 'failed', stage: 'artifact', message: 'x' }, { type: 'failed', stage: 'compile', message: '' }, { type: 'failed', stage: 'start', message: 'x' }, { type: 'failed', stage: 'run', message: 'x' },
-    { type: 'way-ask', id: 1, host: '8.8.8.8', port: 4001 }, { type: 'way-ask', id: 2, host: 'h'.repeat(253), port: 65_535 }, { type: 'proxy-sign-in' }, { type: 'no-peer-reached' }
+    { type: 'way-ask', id: 1, host: '8.8.8.8', port: 4001 }, { type: 'way-ask', id: 2, host: 'h'.repeat(253), port: 65_535 }, { type: 'proxy-sign-in' }, { type: 'no-peer-reached' },
+    { type: 'proxy-sign-in', unsupported: true }, { type: 'sign-in-ask', id: 1, ask: ASK }, { type: 'sign-in-ask', id: 2, ask: { ...ASK, kind: 'digest', stronger: true, tried: 3, realm: '' } }
   ])('accepts %j', (message) => {
     expect(isFromNode(message)).toBe(true)
   })
@@ -28,7 +31,9 @@ describe('isFromNode', () => {
     null, undefined, 'ready', 7, [], {}, { type: 'unknown' }, { type: 'peers' }, { type: 'peers', count: -1 }, { type: 'peers', count: 1.5 }, { type: 'peers', count: '3' },
     { type: 'ready' }, { type: 'ready', peers: Number.NaN }, { type: 'failed' }, { type: 'failed', stage: 'elsewhere', message: 'x' }, { type: 'failed', stage: 'run' }, { type: 'failed', stage: 'run', message: 5 },
     { type: 'reply', id: 1, ok: true, value: 1 }, { type: 'node-wanted', node: 'swarm-node' },
-    { type: 'way-ask', id: 1, host: '8.8.8.8' }, { type: 'way-ask', id: 1, host: '8.8.8.8', port: 0 }, { type: 'way-ask', id: 1, host: '8.8.8.8', port: 65_536 }, { type: 'way-ask', id: 1, host: 'h'.repeat(254), port: 1 }, { type: 'way-ask', id: -1, host: 'a', port: 1 }, { type: 'way-ask', id: 1, host: 7, port: 1 }
+    { type: 'way-ask', id: 1, host: '8.8.8.8' }, { type: 'way-ask', id: 1, host: '8.8.8.8', port: 0 }, { type: 'way-ask', id: 1, host: '8.8.8.8', port: 65_536 }, { type: 'way-ask', id: 1, host: 'h'.repeat(254), port: 1 }, { type: 'way-ask', id: -1, host: 'a', port: 1 }, { type: 'way-ask', id: 1, host: 7, port: 1 },
+    { type: 'proxy-sign-in', unsupported: 'yes' }, { type: 'sign-in-ask', id: 1 }, { type: 'sign-in-ask', ask: ASK }, { type: 'sign-in-ask', id: 1, ask: { ...ASK, kind: 'ntlm' } }, { type: 'sign-in-ask', id: 1, ask: { ...ASK, realm: 'r'.repeat(1_025) } },
+    { type: 'sign-in-ask', id: 1, ask: { ...ASK, proxy: { ...ASK.proxy, scheme: 'socks5' } } }, { type: 'sign-in-ask', id: 1, ask: { ...ASK, proxy: { ...ASK.proxy, port: 0 } } }, { type: 'sign-in-ask', id: 1, ask: { ...ASK, tried: -1 } }, { type: 'sign-in-ask', id: 1, ask: { ...ASK, stronger: false } }
   ])('refuses %j', (message) => {
     expect(isFromNode(message)).toBe(false)
   })
