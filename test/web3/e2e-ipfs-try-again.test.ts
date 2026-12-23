@@ -43,6 +43,10 @@ it('offers Try again on the unavailable page, and one click loads the site once 
       const control = await evaluateRetrying(view, () => document.querySelector('a.retry')?.textContent ?? null)
       check(`the page offers Try again (${JSON.stringify(control)})`, control === 'Try again')
 
+      const words = await evaluateRetrying(view, () => document.querySelector('.detail')?.textContent ?? '')
+      check(`the page says what happened in words, with no address of a source or status in them (${JSON.stringify(words)})`, /IPFS (node|gateways)/.test(words) && !/https?:|answered \d/.test(words))
+      expect(words).not.toMatch(/https?:|answered \d/)
+
       // The gateway recovers; the failed attempt is still remembered, and the click is a person's own request.
       gateway.failRoot('site', 503, 0)
       await view.locator('a.retry').click()

@@ -10,6 +10,7 @@ import type { RefusalWord } from '../../route/name-relay/relay-failures.js'
 import { nameRelayStatus, setNameRelayStatusSource } from '../../route/name-relay/relay-status.js'
 import { loadErrorOverlay } from '../load-error-overlay.js'
 import { isErrorName, loadErrorText } from '../load-error-text.js'
+import { MOST_RELOADS } from '../auto-reload.js'
 import { forgetLoadErrors, watchLoadErrors } from '../load-error-watch.js'
 
 describe('what the load-error sheet says', () => {
@@ -94,6 +95,59 @@ describe('the load-error watcher', () => {
     s.contents.emit('did-fail-provisional-load', {}, code, name, url, main)
     s.contents.emit('did-fail-load', {}, code, name, url, main)
   }
+
+  describe('a load cancelled because nothing could be told yet', () => {
+    const URL_ = 'https://vitalik.eth/'
+    function told (refusal: 'untold' | 'unsure' | 'would-see' | 'unasked'): { s: ReturnType<typeof setup>, reload: ReturnType<typeof vi.fn>, tell: () => void } {
+      const s = setup()
+      const reload = vi.fn()
+      const listeners = new Set<() => void>()
+      Object.assign(s.contents, { isDestroyed: () => false })
+      const window = { tabs: { partitionOf: () => undefined, reload } } as unknown as ShellWindow
+      const deps = { ...s.deps, findTab: () => ({ window, tabId: 't1' }), refused: () => refusal, whenTold: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } }
+      watchLoadErrors(s.contents as unknown as WebContents, deps)
+      return { s, reload, tell: () => { for (const listener of [...listeners]) listener() } }
+    }
+
+    it('is made again in the same tab, once, when it can be told', () => {
+      for (const refusal of ['untold', 'unsure'] as const) {
+        const { s, reload, tell } = told(refusal)
+        fail(s, -20, URL_)
+        expect(s.asks[0]).toMatchObject({ payload: { refusal } })
+        expect(reload).not.toHaveBeenCalled()
+        tell()
+        tell()
+        expect(reload.mock.calls).toEqual([['t1']])
+      }
+    })
+
+    it('is left alone when the tab has moved on', () => {
+      const { s, reload, tell } = told('untold')
+      fail(s, -20, URL_)
+      s.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+      tell()
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('stops after a few times for one address', () => {
+      const { s, reload, tell } = told('unsure')
+      for (let round = 0; round <= MOST_RELOADS; round += 1) {
+        fail(s, -20, URL_)
+        tell()
+        s.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+      }
+      expect(reload).toHaveBeenCalledTimes(MOST_RELOADS)
+    })
+
+    it('is not made again where the reason is one that stays', () => {
+      for (const refusal of ['would-see', 'unasked'] as const) {
+        const { s, reload, tell } = told(refusal)
+        fail(s, -20, URL_)
+        tell()
+        expect(reload).not.toHaveBeenCalled()
+      }
+    })
+  })
 
   it('asks for the sheet over the tab when its page fails to load', () => {
     const s = setup()
@@ -241,6 +295,7 @@ describe('the load-error overlay', () => {
       title: 'This site can\'t be reached',
       body: 'No server answers to this name. Check the address for a typing mistake.',
       address: 'unresolvable.invalid',
+      note: '',
       name: 'ERR_NAME_NOT_RESOLVED'
     })
     for (const bad of [undefined, null, {}, { code: 0, name: '' }, { code: 3, name: '' }, { code: -1.5, name: '' }, { code: '-105', name: '' }, { code: -105, name: 'nope' }]) expect(s.handler.show?.(bad), JSON.stringify(bad)).toBeUndefined()
@@ -249,7 +304,7 @@ describe('the load-error overlay', () => {
   it('draws the sentence of the reason the watcher gives for a load Orivon cancelled, and the ordinary one for anything else', () => {
     const s = setup()
     for (const refusal of ['onion', 'would-see', 'unsure', 'plain'] as const) {
-      expect(s.handler.show?.({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', refusal }), refusal).toEqual({ ...loadErrorText(-20, refusal), address: 'unresolvable.invalid', name: 'ERR_BLOCKED_BY_CLIENT' })
+      expect(s.handler.show?.({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', refusal }), refusal).toEqual({ ...loadErrorText(-20, refusal), address: 'unresolvable.invalid', note: '', name: 'ERR_BLOCKED_BY_CLIENT' })
     }
     for (const refusal of ['yes', true, 'proxy', 7, null]) expect(s.handler.show?.({ code: -20, name: '', refusal }), String(refusal)).toMatchObject(loadErrorText(-20))
   })
@@ -261,11 +316,18 @@ describe('the load-error overlay', () => {
       title: 'This site can\'t be reached',
       body: refusalSentence('no-answer', 'Cloudflare'),
       address: 'unresolvable.invalid',
+      note: '',
       name: 'ERR_TUNNEL_CONNECTION_FAILED'
     })
     setNameRelayStatusSource(undefined)
     expect(s.handler.show?.({ code: -111, name: '', relay: 'no-answer' })).toMatchObject({ body: refusalSentence('no-answer', 'Quad9') })
     for (const relay of ['onion', 'yes', 3, null]) expect(s.handler.show?.({ code: -111, name: '', relay }), String(relay)).toMatchObject(loadErrorText(-111))
+  })
+
+  it('says it tries again by itself only where the watcher says so', () => {
+    const s = setup()
+    expect(s.handler.show?.({ code: -102, name: '', again: true })).toMatchObject({ note: 'Orivon tries again by itself.' })
+    for (const again of [false, 'yes', 1, undefined]) expect(s.handler.show?.({ code: -102, name: '', again }), String(again)).toMatchObject({ note: '' })
   })
 
   it('tries the tab again and closes', () => {

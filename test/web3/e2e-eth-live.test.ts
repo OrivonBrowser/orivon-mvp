@@ -14,8 +14,9 @@ import { expect, it } from 'vitest'
 import type { ElectronApplication, Page, Request, Response } from 'playwright'
 import { OTHER_SITES, SITES } from '../../scripts/ci/eth-canary-sites.mjs'
 import { DEFAULT_SCORE_PROVIDER } from '../../src/main/settings/schema.js'
-import { renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
+import { PROXY_ASKS_PAGE, renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
 import type { ErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
+import { overlayShown, safely, waitOverlay } from '../support/auth-support.js'
 import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { activeTabInfo, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -40,8 +41,11 @@ const WAKE_FILE = process.env['ORIVON_ETH_LIVE_WAKE_FILE'] ?? ''
 const SLOW_MS = 30_000
 const POLL_MS = 250
 
-const FAILURE_TITLES = new Set((['not-synced', 'unverifiable', 'unavailable', 'not-found', 'invalid-name', 'unsupported'] as const satisfies readonly ErrorPage[])
-  .map((failure) => /<title>(.*?)<\/title>/.exec(renderErrorPage(failure, '', '').html)?.[1] ?? ''))
+/** The username and password of a proxy that asks for them, `name:password`: typed once, into the sheet that asks. */
+const PROXY_SIGN_IN = process.env['ORIVON_ETH_LIVE_PROXY_SIGN_IN']
+
+const FAILURE_TITLES = new Set([PROXY_ASKS_PAGE.title, ...(['not-synced', 'unverifiable', 'unavailable', 'not-found', 'invalid-name', 'unsupported'] as const satisfies readonly ErrorPage[])
+  .map((failure) => /<title>(.*?)<\/title>/.exec(renderErrorPage(failure, '', '').html)?.[1] ?? '')])
 
 type Site = (typeof SITES | typeof OTHER_SITES)[number]
 
@@ -58,7 +62,7 @@ interface Attempt {
   readonly ok: boolean
   readonly ms: number
   /** Milliseconds from Enter to each step, when it was seen. */
-  readonly steps: { syncedMs?: number, errorPageMs?: number, titleMs?: number, readableMs?: number, shownMs?: number }
+  readonly steps: { proxyAskedMs?: number, syncedMs?: number, errorPageMs?: number, titleMs?: number, readableMs?: number, shownMs?: number }
   /** The page's own files: what was asked for and what had arrived when the try ended. */
   readonly files: Files
   /** The site's files that took longest, when it opened slowly. */
@@ -232,7 +236,7 @@ async function readable (app: ElectronApplication, host: string): Promise<boolea
 }
 
 async function pageWords (app: ElectronApplication, host: string): Promise<string> {
-  const text = await app.evaluate(async ({ webContents }, wanted) => {
+  const asked = app.evaluate(async ({ webContents }, wanted) => {
     for (const contents of webContents.getAllWebContents()) {
       if (contents.isDestroyed()) continue
       let hostname = ''
@@ -241,6 +245,8 @@ async function pageWords (app: ElectronApplication, host: string): Promise<strin
     }
     return ''
   }, host).catch(() => '')
+  // A page still loading may never answer, and the result must be written all the same.
+  const text = await Promise.race([asked, new Promise<string>((done) => setTimeout(done, 10_000, 'the page did not answer'))])
   return text.replace(/\s+/g, ' ').trim().slice(0, 600)
 }
 
@@ -269,6 +275,15 @@ async function screenshot (app: ElectronApplication, host: string, file: string)
   return await page.screenshot({ path: join(OUT, file), timeout: 10_000 }).then(() => file, () => undefined)
 }
 
+async function signInToProxy (app: ElectronApplication, signIn: string): Promise<void> {
+  const sheet = await waitOverlay(app, 'auth-sheet')
+  await sheet.waitForSelector('#auth-username')
+  const [username = '', password = ''] = signIn.split(':')
+  await sheet.fill('#auth-username', username)
+  await sheet.fill('#auth-password', password)
+  await safely(sheet.click('button[type=submit]'))
+}
+
 async function visit (app: ElectronApplication, site: Site, attempt: number): Promise<Attempt> {
   const chrome = findChrome(app)
   const logFrom = mainOutput(app).length
@@ -282,6 +297,11 @@ async function visit (app: ElectronApplication, site: Site, attempt: number): Pr
   // Said once, for whoever is watching from outside: a row takes the network away at this moment.
   const followed = followFiles(app, site.name, () => { process.stderr.write(`[eth live] ${site.name}: the page's files are being asked for\n`) })
   while (since() < WATCH_MS) {
+    // Once: a proxy that asked again would leave its sheet over the page, and the try fails.
+    if (PROXY_SIGN_IN !== undefined && steps.proxyAskedMs === undefined && await overlayShown(app, 'auth-sheet')) {
+      steps.proxyAskedMs = since()
+      await signInToProxy(app, PROXY_SIGN_IN)
+    }
     const view = await tabAt(app, site.name)
     title = view?.title ?? title
     if (steps.syncedMs === undefined && /light client synced at block \d+/.test(mainOutput(app).slice(logFrom))) steps.syncedMs = since()
@@ -463,4 +483,4 @@ it.skipIf(!LIVE)(`opens real .eth sites from a fresh profile (${SETTING})`, asyn
   }
   console.log(`[eth live] seen: ${JSON.stringify(result.seen)}`)
   expect(waiting.map((site) => site.name), `${SETTING}: sites that did not show; ${join(OUT, 'result.json')} says what did`).toEqual([])
-}, ATTEMPTS * (CHOSEN.length * WATCH_MS + 120_000) + (SLEEP === undefined ? 0 : SLEEP.forS * 1000 + 3 * WATCH_MS))
+}, ATTEMPTS * (CHOSEN.length * WATCH_MS + 180_000) + (SLEEP === undefined ? 0 : SLEEP.forS * 1000 + 3 * WATCH_MS))

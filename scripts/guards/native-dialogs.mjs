@@ -30,7 +30,8 @@ import { isInvokedDirectly, trackedFiles } from '../lib/cli.mjs'
 /** The files that may open a native message box, each with why. */
 export const ALLOWED_FILES = new Map([
   ['src/main/shell/question/ask-question.ts', 'the question panel\'s fallback, for a question asked when no shell window exists'],
-  ['src/main/index.ts', 'the start-up failure box: it runs before any window exists']
+  ['src/main/index.ts', 'the start-up failure box: it runs before any window exists'],
+  ['src/main/launch/unwritable-profile.ts', 'the start-up failure box for a profile nothing can be written in: it runs before any window exists']
 ])
 
 const SOURCE = /^src\/.*\.(ts|tsx|mts|cts|js|mjs|cjs)$/

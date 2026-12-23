@@ -1,6 +1,8 @@
 // What the shell and a local node's utility process say to each other over
 // its parent port. Plain data only: it is structured-cloned.
 
+import type { ProxyEntry } from '../../broker/route/proxy-upstream.js'
+
 /** A file the build pins: its exact size and sha256, compiled into the app from the manifest. */
 export interface PinnedFile {
   readonly name: string
@@ -31,6 +33,11 @@ export interface LocalNodeConfig {
    * dials directly, as before.
    */
   readonly routed?: true
+  /**
+   * Present when the system may send connections through a proxy: every connection is opened the way main says the system sends it
+   * (`way-ask`), no datagram leaves, and one main does not answer for is not made. Never beside `routed`.
+   */
+  readonly proxied?: true
   /** How far this computer's clock is behind the true time, in ms, negative when ahead, for the node's wall clock; absent: its own. */
   readonly clockLeadMs?: number
 }
@@ -43,6 +50,34 @@ export interface RouteEndpoint {
   readonly password: string
 }
 
+/** Which way the system sends one connection. */
+export type SystemWay =
+  /** Outside any proxy: the system's first answer is DIRECT. */
+  | { readonly kind: 'direct' }
+  /** Through the first of `proxies` that can be reached. `isolate`: the proxy is one that keeps connections apart by their sign-in, so the node signs in with a name of its own. */
+  | { readonly kind: 'proxies', readonly proxies: readonly ProxyEntry[], readonly isolate?: true }
+  /** Not at all: the system gave no answer that can be followed, or the host is one that is never put to it. */
+  | { readonly kind: 'refused' }
+
+/** The longest realm a node asks main about: far past any a proxy names. */
+export const MAX_SIGN_IN_REALM = 1_024
+
+/** What a proxy that asks a node for a sign-in named: the proxy, the kind it asks for and the realm. */
+export interface SignInAsk {
+  readonly proxy: { readonly scheme: 'http' | 'https', readonly host: string, readonly port: number }
+  readonly kind: 'basic' | 'digest'
+  readonly realm: string
+  /** The proxy offers a kind a browser takes first, so only an answer the browser already gave in this one is wanted. */
+  readonly stronger?: true
+  /** The answer it just refused, by its number. */
+  readonly tried?: number
+}
+
+/** The person's answer for one proxy, numbered so that a refused one is told from the one that replaced it; or that there is none; or that theirs stands and the proxy refuses that one connection. */
+export type SignInAnswer =
+  | { readonly username: string, readonly password: string, readonly revision: number }
+  | { readonly none: 'unanswered' | 'stands' }
+
 /** A `failed` message whose text is cut to what main accepts. */
 export function failure (stage: FailureStage, message: string): FromNode {
   return { type: 'failed', stage, message: message.length > MAX_FAILURE_MESSAGE ? `${message.slice(0, MAX_FAILURE_MESSAGE - 1)}…` : message }
@@ -52,8 +87,14 @@ export type ToNode =
   | { readonly type: 'start', readonly config: LocalNodeConfig }
   /** The answer to a `route-ask`: where the route is now, or why there is none. */
   | { readonly type: 'route', readonly id: number, readonly endpoint?: RouteEndpoint, readonly refusal?: string }
-  /** The route the node was given is gone (the tunnel's process restarted): ask again before the next connection. */
+  /** The route the node was given is gone (the tunnel's process restarted, or the system's proxy moved): ask again before the next connection. */
   | { readonly type: 'route-reset' }
+  /** The answer to a `sign-in-ask`, which may be long in coming: a person gives it. Sent over the parent port only, never in an argument or a log line. */
+  | { readonly type: 'sign-in', readonly id: number, readonly answer: SignInAnswer }
+  /** The person's answers changed: a node drops those it keeps, and asks again when a proxy wants one. */
+  | { readonly type: 'sign-in-renew' }
+  /** The answer to a `way-ask`. */
+  | { readonly type: 'way', readonly id: number, readonly way: SystemWay }
   /** The lead the node's wall clock carries from now on; 0 takes it back. */
   | { readonly type: 'clock', readonly leadMs: number }
 
@@ -88,11 +129,20 @@ export type FromNode =
   | { readonly type: 'failed', readonly stage: FailureStage, readonly message: string }
   /** A routed node needs the route's address: main answers with a `route` message carrying the same `id`. */
   | { readonly type: 'route-ask', readonly id: number }
+  /** A proxied node is about to connect to `host` and `port`: main answers with a `way` message carrying the same `id`. */
+  | { readonly type: 'way-ask', readonly id: number, readonly host: string, readonly port: number }
+  /** None of the peers the node dialled answered, as on a network that lets out only the web. */
+  | { readonly type: 'no-peer-reached' }
+  /** The system's proxy asks the node for a sign-in: main answers with a `sign-in` message carrying the same `id`. */
+  | { readonly type: 'sign-in-ask', readonly id: number, readonly ask: SignInAsk }
+  /** The node goes no further: the system's proxy asks for a sign-in nobody gave, or (`unsupported`) one of a kind the node cannot give. */
+  | { readonly type: 'proxy-sign-in', readonly unsupported?: true }
 
 /** What main knows about a node. */
 export type LocalNodeState =
   | { readonly state: 'off', readonly reason?: string }
-  | { readonly state: 'starting', readonly peers?: number }
+  /** `reason`: what seems to keep it from getting further. */
+  | { readonly state: 'starting', readonly peers?: number, readonly reason?: string }
   | { readonly state: 'ready', readonly peers: number }
   | { readonly state: 'failed', readonly reason: string }
 

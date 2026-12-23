@@ -1,16 +1,17 @@
 // First, so that the CPU profile a person asks for (ORIVON_STARTUP_PROFILE) begins before the imports below are evaluated.
 import { stopStartupProfile } from './startup/startup-profile-runner.js'
-import { app } from 'electron'
+import { app, dialog } from 'electron'
 import { createRequire } from 'node:module'
 import { settleCompileCacheLater, startCompileCache } from './launch/compile-cache.js'
 import { loadShippedCode } from './launch/shipped-code.js'
 import { startLaunch } from './launch/start-launch.js'
+import { sayCannotWrite } from './launch/unwritable-profile.js'
 import { markStartup, noteStartupCompiled, onStartupLine } from './startup/startup-marks-runner.js'
 
 // The process entry. It reads nothing but the launch code, so a second start of a profile that is already open asks
 // for the single-instance lock and exits before the rest of the browser (index.ts, most of this build) is loaded:
 // loading it is about half of what such a start costs. Imports here stay within electron, node:module,
-// launch/start-launch.js, launch/compile-cache.js, launch/shipped-code.js, the start-up marks and the start-up
+// launch/start-launch.js, launch/unwritable-profile.js, launch/compile-cache.js, launch/shipped-code.js, the start-up marks and the start-up
 // profile, which load nothing unless asked (tests/start.test.ts holds that).
 
 // The browser's crash recorder, handed over once index.js is loaded; an error before that has no record.
@@ -37,7 +38,7 @@ markStartup('entry')
 
 // Which browser this process is, before anything reads a byte of data: another profile or a private session
 // has a directory of its own, and a second start of a profile already open hands over and stops here.
-const runtime = startLaunch(app, process.argv)
+const runtime = startLaunch(app, process.argv, undefined, undefined, undefined, sayCannotWrite(app, dialog))
 if (runtime !== null) {
   markStartup('launched')
   // Loaded at this point, not by an import at the top: the bundle's static imports would all be evaluated first.

@@ -1,71 +1,9 @@
-import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FromNode, LocalNodeConfig, RouteEndpoint } from '../../../protocols/local-node/protocol.js'
-import { SWARM_NODE_IDENTITY } from '../../../protocols/swarm-node/protocol.js'
-import type { HostProcess } from '../process-supervisor.js'
-import type { ArtifactStatus } from '../local-node-artifact.js'
-import { READY_WAIT_MS, REFUSAL_MEMORY_MS, LocalNodeController, proxyReason } from '../local-node-controller.js'
+import type { LocalNodeConfig, RouteEndpoint } from '../../../protocols/local-node/protocol.js'
+import { NO_PEER_REASON, READY_WAIT_MS, REFUSAL_MEMORY_MS } from '../local-node-controller.js'
 import type { ControllerDeps, NodeRoute } from '../local-node-controller.js'
-
-const PROXY_REASON = proxyReason(SWARM_NODE_IDENTITY)
-
-class FakeNode extends EventEmitter implements HostProcess {
-  readonly sent: unknown[] = []
-  killed = false
-  postMessage (message: unknown): void { this.sent.push(message) }
-  kill (): boolean { this.killed = true; return true }
-  say (message: unknown): void { this.emit('message', message) }
-  exit (code = 0): void { this.emit('exit', code) }
-}
-
-interface Harness {
-  readonly controller: LocalNodeController
-  readonly nodes: FakeNode[]
-  readonly sleeps: Array<{ ms: number, wake: () => void }>
-  readonly timers: Array<{ ms: number, run: () => void }>
-  artifact: ArtifactStatus
-  proxy: boolean | 'throws'
-  disabled: string | undefined
-  readonly calls: { artifact: number, proxy: number }
-  readonly portsTaken: number[]
-  readonly clock: { now: number }
-}
-
-function harness (options?: () => Readonly<Record<string, string>>, removed?: string[], extra: Partial<ControllerDeps> = {}): Harness {
-  const nodes: FakeNode[] = []
-  const sleeps: Harness['sleeps'] = []
-  const timers: Harness['timers'] = []
-  const state = { artifact: { ok: true, directory: '/artifact' } as ArtifactStatus, proxy: false as boolean | 'throws', disabled: undefined as string | undefined }
-  const calls = { artifact: 0, proxy: 0 }
-  const portsTaken: number[] = []
-  const clock = { now: 1_000_000 }
-  const deps: ControllerDeps = {
-    kind: SWARM_NODE_IDENTITY,
-    fork: () => { const node = new FakeNode(); nodes.push(node); return node },
-    artifact: async () => { calls.artifact += 1; return state.artifact },
-    files: [],
-    apiPortTaken: () => { portsTaken.push(24_242) },
-    now: () => clock.now,
-    proxyConfigured: async () => { calls.proxy += 1; if (state.proxy === 'throws') throw new Error('no answer'); return state.proxy },
-    disabled: () => state.disabled,
-    apiPort: () => 24_242,
-    dataDir: () => '/profile/swarm-node',
-    componentName: 'swarm-node',
-    sleep: async (ms) => await new Promise<void>((wake) => { sleeps.push({ ms, wake }) }),
-    setTimer: (run, ms) => { timers.push({ ms, run }) },
-    ...(options === undefined ? {} : { options }),
-    ...(removed === undefined ? {} : { remove: async (path: string) => { removed.push(path) } }),
-    ...extra
-  }
-  const controller = new LocalNodeController(deps)
-  return Object.defineProperties({ controller, nodes, sleeps, timers, calls, portsTaken, clock } as unknown as Harness, {
-    artifact: { get: () => state.artifact, set: (value: ArtifactStatus) => { state.artifact = value } },
-    proxy: { get: () => state.proxy, set: (value: boolean | 'throws') => { state.proxy = value } },
-    disabled: { get: () => state.disabled, set: (value: string | undefined) => { state.disabled = value } }
-  })
-}
-
-const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
+import { harness, settle } from './local-node-controller.test-helpers.js'
+import type { Harness } from './local-node-controller.test-helpers.js'
 
 /** Time passes for the fake timers and for the clock the controller reads. */
 async function tick (h: Harness, ms: number): Promise<void> {
@@ -138,15 +76,6 @@ describe('a node that must not start', () => {
     expect(h.nodes).toEqual([])
   })
 
-  it('is off when a proxy is configured, and also when the proxy check cannot answer', async () => {
-    const h = harness()
-    h.proxy = true
-    expect(await h.controller.ensure()).toEqual({ state: 'off', reason: PROXY_REASON })
-    h.proxy = 'throws'
-    expect(await h.controller.ensure()).toEqual({ state: 'off', reason: PROXY_REASON })
-    expect(h.nodes).toEqual([])
-  })
-
   it('is off in a build that serves Swarm from its own endpoints', async () => {
     const h = harness()
     h.disabled = 'a test build serves Swarm from its own endpoints'
@@ -156,9 +85,9 @@ describe('a node that must not start', () => {
 
   it('starts once the obstacle is gone', async () => {
     const h = harness()
-    h.proxy = true
+    h.artifact = { ok: false, reason: 'the Swarm node is not installed' }
     await h.controller.ensure()
-    h.proxy = false
+    h.artifact = { ok: true, directory: '/artifact' }
     h.clock.now += REFUSAL_MEMORY_MS
     const pending = h.controller.ensure()
     await settle()
@@ -397,20 +326,13 @@ describe('a start that cannot succeed', () => {
     errors.mockRestore()
   })
 
-  it('is refused for a proxy before any file is read', async () => {
-    const h = harness()
-    h.proxy = true
-    expect(await h.controller.ensure()).toEqual({ state: 'off', reason: PROXY_REASON })
-    expect(h.calls).toEqual({ artifact: 0, proxy: 1 })
-  })
-
   it('answers a refusal from memory for a while, then looks again', async () => {
     const h = harness()
     h.artifact = { ok: false, reason: 'the Swarm node is not installed' }
     await h.controller.ensure()
     await h.controller.ensure()
     await h.controller.ensure()
-    expect(h.calls).toEqual({ artifact: 1, proxy: 1 })
+    expect(h.calls).toMatchObject({ artifact: 1, proxy: 1 })
     h.clock.now += REFUSAL_MEMORY_MS
     h.artifact = { ok: true, directory: '/artifact' }
     const asked = h.controller.ensure()
@@ -523,6 +445,24 @@ describe('the person switching the node off while it is being asked for', () => 
   })
 })
 
+
+describe('a node none of whose peers answered', () => {
+  it('says so while it goes on starting, until a peer is found', async () => {
+    const h = harness()
+    void h.controller.ensure()
+    await settle()
+    h.nodes[0]?.say({ type: 'peers', count: 0 })
+    h.nodes[0]?.say({ type: 'no-peer-reached' })
+    expect(h.controller.state()).toEqual({ state: 'starting', peers: 0, reason: NO_PEER_REASON })
+    h.nodes[0]?.say({ type: 'peers', count: 0 })
+    expect(h.controller.state()).toEqual({ state: 'starting', peers: 0, reason: NO_PEER_REASON })
+    h.nodes[0]?.say({ type: 'peers', count: 1 })
+    expect(h.controller.state()).toEqual({ state: 'starting', peers: 1 })
+    h.nodes[0]?.say({ type: 'ready', peers: 8 })
+    h.nodes[0]?.say({ type: 'no-peer-reached' })
+    expect(h.controller.state()).toEqual({ state: 'ready', peers: 8 })
+  })
+})
 
 describe('a node while the whole browser is on the tunnel', () => {
   const ENDPOINT: RouteEndpoint = { host: '127.0.0.1', port: 41_000, userId: 'orivon-node', password: 'secret' }

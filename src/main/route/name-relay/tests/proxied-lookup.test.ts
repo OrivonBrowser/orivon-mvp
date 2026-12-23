@@ -4,7 +4,8 @@ import * as dns from '@dnsquery/dns-packet'
 import { describe, expect, it, vi } from 'vitest'
 import { hasOwnProxy } from '../../own-proxy.js'
 import { LookupRefusal, createProxiedLookup, providerFor } from '../proxied-lookup.js'
-import type { LookupAnswer, LookupSession, LookupWord, ProxiedLookupOptions, ProxyEntry } from '../proxied-lookup.js'
+import type { LookupAnswer, LookupSession, LookupWord, ProxiedLookupOptions } from '../proxied-lookup.js'
+import type { ProxyEntry } from '../../../../broker/route/proxy-upstream.js'
 import type { SecureDnsValue } from '../../../privacy/secure-dns.js'
 
 const http: ProxyEntry = { scheme: 'http', host: 'proxy.test', port: 8080 }

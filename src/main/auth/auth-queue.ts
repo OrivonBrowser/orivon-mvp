@@ -28,6 +28,10 @@ export interface ChallengeInput {
   readonly insecure: boolean
   /** The request does not come from the page the person is looking at. */
   readonly mismatch: boolean
+  /** The username to ask again with, when the caller knows it; else the one this tab last sent to this server. */
+  readonly lastUsername?: string
+  /** Told just before the challenge ends with nobody having answered it: it waited too long out of sight, or its tab closed. It then counts as withdrawn, not as turned away. */
+  readonly unanswered?: () => void
 }
 
 export interface Challenge extends ChallengeInput {
@@ -102,7 +106,7 @@ export class AuthChallenges {
       return null
     }
     record.count++
-    const challenge: Challenge = { ...input, id: this.deps.newId(), username: input.first ? '' : record.submitted.get(key) ?? '' }
+    const challenge: Challenge = { ...input, id: this.deps.newId(), username: input.first ? '' : input.lastUsername ?? record.submitted.get(key) ?? '' }
     const entry: Entry = { challenge, key, respond, onExpire, stop: undefined }
     this.entries.set(challenge.id, entry)
     record.pending.add(challenge.id)
@@ -127,6 +131,10 @@ export class AuthChallenges {
 
   /** Answers a challenge once; false when it was already answered or is unknown. */
   answer (id: string, answer: Credentials | null, remember?: { origin: string }): boolean {
+    return this.end(id, answer, true, remember)
+  }
+
+  private end (id: string, answer: Credentials | null, byPerson: boolean, remember?: { origin: string }): boolean {
     const entry = this.entries.get(id)
     if (entry === undefined) return false
     this.entries.delete(id)
@@ -137,7 +145,7 @@ export class AuthChallenges {
     // An answer to a page the tab has since left says nothing about the page it shows now.
     if (record !== undefined && record.load === load) {
       if (answer === null) {
-        record.cancelled.add(entry.key)
+        if (byPerson) record.cancelled.add(entry.key)
       } else {
         record.submitted.set(entry.key, answer.username)
         if (remember !== undefined) record.remember = { key: entry.key, origin: remember.origin, username: answer.username, password: answer.password }
@@ -155,6 +163,18 @@ export class AuthChallenges {
     return this.answer(id, null)
   }
 
+  /** Ends a challenge with no answer, as a cancel does, but not as the person's word: the same server may ask again during this load. */
+  withdraw (id: string): boolean {
+    return this.end(id, null, false)
+  }
+
+  /** Nobody answered in time, or the tab went. */
+  private expire (id: string): boolean {
+    const unanswered = this.entries.get(id)?.challenge.unanswered
+    unanswered?.()
+    return unanswered === undefined ? this.cancel(id) : this.withdraw(id)
+  }
+
   /** The sign-in that was about to be remembered, if the server has not asked again since. Taking it clears it. */
   takeRemember (owner: object, tabId: string): RememberedLogin | undefined {
     const record = this.tabs.get(owner)?.get(tabId)
@@ -168,7 +188,7 @@ export class AuthChallenges {
   dropTab (owner: object, tabId: string): void {
     const record = this.tabs.get(owner)?.get(tabId)
     if (record === undefined) return
-    for (const id of [...record.pending]) this.cancel(id)
+    for (const id of [...record.pending]) this.expire(id)
     this.tabs.get(owner)?.delete(tabId)
   }
 
@@ -181,7 +201,7 @@ export class AuthChallenges {
     const { id } = entry.challenge
     entry.stop = this.deps.schedule(() => {
       entry.stop = undefined
-      if (this.cancel(id)) entry.onExpire()
+      if (this.expire(id)) entry.onExpire()
     }, WAIT_MS)
   }
 

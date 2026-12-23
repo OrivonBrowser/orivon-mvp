@@ -185,8 +185,10 @@ asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem
 otherwise; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
-minutes with no call, so a call must be made for every mount, not only one that finds no node ready. It does
-not start when a proxy the system itself sets is configured (the node's sockets would go around it, T20); with the whole
+minutes with no call, so a call must be made for every mount, not only one that finds no node ready. When
+the system itself sets a proxy it starts told to ask main which way the system sends each connection (`NodeProxy`, answered by
+[`../route/system-ways.ts`](../route/system-ways.ts); T20, [`ADR-0126`](../../../docs/decisions/ADR-0126-the-local-nodes-connect-the-way-the-systems-proxy-settings-say-and-ask-about-each-connection.md)),
+is stopped when a proxy appears while it runs without one, and is told when the proxy moved; a proxy's sign-in is [`DESIGN.md`](DESIGN.md)'s. With the whole
 browser on the tunnel AND "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) on it
 starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
 over on the node's `route-ask`, and tells the node when the address stops being right), is switched to the other path by
@@ -194,13 +196,13 @@ over on the node's `route-ask`, and tells the node when the address stops being 
 tunnel cannot carry it
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
-With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
-alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
+With the setting off a node runs beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
+alone, because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `hostConfig` hands the host
 `tunnelSitesReadNodes` and `ethereumOutside` from them. The Ethereum light client follows the same setting: outside the tunnel when it
 is off, unless the system sets a proxy of its own. It does not start either when its files are
 missing or are not the ones the build pins ([`local-node-artifact.ts`](local-node-artifact.ts), checked once for
-each start, a restart included, with the proxy looked at first so nothing is read while one is set; the process
+each start, a restart included; the process
 then hashes the bytes it runs itself), or in a build that serves its content from its own endpoints. Both processes are
 kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config handed over, backoff, sleep.
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies,
@@ -220,18 +222,6 @@ host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS
 exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and, once its process has exited (ten
 seconds at most), deletes the Swarm chunk files the host keeps (`forget-node-data.ts`) except those of the salt in force then, which a host
 started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end.
-
-**The light client, the Swarm node and the process facts apply at once or are read live.** `lightClientSettingChanged` puts the
-verifier host to sleep when `web3.lightClient` changes, so its next start builds the config from the new choice; the person's
-setting is read at each start (`configureVerifier`), and the environment's force-off still wins. A host that sleeps stops the IPFS
-and Swarm nodes with it, as it does after ten idle minutes, and each starts again at the next ask. `swarmSettingChanged` makes the
-Swarm node's controller read its `disabled` hook again (`LocalNodeController.reconsider`, which also drops a check under way and
-reads the switch again once one ends) and puts the host to sleep too, so nothing mounted from Swarm outlives a switch-off: a node
-that must not run is stopped and says why (`SWARM_SWITCHED_OFF`, which also names where to switch it on, and which a bzz:// page
-repeats), and one that may run again is asked for as usual, with no refusal remembered. Every supervisor can say its running process (`processInfo`: the
-process id and when it was forked), which `../networks/` matches to Electron's metrics. The verifier host counts what it reads from
-each node (`node-traffic.ts` in `protocols/verifier-host/`) and posts it at most once a second while the node is read; main keeps
-the last figures and folds a host's bytes into the session's total when the host sleeps (`nodeTraffic`).
 
 **[`kept-provenance.ts`](kept-provenance.ts) keeps what the verifier last proved about a site, so a failure to look is not read as evidence.**
 `verifierNameEvidence` asks the host for the site's mount; the host forgets a mount ten minutes after it was proved,

@@ -66,7 +66,9 @@ export interface RouteFrontOptions {
 }
 
 const USERNAME = 'orivon'
-const PROXY_AUTHENTICATE = 'Basic realm="orivon-route"'
+/** The realm a front names in its challenge, which is Orivon's to answer and never the person's. */
+export const FRONT_REALM = 'orivon-route'
+const PROXY_AUTHENTICATE = `Basic realm="${FRONT_REALM}"`
 /** Hop-by-hop headers and the credentials of this hop: none reaches the target. */
 const NOT_FORWARDED = new Set(['proxy-authorization', 'proxy-connection', 'proxy-authenticate', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade'])
 
@@ -108,7 +110,7 @@ function absoluteHttpTarget (text: string): { host: string, port: number, author
  * setting answers each scheme for itself, so every port but 443 is asked about under both. Undefined for a host that is no URL's,
  * which only a front with `open` refuses.
  */
-function connectUrls (host: string, port: number): readonly string[] | undefined {
+export function connectUrls (host: string, port: number): readonly string[] | undefined {
   const authority = host.includes(':') ? `[${host}]` : host
   const about = (scheme: 'http' | 'https'): string => new URL(`${scheme}://${authority}:${String(port)}/`).href
   try {

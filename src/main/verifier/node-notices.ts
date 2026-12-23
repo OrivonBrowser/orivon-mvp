@@ -13,7 +13,7 @@ export interface NodeHost {
 /** What `node` is doing now, as the host is told it. */
 export function noticeOf (name: string, node: Pick<LocalNodeSubsystem, 'state'>): NodeNotice {
   const state = node.state()
-  return { type: 'node', node: name, state: state.state, ...(state.state === 'off' && state.reason !== undefined && { reason: state.reason }), ...(state.state === 'failed' && { reason: state.reason }) }
+  return { type: 'node', node: name, state: state.state, ...((state.state === 'off' || state.state === 'starting') && state.reason !== undefined && { reason: state.reason }), ...(state.state === 'failed' && { reason: state.reason }) }
 }
 
 export function tellHost (host: NodeHost, name: string, node: Pick<LocalNodeSubsystem, 'state'>): void {

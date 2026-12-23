@@ -10,6 +10,16 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Fixed
+
+- A checkpoint for `.eth` names is refused when a beacon server that was unreachable earlier answers again and contradicts the other two. On Windows, a profile file that stays unreadable no longer freezes the browser at every `.eth` page.
+- A Swarm website that has its own error page is recognised as a website again, and a `_redirects` rule that names a folder without an `index.html` shows the folder's list instead of a blank page.
+- A file of the profile left damaged by a power cut, or a full or read-only disk, no longer stops `.eth` pages from opening: the IPFS node's database is made again (or kept in memory), the Swarm node's keys are set aside, and the log says so. A profile nothing can be written in now says so instead of closing without a word.
+- A page that failed because the network changed or was not there (waking the computer, switching Wi-Fi, a VPN connecting) loads again by itself, as in Chrome, and its sheet says so. A sent form is never sent again.
+- Behind a proxy that asks for a username and password, `.eth`, IPFS and Swarm pages open: Orivon asks once, over the page that waits, and its light client, updates and nodes use the answer until it closes. A node cannot give a Windows sign-in (NTLM, Kerberos).
+- On Windows computers whose policy blocks the registry editing tools, `.eth` names never opened: the proxy settings are now read through PowerShell there.
+- A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
+
 ### Changed for apps
 
 What an app that runs on Orivon must now do differently. One line per behaviour, naming its id from
@@ -52,6 +62,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- An error page says in words what the IPFS or Swarm node or the gateways answered, and what happens next; the addresses and status codes are in the log and a bug report.
 - **A problem report says which DNS the nodes use**: for the IPFS node and the Swarm node, whose answer came last, how often that changed, how many of the computer's answers were dropped as wrong, and whether DNS over HTTPS is resting.
 - **The blocker's list updates wait for the first page**, 25 seconds at most, so a slow line brings the page before the lists.
 - **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not.
@@ -61,11 +72,15 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- **IPFS and Swarm pages on a computer that uses a proxy**: on a company network, or with a VPN program in "system proxy" mode, Orivon's IPFS and Swarm nodes now connect through the proxy your settings or their script name, where they did not start before and every such page showed an error. Nothing goes around it, and no `.eth` name is shown to it. A proxy that asks for a sign-in stops the node, and the page says so.
+- **A Swarm page says when the network keeps Orivon's node from its peers**: on a network that lets out only web traffic it said, for ever, to try again in a moment.
+- **`.eth` names that read off chain, behind a proxy**: the check of such a name's server now works on a network where this computer has no DNS of its own for public names.
+- A site's `_redirects` file is followed on `ipfs://`, `ipns://` and `.eth` (IPFS Web Redirects File), so a deep link or reload of a single-page site opens; a Swarm site's error document is sent with its 404.
 - **A `.eth` page no longer takes a minute or more where the first beacon server cannot be reached.** A server that has sent nothing is asked alongside the next after 2 s, and one found unreachable is asked last for the next hour, a restart included.
 - On a network with only IPv6 and NAT64 (some mobile operators and offices), websites with no IPv6 address and most
   `.eth` sites now open: the default Secure DNS uses the network's own DNS there, and the IPFS and Swarm nodes reach
   IPv4 peers through the translator.
-- **A `.eth` page keeps its files on a slow or interrupted line**: the IPFS node no longer puts every server aside for ten minutes after one lost connection, cuts off a file that is still arriving, fetches one twice, or gives a file up because the first directory it asked named only hosts it cannot reach.
+- **A `.eth` page keeps its files on a slow or interrupted line**: the IPFS node no longer puts every server aside for ten minutes after one lost connection, cuts off a file that is still arriving, fetches one twice, or gives a file up because the first directory it asked named only hosts it cannot reach; it reaches hosts over IPv4 where the computer has no IPv6, and goes on at once when a host says it does not have a file.
 - **`.eth` sites open where an antivirus or a company proxy inspects HTTPS**: Orivon's own connections and its IPFS node trust the roots this computer trusts. Where the computer trusts nobody who signed the certificate, Settings and the error page say a program answers in the servers' place.
 - **A fast download over UDP loses fewer datagrams**: Orivon asks the system for a queue of up to 4 MB in front of each app
   socket, where it kept the system's own (64 KB on Windows, about 200 KB on Linux). Many Linux systems allow about 400 KB.

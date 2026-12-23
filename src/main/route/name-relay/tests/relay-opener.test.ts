@@ -6,12 +6,13 @@ import { startSocks5Fixture } from '../../../../broker/route/tests/socks5-fixtur
 import { createRunCertificate } from '../../../../protocols/verifier-host/serve/certificate.js'
 import type { FrontTarget } from '../../front.js'
 import { LookupRefusal } from '../proxied-lookup.js'
-import type { LookupAnswer, NameLookup, ProxyEntry } from '../proxied-lookup.js'
+import type { LookupAnswer, NameLookup } from '../proxied-lookup.js'
+import type { ProxyEntry } from '../../../../broker/route/proxy-upstream.js'
 import { createRelayFailures, RelayRefusal } from '../relay-failures.js'
 import type { RefusalWord } from '../relay-failures.js'
 import { createRelayOpener, RELAY_MAX_OPEN } from '../relay-opener.js'
 import type { RelayOpenerDeps } from '../relay-opener.js'
-import { closeAll, closedPort, closeLater, keep, readBytes, startConnectProxy, startEcho, startSocks4Proxy } from './upstream-fixtures.test-helpers.js'
+import { closeAll, closedPort, closeLater, keep, readBytes, startConnectProxy, startEcho, startSocks4Proxy } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 
 afterEach(closeAll)
 

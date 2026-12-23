@@ -1,5 +1,6 @@
 // A page that fails to load gets a sheet over its tab that says so: why, the address, the error's name and Try again.
-// A server that comes back loads on Try again; a page that loads, an HTTP error page with a body of its own and the
+// A server that comes back loads with nothing pressed, or on Try again; a form sent to a server that was down is not
+// sent again; a page that loads, an HTTP error page with a body of its own and the
 // tab's next navigation leave no sheet.
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -67,6 +68,9 @@ it('says a page failed to load and why, with Try again focused, and loads it onc
     expect((await waitForTab(chrome, { address: url })).ok).toBe(true)
     expect(await waitFor(async () => await sheetSays(app, 'ERR_CONNECTION_REFUSED'))).toBe(true)
     expect(await sheetPage(app)?.locator('.load-error-text').textContent()).toBe('The server refused the connection.')
+    expect(await sheetPage(app)?.locator('.load-error-note').textContent()).toBe('Orivon tries again by itself.')
+    // Past the reloads made after 1 and 5 seconds, the next is half a minute away, so the press is what loads it.
+    await delay(8_000)
     const late = createServer((_request, response) => { response.setHeader('content-type', 'text/html'); response.end('<!doctype html><title>Back up</title><p>up</p>') })
     await new Promise<void>((resolve) => { late.listen(port, '127.0.0.1', resolve) })
     try {
@@ -77,6 +81,65 @@ it('says a page failed to load and why, with Try again focused, and loads it onc
     } finally {
       late.closeAllConnections()
       await new Promise<void>((resolve) => { late.close(() => { resolve() }) })
+    }
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+/** Listens on `port`, counting the requests, until closed. */
+async function serveLate (port: number): Promise<{ requests: string[], close: () => Promise<void> }> {
+  const requests: string[] = []
+  const late = createServer((request, response) => {
+    requests.push(`${request.method ?? ''} ${request.url ?? ''}`)
+    response.setHeader('content-type', 'text/html')
+    response.end('<!doctype html><title>Back up</title><p>up</p>')
+  })
+  await new Promise<void>((resolve) => { late.listen(port, '127.0.0.1', resolve) })
+  return { requests, close: async () => { late.closeAllConnections(); await new Promise<void>((resolve) => { late.close(() => { resolve() }) }) } }
+}
+
+it('loads a refused page by itself once the server answers, with nothing pressed, and takes the sheet away', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const port = await closedPort()
+    const url = `http://127.0.0.1:${String(port)}/`
+    await clickAddressBarRetrying(chrome, url)
+    expect(await waitFor(async () => await sheetSays(app, 'ERR_CONNECTION_REFUSED'))).toBe(true)
+    const late = await serveLate(port)
+    try {
+      expect((await waitForTab(chrome, { address: url, title: 'Back up' })).ok).toBe(true)
+      expect(await waitFor(async () => !await sheetShown(app))).toBe(true)
+    } finally {
+      await late.close()
+    }
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('sends a form only once: a submission that was refused is not made again when the server answers', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const port = await closedPort()
+    await visit(app, chrome, `${server.origin}/`)
+    const page = app.windows().find((w) => w.url() === `${server.origin}/`) as Page
+    await page.evaluate((action) => {
+      const form = document.createElement('form')
+      form.method = 'post'
+      form.action = action
+      document.body.append(form)
+      form.submit()
+    }, `http://127.0.0.1:${String(port)}/pay`)
+    expect(await waitFor(async () => await sheetSays(app, 'ERR_CONNECTION_REFUSED'))).toBe(true)
+    expect(await sheetPage(app)?.locator('.load-error-note').count()).toBe(0)
+    const late = await serveLate(port)
+    try {
+      // The first two waits of a reload would have run out by now.
+      await delay(8_000)
+      expect(late.requests).toEqual([])
+    } finally {
+      await late.close()
     }
   } finally {
     await closeElectron(app)

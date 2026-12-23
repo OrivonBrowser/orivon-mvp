@@ -2,7 +2,7 @@
 // person's routing choice. It keeps one SQLite database (with its journal)
 // in the data directory, which is all it writes.
 
-import { mkdir, rm } from 'node:fs/promises'
+import { chmod, mkdir, rm, statfs, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
@@ -13,6 +13,49 @@ export const PROGRAM_NAME = 'ipfs-node'
 export const DATABASE_FILE = 'blocks.db'
 /** The directory SQLite takes beside the database as its lock. */
 export const LOCK_DIRECTORY = `${DATABASE_FILE}.lock`
+
+/**
+ * With less than this free a database cannot be relied on: SQLite needs room for its journal even to mark a block it
+ * holds as read, and a read it cannot mark is answered with an error.
+ */
+export const LOW_DISK_BYTES = 64 * 1024 * 1024
+
+/** SQLite's words for a file that no retry will open. */
+const DAMAGED = /database disk image is malformed|file is not a database/
+
+/** The node prints what stopped it as `Error: sqlite: <why>`; a database it cannot open ends it before it listens. */
+export const DATABASE_STORE = {
+  /** Why the database is not to be used for this run, or undefined. A disk that cannot be read about is taken to have room. */
+  async unfit (dataDir: string): Promise<string | undefined> {
+    // Asked first: over a folder that takes no file the node only learns it from SQLite's lock, after seconds of waiting each run.
+    const probe = join(dataDir, '.write')
+    try {
+      await writeFile(probe, '')
+      await rm(probe, { force: true })
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException
+      if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS' || code === 'ENOSPC') return `its folder takes no new file (${code})`
+    }
+    const free = await statfs(dataDir).then(({ bavail, bsize }) => bavail * bsize, () => undefined)
+    return free !== undefined && free < LOW_DISK_BYTES ? `the disk is full or nearly so (${String(Math.round(free / 1048576))} MB free)` : undefined
+  },
+  failureOf (lines: readonly string[]): 'damaged' | 'unusable' | undefined {
+    const said = lines.filter((line) => /sqlite|Error code \d+:/.test(line))
+    if (said.length === 0) return undefined
+    return said.some((line) => DAMAGED.test(line)) ? 'damaged' : 'unusable'
+  },
+  /** The database, its journals and its lock, whatever each of them turned out to be. */
+  async remove (dataDir: string): Promise<void> {
+    for (const name of [DATABASE_FILE, `${DATABASE_FILE}-wal`, `${DATABASE_FILE}-shm`, `${DATABASE_FILE}-journal`, LOCK_DIRECTORY]) {
+      await rm(join(dataDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    }
+  },
+  /** With no `--db` the node keeps its database in memory. */
+  withoutStore (args: readonly string[]): readonly string[] {
+    const at = args.indexOf('--db')
+    return at === -1 ? args : [...args.slice(0, at), ...args.slice(at + 2)]
+  }
+}
 
 /**
  * The lookup services the node asks in `auto` mode, as the one comma list its `--delegated-router` takes, which it
@@ -49,5 +92,8 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
  */
 export async function prepareDataDir (dataDir: string): Promise<void> {
   await mkdir(dataDir, { recursive: true })
-  await rm(join(dataDir, LOCK_DIRECTORY), { recursive: true, force: true })
+  // One that another program holds for now is left to the node, which says the database is locked and is run again.
+  await rm(join(dataDir, LOCK_DIRECTORY), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
+  // A database marked read-only (a restored backup, a copy off a disc) opens, then fails every read that marks a block.
+  await chmod(join(dataDir, DATABASE_FILE), 0o600).catch(() => {})
 }

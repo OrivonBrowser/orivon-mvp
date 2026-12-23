@@ -22,6 +22,7 @@ import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
 import { setSystemProxyProbe, systemProxyFor } from './system-proxy.js'
+import { noteSystemPass, setSystemRefresh } from './system-ways.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -30,7 +31,7 @@ import { onionRefused } from './onion-guard.js'
 import { loadRefusals } from './load-refusals.js'
 import { trackProxySet } from './proxy-answers.js'
 import { createDirectFetch } from './direct-fetch.js'
-import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
+import { setMirrorStatusSource, setMirrorWaits } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
@@ -245,6 +246,7 @@ export const routeSubsystem: Subsystem = {
     })
     proxyMirror = mirror
     setMirrorStatusSource(mirror.status)
+    setMirrorWaits({ next: mirror.nextFinding, onTold: mirror.onTold })
     const relayFailures = createRelayFailures()
     const refusalLog = createRefusalLog()
     const relayDirect = async (host: string): Promise<string[]> => (await systemMirrorSession().resolveHost(host)).endpoints.map((endpoint) => endpoint.address)
@@ -293,6 +295,8 @@ export const routeSubsystem: Subsystem = {
     // Before the first read, so the first pass already finds the relay waiting for it.
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
     mirror.onPass((pass) => { relay.onPass(pass) })
+    mirror.onPass(noteSystemPass)
+    setSystemRefresh(mirror.refresh)
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
     const directFetch = createDirectFetch(net, systemMirrorSession(), answerChallengeOnly(() => nameRelay?.credentials))
@@ -320,7 +324,7 @@ export const routeSubsystem: Subsystem = {
       ensureSiteSession(partition, false)
       return createRequestFetch({ net, session: session.fromPartition(partition), answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, carriesOnion: (origin) => lookupKind(origin) === 'socks5' })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, signingIn: tunnelFetch, direct: directFetch, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, carriesOnion: (origin) => lookupKind(origin) === 'socks5' })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,

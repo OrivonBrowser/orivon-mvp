@@ -372,12 +372,22 @@ describe('fetchAgreedCheckpoint with a consensus server that sends nothing', () 
     }
   })
 
-  it('waits for none of a server it was told was unreachable, once the others have answered', async () => {
-    const seen: string[] = []
-    const answers = agreeing(seen)
-    const outcome = await fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B], laggards: new Set([A]) })
-    expect(outcome).toMatchObject({ ok: true })
-    expect(bootstrapsAsked(seen)).toEqual([B])
+  it('waits the short time for a server it was told was unreachable, and asks it last for a bootstrap', async () => {
+    vi.useFakeTimers()
+    try {
+      const seen: string[] = []
+      const answers = agreeing(seen)
+      let done = false
+      const outcome = fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B], laggards: new Set([A]) })
+      void outcome.then(() => { done = true })
+      await vi.advanceTimersByTimeAsync(GRACE_MS - 1)
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await outcome).toMatchObject({ ok: true })
+      expect(bootstrapsAsked(seen)).toEqual([B])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('asks the next for the bootstrap beside one that has sent nothing for the hedge\'s time', async () => {

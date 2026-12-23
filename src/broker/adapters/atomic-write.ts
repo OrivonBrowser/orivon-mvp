@@ -16,6 +16,43 @@ import { dirname } from 'node:path'
 const tmpPathFor = (path: string): string => `${path}.${String(process.pid)}.tmp`
 
 /**
+ * Windows answers a rename onto a file that another program holds open (antivirus, a backup, a sync client) with one of
+ * these, and lets go within a moment; other systems replace it.
+ */
+const HELD_CODES: ReadonlySet<string> = new Set(['EPERM', 'EACCES', 'EBUSY'])
+/** The waits between tries, a second and a half in all: a synchronous caller holds its process for them. */
+const HELD_WAITS_MS: readonly number[] = [50, 100, 200, 400, 800]
+
+/** `operation`, tried again while Windows refuses it for a file another program holds; any other error is thrown at once. */
+export function whileHeld<T> (operation: () => T, platform: NodeJS.Platform = process.platform): T {
+  for (let tried = 0; ; tried += 1) {
+    try {
+      return operation()
+    } catch (error) {
+      const wait = heldWait(error, tried, platform)
+      if (wait === undefined) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait)
+    }
+  }
+}
+
+export async function whileHeldAsync<T> (operation: () => Promise<T>, platform: NodeJS.Platform = process.platform): Promise<T> {
+  for (let tried = 0; ; tried += 1) {
+    try {
+      return await operation()
+    } catch (error) {
+      const wait = heldWait(error, tried, platform)
+      if (wait === undefined) throw error
+      await new Promise((resolve) => { setTimeout(resolve, wait) })
+    }
+  }
+}
+
+function heldWait (error: unknown, tried: number, platform: NodeJS.Platform): number | undefined {
+  return platform === 'win32' && HELD_CODES.has((error as NodeJS.ErrnoException).code ?? '') ? HELD_WAITS_MS[tried] : undefined
+}
+
+/**
  * Writes `text` to `path` atomically: a temp file in the SAME directory
  * (`renameSync` across filesystems is not atomic, and is sometimes refused
  * outright), fsynced before the rename so the bytes are actually on disk and
@@ -44,7 +81,7 @@ export function writeFileAtomic (path: string, text: string | Uint8Array, mode?:
     } finally {
       closeSync(fd)
     }
-    renameSync(tmp, path)
+    whileHeld(() => { renameSync(tmp, path) })
   } catch (error) {
     try {
       unlinkSync(tmp)
@@ -77,7 +114,7 @@ export async function writeFileAtomicAsync (path: string, text: string | Uint8Ar
       throw error
     }
     await handle.close()
-    await rename(tmp, path)
+    await whileHeldAsync(async () => { await rename(tmp, path) })
   } catch (error) {
     try {
       await unlink(tmp)

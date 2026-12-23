@@ -1,14 +1,21 @@
-// The relay's connection to an address: through the proxy the system named (an HTTP or HTTPS proxy by CONNECT, SOCKS5, SOCKS4),
-// or straight to it for a first `DIRECT`. Every call asks for an address, never a name, and hands the stream back paused.
-// Tied to the operating system's network (`node:net`, `node:tls`), not to Electron.
+// One connection through a proxy the system names (an HTTP or HTTPS proxy by CONNECT, SOCKS5, SOCKS4), or straight to the
+// address for a first `DIRECT`, for the name relay and for the local nodes. The proxy is asked for exactly the host the caller
+// hands over, and the stream comes back paused. Tied to the operating system's network (`node:net`, `node:tls`), not to Electron.
 
 import { connect as netConnect, isIP } from 'node:net'
 import type { Socket } from 'node:net'
 import { connect as tlsConnect, getCACertificates } from 'node:tls'
 import { SocksClient } from 'socks'
-import { createSocks5Provider } from '../../../broker/route/socks5.js'
-import { nextAddressAfterSocks, nextAddressAfterStatus } from './addresses.js'
-import type { ProxyEntry } from './proxied-lookup.js'
+import { createSocks5Provider } from './socks5.js'
+import type { Socks5Credentials } from './socks5.js'
+
+/** A proxy the system names, as the URL scheme a session's proxy rules give it (`SOCKS` is `socks4`). */
+export interface ProxyEntry {
+  readonly scheme: 'http' | 'https' | 'socks5' | 'socks4'
+  /** A name, or an IP literal without brackets. */
+  readonly host: string
+  readonly port: number
+}
 
 /** How long each step of reaching an address (connecting, then the proxy's answer) may take. */
 export const UPSTREAM_TIMEOUT_MS = 15_000
@@ -27,10 +34,31 @@ export class UpstreamFailure extends Error {
   }
 }
 
+/** What a `CONNECT` carries to sign in to the proxy it is sent to. */
+export interface ProxySignInHeader { readonly value: string }
+
+/** Signs in to an HTTP or HTTPS proxy that asks for it. What it gives is written to a connection to that proxy, ahead of the tunnel, and nowhere else. */
+export interface ProxySignIn {
+  /** What to send before the proxy asks, once it has been signed in to. */
+  readonly ahead: (proxy: ProxyEntry, authority: string) => ProxySignInHeader | undefined
+  /**
+   * The proxy answered 407 to `sent`, with these `Proxy-Authenticate` lines: what to try next, `refused` when the sign-in stands and
+   * the proxy will not carry this connection, or undefined when there is none to give. May wait for a person; rejects when `signal` fires.
+   */
+  readonly asked: (proxy: ProxyEntry, authority: string, challenges: readonly string[], sent: ProxySignInHeader | undefined, signal: AbortSignal) => Promise<ProxySignInHeader | 'refused' | undefined>
+  /** The proxy took `sent`, whether or not it then carried the connection. */
+  readonly taken: (proxy: ProxyEntry, sent: ProxySignInHeader) => void
+  /** The connection that carried `sent` is over; the proxy may have said nothing of it. */
+  readonly over: (sent: ProxySignInHeader) => void
+}
+
 export interface UpstreamOptions {
   readonly timeoutMs?: number
+  readonly signIn?: ProxySignIn
   /** The certificates an HTTPS proxy is verified against, as PEM; the bundled and the system's roots when left out. */
   readonly roots?: readonly string[]
+  /** Offered to a SOCKS5 proxy next to "no authentication", for one that keeps connections apart by them. */
+  readonly credentials?: Socks5Credentials
 }
 
 /** What a connection that its client gave up on rejects with. */
@@ -80,8 +108,8 @@ async function dialProxy (proxy: ProxyEntry, signal: AbortSignal, options: Upstr
   return await readied(netConnect({ host: proxy.host, port: proxy.port }), 'connect', signal, timeoutMs, 'proxy')
 }
 
-/** The status line of the proxy's answer to a CONNECT and whatever followed its head. The stream is paused afterwards. */
-async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: number): Promise<{ status: number, rest: Buffer }> {
+/** The proxy's answer to a CONNECT: its status, what it asks for a sign-in, and whatever followed its head. The stream is paused afterwards. */
+async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: number): Promise<{ status: number, challenges: string[], rest: Buffer }> {
   return await new Promise((resolve, reject) => {
     let buffered = Buffer.alloc(0)
     const finish = (): void => { clearTimeout(timer); signal.removeEventListener('abort', onAbort); socket.off('data', onData); socket.off('close', onClose); socket.pause() }
@@ -95,10 +123,12 @@ async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: numbe
         if (buffered.length > MAX_HEAD_BYTES) fail(new UpstreamFailure('proxy', 'unreachable'))
         return
       }
-      const status = /^HTTP\/1\.[01] (\d{3})[ \r]/.exec(`${buffered.subarray(0, end).toString('latin1')}\r`)
+      const head = buffered.subarray(0, end).toString('latin1')
+      const status = /^HTTP\/1\.[01] (\d{3})[ \r]/.exec(`${head}\r`)
       if (status === null) { fail(new UpstreamFailure('proxy', 'unreachable')); return }
       finish()
-      resolve({ status: Number(status[1]), rest: buffered.subarray(end + 4) })
+      const challenges = head.split('\r\n').flatMap((line) => /^proxy-authenticate:\s*(.*)$/i.exec(line)?.[1] ?? [])
+      resolve({ status: Number(status[1]), challenges, rest: buffered.subarray(end + 4) })
     }
     const timer = setTimeout(() => { fail(new UpstreamFailure('address', 'unreachable')) }, timeoutMs)
     signal.addEventListener('abort', onAbort, { once: true })
@@ -108,23 +138,53 @@ async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: numbe
   })
 }
 
+/** Whether a proxy's status to a CONNECT says that address could not be reached, so that the next is worth a try; a 403 or 407 ends the attempt. */
+export function nextAddressAfterStatus (status: number): boolean {
+  return status === 502 || status === 503 || status === 504
+}
+
+/** Whether the word a SOCKS proxy gives for a refused connect (the `socks` package's name for the reply) says the address was unreachable or refused. */
+export function nextAddressAfterSocks (reply: string): boolean {
+  return reply === 'NetworkUnreachable' || reply === 'HostUnreachable' || reply === 'ConnectionRefused' || reply === 'Failed'
+}
+
 function failureOfStatus (status: number): UpstreamFailure {
   if (nextAddressAfterStatus(status)) return new UpstreamFailure('address', 'unreachable')
   return new UpstreamFailure('final', status === 407 ? 'sign-in' : 'refused')
 }
 
-/** `CONNECT <address>:<port>` over `socket`, a connection to an HTTP or HTTPS proxy. The request carries the address and nothing that could name a site. */
-async function tunnel (socket: Socket, address: string, port: number, signal: AbortSignal, timeoutMs: number): Promise<Socket> {
+/** How often one connection may answer a proxy that goes on asking: a nonce that grew old costs a try, and so does each wrong answer. */
+const SIGN_IN_TRIES = 5
+
+/**
+ * `CONNECT <address>:<port>` to an HTTP or HTTPS proxy. The request carries the host it was handed and nothing else that could name a
+ * site. A proxy that asks for a sign-in is answered by `options.signIn` on a new connection, so what it sent with its refusal is no
+ * part of the tunnel.
+ */
+async function viaConnect (proxy: ProxyEntry, address: string, port: number, signal: AbortSignal, options: UpstreamOptions): Promise<Socket> {
   const authority = `${isIP(address) === 6 ? `[${address}]` : address}:${String(port)}`
-  try {
-    socket.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`)
-    const { status, rest } = await readAnswer(socket, signal, timeoutMs)
-    if (status < 200 || status >= 300) throw failureOfStatus(status)
-    if (rest.length > 0) socket.unshift(rest)
-    return socket
-  } catch (error) {
-    socket.destroy()
-    throw error
+  const { signIn } = options
+  let sent = signIn?.ahead(proxy, authority)
+  for (let tries = 1; ; tries += 1) {
+    const socket = await dialProxy(proxy, signal, options)
+    try {
+      socket.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n${sent === undefined ? '' : `Proxy-Authorization: ${sent.value}\r\n`}\r\n`)
+      const { status, challenges, rest } = await readAnswer(socket, signal, options.timeoutMs ?? UPSTREAM_TIMEOUT_MS)
+      if (status !== 407 && sent !== undefined) signIn?.taken(proxy, sent)
+      if (status >= 200 && status < 300) {
+        if (rest.length > 0) socket.unshift(rest)
+        return socket
+      }
+      if (status !== 407 || signIn === undefined) throw failureOfStatus(status)
+      socket.destroy()
+      const next = tries < SIGN_IN_TRIES ? await signIn.asked(proxy, authority, challenges, sent, signal) : 'refused'
+      if (next === undefined || next === 'refused') throw new UpstreamFailure('final', next ?? 'sign-in')
+      sent = next
+    } catch (error) {
+      socket.destroy()
+      if (sent !== undefined) signIn?.over(sent)
+      throw error
+    }
   }
 }
 
@@ -172,7 +232,7 @@ async function viaSocks4 (proxy: ProxyEntry, address: string, port: number, sign
 
 async function viaSocks5 (proxy: ProxyEntry, address: string, port: number, signal: AbortSignal, options: UpstreamOptions): Promise<Socket> {
   try {
-    return await createSocks5Provider({ host: proxy.host, port: proxy.port, timeoutMs: options.timeoutMs ?? UPSTREAM_TIMEOUT_MS }).connect(address, port, signal)
+    return await createSocks5Provider({ host: proxy.host, port: proxy.port, timeoutMs: options.timeoutMs ?? UPSTREAM_TIMEOUT_MS, ...(options.credentials === undefined ? {} : { credentials: options.credentials }) }).connect(address, port, signal)
   } catch (error) {
     throw signal.aborted ? abandoned() : failureOfSocks(error)
   }
@@ -180,13 +240,14 @@ async function viaSocks5 (proxy: ProxyEntry, address: string, port: number, sign
 
 /**
  * A stream to `address:port` through `proxy`, paused. Rejects with an `UpstreamFailure` saying what to try next, or with an
- * `AbortError` when `signal` fires first. SOCKS4 carries IPv4 only.
+ * `AbortError` when `signal` fires first. `address` may be a name where the proxy is to look it up (SOCKS4 takes one as 4a); SOCKS4
+ * carries no IPv6 address.
  */
 export async function connectThroughProxy (proxy: ProxyEntry, address: string, port: number, signal: AbortSignal, options: UpstreamOptions = {}): Promise<Socket> {
-  if (proxy.scheme === 'socks4' && isIP(address) !== 4) throw new UpstreamFailure('address', 'unreachable')
+  if (proxy.scheme === 'socks4' && isIP(address) === 6) throw new UpstreamFailure('address', 'unreachable')
   if (proxy.scheme === 'socks5') return await viaSocks5(proxy, address, port, signal, options)
   if (proxy.scheme === 'socks4') return await viaSocks4(proxy, address, port, signal, options)
-  return await tunnel(await dialProxy(proxy, signal, options), address, port, signal, options.timeoutMs ?? UPSTREAM_TIMEOUT_MS)
+  return await viaConnect(proxy, address, port, signal, options)
 }
 
 /** A stream straight to `address:port`, paused, for a connection the system sends outside any proxy. */

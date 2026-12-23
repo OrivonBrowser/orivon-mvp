@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -300,6 +300,35 @@ describe('the partition salt', () => {
     kept.partitionSalt()
     writeFileSync(join(dir, 'ipfs-node-partition-salt.json'), '{"salt":"short"}')
     expect(kept.partitionSalt()).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+describe('a profile that cannot be written, or a file a power cut damaged', () => {
+  it('gives a salt for the run, the same each time, when none can be kept, so that names still open', () => {
+    const { dir } = store()
+    writeFileSync(dir, 'not a folder')
+    const kept = new VerifierStore(dir)
+    expect(kept.partitionSalt()).toMatch(/^[0-9a-f]{64}$/)
+    expect(kept.partitionSalt()).toBe(kept.partitionSalt())
+  })
+
+  it('does not throw at quit when what was learned cannot be written', async () => {
+    const { dir } = store()
+    writeFileSync(dir, 'not a folder')
+    const kept = new VerifierStore(dir)
+    kept.saveIpnsSequence(KEY_1, '2')
+    expect(() => { kept.flushSync() }).not.toThrow()
+  })
+
+  it.each(['', '{"root":"0x', '\u0000\u0000\u0000'])('reads a checkpoint file holding %j as none, and says so once in the log', (text) => {
+    const { store: kept, dir } = store()
+    kept.saveCheckpoint({ root: root('a'), timestamp: 1_700_000_000 }, NOW)
+    writeFileSync(join(dir, 'checkpoint.json'), text)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(kept.checkpoint()).toBeUndefined()
+    expect(kept.checkpoint()).toBeUndefined()
+    expect(warn.mock.calls.map(([line]) => String(line))).toEqual([expect.stringContaining('checkpoint.json cannot be read') as string])
+    warn.mockRestore()
   })
 })
 

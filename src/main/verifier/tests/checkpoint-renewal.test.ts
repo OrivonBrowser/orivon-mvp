@@ -100,6 +100,22 @@ describe('CheckpointRenewal', () => {
     expect(asked).toEqual([])
   })
 
+  it('waits for nothing after a proxy that refused every server was signed in to, however short ago the last attempt was', async () => {
+    vi.setSystemTime(NOW_MS + 60 * 24 * 3600 * 1000)
+    const { renewal } = harness()
+    renewal.chooseForStart()
+    const attempt = renewal.start()
+    await settle()
+    await attempt
+    const before = asked.length
+    renewal.networkReturned()
+    await settle()
+    expect(asked, 'the network coming back moments after an attempt waits').toHaveLength(before)
+    renewal.proxyAnswers()
+    await settle()
+    expect(asked.length).toBeGreaterThan(before)
+  })
+
   it('asks again at once when the computer is back online, and restarts a running host that had no checkpoint only once it has one', async () => {
     vi.setSystemTime(NOW_MS + 60 * 24 * 3600 * 1000)
     const { renewal, restarts, host } = harness()

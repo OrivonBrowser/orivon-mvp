@@ -8,7 +8,7 @@ import type { Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
-import { ResolutionError } from '../../resolution/records.js'
+import { ResolutionError, SiteFileError } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import type { ProtocolAddresses } from '../../address.js'
@@ -19,7 +19,7 @@ import { parseRange } from '../../../loader/serve/range.js'
 import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, FAILURE_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
-import { ERROR_PAGE_CSP, reloadSeconds, renderErrorPage } from './error-pages.js'
+import { ERROR_PAGE_CSP, reloadSeconds, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
 import type { GatewayOffer } from './error-pages.js'
 import { CONSENT_PATH, GatewayConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
@@ -28,6 +28,7 @@ import { checkLeaf, expectedLeafOf, sliceChunks } from './leaf-check.js'
 import { ReloadSchedule } from './reload-schedule.js'
 import { failedLoadingContent, timedOutLoadingContent } from './sites.js'
 import type { SiteSource } from './sites.js'
+import { siteRedirect } from './site-redirect.js'
 import type { EthPageLoad } from '../protocol.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
@@ -118,16 +119,20 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
  * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that
  * carries it says that root has no such path, where one without it may say the name has no content.
  */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: GatewayOffer, again?: () => number | undefined): void {
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: GatewayOffer, again?: () => number | undefined, proxyAsks = false): void {
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
-  const detail = error instanceof Error ? error.message : String(error)
+  const plain = error instanceof ResolutionError ? error.plain : undefined
+  const detail = plain?.page ?? (error instanceof Error ? error.message : String(error))
+  // What the page says in words, the log keeps as it happened, for a bug report.
+  if (plain !== undefined && res.req.headers['sec-fetch-dest'] === 'document') console.error(`[verifier] a page was not loaded: ${plain.log}`)
   const retryInMs = error instanceof ResolutionError ? error.retryInMs : undefined
   // A failure that says when it passes reloads then. Content that did not arrive may arrive, so its page tries a few more
   // times (`again`); one that offers gateways only when time ran out, not when the node answered that it cannot serve it.
   const content = servedRoot !== undefined || failedLoadingContent(error)
   const passes = content && failure === 'unavailable' && !(error instanceof ResolutionError && error.lasting === true) && (offer === undefined || timedOutLoadingContent(error))
-  const reloadAfter = retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
-  const { status, html } = renderErrorPage(failure, shown, detail, offer, reloadAfter)
+  const asks = proxyAsks ? renderProxyAsksPage(failure, shown) : undefined
+  const reloadAfter = asks !== undefined ? undefined : retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
+  const { status, html } = asks ?? renderErrorPage(failure, shown, detail, offer, reloadAfter, error instanceof SiteFileError)
   const headers: Record<string, string> = {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
@@ -394,8 +399,13 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // request is taken for one, whatever headers it sets.
     const behind = req.headers[PRIORITY_HEADER] === PRIORITY_BACKGROUND && shell?.isOwnRead(req.headers) === true
     file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal, behind), plan.route, plan.left, plan.retries)
+    if (file.location !== undefined) {
+      loaded()
+      siteRedirect(registry, res, file.status ?? 301, file.location, url.searchParams, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
+      return
+    }
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
-    if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
+    if (file.rewritten !== true && !url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
       return
     }
@@ -407,9 +417,11 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       // Revalidated every time: a name can point elsewhere tomorrow, and the root CID says whether it has.
       'cache-control': 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
-      etag
+      etag,
+      // A site's own 404 page still says which root has no such path, as `sendError` does: see `loader/fetch/manifest-at-root.ts`.
+      ...(file.status === 404 ? { [CONTENT_ROOT_HEADER]: root } : {})
     }
-    const range = file.listing === true ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
+    const range = file.listing === true || file.status !== undefined ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {
       res.writeHead(416, { ...common, 'content-range': `bytes */${String(file.size)}` }).end()
       return
@@ -420,7 +432,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     const length = range.kind === 'satisfiable' ? range.range.end - range.range.start + 1 : file.size
     const headers: Record<string, string> = { ...common, 'content-length': String(length) }
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`
-    const status = range.kind === 'satisfiable' ? 206 : 200
+    const status = file.status ?? (range.kind === 'satisfiable' ? 206 : 200)
     if (expectedLeaf !== undefined) {
       await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
       return
@@ -438,7 +450,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
   } catch (error) {
     loaded(error, root !== undefined)
     if (res.headersSent) res.destroy()
-    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined)
+    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, routeOf(req) === 'direct' && routes.proxyAsks?.() === true)
   }
 }
 
