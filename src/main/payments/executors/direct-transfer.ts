@@ -4,10 +4,13 @@
 import { readDirectAsset } from '../../../payments/assets.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { sameAsset } from '../../../payments/types.js'
-import { abandonBitcoin, advanceBitcoin, startBitcoin, watchSend } from './coins-transfer.js'
+import { abandonTransfer, adoptPlace, advanceTransfer, watchTransfer } from './chain-transfer.js'
+import type { TransferDeps } from './chain-transfer.js'
+import { createCoinsPort, startBitcoin } from './coins-transfer.js'
 import type { BitcoinDeps } from './coins-transfer.js'
-import { abandonEthereum, adoptEthereum, advanceEthereum, EXECUTOR_ID, startEthereum } from './numbered-transfer.js'
+import { createNumberedPort, EXECUTOR_ID, startEthereum } from './numbered-transfer.js'
 import type { EthereumDeps } from './numbered-transfer.js'
+import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
 import { createGraces, isConfirmedLeg, LegError, refuse, sendRecorded } from './executor.js'
 import { adoptStep, releaseHold, settleHold, stepHeld } from './place-holds.js'
@@ -34,6 +37,9 @@ export interface DirectExecutorDeps {
   readonly unresolved?: UnresolvedSends
 }
 
+/** Whether the transaction of a leg is of a test network, whose blocks no node proves. */
+export const isTestLeg = (state: LegState): boolean => state.chainId !== undefined && state.chainId !== MAINNET_CHAIN_ID
+
 /** A service that did not answer is a leg that did not start, whatever the service said. */
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
@@ -41,10 +47,14 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
   const nonces = deps.nonces ?? createPlaceLedger(deps.monotonic)
   const graces = createGraces(deps.now, deps.monotonic)
   const unresolved = deps.unresolved ?? createUnresolvedSends()
-  const ethereumOver = ({ eth, sign }: PaymentPorts): EthereumDeps => ({ now: deps.now, graces, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces })
+  const ethereumOver = ({ eth, sign }: PaymentPorts): EthereumDeps => ({ now: deps.now, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces })
   const bitcoinOver = ({ btc, sign }: PaymentPorts): BitcoinDeps => ({ now: deps.now, graces, btc, sign, unresolved })
   const ethereumFor = (origin: string): EthereumDeps => ethereumOver(deps.portsFor(origin))
   const bitcoinFor = (origin: string): BitcoinDeps => bitcoinOver(deps.portsFor(origin))
+  const senderOver = (state: LegState, ports: PaymentPorts): TransferDeps => ({
+    now: deps.now, graces, places: nonces, unresolved, unproven: (leg) => isTestLeg(leg) && deps.testNetworks(),
+    port: state.network === 'bitcoin' ? createCoinsPort(bitcoinOver(ports)) : createNumberedPort(ports.eth)
+  })
   const tracked = <T extends LegState>(state: T, signal?: AbortSignal): T => {
     if (state.network === 'bitcoin') unresolved.track(state, sendRecorded(state, graces), signal)
     return state
@@ -62,7 +72,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
 
   async function step (state: LegState, ports: PaymentPorts, signal: AbortSignal): Promise<LegState> {
     if (state.executor !== EXECUTOR_ID) return refuse('not a leg of the direct transfer')
-    return state.network === 'bitcoin' ? tracked(await advanceBitcoin(bitcoinOver(ports), state, signal), signal) : await advanceEthereum(ethereumOver(ports), state, signal)
+    return tracked(await advanceTransfer(senderOver(state, ports), state, signal), signal)
   }
 
   return {
@@ -78,7 +88,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
       const ports = deps.portsFor(state.payer)
       return await stepHeld({ nonces, now: deps.now, eth: ports.eth }, state, async () => await step(state, ports, signal), signal)
     },
-    adopt: (state) => { adoptEthereum(nonces, state); settleHold(nonces, state, deps.now()); if (state.executor === EXECUTOR_ID) tracked(state) },
+    adopt: (state) => { adoptPlace(nonces, state); settleHold(nonces, state, deps.now()); if (state.executor === EXECUTOR_ID) tracked(state) },
     // Chain and ledger only: it also takes up an earlier transaction of a leg whose own executor is gone (`tellExecutors`).
     adoptStep: (step, payer) => { adoptStep(nonces, ethereumFor(payer).eth, graces, step) },
     // A Bitcoin send that may have reached the network keeps holding its coins unless the person dismissed it: any other letting go is the runner's, and the send may still be mined.
@@ -89,16 +99,12 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
     },
     async abandon (state, signal) {
       if (state.executor !== EXECUTOR_ID) return undefined
-      if (state.network === 'bitcoin') {
-        const gone = await abandonBitcoin(bitcoinFor(state.payer), state, signal)
-        return gone === undefined ? undefined : tracked(gone, signal)
-      }
-      const ended = await abandonEthereum(ethereumFor(state.payer), state, signal)
+      const ended = await abandonTransfer(senderOver(state, deps.portsFor(state.payer)), state, signal)
       settleHold(nonces, ended ?? state, deps.now())
-      return ended
+      return ended === undefined ? undefined : tracked(ended, signal)
     },
     async watch (state, signal) {
-      return state.executor === EXECUTOR_ID && state.network === 'bitcoin' ? await watchSend(bitcoinFor(state.payer), state, signal) : state
+      return state.executor === EXECUTOR_ID && state.network === 'bitcoin' ? await watchTransfer(senderOver(state, deps.portsFor(state.payer)), state, signal) : state
     }
   }
 }

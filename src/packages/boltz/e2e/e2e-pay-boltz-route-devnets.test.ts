@@ -8,7 +8,8 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { advanceBitcoin, signPayment } from '../../../main/payments/executors/coins-transfer.js'
+import { advanceTransfer } from '../../../main/payments/executors/chain-transfer.js'
+import { createCoinsPort, signPayment } from '../../../main/payments/executors/coins-transfer.js'
 import { createGraces } from '../../../main/payments/executors/executor.js'
 import type { LegState } from '../../../main/payments/executors/executor.js'
 import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
@@ -185,13 +186,14 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     const person = seedWallet(wallet, [index])
     expect((await person.ports.btc.coins(person.main, signal)).map((coin) => [coin.address, BigInt(coin.sats)])).toEqual([[FRESH.address, refund[0]]])
     const deps = { now: Date.now, graces, ...person.ports }
+    const sender = { now: Date.now, graces, places: createPlaceLedger(), port: createCoinsPort(deps) }
     const paid = await signPayment(deps, { payer, destination: payee, amount: owed }, signal)
     expect(person.requests.map((request) => request.ownIndexes)).toEqual([[index]])
     let leg: LegState = { executor: 'direct-transfer', phase: 'signed', network: 'bitcoin', payer: payer.origin, from: paid.from, signedHex: bytesToHex(paid.raw), txid: paid.txid, expected: { kind: 'bitcoin', to: payee, amount: owed.toString() }, signedAt: Date.now() }
-    leg = await advanceBitcoin(deps, leg, signal)
+    leg = await advanceTransfer(sender, leg, signal)
     expect(leg.phase).toBe('confirming')
     await (bitcoin as BitcoindEsplora).mine(1)
-    leg = await advanceBitcoin(deps, leg, signal)
+    leg = await advanceTransfer(sender, leg, signal)
     expect(leg.phase).toBe('done')
     expect(await heldAt(payee)).toBe(owed)
     expect(await wallet.esplora.utxos(FRESH.address)).toEqual([])

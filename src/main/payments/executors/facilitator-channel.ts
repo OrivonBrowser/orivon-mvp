@@ -23,11 +23,14 @@ import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { isPinnedContract as isContractOfTheBrowser } from '../../../wallet/eth/claimed-selectors.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { StepsMemo } from '../facilitator-channel.js'
-import { abandonBitcoin, advanceBitcoin, DEPOSIT_LATE_FAILURE, SEEN_STEP_MS, signDeposit, startBitcoin, watchSend } from './coins-transfer.js'
+import { abandonTransfer, adoptPlace, advanceTransfer, SEEN_STEP_MS, watchTransfer } from './chain-transfer.js'
+import type { TransferDeps } from './chain-transfer.js'
+import { createCoinsPort, signDeposit, startBitcoin } from './coins-transfer.js'
 import type { BitcoinDeps } from './coins-transfer.js'
 import { transferNames } from '../leg-names.js'
+import { isTestLeg } from './direct-transfer.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { abandonEthereum, adoptEthereum, advanceEthereum, startEthereum } from './numbered-transfer.js'
+import { createNumberedPort, startEthereum } from './numbered-transfer.js'
 import type { EthereumDeps } from './numbered-transfer.js'
 import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
 import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, refuseFeeBounds, reportSent, sendRecorded, undelivered } from './executor.js'
@@ -295,8 +298,8 @@ async function begin (deps: ChannelExecutorDeps, nonces: PlaceLedger, unresolved
   if (leg.input !== prepared.input || prepared.output < leg.output) return refuse('the prepared leg is not the one that was confirmed')
   if (leg.mechanism === 'transfer') {
     const { eth, btc, sign } = deps.portsFor(payer.origin)
-    const shared = { now: deps.now, graces, sign }
-    return await beginTransfer({ ...shared, eth, nonces, receiptsProvable: deps.receiptsProvable, testNetworks: deps.testNetworks ?? (() => false) }, { ...shared, btc, unresolved }, input, signal)
+    const shared = { now: deps.now, sign }
+    return await beginTransfer({ ...shared, eth, nonces, receiptsProvable: deps.receiptsProvable, testNetworks: deps.testNetworks ?? (() => false) }, { ...shared, graces, btc, unresolved }, input, signal)
   }
   if (asset?.kind === 'bitcoin') return await beginDeposit(deps, unresolved, graces, facilitator, input, signal)
   if (asset === undefined || asset.test || prepared.deposit !== undefined) return refuse('the leg is not between assets that can be carried out here')
@@ -358,13 +361,14 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
   const claims = deps.claims ?? new Set<string>()
   const graces = createGraces(deps.now, deps.monotonic)
   const unresolved = deps.unresolved ?? createUnresolvedSends()
-  const ethereumFor = (origin: string): EthereumDeps => {
-    const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, graces, testNetworks: () => false, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
-  }
-  const bitcoinFor = (origin: string): BitcoinDeps => {
-    const { btc, sign } = deps.portsFor(origin)
-    return { now: deps.now, graces, btc, sign, unresolved }
+  const ethereumFor = (origin: string): PaymentPorts['eth'] => deps.portsFor(origin).eth
+  /** The one sender for a leg. `testNetworks` is asked only for a plain transfer: a facilitator's own leg is never of a test network. */
+  const senderFor = (state: LegState): TransferDeps => {
+    const { btc, eth } = deps.portsFor(state.payer)
+    return {
+      now: deps.now, graces, places: nonces, unresolved, unproven: (leg) => leg.move !== undefined && isTestLeg(leg) && deps.testNetworks?.() === true,
+      port: state.network === 'bitcoin' ? createCoinsPort({ btc, graces, unresolved }) : createNumberedPort(eth)
+    }
   }
   const tracked = (state: LegState, signal?: AbortSignal): LegState => {
     if (state.network === 'bitcoin') unresolved.track(state, sendRecorded(state, graces), signal)
@@ -375,53 +379,36 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     return settled({ ...state, depositMined: mined }, await payout(deps, claims, facilitator, state, ownBlock, signal))
   }
 
+  /** One step of a leg, which holds its address again after it when it has a place in line. */
+  const stepping = async (state: LegState, signal: AbortSignal, step: () => Promise<LegState>): Promise<LegState> =>
+    state.network === 'bitcoin' ? await step() : await stepHeld({ nonces, now: deps.now, eth: ethereumFor(state.payer) }, state, step, signal)
+
   /** The step of a plain transfer: the chain alone says what became of it. */
-  async function stepTransfer (state: LegState, signal: AbortSignal): Promise<LegState> {
-    if (state.network === 'bitcoin') return tracked(await advanceBitcoin(bitcoinFor(state.payer), state, signal), signal)
-    const ethereum = { ...ethereumFor(state.payer), testNetworks: deps.testNetworks ?? (() => false) }
-    return await stepHeld({ nonces, now: deps.now, eth: ethereum.eth }, state, async () => await advanceEthereum(ethereum, state, signal), signal)
-  }
+  const stepTransfer = async (state: LegState, signal: AbortSignal): Promise<LegState> => await stepping(state, signal, async () => tracked(await advanceTransfer(senderFor(state), state, signal), signal))
 
-  async function stepBitcoin (state: LegState, signal: AbortSignal): Promise<LegState> {
-    const late = tooLate(deps.now(), state.sendBy)
-    // The send is the direct transfer's; it is shown the leg as a plain send, so that a mined deposit is all it judges.
-    const next = await advanceBitcoin(bitcoinFor(state.payer), { ...state, expected: { kind: 'bitcoin', to: state.expected.to, amount: '0' } }, signal, late ? { send: false } : {})
-    const leg = tracked({ ...undelivered(next), expected: state.expected }, signal)
-    if (next.phase !== 'done') return leg
-    const seenAt = leg.seenAt === undefined || deps.now() - leg.seenAt >= SEEN_STEP_MS ? deps.now() : leg.seenAt
-    return await judged({ ...leg, phase: 'confirming', seenAt }, 0, signal)
-  }
-
-  async function stepEthereum (state: LegState, signal: AbortSignal): Promise<LegState> {
-    const ethereum = ethereumFor(state.payer)
-    return await stepHeld({ nonces, now: deps.now, eth: ethereum.eth }, state, async () => {
-      let current = state
-      let sender = ethereum
-      if (tooLate(deps.now(), current.sendBy)) {
-        // Past its time the bytes are never sent, nor sent again.
-        sender = { ...ethereum, eth: { ...ethereum.eth, send: async () => { throw new PortError('unavailable') } } }
-        if (current.phase === 'signed' && !sendRecorded(current, graces)) {
-          const gone = await abandonEthereum(ethereum, current, signal)
-          if (gone === undefined) return current
-          if (gone.phase === 'failed') return { ...gone, failure: DEPOSIT_LATE_FAILURE }
-          current = { ...gone, phase: 'broadcast' }
-        }
-      }
-      // The send and the person's own receipt are the direct transfer's; it is shown the leg as a plain Ether send so that a mined
-      // transaction is all it judges, and what the leg is for is judged here, from the payout.
-      const mined = await advanceEthereum(sender, { ...current, expected: { kind: 'ether', to: current.expected.to, amount: '0' } }, signal)
-      const next: LegState = { ...mined, expected: current.expected }
-      if (next.phase !== 'done') return next
-      const { eth } = deps.portsFor(next.payer)
-      const own = next.chainId === undefined ? null : await eth.receipt(next.txid, next.chainId, signal).catch(() => null)
-      if (own === null || !own.verified || own.receipt.status !== 1 || own.receipt.transactionHash.toLowerCase() !== next.txid) return { ...next, phase: 'confirming' }
-      const leg = { ...undelivered(next), phase: 'confirming' as const }
-      const { token, to, amount } = leg.expected
-      const direct = token === undefined ? 0n : paidTo(own.receipt.logs, token, to)
-      const ownBlock = own.receipt.blockNumber
-      if (token !== undefined && direct >= BigInt(amount)) return settled({ ...leg, depositMined: leg.depositMined ?? { block: ownBlock, at: deps.now() } }, { outcome: 'paid', amount: direct })
-      return await judged(leg, ownBlock, signal)
-    }, signal)
+  /**
+   * The step of a leg a facilitator carries on. The sender is shown it as a plain send of nothing, so that a transaction a block has is all it judges, and what the leg is for is judged here, from
+   * the payout. Past its time the bytes are never sent, nor sent again.
+   */
+  async function stepPaid (state: LegState, signal: AbortSignal): Promise<LegState> {
+    const plain = { ...state, expected: { kind: state.network === 'bitcoin' ? 'bitcoin' as const : 'ether' as const, to: state.expected.to, amount: '0' } }
+    const sent = await advanceTransfer(senderFor(state), plain, signal, tooLate(deps.now(), state.sendBy) ? { send: false } : {})
+    // A step that changed nothing hands back the state it was given.
+    if (sent === plain) return tracked(state, signal)
+    const next = tracked({ ...undelivered(sent), expected: state.expected }, signal)
+    if (next.phase !== 'done') return next
+    if (next.network === 'bitcoin') {
+      const seenAt = next.seenAt === undefined || deps.now() - next.seenAt >= SEEN_STEP_MS ? deps.now() : next.seenAt
+      return await judged({ ...next, phase: 'confirming', seenAt }, 0, signal)
+    }
+    const own = next.chainId === undefined ? null : await ethereumFor(next.payer).receipt(next.txid, next.chainId, signal).catch(() => null)
+    const leg = { ...next, phase: 'confirming' as const }
+    if (own === null || !own.verified || own.receipt.status !== 1 || own.receipt.transactionHash.toLowerCase() !== next.txid) return leg
+    const { token, to, amount } = leg.expected
+    const direct = token === undefined ? 0n : paidTo(own.receipt.logs, token, to)
+    const ownBlock = own.receipt.blockNumber
+    if (token !== undefined && direct >= BigInt(amount)) return settled({ ...leg, depositMined: leg.depositMined ?? { block: ownBlock, at: deps.now() } }, { outcome: 'paid', amount: direct })
+    return await judged(leg, ownBlock, signal)
   }
 
   return {
@@ -442,28 +429,24 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
         const found = settled(state, await payout(deps, claims, facilitator, state, state.depositMined?.block ?? 0, signal))
         return found.phase === 'done' || found.phase === 'refunded' ? found : state
       }
-      return state.network === 'bitcoin' ? await stepBitcoin(state, signal) : await stepEthereum(state, signal)
+      return await stepping(state, signal, async () => await stepPaid(state, signal))
     },
     async abandon (state, signal) {
       if (state.executor !== CHANNEL_EXECUTOR_ID) return refuse('not a leg of an installed facilitator')
-      if (state.network === 'bitcoin') {
-        const gone = await abandonBitcoin(bitcoinFor(state.payer), state, signal)
-        return gone === undefined ? undefined : tracked(gone, signal)
-      }
-      const ended = await abandonEthereum(ethereumFor(state.payer), state, signal)
+      const ended = await abandonTransfer(senderFor(state), state, signal)
       settleHold(nonces, ended ?? state, deps.now())
-      return ended
+      return ended === undefined ? undefined : tracked(ended, signal)
     },
     async watch (state, signal) {
-      return state.executor === CHANNEL_EXECUTOR_ID && state.network === 'bitcoin' ? await watchSend(bitcoinFor(state.payer), state, signal) : state
+      return state.executor === CHANNEL_EXECUTOR_ID && state.network === 'bitcoin' ? await watchTransfer(senderFor(state), state, signal) : state
     },
     adopt: (state) => {
-      adoptEthereum(nonces, state)
+      adoptPlace(nonces, state)
       settleHold(nonces, state, deps.now())
       if (state.executor === CHANNEL_EXECUTOR_ID) tracked(state)
       if (state.payout !== undefined) claims.add(state.payout)
     },
-    adoptStep: (step, payer) => { adoptStep(nonces, ethereumFor(payer).eth, graces, step) },
+    adoptStep: (step, payer) => { adoptStep(nonces, ethereumFor(payer), graces, step) },
     // A deposit that may have reached the network keeps holding its coins unless the person dismissed it.
     release: (state, dismissed) => {
       if (state.executor !== CHANNEL_EXECUTOR_ID) return

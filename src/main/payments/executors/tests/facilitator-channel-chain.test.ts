@@ -2,7 +2,7 @@
 // go out gives back, and the time after which signed bytes are never sent.
 
 import { describe, expect, it } from 'vitest'
-import { DEPOSIT_LATE_FAILURE } from '../coins-transfer.js'
+import { DEPOSIT_LATE_FAILURE } from '../chain-transfer.js'
 import { LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { createPlaceLedger } from '../place-ledger.js'
