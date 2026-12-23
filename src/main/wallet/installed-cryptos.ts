@@ -83,6 +83,8 @@ export interface InstalledCryptos {
   readonly assets: () => readonly CoinAsset[]
   /** Where the active installed Crypto of the code says its signed transactions go; empty with none. */
   readonly sends: (code: string) => readonly SignedSend[]
+  /** `moneyFor` for a Crypto that holds and pays something (its declaration lists `assets`): what numbers the place of a transaction. Undefined for a coin that has none. */
+  readonly placesFor: (code: StandardCode, serving?: ProviderContext) => CryptoMoney | undefined
   /** The name of the installed Crypto that answers `code` now, or undefined when none is active. */
   readonly nameOf: (code: StandardCode) => string | undefined
   /** The same of a row that may not be the active one yet, asked on the wallet's own behalf. */
@@ -215,6 +217,20 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     return accepted
   }
 
+  const moneyFor = (code: StandardCode, serving?: ProviderContext): CryptoMoney | undefined => {
+    const row = activeFor(effective(deps.entries()), 'crypto', code)
+    if (row === undefined || row.builtIn || row.principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, code)) return undefined
+    const { principal } = row
+    const call = deps.call(principal, CRYPTO_RULES_CODE)
+    return createCryptoMoney({
+      code,
+      by: { id: row.id, name: row.name },
+      requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'],
+      call: async (fn, args, read) => await call(fn, args, serving, read),
+      strike: (reason) => { deps.strike(principal, reason) }
+    })
+  }
+
   return {
     effective,
     async offers (wanted = {}) {
@@ -257,18 +273,10 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       const row = activeFor(effective(deps.entries()), 'crypto', code)
       return row === undefined || row.builtIn ? undefined : clientOf(row, serving)
     },
-    moneyFor (code, serving) {
-      const row = activeFor(effective(deps.entries()), 'crypto', code)
-      if (row === undefined || row.builtIn || row.principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, code)) return undefined
-      const { principal } = row
-      const call = deps.call(principal, CRYPTO_RULES_CODE)
-      return createCryptoMoney({
-        code,
-        by: { id: row.id, name: row.name },
-        requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'],
-        call: async (fn, args, read) => await call(fn, args, serving, read),
-        strike: (reason) => { deps.strike(principal, reason) }
-      })
+    moneyFor,
+    placesFor (code, serving) {
+      const declaration = activeFor(effective(deps.entries()), 'crypto', code)?.declaration
+      return declaration?.type === 'crypto' && (declaration.assets?.length ?? 0) > 0 ? moneyFor(code, serving) : undefined
     },
     assets () {
       const entries = effective(deps.entries())

@@ -21,6 +21,7 @@ import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-she
 import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec, FailureKind } from '../../shell/confirm-sheet/confirm-spec.js'
 import { builtinCryptoFor } from '../builtin-cryptos.js'
+import { ethMoneyOver } from './many-support-money.js'
 import { createWalletCoreProviders, createWalletProviders } from '../code-providers.js'
 import type { WalletProvidersDeps } from '../code-providers.js'
 import type { InstalledCryptos } from '../installed-cryptos.js'
@@ -241,7 +242,8 @@ export async function walletFixture (options: FixtureOptions = {}) {
     ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
     // The Ethereum, Bitcoin and Nostr Cryptos are the package's, in-process: a test that stands in for the Crypto of a code is handed it as the build's own (its `built` argument) to wrap.
     cryptos: {
-      ...(options.onePath === undefined ? {} : { clientFor: options.onePath.clientFor }),
+      // On the one path the active Crypto holds and pays, so a transaction takes its place as it says.
+      ...(options.onePath === undefined ? {} : { clientFor: options.onePath.clientFor, placesFor: () => ethMoneyOver((fn, args) => reply.eth(fn, args)) }),
       cryptoFor: (code, builtin, serving) => {
         const own = code === 'ETH_0_1'
           ? ethPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'ETH_NET_0_1', fn }); return reply.eth(fn, args) }, builtin: builtinCryptoFor('ETH_0_1') ?? builtin })

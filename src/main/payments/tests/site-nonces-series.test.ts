@@ -402,7 +402,7 @@ describe('what the person may let go of beside a plan', () => {
 describe('the room the door keeps for a series', () => {
   /** A claim of the series' kind for the nonce after the ones held, with the node counting 7. */
   const member = (nonce: number | undefined, signal: AbortSignal, ofSeries = true): SiteNonceRequest => ({
-    chainId: 1,
+    line: KEY,
     origin: SITE,
     address: ETH_ADDRESS_0,
     latest: async () => 7,

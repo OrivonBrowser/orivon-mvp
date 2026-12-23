@@ -27,6 +27,8 @@ export interface About {
   readonly own?: readonly number[]
   readonly lists?: readonly { readonly id: string, readonly label: string, readonly format?: string }[]
   readonly names?: readonly string[]
+  /** The place in line the browser took for this transaction, which the Crypto signs at when the caller named none. */
+  readonly place?: number
   readonly checks?: string
 }
 

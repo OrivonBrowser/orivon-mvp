@@ -24,7 +24,8 @@ import { tellNamesChanged } from './name-change-forget.js'
 import type { ManyJob } from './sign-many.js'
 import { ownSendOf, sendChecks } from './own-send-check.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
-import { placeTransaction, placingOf } from './site-transaction.js'
+import { lineFrom, placingOf, takePlace, Unplaceable } from './places.js'
+import type { TakenPlace } from './places.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
@@ -63,7 +64,7 @@ interface Call {
 
 type Sign = Extract<Asked, { readonly kind: 'sign' }>
 type Cipher = Extract<Asked, { readonly kind: 'cipher' }>
-type Placed = Awaited<ReturnType<typeof placeTransaction>>
+type Placed = TakenPlace | undefined
 
 const unavailable = (): never => { throw fail('unavailable', 'no provider can answer this call now') }
 
@@ -144,7 +145,10 @@ function allowed (call: Call, section: 'account' | 'write'): void {
   unavailable()
 }
 
-async function sign (deps: WalletProvidersDeps, call: Call, session: Session, operation: CryptoOperation, about: About, ready: Sign, asks: Map<string, KeyAsk>, placed: Placed): Promise<PlainValue> {
+/** What the Crypto's `finish` names the signed bytes, for the ledger to look them up by. */
+interface Sent { id?: string }
+
+async function sign (deps: WalletProvidersDeps, call: Call, session: Session, operation: CryptoOperation, about: About, ready: Sign, asks: Map<string, KeyAsk>, placed: Placed, sent: Sent): Promise<PlainValue> {
   const { code, context, parties, crypto } = call
   const { request } = ready
   for (const ask of ready.keys) asks.set(nameOf(ask), ask)
@@ -157,7 +161,11 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
   const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request, keys, about, rows, ...(checks.cautions === undefined ? {} : { cautions: checks.cautions }) })
   const common = { session, context, code, verb: ready.asks ?? UNNAMED_VERB, ...(ready.confirm === undefined ? {} : { confirmLabel: ready.confirm }) }
   const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
-  const finish = finishingBy(crypto, operation, ready.carry, keys, parties.signed)
+  // The browser's own caller is told the name of the signed bytes, and so is the ledger that holds their place.
+  const finish = finishingBy(crypto, operation, ready.carry, keys, (as) => {
+    sent.id = as.id
+    parties.signed?.(as)
+  })
   const signed = await confirmed<PlainValue>(deps.flow, {
     session,
     context,
@@ -233,6 +241,24 @@ async function kept (deps: WalletProvidersDeps, call: Call, asked: Extract<Asked
   return deps.record === undefined ? unavailable() : await deps.record({ context: call.context, parties: call.parties, do: asked.do, id: asked.id })
 }
 
+/**
+ * A call that signs may be a transaction with a place in line, which is taken among the payments of its address before the Crypto prepares it. The Crypto says whether it is one, and
+ * one that could not is kept until the Crypto has said what the call is, so a request it refuses is told in its own words. A payment's own holds the ledger's turn itself.
+ */
+async function placeFor (deps: WalletProvidersDeps, call: Call, session: Session, operation: CryptoOperation): Promise<{ readonly placed: Placed, readonly unplaceable?: Unplaceable }> {
+  const { code, context, parties } = call
+  const own = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true
+  const serving = call.section === 'account' && !own ? deps.cryptos?.placesFor?.(code as StandardCode, context) : undefined
+  if (serving === undefined) return { placed: undefined }
+  const from = { ...session.source, address: session.text, ...(session.address.format === undefined ? {} : { format: session.address.format }) }
+  try {
+    return { placed: await takePlace(placingOf(deps), { session, context, line: async () => await lineFrom(serving, () => deps.cryptos?.placesFor?.(code as StandardCode), operation, from) }) }
+  } catch (error) {
+    if (!(error instanceof Unplaceable)) throw error
+    return { placed: undefined, unplaceable: error }
+  }
+}
+
 async function answer (deps: WalletProvidersDeps, code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown> {
   mustBeWanted(context)
   const parties = partiesOfCall(deps, context, code)
@@ -247,20 +273,19 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
   const session = await openSession(deps, crypto, code, context, call.section === 'addresses' ? 'address' : 'key', call.group === 'plan' ? { forSite: true } : {})
   const about = await aboutOf(deps, call, session.principal, true)
   mustBeWanted(context)
-  // A site's own transaction takes its nonce among the payments of its address before the Crypto prepares it.
-  const placed = code === 'ETH_0_1' && fn === 'signTransaction'
-    ? await placeTransaction(placingOf(deps), { session, context, net: deps.reads.eth(context, parties), args })
-    : undefined
-  const sent: CryptoOperation = placed === undefined ? operation : { name: fn, args: placed.args as readonly PlainValue[] }
+  const { placed, unplaceable } = await placeFor(deps, call, session, operation)
   try {
-    const { asked, asks } = await prepare(call, session, sent, about)
+    const { asked, asks } = await prepare(call, session, operation, placed === undefined ? about : { ...about, place: placed.place })
     if (!asked.ok) return refused(deps, call, asked)
     if (asked.kind === 'sign') {
+      // A transaction that has a place and could not be given one is never signed: another could be signed at the same one.
+      if (unplaceable !== undefined) throw unplaceable.reason
       allowed(call, 'account')
-      const result = await sign(deps, call, session, sent, about, asked, asks, placed)
+      const sent: Sent = {}
+      const result = await sign(deps, call, session, operation, about, asked, asks, placed, sent)
       // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
       if (context.signal.aborted) placed?.unsigned()
-      else placed?.signed(result instanceof Uint8Array ? result : undefined)
+      else placed?.signed(result instanceof Uint8Array ? result : undefined, sent.id)
       return result
     }
     placed?.unsigned()
@@ -270,7 +295,7 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
     if (isOwnSend(parties)) throw fail('denied', 'this call is not allowed')
     if (asked.kind === 'cipher') {
       allowed(call, 'account')
-      return await cipher(deps, call, session, sent, about, asked)
+      return await cipher(deps, call, session, operation, about, asked)
     }
     allowed(call, 'write')
     if (deps.many === undefined) return unavailable()
