@@ -10,6 +10,8 @@ import type { TunnelKind } from '../route-state.js'
 
 const PROXY = '127.0.0.1:9050'
 const PRINCIPAL = 'integration:https://tunnel.example/'
+/** The tunnel key `nym` is an installed integration's like any other: a session on it is supplied by that integration, never by another tunnel's. */
+const NYM_PRINCIPAL = 'integration:https://mixnet.example#mixnet'
 const APP = 'https://app.example'
 
 const found = (domain: string, carrier: FoundDomain['carrier'], state: FoundDomain['state'] = 'on'): FoundDomain => ({ domain, carrier, foundAt: 1, state })
@@ -30,7 +32,7 @@ function judgeOf (world: World, present = true): FoundNameJudge {
   return createFoundNameJudge({
     found: () => present ? { list: () => { world.reads += 1; return world.list }, foundFor: (host) => foundFor(world.list, host) } : undefined,
     kindOf: (key) => world.kinds.get(key),
-    principal: () => world.principal,
+    principal: (via) => via === 'nym' ? NYM_PRINCIPAL : world.principal,
     log: (line) => { world.lines.push(line) }
   })
 }

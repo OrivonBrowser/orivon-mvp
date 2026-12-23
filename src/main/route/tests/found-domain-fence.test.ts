@@ -14,6 +14,8 @@ import { namesVerifierHost, VERIFIER_NAME_GUARD_ORDER, verifierNameGuard } from 
 
 const PROXY = '127.0.0.1:9050'
 const PRINCIPAL = 'integration:https://tunnel.example/'
+/** The tunnel key `nym` is an installed integration's like any other: a session on it is supplied by that integration, never by another tunnel's. */
+const NYM_PRINCIPAL = 'integration:https://mixnet.example#mixnet'
 
 const found = (domain: string, carrier: FoundDomain['carrier'], state: FoundDomain['state'] = 'on'): FoundDomain => ({ domain, carrier, foundAt: 1, state })
 const viaProxy = found('.tunnelled', { kind: 'socks5', address: PROXY })
@@ -35,8 +37,8 @@ describe('which sessions a found domain is fenced to', () => {
     expect(foundRefusal(viaTunnel, 'integration', undefined), 'none is active').toBe('found-tunnel')
   })
 
-  it.each<[string, SessionRoute]>([['the proxy', 'socks5'], ['Nym', 'nym'], ['no tunnel', undefined], ['a stopped session', 'held']])('refuses a domain found for a tunnel integration in a session on %s', (_name, via) => {
-    expect(foundRefusal(viaTunnel, via, PRINCIPAL)).toBe('found-tunnel')
+  it.each<[string, SessionRoute]>([['the proxy', 'socks5'], ['another tunnel', 'nym'], ['no tunnel', undefined], ['a stopped session', 'held']])('refuses a domain found for a tunnel integration in a session on %s', (_name, via) => {
+    expect(foundRefusal(viaTunnel, via, via === 'nym' ? NYM_PRINCIPAL : PRINCIPAL)).toBe('found-tunnel')
   })
 
   it('refuses a domain that is switched off on every route, the carrier\'s included', () => {
@@ -99,7 +101,7 @@ function fenceWith (world: World, present = true) {
   const fence = createFoundDomainFence<object>({
     found: () => present ? { list: () => { world.reads += 1; return world.list }, foundFor: (host) => foundFor(world.list, host) } : undefined,
     viaOf: (target) => world.via.get(target),
-    principal: () => world.principal,
+    principal: (via) => via === 'nym' ? NYM_PRINCIPAL : world.principal,
     changing: (target) => world.changing.has(target),
     settled: async (target) => { await world.settled(target) },
     ownerOf: rec.ownerOf,
@@ -348,7 +350,7 @@ describe('the judge, asked by a session that sets its own listener', () => {
     return createFoundDomainJudge<object>({
       found: () => ({ list: () => world.list, foundFor: (host) => foundFor(world.list, host) }),
       viaOf: (target) => world.via.get(target),
-      principal: () => world.principal,
+      principal: (via) => via === 'nym' ? NYM_PRINCIPAL : world.principal,
       changing: (target) => world.changing.has(target),
       settled: async (target) => { await world.settled(target) },
       log: (line) => { world.lines.push(line) }
