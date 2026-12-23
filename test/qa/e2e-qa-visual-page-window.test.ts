@@ -29,8 +29,8 @@ for (const scheme of SCHEMES) {
         await view.evaluate(() => { (window as unknown as { child: unknown }).child = window.open('/child', '_blank', 'width=420,height=300') })
         await answerAndRead(app, 'Open')
         expect(await waitFor(() => app.windows().some((page) => page.url() === `${server.origin}/child`))).toBe(true)
-        const bar = app.windows().find((page) => page.url().includes('page-window=1'))
-        expect(await waitFor(async () => ((await bar?.textContent('.address-popup-host')) ?? '').includes('127.0.0.1'))).toBe(true)
+        const address = async (): Promise<string> => (await app.windows().find((page) => page.url().includes('page-window=1'))?.textContent('.address-popup-host')) ?? ''
+        expect(await waitFor(async () => (await address()).includes('127.0.0.1'))).toBe(true)
         checkState(check, await captureState(app, `page-window-${scheme}`, {
           window: 0,
           pointer: 'keep',
