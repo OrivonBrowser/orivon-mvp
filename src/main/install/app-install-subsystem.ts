@@ -158,7 +158,7 @@ export const appInstallSubsystem: Subsystem = {
     const updates = createAppUpdates({
       outcome: outcomeDeps,
       // An update is verified by the provider first in the person's order alone: a later provider's word does not stand for it.
-      verdictFor: async (id) => (await ctx.scoreVerdictFor?.(id))?.first ?? { status: 'off' },
+      verdictFor: async (id, origin) => (await ctx.scoreVerdictFor?.(id, undefined, origin))?.first ?? { status: 'off' },
       prompts: createUpdatePrompts(),
       coverTabs: createUpdateCover({ tabsOn: (origin) => ctx.openTabs?.on(origin) ?? [], screensFor: (contents, address) => tabSetupNow()?.(contents, address) }),
       persistQuiet: !ctx.privateSession,

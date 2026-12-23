@@ -12,6 +12,7 @@ afterEach(() => { routeNothing() })
 // below arrives through a dynamic import rather than a static one: it has
 // to be registered before favicon.js is evaluated.
 vi.mock('electron', () => ({
+  session: { defaultSession: { id: 'the default session' } },
   net: { request: vi.fn() }
 }))
 
@@ -377,6 +378,23 @@ describe('captureFaviconInto -- which session asks', () => {
     await captureFaviconInto(target, ['https://93.184.216.34/cdn-icon.png'], () => PUBLIC_PAGE, () => true, () => {}, pageSession)
 
     expect(vi.mocked(net.request).mock.calls[0]?.[0]).not.toHaveProperty('session')
+  })
+
+  it('has an icon on another host looked up through the tunnel of the profile the page runs in', async () => {
+    const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
+    const { setLookupSessionSource } = await import('../../route/lookup-session.js')
+    const profile = { id: 'a tunnel profile' } as unknown as import('electron').Session
+    announceWebsiteSession(profile, 'nym', 'persist:tunnel-profile')
+    const asked: Array<string | undefined> = []
+    setLookupSessionSource(async (_origin, tunnel) => { asked.push(tunnel); return tunnel === 'nym' ? profile : undefined })
+    try {
+      mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+      await captureFaviconInto({ favicon: null, faviconOrigin: null, pendingFaviconUrl: null } as FaviconTarget, ['https://cdn.example/profile-icon.png'], () => PUBLIC_PAGE, () => true, () => {}, profile)
+      expect(vi.mocked(net.request).mock.calls[0]?.[0]).toMatchObject({ session: profile })
+      expect(new Set(asked)).toEqual(new Set(['nym']))
+    } finally {
+      setLookupSessionSource(async () => undefined)
+    }
   })
 })
 

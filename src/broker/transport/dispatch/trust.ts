@@ -3,6 +3,7 @@
 
 import { fail } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
+import type { CallWay } from '../../route/provider.js'
 import { isTrustMarkParams, isTrustWebsiteScoreParams } from '../ipc-validation.js'
 import type { ControlMethod, TrustCtx } from '../ipc-validation.js'
 
@@ -42,7 +43,8 @@ export async function dispatchTrust (
   origin: string,
   method: TrustControlMethod,
   payload: unknown,
-  ctx: TrustCtx | undefined
+  ctx: TrustCtx | undefined,
+  way?: CallWay
 ): Promise<unknown> {
   switch (method) {
     case 'trust.websiteScore': {
@@ -50,7 +52,7 @@ export async function dispatchTrust (
       const lookup = ctx?.websiteScore
       return await serve(broker, origin, async () => {
         if (lookup === undefined) throw fail('internal', 'websiteScore is not available -- the shell has not wired the score lookup')
-        return await lookup(origin, payload.address)
+        return await lookup(origin, payload.address, way)
       })
     }
     case 'trust.mark': {
@@ -58,7 +60,7 @@ export async function dispatchTrust (
       const lookup = ctx?.websiteMark
       return await serve(broker, origin, async () => {
         if (lookup === undefined) throw fail('internal', 'mark is not available -- the shell has not wired the score lookup')
-        return await lookup(origin, payload.of)
+        return await lookup(origin, payload.of, way)
       })
     }
     default: {

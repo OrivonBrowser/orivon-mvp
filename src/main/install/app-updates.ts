@@ -76,8 +76,8 @@ export interface UpdateCover {
 export interface AppUpdatesDeps {
   /** What installing an applied update goes through: the three questions an update can still raise. `offerUpdate` is this file's own, set by the caller. */
   readonly outcome: UpdateOutcomeDeps
-  /** The chosen provider's verdict on a page identifier, asked with no wait. */
-  readonly verdictFor: (id: string | undefined) => Promise<ProviderVerdict>
+  /** The chosen provider's verdict on a page identifier of the app at `origin`, asked with no wait, and by the way that app's own requests take. */
+  readonly verdictFor: (id: string | undefined, origin: string) => Promise<ProviderVerdict>
   readonly prompts: UpdatePrompts
   /** Covers every tab showing `origin`, in any window, the moment the person has said yes (`UpdateCover`). */
   readonly coverTabs: (origin: string, offer: UpdateOffer) => UpdateCover
@@ -142,8 +142,8 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
 
   async function judge (result: LoadUpdateAvailable): Promise<UpdateOffer> {
     const origin = result.canonicalOrigin
-    const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(offeredIdOf(result))])
-    const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(pinnedIdOf(pin, pin.content))
+    const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(offeredIdOf(result), origin)])
+    const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(pinnedIdOf(pin, pin.content), origin)
     const at = shownAt(origin, offeredIdOf(result), false)
     const unproven = unprovenByOf(result, deps.resolverWordsOf ?? ((resolver) => resolver.provider))
     const trust = updateTrust({

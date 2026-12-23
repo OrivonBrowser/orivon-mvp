@@ -70,3 +70,6 @@ written by whoever is on the way to it, and with the script the address a paymen
 same line again, so a payment main builds for a page is held to it too. The gate reads one more thing the transport cannot: whether the files of a page under an `https:`
 name came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record), from the browser's own trust for that tab, read as the call arrives and again once the question is
 answered, either read marking the sheet. The payment also belongs to the document that made the call: a commit of another document in the tab (a reload included) before the call has its id ends it `closed` with no sheet, a payment already begun reads `denied`, and a sheet that is open is withdrawn. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.
+
+**A web context ends with the page that opened it** ([`page-leaving.ts`](page-leaving.ts)). It is addressed by id, so no port
+dies with the page; left to the idle timer it would go on sending by that page's way while another tab shows the website.

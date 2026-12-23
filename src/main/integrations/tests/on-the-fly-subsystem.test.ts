@@ -388,7 +388,7 @@ describe('a site\'s own integration, asked by a page in a tab the person tunnell
 
   it('is refused before its host is started, since it has no instance on the tunnel: its requests would leave from this computer', async () => {
     const { ctx } = await started([], ['price'], [], [], { standards, routes })
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: (id) => id === 7 ? 'nym' : undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
     pageTracker.recordPageOpened(ORIGIN)
     try {
       const [provider] = ctx.onTheFly?.providersFor('BTC_PRICE_0_1', ORIGIN, NONE) ?? []

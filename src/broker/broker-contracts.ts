@@ -11,6 +11,7 @@ import type { LedgerStorage, PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket, SocketUsage } from './handles/handle-contracts.js'
 import type { BrokerFsMethods } from './fs-contracts.js'
 import type { BrokerWebMethods } from './web-context-contracts.js'
+import type { CallWay } from './route/provider.js'
 import type { BrokerEmbedMethods } from './embed-contracts.js'
 import type { BrokerBareMethods } from './bare-contracts.js'
 import type { BrokerSecretsMethods } from './secrets-contracts.js'
@@ -190,8 +191,8 @@ export interface Broker extends BrokerPresenceGrants {
     socketAllowanceSync(origin: string): number
     /** What `origin` holds now against what it may hold, for `orivon://report`: open sockets, calls in flight, and the socket allowance. Allocates nothing and never throws. */
     socketUsageSync(origin: string): SocketUsage
-    /** Whether a system proxy applies to a direct dial of `host`:`port` by `origin`'s app (T20); false for a routed app. The loader dials with Node, which never sees the proxy, so it asks. Never throws. */
-    reachBypassesProxy(origin: string, host: string, port: number): Promise<boolean>
+    /** Whether a system proxy applies to a direct dial of `host`:`port` by `origin`'s app (T20); false for a routed app, or a page whose `way` is routed. The loader dials with Node, which never sees the proxy, so it asks. Never throws. */
+    reachBypassesProxy(origin: string, host: string, port: number, way?: CallWay): Promise<boolean>
     /** The TLS listeners `origin` holds now, for `orivon://report`: port, scope, certificate subject and expiry, handshakes failed and the last error code, never key material (security-model.md T11d). Allocates nothing and never throws. */
     tlsListenersSync(origin: string): readonly TlsListenerReport[]
     /**
@@ -216,10 +217,11 @@ export interface Broker extends BrokerPresenceGrants {
    * reach and whether a name's answers are held to the grant differ. A field left out is the broker's own.
    */
   netOn(on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers' | 'ownAddress' | 'answerRefused'>): Broker['net']
+  /** `way`, on each: how the page that calls leaves (`RouteFor`), which what it opens keeps for its life; left out for a call no page made. */
   readonly net: {
     /** Returns a `FailableTcpSocket` -- a `TcpSocket` plus one broker-internal
      * escape hatch, see handle-contracts.ts. */
-    connect(origin: string, opts: ConnectOptions): Promise<FailableTcpSocket>
+    connect(origin: string, opts: ConnectOptions, way?: CallWay): Promise<FailableTcpSocket>
     /**
      * TLS terminated on the trusted side (ADR-0017) -- checked against
      * `https.connect`, a SEPARATE grant from `tcp.connect` above, matched by
@@ -227,7 +229,7 @@ export interface Broker extends BrokerPresenceGrants {
      * options stop the certificate binding that name (../net-connect-
      * secure.ts). Returns `connect`'s socket shape plus the handshake facts.
      */
-    connectSecure(origin: string, opts: SecureConnectOptions): Promise<FailableSecureTcpSocket>
+    connectSecure(origin: string, opts: SecureConnectOptions, way?: CallWay): Promise<FailableSecureTcpSocket>
     /**
      * `port: 0` means "any free port", and it still binds only inside the
      * authorising grant's ranges (policy/bind.ts, docs/open-questions.md A88).
@@ -244,7 +246,7 @@ export interface Broker extends BrokerPresenceGrants {
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */
-    udpBind(origin: string, opts: { port: number, scope?: BindScope }): Promise<FailableUdpSocket>
+    udpBind(origin: string, opts: { port: number, scope?: BindScope }, way?: CallWay): Promise<FailableUdpSocket>
     /**
      * Opens a TCP listening socket on `port`, with `udpBind`'s `scope` rule
      * over `tcp.listen.local` and `tcp.listen.network` (ADR-0034). `port: 0`
@@ -257,17 +259,17 @@ export interface Broker extends BrokerPresenceGrants {
      * (handle-contracts.md's "Revocation" section): closing or revoking the
      * server tears down every socket it produced that is still open.
      */
-    listen(origin: string, opts: { port: number, scope?: BindScope }): Promise<FailableTcpServer>
+    listen(origin: string, opts: { port: number, scope?: BindScope }, way?: CallWay): Promise<FailableTcpServer>
     /**
      * `listen` serving TLS (ADR-0120): the same grant, scope rule and refusals, the handshake run here on the trusted
      * side with the app's own certificate (`opts`, already shape-checked at the IPC boundary), and every connection delivered only once its
      * handshake has completed, carrying what it established. Credentials the runtime cannot load reject `'invalid'`.
      */
-    listenSecure(origin: string, opts: SecureListenOptions): Promise<FailableSecureTcpServer>
+    listenSecure(origin: string, opts: SecureListenOptions, way?: CallWay): Promise<FailableSecureTcpServer>
     /** `orivon.net.lookup` (d-0030) -- bounded by the origin's tcp.connect/https.connect/udp.send grants; see capability-api.ts's own OrivonNet.lookup doc for the full spec. */
-    lookup(origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]>
+    lookup(origin: string, opts: { hostname: string }, way?: CallWay): Promise<readonly LookupAddress[]>
     /** `orivon.net.localAddresses` -- needs `udp.bind.network`, and no route or proxy in force. */
-    localAddresses(origin: string): Promise<readonly LookupAddress[]>
+    localAddresses(origin: string, way?: CallWay): Promise<readonly LookupAddress[]>
   }
   /** `BrokerFsMethods` -- ./fs-contracts.js, alongside the types it is built from. */
   readonly fs: BrokerFsMethods
@@ -428,7 +430,7 @@ export interface Broker extends BrokerPresenceGrants {
    * grant: a route change of an app calls it too, and the page stays open.
    */
   dropOrigin(origin: string): Promise<void>
-  /** Closes every socket and listener of a site opened by a way the site's traffic no longer goes (`CreateBrokerOptions.routeFor`). Grants stand. What moves an integration's route ends its sockets by `revokeIntegrations`. */
+  /** Closes every socket and web context opened on a route its call would no longer take (`CreateBrokerOptions.routeFor`). Grants stand. What moves an integration's route ends its sockets by `revokeIntegrations`. */
   dropRerouted(): Promise<void>
   /**
    * Ends every socket, listener and call in flight that the integrations `match` accepts opened under a network grant (all

@@ -217,8 +217,8 @@ export interface SubsystemContext extends IntegrationsContext, CompatContext, Pa
    * routine early in startup and reads it at the moment of use.
    */
   readonly openTabs: OpenTabs | undefined
-  /** The Web3 Score providers' mixed verdict on a page identifier (`./browsing/mixed-score-client.ts`), published with `openTabs`. */
-  readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number) => Promise<MixedVerdict>) | undefined
+  /** The Web3 Score providers' mixed verdict on a page identifier (`./browsing/mixed-score-client.ts`), asked by the way of the website at `origin`; published with `openTabs`. */
+  readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>) | undefined
   /** Whether an origin's high-risk rows are shown softened, and the score badge a question draws for it, from one read of the shield (`./consent/score-softening.ts`), published with `openTabs`. */
   readonly scoreSofteningFor: SofteningLookup | undefined
 }
@@ -243,7 +243,7 @@ const windowForSenderSlot = createPublishedSlot<(sender: WebContents) => BaseWin
 
 const appUpdatesSlot = createPublishedSlot<AppUpdates>('appUpdates', 'a second one could close over a different Broker or Loader and offer updates the first never heard of')
 const openTabsSlot = createPublishedSlot<OpenTabs>('openTabs', 'a second one could disagree about which tabs are open')
-const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number) => Promise<MixedVerdict>>('scoreVerdictFor', 'a second one could ask different providers than the ones the person has on')
+const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>>('scoreVerdictFor', 'a second one could ask different providers than the ones the person has on')
 
 const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
@@ -303,7 +303,7 @@ class SubsystemContextImpl implements SubsystemContext {
     return openTabsSlot.get(this)
   }
 
-  get scoreVerdictFor (): ((id: string | undefined, waitMs?: number) => Promise<MixedVerdict>) | undefined {
+  get scoreVerdictFor (): ((id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>) | undefined {
     return scoreVerdictForSlot.get(this)
   }
 
@@ -444,7 +444,7 @@ export function publishOpenTabs (ctx: SubsystemContext, openTabs: OpenTabs): voi
 }
 
 /** The one sanctioned way to set `ctx.scoreVerdictFor` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number) => Promise<MixedVerdict>): void {
+export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>): void {
   scoreVerdictForSlot.publish(ctx, verdictFor)
 }
 

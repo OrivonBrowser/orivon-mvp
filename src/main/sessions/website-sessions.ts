@@ -5,7 +5,7 @@
 // Tied to Electron: the default session is Electron's.
 import { session } from 'electron'
 import type { Session } from 'electron'
-import type { TunnelKind } from '../route/route-state.js'
+import type { PageWay, TunnelKind } from '../route/route-state.js'
 
 const announced = new Set<Session>()
 /** A session an installer failed on stays refused: running the installers again would put some of them on it twice. */
@@ -49,6 +49,12 @@ export function announceWebsiteSession (target: Session, tunnel?: TunnelKind, pa
     failed.set(target, error)
     throw error
   }
+}
+
+/** The way of a page in `target` (`PageWay`), when it is a session websites run in: the tunnel of a profile's, `own` for the default one and the direct profile's. Undefined for any other session, one made for a single tab among them. */
+export function wayOfWebsiteSession (target: Session): PageWay | undefined {
+  if (target === session.defaultSession) return 'own'
+  return partitions.has(target) ? tunnelProfiles.get(target) ?? 'own' : undefined
 }
 
 /** The default session and every website session announced so far. */

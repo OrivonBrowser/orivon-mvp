@@ -45,8 +45,8 @@ async function browser (options: { kind?: TunnelKind, everywhere?: boolean, stor
   closers.push(async () => { await routes.hub.dispose() })
   routes.followThirdPartyTunnels(source)
   /** Opens one connection as `origin`: 'direct' for no route, 'carried' when the proxy was asked, else refused. */
-  const connect = async (origin = SITE): Promise<'direct' | 'carried' | 'refused'> => {
-    const route = routes.hub.routeFor(origin)
+  const connect = async (origin = SITE, way?: string): Promise<'direct' | 'carried' | 'refused'> => {
+    const route = routes.hub.routeFor(origin, way)
     if (route === undefined) return 'direct'
     const before = fixture.requests.length
     await route.provider.connect('far.example', 443, new AbortController().signal).then((socket) => { socket.destroy() }, () => {})
@@ -58,14 +58,13 @@ async function browser (options: { kind?: TunnelKind, everywhere?: boolean, stor
 describe('the person\'s SOCKS5 address switched off', () => {
   it('refuses a tab that chose it, never direct and never by another tunnel, and carries again once on', async () => {
     const run = await browser()
-    setTabTunnelSource({ choiceOfContents: () => undefined, kindShowing: () => undefined, choiceShowing: () => undefined, choicesShowing: (origin) => origin === SITE ? ['socks5'] : undefined })
-    expect(await run.connect()).toBe('carried')
+    expect(await run.connect(SITE, 'socks5')).toBe('carried')
     run.set(true)
     expect(run.routes.targetOf('socks5')).toBeUndefined()
-    expect(await run.connect()).toBe('refused')
+    expect(await run.connect(SITE, 'socks5')).toBe('refused')
     expect(run.askedOther).toEqual([])
     run.set(false)
-    expect(await run.connect()).toBe('carried')
+    expect(await run.connect(SITE, 'socks5')).toBe('carried')
   })
 
   it('refuses a website with "Always use" on it', async () => {

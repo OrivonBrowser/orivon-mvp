@@ -16,6 +16,8 @@ interface Harness {
   readonly key: object
   readonly sent: MarkFeedMessage[]
   readonly asked: string[]
+  /** The way of the document each mark was asked for. */
+  readonly ways: Set<string | undefined>
   readonly logged: string[]
   readonly grants: Set<string>
   /** The person's switch on Web3 Score: `off` is true while it is switched off. */
@@ -28,20 +30,21 @@ interface Harness {
 function harness (answer: (subject: string) => Promise<PageMark> = async () => judged(3), granted = true): Harness {
   const sent: MarkFeedMessage[] = []
   const asked: string[] = []
+  const ways = new Set<string | undefined>()
   const logged: string[] = []
   const grants = new Set<string>(granted ? [ORIGIN] : [])
   const switchState = { off: false }
   const state: Harness = {
-    sent, asked, logged, grants, switchState, key: {}, doc: '', current: true, answer,
+    sent, asked, ways, logged, grants, switchState, key: {}, doc: '', current: true, answer,
     docs: createMarkDocuments({
       granted: (origin) => grants.has(origin),
       standardOff: () => switchState.off,
-      markFor: async (_origin, subject) => { asked.push(subject); return await state.answer(subject) },
+      markFor: async (_origin, subject, way) => { asked.push(subject); ways.add(way); return await state.answer(subject) },
       log: (line) => { logged.push(line) },
       defer: (run) => { queueMicrotask(run) }
     })
   }
-  const link: DocumentLink = { origin: ORIGIN, send: (message) => { sent.push(message); return true }, current: () => state.current }
+  const link: DocumentLink = { origin: ORIGIN, way: () => 'socks5', send: (message) => { sent.push(message); return true }, current: () => state.current }
   state.doc = state.docs.open(state.key, link)
   return state
 }
@@ -54,6 +57,7 @@ describe('createMarkDocuments', () => {
     h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://a', size: 'm', v: 1 }, { slot: 1, of: 'ipfs://a', size: 's', v: 1 }])
     await settle()
     expect(h.asked).toEqual(['ipfs://a'])
+    expect([...h.ways], 'by the way the document leaves').toEqual(['socks5'])
     expect(draws(h).map((draw) => [draw.slot, draw.mark])).toEqual([[0, 'web25'], [1, 'web25']])
   })
 
@@ -196,7 +200,7 @@ describe('createMarkDocuments', () => {
 
   it('ignores a message of a document that is gone, and of one never opened', async () => {
     const h = harness()
-    const next = h.docs.open(h.key, { origin: ORIGIN, send: () => true, current: () => true })
+    const next = h.docs.open(h.key, { origin: ORIGIN, way: () => 'own', send: () => true, current: () => true })
     h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://a', size: 'm', v: 1 }])
     h.docs.subjects({}, next, [{ slot: 0, of: 'ipfs://a', size: 'm', v: 1 }])
     await settle()

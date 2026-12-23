@@ -17,6 +17,7 @@
 
 import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import type { Broker } from '../broker-contracts.js'
+import type { CallWay } from '../route/provider.js'
 import type { RateLimiter } from './token-bucket.js'
 import { admitControlCall } from './control-limiter.js'
 import type { ControlLimiter } from './control-limiter.js'
@@ -85,6 +86,7 @@ async function dispatch (
   fsTransport: FsTransport | undefined,
   abandoned: AbortSignal,
   cancelled: AbortSignal | undefined,
+  way: CallWay | undefined,
   windowForSender?: (sender: unknown) => unknown
 ): Promise<unknown> {
   if (!isControlMethod(method)) throw fail('invalid', `unknown control method: ${method}`)
@@ -137,7 +139,7 @@ async function dispatch (
     case 'net.lookup':
     case 'net.localAddresses':
     case 'net.cancel':
-      return await dispatchNet(broker, origin, method, payload, event, transport, cancelled)
+      return await dispatchNet(broker, origin, method, payload, event, transport, cancelled, way)
     case 'fetch.open':
       return await dispatchFetch(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled)
     case 'web.openContext':
@@ -145,14 +147,14 @@ async function dispatch (
     case 'web.close':
     case 'web.awaitClose':
     case 'web.setEmbedScript':
-      return await dispatchWeb(broker, origin, method, payload)
+      return await dispatchWeb(broker, origin, method, payload, event.sender, way)
     case 'secrets.available':
     case 'secrets.encrypt':
     case 'secrets.decrypt':
       return await dispatchSecrets(broker, origin, method, payload)
     case 'trust.websiteScore':
     case 'trust.mark':
-      return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
+      return await dispatchTrust(broker, origin, method, payload, requestGrantCtx, way)
     case 'integrations.installed':
     case 'integrations.install':
       return await dispatchIntegrations(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
@@ -173,7 +175,7 @@ async function dispatch (
     case 'bare.close':
     case 'bare.kill':
     case 'bare.awaitExit':
-      return await dispatchBare(broker, origin, method, payload, event, transport, senderCaller(event, windowForSender), abandoned)
+      return await dispatchBare(broker, origin, method, payload, event, transport, senderCaller(event, windowForSender), abandoned, way)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
       // gains a member no case above names, `method` is not assignable to
@@ -238,6 +240,9 @@ function beginPending (transport: PortTransport | undefined, frame: object, orig
  * `extensionRunning`, when supplied, is main's answer to whether an extension id is installed and on. With it, a `use.*` call
  * from the top frame of that extension's own page is made as the extension's principal (`extensionPrincipalOf`); every other
  * method, and every frame that is not such a page, is refused as before. Omitted, no extension is ever a caller.
+ *
+ * `wayOf`, when supplied, names how the calling page leaves (`../route/provider.ts`'s
+ * `CallWay`). Asked before anything here waits: the page may be gone by the time the call has its turn.
  */
 export async function handleControlRequest (
   broker: Broker,
@@ -249,7 +254,8 @@ export async function handleControlRequest (
   fsTransport?: FsTransport,
   attributed?: (sender: unknown, origin: string) => boolean,
   windowForSender?: (sender: unknown) => unknown,
-  extensionRunning?: (id: string) => boolean
+  extensionRunning?: (id: string) => boolean,
+  wayOf?: (sender: unknown, origin: string) => CallWay
 ): Promise<ResponseEnvelope<unknown>> {
   // The envelope itself is untrusted, not just its payload. Reading
   // `envelope.id` off a null or non-object value throws a TypeError straight
@@ -275,6 +281,7 @@ export async function handleControlRequest (
   if (attributed !== undefined && principalKind(origin) !== 'extension' && !isAttributedSession(event.senderFrame, event.sender, origin, attributed)) {
     return { id: envelope.id, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
+  const way = wayOf?.(event.sender, origin)
 
   // A use call or stream may not take the id of one the frame still has open: the open one keeps its place, and the refusal draws nothing from
   // the origin's budget. Checked in the same turn as the `begin` below, so two requests with one id cannot both pass.
@@ -300,7 +307,7 @@ export async function handleControlRequest (
 
     try {
       const result = await withTimeout(
-        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.id, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, cancelled, windowForSender),
+        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.id, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, cancelled, way, windowForSender),
         envelope.timeoutMs,
         page
       )
@@ -331,10 +338,11 @@ export function registerBrokerIpc (
   fsTransport?: FsTransport,
   attributed?: (sender: unknown, origin: string) => boolean,
   windowForSender?: (sender: unknown) => unknown,
-  extensionRunning?: (id: string) => boolean
+  extensionRunning?: (id: string) => boolean,
+  wayOf?: (sender: unknown, origin: string) => CallWay
 ): void {
   ipc.handle(CONTROL_CHANNEL, async (event, envelope) =>
-    await handleControlRequest(broker, event, envelope, transport, limiter, requestGrantCtx, fsTransport, attributed, windowForSender, extensionRunning))
+    await handleControlRequest(broker, event, envelope, transport, limiter, requestGrantCtx, fsTransport, attributed, windowForSender, extensionRunning, wayOf))
 }
 
 /**

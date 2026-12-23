@@ -23,9 +23,10 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 }
 
 describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
-  const lookup = (answer: Awaited<ReturnType<PageScoreLookup['websiteScore']>>): PageScoreLookup & { calls: Array<[string, string]> } => {
+  const lookup = (answer: Awaited<ReturnType<PageScoreLookup['websiteScore']>>): PageScoreLookup & { calls: Array<[string, string]>, ways: Array<string | undefined> } => {
     const calls: Array<[string, string]> = []
-    return { calls, websiteScore: async (caller, address) => { calls.push([caller, address]); return answer } }
+    const ways: Array<string | undefined> = []
+    return { calls, ways, websiteScore: async (caller, address, way) => { calls.push([caller, address]); ways.push(way); return answer } }
   }
 
   it('asks the lookup as the caller the router served, so each site keeps its own caches and limits', async () => {
@@ -58,6 +59,17 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
     await call(`integration:${SITE}#another`)
     await call('integration:https://other.example#score')
     expect(asked.calls.map(([caller]) => caller)).toEqual([SITE, SITE, SITE, 'https://other.example'])
+  })
+
+  it('looks up through the tunnel of the page the call began in, or the one the chain serves', async () => {
+    const asked = lookup({ provider: 'Web3 Score', level: null })
+    const serving = async (parties: { sender?: number, tunnel?: string }): Promise<void> => {
+      await createWeb3ScoreProvider(asked, { ...env, partiesOf: () => ({ caller: SITE, ...parties }), tunnelOfPage: (sender) => sender === 7 ? 'socks5' : undefined }).call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy'], ctx)
+    }
+    await serving({ sender: 7 })
+    await serving({ sender: 8 })
+    await serving({ tunnel: 't-0123456789abcdef' })
+    expect(asked.ways).toEqual(['socks5', undefined, 't-0123456789abcdef'])
   })
 
   it('keeps the provider name within what the module allows', async () => {

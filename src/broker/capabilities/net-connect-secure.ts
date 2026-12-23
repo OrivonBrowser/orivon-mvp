@@ -25,8 +25,9 @@ import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopb
 import { NO_RESOLVER, isLoopbackTarget } from '../policy/connect-routed.js'
 import { isInternetHost } from '../../protocols/servers/server-address.js'
 import { dialSecureThroughRoute } from '../route/routed-secure.js'
-import { sameWay } from './net-reroute.js'
+import { assertSameWay, sameWay } from './net-reroute.js'
 import type { IntegrationWays } from '../system-proxy/integration-ways.js'
+import type { CallWay } from '../route/provider.js'
 
 export interface ConnectSecureOptions {
   readonly deps: CreateBrokerOptions
@@ -62,7 +63,7 @@ function isLiteral (host: string): boolean {
   return classifyAddress(host) !== 'unparseable'
 }
 
-export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, ways }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions) => Promise<FailableSecureTcpSocket> {
+export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, ways }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions, way?: CallWay) => Promise<FailableSecureTcpSocket> {
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve, fakeIpAnswers = false): Promise<SecureDialTarget> {
     const decision = await checkConnect(patterns, host, port, resolve, undefined, { fakeIpAnswers, ...(deps.ownAddress === undefined ? {} : { ownAddress: deps.ownAddress }) })
@@ -128,18 +129,18 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     throw closedPortRefusal()
   }
 
-  return async function connectSecure (origin, opts) {
+  return async function connectSecure (origin, opts, way) {
     const key = canonical(origin)
     const { host: hostArg, port, signal: abandon, ...options } = opts
 
     const current = ledger.currentGrant(key, 'https.connect')
     if (current === undefined) throw fail('denied', 'https.connect is not granted to this origin')
 
-    // Read once per call: a route that changes later applies to the next one.
-    // Only a peer other than this machine goes through it.
-    const route = deps.routeFor?.(key)
+    // Read once per call: a route that changes later applies to the next one,
+    // and this one is refused. Only a peer other than this machine goes through it.
+    const route = deps.routeFor?.(key, way)
     const viaRoute = route !== undefined && !isLoopbackTarget(hostArg)
-    const stillRouted = isLoopbackTarget(hostArg) ? undefined : sameWay(deps.routeFor, key, route)
+    const stillRouted = isLoopbackTarget(hostArg) ? undefined : sameWay(deps.routeFor, { key, way, route })
     // An integration on no route: the way the system sends it, as ./net.ts's connect. This machine is reached directly, and the system is not asked about it.
     const ownWay = route === undefined && ways?.carries(key) === true
     const leg = ownWay && !isLoopbackTarget(hostArg) ? ways?.leg(key, hostArg, port) : undefined
@@ -194,6 +195,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           // connect-routed.ts).
           if (!bound && isLiteral(host)) await addressCheckedTarget(current.patterns, host, port)
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialSecureOrClosed({ host, port }, held, async (target) => await dialSecureThroughRoute(route, target, options, signal))
         } else {
@@ -207,6 +209,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; connectSecure refuses to bypass it')
           }
           const dialAddresses = async (): Promise<DialedSecureSocket> => {
+            // Before the name is looked up here, and again before the dial, as `connect` does.
+            assertSameWay(stillRouted)
             const target = nameBound ? await nameBoundTarget(host, port, leg?.resolve) : await addressCheckedTarget(current.patterns, host, port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER), answersChecked)
             // The addresses the name resolved to are judged as the name is: a name that resolves to a port held for another principal is that port.
             held = held || holds(target.addresses ?? [], port)
@@ -214,6 +218,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             // handshake completing would still let `deps.dialSecure` run to
             // completion for a capability the app no longer holds.
             if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+            assertSameWay(stillRouted)
             assertSocketRoom(handleTable, key, socketAllowance(key))
             const onThisComputer = reachesThisComputer([host, ...(target.addresses ?? [])])
             const secureDial = async (at: SecureDialTarget): Promise<DialedSecureSocket> => leg === undefined || onThisComputer ? await deps.dialSecure(at, options, signal) : await leg.dialSecure(at, options, signal, deps.dialSecure)

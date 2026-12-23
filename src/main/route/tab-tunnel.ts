@@ -87,31 +87,18 @@ export function choiceForSwitch (kind: TunnelKind | null, everywhere: boolean): 
   return everywhere ? 'direct' : null
 }
 
-/** Where the sockets of a website leave while tabs show it: a tunnel, or nowhere. */
-export type OriginTunnel = TunnelKind | 'refused'
-
-/**
- * The tunnel `orivon.net` takes for `origin` while the tabs with `choices` show it (undefined: a tab with no choice). A
- * call is the website's, whichever tab its page is in, so one tab with a tunnel is enough for all of them; two tabs that
- * would send it through two different tunnels leave none that is right. A direct choice takes no tunnel away from the
- * website (`profileForTab`). Undefined when no tab has a tunnel choice: the website's own route then stands.
- */
-export function tunnelAcrossTabs (choices: ReadonlyArray<TabTunnelChoice | undefined>, origin: string, ownProfile: Profile | undefined, browser: TunnelKind | undefined): OriginTunnel | undefined {
-  if (!canTunnel(origin) || !choices.some((choice) => tunnelOfChoice(choice) !== undefined)) return undefined
-  const kinds = new Set(choices.map((choice) => tunnelOfPage(choice, origin, ownProfile, browser)).filter((kind) => kind !== undefined))
-  return kinds.size > 1 ? 'refused' : [...kinds][0]
-}
-
 /** What the shell knows of its tabs, for the parts of the routes that decide per request. */
 export interface TabTunnelSource {
   /** The choice of the tab whose page is the web contents `webContentsId`; undefined for a tab with none and for a contents that is no tab. */
   readonly choiceOfContents: (webContentsId: number) => TabTunnelChoice | undefined
-  /** The tunnel a tab with a tunnel choice goes through, when one shows, or is loading, a page at `origin`. */
+  /** What a request made for the page in the web contents `webContentsId` follows: the tunnel the page runs in, a page that is gone or no tab's (a child process) included; else the choice of its tab. */
+  readonly choiceOfPage: (webContentsId: number) => TabTunnelChoice | undefined
+  /** The tunnel a tab with a tunnel choice goes through, when one shows, or is loading, a page at `origin`; else the one the website was last opened through in this run, when it was not opened without one since. */
   readonly kindShowing: (origin: string) => TunnelKind | undefined
-  /** The choice of a tab that shows, or is loading, a page at `origin`, `direct` included: a tab with a tunnel choice before one with `direct`. An installed app is none. */
+  /** Records that Orivon reads the website at `origin` for the page in a web contents, so by the tunnel that page runs in: `kindShowing` then says it, as for a website last opened through it. */
+  readonly readFor: (origin: string, webContentsId: number) => void
+  /** The tunnel of `kindShowing`, else the `direct` choice of a tab that shows, or is loading, a page at `origin`. An installed app is none. */
   readonly choiceShowing: (origin: string) => TabTunnelChoice | undefined
-  /** The choice of every tab that shows, or is loading, a page at `origin`, when one of them is a tunnel; undefined otherwise, and for an installed app. */
-  readonly choicesShowing?: (origin: string) => ReadonlyArray<TabTunnelChoice | undefined> | undefined
 }
 
 let source: TabTunnelSource | undefined
@@ -121,29 +108,34 @@ export function setTabTunnelSource (next: TabTunnelSource | undefined): void {
   source = next
 }
 
-/** The choice of the tab showing web contents `webContentsId`, or undefined. */
+/** The choice of the tab showing web contents `webContentsId`, or undefined: what its next website runs in. */
 export function tabChoiceOfContents (webContentsId: number): TabTunnelChoice | undefined {
   return source?.choiceOfContents(webContentsId)
 }
 
-/** The tunnel a tab with a tunnel choice sends the website at `origin` through, while one shows or loads it. */
+/** What a request the browser makes for the page in `webContentsId` follows, as the page's own requests do (`TabTunnelSource.choiceOfPage`). Its tab may show something else by now. */
+export function choiceOfPage (webContentsId: number): TabTunnelChoice | undefined {
+  return source?.choiceOfPage(webContentsId)
+}
+
+/** The tunnel the requests Orivon makes about the website at `origin` leave by: a tab's that shows or loads it, else the one it was last opened through (`TabTunnelSource`). Never what a page's own calls ask: those go by the page's session (`../sessions/page-way.ts`). */
 export function tabKindShowing (origin: string): TunnelKind | undefined {
   return source?.kindShowing(origin)
 }
 
-/** The choice of a tab that shows, or is loading, the website at `origin`: what a read made for that page must follow, as the page's own session does (`profileForTab`). */
+/** The choice the requests Orivon makes about the website at `origin` follow (`profileForTab`): `tabKindShowing`, or `direct` when a tab with that choice shows it. */
 export function tabChoiceShowing (origin: string): TabTunnelChoice | undefined {
   return source?.choiceShowing(origin)
 }
 
-/** The choices of the tabs showing `origin`, when one of them is a tunnel. */
-export function tabChoicesShowing (origin: string): ReadonlyArray<TabTunnelChoice | undefined> | undefined {
-  return source?.choicesShowing?.(origin)
+/** Said before Orivon reads at `origin` what the page in `webContentsId` named (the files of an integration it asks to add): the read leaves as that page does. */
+export function noteReadFor (origin: string, webContentsId: number): void {
+  source?.readFor(origin, webContentsId)
 }
 
 const movedListeners = new Set<() => void>()
 
-/** Called when a tab went to another page, which it does too when its choice moves the website it shows: a website's sockets may be going the wrong way after it. */
+/** Called when a tab went to another page, which it does too when its choice moves the website it shows: what no tunnel can carry (a native worker) may have to stop for a website a tunnel's tab shows now. */
 export function tabRoutesMoved (): void {
   for (const listener of [...movedListeners]) listener()
 }

@@ -16,7 +16,7 @@ import { mainPinnedRoad } from '../route/public-read/main-pinned-road.js'
 import { fixtureAddress, fixtureConnects, fixtureOpensProxyRoad, fixturePorts } from '../route/public-read/public-read-test-seam.js'
 import { createReadRoute } from '../route/public-read/read-route.js'
 import { proxyAnswerOf, watchConnections } from '../route/public-read/session-ledger.js'
-import { tabChoiceOfContents } from '../route/tab-tunnel.js'
+import { choiceOfPage } from '../route/tab-tunnel.js'
 import { publishPageFetch } from '../registry-page-fetch.js'
 import type { SubsystemContext } from '../registry.js'
 import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
@@ -57,7 +57,7 @@ export function installPageFetch (ctx: SubsystemContext, settings: GatewaySettin
 
   const pageFetch = createPageFetch<Session>({
     planFor: (choice) => ({ typedAddress, loadTarget, partitionForTab, gateway: (url) => gatewayRedirectFor(settings, url), choice, extraPorts: fixturePorts }),
-    choiceOf: tabChoiceOfContents,
+    choiceOf: choiceOfPage,
     hasOwnRoute: (origin) => ctx.routes !== undefined && hasRouteOfItsOwn(ctx.routes.hub, origin),
     sessionFor: (url, choice) => tabSessionFor(url, choice, false),
     offItsRoute: ({ session: target, url }) => ctx.routes !== undefined && isOffItsRoute(ctx.routes.hub, url.origin, () => ctx.routes?.controller.tunnelOf(target) !== undefined),

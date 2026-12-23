@@ -20,7 +20,8 @@ export function installPageReads (
     sources: shell.scoreSources.list,
     mixOn: () => shell.settings.get('web3.scoreMix'),
     isDevEthName: names.isDevEthName,
-    fetchJson: netFetchJson,
+    fetchJson: async (url, origin, tunnel) => await netFetchJson(url, origin, undefined, tunnel),
+    // An app or a website with a route of its own; a page in a tunnel's profile says so itself (`way`).
     routedCaller: (caller) => ctx.routes?.hub.isRouted(caller) === true,
     resolveNameContent: names.resolveNameContent,
     canonicalName: names.canonicalName,
@@ -28,7 +29,7 @@ export function installPageReads (
     marksFor: shell.scoreMarks.lookup
   })
   // `orivon.trust.mark` and the `<orivon-mark>` element read this same lookup, so one origin spends one allowance on both.
-  publishWebsiteMark(ctx, async (origin, of) => resultOf(await websiteScore.markFor(origin, of)))
+  publishWebsiteMark(ctx, async (origin, of, way) => resultOf(await websiteScore.markFor(origin, of, way)))
   publishPageMark(ctx, websiteScore.markFor)
   installPageFetch(ctx, shell.settings, shell.scoreProvider)
   return websiteScore

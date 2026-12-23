@@ -1,13 +1,13 @@
 // The embedded-page session sets its own request listener, so the hold on a new session (route/session-hold.ts) reaches it
 // there: a request waits for the session's first proxy setting before the host is looked up, and is cancelled while that
-// setting failed.
+// setting failed. The pages a page in a tunnel shows are in a session of that tunnel, whose requests wait for it the same way.
 
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
-import type { EmbedRoute } from '../embed-host.js'
+import type { GuestRoutes } from '../embed-host.js'
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings(); vi.restoreAllMocks() })
@@ -53,7 +53,7 @@ const ORIGIN = 'https://a.example'
 const flush = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
 
 /** The listener the embed session was given, and the session itself, once a webview for `ORIGIN` is about to attach. */
-function configuredSession (route?: EmbedRoute): { session: FakeSession, listener: (details: { url: string, resourceType: string }, callback: (response: { cancel: boolean }) => void) => void } {
+function configuredSession (route?: GuestRoutes): { session: FakeSession, listener: (details: { url: string, resourceType: string }, callback: (response: { cancel: boolean }) => void) => void } {
   fakeApp.removeAllListeners()
   sessionsByPartition.clear()
   const broker = { embed: { originsSync: () => ['*'], holdsListenerSync: () => false, onListenerClosed: () => () => {}, scriptSync: () => undefined, attach: vi.fn(), setScript: async () => {} } } as unknown as Broker
@@ -94,28 +94,6 @@ describe('the embedded-page session\'s own request listener', () => {
     expect(callback).toHaveBeenCalledWith({ cancel: true })
   })
 
-  it('waits, before it looks a host up, until the session leaves the way the origin that shows the page does, and cancels when it cannot', async () => {
-    let settle!: { readonly resolve: () => void, readonly reject: (error: Error) => void }
-    const follow = vi.fn(async (_appOrigin: string, _session: Session) => { await new Promise<void>((resolve, reject) => { settle = { resolve, reject } }) })
-    const { session, listener } = configuredSession({ isRouted: () => false, follow, askRouteOf: () => ({ route: undefined }) })
-    const first = vi.fn()
-    listener({ url: 'https://good.example/', resourceType: 'mainFrame' }, first)
-    await flush()
-    expect(follow).toHaveBeenCalledWith(ORIGIN, session)
-    expect(session.resolveHost).not.toHaveBeenCalled()
-    expect(first).not.toHaveBeenCalled()
-    settle.resolve()
-    await flush()
-    expect(first).toHaveBeenCalledWith({ cancel: false })
-
-    const second = vi.fn()
-    listener({ url: 'https://good.example/', resourceType: 'mainFrame' }, second)
-    await flush()
-    settle.reject(new Error('no front'))
-    await flush()
-    expect(second).toHaveBeenCalledWith({ cancel: true })
-  })
-
   it('holds nothing for a session the route never began to hold', async () => {
     const { session, listener } = configuredSession()
     const callback = vi.fn()
@@ -123,5 +101,51 @@ describe('the embedded-page session\'s own request listener', () => {
     await flush()
     expect(session.resolveHost).toHaveBeenCalledWith('good.example')
     expect(callback).toHaveBeenCalledWith({ cancel: false })
+  })
+})
+
+describe('the session of the pages that a page in a tunnel shows', () => {
+  const INSTALLED = 't-0123456789abcdef'
+  const joining = () => vi.fn(async (_tunnel: string, _session: Session): Promise<void> => {})
+  const shownFrom = (way: string, join = joining()): GuestRoutes => ({ isRouted: () => false, wayOf: () => way, join, askRouteOf: () => ({ route: undefined }) })
+
+  it('is one of that tunnel, joined to it before the first page exists, apart from the one of the website\'s direct pages', () => {
+    const join = joining()
+    const { session } = configuredSession(shownFrom(INSTALLED, join))
+    expect(join).toHaveBeenCalledExactlyOnceWith(INSTALLED, session)
+    const names = [...sessionsByPartition.keys()]
+    configuredSession(shownFrom('own', join))
+    expect([...sessionsByPartition.keys()]).not.toEqual(names)
+    expect(join).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not made at all for a page whose way cannot be told', () => {
+    expect(() => configuredSession(shownFrom('unknown'))).toThrow('no session was configured')
+  })
+
+  it('answers no request before it has joined, and looks no name up on this computer', async () => {
+    let joined!: () => void
+    const { session, listener } = configuredSession(shownFrom('socks5', vi.fn(async () => { await new Promise<void>((resolve) => { joined = resolve }) })))
+    const callback = vi.fn()
+    listener({ url: 'https://good.example/', resourceType: 'mainFrame' }, callback)
+    await flush()
+    expect(callback).not.toHaveBeenCalled()
+    joined()
+    await flush()
+    expect(callback).toHaveBeenCalledWith({ cancel: false })
+    expect(session.resolveHost).not.toHaveBeenCalled()
+    expect(session.resolveProxy).not.toHaveBeenCalled()
+  })
+
+  it('loads nothing while it cannot join, and tries again with the next request', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const join = joining().mockRejectedValueOnce(new Error('no front')).mockRejectedValueOnce(new Error('still none'))
+    const { listener } = configuredSession(shownFrom('socks5', join))
+    const answers: boolean[] = []
+    for (let time = 0; time < 2; time += 1) {
+      listener({ url: 'https://good.example/', resourceType: 'mainFrame' }, ({ cancel }) => { answers.push(cancel) })
+      await flush()
+    }
+    expect(answers).toEqual([true, false])
   })
 })

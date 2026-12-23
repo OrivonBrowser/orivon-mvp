@@ -46,6 +46,7 @@ import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
 import { reachFoundNameOf, reachIntegrationHost, reachIntegrationOf, reachRouteOf } from './reach-route.js'
+import type { CallWay } from '../../broker/route/provider.js'
 import { clearFullCheckMark, forgetDeferredVerification } from './deferred-verification.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import { createReachSlotPool } from '../reach/slots.js'
@@ -228,8 +229,8 @@ export async function liveCspHeaderFor (broker: Broker, origin: string, options:
 }
 
 /** The dial of `origin`'s third-party reach: through its route when it has one, a host on the integration path only through the opener of its route, and a name under a found domain only when that route is the domain's carrier. */
-function reachDialFor (origin: string): ReachDial {
-  return nodeReachDial({ routeProvider: reachRouteOf(origin), integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin), foundName: reachFoundNameOf(origin) })
+function reachDialFor (origin: string, way?: CallWay): ReachDial {
+  return nodeReachDial({ routeProvider: reachRouteOf(origin, way), integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin, way), foundName: reachFoundNameOf(origin, way) })
 }
 
 /**
@@ -253,14 +254,14 @@ function reachDialFor (origin: string): ReachDial {
  * integration path, which is asked about at the dial, about the address the name chain gave. A name under a found domain is asked about as
  * a placeholder address (`system-proxy.ts`), and the dial refuses it unless the app's route carries it.
  */
-function authoriseReachFor (broker: Broker, origin: string): AuthoriseReach {
+function authoriseReachFor (broker: Broker, origin: string, way?: CallWay): AuthoriseReach {
   return async (host, port) => {
     try {
       const grants = await broker.app.grants(origin)
       const patterns = grants.find((grant) => grant.capability === 'https.connect')?.patterns ?? []
       const decision = checkConnectSecure(patterns, host, port)
       // A host on the integration path is never put to the system's proxy by its name, which a script of the system could resolve: the dial asks about the address the chain gave.
-      if (decision.allowed && !reachIntegrationHost(host) && await broker.app.reachBypassesProxy(origin, host, port)) return { allowed: false, code: 'denied', reason: 'system-proxy' }
+      if (decision.allowed && !reachIntegrationHost(host) && await broker.app.reachBypassesProxy(origin, host, port, way)) return { allowed: false, code: 'denied', reason: 'system-proxy' }
       return decision
     } catch {
       return { allowed: false, code: 'denied', reason: 'not-declared' }
@@ -284,10 +285,12 @@ function authoriseReachFor (broker: Broker, origin: string): AuthoriseReach {
  * `src/main/web-context-host.ts` is the one caller -- it wraps this in the
  * CORS headers a context's own origin needs (this file's own job stops at
  * the reach decision, not the response shape a context's fetch() expects).
+ *
+ * `way` is how the page it works for leaves (`route/provider.ts`'s `CallWay`): every request goes the same way.
  */
-export function reachOnlyHandlerFor (broker: Broker, opener: string): (request: Request) => Promise<Response> {
-  const authoriseReach = authoriseReachFor(broker, opener)
-  const reachDial = reachDialFor(opener)
+export function reachOnlyHandlerFor (broker: Broker, opener: string, way?: CallWay): (request: Request) => Promise<Response> {
+  const authoriseReach = authoriseReachFor(broker, opener, way)
+  const reachDial = reachDialFor(opener, way)
   const { reserve, release } = reachSlotsFor(broker, opener)
   const options = { redirects: createRedirectChains() }
   return async (request: Request): Promise<Response> =>

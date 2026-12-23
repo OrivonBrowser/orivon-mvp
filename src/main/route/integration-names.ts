@@ -4,7 +4,7 @@
 // that does not resolve, so the call says nothing of which domains are on the path or found. Electron-free; the table is the browser's unless one is given.
 
 import { fail } from '../../broker/errors.js'
-import type { Route, RouteFor, RoutedDatagram, RoutedUdp, RouteProvider } from '../../broker/route/provider.js'
+import type { CallWay, Route, RouteFor, RoutedDatagram, RoutedUdp, RouteProvider } from '../../broker/route/provider.js'
 import { isIntegrationHost } from '../../protocols/integration-path-host.js'
 import type { PathOfHost } from '../../protocols/integration-path-host.js'
 
@@ -29,18 +29,19 @@ function guardedProvider (provider: RouteProvider, refuse: (host: string) => voi
 }
 
 /**
- * `routeFor`, whose routes refuse every name `refused` says the route of `key` is not to be handed. The route is read on every call, as the broker reads it, and one route is wrapped once for each key: the
+ * `routeFor`, whose routes refuse every name `refused` says the route of `key` is not to be handed. The route is read on every call, as the broker reads it, and one route is wrapped once for each key and way: the
  * broker tells by it whether a socket still goes the way it was opened (`../../broker/capabilities/net-reroute.ts`) and which channel a datagram leaves by.
  */
-export function withoutNames (routeFor: RouteFor, refused: (key: string, host: string) => boolean): RouteFor {
+export function withoutNames (routeFor: RouteFor, refused: (key: string, host: string, way?: CallWay) => boolean): RouteFor {
   const wrapped = new Map<string, { readonly provider: RouteProvider, readonly route: Route }>()
-  return (key) => {
-    const route: Route | undefined = routeFor(key)
+  return (key, way) => {
+    const route: Route | undefined = routeFor(key, way)
     if (route === undefined) return undefined
-    const known = wrapped.get(key)
+    const held = `${way ?? ''} ${key}`
+    const known = wrapped.get(held)
     if (known?.provider === route.provider) return known.route
-    const made: Route = { ...route, provider: guardedProvider(route.provider, (host) => { if (refused(key, host)) throw unresolved(host) }) }
-    wrapped.set(key, { provider: route.provider, route: made })
+    const made: Route = { ...route, provider: guardedProvider(route.provider, (host) => { if (refused(key, host, way)) throw unresolved(host) }) }
+    wrapped.set(held, { provider: route.provider, route: made })
     return made
   }
 }

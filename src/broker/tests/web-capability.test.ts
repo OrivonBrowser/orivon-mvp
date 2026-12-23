@@ -18,7 +18,8 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../contracts/index.js'
-import type { WebContextHost } from '../broker-contracts.js'
+import type { Broker, WebContextHost } from '../broker-contracts.js'
+import type { Route } from '../route/provider.js'
 import { createBroker } from '../index.js'
 import { APP, baseDeps, manifestWith } from './index.test-helpers.js'
 
@@ -59,11 +60,55 @@ function brokerWithHost (host: WebContextHost, patterns: readonly string[] = [CO
   return broker
 }
 
+/** A broker whose origin's route is `route.now`, with one context open through `host`. */
+async function routedContext (host: WebContextHost, route: { now: Route | undefined }): Promise<{ broker: Broker, id: string }> {
+  const broker = createBroker(baseDeps({ webContextHost: host, routeFor: () => route.now }))
+  broker.registerApp(APP, manifestWith({ web: { contexts: [CONTEXT_ORIGIN] } }))
+  await broker.grant(APP, 'web.context', [CONTEXT_ORIGIN])
+  return { broker, id: (await broker.web.openContext(APP, { origin: CONTEXT_ORIGIN })).id }
+}
+const aRoute = (): Route => ({ provider: { connect: async () => { throw new Error('unused') } } })
+
 async function grantedBroker (host: WebContextHost, patterns: readonly string[] = [CONTEXT_ORIGIN]): Promise<ReturnType<typeof createBroker>> {
   const broker = brokerWithHost(host, patterns)
   await broker.grant(APP, 'web.context', patterns)
   return broker
 }
+
+describe('the way of the page that opens a context', () => {
+  it('is the context\'s for its life: the host is told it, and a page that leaves another way has no script run there', async () => {
+    const ways: unknown[] = []
+    const host = fakeHost({ open: async (_opener, _origin, _size, way) => { ways.push(way); return 'host-1' } })
+    const broker = await grantedBroker(host)
+    const { id } = await broker.web.openContext(APP, { origin: CONTEXT_ORIGIN }, 'nym')
+    expect(ways).toEqual(['nym'])
+    expect(await broker.web.evaluate(APP, { id, script: '1' }, 'nym')).toBe('evaluated:1')
+    for (const other of ['own', 'socks5', undefined]) await expect(broker.web.evaluate(APP, { id, script: '1' }, other), String(other)).rejects.toMatchObject({ code: 'denied' })
+  })
+
+  it.each([
+    ['a route appears', undefined, aRoute()],
+    ['its route is exchanged for another', aRoute(), aRoute()],
+    ['its route goes, whose next requests would leave without it', aRoute(), undefined]
+  ] as const)('ends the context when %s, and never before', async (_what, first, next) => {
+    const host = fakeHost()
+    const route = { now: first as Route | undefined }
+    const { broker, id } = await routedContext(host, route)
+    await broker.dropRerouted()
+    expect(host.closed).toEqual([])
+    route.now = next
+    await broker.dropRerouted()
+    expect(host.closed).toEqual(['host-1'])
+    await expect(broker.web.evaluate(APP, { id, script: '1' })).rejects.toMatchObject({ code: 'revoked' })
+  })
+
+  it('refuses a context whose route changed while the host opened it, and closes what was opened', async () => {
+    const route: { now: Route | undefined } = { now: undefined }
+    const host = fakeHost({ open: async () => { route.now = aRoute(); return 'host-1' } })
+    await expect(routedContext(host, route)).rejects.toMatchObject({ code: 'revoked' })
+    expect(host.closed).toEqual(['host-1'])
+  })
+})
 
 describe('orivon.web.openContext', () => {
   it('is denied when the origin holds no web.context grant at all', async () => {

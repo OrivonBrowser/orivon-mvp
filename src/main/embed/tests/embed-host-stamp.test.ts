@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
-import type { EmbedRoute } from '../embed-host.js'
+import type { GuestRoutes } from '../embed-host.js'
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings() })
@@ -66,7 +66,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
   })
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
-  function attachAndGetSession (appOrigin: string, route?: EmbedRoute): FakeSession {
+  function attachAndGetSession (appOrigin: string, route?: GuestRoutes): FakeSession {
     const attach = vi.fn((_origin: string, _destroy: () => void) => ({ release: vi.fn() }))
     const broker = fakeBroker(new Set([appOrigin]), attach)
     installEmbedHost(broker, '/preload/embed.js', route)
@@ -95,7 +95,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
   })
 
   it('stamps by the decision of the front the session leaves by: a host another route\'s front decided is somebody else\'s server here', () => {
-    const session = attachAndGetSession(ORIGIN_A, { isRouted: () => true, follow: async () => {}, askRouteOf: () => ({ route: 't-0123456789abcdef' }) })
+    const session = attachAndGetSession(ORIGIN_A, { isRouted: () => true, wayOf: () => 'own', join: async () => {}, askRouteOf: () => ({ route: 't-0123456789abcdef' }) })
     const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
     const stampOf = (): unknown => {
       const callback = vi.fn()

@@ -143,6 +143,23 @@ describe('createPageScoreLookup.markFor', () => {
     await expect(h.lookup.markFor(CALLER, `ipfs://${CID}`)).rejects.toMatchObject({ code: 'limit' })
   })
 
+  it('asks through the tunnel of the page that draws it, proving no name and reading no manifest, and nothing for a page whose way cannot be told', async () => {
+    const files = provided(`cid:${CID}`, 3)
+    const asked: Array<string | undefined> = []
+    const looked: string[] = []
+    const h = harness(files, {
+      fetchJson: async (url, _origin, tunnel) => { asked.push(tunnel); return files[url] ?? { kind: 'missing' } },
+      resolveNameContent: async (host) => { looked.push(host); return ownContentOfAddressHost(host) },
+      manifestAt: async (origin) => { looked.push(origin); return { kind: 'website' } }
+    })
+    expect(await h.lookup.markFor(CALLER, `ipfs://${CID}`, 'unknown')).toMatchObject({ why: 'not-judged' })
+    expect(asked).toEqual([])
+    await h.lookup.markFor(CALLER, `ipfs://${CID}`, 'socks5')
+    await h.lookup.markFor(CALLER, 'ipfs://scored.eth', 'socks5')
+    expect(new Set(asked)).toEqual(new Set(['socks5']))
+    expect(looked).toEqual([])
+  })
+
   it('asks a provider only for the bucket of a subject, never the subject', async () => {
     const h = harness(provided(`cid:${CID}`, 3))
     await h.lookup.markFor(CALLER, `ipfs://${CID}`)

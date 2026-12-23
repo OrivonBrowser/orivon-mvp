@@ -166,4 +166,19 @@ describe('watchPages', () => {
     tab.emit('destroyed')
     expect(onEmpty).toHaveBeenCalledOnce()
   })
+
+  it('counts the pages of one origin that leave by two ways apart', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    const tunnelled = fakeWindowContents()
+    watchPages(asApp(app), tracker, () => false, (contents) => contents as unknown === tunnelled ? 'nym' : 'own')
+    const direct = fakeWindowContents()
+    for (const contents of [direct, tunnelled]) {
+      app.emit('web-contents-created', {}, contents)
+      contents.emit('did-navigate', {}, `${APP_ORIGIN}/`)
+    }
+    expect([tracker.countAt(APP_ORIGIN), tracker.countAt(`nym ${APP_ORIGIN}`)]).toEqual([1, 1])
+    tunnelled.emit('destroyed')
+    expect([tracker.countAt(APP_ORIGIN), tracker.countAt(`nym ${APP_ORIGIN}`)]).toEqual([1, 0])
+  })
 })

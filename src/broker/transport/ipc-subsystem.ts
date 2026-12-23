@@ -4,6 +4,7 @@
 
 import { localAddresses } from '../adapters/local-addresses.js'
 import { tabKindShowing } from '../../main/route/tab-tunnel.js'
+import { wayOfPage } from '../../main/sessions/page-way.js'
 import { ipcMain, MessageChannelMain, net, session } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
@@ -138,7 +139,7 @@ export const brokerIpcSubsystem: Subsystem = {
       tunnelledByTab: (origin) => tabKindShowing(origin) !== undefined,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
       // Nor a name under a domain found for a carrier other than the route, which would tell that route's far end what the person is about to open.
-      routeFor: withoutNames(withoutIntegrationNames(routes.hub.routeFor), (key, host) => foundNames.refuses(key, host)),
+      routeFor: withoutNames(withoutIntegrationNames(routes.hub.routeFor), (key, host, way) => foundNames.refuses(key, host, way)),
       // A test build may stand a loopback port in for a name a held `https.connect` pattern names, after that pattern's check.
       ...(testServers !== undefined && { testServer: (server: string) => testServers.get(server) }),
       // T20's fail-closed check (security-model.md, docs/open-questions.md
@@ -230,7 +231,7 @@ export const brokerIpcSubsystem: Subsystem = {
     // A lazy read of `ctx.windowForSender`, same reason `webContextHost` above is a thunk:
     // it publishes only once the shell exists, well after this runs.
     // An extension is a caller of `use.*` while it is loaded: installed and on (an extension turned off or removed is unloaded).
-    registerBrokerIpc(ipcMain, broker, transport, limiter, ctx, fsTransport, ctx.senderAttributed, (sender) => ctx.windowForSender?.(sender as WebContents), (id) => session.defaultSession.extensions.getExtension(id) != null)
+    registerBrokerIpc(ipcMain, broker, transport, limiter, ctx, fsTransport, ctx.senderAttributed, (sender) => ctx.windowForSender?.(sender as WebContents), (id) => session.defaultSession.extensions.getExtension(id) != null, (sender, origin) => wayOfPage(sender as WebContents, origin))
 
     // ./sync-fs-policy.ts's createSyncFsPolicy calls straight through to
     // broker.fs.confineSync -- ADR-0016's synchronous grant-check/

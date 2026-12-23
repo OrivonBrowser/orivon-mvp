@@ -169,7 +169,15 @@ describe('installing the standards', () => {
     const viaUse = await standards.useRouter.call(call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy']), never)
     expect(viaTrust).toEqual({ provider: 'Web3 Score', level: 3 })
     expect(viaUse).toEqual(viaTrust)
-    expect(lookup.mock.calls).toEqual([[SITE, 'ipfs://bafy'], [SITE, 'ipfs://bafy']])
+    expect(lookup.mock.calls).toEqual([[SITE, 'ipfs://bafy', undefined], [SITE, 'ipfs://bafy', undefined]])
+  })
+
+  it('asks the score of a page in a tunnel through that tunnel, and nothing for a page whose way cannot be told', async () => {
+    const { ctx, lookup } = setup()
+    await ctx.websiteScore?.(SITE, 'ipfs://bafy', 'socks5')
+    expect(lookup.mock.calls).toEqual([[SITE, 'ipfs://bafy', 'socks5']])
+    expect(await ctx.websiteScore?.(SITE, 'ipfs://bafy', 'unknown')).toEqual({ provider: null, level: null })
+    expect(lookup).toHaveBeenCalledTimes(1)
   })
 
   it('answers no level when the score could not be had, and passes a limit on', async () => {

@@ -5,6 +5,8 @@ import type { Session } from 'electron'
 import { ADDRESSES } from '../../protocols/address.js'
 import { isTemporaryRouteSession } from '../route/leaving-routes.js'
 import { lookupSessionFor } from '../route/lookup-session.js'
+import { isTunnelKind } from '../route/route-state.js'
+import { wayOfWebsiteSession } from '../sessions/website-sessions.js'
 import { fetchFaviconDataUrlCached } from './favicon-fetch.js'
 import { decodeDataUrl, MAX_FAVICON_BYTES, toDataUrl } from './favicon-format.js'
 
@@ -184,7 +186,9 @@ export async function captureFaviconInto (
   }
   const stillTheSamePage = (): boolean => isStillCurrent() && !shouldClearFavicon(declaringOrigin, pageUrl())
   // A routed app's icons from other hosts are fetched through its route, which is asked for again at every hop. A page in a temporary routed session is its own route: its other hosts go through that session too.
-  const routeLookup = async (): Promise<Session | undefined> => isTemporaryRouteSession(pageSession) ? pageSession : await lookupSessionFor(declaringOrigin)
+  // A page in a tunnel's profile has its icon read through that tunnel, whatever other tabs of its website do.
+  const way = pageSession === undefined ? undefined : wayOfWebsiteSession(pageSession)
+  const routeLookup = async (): Promise<Session | undefined> => isTemporaryRouteSession(pageSession) ? pageSession : await lookupSessionFor(declaringOrigin, isTunnelKind(way) ? way : undefined)
 
   for (const candidate of candidates) {
     if (!stillTheSamePage()) return

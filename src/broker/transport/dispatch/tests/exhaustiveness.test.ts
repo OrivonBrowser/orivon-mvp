@@ -60,7 +60,7 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
   it('dispatchWeb throws internal rather than resolving undefined -- fails against the unfixed code (no default case), which resolves undefined', async () => {
     const broker = stubBroker([])
 
-    await expect(dispatchWeb(broker, APP, UNROUTED as unknown as WebControlMethod, {}))
+    await expect(dispatchWeb(broker, APP, UNROUTED as unknown as WebControlMethod, {}, frameFor(APP).sender))
       .rejects.toMatchObject({ code: 'internal' })
   })
 

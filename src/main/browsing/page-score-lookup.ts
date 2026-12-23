@@ -27,6 +27,8 @@ import { contentOfAddress, originOfContentId } from './scheme-content.js'
 import type { SchemeContent, SpellAddress } from './scheme-content.js'
 import { readHomeAtRoot } from './site-home.js'
 import { shownAt } from './shown-name.js'
+import { isTunnelKind } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
 
 /** Explore asks about some sixty sites on one load. */
 export const PAGE_LOOKUP_CAPACITY = 128
@@ -40,21 +42,23 @@ const SCHEME_ADDRESS = /^([a-z][a-z0-9]{0,30}):\/\/([^/?#\s]+)/i
 const BARE_ADDRESS = /^([^:/?#\s]+)(?:[/?#]|$)/
 
 export interface PageScoreDeps extends MixedScoreDeps {
+  /** `tunnel`: the one the page that asks leaves by, when it is in a tunnel's profile. */
+  readonly fetchJson: (url: string, origin?: string, tunnel?: TunnelKind) => ReturnType<MixedScoreDeps['fetchJson']>
   /** The content CID the name or address `host` names now, resolved as a tab's load resolves it, in `partition`, without the record an installed site pinned: for content that moves under one address (a feed) the content it stands at now; undefined or a throw when it does not resolve or no reader checked it. */
   readonly resolveNameContent: (host: string, partition: string) => Promise<string | undefined>
   /** How the integration serving a scheme spells a name, asked for the page at `partition` (`verifierCanonical`); undefined when it refuses, fails or does not answer in time. Asked only for a spelling that is no content id's own. */
   readonly canonicalName: SpellAddress
   /** The manifest of the content `cid` names, read through `origin` (`Loader.manifestAt`), only for an evaluation that lists no names; the shield reads it the same way. */
   readonly manifestAt: (origin: string, cid: string) => Promise<ManifestAtRoot>
-  /** Whether `caller` is an app the person routed: its lookups go through its route, and the two reads that cannot (the verifier resolving a name, the loader reading a manifest from a gateway) do not happen. */
+  /** Whether `caller` is an app or website the person routed (a page in a tunnel's profile is routed whatever this says): its lookups go through its route, and the two reads that cannot (the verifier resolving a name, the loader reading a manifest from a gateway) do not happen. */
   readonly routedCaller?: (caller: string) => boolean
   /** The marks the provider at an address publishes, as the browser holds them; without it a mark is drawn with Orivon's own look. */
   readonly marksFor?: (address: string) => MarksLookup
 }
 
 export interface PageScoreLookup {
-  /** Rejects only `limit`: every other failure answers `level: null`. */
-  readonly websiteScore: (callerOrigin: string, address: string) => Promise<WebsiteScore>
+  /** Rejects only `limit`: every other failure answers `level: null`. `way` is how the page that asks leaves (`PageWay`): everything read for it leaves by that tunnel or is not read. */
+  readonly websiteScore: (callerOrigin: string, address: string, way?: string) => Promise<WebsiteScore>
 }
 
 export interface PageMarkLookup {
@@ -62,7 +66,7 @@ export interface PageMarkLookup {
    * What an `<orivon-mark of>` element or `orivon.trust.mark` shows for `subject`, an address or an identifier: asked as
    * `websiteScore` asks, through the same allowance. Rejects only `limit`; every other failure is a neutral mark.
    */
-  readonly markFor: (callerOrigin: string, subject: string) => Promise<PageMark>
+  readonly markFor: (callerOrigin: string, subject: string, way?: string) => Promise<PageMark>
 }
 
 /** The root of content a manifest can be read from, and the origin the shield would show it at. */
@@ -106,21 +110,26 @@ async function namedBy (address: string, caller: string, spell: SpellAddress): P
   return host === undefined ? undefined : { kind: 'name', host }
 }
 
+/** How one lookup leaves: the client that asks the providers, and whether the reads that go through no route of the caller's are left out. */
+interface Asking { readonly client: MixedScoreClient, readonly routed: boolean }
+
 export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & PageMarkLookup {
   const now = deps.now ?? Date.now
   const limiter = createTokenBucketLimiter({ capacity: PAGE_LOOKUP_CAPACITY, refillPerSecond: PAGE_LOOKUP_REFILL_PER_SECOND, now })
   // Least recently used first: a Map keeps insertion order, and a use re-inserts.
   const clients = new Map<string, MixedScoreClient>()
 
-  function clientFor (caller: string): MixedScoreClient {
-    let client = clients.get(caller)
+  function clientFor (caller: string, tunnel: TunnelKind | undefined): MixedScoreClient {
+    // What one tunnel could reach is no answer for a page of another, nor for a direct one.
+    const key = `${tunnel ?? ''} ${caller}`
+    let client = clients.get(key)
     if (client === undefined) {
-      client = createMixedScoreClient({ sources: deps.sources, mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: deps.fetchJson, now, qualifyNames: false })
+      client = createMixedScoreClient({ sources: deps.sources, mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: async (url, origin) => await deps.fetchJson(url, origin, tunnel), now, qualifyNames: false })
       if (clients.size >= MAX_CALLERS) clients.delete(clients.keys().next().value!)
     } else {
-      clients.delete(caller)
+      clients.delete(key)
     }
-    clients.set(caller, client)
+    clients.set(key, client)
     return client
   }
 
@@ -130,12 +139,12 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
    * lookup: one whose content is that id is the content's own address, and one that stands at content of its own (a feed, whose id names a pointer that stays the same while the content moves) is asked about
    * the content it stands at now, placed as the shield places that address, and is not the content's own address. An address that cannot be read now names nothing.
    */
-  async function targetOf (named: Named, caller: string, routed: boolean): Promise<Target | undefined> {
+  async function targetOf (named: Named, caller: string, { client, routed }: Asking): Promise<Target | undefined> {
     if (named.kind === 'content') {
       const { at } = named
       if (at.kind !== 'cid') return { id: at.identity, named, content: undefined }
       // A routed app's lookup resolves nothing in the verifier (its route is not the verifier's), and no provider on asks nothing, so the address is read by its own id there: an address that stands at content of its own is asked about by the id of its pointer.
-      if (routed || (await clientFor(caller).verdictFor(undefined, undefined, caller)).verdict.status === 'off') return { id: at.identity, named, content: { cid: at.name, origin: at.origin } }
+      if (routed || (await client.verdictFor(undefined, undefined, caller)).verdict.status === 'off') return { id: at.identity, named, content: { cid: at.name, origin: at.origin } }
       const now = canonicalContentId(await deps.resolveNameContent(new URL(at.origin).hostname, caller) ?? '')
       const id = now === undefined ? undefined : scoreIdOf({ kind: 'cid', value: now })
       if (now === undefined || id === undefined) return undefined
@@ -148,10 +157,10 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   }
 
   /** What `address` names and is scored under, or undefined when it names nothing. A name that does not resolve names nothing. */
-  async function addressTarget (address: string, caller: string, routed: boolean): Promise<Target | undefined> {
+  async function addressTarget (address: string, caller: string, how: Asking): Promise<Target | undefined> {
     const named = await namedBy(address, caller, deps.canonicalName)
     // A routed app's lookup resolves no name in the verifier: the name's own route is not the app's.
-    return named === undefined || (routed && named.kind === 'name') ? undefined : await targetOf(named, caller, routed)
+    return named === undefined || (how.routed && named.kind === 'name') ? undefined : await targetOf(named, caller, how)
   }
 
   /**
@@ -173,14 +182,22 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     return judgedLevelCounts(home.binding)
   }
 
-  async function answer (caller: string, address: string): Promise<WebsiteScore> {
+  /** How the lookups of a page that leaves by `way` go: through its tunnel, and routed when it has one or its origin does. Undefined for a way that cannot be told, which is not guessed: nothing is asked. */
+  function asking (caller: string, way: string | undefined): Asking | undefined {
+    if (way === 'unknown') return undefined
+    const tunnel = isTunnelKind(way) ? way : undefined
+    return { client: clientFor(caller, tunnel), routed: tunnel !== undefined || deps.routedCaller?.(caller) === true }
+  }
+
+  async function answer (caller: string, address: string, way: string | undefined): Promise<WebsiteScore> {
     const first = deps.sources()[0]
     if (first === undefined) return { provider: null, level: null }
-    const client = clientFor(caller)
-    const routed = deps.routedCaller?.(caller) === true
+    const how = asking(caller, way)
+    if (how === undefined) return { provider: first.address, level: null }
+    const { client, routed } = how
     let target: Target | undefined
     try {
-      target = await addressTarget(address, caller, routed)
+      target = await addressTarget(address, caller, how)
     } catch {
       target = undefined
     }
@@ -202,7 +219,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   }
 
   /** The identifier a subject is filed under, and the content and name it stands for where it has them. Undefined when it names nothing. */
-  async function markTarget (subject: string, caller: string, routed: boolean): Promise<Target | undefined> {
+  async function markTarget (subject: string, caller: string, how: Asking): Promise<Target | undefined> {
     const identifier = identifierOf(subject.trim())
     if (identifier !== undefined) {
       const id = scoreIdOf(identifier)
@@ -213,14 +230,15 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
       return { id, named: undefined, content: cid === undefined || origin === undefined ? undefined : { cid, origin } }
     }
     // A name that does not resolve names nothing.
-    return await addressTarget(subject, caller, routed).catch(() => undefined)
+    return await addressTarget(subject, caller, how).catch(() => undefined)
   }
 
-  async function markAnswer (caller: string, subject: string): Promise<PageMark> {
+  async function markAnswer (caller: string, subject: string, way: string | undefined): Promise<PageMark> {
     if (deps.sources()[0] === undefined) return neutralMark('no-provider')
-    const client = clientFor(caller)
-    const routed = deps.routedCaller?.(caller) === true
-    const target = await markTarget(subject, caller, routed)
+    const how = asking(caller, way)
+    if (how === undefined) return neutralMark('not-judged')
+    const { client, routed } = how
+    const target = await markTarget(subject, caller, how)
     if (target === undefined) return neutralMark('names-nothing')
     const { verdict, mix } = await client.verdictFor(target.id, undefined, caller)
     switch (verdict.status) {
@@ -238,18 +256,18 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   }
 
   return {
-    async markFor (callerOrigin, subject) {
+    async markFor (callerOrigin, subject, way) {
       if (!limiter.tryConsume(callerOrigin)) throw fail('limit', 'this origin is asking for scores too frequently; wait and retry')
       try {
-        return await markAnswer(callerOrigin, subject)
+        return await markAnswer(callerOrigin, subject, way)
       } catch {
         return neutralMark('not-judged')
       }
     },
-    async websiteScore (callerOrigin, address) {
+    async websiteScore (callerOrigin, address, way) {
       if (!limiter.tryConsume(callerOrigin)) throw fail('limit', 'this origin is asking for scores too frequently; wait and retry')
       try {
-        return await answer(callerOrigin, address)
+        return await answer(callerOrigin, address, way)
       } catch {
         return { provider: deps.sources()[0]?.address ?? null, level: null }
       }

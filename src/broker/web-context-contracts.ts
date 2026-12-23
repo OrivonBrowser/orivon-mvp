@@ -5,6 +5,8 @@
 // broker-internal shapes). Re-exported from broker-contracts.ts, so no
 // import site elsewhere needed to change.
 
+import type { CallWay } from './route/provider.js'
+
 /**
  * ADR-0019's `web.context` escape hatch into Electron -- the ONLY piece of
  * this capability the broker itself cannot do, because opening a real
@@ -23,8 +25,9 @@
  */
 export interface WebContextHost {
   /** Opens an isolated context at `origin`, for `opener`'s own partition-slot
-   * budget -- resolves the HOST'S OWN id for it, never a caller-supplied one. */
-  open (opener: string, origin: string, size: { width: number, height: number }): Promise<string>
+   * budget -- resolves the HOST'S OWN id for it, never a caller-supplied one.
+   * Everything the context requests leaves by `way`, the opening page's, for as long as it is open. */
+  open (opener: string, origin: string, size: { width: number, height: number }, way?: CallWay): Promise<string>
   /** Runs `script` as a classic script in the context `id` names, resolving with its completion value. */
   evaluate (id: string, script: string): Promise<unknown>
   /** Idempotent, matching `Handle.close()`'s own contract -- closing an id already closed is a no-op. */
@@ -59,9 +62,9 @@ export interface WebContextHost {
  */
 export interface BrokerWebMethods {
   /** Rejects 'invalid' unless `opts.origin` is an exact https origin; 'denied' unless a live `web.context` grant names it exactly (never saying which of the two failed); 'limit' past `LIMITS.webContexts` open at once; 'internal' if no `WebContextHost` is wired in. */
-  openContext(origin: string, opts: { origin: string, width?: number, height?: number }): Promise<{ id: string, origin: string }>
+  openContext(origin: string, opts: { origin: string, width?: number, height?: number }, way?: CallWay): Promise<{ id: string, origin: string }>
   /** Rejects 'denied' if `opts.id` is not a live context this origin holds; 'invalid' for a `timeoutMs` that is not a positive integer; 'timeout' after `timeoutMs` or `LIMITS.webContextEvaluateMs`, whichever is shorter; 'limit' if the script or result exceeds its byte cap, or another evaluate on this context is already running; 'revoked' if the grant is withdrawn meanwhile. */
-  evaluate(origin: string, opts: { id: string, script: string, timeoutMs?: number }): Promise<unknown>
+  evaluate(origin: string, opts: { id: string, script: string, timeoutMs?: number }, way?: CallWay): Promise<unknown>
   /** Idempotent, matching `Handle.close()` -- closing an id this origin does not hold is a silent no-op. */
   close(origin: string, opts: { id: string }): Promise<void>
   /**

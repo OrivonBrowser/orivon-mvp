@@ -49,12 +49,12 @@ export interface RequestGrantCtx {
 /**
  * `trust.websiteScore`'s lookup (ADR-0058), read lazily from the same context object for `RequestGrantCtx`'s
  * reason: the score client is built with the shell's services, long after the broker is wired. Optional, so a
- * context that carries only `requestGrant` still satisfies `ControlCtx`.
+ * context that carries only `requestGrant` still satisfies `ControlCtx`. `way`, on each, is the asking page's `CallWay`: what is read for it leaves by it.
  */
 export interface TrustCtx {
-  readonly websiteScore?: ((origin: string, address: string) => Promise<WebsiteScore>) | undefined
+  readonly websiteScore?: ((origin: string, address: string, way?: string) => Promise<WebsiteScore>) | undefined
   /** `trust.mark`'s lookup: what an `<orivon-mark of>` element would draw, answered by the same providers and the same allowance as `websiteScore`. */
-  readonly websiteMark?: ((origin: string, of: string) => Promise<MarkResult>) | undefined
+  readonly websiteMark?: ((origin: string, of: string, way?: string) => Promise<MarkResult>) | undefined
 }
 
 /** What `orivon.fetch` asks of the browser's reader for one call: the page that asked, the tab it is in, and the address and the two options the call may carry. */

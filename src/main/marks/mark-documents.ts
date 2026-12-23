@@ -20,7 +20,7 @@ export interface MarkDocumentsDeps {
   /** Whether the person has switched off the standard that answers a score (Web3 Score), now: no page reads a mark's result while it is, a grant or none. */
   readonly standardOff: () => boolean
   /** The lookup (`page-score-lookup.ts`); it rejects `limit` past the origin's allowance, and nothing else. */
-  readonly markFor: (origin: string, subject: string) => Promise<PageMark>
+  readonly markFor: (origin: string, subject: string, way: string) => Promise<PageMark>
   readonly log?: (line: string) => void
   /** Runs a function after the current synchronous turn; tests pass their own. */
   readonly defer?: (run: () => void) => void
@@ -29,6 +29,8 @@ export interface MarkDocumentsDeps {
 /** Where a document's draws go: the top frame of its tab, only while that frame is still at `origin`. */
 export interface DocumentLink {
   readonly origin: string
+  /** How the page leaves now (`../sessions/page-way.ts`): what is asked for its marks leaves by it. */
+  readonly way: () => string
   readonly send: (message: MarkFeedMessage) => boolean
   /** Whether the frame is still the one the document was opened for; a document that is not is left alone and forgotten. */
   readonly current: () => boolean
@@ -136,7 +138,7 @@ export function createMarkDocuments (deps: MarkDocumentsDeps): MarkDocuments {
     const held = state.subjects.get(subject)
     if (held !== undefined) return held
     if (state.subjects.size >= MARK_LIMITS.perDocument) return Promise.resolve(neutralOutcome('over-cap'))
-    const asking = deps.markFor(origin, subject).then(askedOutcome, (error: unknown): MarkOutcome => {
+    const asking = deps.markFor(origin, subject, state.link.way()).then(askedOutcome, (error: unknown): MarkOutcome => {
       // Past the allowance is not an answer to keep: the next ask for the subject may fit.
       if (isLimit(error) && state.subjects.get(subject) === asking) state.subjects.delete(subject)
       return neutralOutcome(isLimit(error) ? 'over-allowance' : 'not-judged')

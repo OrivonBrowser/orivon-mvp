@@ -16,11 +16,15 @@ export function createWeb3ScoreProvider (lookup: PageScoreLookup, env: BuiltinEn
     name: 'Your Web3 Score provider',
     where: 'the Web3 Score providers you have on',
     codes: ['WEB3_SCORE_0_1'],
+    // The lookup goes by the tunnel the call serves, or reads nothing.
+    servesTunnel: true,
     async call (_code, fn, args, context) {
       if (fn !== 'websiteScore') throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedBy(env, context)
       // The lookup keys its caches, its limit and its route by origin: a read an integration makes inside a call follows the route of the party the call serves.
-      const score = await lookup.websiteScore(routeOriginOf(parties) ?? parties.caller, args[0] as string)
+      // By the tunnel the chain serves, else the one the page that began it runs in.
+      const tunnel = parties.tunnel ?? (parties.sender === undefined ? undefined : env.tunnelOfPage?.(parties.sender))
+      const score = await lookup.websiteScore(routeOriginOf(parties) ?? parties.caller, args[0] as string, tunnel)
       return { provider: score.provider === null ? null : score.provider.slice(0, MAX_NAME), level: score.level }
     }
   }

@@ -123,6 +123,16 @@ describe('bare.run', () => {
   })
 })
 
+describe('bare.run, by how the calling page leaves', () => {
+  it('starts nothing for a page in a tunnel, or one whose way cannot be told: a worker dials outside every tunnel', async () => {
+    const r = rig()
+    const answered = async (way: string): Promise<unknown> => await handleControlRequest(r.broker, frameFor(APP), envelope('bare.run', { entry: 'main.js' }), r.transport, undefined, undefined, undefined, undefined, undefined, undefined, () => way)
+    for (const way of ['socks5', 't-0123456789abcdef', 'unknown']) expect(await answered(way), way).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(r.host.starts).toEqual([])
+    expect(await answered('own')).toMatchObject({ ok: true })
+  })
+})
+
 describe('bare.paths', () => {
   it('answers the real root and separator, and a refusal with the gate\'s code', async () => {
     const r = rig()

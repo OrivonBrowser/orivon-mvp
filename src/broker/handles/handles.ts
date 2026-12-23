@@ -453,8 +453,8 @@ export class HandleTable {
   }
 
   /**
-   * Closes every handle opened by a way the origin's traffic no longer goes (`AcquireRequest.stillRouted`), with what is
-   * derived from it. The grants stand: the app opens its sockets again and they take the new way.
+   * Closes every handle opened on a route its call would no longer take (`AcquireRequest.stillRouted`), with what is
+   * derived from it. The grants stand: the app opens its sockets again and they take the new route.
    */
   async dropRerouted (): Promise<void> {
     const teardowns: Array<Promise<void>> = []

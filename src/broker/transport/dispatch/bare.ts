@@ -7,6 +7,7 @@ import type { Broker } from '../../broker-contracts.js'
 import type { FailableBareWorker } from '../../bare-contracts.js'
 import { LIMITS } from '../../../contracts/index.js'
 import type { BareExit } from '../../../contracts/index.js'
+import type { CallWay } from '../../route/provider.js'
 import { BARE_EXIT_POLL_MS, isBareHandleParams, isBareKillParams, parseBareRunParams } from '../bare-params.js'
 import type { BareControlMethod } from '../bare-params.js'
 import { createBareWorkerRelay, tagsOf } from '../relay/bare-worker.js'
@@ -66,13 +67,16 @@ export async function dispatchBare (
   transport: PortTransport | undefined,
   caller: RequestGrantCaller,
   /** Fires when the page's call has run past its budget, so nobody will hear the answer. */
-  abandoned: AbortSignal
+  abandoned: AbortSignal,
+  /** How the calling page leaves: a worker is a process that dials by itself, so a page in a tunnel, or of unknown way, starts none. */
+  way: CallWay = 'own'
 ): Promise<unknown> {
   switch (method) {
     case 'bare.run': {
       const parsed = parseBareRunParams(payload)
       if (!parsed.ok) throw fail('invalid', `bare.run: ${parsed.problem}`)
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
+      if (way !== 'own') throw fail('unavailable', 'this page goes through a tunnel, and a worker reaches the network itself, outside it')
       const worker = await broker.bare.run(origin, parsed.params.entry, parsed.params.args, caller, abandoned)
       // A yes given after the page's budget still starts the process: stopped here, since its id would reach nobody.
       if (abandoned.aborted) {

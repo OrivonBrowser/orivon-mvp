@@ -13,6 +13,7 @@ import type { RoutePace } from '../../protocols/route-pace.js'
 import { StallClock } from '../../protocols/gateways/stall.js'
 import { directLookupSession, lookupSessionFor } from '../route/lookup-session.js'
 import { mainRoutePace } from '../route/main-pace.js'
+import type { TunnelKind } from '../route/route-state.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { asOwnRead } from '../../loader/fetch/own-read.js'
 import { decideBeforeOwnRead } from '../route/own-read-decision.js'
@@ -310,12 +311,13 @@ function sizeWords (bytes: number): string {
 // and `*.orivon` to the verifier. Imported dynamically, as favicon-fetch.ts's header explains. Redirects
 // are followed because an `ipfs://` address is first served at a path that redirects to its own origin.
 // `maxBytes` is the most the file may hold: a provider's files may be as large as MAX_SCORE_FILE_BYTES, another file asks for less.
-export async function netFetchJson (url: string, origin?: string, maxBytes: number = MAX_SCORE_FILE_BYTES): Promise<FetchedJson> {
+// `tunnel` is the one the page that asks leaves by (`orivon.trust`), which the lookup then takes too.
+export async function netFetchJson (url: string, origin?: string, maxBytes: number = MAX_SCORE_FILE_BYTES, tunnel?: TunnelKind): Promise<FetchedJson> {
   const { net } = await import('electron')
   // A routed app's lookup leaves through its route's session; when that cannot be had, it does not leave at all.
   let routed: Awaited<ReturnType<typeof lookupSessionFor>>
   try {
-    routed = origin === undefined ? undefined : await lookupSessionFor(origin)
+    routed = origin === undefined ? undefined : await lookupSessionFor(origin, tunnel)
   } catch {
     return { kind: 'failed', reason: `${url} could not be reached through this app's route.` }
   }

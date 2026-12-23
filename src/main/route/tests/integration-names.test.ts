@@ -144,4 +144,16 @@ describe('a route that is not the carrier of a found domain', () => {
     kinds.delete('other')
     expect(withoutNames(() => undefined, () => true)('other')).toBeUndefined()
   })
+
+  it('asks for the route of the page\'s way and judges the name by it, handing out one route for each way however often it is read', () => {
+    const routes = new Map([['own', { provider: provider([]) }], ['socks5', { provider: provider([]) }]])
+    const judged: Array<string | undefined> = []
+    const routeFor = withoutNames((_key, way = 'own') => routes.get(way), (_key, _host, way) => { judged.push(way); return true })
+    const [own, tunnelled] = [routeFor('app'), routeFor('app', 'socks5')]
+    expect(own).not.toBe(tunnelled)
+    expect(routeFor('app', 'socks5')).toBe(tunnelled)
+    expect(routeFor('app', 'unknown')).toBeUndefined()
+    tunnelled?.provider.connect('found.example', 443, new AbortController().signal).catch(() => {})
+    expect(judged).toContain('socks5')
+  })
 })

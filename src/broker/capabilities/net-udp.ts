@@ -21,11 +21,12 @@ import { bindGrantFor, heldPortRefusal, landedOnTaken, requestedScope, takenPort
 import { assertSocketRoom } from './socket-room.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
-import { sameWay } from './net-reroute.js'
+import { assertSameWay, sameWay } from './net-reroute.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import { createSendDecisions } from './udp-send-decisions.js'
 import type { AllowedSend, SendDecisions } from './udp-send-decisions.js'
 import type { IntegrationWays } from '../system-proxy/integration-ways.js'
+import type { CallWay } from '../route/provider.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
 export interface UdpBindOptions {
@@ -49,10 +50,12 @@ interface SendingSocket {
   readonly routing: RoutedUdpBinding | undefined
   /** Set when it holds no socket of this computer (`authorisedSend`, AN INTEGRATION BEHIND THE SYSTEM'S PROXY). */
   readonly unbound: boolean
+  /** The way of the page that bound it, which each datagram asks its route with. */
+  readonly way: CallWay | undefined
   readonly decisions: SendDecisions
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets, ways }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets, ways }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }, way?: CallWay) => Promise<FailableUdpSocket> {
   /**
    * Authorises ONE outbound datagram, then sends it.
    *
@@ -78,10 +81,10 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
    *
    * A ROUTED APP (`routing` is set when the socket was bound with a route in
    * force): a datagram to this machine goes out of the bound socket, and any
-   * other goes through the route, named and never resolved here. The route is
-   * also read live, and when it has appeared or gone since the bind, only
-   * this machine can be reached, so a socket never sends where its app's
-   * route does not say.
+   * other goes through the route, named and never resolved here. The route of
+   * the way the socket was bound with is also read live, and when it has
+   * appeared or gone since the bind, only this machine can be reached, so a
+   * socket never sends where that route does not say.
    *
    * AN INTEGRATION BEHIND THE SYSTEM'S PROXY (`unbound`) holds no socket of
    * this computer: what its grant covers is handed to the stand-in, which
@@ -92,8 +95,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     for (;;) {
       const grant = ledger.currentGrant(key, 'udp.send')
       if (grant === undefined) return DENIED
-      const live = deps.routeFor?.(key)
-      const { routing } = socket
+      const { routing, way } = socket
+      const live = deps.routeFor?.(key, way)
       if (socket.unbound) {
         const address = live === undefined ? canonicalAddress(datagram.address) : null
         if (address === null) return DENIED
@@ -108,7 +111,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data) : DENIED
       }
 
-      const decided = await decideDirect(grant, live !== undefined, datagram)
+      const decided = await decideDirect(grant, live !== undefined, datagram, () => deps.routeFor?.(key, way) !== undefined)
       if ('sent' in decided) return decided
       if (turn !== undefined) await turn
       const literal = classifyAddress(datagram.address) !== 'unparseable'
@@ -116,7 +119,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       if (live === undefined && (turn !== undefined || !literal) && await proxied(decided.probeUrl)) return DENIED
       // What it was decided under may have gone meanwhile. Whether there is a route is asked, never whether it is the same
       // one: a datagram that leaves here goes through none, and `routeFor` may build the route it hands out at each read.
-      if (ledger.currentGrant(key, 'udp.send') !== grant || (deps.routeFor?.(key) === undefined) !== (live === undefined)) continue
+      if (ledger.currentGrant(key, 'udp.send') !== grant || (deps.routeFor?.(key, way) === undefined) !== (live === undefined)) continue
 
       if (literal) socket.decisions.keep(grant, datagram.address, datagram.port, decided)
       const sending = leave(key, socket, datagram, decided)
@@ -159,14 +162,15 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
   /** Whether the person's traffic to `probeUrl` goes through a proxy, a destination no URL names included (T20). */
   const proxied = async (probeUrl: string | null): Promise<boolean> => probeUrl === null || await deps.proxyConfigured(probeUrl)
 
-  /** Whether `grant` lets one datagram out of the bound socket, and to which addresses; or the outcome of a refusal. */
-  async function decideDirect (grant: Grant, routed: boolean, datagram: Datagram): Promise<AllowedSend | SendOutcome> {
+  /** Whether `grant` lets one datagram out of the bound socket, and to which addresses; or the outcome of a refusal. `routedNow` reads the route again: it may appear while something is awaited here. */
+  async function decideDirect (grant: Grant, routed: boolean, datagram: Datagram, routedNow: () => boolean): Promise<AllowedSend | SendOutcome> {
     const probeUrl = proxyProbeUrl(datagram.address, datagram.port)
     let decision: Awaited<ReturnType<typeof checkConnect>>
     try {
       // Same T20 ordering as `connect`'s: before `checkConnect` resolves
       // anything, not after. A routed app has its route as its proxy.
-      if (!routed && await proxied(probeUrl)) return DENIED
+      // The name is not looked up here once a route has appeared; this machine itself stays reachable.
+      if (!routed && (await proxied(probeUrl) || (!isLoopbackTarget(datagram.address) && routedNow()))) return DENIED
       // Only this machine is reached directly while a route is in force, and
       // that needs no resolver.
       decision = await checkConnect(grant.patterns, datagram.address, datagram.port, routed ? NO_RESOLVER : deps.resolve, ledger.parsedPatternsFor(grant))
@@ -191,7 +195,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const grant = ledger.currentGrant(key, 'udp.send')
     const allowed = grant === undefined ? undefined : socket.decisions.get(grant, datagram.address, datagram.port)
     if (allowed === undefined || allowed.probeUrl === null) return undefined
-    if (deps.routeFor?.(key) !== undefined || deps.proxyConfigured.known?.(allowed.probeUrl) !== false) return undefined
+    if (deps.routeFor?.(key, socket.way) !== undefined || deps.proxyConfigured.known?.(allowed.probeUrl) !== false) return undefined
     return leave(key, socket, datagram, allowed)
   }
 
@@ -229,7 +233,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     }
   }
 
-  return async function udpBind (origin, opts) {
+  return async function udpBind (origin, opts, way) {
     const key = canonical(origin)
 
     // The narrowing, exactly as `connect` does it: what the user GRANTED, never
@@ -242,7 +246,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const scope = requestedScope(opts.scope, 'net.udpBind')
     // Read once per bind. A route gives no address others can reach, so a
     // routed app binds loopback only.
-    const route = deps.routeFor?.(key)
+    const route = deps.routeFor?.(key, way)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const own = route === undefined && ways?.carries(key) === true ? ways : undefined
     const since = own?.now()
@@ -250,6 +254,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // A port Orivon's own listeners hold, the port kept closed, or a listener of another principal holds is taken, to the adapter's bind loop, as one another program holds is: nothing is bound there.
     // A port an integration's declaration lists and nothing has opened is not taken: a declaration holds nothing for a bind. Every check below runs for a taken port as for any other.
     const taken = takenPorts(deps, sockets, key)
+    // A datagram socket can send anywhere, and carries nothing beyond this computer once its route has changed: it is closed then, whatever its scope.
+    const stillRouted = sameWay(deps.routeFor, { key, way, route, endsWithRoute: true })
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
@@ -265,6 +271,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
+        assertSameWay(stillRouted)
         // Before the bind, as a listener's (./net-listen.ts): an origin at its allowance opens no socket it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
         const bindWith = deps.nodeWay?.applies(key) === true ? deps.nodeWay.bind : deps.bind
@@ -295,8 +302,6 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         throw heldPortRefusal()
       }
 
-      // A datagram socket can send anywhere, so it is closed when the way changes, whatever its scope.
-      const stillRouted = sameWay(deps.routeFor, key, route)
       if (stillRouted?.() === false) {
         await bound.destroy('revoked')
         throw fail('revoked', 'the way this origin reaches the network changed while binding')
@@ -330,7 +335,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         localAddress: socket.localAddress,
         localPort: socket.localPort,
         get droppedInbound () { return socket.droppedInbound },
-        send: createSender(key, { rawSend: socket.send, routing, unbound }),
+        send: createSender(key, { rawSend: socket.send, routing, unbound, way }),
         id: entry.id,
         closed: entry.closed,
         close: async (): Promise<void> => { await handleTable.release(key, entry.id) },

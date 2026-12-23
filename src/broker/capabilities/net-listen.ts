@@ -23,7 +23,8 @@ import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 import type {
   AcceptedSecureDialed, CreateBrokerOptions, DialedSocket, FailableSecureTcpServer, ListenedSecureServer
 } from '../broker-contracts.js'
-import { sameWay } from './net-reroute.js'
+import { assertSameWay, sameWay } from './net-reroute.js'
+import type { CallWay } from '../route/provider.js'
 
 export interface ListenOptions {
   readonly deps: CreateBrokerOptions
@@ -53,8 +54,8 @@ type OpenedServer<S extends DialedSocket> = Omit<FailableTcpServer, 'connections
 }
 
 export interface Listeners {
-  readonly listen: (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableTcpServer>
-  readonly listenSecure: (origin: string, opts: SecureListenOptions) => Promise<FailableSecureTcpServer>
+  readonly listen: (origin: string, opts: { port: number, scope?: BindScope }, way?: CallWay) => Promise<FailableTcpServer>
+  readonly listenSecure: (origin: string, opts: SecureListenOptions, way?: CallWay) => Promise<FailableSecureTcpServer>
 }
 
 export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket, ways }: ListenOptions): Listeners {
@@ -74,6 +75,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     opts: { port: number, scope?: BindScope },
     method: 'net.listen' | 'net.listenSecure',
     start: (ranges: Parameters<CreateBrokerOptions['listen']>[0], signal: AbortSignal, scope: BindScope, taken: TakenPort | undefined) => Promise<OpenedListener<S>>,
+    way: CallWay | undefined,
     track?: (listened: OpenedListener<S>, scope: BindScope) => () => void
   ): Promise<OpenedServer<S>> {
     const key = canonical(origin)
@@ -84,7 +86,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const scope = requestedScope(opts.scope, method)
     // A route gives no address others can reach, so a routed app listens on
     // loopback only; its own pages and listeners need nothing more.
-    const route = deps.routeFor?.(key)
+    const route = deps.routeFor?.(key, way)
     const routed = route !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const own = !routed && ways?.carries(key) === true ? ways : undefined
@@ -93,6 +95,8 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     // A port Orivon's own listeners hold, the port kept closed, or a listener of another principal holds is taken, to the adapter's bind loop, as one another program holds is: nothing is listened on there.
     // A port an integration's declaration lists and nothing has opened is not taken: a declaration holds nothing for a bind. Every check below runs for a taken port as for any other.
     const taken = takenPorts(deps, listeners, key)
+    // A loopback listener hears only this computer, so a route has nothing to say about it.
+    const stillRouted = scope === 'network' ? sameWay(deps.routeFor, { key, way, route }) : undefined
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
@@ -104,6 +108,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
           throw fail('denied', 'a system proxy is configured; tcp.listen refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
+        assertSameWay(stillRouted)
         // Before `start`, which parses a secure listener's credentials on the broker's thread: an origin at its allowance
         // spends none of that, and binds nothing it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
@@ -134,8 +139,6 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         throw heldPortRefusal()
       }
 
-      // A loopback listener hears only this computer, so a route has nothing to say about it.
-      const stillRouted = scope === 'network' ? sameWay(deps.routeFor, key, route) : undefined
       if (stillRouted?.() === false) {
         await listened.destroy('revoked')
         throw fail('revoked', 'the way this origin reaches the network changed while listening')
@@ -231,9 +234,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
   }
 
   return {
-    listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, taken) => await deps.listen(ranges, signal, scope, taken)),
+    listen: async (origin, opts, way) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope, taken) => await deps.listen(ranges, signal, scope, taken), way),
     // The credentials ride only in `held`, which the one call to `start` empties: from then on the TLS context `deps.listenSecure` builds from them holds them, and nothing here.
-    listenSecure: async (origin, { port, scope, ...tls }) => {
+    listenSecure: async (origin, { port, scope, ...tls }, way) => {
       let held: typeof tls | undefined = tls
       return await openListener<AcceptedSecureDialed>(
         origin,
@@ -244,6 +247,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
           held = undefined
           return await deps.listenSecure(ranges, signal, bindScope, given, taken)
         },
+        way,
         (listened, bindScope) => listeners.addSecure(canonical(origin), { port: listened.localPort, scope: bindScope, facts: (listened as ListenedSecureServer).facts })
       ) as FailableSecureTcpServer
     }

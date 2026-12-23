@@ -102,8 +102,8 @@ const WHY: Readonly<Record<FoundRefusal, string>> = {
 /** What `createFoundNameJudge` reads: the record, the tunnel an origin's route goes through, and the tunnel integration that is active now. */
 export interface FoundNameJudgeOptions {
   readonly found: () => FenceRecord | undefined
-  /** The tunnel the route of `key` goes through now, or undefined when it has none (`RouteHub.kindOf`, read for the app a call is made for). */
-  readonly kindOf: (key: string) => TunnelKind | undefined
+  /** The tunnel the route of `key` goes through now for a page that leaves by `way`, or undefined when it has none (`RouteHub.socketKindOf`, read for the app a call is made for). */
+  readonly kindOf: (key: string, way?: string) => TunnelKind | undefined
   /** The integration that supplies the tunnel `via`, read at each use. */
   readonly principal: (via: TunnelKind) => string | undefined
   /** Where the line for a refused name goes; main's log by default, which `orivon://report` reads. */
@@ -114,8 +114,8 @@ export interface FoundNameJudgeOptions {
 
 /** What decides, for a way out of an app that has no session, whether a name is refused: one line in the log for each refusal, naming the domain and why and no host, at most `FENCED_LOADS_LOGGED_PER_MINUTE` a minute. */
 export interface FoundNameJudge {
-  /** Whether `host` is refused for the route of `key`. */
-  readonly refuses: (key: string, host: string) => boolean
+  /** Whether `host` is refused for the route of `key`, for a page that leaves by `way` when one asks. */
+  readonly refuses: (key: string, host: string, way?: string) => boolean
 }
 
 const ROUTE_WHY: Readonly<Record<FoundRefusal, string>> = {
@@ -132,17 +132,17 @@ const ROUTE_WHY: Readonly<Record<FoundRefusal, string>> = {
 export function createFoundNameJudge (options: FoundNameJudgeOptions): FoundNameJudge {
   const log = options.log ?? ((line: string) => { console.warn(line) })
   const cap = new MinuteCap({ ...options.clock, limit: FENCED_LOADS_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[route] ${String(count)} more requests of apps for names under found domains were refused in the last minute`) } })
-  const refusalOf = (key: string, host: string): { readonly record: FoundDomain, readonly refusal: FoundRefusal } | undefined => {
+  const refusalOf = (key: string, host: string, way: string | undefined): { readonly record: FoundDomain, readonly refusal: FoundRefusal } | undefined => {
     const record = options.found()
     if (record === undefined || record.list().length === 0) return undefined
     const found = record.foundFor(host)
-    const via = options.kindOf(key)
+    const via = options.kindOf(key, way)
     const refusal = foundRefusal(found, via, via === undefined ? undefined : options.principal(via))
     return found === undefined || refusal === undefined ? undefined : { record: found, refusal }
   }
   return {
-    refuses: (key, host) => {
-      const refused = refusalOf(key, host)
+    refuses: (key, host, way) => {
+      const refused = refusalOf(key, host, way)
       if (refused === undefined) return false
       if (cap.admit()) log(`[route] an app's request for a name under ${refused.record.domain} was refused: ${ROUTE_WHY[refused.refusal]}`)
       return true

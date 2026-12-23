@@ -74,7 +74,7 @@ import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import type { RouteService } from '../route/route-service.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import { onSystemProxyAppliesChanged, systemProxyAppliesNow } from '../route/system-proxy.js'
-import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
+import { choiceOfPage, tabChoiceShowing } from '../route/tab-tunnel.js'
 import { defaultTunnelOfBuild } from '../route/tunnel-keys.js'
 import { tunnelNames, tunnelsSignature } from './tunnel-names.js'
 import { configureNodeRoute, nodeServingChanged, nodeRouteDecidedBySystem } from './node-route.js'
@@ -258,7 +258,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => hostConditionWords(hostDown), installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.providerHandles.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(choiceOfPage(id)), choiceOf: choiceFieldsOf, summary: () => hostConditionWords(hostDown), installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.providerHandles.rowOf, carriedRowOf: hostAsks.nameResolvers.carried, heldRowOf: hostAsks.nameResolvers.heldRow })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 /** The registry row of the provider a handle of a resolver's reply stands for, with the name the person reads it by (what a proving provider named on an answer is held to), and of the name resolver whose registry id a pin or an offer records, as the registry holds it now (what the resolver is worded by). */
 export const { providerHandles: { rowOf: provingNodeRowOf }, nameResolvers: { heldRow: heldResolverRowOf } } = hostAsks

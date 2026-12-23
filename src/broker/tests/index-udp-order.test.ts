@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { APP, baseDeps, manifestWith, okUdpSocket } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
+import { createDatagramSink } from '../transport/relay/datagram-sink.js'
 import type { Broker, CreateBrokerOptions, ProxyProbe } from '../broker-contracts.js'
 import type { FailableUdpSocket } from '../handles/handle-contracts.js'
 import type { Datagram, Pattern } from '../../contracts/index.js'
@@ -64,6 +65,22 @@ describe('udp.send -- a decision that is remembered', () => {
     known = undefined
     await socket.send(to(PEER))
     expect(ask).toHaveBeenCalledTimes(asked + 1)
+  })
+
+  it.each([['the website', undefined], ['the page\'s own way', 'socks5']] as const)('stops the very next datagram of one batch when %s gets another route in the middle of it, though the peer is remembered', async (_what, way) => {
+    let routed = false
+    const left: number[] = []
+    const { broker } = await sender({
+      routeFor: (_key, asked) => routed && asked === way ? { provider: {} } as never : undefined,
+      bind: async () => okUdpSocket({ send: async (datagram) => { left.push(datagram.data[0] as number); if (left.length === 33) routed = true; return { sent: true } } })
+    })
+    const socket = await broker.net.udpBind(APP, { port: 6881 }, way) as FailableUdpSocket
+    expect(await socket.send(to(PEER))).toEqual({ sent: true })
+    const told = vi.fn()
+    const sink = createDatagramSink({ handleId: 'udp', send: told, sendDatagram: async (datagram) => await socket.send(datagram), windowDatagrams: 64 })
+    sink.handleSendMany(numbers(64, 1).map((n) => to(PEER, n)))
+    await vi.waitFor(() => { expect(told.mock.calls.filter(([message]) => (message as { kind: string }).kind === 'send-failed')).toHaveLength(32) })
+    expect(left, 'one before the batch, and what left before the route was there').toEqual(numbers(33))
   })
 
   it('stops the very next datagram when the grant is revoked, in the middle of a burst', async () => {

@@ -6,13 +6,21 @@
 
 import type { App, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
+import type { PageWay } from '../route/route-state.js'
 import type { PageTracker } from './page-tracker.js'
 
-/** The origin each tracked WebContents last committed, or null before its
+/** What the pages of an origin that leave by `way` are counted under: they share one host, and two ways share none (./child-host.ts). */
+export function pagesKey (origin: string, way: PageWay): string {
+  return way === 'own' ? origin : `${way} ${origin}`
+}
+
+type WayOf = (contents: WebContents, origin: string) => PageWay
+
+/** The key (`pagesKey`) each tracked WebContents last committed, or null before its
  * first document (about:blank) or after it has closed -- so a second
  * `destroyed`/`render-process-gone` for the same contents, or a navigation
  * that does not change origin, is a no-op rather than a double count. */
-const committedOrigin = new WeakMap<WebContents, string | null>()
+type Committed = WeakMap<WebContents, string | null>
 
 /**
  * ALWAYS closes the previous document's origin before opening the new one's,
@@ -21,27 +29,30 @@ const committedOrigin = new WeakMap<WebContents, string | null>()
  * page (ADR-0046: "reloading the only page ends its children"). Only
  * `did-navigate-in-page`, which this file never listens for, must not.
  */
-function commit (contents: WebContents, tracker: PageTracker, url: string): void {
-  const prev = committedOrigin.get(contents) ?? null
+function commit (committedKey: Committed, contents: WebContents, tracker: PageTracker, url: string, wayOf: WayOf): void {
+  const prev = committedKey.get(contents) ?? null
   if (prev !== null) tracker.recordPageClosed(prev)
-  const next = originFromUrl(url)
-  committedOrigin.set(contents, next)
+  const origin = originFromUrl(url)
+  const next = origin === null ? null : pagesKey(origin, wayOf(contents, origin))
+  committedKey.set(contents, next)
   if (next !== null) tracker.recordPageOpened(next)
 }
 
-function release (contents: WebContents, tracker: PageTracker): void {
-  const origin = committedOrigin.get(contents) ?? null
-  if (origin === null) return
-  committedOrigin.set(contents, null)
-  tracker.recordPageClosed(origin)
+function release (committedKey: Committed, contents: WebContents, tracker: PageTracker): void {
+  const key = committedKey.get(contents) ?? null
+  if (key === null) return
+  committedKey.set(contents, null)
+  tracker.recordPageClosed(key)
 }
 
 /**
  * Wires every 'window' WebContents the process ever makes into `tracker`, but those `ignored` says are no page of a site (an integration's
  * panel is one: it is a view of the window, and a site's children must not outlive their last tab because of it). `ignored` is asked at
- * each commit and not when the contents is made, because a view is made before its owner can mark it.
+ * each commit and not when the contents is made, because a view is made before its owner can mark it. A page is counted under its origin,
+ * or, when `wayOf` is given, apart from the pages of its origin that leave another way (`pagesKey`).
  */
-export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, ignored: (contents: WebContents) => boolean = () => false): void {
+export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, ignored: (contents: WebContents) => boolean = () => false, wayOf: WayOf = () => 'own'): void {
+  const committed: Committed = new WeakMap()
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'window') return
     // A new document at the same origin the tab already showed (a reload)
@@ -49,8 +60,8 @@ export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, ignored:
     // origin, so a reload of an app's only page passes through zero and
     // fires onceEmpty -- exactly the "reloading the only page ends its
     // children" rule (ADR-0046).
-    contents.on('did-navigate', (_navigateEvent, url) => { if (!ignored(contents)) commit(contents, tracker, url) })
-    contents.on('destroyed', () => { release(contents, tracker) })
-    contents.on('render-process-gone', () => { release(contents, tracker) })
+    contents.on('did-navigate', (_navigateEvent, url) => { if (!ignored(contents)) commit(committed, contents, tracker, url, wayOf) })
+    contents.on('destroyed', () => { release(committed, contents, tracker) })
+    contents.on('render-process-gone', () => { release(committed, contents, tracker) })
   })
 }

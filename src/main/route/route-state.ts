@@ -9,10 +9,16 @@
 export type TunnelKind = string
 
 /** Words that stand for something else where a key is stored, so no tunnel may have one. */
-const TAKEN: ReadonlySet<string> = new Set(['off', 'direct', 'held', 'own', 'browser'])
+const TAKEN: ReadonlySet<string> = new Set(['off', 'direct', 'held', 'own', 'browser', 'unknown'])
 
 /** What a person set for one origin: a tunnel, or `off` for none. */
 export type TunnelEntry = TunnelKind | 'off'
+
+/**
+ * How what a page calls for leaves, read off the session the page runs in (`../sessions/page-way.ts`): the tunnel of the profile it
+ * runs in; `own` for a page in any other session, whose origin's own route stands (an app's, the browser's, or none); `unknown` when it cannot be told, which is refused.
+ */
+export type PageWay = TunnelKind | 'own' | 'unknown'
 
 /** Whether `value` can be a tunnel's key, known or not. */
 export function isTunnelKind (value: unknown): value is TunnelKind {

@@ -22,6 +22,8 @@ import { builtinEnv } from '../integrations/seed-builtins.js'
 import { defaultHealth } from '../integrations/page-rows.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
+import { isTunnelKind } from '../route/route-state.js'
+import { tunnelOfContents } from '../sessions/page-way.js'
 import { lendCarries } from '../integration-host/install-carries.js'
 import type { RetiredSettingsPort } from '../integration-host/install-carries.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
@@ -103,6 +105,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
     routedApp: servedByRoutes(ctx).routedApp,
+    tunnelOfPage: tunnelOfContents,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
@@ -178,10 +181,13 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   }
 
   // The grant is the broker's check (`trust.score`); this is the same path a page's `use` reaches, so a score is one answer however it is asked.
-  publishWebsiteScore(ctx, async (origin, address) => {
+  publishWebsiteScore(ctx, async (origin, address, way) => {
+    // A page in a tunnel is answered through it, and one whose way cannot be told is asked about nowhere.
+    if (way === 'unknown') return NO_SCORE
+    const tunnel = isTunnelKind(way) ? way : undefined
     const deadlineMs = standards.view.lookup(SCORE_CODE)?.functions['websiteScore']?.deadlineMs ?? 60_000
     try {
-      const answer = await standards.useRouter.call({ ...topLevel(origin, now(), deadlineMs), code: SCORE_CODE, fn: 'websiteScore', args: [address] }, new AbortController().signal)
+      const answer = await standards.useRouter.call({ ...topLevel(origin, now(), deadlineMs, undefined, undefined, undefined, undefined, tunnel), code: SCORE_CODE, fn: 'websiteScore', args: [address] }, new AbortController().signal)
       return answer as WebsiteScore
     } catch (error) {
       // The call's contract rejects only `limit`: a score that could not be had is no level.

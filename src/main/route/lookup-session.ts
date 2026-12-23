@@ -6,8 +6,9 @@
 
 import type { Session } from 'electron'
 import type { AnswerChallenge, ProxyChallenge } from '../../loader/electron/request-fetch.js'
+import type { TunnelKind } from './route-state.js'
 
-type LookupSessionSource = (origin: string) => Promise<Session | undefined>
+type LookupSessionSource = (origin: string, tunnel?: TunnelKind) => Promise<Session | undefined>
 
 let source: LookupSessionSource | undefined
 
@@ -16,9 +17,11 @@ export function setLookupSessionSource (next: LookupSessionSource): void {
   source = next
 }
 
-/** The session to ask through for a lookup about `origin`'s app, or about a site a temporary routed tab shows: undefined when neither is routed and the lookup goes the ordinary way. A rejection means the app is routed and its route could not be set up, and the lookup does not happen. */
-export async function lookupSessionFor (origin: string): Promise<Session | undefined> {
-  return await source?.(origin)
+/** The session to ask through for a lookup about `origin`'s app, or about a site a temporary routed tab shows: undefined when neither is routed and the lookup goes the ordinary way. A rejection means the app is routed and its route could not be set up, and the lookup does not happen. `tunnel` is the one the page that asks leaves by, when a page of a tunnel's profile asks: the lookup leaves by it, whatever tabs show. */
+export async function lookupSessionFor (origin: string, tunnel?: TunnelKind): Promise<Session | undefined> {
+  // Before the routes run nothing can carry it.
+  if (source === undefined && tunnel !== undefined) throw new Error('the tunnel is not available yet')
+  return await source?.(origin, tunnel)
 }
 
 /** What a proxy challenge from an app's front is answered with, or undefined when the challenge is not from one. */

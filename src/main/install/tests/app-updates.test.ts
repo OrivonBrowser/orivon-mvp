@@ -56,6 +56,8 @@ function rig (options: {
   pin?: PinRecord
   /** Filled with every identifier a verdict is asked under, in order. */
   asked?: (string | undefined)[]
+  /** Filled with the origin each of those questions leaves as. */
+  askedAs?: string[]
 } = {}): Rig {
   const events: string[] = []
   const manifest = { ...manifestWith('1.0.1'), domain: HOST }
@@ -79,7 +81,7 @@ function rig (options: {
   const deps: AppUpdatesDeps = {
     outcome: { broker: fakeBroker({ versionFloor: options.floor ?? '1.0.0', grants: [grant()] }), loader, capabilityPrompt },
     // As the providers' client answers an identifier there is none for: nothing is assessable.
-    verdictFor: async (id) => { options.asked?.push(id); return id === undefined ? { status: 'not-assessable', address: 'x' } : options.verdict ?? judged(3) },
+    verdictFor: async (id, origin) => { options.asked?.push(id); options.askedAs?.push(origin); return id === undefined ? { status: 'not-assessable', address: 'x' } : options.verdict ?? judged(3) },
     prompts,
     coverTabs: (origin, offer) => {
       events.push('cover')
@@ -152,6 +154,12 @@ describe('a verified update', () => {
     const r = rig({ verdict: judged(3, [HOST]) })
     await r.updates.offered(available({ manifest: { ...manifestWith('1.0.1'), domain: 'other.example' } }))
     expect(r.updates.pending(APP)).toMatchObject({ verified: true, shownName: HOST, newDomain: 'other.example' })
+  })
+
+  it('asks the provider about both contents as the app\'s own requests leave: with its origin', async () => {
+    const askedAs: string[] = []
+    await rig({ askedAs }).updates.offered(available())
+    expect(askedAs).toEqual([APP, APP])
   })
 
   it('reports the offer as verified, with its versions and level', async () => {

@@ -89,6 +89,28 @@ describe('createPageScoreLookup -- for a routed app', () => {
     expect(origins).toEqual([CALLER_A, CALLER_A])
   })
 
+  it('asks everything through the tunnel of the page that asks, though its website has no route, and proves no name and reads no manifest for it', async () => {
+    const asked: Array<string | undefined> = []
+    const files = provided(`cid:${CID}`, 2)
+    const h = harness(files, { routedCaller: () => false, fetchJson: async (url, _origin, tunnel) => { asked.push(tunnel); return files[url] ?? { kind: 'missing' } } })
+
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`, 'nym')).toMatchObject({ level: null })
+    expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth', 'nym')).toMatchObject({ level: null })
+    expect(new Set(asked)).toEqual(new Set(['nym']))
+    expect([h.resolved, h.manifestReads]).toEqual([[], []])
+
+    // A direct page of the same website shares none of its answers.
+    asked.length = 0
+    await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`, 'own')
+    expect(asked).toEqual([undefined, undefined])
+  })
+
+  it('asks nothing for a page whose way cannot be told', async () => {
+    const h = harness(provided(`cid:${CID}`, 2))
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`, 'unknown')).toEqual({ provider: BASE, level: null })
+    expect([h.asked, h.resolved]).toEqual([[], []])
+  })
+
   it('reads the provider\'s own description through the route too, when the page has no content to judge', async () => {
     const origins: Array<string | undefined> = []
     const files = provided(`cid:${CID}`, 2)

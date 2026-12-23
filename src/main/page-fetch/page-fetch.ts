@@ -35,7 +35,7 @@ export interface Hop<Session> {
 export interface PageFetchDeps<Session> {
   /** What a read is planned with for a tab with `choice`: the real `typedAddress`, `loadTarget` and `partitionForTab`, and the address bar's gateway rule as it stands now. */
   readonly planFor: (choice: TabTunnelChoice | undefined) => PlanDeps
-  /** The tunnel choice of the tab showing the web contents `senderId`. */
+  /** What a read for the page in the web contents `senderId` follows: the tunnel the page runs in, else the choice of its tab (`choiceOfPage`). */
   readonly choiceOf: (senderId: number) => TabTunnelChoice | undefined
   /** Whether `origin` has a route of its own (an app that is routed, a website with a tunnel entry of its own: `own-route.ts`): its read would leave outside that route. */
   readonly hasOwnRoute: (origin: string) => boolean

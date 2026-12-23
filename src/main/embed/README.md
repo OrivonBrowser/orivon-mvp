@@ -39,6 +39,8 @@ before the load, which for an app routed through a proxy would be a lookup from 
 private address written in the URL. The embed partition itself is pointed at the app's front when the app's own session is
 (`../route/`).
 
+**A website has an embed partition for each way its pages leave** ([`ADR-0039`](../../../docs/decisions/ADR-0039-an-app-may-show-a-site-inside-its-own-page.md)): `../sessions/page-way.ts`.
+
 **`did-attach-webview` learns which app a guest belongs to from the guest's own `session`, not
 from re-reading the embedder's top frame.** `will-attach-webview` picks the guest's partition
 through `partitionReady(appOrigin)`, which records `appOrigin` against that partition's `Session`

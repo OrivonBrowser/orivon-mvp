@@ -1,8 +1,8 @@
 // `orivon.net.localAddresses`: where this computer can be reached, for an origin
 // that may already be reached there (`udp.bind.network`). Refused wherever
-// ./net-udp.ts refuses a network bind, and while a tab sends the origin through
-// a tunnel, so a site behind a tunnel or a proxy never learns the real
-// addresses.
+// ./net-udp.ts refuses a network bind (the page's own tunnel among it), and to
+// every page of an origin a tab sends through a tunnel, so a site behind a
+// tunnel or a proxy never learns the real addresses.
 
 import type { LookupAddress } from '../../contracts/index.js'
 import type { HandleTable } from '../handles/handles.js'
@@ -10,6 +10,7 @@ import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
+import type { CallWay } from '../route/provider.js'
 
 export interface LocalAddressesOptions {
   readonly deps: CreateBrokerOptions
@@ -18,13 +19,13 @@ export interface LocalAddressesOptions {
   readonly canonical: (origin: string) => string
 }
 
-export function createLocalAddresses ({ deps, handleTable, ledger, canonical }: LocalAddressesOptions): (origin: string) => Promise<readonly LookupAddress[]> {
-  return async function localAddresses (origin) {
+export function createLocalAddresses ({ deps, handleTable, ledger, canonical }: LocalAddressesOptions): (origin: string, way?: CallWay) => Promise<readonly LookupAddress[]> {
+  return async function localAddresses (origin, way) {
     const key = canonical(origin)
     const grant = ledger.currentGrant(key, 'udp.bind.network')
     if (grant === undefined || grant.patterns.length === 0) throw fail('denied', 'udp.bind.network is not granted to this origin')
     const refuseRouted = (): void => {
-      if (deps.routeFor?.(key) !== undefined || deps.tunnelledByTab?.(key) === true) throw fail('denied', 'an app on a tunnel is not told this computer\'s addresses')
+      if (deps.routeFor?.(key, way) !== undefined || deps.tunnelledByTab?.(key) === true) throw fail('denied', 'an app on a tunnel is not told this computer\'s addresses')
     }
     refuseRouted()
 

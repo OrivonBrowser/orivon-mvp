@@ -57,6 +57,7 @@ const dialogs = vi.hoisted(() => ({ watch: vi.fn() }))
 vi.mock('../../shell/page-dialogs.js', () => ({ watchPageDialogs: dialogs.watch }))
 
 const { installEmbedHost } = await import('../embed-host.js')
+type GuestRoutes = import('../embed-host.js').GuestRoutes
 const { installRelayCallers } = await import('../../route/name-relay/pinned-endpoint.js')
 const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { setNameFrontAnswer } = await import('../../route/verifier-name-guard.js')
@@ -102,6 +103,7 @@ function fakeBroker (
 
 const ORIGIN_A = 'https://a.example'
 const ORIGIN_B = 'https://b.example'
+const NO_ROUTE: GuestRoutes = { isRouted: () => false, wayOf: () => 'own', join: async () => {}, askRouteOf: () => ({ route: undefined }) }
 
 describe('installEmbedHost -- a guest is paired with the app origin its OWN session belongs to', () => {
   // fakeApp is one EventEmitter shared by the whole file (vi.mock runs
@@ -238,7 +240,7 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
   function attachAndGetSession (appOrigin: string, routed = false, patterns: readonly string[] = ['*'], foundNameFence?: FoundNameFence): FakeSession {
     const attach = vi.fn((_origin: string, _destroy: () => void) => ({ release: vi.fn() }))
     const broker = fakeBroker(new Set([appOrigin]), attach, patterns)
-    installEmbedHost(broker, '/preload/embed.js', { isRouted: () => routed, follow: async () => {}, askRouteOf: () => routed ? undefined : { route: undefined } }, foundNameFence)
+    installEmbedHost(broker, '/preload/embed.js', { ...NO_ROUTE, isRouted: () => routed, askRouteOf: () => routed ? undefined : { route: undefined } }, foundNameFence)
     const embedder = fakeEmbedder(`${appOrigin}/tab`)
     fakeApp.emit('web-contents-created', {}, embedder)
     embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})

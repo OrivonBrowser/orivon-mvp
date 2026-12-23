@@ -7,7 +7,7 @@ import { sharedPageTracker } from '../children/children-subsystem.js'
 import type { BareWorkerConsentStatus } from '../consent/bare-worker-consent.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import type { RouteService } from '../route/route-service.js'
-import { onTabRoutesMoved } from '../route/tab-tunnel.js'
+import { onTabRoutesMoved, tabKindShowing } from '../route/tab-tunnel.js'
 import { systemProxyFor } from '../route/system-proxy.js'
 import { setBareReportSource } from './bare-report.js'
 import type { AllowListState, RuntimePin } from './bare-report.js'
@@ -53,8 +53,8 @@ export function createBareSubsystem (makeParts: (ctx: SubsystemContext) => BareL
         return ctx.routes
       }
       const facts: RouteFacts = {
-        // The route of the origin, not `isRouted`, which does not know that a tab shows the website on a tunnel.
-        isRouted: (origin) => routes().hub.routeFor(origin) !== undefined,
+        // A tab that shows the website on a tunnel counts: the worker is the origin's, and dials outside every session.
+        isRouted: (origin) => routes().hub.routeFor(origin) !== undefined || tabKindShowing(origin) !== undefined,
         everywhere: () => routes().everywhere(),
         systemProxy: async () => await systemProxyFor(GENERIC_PROXY_PROBE_URL)
       }

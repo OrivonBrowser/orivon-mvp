@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPageTracker } from '../../children/page-tracker.js'
 import type { SubsystemContext } from '../../registry.js'
 import { setSystemProxyProbe } from '../../route/system-proxy.js'
-import { tabRoutesMoved } from '../../route/tab-tunnel.js'
+import { setTabTunnelSource, tabRoutesMoved } from '../../route/tab-tunnel.js'
 import { createBareSubsystem } from '../bare-subsystem.js'
 import type { BareLaneParts } from '../bare-subsystem.js'
 import { startBareWorker } from '../worker-host.js'
@@ -25,11 +25,12 @@ vi.mock('electron', () => ({
 const LOOPBACK = 'http://127.0.0.1:5173'
 
 let userData: string
-/** The hub's answer for the tab's choice: `isRouted` does not know it, `routeFor` does. */
-let tabRoute: object | undefined
+/** The tunnel of the tab that shows the website: the hub does not know it, since it is no route of the website's own. */
+let tabTunnel: string | undefined
 let subsystem: ReturnType<typeof createBareSubsystem>
 beforeEach(async () => {
-  tabRoute = undefined
+  tabTunnel = undefined
+  setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, readFor: () => {}, kindShowing: (origin) => origin === LOOPBACK ? tabTunnel : undefined, choiceShowing: () => undefined })
   userData = await mkdtemp(join(tmpdir(), 'orivon-bare-routed-'))
   shared.tracker = createPageTracker()
   ;(shared.tracker as ReturnType<typeof createPageTracker>).recordPageOpened(LOOPBACK)
@@ -45,26 +46,27 @@ beforeEach(async () => {
   } as unknown as BareLaneParts))
   await subsystem.afterReady?.({
     app: { getPath: () => userData },
-    routes: { hub: { isRouted: () => false, routeFor: () => tabRoute, onChange: () => () => undefined }, everywhere: () => false },
+    routes: { hub: { isRouted: () => false, routeFor: () => undefined, onChange: () => () => undefined }, everywhere: () => false },
     broker: { app: { manifest: async () => ({ capabilities: { bare: { worker: { pack: 'pack/', entries: ['main.js'] } } } }) }, bare: { counts: () => ({ held: 0, exitedAwaitingPage: 0 }) } }
   } as unknown as SubsystemContext)
 })
 afterEach(async () => {
   await subsystem.beforeQuit?.()
   setSystemProxyProbe(undefined)
+  setTabTunnelSource(undefined)
   await rm(userData, { recursive: true, force: true })
 })
 
 describe('a Bare worker for a website a tab takes through a tunnel', () => {
   it('does not start while a tab shows the website on a tunnel, and says what it says of a routed site', async () => {
-    tabRoute = {}
+    tabTunnel = 'socks5'
     expect(await startBareWorker(LOOPBACK, 'main.js', [], undefined)).toMatchObject({ code: 'unavailable', gate: 'route', message: expect.stringContaining('this app goes through a tunnel') })
   })
 
   it('is ended, for the route, when a tab takes its website to a tunnel', async () => {
     const worker = await startBareWorker(LOOPBACK, 'main.js', [], undefined)
     if ('gate' in worker) throw new Error(`${worker.gate}: ${worker.message}`)
-    tabRoute = {}
+    tabTunnel = 'socks5'
     tabRoutesMoved()
     await expect.poll(() => worker.stopReason(), { timeout: 3_000 }).toBe('route')
     await worker.exited

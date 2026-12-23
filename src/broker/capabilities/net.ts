@@ -14,8 +14,8 @@ import { closedPortRefusal, dialRefusal, dialTimedOut, mapIoError, timedOutAtClo
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorised } from '../policy/connect-routed.js'
+import { assertSameWay, sameWay } from './net-reroute.js'
 import { dialThroughRoute } from '../route/routed-socket.js'
-import { sameWay } from './net-reroute.js'
 import { checkLookup } from '../policy/lookup.js'
 import { checkBind } from '../policy/bind.js'
 import { createConnectSecure } from './net-connect-secure.js'
@@ -30,6 +30,7 @@ import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import type { Broker, CreateBrokerOptions, DialedSocket } from '../broker-contracts.js'
 import type { CapabilityKind, ConnectOptions, LookupAddress, Pattern } from '../../contracts/index.js'
 import { mapRouteError } from '../route/provider.js'
+import type { CallWay } from '../route/provider.js'
 
 /**
  * The two capabilities `orivon.net.lookup` reads a grant from (d-0030,
@@ -114,7 +115,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     return localPort
   }
 
-  async function connect (origin: string, opts: ConnectOptions): Promise<FailableTcpSocket> {
+  async function connect (origin: string, opts: ConnectOptions, way?: CallWay): Promise<FailableTcpSocket> {
     const key = canonical(origin)
     // Judged before anything is resolved or dialled, and held from here: two calls that name the same port in one turn cannot both pass the check above.
     const sourcePort = sourcePortFor(key, opts.localPort)
@@ -130,7 +131,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
       if (held?.size === 0) dialledFrom.delete(key)
     }
     try {
-      const socket = await dial(key, opts, sourcePort)
+      const socket = await dial(key, opts, sourcePort, way)
       if (sourcePort !== undefined) socket.closed.then(letGo, letGo)
       return socket
     } catch (error) {
@@ -139,8 +140,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     }
   }
 
-  async function dial (key: string, opts: ConnectOptions, sourcePort: number | undefined): Promise<FailableTcpSocket> {
-
+  async function dial (key: string, opts: ConnectOptions, sourcePort: number | undefined, way: CallWay | undefined): Promise<FailableTcpSocket> {
     // THE NARROWING. `current.patterns` is what the user granted; nothing
     // below ever reads `manifest.capabilities.net.tcp.connect`, which is what
     // the app DECLARED and may be far wider (open-questions.md A18). An empty
@@ -150,12 +150,13 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     const current = ledger.currentGrant(key, 'tcp.connect')
     if (current === undefined) throw fail('denied', 'tcp.connect is not granted to this origin')
 
-    // Read once per call: a route that changes later applies to the next one.
+    // Read once per call: a route that changes later applies to the next one,
+    // and this one is refused (`assertSameWay` below).
     // This machine itself is never sent through a route: the proxy's loopback
     // is not the app's, and nothing leaves the computer.
-    const route = deps.routeFor?.(key)
+    const route = deps.routeFor?.(key, way)
     const viaRoute = route !== undefined && !isLoopbackTarget(opts.host)
-    const stillRouted = isLoopbackTarget(opts.host) ? undefined : sameWay(deps.routeFor, key, route)
+    const stillRouted = isLoopbackTarget(opts.host) ? undefined : sameWay(deps.routeFor, { key, way, route })
     // An integration on no route: each connection goes the way the system sends it. This machine is reached directly, and the system is not asked about it.
     const ownWay = route === undefined && ways?.carries(key) === true
     const leg = ownWay && !isLoopbackTarget(opts.host) ? ways?.leg(key, opts.host, opts.port) : undefined
@@ -178,6 +179,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           const decision = await checkRoutedConnect(current.patterns, opts.host, opts.port)
           if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialThroughRoute(route, decision.host, opts.port, signal)
           stillCovered = (patterns) => routedStillAuthorised(patterns, decision.host, opts.port)
@@ -194,6 +196,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             if (probeUrl === null) throw fail('denied', 'the connection was not authorised')
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; tcp.connect refuses to bypass it')
           }
+          // Before the name is looked up here, and again before the dial: this call may have waited behind others for seconds.
+          assertSameWay(stillRouted)
           const decision = await checkConnect(current.patterns, opts.host, opts.port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER))
           if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
           // Test builds only (`CreateBrokerOptions.testServer`), and only after the pattern check above: a loopback port answers for the granted
@@ -216,6 +220,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // INJECTED dial implementation independently honouring an
           // already-aborted signal rather than on the broker itself.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
           // A held port is dialled at the port kept closed, with only the port swapped (`decoy`), and only on the addresses that reach this computer: a name that also resolves a remote address never
           // sends anything there at that port, which would tell its owner the port and that the asked one is held. The remote addresses are not dialled at all, so a held port refuses as it did before.
@@ -331,7 +336,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
    * guarantee `connect`'s own mid-dial abort gives a socket that never
    * finished connecting.
    */
-  async function lookup (origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]> {
+  async function lookup (origin: string, opts: { hostname: string }, way?: CallWay): Promise<readonly LookupAddress[]> {
     const key = canonical(origin)
 
     let grantId: string | undefined
@@ -350,9 +355,6 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     // there is nothing to resolve (policy/lookup.ts).
     if (answers !== undefined) return answers
     const authorisedHostname = hostname
-    const route = deps.routeFor?.(key)
-    // Port 443: a lookup names none, and the system is asked about the host as the web's.
-    const leg = route === undefined ? ways?.leg(key, authorisedHostname, 443) : undefined
 
     return await handleTable.run(key, { on: 'grant', grantId }, async (signal) => {
       // Same reasoning as every other method's mid-check guard: without
@@ -360,6 +362,10 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
       // `run` actually starting `deps.resolveLookup` would still let the
       // real DNS call go ahead for a capability the app no longer holds.
       if (signal.aborted) throw fail('revoked', 'the grant authorising this lookup was withdrawn')
+      // Read here, once the call has its turn, never before the wait for it.
+      const route = deps.routeFor?.(key, way)
+      // Port 443: a lookup names none, and the system is asked about the host as the web's.
+      const leg = route === undefined ? ways?.leg(key, authorisedHostname, 443) : undefined
       let resolved: readonly LookupAddress[]
       if (route !== undefined) {
         // The route's own resolver, or nothing: a name is never resolved here
@@ -385,6 +391,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         if (await deps.proxyConfigured(probeUrl)) {
           throw fail('denied', 'a system proxy is configured; net.lookup refuses to bypass it')
         }
+        assertSameWay(sameWay(deps.routeFor, { key, way, route }))
         try {
           resolved = await deps.resolveLookup(authorisedHostname)
         } catch (error) {

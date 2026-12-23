@@ -7,6 +7,7 @@ import { WEB3_SCORE_CODE } from '../../integrations/dependency-graph.js'
 import { neutralMark } from '../browsing/page-mark.js'
 import type { PageMark } from '../browsing/page-mark.js'
 import { sitePopups } from '../site-settings/site-popups.js'
+import { wayOfPage } from '../sessions/page-way.js'
 import { crossingAnchor } from '../shell/actions/prompt-anchor.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { cardOf } from './mark-display.js'
@@ -25,7 +26,7 @@ export const installMarks: ShellInstaller = {
       granted: (origin) => holdsScoreGrant(ctx.broker, origin),
       // The same read of the person's switch that refuses `trust.mark`: an element a page placed is neutral while Web3 Score is off, for a page that holds the grant too.
       standardOff: () => ctx.broker?.use.standardOff(WEB3_SCORE_CODE) ?? false,
-      markFor: async (origin, subject): Promise<PageMark> => ctx.pageMark === undefined ? neutralMark('not-judged') : await ctx.pageMark(origin, subject)
+      markFor: async (origin, subject, way): Promise<PageMark> => ctx.pageMark === undefined ? neutralMark('not-judged') : await ctx.pageMark(origin, subject, way)
     })
     const watched = new WeakSet<WebContents>()
 
@@ -40,7 +41,7 @@ export const installMarks: ShellInstaller = {
     installMarkWatchIpc(ipcMain, services.windows, {
       hello: (sender) => {
         const { contents, origin } = sender
-        const doc = docs.open(contents, { origin, send: (message) => sendToFrame(contents, origin, message), current: () => !contents.isDestroyed() && originFromUrl(contents.mainFrame.url) === origin })
+        const doc = docs.open(contents, { origin, way: () => wayOfPage(contents, origin), send: (message) => sendToFrame(contents, origin, message), current: () => !contents.isDestroyed() && originFromUrl(contents.mainFrame.url) === origin })
         if (!watched.has(contents)) {
           watched.add(contents)
           contents.once('destroyed', () => { docs.close(contents) })
