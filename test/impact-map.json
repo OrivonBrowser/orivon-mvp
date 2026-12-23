@@ -37,7 +37,6 @@
     { "prefix": "src/packages/ethfs", "run": ["integrations", "shell-pages", "qa", "packages/ethfs"] },
     { "prefix": "src/packages/extensions", "run": ["integrations", "shell-pages", "qa", "packages/extensions"] },
     { "prefix": "src/packages/helios", "run": ["integrations", "shell-pages", "qa", "packages/helios"] },
-    { "prefix": "src/packages/claude-code", "run": ["integrations", "shell-pages", "qa", "packages/claude-code"] },
     { "prefix": "src/packages/models", "run": ["integrations", "shell-pages", "qa", "packages/models"] },
     { "prefix": "src/packages/ipfs", "run": ["integrations", "shell-pages", "qa", "packages/ipfs"] },
     { "prefix": "src/packages/nym", "run": ["integrations", "shell-pages", "qa", "packages/nym"] },
