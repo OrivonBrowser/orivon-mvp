@@ -160,7 +160,7 @@ describe('a manual proxy where the name front listens', () => {
     const { mirror, world } = setup()
     world.systemSays = (url) => url === 'https://example.com/' ? 'PROXY other.test:1' : undefined
     await mirror.start()
-    expect(mirror.status()).toMatchObject({ reason: 'disagrees', config: 'system', check: 'differs', state: 'system' })
+    expect(mirror.status()).toMatchObject({ reason: 'disagrees', config: 'system', check: 'differs', state: 'system', codeFree: true })
     expect(mirror.config()).toEqual({ mode: 'system' })
     mirror.stop()
   })

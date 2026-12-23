@@ -12,7 +12,7 @@
 
 import type { SystemProxyConfig } from '../system-follow.js'
 import { withinAwake } from '../within.js'
-import { bridgeCarries, bridgeConfigFor } from './bridge-mode.js'
+import { bridgeCarries, createBridgeConfigs } from './bridge-mode.js'
 import { BASE_CANARIES, baseCanaries, exceptionCanaries } from './canaries.js'
 import { createDiscoveredScript } from './discovered-script.js'
 import { CALL_MS, createMirrorChecker } from './mirror-check.js'
@@ -26,6 +26,7 @@ import { createMirrorWaits, createPassListeners, createProbe } from './mirror-wa
 import { createNameComposer } from './name-script.js'
 import type { ScriptBase } from './name-script.js'
 import { environmentSetsProxy } from './read-environment.js'
+import { codeFree } from './settings-source.js'
 import type { SystemSettings } from './settings-source.js'
 import { createSignInBlocks } from './sign-in-blocks.js'
 
@@ -52,7 +53,6 @@ const SCRIPT_CALL_MS = 35_000
 const SYSTEM_FACTS: ConfigFacts = { config: 'system' }
 const DIRECT_BASE: ScriptBase = { kind: 'direct' }
 
-
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   const log = deps.log ?? ((line: string) => { console.info(line) })
   /** The config the sessions stay on where nothing is copied or composed: the computer's own, or the start's proxy where the start names one. */
@@ -71,9 +71,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   let lastRouting = ''
   /** Whether every session took `applied`; when one did not, the next pass calls `apply` again. */
   let taken = true
-  /** The bridge's config for the port it listens on, made once for each port: a session set to that very object is on the bridge, whatever port the bridge has since. */
-  let bridge: { readonly key: string, readonly config: SystemProxyConfig } | undefined
-  const bridges = new WeakSet<SystemProxyConfig>()
+  const bridges = createBridgeConfigs()
   /** The computer's setting the bridge was last given (alone: not the routing, the bridge's port or Chromium's answers), and the settings a sign-in blocked it for: it is tried again for another, and for the same one once the block lapses. */
   let bridgedFor: string | undefined
   const blocks = createSignInBlocks()
@@ -161,6 +159,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (attempt === 1) {
         current = await read(true)
         if (current.kind === 'unreadable') waits.count(true)
+        // The second read may find what the first did not: the guard stops asking at once, not when the pass ends.
+        doubt(current)
         checker.rechecking()
       }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
@@ -179,7 +179,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         // A composed script whose answers differ is checked once more after a fresh read, since the settings may have moved between the read and the question. Where it differs again it is not kept for a setting that has no plain copy to fall back on (the next pass tries it again), and where the bridge listens a manual or script setting is the bridge's, never the plain copy that has no name front in it.
         const plainCopyNext = (current.kind === 'manual' || current.kind === 'script') && deps.bridgePort?.() === undefined
         if (!plainCopyNext) {
-          if (attempt === 1) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
+          if (attempt === 1) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict }, codeFree: codeFree(settings) && codeFree(current) }
           continue
         }
       }
@@ -194,7 +194,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       checked = verdict
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
     }
-    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', facts: { ...SYSTEM_FACTS, check: checked } }
+    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', facts: { ...SYSTEM_FACTS, check: checked }, codeFree: codeFree(settings) && codeFree(current) }
   }
 
   /** The config for the script fetched from `url`, or undefined when none was fetched. */
@@ -289,21 +289,10 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     taken = await applyOnce()
   }
 
-  function bridgeNow (): SystemProxyConfig | undefined {
-    const port = deps.bridgePort?.()
-    if (port === undefined) return undefined
-    const hosts = [...new Set([...deps.developerHosts?.() ?? [], ...deps.launchMapped?.() ?? []])]
-    const key = JSON.stringify([port, hosts])
-    if (bridge?.key !== key) {
-      bridge = { key, config: bridgeConfigFor(port, hosts) }
-      bridges.add(bridge.config)
-    }
-    return bridge.config
-  }
-
   /** What the bridge adds to a pass: a setting left to the system that it carries is given to it, unless the computer's proxy asked for a sign-in under this very setting. */
   function viaBridge (outcome: Decision, key: string): Decision {
-    const config = bridgeNow()
+    const port = deps.bridgePort?.()
+    const config = port === undefined ? undefined : bridges.at(port, [...new Set([...deps.developerHosts?.() ?? [], ...deps.launchMapped?.() ?? []])])
     if (outcome === 'kept' || config === undefined || outcome.config !== SYSTEM) return outcome
     if (!bridgeCarries({ reason: outcome.reason, source: deps.source, environment: deps.environment ?? {}, probe: probe.now() })) return outcome
     if (blocks.has(key)) return { ...outcome, reason: 'sign-in' }
@@ -346,12 +335,22 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       }
       readGeneration += 1
       waits.count(settings.kind === 'unreadable')
-      // The sessions that follow the system are put on its config only at the end of the pass, and the pass may wait on a script's fetch: until then the guard reads what the read found, where that may run code and the status said it did not.
-      if (applied === SYSTEM && settings.kind !== 'none' && settings.kind !== status.mode) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
+      if (settings.kind !== 'none' && settings.kind !== status.mode) interimFor(settings)
+      doubt(settings)
       return await settle(read, settings)
     } finally {
       interim = undefined
     }
+  }
+
+  /** The sessions that follow the system are put on its config only at the end of a pass, which may wait on a script's fetch: until then the guard reads what a read found, where that may run code and the status said it did not. */
+  function interimFor (settings: SystemSettings): void {
+    if (applied === SYSTEM) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
+  }
+
+  /** Takes back at once that nothing of the system's can run, when a read finds otherwise. */
+  function doubt (settings: SystemSettings): void {
+    if (status.codeFree === true && !codeFree(settings)) interimFor(settings)
   }
 
   async function settle (read: (patient?: boolean) => Promise<SystemSettings>, settings: SystemSettings): Promise<string | undefined> {
@@ -392,7 +391,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     lastInputs = inputs
     lastAnswers = answers
     lastRouting = routing
-    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.state ?? (outcome.config === SYSTEM ? 'system' : 'mirrored'), reason: outcome.reason, ...(deps.routing === undefined ? {} : outcome.facts) }
+    const asksSystem = outcome.codeFree === true && outcome.config === SYSTEM && outcome.reason === 'disagrees'
+    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.state ?? (outcome.config === SYSTEM ? 'system' : 'mirrored'), reason: outcome.reason, ...(asksSystem ? { codeFree: true } : {}), ...(deps.routing === undefined ? {} : outcome.facts) }
     const publish = (): void => {
       const said = statusWords(next)
       if (said !== lastSaid) log(said)
@@ -473,7 +473,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     bridgeConfig: () => appliedKind === 'bridge' ? applied : undefined,
     routingOf: composer.routingOf,
     copiedConfig: () => copy ?? applied,
-    isBridge: (config) => bridges.has(config),
+    isBridge: bridges.made,
     signIn,
     status: published,
     onPass: passes.onPass,

@@ -52,10 +52,11 @@ reading stands in, since a script turned on since, or one that answers `DIRECT` 
 Where the bridge listens, unreadable settings are carried by it instead, and it sends a name on the integration path to the name
 chain, never to the proxy.
 
-**A disagreement refuses no name where no code of the system's can run.** Manual settings that name no search for a script name
-neither a script nor detection, so where no copy of them agrees with Chromium's answer, asking the system's session which proxy
-would carry a name runs nothing: the guard asks it, and refuses only what it says a proxy would carry. Both reads of a pass must say
-so. GNOME and KDE settings that give Chromium nothing have it read the environment, so a script named there still counts. A script
+**A disagreement counts as no code of the system's where none can run.** Manual settings that name no search for a script name
+neither a script nor detection, so where no copy of them agrees with Chromium's answer and the sessions are left on the system's
+config, asking the system's session which proxy would carry a name runs nothing (`codeFree`): the guard asks it, and says a proxy would
+have seen the name only where one would. A name on the integration path still opens by the answer of Orivon's own listeners alone, so
+what opens it behind such settings is the bridge, which carries them while it listens. Both reads of a pass must say so. GNOME and KDE settings that give Chromium nothing have it read the environment, so a script named there still counts. A script
 turned on since the last read is the same gap as where the settings say no proxy. A manual proxy beside a search, a script, and
 settings that cannot be carried keep the refusal.
 

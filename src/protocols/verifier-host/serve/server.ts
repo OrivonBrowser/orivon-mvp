@@ -31,7 +31,7 @@ import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
-import { entityTagOf, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
+import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
 import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
@@ -419,6 +419,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       'cache-control': etag === undefined || !plain ? 'no-store' : 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
       ...(etag === undefined || !plain ? {} : { etag }),
+      ...missingUnder(root, answered),
       ...loadedUnder
     }
     const range = file.listing === true || !plain ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)

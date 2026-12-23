@@ -42,6 +42,8 @@ export interface MirrorStatus {
   readonly reason: MirrorReason
   /** Only where `mode` is `detect`: the one fact that tells a search for a script that finds none from one that may find a script. */
   readonly probe?: MirrorProbe
+  /** Only where the sessions are left on the system's own config: manual settings no copy agreed with, which name no script and no search for one. */
+  readonly codeFree?: true
   /** What the sessions that follow the system are set to now. */
   readonly config?: MirrorConfigKind
   /** Where `config` is `composed`: what the computer's own answer in the script was made from; `discovered` is a script the computer found by itself (`discovered-script.ts`), where the settings only say to look for one. */

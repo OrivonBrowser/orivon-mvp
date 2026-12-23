@@ -11,8 +11,8 @@ import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 /** What the status says of the config a pass chose, beside its reason. */
 export type ConfigFacts = Pick<MirrorStatus, 'config' | 'composedFrom' | 'check' | 'bytes'>
 
-/** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. `copy` is the system's own settings as a plain copy, for whoever reads the exceptions from it. `state` is given where it is not told by the config (the bridge). */
-export type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly facts: ConfigFacts, readonly copy?: SystemProxyConfig, readonly base?: ScriptBase, readonly state?: MirrorStatus['state'] } | 'kept'
+/** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. `copy` is the system's own settings as a plain copy, for whoever reads the exceptions from it. `state` is given where it is not told by the config (the bridge). `codeFree` says that both reads of a disagreement found manual settings with no search for a script. */
+export type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly facts: ConfigFacts, readonly copy?: SystemProxyConfig, readonly base?: ScriptBase, readonly state?: MirrorStatus['state'], readonly codeFree?: boolean } | 'kept'
 /** How a copy answered against Chromium's own: the same, otherwise, or a question that got no answer. */
 export type Verdict = 'agrees' | 'differs' | 'unanswered'
 

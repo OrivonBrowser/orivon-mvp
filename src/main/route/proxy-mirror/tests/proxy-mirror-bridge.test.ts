@@ -384,6 +384,20 @@ describe('the computer\'s proxy asks for a sign-in', () => {
     mirror.stop()
   })
 
+  it('never says that nothing of the system\'s can run, though the setting is a manual one no copy agrees with: the sign-in is why the name is held', async () => {
+    const { mirror, world } = setup(MANUAL)
+    world.checkDiffers = true
+    await mirror.start()
+    mirror.signIn()
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in' })
+    expect(mirror.status().codeFree).toBeUndefined()
+    world.answer = 'PROXY moved.test:1'
+    await mirror.refresh()
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in' })
+    expect(mirror.status().codeFree).toBeUndefined()
+    mirror.stop()
+  })
+
   it('is told to the pass listeners, so whoever follows the mirror sees the sessions are on the system', async () => {
     const { mirror } = setup({ kind: 'unsupported' }, { source: 'kde' })
     const seen: string[] = []

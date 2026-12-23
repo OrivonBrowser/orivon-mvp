@@ -1,6 +1,6 @@
 // A site of one page with addresses of its own carries a `_redirects` file (specs.ipfs.tech, Web Redirects File):
 // opening a deep address shows the page it names, a moved address is redirected, and the address stays where a
-// rule rewrites it. Driven through the test seam's gateway, so nothing leaves the machine.
+// rule rewrites it, also where the rule names a folder with no page of its own. Driven through the test seam's gateway, so nothing leaves the machine.
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
@@ -16,13 +16,14 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:site-redirects-file] opens a deep link of a history-routed site, and follows its redirect and 404 rules', async () => {
+it('[app:site-redirects-file] opens a deep link of a history-routed site, follows its redirect and 404 rules, and lists a folder a rule names', async () => {
   await runPhase('ipfs-redirects', async (check) => {
     const gateway = await startNamedGateway({
       site: {
-        _redirects: '/old /new 301\n/gone/* /404.html 404\n/* /index.html 200\n',
+        _redirects: '/old /new 301\n/gone/* /404.html 404\n/shelf/* /files/ 200\n/* /index.html 200\n',
         'index.html': APP,
-        '404.html': '<!doctype html><meta charset="utf-8"><title>own missing page</title>'
+        '404.html': '<!doctype html><meta charset="utf-8"><title>own missing page</title>',
+        'files/report.txt': 'text'
       }
     })
     const site = gateway.roots['site']!
@@ -56,6 +57,15 @@ it('[app:site-redirects-file] opens a deep link of a history-routed site, and fo
       const status = await evaluateRetrying(view, () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).responseStatus)
       check(`and it is answered 404 (${String(status)})`, status === 404)
 
+      await clickAddressBarRetrying(chrome, `ipfs://${site}/shelf/top`)
+      const listed = await waitForTab(chrome, { title: 'Index of /files/' }, 60_000)
+      const shelf = findViewShowing(running, chrome, `https://${site}.ipfs.orivon/shelf/top`)
+      if (shelf === undefined) throw new Error('no view shows the address whose rule names a folder')
+      const links = await evaluateRetrying(shelf, () => [...document.querySelectorAll('a')].map((link) => new URL(link.href).pathname))
+      check(`a 200 rule that names a folder lists it, at the address asked for, with links into the folder (${JSON.stringify(listed.info)}, ${JSON.stringify(links)})`, listed.ok && links.includes('/files/report.txt'))
+
+      expect(listed.ok).toBe(true)
+      expect(links).toContain('/files/report.txt')
       expect(deep.ok && moved.ok && missing.ok).toBe(true)
       expect(status).toBe(404)
     } finally {

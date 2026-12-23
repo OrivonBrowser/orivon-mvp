@@ -1,6 +1,6 @@
 // A rule that names a folder with no index.html answers with the folder's listing, as the folder's own address does.
 import { expect, it } from 'vitest'
-import { GatewayPool } from '../../gateways/gateways.js'
+import { GatewayPool } from '../../../../protocols/gateways/gateways.js'
 import { BlockSource } from '../blockstore.js'
 import { DEFAULT_LIMITS } from '../limits.js'
 import { openPath } from '../unixfs.js'
