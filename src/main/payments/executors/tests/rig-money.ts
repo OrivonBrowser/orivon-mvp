@@ -29,7 +29,8 @@ async function ethereum (eth: EthPort, code: string, fn: string, args: readonly 
   const chain = async (): Promise<number> => code.startsWith('SEPOLIA_') ? SEPOLIA_CHAIN_ID : await eth.chainId(signal)
   // The Crypto's cap is twice the price less the tip: the tip takes the odd wei, so the cap it makes is exactly the node's.
   const fees = async () => {
-    const read = await eth.fees(signal) ?? await Promise.reject(new Error('no fee'))
+    const read = await eth.fees(signal)
+    if (read === null) throw new Error('no fee')
     const tip = read.maxPriorityFeePerGas + ((read.maxFeePerGas - read.maxPriorityFeePerGas) & 1n)
     return { price: (read.maxFeePerGas + tip) / 2n, tip }
   }
