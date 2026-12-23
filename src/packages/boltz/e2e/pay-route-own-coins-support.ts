@@ -3,7 +3,8 @@
 // over the fixtures' phrase, as the app does after the person confirms, and the explorer is the chain it reads and sends to.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { confirmedCoinsOf } from '../../../main/wallet/bitcoin-own-coins.js'
-import type { BtcPort, SignPort } from '../../../main/payments/executors/ports.js'
+import type { SourceFor } from '../../../main/payments/executors/move-signer.js'
+import type { BtcPort, PaymentPorts } from '../../../main/payments/executors/ports.js'
 import type { SignRequest } from '../../../wallet/account.js'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/crypto.js'
@@ -17,7 +18,9 @@ import type { RegtestWallet } from '../../../../test/support/pay-route-bitcoin-s
 const REGTEST = (path: string): string => ownAddress(path, 'p2wpkh', 'regtest')
 
 export interface SeedWallet {
-  readonly ports: { readonly btc: BtcPort, readonly sign: SignPort }
+  readonly ports: PaymentPorts
+  /** The source the wallet names for a payment: its receive address, with the receive keys at the indexes a refund was paid to. */
+  readonly source: SourceFor
   /** The receive address the payments are given, the one the payment is paid from. */
   readonly main: string
   /** Every signing request the wallet's Crypto prepared, as the Account saw it. */
@@ -51,7 +54,7 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
     }
   }
 
-  const sign: SignPort = {
+  const sign: PaymentPorts['sign'] = {
     ethereum: async () => { throw new Error('no Ethereum here') },
     async bitcoin (psbt) {
       const operation = { name: 'signTransaction', args: [psbt] }
@@ -70,5 +73,8 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
     },
     leafSpend: async () => { throw new Error('no leaf spend in this rig') }
   }
-  return { ports: { btc, sign }, main, requests }
+  const paying: SourceFor = async () => ({
+    path: source.path, scheme: source.scheme, address: main, receive: refundIndexes.map((index) => ({ scheme: ECDSA_SCHEME, path: BIP84(index, 0, 1) })), key: async (ask) => publicKeyAt(ask.path)
+  })
+  return { ports: { eth: {} as PaymentPorts['eth'], btc, sign }, source: paying, main, requests }
 }

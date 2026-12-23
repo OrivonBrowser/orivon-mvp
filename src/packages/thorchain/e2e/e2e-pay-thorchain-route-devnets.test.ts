@@ -100,6 +100,7 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
       row: createSwapRow({ refusal: (reason: string) => Object.assign(new Error(reason), { code: 'invalid' }) }, { network: 'regtest' }),
       codes: { [THORNODE_CODE]: thornodeCode(node), [ETH_READ_CODE]: ethereumCode(rpc), [BTC_READ_CODE]: wallet.reads },
       ports,
+      bitcoinKey: wallet.publicKey,
       nonces
     })
     const facilitators = [

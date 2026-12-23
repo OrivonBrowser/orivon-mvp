@@ -26,6 +26,8 @@ export interface PackageSwap {
   readonly row: IntegrationImplementation
   readonly codes: CodeAnswers
   readonly ports: PaymentPorts
+  /** The public key of the Bitcoin address `ports` pays from, which the Crypto builds with; left out for a swap that pays no Bitcoin. */
+  readonly bitcoinKey?: Uint8Array
   /** Shared with every other executor that signs for the same address. */
   readonly nonces: PlaceLedger
 }
@@ -70,7 +72,7 @@ export function hostSwap (swap: PackageSwap): HostedSwap {
   })
   const facilitator = channel.create(entry, 'https://shop.eth')
   if (facilitator === undefined) throw new Error('the declaration offers no route')
-  const made = createChannelExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => swap.ports, send: sendOver(() => swap.ports), money: rigMoney(() => swap.ports), source: rigSource(() => swap.ports), sign: rigSign(() => swap.ports.sign), nonces: swap.nonces, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, id)
+  const made = createChannelExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => swap.ports, send: sendOver(() => swap.ports), money: rigMoney(() => swap.ports), source: rigSource(() => swap.ports, swap.bitcoinKey), sign: rigSign(() => swap.ports.sign), nonces: swap.nonces, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, id)
   const executor: LegExecutor = {
     ...made,
     refund: createLaterStep({
