@@ -15,7 +15,6 @@ import { failedSaying } from '../standards/failure-words.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishingBy } from './answer-finish.js'
 import { isOwnSend, originOf } from './asking-place.js'
-import { btcContextOf } from './btc-context.js'
 import { CRYPTO_REQUIRES, ETH_SERIES_WALLET_PROVIDER_ID, walletProviderIdOf } from './builtins.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
 import type { NetReads } from './net-reads.js'
@@ -208,9 +207,8 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
   const { request } = ready
   for (const ask of ready.keys) asks.set(nameOf(ask), ask)
   const keys = await keysOf(session, context, asks.values())
-  // The wallet page's own send is found by what its bytes pay, and its own change is told from the keys the Account gave.
-  const owns = code === 'BTC_0_1' && isOwnSend(parties) ? (await btcContextOf(session, undefined, request.ownIndexes)).owns : undefined
-  const send = ownSendOf(deps, parties, code, request, owns)
+  // The wallet page's own send is found by its token; what the bytes pay is the Crypto's to say on the sheet.
+  const send = ownSendOf(deps, parties, code, operation)
   const checks = sendChecks(deps, send)
   const rows = [...placed?.rows ?? [], ...send?.rows ?? []]
   const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request, keys, about, rows, ...(ready.asks === undefined ? {} : { asks: ready.asks }), ...(checks.cautions === undefined ? {} : { cautions: checks.cautions }) })

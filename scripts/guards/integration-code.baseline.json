@@ -170,7 +170,6 @@
     "src/main/wallet/answer-finish.ts": 1,
     "src/main/wallet/asking-place.ts": 2,
     "src/main/wallet/bitcoin-own-coins.ts": 18,
-    "src/main/wallet/btc-context.ts": 1,
     "src/main/wallet/builtin-cryptos.ts": 5,
     "src/main/wallet/confirm-facts.ts": 1,
     "src/main/wallet/crypto-replace.ts": 4,

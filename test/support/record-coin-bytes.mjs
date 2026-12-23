@@ -18,9 +18,6 @@ export { encodeAddress } from '../btc/btc-address.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../btc/tests/psbt-fixtures.js'
 import { signDigestPayload } from '../sign-payloads/digest.js'
 import { cipher } from '../nostr/nip44.js'
-export const sendBookChange = () => ownScript(BIP84(0, 1), 'p2wpkh')
-const spend = () => ({ script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, path: BIP84(0), fingerprint: MASTER_FINGERPRINT, proof: true })
-export const sendBookPsbt = (...pairs) => buildPsbt([spend()], Array.from({ length: pairs.length / 2 }, (_, at) => ({ script: pairs[at * 2], amount: pairs[at * 2 + 1] }))).bytes
 export const digestSignature = (payloadType, payload, key) => signDigestPayload({ payloadType, payload, scheme: 'secp256k1-ecdsa', path: "m/9'/0'/0'" }, { fingerprint: 0, privateKeyAt: () => key.slice() }).signature
 export const nip44Seal = (key, peerPublicKey, payload) => cipher(key, { direction: 'encrypt', peerPublicKey, payload })`,
     resolveDir: `${here}../../src/wallet/eth`,
