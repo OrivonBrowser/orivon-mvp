@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A page that failed because the network changed or was not there (waking the computer, switching Wi-Fi, a VPN connecting) loads again by itself, as in Chrome, and its sheet says so. A sent form is never sent again.
 - On Windows computers whose policy blocks the registry editing tools, `.eth` names never opened: the proxy settings are now read through PowerShell there.
 - A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
 
