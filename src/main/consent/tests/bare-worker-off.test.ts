@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +18,7 @@ afterEach(() => { rmSync(folder, { recursive: true, force: true }) })
 describe('BareWorkerOff', () => {
   it('starts empty when there is no file, and says nothing is wrong', () => {
     const store = new BareWorkerOff(file)
-    expect(store.has(A)).toBe(false)
+    expect(store.why(A)).toBeUndefined()
     expect(store.status()).toEqual({ off: [], lastError: null })
   })
 
@@ -28,17 +28,17 @@ describe('BareWorkerOff', () => {
     store.set(A, true)
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, off: [A, B] })
     const again = new BareWorkerOff(file)
-    expect(again.has(A)).toBe(true)
-    expect(again.has(B)).toBe(true)
-    expect(again.has('https://k51ccc.ipns.orivon')).toBe(false)
+    expect(again.why(A)).toBeDefined()
+    expect(again.why(B)).toBeDefined()
+    expect(again.why('https://k51ccc.ipns.orivon')).toBeUndefined()
   })
 
   it('forgets an origin that is turned on again, on disk too', () => {
     const store = new BareWorkerOff(file)
     store.set(A, true)
     store.set(A, false)
-    expect(store.has(A)).toBe(false)
-    expect(new BareWorkerOff(file).has(A)).toBe(false)
+    expect(store.why(A)).toBeUndefined()
+    expect(new BareWorkerOff(file).why(A)).toBeUndefined()
   })
 
   it('writes nothing for a switch that changes nothing', () => {
@@ -47,11 +47,16 @@ describe('BareWorkerOff', () => {
     expect(() => readFileSync(file, 'utf8')).toThrow()
   })
 
-  it('keeps the record in memory only when it has no file', () => {
+  it('has every origin off in a private session until it is turned on, keeps nothing, and says nothing is wrong', () => {
     const store = new BareWorkerOff(null)
+    expect([store.why(A), store.why(B)]).toEqual(['private', 'private'])
+    store.set(A, false)
+    expect([store.why(A), store.why(B)]).toEqual([undefined, 'private'])
     store.set(A, true)
-    expect(store.has(A)).toBe(true)
-    expect(store.status().off).toEqual([A])
+    expect(store.why(A)).toBe('person')
+    expect(store.status()).toEqual({ off: [A], lastError: null })
+    expect(readdirSync(folder)).toEqual([])
+    expect(new BareWorkerOff(null).why(A)).toBe('private')
   })
 
   it.each([
@@ -66,14 +71,13 @@ describe('BareWorkerOff', () => {
     const path = join(folder, 'f.json')
     writeFileSync(path, text)
     const store = new BareWorkerOff(path)
-    expect(store.has(B)).toBe(true)
-    expect(store.unsure(B)).toBe(true)
+    expect(store.why(B)).toBe('lost')
     expect(store.status().lastError).toMatch(/could not be read, so each is off until it is turned on/)
   })
 
   it('takes a file that is there and cannot be opened for a lost record too', () => {
     const store = new BareWorkerOff(folder)
-    expect(store.has(A)).toBe(true)
+    expect(store.why(A)).toBeDefined()
     expect(store.status().lastError).toMatch(/could not be read/)
   })
 
@@ -81,7 +85,7 @@ describe('BareWorkerOff', () => {
     writeFileSync(join(folder, 'f.json'), JSON.stringify({ version: 1, off: [A, null] }))
     const store = new BareWorkerOff(join(folder, 'f.json'))
     expect(store.status().off).toEqual([A])
-    expect([store.unsure(A), store.unsure(B)]).toEqual([false, true])
+    expect([store.why(A), store.why(B)]).toEqual(['person', 'lost'])
   })
 
   it('remembers in the file that the record was lost, so turning one origin on does not turn the others on at the next start', () => {
@@ -89,12 +93,12 @@ describe('BareWorkerOff', () => {
     writeFileSync(path, 'nope')
     new BareWorkerOff(path).set(A, false)
     const again = new BareWorkerOff(path)
-    expect([again.has(A), again.has(B)]).toEqual([false, true])
+    expect([again.why(A), again.why(B)]).toEqual([undefined, 'lost'])
     expect(again.status().lastError).toMatch(/earlier list/)
     again.set(A, true)
     again.set(B, false)
     const later = new BareWorkerOff(path)
-    expect([later.has(A), later.unsure(A), later.has(B)]).toEqual([true, false, false])
+    expect([later.why(A), later.why(B)]).toEqual(['person', undefined])
   })
 
   it('still counts a switch for this run when the file cannot be written, and says so', () => {
@@ -102,7 +106,7 @@ describe('BareWorkerOff', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const store = new BareWorkerOff(join(folder, 'blocker', 'bare-worker-off.json'))
     store.set(A, true)
-    expect(store.has(A)).toBe(true)
+    expect(store.why(A)).toBeDefined()
     expect(store.status().lastError).toMatch(/could not be kept on disk/)
     error.mockRestore()
   })

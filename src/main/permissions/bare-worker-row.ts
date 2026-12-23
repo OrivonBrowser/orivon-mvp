@@ -8,12 +8,15 @@
 // Pure: no broker, no I/O.
 
 import type { Grant, Manifest } from '../../contracts/index.js'
-import { BARE_WORKER, BARE_WORKER_LISTED_NOTE, BARE_WORKER_OFF_NOTE, BARE_WORKER_UNSURE_NOTE } from '../consent/bare-worker-words.js'
+import { BARE_WORKER, BARE_WORKER_LISTED_NOTE, BARE_WORKER_LOST_NOTE, BARE_WORKER_OFF_NOTE, BARE_WORKER_PRIVATE_NOTE } from '../consent/bare-worker-words.js'
 import type { BareWorkerListedState } from '../consent/bare-worker-consent.js'
 import { summaryAtLevel } from '../consent/grant-level.js'
 import { describeCapabilityGrant } from '../consent/grant-prompt-render.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { SiteCapabilityRow } from './site-info.js'
+
+const OFF_NOTES = { person: BARE_WORKER_OFF_NOTE, lost: BARE_WORKER_LOST_NOTE, private: BARE_WORKER_PRIVATE_NOTE } as const
+const noteOf = (listed: BareWorkerListedState): string => listed.on ? BARE_WORKER_LISTED_NOTE : OFF_NOTES[listed.off ?? 'person']
 
 /** What the switches of the permissions ask of the consent; `BareWorkerConsent` satisfies it. */
 export interface BareWorkerSwitches {
@@ -47,6 +50,6 @@ export function withBareWorkerRow (
   const { warning, message } = summaryAtLevel(describeCapabilityGrant(BARE_WORKER, []), level)
   const row: SiteCapabilityRow = listed === undefined
     ? { capability: BARE_WORKER, on: true, canTurnOn: true, warning, message, patterns: [] }
-    : { capability: BARE_WORKER, on: listed.on, canTurnOn: true, warning, message, patterns: [], note: listed.on ? BARE_WORKER_LISTED_NOTE : listed.unsure === true ? BARE_WORKER_UNSURE_NOTE : BARE_WORKER_OFF_NOTE }
+    : { capability: BARE_WORKER, on: listed.on, canTurnOn: true, warning, message, patterns: [], note: noteOf(listed) }
   return [...rows.filter((existing) => existing.capability !== BARE_WORKER), row]
 }

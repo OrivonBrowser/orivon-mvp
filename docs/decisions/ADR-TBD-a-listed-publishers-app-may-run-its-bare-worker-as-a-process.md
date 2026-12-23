@@ -17,7 +17,8 @@ its manifest declares the capability `bare.worker` and one of two things is true
 
 - **The page is published under an IPNS key on the allow-list** (`https://<label>.ipns.orivon`). The capability is
   granted with no question, on the first start and after every update of the app. The person may switch it off in the
-  site's permissions, and the list never switches it back on.
+  site's permissions, and the list never switches it back on. In a private window it is off for every app until the person
+  switches it on there, for that window's life: the program can leave files on the computer that the window does not delete.
 - **The page is on a loopback address.** The person is asked (at each session, and again once the origin's last page has closed or its worker declaration has changed), under a warning level above any Orivon
   shows today, and allowing takes two presses. Whether the developer's key is listed makes no difference.
 

@@ -112,12 +112,17 @@ describe('the consent the worker host runs on', () => {
     expect(await refusalOf(LISTED)).toMatchObject({ gate: 'consent', message: expect.stringContaining('turned off') })
   })
 
-  it('keeps the off in memory only in a private session', async () => {
-    await bareSubsystem.beforeQuit?.()
-    await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: true, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
-    installedBareWorkerConsent()?.turnOff(LISTED)
-    await bareSubsystem.beforeQuit?.()
-    await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: true, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
+  it('has a listed app\'s worker off in a private session until the person turns it on there, and forgets that when the session ends', async () => {
+    const privateRun = async (): Promise<void> => {
+      await bareSubsystem.beforeQuit?.()
+      await bareSubsystem.afterReady?.({ app: { getPath: () => userData }, privateSession: true, routes: { hub: { isRouted: () => false, onChange: () => () => undefined }, everywhere: () => false }, broker } as unknown as SubsystemContext)
+    }
+    await privateRun()
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'consent', code: 'denied', message: expect.stringContaining('turned off') })
+    expect(askCaller).not.toHaveBeenCalled()
+    expect(installedBareWorkerConsent()?.turnOn(LISTED)).toBe(true)
     expect(await refusalOf(LISTED)).toMatchObject({ gate: 'pack' })
+    await privateRun()
+    expect(await refusalOf(LISTED)).toMatchObject({ gate: 'consent' })
   })
 })

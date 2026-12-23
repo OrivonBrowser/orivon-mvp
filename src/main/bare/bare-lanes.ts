@@ -11,7 +11,7 @@ import { createBareSubsystem } from './bare-subsystem.js'
 import type { BareLaneParts } from './bare-subsystem.js'
 import { bareRuntimeStatus, resolveBareRuntime } from './runtime-binary.js'
 
-/** The file the person's "off" for a listed publisher's program is kept in; a private session keeps it in memory only. */
+/** The file the person's "off" for a listed publisher's program is kept in; a private session keeps none, and has every one off until it is turned on there. */
 const OFF_FILE = 'bare-worker-off.json'
 
 function laneParts (ctx: SubsystemContext): BareLaneParts {
