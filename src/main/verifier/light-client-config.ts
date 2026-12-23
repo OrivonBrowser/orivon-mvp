@@ -14,6 +14,8 @@ export interface LightClientConfigDeps {
   readonly renewing: Promise<void> | undefined
   readonly renewal: { readonly chooseForStart: () => CheckpointChoice, readonly problem: () => FetchProblem | undefined, readonly clockLeadMs: () => number | undefined, readonly retryAt?: () => number, readonly silent?: () => readonly ToldSilence[] }
   readonly servers: EthServers
+  /** Whether a server was found unreachable lately (`VerifierStore.beaconSilent`). */
+  readonly beaconSilent?: (server: string) => boolean
 }
 
 /** Why there is no light client with no usable checkpoint, and when one is asked for again: what a host is started with, and what a running one is told. */
@@ -49,6 +51,7 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
       executionRpcs: servers.executionRpcs,
       consensusRpc: servers.consensusRpc,
       ...(servers.consensusFallbackRpcs.length > 0 && { consensusFallbackRpcs: servers.consensusFallbackRpcs }),
+      ...(servers.consensusFallbackRpcs.length > 0 && deps.beaconSilent?.(servers.consensusRpc) === true && { consensusSilent: true as const }),
       checkpoint: choice.checkpoint.root,
       ...(servers.localEndpoints.length > 0 && { localEndpoints: servers.localEndpoints }),
       ...(servers.own.execution || servers.own.consensus ? { ownServers: servers.own } : {})

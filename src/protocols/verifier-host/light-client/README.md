@@ -29,7 +29,7 @@ execution RPCs tried in turn, or one RPC's short proof window fails the name.
 
 **`serverReads` is the light client's own servers asked for what it cannot prove**: logs and transactions older than the 8,191 blocks Helios proves, through the lane's own failover and egress, `eth_getLogs` and `eth_getTransactionByHash` only; what it returns proves nothing ([`DESIGN.md`](DESIGN.md)).
 
-**A beacon request that fails is asked of a second server, and none is hedged** (`beacon-failover.ts`; the rules are in [`DESIGN.md`](DESIGN.md)).
+**A beacon request that fails is asked of a second server, and so is one the first has sent nothing for in 2 s; a first server found unreachable is held back for an hour** (`beacon-failover.ts`, `beacon-reach.ts`; the rules are in [`DESIGN.md`](DESIGN.md)).
 
 **While only a fallback beacon server answers, a block up to 15 minutes old is read** (`older-head.ts`): Helios alone is told it is the time that block was signed.
 
