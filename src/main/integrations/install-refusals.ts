@@ -40,6 +40,8 @@ export type RefusalCode =
   | 'account-reach'
   | 'payment-route'
   | 'wallet-coin'
+  | 'signed-send'
+  | 'door-code'
   | 'on-the-fly-coin'
   | 'on-the-fly-keys'
   | 'dropped-integration'
@@ -212,6 +214,14 @@ export const sendsOut = (type: IntegrationType, code: StandardCode, channel: str
 /** A code that can send data out, used beside one that reaches the person's keys or payments: what the second shows the integration, the first could carry out. */
 export const sendsOutBesideKeys = (type: IntegrationType, code: StandardCode, channel: string, keyCode: StandardCode): Refusal =>
   refusal('sends-out', `${subject(type)} cannot use ${code}, which can ${channel.replace(/^Can /, '')}, while it uses your keys or payments (${keyCode}).`)
+
+/** A way for a signed transaction that is not one: the browser hands what the person signed to a function made for it, and to nothing else. */
+export const notASend = (node: StandardCode, fn: string): Refusal =>
+  refusal('signed-send', `Orivon sends what you sign only through a function of a network's nodes that takes a signed transaction, and ${node}.${fn} is not one.`)
+
+/** A code a door names that no page can be given. */
+export const doorCode = (code: StandardCode): Refusal =>
+  refusal('door-code', `A site can be answered only through the nodes of a network a site may be given, and ${code} is not one of them.`)
 
 export const notOrivonsCode = (type: IntegrationType, code: StandardCode): Refusal =>
   refusal('not-orivons-code', `${subject(type)} can use only the codes Orivon itself defines, and ${code} is not one of them.`)

@@ -11,6 +11,7 @@ import { offerCapability } from '../consent/capability-row.js'
 import { browserCallsOf } from './browser-calls.js'
 import { CAPABILITY_GRANT_PREFIX, capabilityGrantId } from './capability-grant-id.js'
 import { accountKindWords } from './capability-words.js'
+import { sendsDetail } from './crypto-nodes.js'
 import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { nativeWords } from './program-words.js'
@@ -108,13 +109,14 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
     : declaration.type === 'link-scheme' && declaration.opens === 'payment' ? paymentLinksRow(declaration.schemes) : integrationGrantRow(declaration.type)
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
+  const sends = declaration.type === 'crypto' ? sendsDetail(declaration.sends, standards.view) : undefined
   const sharing = sharingRisk(declaration, standards)
   // A network node that provides a code only the browser calls is asked for a grant of its own: what it answers is what a payment carries.
   const browserCalls = browserCallsOf(declaration, standards.view)
   return [
     coins === undefined
       ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : {}) }
-      : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true },
+      : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true, ...(sends === undefined ? {} : { detail: sends }) },
     ...capabilityRowsOf(declaration),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }]),

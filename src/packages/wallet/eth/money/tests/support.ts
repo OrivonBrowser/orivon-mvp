@@ -50,7 +50,7 @@ export function chain (answers: Record<string, Answer> = {}): Chain {
 export const CAP = 58n * GWEI
 
 export function moneyOver (world: Chain): (fn: string, ...args: unknown[]) => Promise<unknown> {
-  const rules = createEthRules({ reader: createChainReader(() => 0), sepolia: createChainReader(() => 0, 'SEPOLIA_NET_0_1') })
+  const rules = createEthRules({ reader: createChainReader(() => 0), sepolia: createChainReader(() => 0, 'SEPOLIA_NET_0_1_READONLY') })
   const use = (async (code: string, options?: UseOptions) => {
     if (world.missing.has(code)) return null
     return new Proxy({}, {

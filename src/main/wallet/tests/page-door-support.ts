@@ -22,13 +22,14 @@ export const FIXTURE_DOOR: PageDoor = {
   events: ['accountsChanged', 'disconnect'],
   failure: 'throws',
   asks: ['fixture_connect', 'sign'],
+  codes: ['NET_0_1'],
   declined: { code: 4001, message: 'User rejected the request.' },
   absent: { code: 4900, message: 'No wallet.' }
 }
 
 export const row = (door: PageDoor = FIXTURE_DOOR, more: Record<string, unknown> = {}): IntegrationEntry => ({
   id: PRINCIPAL, type: 'crypto', key: CODE, principal: PRINCIPAL, builtIn: false, state: 'on', name: 'Coin',
-  declaration: { type: 'crypto', id: 'coin', codes: [CODE], uses: [{ code: 'NET_0_1', access: ['read'] }], page: [door] },
+  declaration: { type: 'crypto', id: 'coin', codes: [CODE], uses: [{ code: 'USED_0_1', why: 'Reads.' }], page: [door] },
   ...more
 }) as unknown as IntegrationEntry
 

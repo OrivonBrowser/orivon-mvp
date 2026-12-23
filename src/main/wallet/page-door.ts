@@ -4,9 +4,10 @@
 import type { CompatTools, DoorHost } from '../../broker/transport/control-ctx.js'
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
 import type { DoorRequest } from '../../broker/transport/door-validation.js'
-import type { CryptoIntegration, StandardCode } from '../../contracts/index.js'
+import type { CryptoIntegration, PageDoor, StandardCode } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { PlainValue } from '../../wallet/crypto.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
 import { pageKeyOf } from './compat-page.js'
 import type { DoorAlso } from './page-door-also.js'
@@ -50,8 +51,24 @@ export interface PageDoorDeps {
   readonly nonces?: Pick<SiteNonces, 'sent'>
 }
 
-/** What of a door's declaration a step may name: its codes and the codes it uses. */
-const codesOf = (declaration: CryptoIntegration): readonly StandardCode[] => [...declaration.codes, ...(declaration.uses ?? []).map((each) => each.code)]
+/** What a step of `door` may name: the coins of its declaration and the door's own `codes`. What the Crypto itself uses is no part of it: that is granted to the Crypto and not to the page. */
+const codesOf = (declaration: CryptoIntegration, door: PageDoor): readonly StandardCode[] => [...declaration.codes, ...door.codes ?? []]
+
+/** How many codes left out of a door's data are told of in one launch: a page chooses what it asks, not how much is written of it. */
+const MAX_UNNAMED = 64
+const PLAIN_CODE = /^[A-Z][A-Z0-9_]{0,95}$/
+
+/** Says once for a door and a code that a step named what the door's data does not, for the log and the report: the request failed for its maker's slip, not for the person or the page. */
+function createUnnamed (): (door: string, code: string) => void {
+  const told = new Set<string>()
+  return (door, code) => {
+    const line = `${door}: ${PLAIN_CODE.test(code) ? code : 'a code that is none'}`
+    if (told.has(line) || told.size >= MAX_UNNAMED) return
+    told.add(line)
+    console.warn(`[wallet] a request asked for a code its door does not name (${line})`)
+    noteProblem({ area: 'wallet', summary: 'Something a site asked of your coin support was refused: its maker left out that it would need it.', code: 'door-code-unnamed', detail: line })
+  }
+}
 
 /** The name `asks` lists for a call: the request inside `request`, as EIP-1193 and sats-connect spell it, else the function. */
 export function requestName (method: string, args: readonly unknown[]): string {
@@ -103,6 +120,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
   // requests what is on screen.
   const asking = perPage()
   const noticing = perPage()
+  const unnamed = createUnnamed()
 
   async function arrived (code: StandardCode, origin: string): Promise<boolean> {
     if (deps.provided(code, origin)) return true
@@ -134,7 +152,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
   function envFor (origin: string, tools: CompatTools, held: HeldDoor, holder: NonNullable<ReturnType<typeof holderOf>>, named: boolean): DoorStepEnv {
     const { principal } = holder.row
     const declaration = holder.row.declaration as CryptoIntegration
-    const codes = codesOf(declaration)
+    const codes = codesOf(declaration, holder.door)
     const rows = (): Row[] => codes.flatMap((code) => deps.groupsOf(code).filter((group) => tools.holds(code, group)).map((group): Row => [code, group]))
     const missing = (wanted: readonly Row[]): Row[] => wanted.filter(([code, group]) => !tools.holds(code, group))
 
@@ -142,6 +160,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
       page: async (event, state) => await deps.page(principal as string, [holder.code, held.door.name, event, state]),
       tools,
       codes,
+      unnamed: (code) => { unnamed(held.door.name, code) },
       gone: () => tools.abandoned.aborted || !tools.caller.stillOn(origin),
       held: rows,
       async ask (wanted, also) {

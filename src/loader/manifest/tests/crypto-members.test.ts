@@ -1,7 +1,7 @@
-// The two members a Crypto declaration adds beside its codes, `page` and `assets`: read and kept as written, and refused or skipped by the rule of the rest of the manifest.
+// The members a Crypto declaration adds beside its codes, `page`, `assets` and `sends`: read and kept as written, and refused or skipped by the rule of the rest of the manifest.
 
 import { describe, expect, it } from 'vitest'
-import type { CoinAsset, CryptoIntegration, PageDoor } from '../../../contracts/index.js'
+import type { CoinAsset, CryptoIntegration, PageDoor, SignedSend } from '../../../contracts/index.js'
 import { parseManifest } from '../manifest.js'
 
 const DOOR: PageDoor = {
@@ -11,6 +11,8 @@ const DOOR: PageDoor = {
 }
 const ASSET: CoinAsset = { code: 'ETH_0_1', asset: 'USDC@sepolia', title: 'USD Coin', decimals: 6, test: true, coinType: 60 }
 const CRYPTO: CryptoIntegration = { type: 'crypto', id: 'coin', name: 'Coin', codes: ['ETH_0_1'], page: [DOOR], assets: [ASSET] }
+
+const SEND: SignedSend = { code: 'ETH_0_1', node: 'SEPOLIA_NET_0_1', fn: 'sendRawTransaction', takes: 'bytes', assets: ['USDC@sepolia'] }
 
 const parse = (entry: unknown): ReturnType<typeof parseManifest> => parseManifest(JSON.stringify({
   orivonApiVersion: 0, id: 'app.test', name: 'Test', version: '1.0.0', entry: 'index.html', capabilities: {}, integrations: [entry]
@@ -68,5 +70,39 @@ describe('manifest.integrations: a Crypto names its doors and its assets', () =>
       expect(result.entry).toBeUndefined()
       expect(result.ignored).toHaveLength(1)
     }
+  })
+})
+
+describe('manifest.integrations: a Crypto names where its signed transactions go', () => {
+  const sends = (...over: object[]): unknown => ({ ...CRYPTO, sends: over.map((each) => ({ ...SEND, ...each })) })
+  const { assets: _named, ...REST } = SEND
+
+  it('keeps the entries as written, and the codes of a door', () => {
+    for (const declaration of [sends({}), { ...CRYPTO, sends: [REST, SEND] }, sends({ takes: 'hex' }), sends({ takes: '0x-hex' }), door({ codes: ['ETH_NET_0_1', 'ETH_NET_0_1_READONLY'] })]) {
+      expect(read(declaration)).toEqual({ entry: declaration, ignored: [] })
+    }
+  })
+
+  it.each([
+    ['a coin the declaration does not answer', sends({ code: 'BTC_0_1' })],
+    ['nodes that are no code', sends({ node: 'https://node.example' })],
+    ['a function that is no name', sends({ fn: 'a.b' })],
+    ['no form of the bytes', sends({ takes: undefined })],
+    ['another form of the bytes', sends({ takes: 'base64' })],
+    ['an asset the declaration does not list', sends({ assets: ['USDC'] })],
+    ['an empty list of assets', sends({ assets: [] })],
+    ['the same asset twice', sends({}, { node: 'ETH_NET_0_1' })],
+    ['two ways for the payments no entry names', { ...CRYPTO, sends: [REST, { ...REST, node: 'ETH_NET_0_1' }] }],
+    ['no entry', sends()],
+    ['nine entries', sends(...Array.from({ length: 9 }, () => ({})))],
+    ['a door code that is none', door({ codes: ['nodes'] })],
+    ['a door code twice', door({ codes: ['ETH_NET_0_1', 'ETH_NET_0_1'] })],
+    ['nine door codes', door({ codes: Array.from({ length: 9 }, (_, at) => `NET${String(at)}_0_1`) })]
+  ])('refuses %s', (_what, declaration) => {
+    expect(parse(declaration).ok).toBe(false)
+  })
+
+  it('skips the entry whose way out has a member this build does not have', () => {
+    expect(read(sends({ relay: 'https://x.example' })).entry).toBeUndefined()
   })
 })

@@ -10,7 +10,6 @@ import { btcLook } from './look.js'
 import { btcMove } from './move.js'
 import { createBtcNode } from './node.js'
 import { btcRecipient } from './recipient.js'
-import { btcSend } from './send.js'
 import { BTC_ASSET } from './assets.js'
 
 const MAX_LIST = 256
@@ -64,7 +63,6 @@ export function createBtcMoney (): IntegrationImplementation {
       return built.ok && 'kind' in built ? { ...built, keys: [...built.keys] } : built
     },
 
-    send: async (context: IntegrationCallContext, coin: unknown, raw: unknown) => coin !== BTC_CODE || typeof raw !== 'string' ? 'refused' : await btcSend(createBtcNode(context.use), raw),
 
     look: async (context: IntegrationCallContext, coin: unknown, id: unknown, raw: unknown, move: unknown = null) => {
       if (coin !== BTC_CODE || typeof id !== 'string' || typeof raw !== 'string') throw new Error('not a Bitcoin payment')

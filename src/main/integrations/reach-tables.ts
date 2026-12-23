@@ -150,7 +150,6 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'CRYPTO_RULES_0_2.cost': 'free',
   'CRYPTO_RULES_0_2.place': 'free',
   'CRYPTO_RULES_0_2.build': 'free',
-  'CRYPTO_RULES_0_2.send': 'writes',
   'CRYPTO_RULES_0_2.look': 'free',
   // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
   ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
@@ -330,7 +329,6 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
   'ETH_0_1.plan': 'Can send data out through the wallet (store data in transactions you confirm)',
   'ETH_0_1.series': 'Can send data out through Ethereum (a series of transactions you confirm)',
-  'CRYPTO_RULES_0_2.send': 'Can send data out through the network of its coin (a signed payment)',
   'ETHFS_0_1.write': 'Can send data out through Ethereum (store files with EthFS)',
   'FACILITATOR_0_2.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
   'GNOSIS_NET_0_1.broadcast': 'Can send data out through Gnosis (broadcast)',

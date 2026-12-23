@@ -32,6 +32,7 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
+import { cryptoNodeRefusals } from './crypto-nodes.js'
 import { serverUnread } from './unread-server.js'
 import { readsAsTheBrowser } from '../../protocols/resolution/records.js'
 import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, namedAsBrowser } from './install-refusals.js'
@@ -201,6 +202,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...linkSchemeRefusals(declaration, context),
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),
+    ...cryptoNodeRefusals(declaration, standards.view),
     ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration, origin) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
     ...reach,
     ...(cycle === null ? [] : [cycle])

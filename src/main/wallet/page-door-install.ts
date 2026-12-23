@@ -50,7 +50,7 @@ export function installPageDoorHost (ctx: SubsystemContext, deps: PageDoorInstal
   const refresh = (): void => { book.refresh().catch((error: unknown) => { console.warn('[wallet] the names pages find coins under could not be read:', error) }) }
   refresh()
   integrations.onChange(refresh)
-  providePageDoors(() => book.doors().map(({ door: { asks: _asks, accountless: _accountless, declined, absent, ...door }, icon }) => ({ ...door, icon: icon === '' ? PLAIN_ICON : icon, declined: { code: declined.code }, absent: { code: absent.code } })))
+  providePageDoors(() => book.doors().map(({ door: { asks: _asks, accountless: _accountless, codes: _codes, declined, absent, ...door }, icon }) => ({ ...door, icon: icon === '' ? PLAIN_ICON : icon, declined: { code: declined.code }, absent: { code: absent.code } })))
 
   const shared = {
     doors: book.doors,

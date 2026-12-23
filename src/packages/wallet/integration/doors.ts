@@ -1,5 +1,5 @@
 // The names pages find the wallet's coins under (`page` of each Crypto declaration): data the browser draws into a page, with no code of the Crypto in it. What each call of these names
-// does is the Crypto's `page` function; `asks` lists the requests that put a question to the person.
+// does is the Crypto's `page` function; `asks` lists the requests that put a question to the person, and `codes` the nodes a request may read and send through as the page, under the page's own grants.
 import type { PageDoor } from '../../../contracts/index.js'
 
 /** `window.ethereum`, announced as EIP-6963 says. A request is `request({ method, params })`, so `asks` names the methods inside it. */
@@ -12,6 +12,7 @@ export const ETHEREUM_DOOR: PageDoor = {
   failure: 'throws',
   announce: { event: 'eip6963:announceProvider', asks: 'eip6963:requestProvider', rdns: 'org.orivon' },
   asks: ['eth_requestAccounts', 'wallet_requestPermissions'],
+  codes: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'],
   declined: { code: 4001, message: 'User rejected the request.' },
   absent: { code: 4900, message: 'The provider is disconnected.' }
 }
@@ -25,6 +26,7 @@ export const BITCOIN_DOOR: PageDoor = {
   failure: 'json-rpc',
   announce: { list: 'btc_providers' },
   asks: ['getAddresses', 'getAccounts', 'wallet_connect'],
+  codes: ['BTC_NET_0_1_READONLY', 'BTC_NET_0_1'],
   declined: { code: -32000, message: 'User rejected the request.' },
   absent: { code: -32603, message: 'The wallet cannot answer now.' }
 }

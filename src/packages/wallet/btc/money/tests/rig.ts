@@ -28,14 +28,12 @@ export interface World {
   price: unknown
   confirmations: Map<string, { confirmations: number, height: number | null, raw: Uint8Array }>
   outspends: Map<string, unknown>
-  broadcast: (raw: Uint8Array) => unknown
   /** Addresses whose coins cannot be read. */
   broken: Set<string>
-  sent: string[]
 }
 
 export function world (coins: Coin[] = []): World {
-  return { coins, fast: 10, price: { price: '65000.5' }, confirmations: new Map(), outspends: new Map(), broadcast: () => 'ab'.repeat(32), broken: new Set(), sent: [] }
+  return { coins, fast: 10, price: { price: '65000.5' }, confirmations: new Map(), outspends: new Map(), broken: new Set() }
 }
 
 export function money (w: World): Record<string, (...args: unknown[]) => Promise<any>> {
@@ -52,7 +50,6 @@ export function money (w: World): Record<string, (...args: unknown[]) => Promise
       return funded === undefined ? null : { raw: funded.raw, height: funded.height, confirmations: 3 }
     },
     getOutspend: async (txid: string, index: number) => w.outspends.get(`${txid}:${String(index)}`) ?? { spent: false },
-    broadcastTransaction: async (raw: Uint8Array) => { w.sent.push(hex.encode(raw)); return w.broadcast(raw) },
     price: async () => w.price
   }
   const context = { use: async () => node }

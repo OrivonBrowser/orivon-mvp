@@ -10,6 +10,8 @@ import { decodePlain } from '../../../../../wallet/plain-wire.js'
 import { signBtcPayload } from '../../../../../wallet/sign-payloads/btc.js'
 import { signer } from '../../../../../wallet/btc/tests/answer-fixtures.js'
 import { BIP84, ownAddress, ownScript } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { PAYMENTS_PRINCIPAL } from '../../../../../broker/policy/principal.js'
+import { createSignedBytes } from '../../../../../main/wallet/signed-bytes.js'
 import { createBtcRules } from '../../provider.js'
 import { HELD_SHORT_WORDS, NOT_COVERED_WORDS, UNLISTED_WORDS } from '../build.js'
 import { CHANGE_ADDRESS, coin, FROM, keys, money, outpoint, PAIR, PAYEE, world } from './rig.js'
@@ -239,7 +241,7 @@ describe('a payment built while a send may still be mined', () => {
 })
 
 describe('the payment built, read, signed and finished by the Crypto', () => {
-  it('spends and pays what was built, and names the coins it spends', async () => {
+  it('spends and pays what was built, names the coins it spends, and answers the bytes the browser may then send', async () => {
     const funds = coin(1_000_000)
     const w = world([funds])
     const { operation } = made(await build(w))
@@ -261,23 +263,8 @@ describe('the payment built, read, signed and finished by the Crypto', () => {
     expect(read.txid).toBe(finished.sent.id)
     expect(read.outputs[0]!.amount).toBe(BigInt(AMOUNT))
 
-    expect(await money(w)['send']!('BTC_0_1', txHex)).toBe('sent')
-    expect(w.sent).toEqual([txHex])
-  })
-})
-
-describe('sending', () => {
-  const failing = (code: string): World => ({ ...world(), broadcast: () => { throw Object.assign(new Error(code), { code }) } })
-
-  it.each([['invalid', 'refused'], ['timeout', 'unknown'], ['closed', 'unknown'], ['unavailable', 'unknown'], ['denied', 'unknown']])('that fails with %s is %s', async (code, said) => {
-    expect(await money(failing(code))['send']!('BTC_0_1', '00ff')).toBe(said)
-  })
-
-  it('is unknown when the node answers no id, and nothing is sent of bytes that are none', async () => {
-    const w = world()
-    w.broadcast = () => null
-    expect(await money(w)['send']!('BTC_0_1', '00ff')).toBe('unknown')
-    expect(await money(w)['send']!('BTC_0_1', 'zz')).toBe('refused')
-    expect(w.sent).toHaveLength(1)
+    const signed = createSignedBytes()
+    signed.finished('BTC_0_1', decodePlain(finished.result, 262_144)!, { caller: PAYMENTS_PRINCIPAL, internal: true })
+    expect(signed.has('BTC_0_1', hex.decode(txHex))).toBe(true)
   })
 })

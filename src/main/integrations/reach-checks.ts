@@ -1,5 +1,5 @@
 // The reach-class refusals: an integration that can carry data out of the browser gets no code that reaches the person's keys or payments, a type
-// that holds keys or addresses gets no code that can carry data out (but a Crypto the broadcast of a chain, as a use it can do without: `refusedChannels`), and no type but those that act as a site does uses a code that reaches keys beside
+// that holds keys or addresses gets no code that can carry data out, and no type but those that act as a site does uses a code that reaches keys beside
 // another that can carry data out.
 // What can carry data out of the browser is what the declaration asks for: a member of `NETWORK_CAPABILITIES`, whose `net` holds the socket kinds of a type's own
 // connections, so a type that declares none opens no connection of its own. A declaration also passes data on without one: a tab loads what it puts out
@@ -18,7 +18,7 @@ import { transportOf } from './account-checks.js'
 import { egressKeys, notOrivonsCode, programNotForAModel, sendsOut, sendsOutBesideKeys, unknownReach } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { PlannedUse } from './planned-uses.js'
-import { CHANNEL_WORDS, REACH_CLASS_BY_TYPE, SECRET_HOLDERS, TAB_PAGE_TYPES, answerReachesTab, isOfficialModule, listedChannels } from './reach-tables.js'
+import { REACH_CLASS_BY_TYPE, SECRET_HOLDERS, TAB_PAGE_TYPES, answerReachesTab, isOfficialModule, listedChannels } from './reach-tables.js'
 
 /** What the reach checks read of the browser's standards: the codes' definitions, the groups a code covers and who may call each group. */
 export type ReachView = Pick<StandardRegistryView, 'lookup' | 'groupsFor' | 'isBrowserOnly' | 'isCoreAnswered'>
@@ -102,17 +102,6 @@ export function programRefusals (declaration: Integration, view: Pick<StandardRe
   }).slice(0, 1).map((code) => ({ code, refusal: programNotForAModel(declaration.name) }))
 }
 
-/**
- * What `use` can send data out through that the type is refused for. A Crypto signs nothing and holds no key, and what it sends of a payment is what the Account signed after the person pressed, so the
- * `broadcast` group of a chain's own node code is allowed to it as a use it can do without, which the install question draws as a row of its own. A use it cannot do without, any other group and any other
- * holder of keys or addresses are refused as ever.
- */
-function refusedChannels (type: Integration['type'], use: PlannedUse, view: Pick<StandardRegistryView, 'lookup'>): readonly string[] {
-  const module = type === 'crypto' && use.optional ? view.lookup(use.code) : null
-  if (module === null || module.kind !== 'network-node' || nodeKindOf(module) !== 'chain') return use.flags
-  return use.flags.filter((flag) => flag !== CHANNEL_WORDS[`${module.code}.broadcast`])
-}
-
 /** Every refusal of the reach checks with the code of the use it is about, in the order `reachRefusals` gives them. */
 function reachVerdicts (declaration: Integration, uses: readonly PlannedUse[], view: ReachView): readonly UseRefusal[] {
   const { type } = declaration
@@ -125,7 +114,7 @@ function reachVerdicts (declaration: Integration, uses: readonly PlannedUse[], v
   }
   return [...(declared || tab ? keyUses() : []), ...uses.flatMap((use): UseRefusal[] => {
     if (!use.official) return [{ code: use.code, refusal: notOrivonsCode(type, use.code) }]
-    return refusedChannels(type, use, view).map((flag) => ({ code: use.code, refusal: sendsOut(type, use.code, flag) }))
+    return use.flags.map((flag) => ({ code: use.code, refusal: sendsOut(type, use.code, flag) }))
   })]
 }
 
