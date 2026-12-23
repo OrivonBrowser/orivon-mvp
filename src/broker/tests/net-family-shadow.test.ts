@@ -17,8 +17,8 @@ import { APP, baseDeps, manifestWith } from './index.test-helpers.js'
 const OTHER = 'https://other.example.org'
 const DECLARED = {
   net: {
-    tcp: { listen: { network: ['20000-60000'] } },
-    udp: { bind: { network: ['20000-60000'] } }
+    tcp: { listen: { network: ['20000-65535'] } },
+    udp: { bind: { network: ['20000-65535'] } }
   }
 }
 const SCOPES: readonly BindScope[] = ['local', 'network']
@@ -31,8 +31,8 @@ async function granted (): Promise<Broker> {
   const broker = createBroker(baseDeps({ bind: bindUdp, listen: listenTcp, listenSecure: listenSecureTcp, fs: nodeFs('/tmp/orivon-net-shadow-unused') }))
   for (const origin of [APP, OTHER]) {
     broker.registerApp(origin, manifestWith(DECLARED))
-    await broker.grant(origin, 'tcp.listen.network', ['20000-60000'])
-    await broker.grant(origin, 'udp.bind.network', ['20000-60000'])
+    await broker.grant(origin, 'tcp.listen.network', ['20000-65535'])
+    await broker.grant(origin, 'udp.bind.network', ['20000-65535'])
   }
   return broker
 }

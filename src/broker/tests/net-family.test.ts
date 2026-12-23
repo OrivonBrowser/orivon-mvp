@@ -19,8 +19,8 @@ import { APP, baseDeps, manifestWith } from './index.test-helpers.js'
 
 const DECLARED = {
   net: {
-    tcp: { listen: { network: ['20000-60000'] } },
-    udp: { bind: { network: ['20000-60000'] }, send: ['*:*'] }
+    tcp: { listen: { network: ['20000-65535'] } },
+    udp: { bind: { network: ['20000-65535'] }, send: ['*:*'] }
   }
 }
 const LAN4 = Object.values(networkInterfaces()).flat().find((entry) => entry !== undefined && entry.family === 'IPv4' && !entry.internal)?.address
@@ -35,8 +35,8 @@ function realBroker (): Broker {
 async function granted (send: string[] = []): Promise<Broker> {
   const broker = realBroker()
   broker.registerApp(APP, manifestWith(DECLARED))
-  await broker.grant(APP, 'tcp.listen.network', ['20000-60000'])
-  await broker.grant(APP, 'udp.bind.network', ['20000-60000'])
+  await broker.grant(APP, 'tcp.listen.network', ['20000-65535'])
+  await broker.grant(APP, 'udp.bind.network', ['20000-65535'])
   if (send.length > 0) await broker.grant(APP, 'udp.send', send)
   return broker
 }
