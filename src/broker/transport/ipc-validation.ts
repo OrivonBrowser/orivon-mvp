@@ -35,7 +35,7 @@ export type ControlMethod =
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
   | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
-  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir'
+  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir' | 'fs.dirWatch' | 'fs.watchNext'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
   | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.resolve' | 'net.cancel' | 'net.localAddresses'
@@ -55,6 +55,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'fs.dirReaddir' || method === 'fs.dirStat' || method === 'fs.dirMkdir' ||
     method === 'fs.dirRm' || method === 'fs.dirRename' || method === 'fs.dirReadFile' ||
     method === 'fs.dirWriteFile' || method === 'fs.dirOpen' || method === 'fs.dirRmdir' ||
+    method === 'fs.dirWatch' || method === 'fs.watchNext' ||
     method === 'id.publicKey' || method === 'id.sign' ||
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||

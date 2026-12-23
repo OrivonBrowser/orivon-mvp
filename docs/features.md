@@ -25,6 +25,7 @@ rely on, row by row. A new feature adds its line here when it lands.
 - **Electron apps with their main process**: an app built with the shim's plugin runs main and its pages in one tab, with several windows, menus and accelerators, dialogs, `session` with cookies, `webRequest` and downloads, `protocol`, `net`, `nativeImage`, preload scripts and `contextBridge`. A page of another origin reaches nothing of the app.
 - **Ported desktop apps**: FreeTube, Element, The Lounge, AirGap Vault and ASGARDEX run from a name, unmodified, with a bridge file kept in `orivon-ports`.
 - **File dialogs for ported Electron apps**: `dialog.showOpenDialog` and `showSaveDialog` answer a path that the app's `fs` calls read and write straight through the file or folder the person picked, with no copy and no real path in the page; the path lasts until the page reloads.
+- **Watching a picked folder**: a page hears what other programs change in a folder the person chose, without listing it again and again; the watch ends with the page, the folder handle or the pick.
 - **WASI and native modules as WebAssembly**: a WASI host over `orivon.fs`, native addons loaded as their WebAssembly build, and `spawn` and `fork` as WebAssembly programs and workers.
 - **USB HID devices** (`devices.hid`): an app uses `navigator.hid` for the vendors its manifest names, and the person approves each device; a website picks one in a chooser under Site settings.
 - **Embedded sites** (`web.embed`): an app shows another site inside its own page, in an isolated view.

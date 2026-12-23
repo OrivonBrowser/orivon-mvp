@@ -18,7 +18,7 @@
 
 import type { DnsRecord, DnsRecordType } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
+import type { DirectoryEntry, FileStat, FolderChange, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
 import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -87,11 +87,28 @@ export interface MainWorldDirectoryBridge {
   readFile: (path: string) => Promise<Uint8Array>
   writeFile: (path: string, data: Uint8Array) => Promise<void>
   open: (path: string, flags: string) => Promise<MainWorldFileBridge>
+  watch: (opts?: { path?: string, recursive?: boolean }) => Promise<MainWorldWatchBridge>
+  close: () => Promise<void>
+}
+
+/** One hand-over of a watch's changes; `done` ends it, `code` saying why when it did not end cleanly. */
+export interface WatchBatch {
+  readonly changes: readonly FolderChange[]
+  readonly done: boolean
+  readonly code?: OrivonErrorCode
+}
+
+/** A `FolderWatch` before the main world builds its `changes` stream over `next`. */
+export interface MainWorldWatchBridge {
+  readonly id: string
+  readonly closed: Promise<void>
+  next: () => Promise<WatchBatch>
   close: () => Promise<void>
 }
 
 /** The folder handle a page holds: the bridge's calls, with `readdir` taking `DirectoryHandle`'s own options. */
-export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir'> {
+export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir' | 'watch'> {
+  watch: (opts?: { path?: string, recursive?: boolean }) => Promise<unknown>
   readdir: (path?: string, opts?: { kinds?: boolean }) => Promise<readonly string[] | readonly DirectoryEntry[]>
 }
 

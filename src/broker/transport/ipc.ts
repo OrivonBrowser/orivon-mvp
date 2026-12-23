@@ -53,6 +53,7 @@ import { toFailureResponse } from './response-envelope.js'
 import { dispatchApp } from './dispatch/app.js'
 import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
+import { createWatchTransport } from './dispatch/fs-watch.js'
 import { dispatchId } from './dispatch/id.js'
 import { dispatchNet } from './dispatch/net.js'
 import { dispatchWeb } from './dispatch/web.js'
@@ -145,7 +146,8 @@ async function dispatch (
     case 'fs.dirReadFile':
     case 'fs.dirWriteFile':
     case 'fs.dirOpen':
-      return await dispatchFs(broker, origin, method, payload, fsTransport, abandoned)
+    case 'fs.dirWatch': case 'fs.watchNext':
+      return await dispatchFs(broker, origin, method, payload, fsTransport, abandoned, event)
     case 'id.publicKey':
     case 'id.sign':
       return await dispatchId(broker, origin, method, payload)
@@ -471,7 +473,7 @@ export const brokerIpcSubsystem: Subsystem = {
     // FailableFileHandle instead of RegisteredSocket. One instance for the
     // subsystem's whole lifetime, exactly like `transport`. `dirRegistry`
     // (A195) is its DirectoryHandle counterpart, over FailableDirectoryHandle.
-    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry() }
+    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry(), watches: createWatchTransport() }
     const limiter = createControlLimiter(realNow)
     const broker = createBroker(deps)
     // publishBroker (src/main/registry.ts) is the one sanctioned way to set

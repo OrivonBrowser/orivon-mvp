@@ -4,6 +4,7 @@ import { installOrivon } from './main-world-socket.js'
 import { releaseSurfaceBuilders, SURFACE_BUILDERS } from './main-world-install.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
+import { watchFolder } from './folder-watch.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netResolveBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { webOpenContextBridge } from './web.js'
@@ -181,6 +182,7 @@ function buildDirectoryBridge (id: string): MainWorldDirectoryBridge {
     open: async (path, flags) => {
       return buildFileBridge(await call<FsFileDescriptor>('fs.dirOpen', { id, path, flags }, TIMEOUT_MS.fs))
     },
+    watch: async (opts) => await watchFolder(id, opts),
     close: async () => { await call('fs.close', { id }, TIMEOUT_MS.fs) }
   }
 }

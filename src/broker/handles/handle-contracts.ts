@@ -5,7 +5,8 @@
 // Spec: docs/architecture/handle-contracts.md. See ./handles.ts's header for
 // why this directory holds state at all and what it may and may not import.
 
-import type { Datagram, DirectoryHandle, FileHandle, GrantId, Handle, OrivonErrorCode, Pattern, TcpSocket } from '../../contracts/index.js'
+import type { BrokerFolderWatch } from '../capabilities/folder-watch.js'
+import type { Datagram, DirectoryHandle, FileHandle, FolderWatchOptions, GrantId, Handle, OrivonErrorCode, Pattern, TcpSocket } from '../../contracts/index.js'
 
 /**
  * What kind of resource a handle names.
@@ -365,6 +366,8 @@ export interface FailableFileHandle extends FileHandle {
  * same reason (a directory has no single stream to mean it either).
  */
 export interface FailableDirectoryHandle extends Omit<DirectoryHandle, 'open' | 'watch'> {
+  /** `DirectoryHandle.watch`, as the broker holds one: read by asking (../capabilities/folder-watch.js). */
+  watch: (opts?: FolderWatchOptions) => Promise<BrokerFolderWatch>
   fail: (code: OrivonErrorCode, platformCode?: string) => void
   onUnlink: (listener: (reason: CloseReason, code?: OrivonErrorCode) => void) => void
   /**

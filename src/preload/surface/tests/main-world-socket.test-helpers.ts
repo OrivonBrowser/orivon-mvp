@@ -167,6 +167,7 @@ export function fakeDirectoryBridgeResult (overrides: Partial<MainWorldDirectory
     readFile: async () => new Uint8Array([1, 2, 3]),
     writeFile: async () => {},
     open: async () => fakeFileBridgeResult(),
+    watch: async () => ({ id: 'w1', closed: new Promise<void>(() => {}), next: async () => ({ changes: [], done: true }), close: async () => {} }),
     close: async () => {},
     ...overrides
   }
