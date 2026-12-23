@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
 import { APP, baseDeps, okListenedServer, okUdpSocket } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
+import { withoutIntegrationNames, withoutNames } from '../../main/route/integration-names.js'
 import { datagramTo, fakeUdp, recordedRoute, registerAndGrant, routedBroker } from './net-route.test-helpers.js'
 import type { Datagram } from '../../contracts/index.js'
 import type { BoundUdpSocket } from '../broker-contracts.js'
@@ -76,6 +77,19 @@ describe('udp.send for a routed app', () => {
     expect(rawSend).not.toHaveBeenCalled()
     expect(deps.resolve).not.toHaveBeenCalled()
     expect(deps.proxyConfigured).not.toHaveBeenCalled()
+  })
+
+  it('keeps one channel for every datagram through a route as the browser hands it out, wrapped so that it refuses some names', async () => {
+    const udp = fakeUdp()
+    const { route, udpOpened } = recordedRoute({ udp })
+    const routeFor = withoutNames(withoutIntegrationNames((key) => key === APP ? route : undefined), () => false)
+    const socket = await boundSocket(createBroker(baseDeps({ ...noLocalNetwork(), routeFor, bind: async () => okUdpSocket() })))
+
+    for (const byte of [1, 2, 3]) expect(await socket.send(datagramTo('93.184.216.34', 4000, [byte]))).toEqual({ sent: true })
+
+    expect(udp.sent.map(({ data }) => data[0])).toEqual([1, 2, 3])
+    expect(udpOpened.count).toBe(1)
+    expect(udp.close).not.toHaveBeenCalled()
   })
 
   it('refuses a destination the grant does not cover, and a private literal under a wildcard', async () => {

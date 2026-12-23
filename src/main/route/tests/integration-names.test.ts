@@ -63,6 +63,20 @@ describe('a route that carries names', () => {
     current = undefined
     expect(routeFor('app')).toBeUndefined()
   })
+
+  it('is one object for a key as long as its route is the same one, and another for another key or another route', async () => {
+    const calls: string[] = []
+    let route = { provider: provider(calls) }
+    const routeFor = withoutNames(() => route, (key, host) => key === 'other' && host === 'shop.example')
+    const first = routeFor('app')
+    expect(routeFor('app')).toBe(first)
+    expect(routeFor('other')).not.toBe(first)
+    await expect(routeFor('other')?.provider.connect('shop.example', 443, signal)).rejects.toMatchObject({ code: 'unreachable' })
+    await first?.provider.connect('shop.example', 443, signal)
+    route = { provider: provider(calls) }
+    expect(routeFor('app')).not.toBe(first)
+    expect(calls).toEqual(['connect shop.example:443'])
+  })
 })
 
 describe('a route that is not the carrier of a found domain', () => {
