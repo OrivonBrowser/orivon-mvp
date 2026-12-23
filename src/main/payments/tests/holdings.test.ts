@@ -1,6 +1,6 @@
+import { encodeAddress } from '../../../../test/support/recorded-coin-bytes.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
-import { encodeAddress } from '../../../wallet/btc/btc-address.js'
 import type { SpendableBitcoin } from '../../wallet/bitcoin-own-coins.js'
 import { MNEMONIC, accountOffer, freshSources } from '../../../wallet/tests/fixtures.js'
 import { createHoldings, mainAccountName, payingBalancesOf } from '../holdings.js'

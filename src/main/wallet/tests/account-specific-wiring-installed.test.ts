@@ -1,13 +1,13 @@
 // The Account's door for a site's own integration, over an Account the person installed: the door's key read and its signature go through the real router and the
 // real installed-Account proxy, as they do in the shell, with only the sheet replaced. The door asks the Account in the chain of the call it serves and with the end of
 // that call, so the Account is answered, and the person's Cancel and the page leaving end the question the Account was asked.
+import { compressedPublicKey } from '../../../../test/support/recorded-coin-bytes.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AccountDescriptor, AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { CallContext } from '../../../standards/call-context.js'
 import { createOfficialRegistry } from '../../../standards/official/index.js'
-import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 import type { AccountProvider, SignRequest } from '../../../wallet/account.js'
 import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, ProviderContext } from '../../standards/standard-router.js'

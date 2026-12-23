@@ -1,11 +1,11 @@
 // More than one Account can answer for a code: the question names them, draws each with where it is kept and the address it would
 // give, and what is kept when it is answered is the Account the person was shown.
+import { compressedPublicKey } from '../../../../test/support/recorded-coin-bytes.js'
 import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { describe, expect, it } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { choiceFor } from '../../../wallet/address-groups.js'
-import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 
 import { addressText, shortAddress } from '../address-views.js'
 import { createConnections } from '../connections.js'
