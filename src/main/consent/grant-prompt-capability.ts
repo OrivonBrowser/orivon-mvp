@@ -110,7 +110,7 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return {
         warning: true,
         message: `${WARNING_MARK}Receive data on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can send this site data, not only computers it contacted first.'
+        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can send this site data, not only computers it contacted first. It can also see the addresses of this computer on its networks.'
       }
     // Not merged with udp.bind.network here -- that merge only makes sense
     // when a single request names BOTH (a real P2P app's normal shape: one

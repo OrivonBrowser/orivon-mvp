@@ -413,6 +413,9 @@ orivon.net.listenSecure({ port, scope, ...tls }) // => Promise<SecureTcpServer> 
                                       //   the broker (ADR-0120) under the app's own certificate and
                                       //   key; listen()'s grant, no capability of its own
 orivon.net.udpBind({ port, scope })  // => Promise<UdpSocket>   // same scope, same default
+orivon.net.localAddresses()          // => Promise<LookupAddress[]>  this computer's own IPv4
+                                      //   addresses, loopback left out; needs udp.bind.network;
+                                      //   'denied' behind a tunnel or proxy
 
 // --- fs, rooted at the app's files directory ---
 orivon.fs.readFile(path)             // => Promise<Uint8Array>  byte-oriented, no encoding option (A12)

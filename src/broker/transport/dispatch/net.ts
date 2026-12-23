@@ -271,6 +271,8 @@ export async function dispatchNet (
       if (!isNetLookupParams(payload)) throw fail('invalid', 'net.lookup requires { hostname: string }')
       return await broker.net.lookup(origin, { hostname: payload.hostname })
     }
+    case 'net.localAddresses':
+      return await broker.net.localAddresses(origin)
     default: {
       // Exhaustiveness check, same reasoning as ../ipc.ts's own dispatch():
       // if NetControlMethod ever gains a member no case above names, this

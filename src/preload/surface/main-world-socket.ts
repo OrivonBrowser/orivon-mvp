@@ -473,7 +473,8 @@ export function installOrivon (
       udpBind: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildUdpSocket } = streamsOrDenied(); return buildUdpSocket(await callRevived(bridge.netUdpBind(opts))) }),
       listen: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListen(opts))) }),
       listenSecure: guarded(async (opts: SecureListenOptions) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListenSecure(opts))) }),
-      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts)))
+      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
+      localAddresses: guarded(async () => await callRevived(bridge.netLocalAddresses()))
     }),
     bare: Object.freeze({
       versions: bridge.bareVersions === null ? null : Object.freeze({ bare: bridge.bareVersions.bare }),

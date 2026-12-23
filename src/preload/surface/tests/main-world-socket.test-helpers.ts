@@ -227,6 +227,7 @@ export function fakeBridge (
   bareVersions: { readonly bare: string } | null
   bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
   barePaths: () => Promise<BarePaths>
+  netLocalAddresses: () => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
 } {
   return {
     appManifest: async () => ({ orivonApiVersion: 0 }),
@@ -281,6 +282,7 @@ export function fakeBridge (
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
     netLookup: async () => [],
+    netLocalAddresses: async () => [],
     // Present so this fake satisfies the bridge shape; main-world-socket-bare.test.ts drives orivon.bare.
     bareVersions: null,
     bareRun: async () => { throw new Error('bare.run is not stubbed') },

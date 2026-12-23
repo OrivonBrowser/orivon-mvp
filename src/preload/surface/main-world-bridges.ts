@@ -161,6 +161,7 @@ export interface MainWorldDatagram {
   readonly address: string
   readonly port: number
   readonly family: 'IPv4' | 'IPv6'
+  readonly ttl?: number
 }
 
 /**
@@ -335,6 +336,8 @@ export interface MainWorldBridge {
   bareVersions: { readonly bare: string } | null
   bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
   barePaths: () => Promise<BarePaths>
+  /** `net.localAddresses` -- plain data, as `netLookup`. */
+  netLocalAddresses: () => Promise<readonly LookupAddress[]>
 }
 
 /** The four `CallSite.prototype` methods `./main-world-socket.ts`'s `mapFrames` needs, saved once at install rather than read live (that file's README.md Design notes) -- moved here for the same Rule 2 reason as everything else in this file: an `interface` produces no JS. */

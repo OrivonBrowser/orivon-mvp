@@ -1,4 +1,4 @@
-// net.connect / net.connectSecure / net.udpBind / net.listen / net.listenSecure / net.lookup's
+// net.connect / net.connectSecure / net.udpBind / net.listen / net.listenSecure / net.lookup / net.localAddresses'
 // page-facing bridge closures, split out of ./orivon.ts under
 // code-guidelines.md Rule 2 -- the net.* surface a `net.listen`/`net.lookup`
 // lane would otherwise have grown alongside every other capability's code.
@@ -139,4 +139,9 @@ export async function netListenSecureBridge (opts: SecureListenOptions): Promise
  */
 export async function netLookupBridge (opts: { hostname: string }): Promise<readonly LookupAddress[]> {
   return await call('net.lookup', opts, TIMEOUT_MS.net)
+}
+
+/** `net.localAddresses`: plain data, as `netLookupBridge`'s. */
+export async function netLocalAddressesBridge (): Promise<readonly LookupAddress[]> {
+  return await call('net.localAddresses', {}, TIMEOUT_MS.net)
 }

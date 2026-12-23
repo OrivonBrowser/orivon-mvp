@@ -135,7 +135,7 @@ function describeInboundAccess (listenPatterns: readonly Pattern[], bindPatterns
   return {
     warning: true,
     message: `${WARNING_MARK}Accepts connections and data from other computers ${portsText}`,
-    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this site, not only computers it contacted first.'
+    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this site, not only computers it contacted first. It can also see the addresses of this computer on its networks.'
   }
 }
 

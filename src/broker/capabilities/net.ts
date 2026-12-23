@@ -1,6 +1,6 @@
 // `orivon.net`'s entry points -- connect, connectSecure, udpBind, listen,
-// listenSecure, lookup; udpBind and the listeners live in ./net-udp.ts and
-// ./net-listen.ts. Split
+// listenSecure, lookup, localAddresses; udpBind, the listeners and the addresses
+// live in ./net-udp.ts, ./net-listen.ts and ./net-local-addresses.ts. Split
 // from ../index.ts along Rule 2's seam (README.md's Design notes). SAME
 // DEPENDENCY SHAPE AS ../index.ts ITSELF: the HandleTable, GrantLedger and
 // `canonical` it already built are passed in, and nothing below holds state
@@ -20,6 +20,7 @@ import { checkBind } from '../policy/bind.js'
 import { createConnectSecure } from './net-connect-secure.js'
 import { createListen } from './net-listen.js'
 import { createUdpBind } from './net-udp.js'
+import { createLocalAddresses } from './net-local-addresses.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import { assertSocketRoom } from './socket-room.js'
 import { isPublicUnicast } from '../policy/address.js'
@@ -382,5 +383,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     })
   }
 
-  return { connect, connectSecure, udpBind, listen, listenSecure, lookup }
+  /** `orivon.net.localAddresses` -- ./net-local-addresses.ts, sharing this file's state. */
+  const localAddresses = createLocalAddresses({ deps, handleTable, ledger, canonical })
+
+  return { connect, connectSecure, udpBind, listen, listenSecure, lookup, localAddresses }
 }

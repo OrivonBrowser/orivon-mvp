@@ -23,7 +23,7 @@ const EVERY_METHOD: Readonly<Record<ControlMethod, true>> = {
   'fs.dirReadFile': true, 'fs.dirWriteFile': true, 'fs.dirOpen': true,
   'id.publicKey': true, 'id.sign': true,
   'net.connect': true, 'net.connectSecure': true, 'net.udpBind': true, 'net.listen': true, 'net.listenSecure': true, 'net.close': true,
-  'net.setNoDelay': true, 'net.setKeepAlive': true, 'net.lookup': true, 'net.cancel': true,
+  'net.setNoDelay': true, 'net.setKeepAlive': true, 'net.lookup': true, 'net.localAddresses': true, 'net.cancel': true,
   'fetch.open': true,
   'web.openContext': true, 'web.evaluate': true, 'web.close': true, 'web.awaitClose': true, 'web.setEmbedScript': true,
   'secrets.available': true, 'secrets.encrypt': true, 'secrets.decrypt': true,

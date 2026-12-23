@@ -212,3 +212,15 @@ describe('createDatagramSink -- teardown', () => {
     expect(sent).toHaveLength(0)
   })
 })
+
+describe('createDatagramSink -- ttl', () => {
+  it('passes a datagram\'s TTL on to the socket', async () => {
+    const sendDatagram = vi.fn(async () => ({ sent: true as const }))
+    const { sink } = harness(sendDatagram)
+
+    sink.handleSend(sendMessage({ ttl: 5 }))
+    await settle()
+
+    expect(sendDatagram).toHaveBeenCalledWith(expect.objectContaining({ ttl: 5 }))
+  })
+})
