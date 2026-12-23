@@ -15,7 +15,7 @@ import { addressRowsOf } from '../../../standards/coins/address-rows.js'
 import { rulesHost } from '../../wallet/tests/crypto-host.js'
 import type { Tweak } from '../../wallet/tests/crypto-host.js'
 import type { ConformanceDeps } from '../conformance-at-install.js'
-import type { CheckNetworks, StartedNode } from '../node-hosting.js'
+import type { StartedNode } from '../node-hosting.js'
 import { checkWalletCode, walletCodeRefusals } from '../wallet-code-checks.js'
 
 const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
@@ -206,10 +206,10 @@ describe('the tests of an installed Crypto that alone reads and checks its coin'
       return fn === 'addressFromKey' ? tweak(answer, args) : answer
     })
   }
-  const deps = (start: StartedNode, seen: Array<CheckNetworks | undefined> = []): ConformanceDeps => ({
+  const deps = (start: StartedNode): ConformanceDeps => ({
     files: { origin: 'https://crypto.example', read: async () => undefined },
     registry,
-    startNode: async (_declaration, networks) => { seen.push(networks); return start }
+    startNode: async () => start
   })
   const coins = [
     [ethereum, () => createEthRules({ reader: createChainReader(() => 0) }), 'ETH_0_1'],
@@ -219,8 +219,7 @@ describe('the tests of an installed Crypto that alone reads and checks its coin'
 
   it.each(coins)('%j spells every published address of its coin, with no signature asked and no chain given', async (declaration, rules, code) => {
     const asked: Array<{ fn: string, args: readonly unknown[] }> = []
-    const seen: Array<CheckNetworks | undefined> = []
-    const checked = await checkWalletCode(declaration, deps(hosted(rules() as unknown as Rules, asked), seen))
+    const checked = await checkWalletCode(declaration, deps(hosted(rules() as unknown as Rules, asked)))
     if (!('report' in checked) || checked.report === undefined) throw new Error(`refused: ${JSON.stringify(checked)}`)
     expect(checked.report.failed).toEqual([])
     const spelled = asked.filter((each) => each.fn === 'addressFromKey' && each.args[0] === code && each.args[1] instanceof Uint8Array)
@@ -228,7 +227,6 @@ describe('the tests of an installed Crypto that alone reads and checks its coin'
     expect(spelled.length).toBeGreaterThan(1)
     // The vectors of the rules are refusals of odd arguments; none hands the Crypto a signature or has it prepare a request.
     expect(asked.filter((each) => each.args.some((arg) => arg instanceof Uint8Array) && each.fn !== 'addressFromKey')).toEqual([])
-    expect(seen).toEqual([undefined])
   })
 
   it.each(coins)('%j is refused when one published address is spelled otherwise', async (declaration, rules, code) => {

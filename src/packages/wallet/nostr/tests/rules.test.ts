@@ -114,6 +114,11 @@ describe('the risk and the cautions of an event', () => {
     expect(((await call('read', 'NOSTR_0_1', request))['facts'] as { chips: unknown[] }).chips).toEqual([])
   })
 
+  it('cautions of nothing for a note, which warns of nothing', async () => {
+    const { request } = await prepare('signEvent', event(1))
+    expect(((await read(request))['facts'] as { chips: unknown[] }).chips).toEqual([])
+  })
+
   it('rates nothing for bytes that are not of the type named', async () => {
     const { request } = await prepare('signEvent', event(1))
     const cipher = (await prepare('nip44Encrypt', PEER, 'x'))['request'] as Record<string, unknown>

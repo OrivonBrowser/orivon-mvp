@@ -1,8 +1,8 @@
 import { toFunctionSelector } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { readFunctions } from '../../../trust/operation-functions.js'
-import type { FunctionSkip, ScoreFunction } from '../../../trust/operation-functions.js'
-import { parseSignature } from '../abi-read.js'
+import { readFunctions } from '../../../../../trust/operation-functions.js'
+import type { FunctionSkip, ScoreFunction } from '../../../../../trust/operation-functions.js'
+import { parseSignature } from '../../../../../wallet/eth/abi-read.js'
 import { checkFunction, explainCall } from '../explained-call.js'
 import type { ExplainableFunction } from '../explained-call.js'
 

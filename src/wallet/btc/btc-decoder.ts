@@ -3,7 +3,6 @@
 // context the wallet installs; with none, every output is shown as a payment. See README.md's Design notes.
 import { hex } from '@scure/base'
 import { clipDrawn, spellQuoted } from '../../standards/decoders/hidden-characters.js'
-import { declareReadingWarnings } from '../reading-warnings.js'
 import { encodeAddress, scriptKind, decodeAddress, type BtcNetwork } from './btc-address.js'
 import { readMessagePayload } from './message-frame.js'
 import { BTC_PSBT, BTC_SWAP_REFUND } from './payload-types.js'
@@ -225,7 +224,6 @@ export function btcReadingWarnings (payload: Uint8Array, context: BtcDecoderCont
 }
 
 // The two payload types that carry a PSBT; a message request has no outputs or fee to warn of.
-declareReadingWarnings([BTC_PSBT, BTC_SWAP_REFUND], (payload, scope) => btcReadingWarnings(payload, scope.btc ?? {}))
 
 /** `btcPayloadRiskWith` with the context the wallet installed. */
 export function btcPayloadRisk (payload: Uint8Array): BtcRisk {

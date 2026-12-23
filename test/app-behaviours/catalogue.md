@@ -1093,7 +1093,6 @@ and the spec replaces the line.
 | `BTC_NET_0_1` | `btc-net-0-1-reads-utxos-after-the-grant`, `btc-net-0-1-broadcast-sends-once`, `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `btc-price-0-1-reads-chainlink`, `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
-| `CRYPTO_RULES_0_1` | not covered: browser-only, no page reaches it |
 | `CRYPTO_RULES_0_2` | not covered: browser-only, no page reaches it |
 | `DATA_GATHERING_0_1` | `data-gathering-fetch-from-page`, `eth-name-loads-from-installed-page-source`, `installed-source-says-what-it-is-doing` |
 | `ETHFS_0_1` | `ethfs-0-1-reads-a-file-held-against-its-address`, `ethfs-0-1-write-needs-its-group`, `ethfs-0-1-uploads-a-folder-after-one-confirmation`, `ethfs-0-1-stores-nothing-the-person-did-not-confirm` |

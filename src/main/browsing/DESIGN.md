@@ -52,16 +52,11 @@ answered is passed over, and "not rated" is shown, so a slow provider never hold
 verdict, an operation's is not carried over a failed ask, because a confirmation must not read a level the provider has since lowered.
 The files fetched are kept 10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be asked leaves "not rated", never the level it gave earlier. The lookup carries on, so the next ask for the same contract is answered from the file it fetched. The functions an evaluation lists and this client could not read are logged by `score-provider-client.ts`, once for each provider and reason while its answer is kept, as `[score-functions]` lines holding the provider's name and a fixed reason; the `nameCalls` it could not read are logged the same way as `[score-name-calls]` lines.
 
-**A contract is looked up by its address, then, for a provider with no entry there, by its proven code.** `operation-score.ts` hands
-`operationFor` a read of the code identifier (`contract-copy-read.ts`) that `mixed-score-client.ts` starts with the lookups by address, once for
-the call and only when a provider is on, so it never begins after them. A provider that has an entry for the address is never asked for the code;
-one that has none waits for the read and then fetches the bucket of the `evmcode:` identifier, in what is left of the same 1500 ms. The read is
-`getCode` at `latest` and then `getStorageAt` of the ERC-1967 slot at the block the code was read at, and it names a copy only when the light client
-proved both answers at one block: an answer from the person's own node or a plain RPC is no answer, because a node that lied about the slot could
-rate a copy by the implementation it chose. It ends within 1200 ms so that a bucket can still be fetched after it. It is not kept: the slot changes
-when a proxy is upgraded, and the only thing worth remembering is the provider's file, which the 10-minute cache already holds. A read that gave no
-identifier is never an error the person sees; the log line of the sheet (`explained-sheet.ts`'s `sayWords`) says `not-proven`, `no-code`,
-`slot-not-address` or `timeout` when a provider wanted the code, and `by code` when an entry found there counted. The payment sheet's legs are rated by
+**A contract is looked up by its address, then, for a provider with no entry there, by its code.** The caller of `scoreSubject` may give a read of the
+`evmcode:` identifier of the same code, which `mixed-score-client.ts` starts with the lookups by address, once for the call and only when a provider is on,
+so it never begins after them. A provider that has an entry for the address is never asked for the code; one that has none waits for the read and then fetches
+the bucket of that identifier, in what is left of the same 1500 ms. The read is the Crypto's (`codeId`, asked through the wallet), which names a copy only from
+answers the light client proved at one block, so a node that lied about a proxy's slot cannot rate a copy by the implementation it chose. The payment sheet's legs are rated by
 address alone: they name the routers and tokens Orivon knows, and a leg has no confirmation of a call whose copy could differ.
 
 **A page's score lookups share nothing with the shell's, or with another page's.** `page-score-lookup.ts` keeps one

@@ -3,13 +3,11 @@
 // Allow in private windows switch is off for the built-in Account, a keyring that is locked, a phrase never made), the code has no provider
 // and a site that was allowed it reads `null`. The switch of each Crypto and of each list is the registry row's.
 import type { ShellPlaces } from './shell-places.js'
-import { createCopyReader } from '../browsing/contract-copy-read.js'
 import { countNameJudgement } from '../diagnostics/name-change-hook.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
 import { NAMES_CODE } from '../../protocols/verifier-host/protocol.js'
-import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import { hasOpenDocument } from '../shell/tab-origin-liveness.js'
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
@@ -34,7 +32,7 @@ import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
 import { installPageDoors, whyUnavailable } from './page-door-install.js'
 import type { PageDoorInstallDeps } from './page-door-install.js'
-import { createNetReads, WALLET_PRINCIPAL } from './net-reads.js'
+import { createNetReads } from './net-reads.js'
 import { nameChangeForgetter } from './name-change-forget.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
@@ -124,7 +122,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   const connecting = { service, triage: wallet.triage, connections: wallet.connections, also }
   publishWallet({ connect: createWalletConnect({ ...connecting, readOnlyNetworks, accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
-  const { scoreOf, scoreSubject } = createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: createRoutedProvenRead(standards.router), caller: WALLET_PRINCIPAL }) })
+  const { scoreOf, scoreSubject } = createOperationScore({ scores: deps.scores })
   const flow: SignFlowDeps = {
     scoreOf,
     scoreSubject,

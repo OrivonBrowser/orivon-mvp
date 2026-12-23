@@ -180,10 +180,6 @@
       "effect": "account"
     }
   },
-  "decoder": {
-    "kind": "builtin",
-    "id": "nostr-0-1"
-  },
   "behaviour": {
     "text": "getPublicKey answers the site's Nostr public key as 64 hexadecimal characters and as an npub. signEvent takes an unsigned event of createdAt (NIP-01's created_at), kind, tags and content, and answers it with its id, pubkey and BIP-340 signature added, as NIP-01 defines them; an event with another field, a character NIP-01 does not write as it is, or more than the limits is refused as invalid. nip44Encrypt answers the NIP-44 version 2 payload of a text of 1 to 65535 bytes for the x-only key of the other person, and nip44Decrypt answers the text of such a payload, or is refused as invalid when the payload is not one that key can read. Every signature and every private message is confirmed by the person, whatever the site's grants.",
     "vectors": [

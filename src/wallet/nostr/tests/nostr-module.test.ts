@@ -6,7 +6,6 @@ import { MAX_CONTENT_CHARS, MAX_TAG_CHARS, MAX_TAG_ITEMS, MAX_TAGS } from '../..
 import { MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES } from '../../account.js'
 import { createNostrCrypto } from '../../../packages/wallet/nostr/crypto.js'
 import { NOSTR_REQUIRES } from '../nostr-code.js'
-import { decodeBuiltin } from '../../../main/standards/builtin-decoders.js'
 
 const registry = createOfficialRegistry()
 const module = OFFICIAL_MODULES.find((entry) => entry.code === 'NOSTR_0_1')
@@ -19,8 +18,6 @@ describe('the NOSTR_0_1 module', () => {
     expect(validateModule(module).ok).toBe(true)
     expect(OFFICIAL_MODULE_SHA256.NOSTR_0_1).toMatch(/^[0-9a-f]{64}$/)
     expect(module.kind).toBe('crypto')
-    expect(module.decoder).toEqual({ kind: 'builtin', id: 'nostr-0-1' })
-    expect(decodeBuiltin('nostr-0-1', new Uint8Array()).ok).toBe(false)
     expect(module.browserOnly).toBeUndefined()
   })
 

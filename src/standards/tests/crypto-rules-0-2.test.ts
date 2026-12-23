@@ -11,7 +11,7 @@ describe('CRYPTO_RULES_0_2', () => {
   const request = { scheme: 'ecdsa', path: 'm/44\'/60\'/0\'/0/0', payloadType: 'eth-transaction', payload: new Uint8Array(3) }
   const facts = { headline: 'Send 1 ETH', rows: [{ label: 'To', value: '0xabc' }], chips: [{ kind: 'caution', text: 'First time' }] }
 
-  it('holds the functions of CRYPTO_RULES_0_1 and adds read, all in the one group only the browser calls', () => {
+  it('holds prepare, finish, addressFromKey and read in the one group only the browser calls', () => {
     expect([...registry.functionsFor(code, ['rules'])].sort()).toEqual(['addressFromKey', 'finish', 'prepare', 'read'])
     expect(OFFICIAL_MODULES.find((module) => module.code === code)).toMatchObject({ browserOnly: true })
   })

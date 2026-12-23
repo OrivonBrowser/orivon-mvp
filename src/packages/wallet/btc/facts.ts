@@ -35,14 +35,19 @@ export function btcFacts (payload: Uint8Array, network: string | undefined, keys
   if (line === null) return null
   const chips: { kind: 'caution', text: string }[] = []
   const rows: { label: string, value: string }[] = []
+  const said = new Set<string>()
   let rest = line
   while (rest.startsWith(WARNING)) {
     const end = rest.indexOf('. ')
     const sentence = end === -1 ? rest.replace(/\.$/, '') : rest.slice(0, end)
     const text = sentence.slice(WARNING.length)
-    const chip = chips.length < MAX_CHIPS
-    if (chip) chips.push({ kind: 'caution', text: cut(text, MAX_CHIP) })
-    if (!chip || text.length > MAX_CHIP) rows.push({ label: 'Warning', value: text })
+    // Two of the reader's lines may flag one thing, a fee by its rate and by its share; it is cautioned of once.
+    if (!said.has(text)) {
+      said.add(text)
+      const chip = chips.length < MAX_CHIPS
+      if (chip) chips.push({ kind: 'caution', text: cut(text, MAX_CHIP) })
+      if (!chip || text.length > MAX_CHIP) rows.push({ label: 'Warning', value: text })
+    }
     rest = end === -1 ? '' : rest.slice(end + 2)
   }
   const end = rest.indexOf('. ')
