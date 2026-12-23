@@ -135,21 +135,24 @@ it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the whole statement,
   expect(foreign.read.payloadRows).toContain(`Statement: "${statement}"`)
   expect(foreign.read.payloadRows).toContain('URI: "https://other.example/login"')
   for (const [at, resource] of resources.entries()) expect(foreign.read.payloadRows, `resource ${(at + 1).toString()}`).toContain(`Resource ${(at + 1).toString()}: "${resource}"`)
-  expect(foreign.read.chips).toEqual([`The statement is ${statement.length.toString()} characters: read it to the end`, 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
+  // The warnings are the Crypto's own words, in the box that names it, and none is drawn as the browser's.
+  expect(foreign.read.chips).toEqual([])
+  expect(foreign.read.saidBy).toContain('Orivon Ethereum')
+  expect(foreign.read.saidChips).toEqual([`The statement is ${statement.length.toString()} characters: read it to the end`, 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
   expect(foreign.read.risk).toMatch(/high/i)
   expect(await reachOfSheet(foreign.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true, headlineInView: true, sheetFits: true })
   await foreign.done()
 
   const calm = await sign(signInMessage(host, { statement: 'Sign in to the shop.', uri: `${where.server.origin}/login` }))
   expect(calm.read.payloadRows).toContain(`URI: "${where.server.origin}/login"`)
-  expect(calm.read.chips).toEqual([])
+  expect(calm.read.saidChips).toEqual([])
   expect(calm.read.risk).toMatch(/medium/i)
   await calm.done()
 
   const grant = 'I also give 0xAbCd1234 full control of this account.'
   const hugeStatement = `${'I accept the terms of this service. '.repeat(1700)}${grant}`
   const huge = await sign(signInMessage(host, { statement: hugeStatement, uri: `${where.server.origin}/login` }))
-  expect(huge.read.chips).toEqual([`The statement is ${hugeStatement.length.toString()} characters: read it to the end`])
+  expect(huge.read.saidChips).toEqual([`The statement is ${hugeStatement.length.toString()} characters: read it to the end`])
   expect(huge.read.risk).toMatch(/high/i)
   expect(huge.read.confirm).toBe('Sign (press twice)')
   expect(huge.read.payloadRows).toContain(`Statement: "${hugeStatement}"`)
@@ -161,7 +164,7 @@ it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the whole statement,
     const shown = `Sign in to the shop.${spelled.repeat(3000)}${grant}`
     const blanked = await sign(signInMessage(host, { statement: padded, uri: `${where.server.origin}/login` }))
     expect(blanked.read.payloadRows, spelled).toContain(`Statement: "${shown}"`)
-    expect(blanked.read.chips).toEqual([`The statement is ${shown.length.toString()} characters: read it to the end`])
+    expect(blanked.read.saidChips).toEqual([`The statement is ${shown.length.toString()} characters: read it to the end`])
     expect(blanked.read.risk).toMatch(/high/i)
     expect(blanked.read.confirm).toBe('Sign (press twice)')
     await blanked.done()

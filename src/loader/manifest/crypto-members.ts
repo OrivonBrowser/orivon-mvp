@@ -103,14 +103,14 @@ function checkMembers (names: readonly string[], at: string): void {
 }
 
 function readPageDoor (value: unknown, path: string): Fields {
-  const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'declined', 'absent'])
+  const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'accountless', 'declined', 'absent'])
+  const { accountless } = door
+  if (accountless !== undefined && accountless !== true) reject(`${path}.accountless must be true when it is there`)
   const name = requiredText(door, path, 'name', 129)
   checkDotted(name, `${path}.name`)
   const methods = stringList(door, path, 'methods', checkDotted, true, MAX_METHODS) ?? []
   const constants = readConstants(door, path)
   const events = stringList(door, path, 'events', checkWord, false, MAX_EVENTS)
-  // A door may ask the person nothing of its own, and says so with an empty list.
-  const noAsks = Array.isArray(door['asks']) && door['asks'].length === 0
   checkMembers([...methods, ...Object.keys(constants ?? {}), ...(events === undefined ? [] : LISTENER_MEMBERS)], path)
   const failure = present(door, 'failure')
   if (failure !== 'throws' && failure !== 'json-rpc') reject(`${path}.failure must be "throws" or "json-rpc", got ${describeValue(failure)}`)
@@ -122,7 +122,8 @@ function readPageDoor (value: unknown, path: string): Fields {
     events,
     failure,
     announce: readAnnounce(door, path),
-    asks: noAsks ? [] : stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
+    asks: stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
+    ...(accountless === undefined ? {} : { accountless }),
     declined: readError(door, path, 'declined'),
     absent: readError(door, path, 'absent')
   })

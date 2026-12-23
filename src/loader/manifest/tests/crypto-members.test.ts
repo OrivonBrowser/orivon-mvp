@@ -24,9 +24,9 @@ const door = (over: object): unknown => ({ ...CRYPTO, page: [{ ...DOOR, ...over 
 const asset = (over: object): unknown => ({ ...CRYPTO, assets: [{ ...ASSET, ...over }] })
 
 describe('manifest.integrations: a Crypto names its doors and its assets', () => {
-  it('keeps a door that asks the person nothing of its own, and refuses one that does not say so', () => {
-    expect(read(door({ asks: [] })).entry).toMatchObject({ page: [{ asks: [] }] })
-    expect(parse(door({ asks: undefined })).ok).toBe(false)
+  it('keeps a door whose requests need no Account, and refuses one that says it any other way', () => {
+    expect(read(door({ accountless: true })).entry).toMatchObject({ page: [{ accountless: true }] })
+    expect(parse(door({ accountless: false })).ok).toBe(false)
   })
 
   it('keeps both as written, and a declaration without them reads as before', () => {

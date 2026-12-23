@@ -85,7 +85,7 @@ export function operationFiles (rated: readonly string[], confirmed: Readonly<Re
 }
 
 /** The line the sign flow writes to the log for each sheet it reads, and the head of a line that says why it did not. */
-export const WORDS_FROM = '[wallet] name call'
+export const WORDS_FROM = 'name call'
 export const UNKNOWN = /^Contract call \(unknown function 0x[0-9a-f]{8}\)$/
 /** The danger the sheet of a call to a declared contract whose code or implementation is not what was checked carries. */
 export const CHANGED = 'This contract changed since it was checked: effect unknown'

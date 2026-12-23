@@ -20,8 +20,6 @@ export const NOT_SUPPORTED_WORDS = 'not supported'
 
 /** The asset a Lightning payment is paid in, as the payments name it. */
 export const LIGHTNING_ASSET = { code: 'LN_0_1', asset: 'BTC' } as const
-/** The time a lockup is expected to take to confirm: an invoice that lapses before this has passed would be paid after it died. */
-export const LOCKUP_SECONDS = 1800
 export const MAX_INVOICE = 4096
 
 export const WEBLN_DOOR_NAME = 'webln'
@@ -49,8 +47,8 @@ const refuse = (message: string): InvoiceCheck => ({ ok: false, message })
 const btcOf = (sats: bigint): string => `${(sats / SATS_PER_BTC).toString()}.${(sats % SATS_PER_BTC).toString().padStart(8, '0')}`
 
 /**
- * What a payment through a swap needs of an invoice, before the person is asked anything: a main-network invoice (a regtest one only where the swap service is a test build's) with an
- * amount in whole satoshis, that is still good for the time a lockup takes to confirm. The words name the problem and carry nothing the invoice said.
+ * What a Lightning payment needs of an invoice, before the person is asked anything: a main-network invoice (a regtest one only in a test build) with an amount in whole satoshis, not
+ * yet expired. Which ways can pay it in the time it has left is the payments' to say. The words name the problem and carry nothing the invoice said.
  */
 export function checkInvoice (text: string, now: number, network: InvoiceNetworkName): InvoiceCheck {
   let invoice
@@ -61,11 +59,10 @@ export function checkInvoice (text: string, now: number, network: InvoiceNetwork
   }
   if (invoice.network !== (network === 'regtest' ? 'regtest' : 'bitcoin')) return refuse('This invoice is for another network than Bitcoin\'s own.')
   if (invoice.amountMsat === null) return refuse('This invoice names no amount, so the payment could not be shown.')
-  if (invoice.amountMsat % 1000n !== 0n) return refuse('This invoice asks for a part of a satoshi, which a Bitcoin payment through Boltz cannot carry.')
+  if (invoice.amountMsat % 1000n !== 0n) return refuse('This invoice asks for a part of a satoshi, which a Bitcoin payment cannot carry.')
   const sats = invoice.amountMsat / 1000n
   if (sats > MAX_SATS) return refuse('This invoice asks for more bitcoin than exists.')
   if (invoice.expiresAt * 1000 <= now) return refuse('This invoice has expired.')
-  if (invoice.expiresAt * 1000 <= now + LOCKUP_SECONDS * 1000) return refuse(`This invoice lapses in less than ${String(LOCKUP_SECONDS / 60)} minutes, before a Bitcoin payment through Boltz could confirm.`)
   return { ok: true, sats, paymentHash: invoice.paymentHash, expiresAt: invoice.expiresAt }
 }
 

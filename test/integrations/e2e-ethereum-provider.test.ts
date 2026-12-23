@@ -268,7 +268,7 @@ function signInMessage (host: string, parts: { readonly statement: string, reado
   ].join('\n')
 }
 
-it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the browser\'s own three cautions on a sign-in whatever the installed Crypto wrote, rates it high so it takes two presses, and asks the Account nothing after Reject', async () => {
+it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws a sign-in as the installed Crypto reads it, with no caution of the browser\'s own beside it, asks at the risk that Crypto says, and asks the Account nothing after Reject', async () => {
   const where = await dapp()
   await connect(where)
   const host = new URL(where.server.origin).host
@@ -281,10 +281,10 @@ it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the browser\'s own t
   await allowOnThisSite(app)
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
-  expect(read.readBy, 'the installed Crypto read the request, so the cautions are not its words').toMatch(readByLine(ETH_CRYPTO_NAME))
-  expect(read.chips).toEqual([`The statement is ${statement.length.toString()} characters: read it to the end`, 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
-  expect(read.risk).toMatch(/high/i)
-  expect(read.confirm).toBe('Sign (press twice)')
+  expect(read.readBy, 'the sheet names the one reading there is').toMatch(readByLine(ETH_CRYPTO_NAME))
+  // This Crypto warns of nothing. What the wallet's own warns of in such a message is held in src/packages/wallet/e2e/e2e-ethereum-sign-in-and-fee.test.ts.
+  expect(read.chips).toEqual([])
+  expect(read.risk).toMatch(/medium/i)
   expect((await askedOne(app, WAIT_PRINCIPAL)).length, 'the Account is asked for nothing while the person decides').toBe(askedBefore)
 
   await pressReject(sheet)

@@ -186,6 +186,7 @@ export interface PageDoor {
   readonly failure: 'throws' | 'json-rpc'
   readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
   readonly asks: readonly string[]
+  readonly accountless?: true
   readonly declined: PageDoorError
   readonly absent: PageDoorError
 }

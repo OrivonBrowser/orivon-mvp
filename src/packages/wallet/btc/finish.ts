@@ -38,7 +38,7 @@ export async function finishAsked (operation: CryptoOperation, carry: PlainValue
     const judged = refundAnswer({ scheme: asked.scheme, path: asked.path, payload: asked.payload }, (scheme, path) => keyOf(keys, { scheme, path }), signature)
     if (!judged.ok) return { ok: false, reason: judged.side === 'answer' ? 'bad-signature' : 'failed' }
     const refunder = createSwapRefundCrypto({ publicKey: async () => null })
-    const finished = await refunder.finish({ name: 'signSwapRefund', args: operation.args }, { payload: asked.payload, refundKey: asked.refundKey ?? new Uint8Array() }, signature)
+    const finished = await refunder.finish(operation, { payload: asked.payload, refundKey: asked.refundKey ?? new Uint8Array() }, signature)
     if (!finished.ok) return finished
     const sent = sentOf(finished.result, asked.payload)
     return { ...finished, ...(sent === undefined ? {} : { sent }) }

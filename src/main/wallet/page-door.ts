@@ -45,6 +45,8 @@ export interface PageDoorDeps {
   /** What else the question of an `ask` names, kept for the time of the question. */
   readonly also?: Pick<DoorAlso, 'note'>
   readonly events: DoorEvents
+  /** The network the payments of a test build run on, told to the Crypto with each request; absent in every other build. */
+  readonly testNetwork?: string
   readonly nonces?: Pick<SiteNonces, 'sent'>
 }
 
@@ -203,7 +205,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
         const holder = holderOf(deps.entries(), held.door.name, held.codes)
         const code = holder?.code ?? held.codes[0] as StandardCode
         // A request that asks the person nothing is still the Crypto's to answer with no Account there (which network, which methods): a step that needs one is told there is none.
-        const there = await arrived(code, origin)
+        const there = held.door.accountless === true || await arrived(code, origin)
         if (holder === undefined || (asks && !there)) {
           if (!asks) return failed(held, 'absent')
           await notice(origin, tools, code)
@@ -212,7 +214,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
         const env = envFor(origin, tools, held, holder, asks)
         const args = decodePlain(encodePlain(request.args as PlainValue, MAX_TEXT) ?? '', MAX_TEXT)
         if (args === undefined) return { ok: false, code: -32602, message: "The request's parameters could not be sent." }
-        const outcome = await runDoor(env, { kind: 'request', method: request.method, args, origin, holds: env.held() as unknown as PlainValue })
+        const outcome = await runDoor(env, { kind: 'request', method: request.method, args, origin, holds: env.held() as unknown as PlainValue, ...(deps.testNetwork === undefined ? {} : { test: deps.testNetwork }) })
         if (outcome.do === 'answer' && outcome.told !== undefined && tools.caller.id !== undefined && tools.caller.stillOn(origin)) deps.events.told(tools.caller.id, origin, held.door.name, outcome.told)
         return replyOf(outcome, held, holder.row.principal as string)
       } catch (error) {

@@ -15,7 +15,7 @@ const NO_EVENTS: Ending = { do: 'events', value: [], told: null }
 export function createBtcPage (deps: BtcPageDeps = {}): (context: IntegrationCallContext, coin: unknown, door: unknown, event: unknown, state: unknown) => Promise<PageStep> {
   const webln: WeblnDeps = { now: deps.now ?? Date.now, network: deps.network ?? 'mainnet' }
   const bitcoin: Program = async (steps, start) => start.kind === 'request' ? await bitcoinRequest(steps, start) : NO_EVENTS
-  const lightning: Program = async (steps, start) => start.kind === 'request' ? await weblnRequest(steps, start, webln) : NO_EVENTS
+  const lightning: Program = async (steps, start) => start.kind === 'request' ? await weblnRequest(steps, start, start.test === 'regtest' ? { ...webln, network: 'regtest' } : webln) : NO_EVENTS
   return async (_context, coin, door, event, state) => {
     const found = door === BITCOIN_DOOR_NAME
       ? { program: bitcoin, refusal: bitcoinRefusal, internal: BITCOIN_INTERNAL }
