@@ -56,7 +56,7 @@ view that is attached and shows nothing, and the view may reach past the window'
 front (`paneArea()`, else the whole tab area) exactly, but for the pixel column an opaque cover as wide as the window leaves uncovered
 (see Design notes): the host ignores the page's height reports and repositions it
 on every layout, and its corners are square, like a dock. `layer: 'cover'` puts a view under every bar, adopted panel
-and popup: `restack()` attaches covers first, and a `never` overlay that joins the window when its page is ready does
+and popup: `restack()` attaches covers first, and an overlay that joins the window when its page has drawn does
 so through `restack()` too, so a cover never lands over a sheet that was already up. A cover is not a popup: showing it
 closes nothing, and `close()` and `closeOverlays()` leave it open. This is what keeps a page's `alert()` (the question
 sheet), a sign-in sheet or a permission prompt visible over the loading screen: a page blocked on `alert()` never
@@ -131,9 +131,12 @@ The permissions and site-info popovers stay on that file.
 **The host builds nothing until asked.** Every window would otherwise carry a hidden renderer
 process nobody may open. `show` and `prewarm` build a view; a `fresh` overlay is destroyed on
 close and a `warm` one keeps its view, and its last reported height, for the next show, but
-destroys it after a minute closed (a prewarmed view never shown goes the same way). A `resident` one
+destroys it after a minute closed (a view built ahead and never shown goes the same way, after ten seconds for a
+`fresh` one). A `resident` one
 keeps its view for the life of the window: the address bar's suggestions are typed into the moment
 they open and never wait for a renderer to start.
+
+**An overlay is on screen once its page has drawn the show, never before**: [`DESIGN.md`](DESIGN.md) says how, and what a page that draws nothing gets.
 
 **A page asks for its first show, and is told the rest.** The page calls `ready` once mounted and
 the reply carries the show result that was waiting, so nothing is sent to a page that has no
@@ -155,9 +158,7 @@ active tab gets it). A `never` overlay hands focus straight back if a click give
 this window holds now, but first tells its handler (`focused`, inside the focus event itself): the page it took the
 keyboard from reports a blur a moment later, and only the handler can say that blur was the press on the overlay;
 the chrome keeps the keys and drives it through `overlays.send`. A handler whose sheet must not show the page behind it a focus event asks the
-host to give the keyboard to the window's chrome on close (`OverlayWindow.returnFocusToChrome`, while open). A `never`
-overlay joins the window when its page says `ready`, not at show, because a view attached before its first
-page commits takes the keyboard as it commits. A `take`
+host to give the keyboard to the window's chrome on close (`OverlayWindow.returnFocusToChrome`, while open). A `take` overlay is given the keyboard as it joins the window. A `take`
 overlay shown in a window while another window of the app has focus does not take it. A `never` overlay that
 shows a text box asks for the keyboard from its handler (`takeFocus`) on the first click into it, and from then
 on behaves as `take` until it closes.
