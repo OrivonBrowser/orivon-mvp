@@ -26,6 +26,8 @@ export const MIN_SIDE_PX = 64
 const AREA_EDGE_PX = 8
 /** The gap kept between the panel and everything the shell draws, taken after the rectangle is rounded inwards. */
 export const GAP_PX = 3
+/** What the question about a USB device takes above the box while it is up: its two rows and the room around them. */
+export const STRIP_PX = 84
 
 /** What the page lays out, handed to it by main: the rows of the sheet that carries a panel and the height of the sheet, which follows the window and the panel's own height. */
 export interface PanelBands {
