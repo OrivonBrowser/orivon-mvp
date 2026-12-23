@@ -9,7 +9,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-webln.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { PRIVATE_WORDS } from '../../src/main/payments/pay-request.js'
+import { PRIVATE_WINDOW_WORDS } from '../../src/main/wallet/wallet-notice.js'
 import { confirmGone, pressConfirm, pressConfirmOnce, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
@@ -23,11 +23,11 @@ import { invoiceOf, INVOICE_DESCRIPTION, LEG_PREIMAGE, startWeblnBoltz } from '.
 import type { WeblnBoltz } from './boltz-mock-support.js'
 import { paymentsEnv, hostOf, view as paymentsInProgress } from './payments-support.js'
 import { newPaySite, rowsOf, settledSheet } from './pay-sheet-support.js'
-import { waitNotice } from './pay-support.js'
 import { buttonOf, named, openName, readMark, seedHttpRowOn } from './plain-http-name-support.js'
 import { NAMED_HOST_RULES } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import { WALLET_ACCOUNT_LABEL } from './wallet-package-support.js'
+import { WEBLN_DOOR } from '../../src/packages/wallet/integration/doors.js'
 import { armWebln, clickWebln, DENIED_WORDS, NO_CLICK_WORDS, UNREACHABLE_WORDS, weblnCall, weblnSettled, weblnShape } from './webln-support.js'
 
 let rpc: RunningEthRpcFixture
@@ -99,7 +99,7 @@ it('[app:webln-send-payment-opens-the-sheet] asks for the right to ask once, sho
   const said = await readConfirm(sheet)
   expect(said.asker).toContain(hostOf(site.origin))
   expect(said.asks).toBe('asks you to pay 2,100 sats (Lightning)')
-  expect(said.shellRows).toContain('Amount: 0.00002100 BTC')
+  expect(said.shellRows).toContain('Amount: 0.00002100 BTC, as Orivon Bitcoin (as it names itself) read it')
   // The invoice's own description is the page's word, and the browser does not repeat it; the only page row is the time the invoice lapses.
   expect(said.payloadRows).toEqual([expect.stringMatching(/^Pay by: \d{4}-\d\d-\d\dT/)])
   expect(await sheet.evaluate(() => document.body.innerText)).not.toContain(INVOICE_DESCRIPTION)
@@ -148,26 +148,28 @@ it('[app:webln-send-payment-opens-the-sheet] opens the sheet for an invoice that
   expect(await weblnSettled(site, view)).toEqual({ error: DENIED_WORDS })
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:webln-send-payment-opens-the-sheet] refuses an invoice it cannot pay before any question or sheet, in words that say why, and a site turned away is answered denied with no sheet', async () => {
+it('[app:webln-send-payment-opens-the-sheet] refuses an invoice it cannot pay before any question or sheet, in one sentence that names what it may be, and a site turned away is answered denied with no sheet', async () => {
   const { site, view } = await newPaySite(app, chrome, servers, 'webln-refused')
-  const cases: Array<[string, string, RegExp]> = [
-    ['expired', invoiceOf({ ageSeconds: 7200, expirySeconds: 3600 }), /expired/],
-    ['amountless', invoiceOf({ sats: null }), /no amount/],
-    ['the main network on a build run on the Bitcoin regtest', invoiceOf({ network: 'lnbc' }), /another network/],
-    ['testnet', invoiceOf({ network: 'lntb' }), /another network/],
-    ['not an invoice', 'lnbcrt21u1notaninvoice', /not a valid BOLT 11 invoice/]
+  // The same sentence whichever it is: the site holds nothing of the coin and nobody was asked, so no words of the Crypto reach it, and the sentence is the door's own.
+  const refusedWords = WEBLN_DOOR.quiet?.malformed?.message
+  for (const why of [/expired/, /no amount/, /another network/, /not a valid BOLT 11 invoice/]) expect(refusedWords).toMatch(why)
+  const cases: Array<[string, string]> = [
+    ['expired', invoiceOf({ ageSeconds: 7200, expirySeconds: 3600 })],
+    ['amountless', invoiceOf({ sats: null })],
+    ['the main network on a build run on the Bitcoin regtest', invoiceOf({ network: 'lnbc' })],
+    ['testnet', invoiceOf({ network: 'lntb' })],
+    ['not an invoice', 'lnbcrt21u1notaninvoice']
   ]
-  for (const [name, invoice, words] of cases) {
+  for (const [name, invoice] of cases) {
     await armWebln(site, view, invoice)
     await clickWebln(view)
     const seen = await weblnSettled(site, view)
-    expect(seen.error, name).toMatch(words)
-    expect(seen.error, name).not.toContain(INVOICE_DESCRIPTION)
+    expect(seen.error, name).toBe(refusedWords)
     expect(await questionGone(app), name).toBe(true)
     expect(await confirmGone(app), name).toBe(true)
   }
-  // Too long to be an invoice: refused in the page, and never sent.
-  expect(await weblnCall(site, view, 'sendPayment', `lnbcrt${'q'.repeat(5000)}`)).toMatch(/BOLT 11 payment request/)
+  // Too long to be an invoice.
+  expect(await weblnCall(site, view, 'sendPayment', `lnbcrt${'q'.repeat(5000)}`)).toBe(refusedWords)
 
   // A site the person turns away is answered like a payment they declined, and no sheet is drawn.
   await armWebln(site, view, invoiceOf())
@@ -186,11 +188,9 @@ it('[app:webln-send-payment-opens-the-sheet] pays nothing in a private window: t
     const { site, view } = await newPaySite(launched.app, launched.chrome, servers, 'webln-private')
     await armWebln(site, view, invoiceOf())
     await clickWebln(view)
-    const panel = await waitQuestion(launched.app)
-    await panel.waitForSelector('.q:not(.arming)')
-    await answerQuestion(launched.app, 'Allow on this site')
-    const { said } = await waitNotice(launched.app)
-    expect(said.message).toBe(PRIVATE_WORDS)
+    // No Crypto answers the name in this window, so the wallet's notice stands in place of any question.
+    const said = await readQuestion(await waitQuestion(launched.app))
+    expect(said.message).toBe(PRIVATE_WINDOW_WORDS)
     expect(await confirmGone(launched.app)).toBe(true)
     await answerQuestion(launched.app, 'Close')
     expect(await weblnSettled(site, view)).toEqual({ error: DENIED_WORDS })

@@ -205,3 +205,23 @@ describe('a payment service a packet took over', () => {
     expect(now.carryModes(rowCarriesOf([PACKET]))).toBe(0)
   })
 })
+
+describe('the place of a payment service a packet took over, the order the facilitators are asked in', () => {
+  const CARRY = [{ from: 'builtin:swapper', entry: 'builtin:swapper', to: 'https://swapper.orivon.eth#swap' }]
+  const row = builtIn('swapper', 'payment', 'payment', { state: 'on' })
+  const other = builtIn('other', 'payment', 'payment', { state: 'on' })
+  const order = (service: IntegrationsService): string[] => entriesOfType(service.entries(), 'payment').map((entry) => entry.id)
+
+  it.each([['first', ['builtin:swapper', 'builtin:other'], 0], ['last', ['builtin:other', 'builtin:swapper'], 1]] as const)('puts the new row %s, where the person had the earlier one', (_word, kept, at) => {
+    const dir = profile()
+    const before = open(dir)
+    before.seedBuiltIns(kept[0] === 'builtin:swapper' ? [row, other] : [other, row])
+    expect(before.change((rows) => setState(rows, { id: 'builtin:other', key: 'payment' }, 'off')).ok).toBe(true)
+
+    const now = open(dir)
+    now.seedBuiltIns([other])
+    expect(now.install(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['swap:ETH>USDC'] }, 'payment', 'https://swapper.orivon.eth')).ok).toBe(true)
+    expect(now.carryModes(CARRY)).toBe(1)
+    expect(order(now).indexOf('https://swapper.orivon.eth#swap')).toBe(at)
+  })
+})

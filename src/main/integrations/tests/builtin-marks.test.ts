@@ -30,7 +30,6 @@ describe('the marks of the built-in rows', () => {
       'builtin:featured': ORIVON_MARK,
       'builtin:saved-passwords': ORIVON_MARK,
       'builtin:passwords': ORIVON_MARK,
-      'builtin:direct-transfer': ORIVON_MARK
     }
     for (const [id, icon] of Object.entries(own)) expect(mark(id), id).toBe(icon)
   })

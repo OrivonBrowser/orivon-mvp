@@ -32,6 +32,7 @@ export interface CodeView {
   readonly title: string
   readonly waitWords: string
   readonly description: string
+  readonly openToIntegrations?: true
   readonly groups: readonly GroupView[]
 }
 
@@ -75,7 +76,8 @@ export interface StandardRegistryView {
   riskOf (code: string, group: string): number | null
   needsConfirmation (code: string, fn: string): boolean
   describe (code: string): CodeView | null
-  isBrowserOnly (code: string, group?: string): boolean
+  /** Whether the code, or one group of it, is closed to whoever is not the browser; `forIntegration` asks for an integration, which a module that is `openToIntegrations` does not close to. */
+  isBrowserOnly (code: string, group?: string, forIntegration?: boolean): boolean
   isCoreAnswered (code: string, group?: string): boolean
   keyOf (code: string, fn: string, args: readonly unknown[]): RoutingKey | null
   /**
@@ -172,6 +174,7 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
         title: module.title,
         waitWords: module.waitWords,
         description: module.description,
+        ...(module.openToIntegrations === true ? { openToIntegrations: true as const } : {}),
         groups: found.groups.map((id) => {
           const group = module.groups[id] as GroupSpec
           return {
@@ -187,9 +190,10 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
         })
       }
     },
-    isBrowserOnly (code, group) {
+    isBrowserOnly (code, group, forIntegration) {
       const found = resolve(code)
-      return found !== null && groupFlag(found.module, group, 'browserOnly')
+      if (found === null || (forIntegration === true && found.module.openToIntegrations === true)) return false
+      return groupFlag(found.module, group, 'browserOnly')
     },
     isCoreAnswered (code, group) {
       const found = resolve(code)

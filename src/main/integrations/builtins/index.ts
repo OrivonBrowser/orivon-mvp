@@ -11,7 +11,6 @@ import { linkSchemesSource } from './link-schemes.js'
 import { loadingGapsSource, loadingSource } from './loading.js'
 import { withMarks } from './marks.js'
 import { passwordsSource } from './passwords.js'
-import { paymentsSource } from './payments.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
 
@@ -40,7 +39,6 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   sqliteLibrarySource,
   cryptoSource,
   passwordsSource,
-  paymentsSource,
 ]
 
 /** Every row this build ships, in the order the sources are listed, each with the mark it shows (`marks.ts`). */

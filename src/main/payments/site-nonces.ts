@@ -1,7 +1,7 @@
 // The nonce ledger as a site's own Ethereum transaction takes it: after every nonce a payment holds, and ahead of the payments that follow. A site's transaction waits for
 // the payments of its address like a payment does, and holds the address while the person decides and from the signature on, so a payment begun meanwhile does not sign
 // behind a nonce that a Reject gives back, nor at the nonce of bytes that are in a pool. The floor rises only for bytes the network took. A hold is asked of the chain, as a
-// leg's is (`ethereum-holds.ts`): it goes when a block has the nonce, or when the node knows none of the transactions signed at it a grace after the last was signed or its
+// leg's is (`place-holds.ts`): it goes when a block has the nonce, or when the node knows none of the transactions signed at it a grace after the last was signed or its
 // send ended, and it stays while the node knows one that no block has, so the next payment is told why it did not begin rather than replacing the transaction. Once the
 // send at a nonce is told taken, the hold only tracks the transactions placed there: the payments go on behind them, and the nonce is not handed to one. A page that
 // names its nonce is let past the holds of this door alone: a payment that is going on or that holds a nonce is waited for like any other, because the page may name its nonce, and so
@@ -11,14 +11,12 @@
 // says so to the ledger (`awaiting`). A payment or a series that meets it is told at once what holds the address, not made to wait for it, and a site's own transaction waits for it
 // with no clock but its call's signal, since a page's requests (an approval, then the swap) are answered in order.
 
-import { readSignedTransaction } from '../../wallet/eth/eth-signed.js'
 import { AddressAwaitsAnswer } from '../wallet/site-nonces.js'
-import type { AddressHolder, SiteNonceClaim, SiteNonceRequest, SiteNonces } from '../wallet/site-nonces.js'
-import { keyOfLeg, PENDING_STEP_HOLD_MS } from './executors/ethereum-holds.js'
+import type { AddressHolder, Follow, SiteNonceClaim, SiteNonceRequest, SiteNonces } from '../wallet/site-nonces.js'
+import { PENDING_STEP_HOLD_MS } from './executors/place-holds.js'
 import { AddressHeldError } from './executors/executor.js'
 import type { RequestHold } from './executors/executor.js'
-import type { NonceLedger } from './executors/nonce-ledger.js'
-import type { EthPort } from './executors/ports.js'
+import type { PlaceLedger } from './executors/place-ledger.js'
 
 /**
  * How long a signed transaction the node does not know holds the address, counted from the signature and again from the end of a send that gave no answer. It is longer than a
@@ -31,7 +29,7 @@ export const UNCONFIRMED_HOLD_MS = 90_000
 /** The nonces of the transactions beside a series that this door holds at once; the oldest is forgotten past this many. */
 const MAX_OPEN = 256
 
-const keyOf = (chainId: number, address: string): string => keyOfLeg({ chainId, from: address })
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
 
 const idOf = (key: string, nonce: number): string => `${key}#${String(nonce)}`
 
@@ -53,8 +51,12 @@ interface Placed {
   readonly floor: number
   /** Whether the tab its sheet waits in is not in front of its window, as the wallet tells it; undefined when the transaction has no tab. */
   readonly inBackground: (() => boolean) | undefined
-  /** The hash of the signed bytes, when the answer was a transaction that could be read. */
+  /** The signed bytes, when the answer was some. */
+  raw: Uint8Array | undefined
+  /** The name the Crypto gave the signed transaction. */
   txid: string | undefined
+  /** How the chain is asked about it. */
+  readonly follow: Follow | undefined
   /** When the grace of a transaction the node does not know began, on the ledger's clock. */
   since: number
   /** When the ledger would drop the hold for this transaction by time alone, on its clock: never while its sheet is open. */
@@ -64,6 +66,7 @@ interface Placed {
 /** A nonce of an address that this door holds, and every transaction placed at it that is still in force: a speed-up never takes the place of the transaction it speeds up. */
 interface Slot {
   readonly key: string
+  /** The address, as the caller spells it, without its case. */
   readonly address: string
   readonly nonce: number
   readonly entries: Placed[]
@@ -76,8 +79,6 @@ interface Slot {
 }
 
 export interface SiteNonceOptions {
-  /** The reads of the node that show whether a block has a nonce and whether the node knows a transaction, made for the site at `origin` as the payments make theirs. */
-  readonly reads: (origin: string) => Pick<EthPort, 'transactionCount' | 'isKnown'>
   /** Where the door writes a line the report can show, with no address or amount in it; the console's warning when left out. */
   readonly log?: (message: string) => void
 }
@@ -85,7 +86,7 @@ export interface SiteNonceOptions {
 const warn = (message: string): void => { console.warn(message) }
 
 /** Every time here is read on the clock the ledger was made with. */
-export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions): SiteNonces {
+export function createSiteNonces (nonces: PlaceLedger, options: SiteNonceOptions = {}): SiteNonces {
   const log = options.log ?? warn
   /** What this door holds, by the address and the nonce: a hold of a payment is not here, and a send reported for a transaction this door did not place changes nothing of the payments'. */
   const holders = new Map<string, Slot>()
@@ -106,7 +107,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
    * that a payment made again, is another's though this door still has the slot.
    */
   function whose (slot: Slot): 'ours' | 'none' | 'other' {
-    const hold = nonces.holdsOf(slot.key).find((candidate) => candidate.nonce === slot.nonce)
+    const hold = nonces.holdsOf(slot.key).find((candidate) => candidate.place === slot.nonce)
     return hold === undefined ? 'none' : hold.settled === slot.settled ? 'ours' : 'other'
   }
 
@@ -175,13 +176,22 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     if (whose(slot) === 'ours') nonces.unhold(slot.key, slot.nonce, txid)
   }
 
-  /** Whether a block has the nonce of `slot`, the node still knows a transaction signed at it, or its grace is not over. A node that cannot be asked keeps the hold. */
-  async function verdict (slot: Slot, signal: AbortSignal): Promise<'mined' | 'held' | 'gone'> {
-    const newest = slot.entries[slot.entries.length - 1] as Placed
-    if (await options.reads(newest.origin).transactionCount(slot.address, signal) > slot.nonce) return 'mined'
+  /**
+   * Whether a block has the nonce of `slot`, the chain may still take a transaction signed at it, or its grace is over with no node knowing it. Nothing signed and no way to ask keeps the
+   * hold, and so do bytes the Crypto gave no name, which cannot be looked up: only a block, or the hold's own end, lets those go. A read that fails throws, which keeps the hold too.
+   */
+  async function verdict (slot: Slot): Promise<'mined' | 'held' | 'gone'> {
+    const follow = [...slot.entries].reverse().find((entry) => entry.follow !== undefined)?.follow
+    if (follow === undefined) return 'held'
+    if (await follow.count() > slot.nonce) return 'mined'
     for (const entry of slot.entries) {
       if (!entry.signed || entry.later) return 'held'
-      if (entry.txid !== undefined && await options.reads(entry.origin).isKnown(entry.txid, signal)) return 'held'
+      if (entry.raw !== undefined) {
+        if (entry.txid === undefined || entry.follow === undefined) return 'held'
+        const state = await entry.follow.look(entry.txid, entry.raw)
+        if (state === 'mined' || state === 'failed' || state === 'replaced') return 'mined'
+        if (state === 'known') return 'held'
+      }
       if (nonces.now() - entry.since < UNCONFIRMED_HOLD_MS) return 'held'
     }
     return 'gone'
@@ -195,7 +205,8 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     }
     let seen: 'mined' | 'held' | 'gone'
     try {
-      seen = await verdict(slot, signal)
+      signal.throwIfAborted()
+      seen = await verdict(slot)
       slot.failing = false
     } catch (error) {
       if (!signal.aborted && !slot.failing) {
@@ -218,22 +229,22 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   }
 
   /** Puts a transaction that is to be signed at `nonce` among the ones this door holds the address for, after the ones it already holds there. */
-  function enter (key: string, request: Pick<SiteNonceRequest, 'address' | 'inBackground' | 'origin' | 'sendsLater'>, nonce: number, atFree: boolean): { readonly slot: Slot, readonly entry: Placed } {
+  function enter (key: string, request: Pick<SiteNonceRequest, 'address' | 'follow' | 'inBackground' | 'origin' | 'sendsLater'>, nonce: number, atFree: boolean): { readonly slot: Slot, readonly entry: Placed } {
     const held = holders.get(idOf(key, nonce))
     // A nonce the ledger no longer holds for this door (the person let it go, or it ran out) took the door's earlier transactions at it with it.
     const slot: Slot = held !== undefined && whose(held) === 'ours'
       ? held
-      : { key, address: request.address, nonce, entries: [], ended: false, failing: false, settled: async (signal) => await settle(slot, signal) }
+      : { key, address: request.address.toLowerCase(), nonce, entries: [], ended: false, failing: false, settled: async (signal) => await settle(slot, signal) }
     // The slot this one takes the place of is over: an ask of the node still going on about it must not give the nonce back from under the new one.
     if (held !== undefined && held !== slot) end(held)
-    const entry: Placed = { origin: request.origin, signed: false, sent: false, later: request.sendsLater === true, confirmed: false, atFree, floor: nonces.floorOf(key), inBackground: request.inBackground, txid: undefined, since: nonces.now(), until: Number.POSITIVE_INFINITY }
+    const entry: Placed = { origin: request.origin, signed: false, sent: false, later: request.sendsLater === true, confirmed: false, atFree, floor: nonces.floorOf(key), inBackground: request.inBackground, raw: undefined, txid: undefined, follow: request.follow, since: nonces.now(), until: Number.POSITIVE_INFINITY }
     slot.entries.push(entry)
     holdSlot(slot)
     return { slot, entry }
   }
 
   /** Whether the ledger holds `key` for something other than this door: a payment's run that may have read a nonce it has not taken, or a hold of a payment on a nonce. */
-  const foreign = (key: string): boolean => nonces.working(key) || nonces.holdsOf(key).some((hold) => hold.settled === undefined || holders.get(idOf(key, hold.nonce))?.settled !== hold.settled)
+  const foreign = (key: string): boolean => nonces.working(key) || nonces.holdsOf(key).some((hold) => hold.settled === undefined || holders.get(idOf(key, hold.place))?.settled !== hold.settled)
 
   /** Whether `nonce` of `key` is held for a transaction of a series whose send is not told yet. */
   const unsentSeriesAt = (key: string, nonce: number): boolean => {
@@ -257,7 +268,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
 
   return {
     async claim (request: SiteNonceRequest): Promise<SiteNonceClaim> {
-      const key = keyOf(request.chainId, request.address)
+      const key = request.line
       const named = request.given
       /** The nonce the transaction signs at, whether it replaces something, and the place it holds. Nothing is awaited here. */
       const decide = (count: number | undefined, floor: number) => {
@@ -294,7 +305,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
         nonce,
         ahead,
         replaces,
-        signed: (raw) => {
+        signed: (raw, id) => {
           if (slot === undefined || entry === undefined || holders.get(idOf(slot.key, slot.nonce)) !== slot) return
           // A sheet that lapsed while a probe looked at the hold was dropped from the slot, and its transaction is signed all the same: it joins the slot again while the ledger
           // still holds the nonce for it, or the bytes would be in a pool with nothing tracking them.
@@ -306,7 +317,8 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
           if (whose(slot) === 'none') slot.entries.splice(0, slot.entries.length, entry)
           entry.signed = true
           entry.since = nonces.now()
-          entry.txid = raw === undefined ? undefined : readSignedTransaction(raw)?.txid
+          entry.raw = raw?.slice()
+          entry.txid = raw === undefined ? undefined : id
           entry.until = nonces.now() + PENDING_STEP_HOLD_MS
           holdSlot(slot)
         },
@@ -319,13 +331,13 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
       }
     },
     sent (address, raw, outcome) {
-      const read = readSignedTransaction(raw)
-      if (read === null) return
-      const key = keyOf(read.chainId, address)
+      const from = address?.toLowerCase()
+      const signedAs = (candidate: Placed): boolean => candidate.raw !== undefined && sameBytes(candidate.raw, raw)
       for (const slot of holders.values()) {
-        if (slot.key !== key) continue
-        const entry = slot.entries.find((candidate) => candidate.txid === read.txid)
+        if (from !== undefined && slot.address !== from) continue
+        const entry = slot.entries.find(signedAs)
         if (entry === undefined) continue
+        const key = slot.key
         entry.later = false
         if (outcome === 'unknown') {
           entry.since = nonces.now()

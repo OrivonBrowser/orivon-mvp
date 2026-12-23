@@ -44,7 +44,10 @@ const PRIVATE_WORDS = 'this private window was not given a copy of the keys save
 /** What a copy of the file is called, followed by a time. */
 export const PINS_ASIDE_PREFIX = `${ACCOUNT_KEYS_FILE}.unreadable-`
 
-/** The keys held for one Account, by the name of an account, a scheme and a path. */
+/** The name a key is held under: the account of the Account's own naming, the scheme and the path. */
+export const pinName = (accountId: string, scheme: string, path: string): string => `${accountId}\n${scheme}\n${path}`
+
+/** The keys held for one Account, by the name of an account, a scheme and a path (`pinName`). */
 export interface KeyPins {
   get: (name: string) => Uint8Array | undefined
   /** Holds `key`; false when it could not be held (the limit, or the file would not be written), and the key is then not believed. A name already held keeps its key. */
@@ -57,6 +60,8 @@ export interface KeyPins {
 
 export interface AccountKeyPins {
   get: (principal: string, name: string) => Uint8Array | undefined
+  /** The keys held at a scheme and path, one for each account of the Account that answered there. */
+  at: (principal: string, scheme: string, path: string) => readonly Uint8Array[]
   put: (principal: string, name: string, key: Uint8Array) => boolean
   /** Records that the Account answered another key for a name already held; it stays recorded until the Account is removed. */
   markChanged: (principal: string) => void
@@ -302,6 +307,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
 
   return {
     get: (principal, name) => held.get(principal)?.get(name)?.slice(),
+    at: (principal, scheme, path) => [...held.get(principal) ?? []].flatMap(([name, key]) => name.endsWith(pinName('', scheme, path)) ? [key.slice()] : []),
     heldBack,
     setSpared (count) {
       if (count > 0 && spared === 0) options.noteProblem?.({ summary: SPARED_REPORT, code: 'account-keys-spared', detail: `${String(count)} Accounts` })

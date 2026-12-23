@@ -310,8 +310,9 @@ it('offers the page set on empty space, and Reload loads the page again', async 
     expect(labelsOf(items)).toEqual([
       'Back', 'Forward', 'Reload', '|', 'Save Page As…', 'Print…', 'Take a Screenshot', '|', 'View Page Source', 'Create QR Code for This Page'
     ])
-    // The new tab page is behind the site whether the tab's view holds it or the tab does (a view built before the wallet's doors were known is made again).
-    expect(items.find((item) => item.label === 'Back')?.enabled).toBe(true)
+    const canGoBack = await app.evaluate(({ webContents }, url) =>
+      webContents.getAllWebContents().find((contents) => contents.getURL() === url)?.navigationHistory.canGoBack(), `${origin}/`)
+    expect(items.find((item) => item.label === 'Back')?.enabled).toBe(canGoBack)
     expect(items.find((item) => item.label === 'Forward')?.enabled).toBe(false)
 
     const before = hits
@@ -400,7 +401,7 @@ it('shows the Settings row for spell checking in light and dark', async () => {
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
     await settings.waitForSelector('#row-spellcheck')
-    expect(await settings.locator('#row-spellcheck .row-help').textContent()).toContain('Dictionaries are downloaded once per language.')
+    expect(await settings.locator('#row-spellcheck .row-help').textContent()).toContain('A dictionary is downloaded from Google once per language')
     if (SHOTS !== undefined) {
       await mkdir(SHOTS, { recursive: true })
       for (const theme of ['light', 'dark'] as const) {

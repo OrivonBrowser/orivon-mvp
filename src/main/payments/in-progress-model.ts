@@ -13,10 +13,11 @@ import { isUnits, MAX_UNITS } from '../../payments/units.js'
 import { composeKept, NO_KEPT, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape, Written } from '../integrations/kept-list.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
-import type { Ending, Expected, LegPhase, LegState, PendingStep, SentStep } from './executors/executor.js'
+import type { Ending, Expected, LegPhase, LegState, PendingStep, SentStep, TransferMove } from './executors/executor.js'
 import { ENDINGS, SENT_STEPS } from './executors/executor.js'
 import type { RunState } from './leg-states.js'
 import { isFinishedState, RUN_STATES } from './leg-states.js'
+import { readNames, writeNames } from './leg-names.js'
 import { readHeldNotes, readPreparedNotes } from './leg-notes.js'
 import { legacyItems, repeatsAnywhere, repeatsMember, sameJson } from './kept-file.js'
 
@@ -193,16 +194,19 @@ const EVM_TXID = /^0x[0-9a-f]{64}$/
 /** A sent earlier transaction as this version writes it, or undefined. */
 function readPending (value: unknown): PendingStep | undefined {
   if (!isObject(value)) return undefined
-  const { chainId, from, nonce, txid, sentAt } = value
+  const { chainId, from, nonce, txid, sentAt, signedHex } = value
   if (!natural(chainId) || typeof from !== 'string' || !EVM_ADDRESS.test(from) || !natural(nonce) || typeof txid !== 'string' || !EVM_TXID.test(txid) || !natural(sentAt)) return undefined
-  return { chainId, from, nonce, txid, sentAt }
+  // An earlier version wrote no bytes: such a record still holds its address.
+  if (signedHex === undefined) return { chainId, from, nonce, txid, sentAt }
+  return typeof signedHex === 'string' && signedHex.length <= MAX_SIGNED_HEX && HEX.test(signedHex) ? { chainId, from, nonce, txid, sentAt, signedHex } : undefined
 }
 
 /** A payer is a site, or the wallet page when the person's own send is the payment. */
 const isPayer = (payer: unknown): payer is string => typeof payer === 'string' && (isOwnSendRoot(payer) || parsePrincipal(payer)?.kind === 'site')
 
-export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
-  if (!isObject(value)) return undefined
+export function readHeld (written: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
+  const value = isObject(written) ? readNames(written) : undefined
+  if (value === undefined) return undefined
   const { executor, phase, network, payer, from, signedHex, txid, signedAt } = value
   if (typeof executor !== 'string' || !knownExecutors.has(executor) || !PHASES.includes(phase as never)) return undefined
   if (network !== 'ethereum' && network !== 'bitcoin') return undefined
@@ -243,6 +247,8 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
     signedHex,
     txid,
     expected,
+    ...(value['code'] === undefined ? {} : { code: value['code'] as string }),
+    ...(value['move'] === undefined ? {} : { move: value['move'] as TransferMove }),
     signedAt,
     ...(broadcastAt === undefined ? {} : { broadcastAt: broadcastAt as number }),
     ...(seenAt === undefined ? {} : { seenAt: seenAt as number }),
@@ -340,7 +346,8 @@ function paymentJson (payment: StoredPayment): unknown {
     legs: payment.legs.map((stored) => ({
       ...stored,
       leg: legJson(stored.leg),
-      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: feeJson(stored.prepared.fee) } })
+      ...(stored.prepared === undefined ? {} : { prepared: { ...stored.prepared, input: bigintText(stored.prepared.input), output: bigintText(stored.prepared.output), fee: feeJson(stored.prepared.fee) } }),
+      ...(stored.held === undefined ? {} : { held: writeNames(stored.held) })
     }))
   }
 }

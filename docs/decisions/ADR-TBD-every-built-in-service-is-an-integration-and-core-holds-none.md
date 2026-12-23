@@ -78,7 +78,7 @@ Outside those folders the guard counts the service names of every other core fil
 than its baseline says (`scripts/guards/integration-code.baseline.json`, 304 files and 1,972 mentions). Most are the chain and
 payment words of the Wallet System and of the payment planner, which move with the switch above. The rest are tables keyed by
 a standard code's name, a chain or a record type (`reach-tables.ts`, `standards/official/index.ts`, `service-icon.ts`,
-`coin-types.ts`, `mark-digests.ts`), the decoders of IPFS and Swarm calls and the agent floor's reads of their addresses,
+`mark-digests.ts`), the decoders of IPFS and Swarm calls and the agent floor's reads of their addresses,
 which no step names, words where an address is checked or shown, comments and the contracts' documentation, and stored setting
 names that a package carries a profile's earlier values from. A count only goes down.
 

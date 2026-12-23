@@ -1,17 +1,16 @@
 // What the wallet adds to the question `orivon.use` asks for a wallet code, and what it keeps when the question is answered. It
 // decides one thing before the question is drawn: whether the question is drawn at all (`connectDecision`). Everything else here is
 // computed in main from the triage and the Account's public keys, so the page that asked learns none of it.
+import { providerNameShown } from '../../trust/provider-name.js'
 import { createHash } from 'node:crypto'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { connectDecision, isWalletConnectCode, onlyWalletRows } from '../../wallet/policy/connect-policy.js'
 import type { AskedRow } from '../../wallet/policy/connect-policy.js'
-import { taprootPartnerOf } from '../../wallet/btc/btc-format.js'
-import { accountViewsFor, addressOnList, CODE_TITLES, shortAddress, viewFor } from './address-views.js'
+import { accountViewsFor, CODE_TITLES, shortAddress, viewFor } from './address-views.js'
 import type { AccountView, AddressView } from './address-views.js'
 import { applyChoices, groupLabel } from './site-choice.js'
 import type { AddressPick, ChoiceDeps } from './site-choice.js'
 import type { ConnectionHow, Connections } from './connections.js'
-import type { ConnectNotes } from './connect-notes.js'
 import type { DoorAlso } from './page-door-also.js'
 
 /** What the score says of the asking site, as the question read it. */
@@ -83,8 +82,8 @@ export interface WalletConnect {
 
 export interface WalletConnectDeps extends ChoiceDeps {
   readonly connections: Connections
-  /** What a shim noted for the question it asks; left out, every question names one address per code. */
-  readonly notes?: ConnectNotes
+  /** The network codes a coin may be asked for with at a silent connect, from what the active Cryptos use; the fixed list of `connect-policy.ts` when left out. */
+  readonly readOnlyNetworks?: () => ReadonlyMap<string, string>
   /** What a page door's `ask` step adds to the question, under its Crypto's name. */
   readonly also?: Pick<DoorAlso, 'lines'>
   /** Says when an installed Account's list of accounts changed, and reads again the one whose first list failed while it is listened to (`WalletConnect.onAccountsChange`). */
@@ -104,16 +103,6 @@ function lineOf (view: AddressView, alone: boolean): string {
   return `${label}: ${shortAddress(view.text)} (${view.accountLabel})`
 }
 
-/** The Bitcoin question when the shim noted an `ordinals` address too: the payment address and the Taproot one at the same index. */
-async function bitcoinLines (deps: WalletConnectDeps, view: AddressView): Promise<string[] | undefined> {
-  if (view.code !== 'BTC_0_1' || deps.notes?.purposes(view.principal, view.code).includes('ordinals') !== true) return undefined
-  const partner = taprootPartnerOf((await deps.service.sources()).lists, view.listId)
-  const text = partner === null ? null : await addressOnList(deps, view.principal, view.code, partner)
-  if (text === null || text === view.text) return undefined
-  const named = (label: string, address: string): string => `${label}: ${shortAddress(address)} (${view.accountLabel})`
-  return [named('Payment address', view.text), named('Ordinals address', text)]
-}
-
 export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
   const { firstLists } = deps
   return {
@@ -130,7 +119,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         views.push(view)
       }
       const switchedOff = rows.some((row) => row.group !== undefined && deps.connections.isSwitchedOff(principal, row.code, row.group))
-      const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
+      const silent = onlyWalletRows(rows, deps.readOnlyNetworks?.()) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
       const [only] = views
       const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
       const selectedView = accountViews.find((view) => view.selected) ?? accountViews[0]
@@ -144,14 +133,9 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       const lists = accounts === undefined && views.length === 1 && only !== undefined && only.lists.length > 1
         ? { code: only.code, offers: only.lists.map((list): ListOffer => ({ id: list.id, label: list.label, address: list.text === null ? null : shortAddress(list.text) })), selected: only.listId }
         : undefined
-      const bitcoin = new Map<AddressView, string[]>()
-      for (const view of views) {
-        const lines = await bitcoinLines(deps, view)
-        if (lines !== undefined) bitcoin.set(view, lines)
-      }
       return {
         silent,
-        lines: accounts === undefined ? [...views.flatMap((view) => bitcoin.get(view) ?? [lineOf(view, views.length === 1)]), ...views.flatMap((view) => (deps.also?.lines(principal, view.code) ?? []).map((line) => `${line.label}: ${shortAddress(line.address)} (${line.by})`))] : [],
+        lines: accounts === undefined ? [...views.map((view) => lineOf(view, views.length === 1)), ...views.flatMap((view) => (deps.also?.lines(principal, view.code) ?? []).map((line) => `${providerNameShown(line.by, [])} adds ${line.label}: ${shortAddress(line.address)}`))] : [],
         separateLabel: SEPARATE_LABEL,
         ...(lists === undefined ? {} : { lists }),
         ...(accounts === undefined ? {} : { accounts }),

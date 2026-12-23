@@ -40,11 +40,11 @@ afterEach(() => { vi.useRealTimers() })
 
 describe('the methods that may carry no budget', () => {
   it('are the ones that wait for a person or for a wallet, each ended by something the broker knows', () => {
-    for (const method of ['use.request', 'use.call', 'pay.request', 'compat.ethereum', 'compat.bitcoin', 'compat.nostr', 'compat.webln']) expect(mayCarryNoBudget(method), method).toBe(true)
+    for (const method of ['use.request', 'use.call', 'pay.request', 'door.request']) expect(mayCarryNoBudget(method), method).toBe(true)
   })
 
   it('are not a stream\'s open or read, a long poll, a dial, a file or a capability grant: each of those has a bound of its own to keep', () => {
-    for (const method of ['use.stream', 'use.next', 'use.cancel', 'pay.status', 'compat.awaitEvent', 'net.connect', 'net.connectSecure', 'net.lookup', 'net.cancel', 'fs.readFile', 'fs.userSelected', 'app.requestGrant', 'app.nextOpenUrl', 'web.evaluate', 'trust.websiteScore', 'secrets.decrypt']) {
+    for (const method of ['use.stream', 'use.next', 'use.cancel', 'pay.status', 'door.wait', 'net.connect', 'net.connectSecure', 'net.lookup', 'net.cancel', 'fs.readFile', 'fs.userSelected', 'app.requestGrant', 'app.nextOpenUrl', 'web.evaluate', 'trust.websiteScore', 'secrets.decrypt']) {
       expect(mayCarryNoBudget(method), method).toBe(false)
     }
   })
@@ -53,8 +53,8 @@ describe('the methods that may carry no budget', () => {
 describe('the envelope', () => {
   it('accepts NO_BUDGET on a method that may carry none, and refuses it on every other', () => {
     expect(isRequestEnvelope({ id: 'a', method: 'use.call', payload: undefined, timeoutMs: NO_BUDGET })).toBe(true)
-    expect(isRequestEnvelope({ id: 'a', method: 'compat.ethereum', payload: undefined, timeoutMs: NO_BUDGET })).toBe(true)
-    for (const method of ['fs.readFile', 'net.connect', 'use.stream', 'compat.awaitEvent', 'app.requestGrant', 'not-a-method']) {
+    expect(isRequestEnvelope({ id: 'a', method: 'door.request', payload: undefined, timeoutMs: NO_BUDGET })).toBe(true)
+    for (const method of ['fs.readFile', 'net.connect', 'use.stream', 'door.wait', 'app.requestGrant', 'not-a-method']) {
       expect(isRequestEnvelope({ id: 'a', method, payload: undefined, timeoutMs: NO_BUDGET }), method).toBe(false)
     }
   })

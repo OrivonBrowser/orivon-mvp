@@ -1,11 +1,11 @@
 // An installed Account that is slow to answer its first list: the first offer for a question is made without it, the wallet says when the
 // Account's list came in, and the next offer names it, with the accounts the person already saw named by the same words.
+import { compressedPublicKey } from '../../../../test/support/recorded-coin-bytes.js'
 import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { choiceFor } from '../../../wallet/address-groups.js'
-import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 
 import { createConnections } from '../connections.js'
 import { createInstalledAccounts, LIST_TTL_MS, LIST_WAIT_MS } from '../installed-accounts.js'
@@ -13,7 +13,7 @@ import { ACCOUNT_DESCRIPTORS } from '../../../packages/wallet/integration/declar
 import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
-import { SITE, walletFixture } from './wallet-fixture.js'
+import { SITE, walletFixture, testSpeller } from './wallet-fixture.js'
 import { btcTestCryptoOffer } from './btc-package-support.js'
 import { ethTestCryptoOffer } from './eth-package-support.js'
 import { TEST_LISTS } from './wallet-lists.js'
@@ -57,6 +57,7 @@ async function slowAccount () {
     triage: fixture.triage,
     kindOf: () => undefined,
     events: createWalletEvents(),
+    speller: testSpeller,
     installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS })
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })

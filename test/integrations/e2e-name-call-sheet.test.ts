@@ -136,17 +136,17 @@ const rig = (): SheetRig => ({ app, chrome, servers, providers: [first, second] 
 const sheetOf = async (id: string, to: string, data: string, value?: string): Promise<CallSheet> => await readSheet(rig(), id, to, data, value)
 const lines = (): string[] => linesOf(app)
 
-it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers confirm in the browser\'s words, with what the name holds now by the node and who checked it, and keeps the risk and the presses of the sheet it would have drawn', async () => {
+it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers confirm, under the name of the Crypto that read it, with what the name holds now by the node and who checked it, and keeps the risk and the presses of the sheet it would have drawn', async () => {
   const before = lines().length
   const claim = await sheetOf('declared-claim', REGISTRY, claimData('alice'))
   expect(claim.headline).toBe('Register alice.demo')
   expect(rowOf(claim, 'Name')).toBe('alice.demo')
   expect(rowOf(claim, 'Holder now')).toBe(`${HELD_BY} (not verified)`)
   expect(rowOf(claim, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
-  expect(claim.chips).toEqual(['This name already belongs to another address'])
-  expect(claim.readBy, 'the browser read a call it confirmed, so the sheet names the browser as its reader and no Crypto').toContain('Read by Orivon')
-  expect(claim.readBy).not.toContain(ethereumCryptoName())
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name by demo: now unproven, code proven`])
+  expect(claim.saidChips).toEqual(['This name already belongs to another address'])
+  expect(claim.readBy, 'the installed Crypto reads a declared call as it reads any other, and the sheet names it').toContain(`Read by ${ethereumCryptoName()} (as it names itself)`)
+  expect(claim.chips, 'no word of the reading is drawn as the browser\'s own').toEqual([])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven`])
   const asked = rpc.calls.filter((call) => call.method === 'eth_call' && String((call.params[0] as { to?: string }).to).toLowerCase() === REGISTRY)
   expect(asked.map((call) => String((call.params[0] as { data?: string }).data))).toEqual([`0x${HOLDER_SELECTOR}${labelOf('alice').slice(2)}`])
 
@@ -156,7 +156,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
   expect(rowOf(record, 'Now')).toBe('"https://old.example" (not verified)')
   expect(rowOf(record, 'New')).toBe('"https://new.example"')
   expect(rowOf(record, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name by demo: now unproven, code proven`, `${WORDS_FROM} set-record by demo: now unproven, code proven`])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven`, `${WORDS_FROM} set-record read, code proven`])
 
   const plain = await sheetOf('declared-unlisted', UNLISTED, claimData('alice'))
   expect(plain.headline).toMatch(UNKNOWN)
@@ -171,7 +171,7 @@ it('[app:eth-0-1-sign-leaves-an-unconfirmed-declared-name-call-unread] [app:eth-
   const unlisted = await sheetOf('undeclared-unlisted', UNLISTED, claimData('alice'))
   expect(unlisted.headline).toMatch(UNKNOWN)
   expect(rowOf(unlisted, 'Described by')).toBeUndefined()
-  expect(unlisted.chips).toEqual([])
+  expect(unlisted.saidChips).toEqual([])
 
   const split = await sheetOf('undeclared-split', SPLIT, claimData('alice'))
   expect(split.headline).toMatch(UNKNOWN)
@@ -179,8 +179,7 @@ it('[app:eth-0-1-sign-leaves-an-unconfirmed-declared-name-call-unread] [app:eth-
 
   const moved = await sheetOf('undeclared-moved', MOVED, claimData('alice'))
   expect(moved.headline).toMatch(UNKNOWN)
-  expect(moved.chips[0]).toBe(CHANGED)
-  expect(moved.dangers).toEqual([CHANGED])
+  expect(moved.saidChips[0]).toBe(CHANGED)
   expect(rowOf(moved, 'Described by')).toBeUndefined()
 
   const paid = await sheetOf('undeclared-paid', REGISTRY, claimData('alice'), '0xde0b6b3a7640000')
@@ -202,19 +201,19 @@ it('[app:eth-0-1-sign-warns-when-a-declared-contract-changed-since-its-check] re
   const healthy = await sheetOf('proxy-healthy', PROXY, claimData('alice'))
   expect(healthy.headline).toBe('Register alice.proxied')
   expect(rowOf(healthy, 'Described by')).toBe(`Proxied names, checked by ${FIRST}, ${SECOND}`)
-  expect(healthy.dangers).toEqual([])
+  expect(healthy.saidChips).not.toContain(CHANGED)
 
   const shifted = await sheetOf('proxy-shifted', SHIFTED, claimData('alice'))
   expect(shifted.headline).toMatch(UNKNOWN)
-  expect(shifted.dangers).toEqual([CHANGED])
+  expect(shifted.saidChips).toEqual([CHANGED])
   expect(rowOf(shifted, 'Described by')).toBeUndefined()
   expect([shifted.risk, shifted.confirm]).toEqual([healthy.risk, healthy.confirm])
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name by proxied: now unproven, code proven`, `${WORDS_FROM} not read: implementation-changed`])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven`, `${WORDS_FROM} not read: implementation-changed`])
   const slots = rpc.calls.filter((call) => call.method === 'eth_getStorageAt' && String(call.params[0]).toLowerCase() === SHIFTED)
   expect(slots.length).toBeGreaterThan(0)
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:eth-0-1-sign-reads-a-declared-name-call] says on the sheet of a call that points a name at an address what the name pointed at, read by the browser, and whether this browser published the new address for the site', async () => {
+it('[app:eth-0-1-sign-reads-a-declared-name-call] says on the sheet of a call that points a name at an address what the name pointed at, and whether this browser published the new address for the site', async () => {
   const before = lines().length
   let key = ''
   const mine = await sheetAfter(rig(), 'declared-content-mine', CONTENT, [IPFS], async ({ site, view }) => {
@@ -228,20 +227,20 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] says on the sheet of a call th
   expect(rowOf(mine, 'New')).toBe(`ipns://${key}`)
   expect(rowOf(mine, 'Published here')).toBe('Yes, for this site')
   expect(rowOf(mine, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
-  expect(mine.chips).toEqual([])
+  expect(mine.saidChips).toEqual([])
 
   const foreign = await sheetAfter(rig(), 'declared-content-foreign', CONTENT, [IPFS], async () => setContentData('alice', contenthashOf(`ipns://${FOREIGN_KEY}`)))
   expect(foreign.headline).toBe('Change where alice.demo points')
   expect(rowOf(foreign, 'New')).toBe(`ipns://${FOREIGN_KEY}`)
   expect(rowOf(foreign, 'Published here')).toBeUndefined()
-  expect(foreign.chips).toEqual(['Not published here for this site: make sure you control it'])
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record by demo: now unproven, code proven`, `${WORDS_FROM} set-record by demo: now unproven, code proven`])
+  expect(foreign.saidChips).toEqual(['Not published here for this site: make sure you control it'])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record read, code proven`, `${WORDS_FROM} set-record read, code proven`])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:eth-0-1-sign-draws-the-cautious-words-for-a-names-other-records] draws the cautious words for the other records of a name that a site\'s call changes, as a row the browser wrote itself, outside the box of what the request says', async () => {
+it('[app:eth-0-1-sign-draws-the-cautious-words-for-a-names-other-records] draws the cautious words for the other records of a name that a site\'s call changes, in the box of the Crypto that read the call', async () => {
   const sheet = await sheetAfter(rig(), 'declared-content-other-records', CONTENT, [IPFS], async () => setContentData('alice', contenthashOf(`ipns://${FOREIGN_KEY}`)))
-  expect(sheet.shellRows).toContain(`Other records: ${MAYBE_INHERITED_WORDS}`)
-  expect(sheet.payloadRows.some((row) => row.startsWith('Other records: '))).toBe(false)
+  expect(sheet.payloadRows).toContain(`Other records: ${MAYBE_INHERITED_WORDS}`)
+  expect(sheet.shellRows.some((row) => row.startsWith('Other records: '))).toBe(false)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:eth-0-1-sign-reads-a-declared-name-call-by-its-namehash] draws the hash, says the browser cannot tell which name a call that gives the name only as its hash changes when the page carries no name, and still shows what the hash holds now as the browser read it', async () => {
@@ -253,6 +252,6 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call-by-its-namehash] draws the hash
   expect(rowOf(sheet, 'Now')).toBe(`${CONTENT_HELD_ADDRESS} (not verified)`)
   expect(rowOf(sheet, 'New')).toBe(`ipns://${FOREIGN_KEY}`)
   expect(rowOf(sheet, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
-  expect(sheet.chips).toContain('The browser cannot tell which name this changes')
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record by demo: now unproven, code proven`])
+  expect(sheet.saidChips).toContain('The browser cannot tell which name this changes')
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record read, code proven`])
 }, QA_TEST_TIMEOUT_MS * 2)

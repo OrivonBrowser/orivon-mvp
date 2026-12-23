@@ -1,6 +1,6 @@
-// The coins of a list of addresses, as a payment and a balance read them. The first address is read alone, so a node that cannot answer is found out by one read. The first two are the paying
-// address and its change address, and a read of either that fails fails the whole read, which is no holding and never zero. Any other that cannot be read holds nothing: a smaller sum is the
-// safe direction, and a payment that needs the coin is refused when it is built.
+// The coins of a list of addresses, as a payment and a balance read them. The first address is read alone, so a node that cannot answer is found out by one read. For a payment the first two are
+// the paying address and its change address, and a read of either that fails fails the whole read; any other that cannot be read holds nothing, since a payment that needs the coin is refused when it
+// is built. A balance asks for every address (`every`): a sum short of one is a wrong number, so any read that fails fails it all.
 import { buildableCoins } from '../../../../wallet/btc/btc-build.js'
 import type { BtcNode, Utxo } from './node.js'
 
@@ -27,12 +27,12 @@ async function inPool<In, Out> (given: readonly In[], width: number, run: (one: 
 }
 
 /** Every unspent output of `addresses`, the confirmed and the pooled, each with the address it is at. */
-export async function utxosOf (node: Pick<BtcNode, 'utxos'>, addresses: readonly string[]): Promise<(Utxo & { readonly address: string })[]> {
+export async function utxosOf (node: Pick<BtcNode, 'utxos'>, addresses: readonly string[], options: { readonly every?: true } = {}): Promise<(Utxo & { readonly address: string })[]> {
   const read = async (address: string): Promise<(Utxo & { readonly address: string })[]> => (await node.utxos(address)).map((coin) => ({ ...coin, address }))
   const [first, ...rest] = [...new Set(addresses)]
   if (first === undefined) return []
   const coins = await read(first)
-  const settled = await inPool(rest.map((address, at) => ({ address, paying: at + 1 < PAYING_ADDRESSES })), READ_WIDTH, async ({ address, paying }) => paying ? await read(address) : await read(address).catch(() => []))
+  const settled = await inPool(rest.map((address, at) => ({ address, paying: options.every === true || at + 1 < PAYING_ADDRESSES })), READ_WIDTH, async ({ address, paying }) => paying ? await read(address) : await read(address).catch(() => []))
   return [...coins, ...settled.flat()]
 }
 

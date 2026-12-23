@@ -3,13 +3,14 @@
 // be deterministic: it asks everything that can differ (the browser's answers, a read the host makes) through `Steps`.
 //
 // The wire, as the browser and this file read it:
-// - `event` is plain-wire JSON of `{ kind: 'request', method, args, origin, holds }`, `{ kind: 'done', value }`, `{ kind: 'failed', code, words? }`, `{ kind: 'tick' }` or
-//   `{ kind: 'watch', told }`. `holds` is `[code, group]` rows. A `call` never asks a question: a grant the page lacks ends it `failed` with `denied`.
+// - `event` is plain-wire JSON of `{ kind: 'request', method, args, origin, holds, test? }`, `{ kind: 'done', value }`, `{ kind: 'failed', code, words? }`, `{ kind: 'tick' }` or
+//   `{ kind: 'watch', told }`. `test` names the network the payments of a test build run on, and is never there in a browser a person has. `holds` is `[code, group]` rows. A `call` never asks a question: a grant the page lacks ends it `failed` with `denied`.
 // - `done` carries: for `ask` the rows held after it, for `call` the function's result, for `revoke` whether a row was taken, for `keys` a list (see `KeyAsk` below) and for `pay` the receipt.
 // - `value` of `answer` is plain-wire of the result; `error` is JSON `{ code, message, data? }`; `rows` is JSON `[{ code, group }]`; `target` is JSON `{ code, fn, args }` with `args` the
 //   plain-wire list of arguments; `state` of an `answer` or `events` step is plain-wire of what the page is told now, merged over what the browser holds as told.
 // - A `keys` step names a role as its path (`site:payment`): the browser answers `[{ role, path, publicKey, format? }]` for the keys of the address the site was given, leaving out a
-//   role the wallet cannot fill. A Crypto cannot name those paths, since it is not told them.
+//   role the wallet cannot fill. Another key of the site is named by its path, worked out from the first one's: the browser answers it, with the role `named`, only when it is the one
+//   another address list of the person's gives this site.
 import type { PlainValue } from '../../../wallet/crypto.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 
@@ -73,6 +74,8 @@ export interface PageRequest {
   readonly args: readonly PlainValue[]
   readonly origin: string
   readonly holds: readonly Row[]
+  /** The network the payments of a test build run on. */
+  readonly test?: string
 }
 
 export type PageStart = PageRequest | { readonly kind: 'watch', readonly told: PlainValue } | { readonly kind: 'tick' }
@@ -96,9 +99,9 @@ function startOf (value: unknown): PageStart | undefined {
   if (fields === undefined) return undefined
   if (fields['kind'] === 'tick') return { kind: 'tick' }
   if (fields['kind'] === 'watch') return { kind: 'watch', told: (fields['told'] ?? null) as PlainValue }
-  const { method, args, origin, holds } = fields
+  const { method, args, origin, holds, test } = fields
   if (fields['kind'] !== 'request' || typeof method !== 'string' || !Array.isArray(args) || typeof origin !== 'string' || !Array.isArray(holds) || !holds.every(isRow)) return undefined
-  return { kind: 'request', method, args: args as readonly PlainValue[], origin, holds: holds as readonly Row[] }
+  return { kind: 'request', method, args: args as readonly PlainValue[], origin, holds: holds as readonly Row[], ...(typeof test === 'string' ? { test } : {}) }
 }
 
 function entryOf (event: Record<string, unknown>): Entry | undefined {
@@ -109,6 +112,9 @@ function entryOf (event: Record<string, unknown>): Entry | undefined {
 }
 
 const failed = (error: PageError): PageStep => ({ do: 'fail', error: JSON.stringify(error) })
+
+/** Whether each text of a step is one the rules carry. What a page writes into its request is written out again inside the step, so a request within its own bound may still make one that is not. */
+const fits = (step: PageStep): boolean => [step.state, step.value, step.error, step.rows, step.target].every((text) => text === undefined || text.length <= MAX_PAGE_TEXT)
 
 const INTERNAL: PageError = { code: -32603, message: 'Internal error' }
 
@@ -204,5 +210,6 @@ export async function runPage (event: string, state: string | null, program: Pro
     },
     (error: unknown): PageStep => failed(error instanceof PageFailure ? error.error : refusal(error))
   )
-  return await Promise.race([ran, paused])
+  const answer = await Promise.race([ran, paused])
+  return fits(answer) ? answer : failed(internal)
 }

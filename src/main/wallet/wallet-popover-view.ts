@@ -1,9 +1,12 @@
 // What the wallet popover is sent, and the words and numbers it is made of. Plain data: the popover draws it and decides
 // nothing. Pure: no Electron, no clock, no read.
 import { drawnLine } from '../../standards/decoders/hidden-characters.js'
-import type { WalletNetwork } from './balances.js'
 
-export type PopoverChain = 'ethereum' | 'bitcoin' | 'nostr'
+/** A coin's row, named by its code's title in lower case. */
+export type PopoverChain = string
+
+/** `mainnet`, or the network the assets of a test network name after their `@`. */
+export type WalletNetwork = string
 
 export type BalanceView =
   | {
@@ -25,7 +28,7 @@ export interface RowView {
   readonly name: string
   readonly address: string
   readonly short: string
-  /** Nostr has none. */
+  /** A code with no asset has none. */
   readonly balance?: BalanceView
 }
 
@@ -44,7 +47,10 @@ export interface AccountView {
 
 export interface NetworkOption {
   readonly id: WalletNetwork
+  /** What the switcher says. */
   readonly label: string
+  /** The same with the coin whose network it is, for the pointer's tip. */
+  readonly title: string
 }
 
 /** Where `Open wallet` and the buttons beside it lead: the wallet page, the Accounts list of the Integrations page (where an Account is set up and backed up) or the Send view; main builds the address from its own state. */
@@ -142,8 +148,6 @@ export type PopoverView =
   | { readonly state: 'payments', readonly payments: PaymentsView }
   /** The series of transactions sites are sending, opened from the line above. */
   | { readonly state: 'series', readonly series: SeriesView }
-
-export const NETWORK_LABELS: Readonly<Record<WalletNetwork, string>> = { mainnet: 'Ethereum Mainnet', sepolia: 'Ethereum Sepolia', hoodi: 'Ethereum Hoodi' }
 
 /** Whole units of a smallest-unit amount, cut (never rounded up) to `places` decimals with the zeros after the point dropped. */
 export function formatUnits (units: bigint, decimals: number, places: number): string {

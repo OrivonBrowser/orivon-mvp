@@ -29,7 +29,7 @@ import { registerBareSite, startAppServer } from './use-support.js'
 
 const TARGET = '0x00000000000000000000000000000000000000c1'
 const MANY_PANEL = `${MANY_ORIGIN}/panel.html`
-const WORDS = 'does not match its key'
+const WORDS = 'says the signature does not match the key of your account.'
 const servers: AppServer[] = []
 let chain: EthChain
 let run: AccountRun
@@ -114,8 +114,9 @@ it('[app:eth-0-1-series-signs-in-one-call-with-an-installed-account] asks an Acc
   expect(await askedOne(app, MANY_PRINCIPAL)).toEqual([])
   // The three transactions were built and finished by the fixture Ethereum Crypto the series went through, and the site's address was spelled by it.
   const crypto = await ethCryptoState(app)
-  expect(crypto.prepared, 'the installed Crypto was handed each step of the series to build').toEqual(['signTransaction', 'signTransaction', 'signTransaction'])
-  expect([crypto.calls.prepare, crypto.calls.finish], 'the installed Crypto built and finished one request for each step').toEqual([3, 3])
+  expect(crypto.prepared.at(0), 'the installed Crypto says what the series is before any step of it is built').toBe('sendSeries')
+  expect(crypto.prepared.filter((name) => name !== 'sendSeries'), 'the installed Crypto was handed each step of the series to build, once').toEqual(['signTransaction', 'signTransaction', 'signTransaction'])
+  expect(crypto.calls.finish, 'the installed Crypto finished one request for each step').toBe(3)
   expect(crypto.calls.addressFromKey, 'the address of the site was spelled by the installed Crypto').toBeGreaterThan(0)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
@@ -125,7 +126,8 @@ it('[app:eth-0-1-series-sends-nothing-when-an-installed-account-lies-in-one-step
   const first = await chain.nonceOf(DEVICE_ADDRESS)
   const before = (await chain.sent()).length
   const calls = (await askedMany(app, MANY_PRINCIPAL)).length
-  const built = (await ethCryptoState(app)).calls.prepare
+  const stepsBuilt = async (): Promise<number> => (await ethCryptoState(app)).prepared.filter((name) => name === 'signTransaction').length
+  const built = await stepsBuilt()
   const asked = await pressSend(view, seriesOf(2))
   await allowWithAccount(app)
   const sheet = await waitConfirm(app)
@@ -142,7 +144,7 @@ it('[app:eth-0-1-series-sends-nothing-when-an-installed-account-lies-in-one-step
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
 
   expect(await answerAfter(view, asked)).toEqual({ ok: false, code: 'unavailable' })
-  expect((await ethCryptoState(app)).calls.prepare, 'the installed Crypto built the three requests the Account answered wrong').toBe(built + 3)
+  expect(await stepsBuilt(), 'the installed Crypto built the three requests the Account answered wrong').toBe(built + 3)
   expect((await chain.sent()).length).toBe(before)
   // The places of the series were given back, so the address signs its next transaction at the first of them.
   expect(await chain.nonceOf(DEVICE_ADDRESS)).toBe(first)

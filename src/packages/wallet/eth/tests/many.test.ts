@@ -2,7 +2,7 @@
 // of the totals of a series, the words of its conditions and the facts of a storage plan are those of the readers they were read with, run on the Crypto.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { secp256k1 } from '@noble/curves/secp256k1'
-import { serializeTransaction } from 'viem'
+import { parseTransaction, serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { encodeUpload } from '../../../ethfs/integration/library/encoding.js'
@@ -119,7 +119,7 @@ describe('the words of a condition', () => {
   const words = async (selector: string, result: Uint8Array): Promise<string | undefined> => {
     const checks = encodePlain({ conditions: [{ to: TO, data: call(selector), result }], pointer: null }, 262_144) as string
     const reply = await read()('read', 'ETH_0_1', requests([payload(0)])[0], KEYS, { checks }, null)
-    return reply.facts?.rows.find((row) => row.label === 'Condition')?.value
+    return (reply as { readonly conditions?: readonly string[] }).conditions?.[0]
   }
 
   it('names a known read, the contract in short, and the signer\'s own address as yours', async () => {
@@ -227,12 +227,27 @@ describe('what prepare says of a series', () => {
 
   it('is one transaction for each step, built from the fields the site gave, with no nonce, fee or sender', async () => {
     const reply = await prepare('sendSeries', ask, chain({ estimateGas: 50_000 }))
-    expect(reply).toMatchObject({ ok: true, kind: 'many', asks: 'send 2 transactions, one after another', confirm: 'Send all' })
+    expect(reply).toMatchObject({ ok: true, kind: 'many', asks: 'send 2 transactions, one after another' })
     expect(steps(reply)).toEqual([
       { name: 'signTransaction', args: [{ to: TO, gas: 100_000, chainId: 1, data: hexToBytes('12345678') }], label: 'first', title: 'Swap and stake' },
       { name: 'signTransaction', args: [{ to: TO, gas: 75_000, chainId: 1, value: '0x1' }], estimated: true }
     ])
     expect(reply.checks).toHaveLength(2)
+  })
+
+  it('prepares each step as the transaction the site asked for, at the number the browser placed it at', async () => {
+    const reply = await prepare('sendSeries', ask, chain({ estimateGas: 50_000 }))
+    const net = chain({ gasPrice: '0x3b9aca00', maxPriorityFeePerGas: '0x1', feeHistory: null })
+    const built: unknown[] = []
+    for (const [at, text] of (reply.many ?? []).entries()) {
+      const step = await rulesOver(net)('prepare', 'ETH_0_1', text, SOURCE, null, { place: 7 + at })
+      const { to, data, value, gas, chainId, nonce } = parseTransaction(`0x${Buffer.from((step.request?.payload as Uint8Array).subarray(1)).toString('hex')}`)
+      built.push({ to, data, value: value ?? 0n, gas, chainId, nonce })
+    }
+    expect(built).toEqual([
+      { to: TO, data: '0x12345678', value: 0n, gas: 100_000n, chainId: 1, nonce: 7 },
+      { to: TO, data: undefined, value: 1n, gas: 75_000n, chainId: 1, nonce: 8 }
+    ])
   })
 
   it.each([
@@ -272,7 +287,7 @@ describe('what prepare says of a storage plan', () => {
   it('is one transaction for each step, with the data contract each creates', async () => {
     const reply = await prepare('sendPlan', await planArgument())
     const [chunk] = await planOf('site/a.txt', 'hello')
-    expect(reply).toMatchObject({ ok: true, kind: 'many', asks: 'store 1 file on Ethereum (EthFS)', confirm: 'Sign and send' })
+    expect(reply).toMatchObject({ ok: true, kind: 'many', asks: 'store 1 file on Ethereum (EthFS)' })
     expect(reply.many).toHaveLength(2)
     expect((reply.checks ?? []).map((each) => (decodePlain(each, 262_144) as { pointer: string | null }).pointer)).toEqual([chunk!.pointer.toLowerCase(), null])
   })

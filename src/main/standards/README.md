@@ -63,7 +63,7 @@ test hands it fakes.
 **What it depends on.** [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts) and
 [`../browsing/page-score-lookup.ts`](../browsing/page-score-lookup.ts) for the types `builtin-providers/` is given (and `../browsing/mixed-score-client.ts` for the connection ratings `install-standards.ts` is given),
 [`../../protocols/verifier-host/protocol.ts`](../../protocols/verifier-host/protocol.ts) (its reply types and the read limit) and
-[`resolution/coin-types.ts`](../../protocols/resolution/coin-types.ts) (the coins a name can be paid on and the account of a coin, `call-rules.ts` only), `../registry.ts` (`publishWebsiteScore`),
+[`pay-accounts.ts`](../../standards/pay-accounts.ts) (the coin types a name can be paid on and the shape of an account of each, `call-rules.ts` only), `../registry.ts` (`publishWebsiteScore`),
 [`../../standards/`](../../standards/) (the registry, the official modules, the built-in
 decoders, the call context, the one spelling of a content id), [`../../broker/policy/`](../../broker/policy/) (codes and principals),
 [`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts), [`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) and [`../consent/daily-budget.ts`](../consent/daily-budget.ts) (the bounds of a daily budget and its words, `budget-rows.ts` only),

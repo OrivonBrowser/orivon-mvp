@@ -11,6 +11,8 @@ const MAX_LABEL = 40
 const MAX_CHIP = 64
 const MAX_CHIPS = 4
 const MAX_ROWS = 80
+/** The longest value of a row the standard carries: any message a wallet accepts is drawn whole within it. */
+export const MAX_VALUE = 327_685
 
 const decoder = createEthDecoder({})
 const unescaped = (part: string): string => part.replaceAll('\\|', '|')
@@ -28,11 +30,11 @@ export function ethFacts (payload: Uint8Array): CryptoFacts | null {
       const text = part.slice(WARNING.length)
       const chip = chips.length < MAX_CHIPS
       if (chip) chips.push({ kind: 'caution', text: cut(text, MAX_CHIP) })
-      if (!chip || text.length > MAX_CHIP) rows.push({ label: 'Warning', value: text })
+      if (!chip || text.length > MAX_CHIP) rows.push({ label: 'Warning', value: cut(text, MAX_VALUE) })
       continue
     }
     const at = part.indexOf(': ')
-    rows.push(at > 0 ? { label: cut(part.slice(0, at), MAX_LABEL), value: part.slice(at + 2) } : { label: 'Detail', value: part })
+    rows.push(at > 0 ? { label: cut(part.slice(0, at), MAX_LABEL), value: cut(part.slice(at + 2), MAX_VALUE) } : { label: 'Detail', value: cut(part, MAX_VALUE) })
   }
   return { headline: cut(first, MAX_HEADLINE), rows: rows.slice(0, MAX_ROWS), chips }
 }

@@ -1,7 +1,7 @@
 // The contracts name resolvers have declared, as the claims a new declaration may not repeat: one integration answers for a contract.
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import type { ClaimedContract } from '../../wallet/eth/name-call-check.js'
+import type { ClaimedContract } from './name-call-check.js'
 
 /** The contracts one declaration lists, each claimed by the integration's name; none for a declaration that lists none. */
 export function claimsOf (declaration: Integration): readonly ClaimedContract[] {

@@ -56,7 +56,7 @@ describe('the file of payments in progress', () => {
   })
 
   it('reads back the earlier transaction a leg sent that no block has shown, and keeps a record whose transaction is not one as unreadable', () => {
-    const pending = { chainId: 1, from: PAYEE, nonce: 7, txid: `0x${'cd'.repeat(32)}`, sentAt: NOW }
+    const pending = { chainId: 1, from: PAYEE, nonce: 7, txid: `0x${'cd'.repeat(32)}`, sentAt: NOW, signedHex: '02f8aa' }
     const kept = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'allowance', pending }), storedLeg({ leg: legOf(true) })] })
     expect(readFile(fileText([kept]), KNOWN).payments).toEqual([kept])
     const damaged = (change: (leg: Record<string, any>) => void) => {
@@ -68,6 +68,10 @@ describe('the file of payments in progress', () => {
     expect(damaged((leg) => { leg.pending.txid = '0x12' })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
     expect(damaged((leg) => { leg.pending.from = 'a service said this' })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
     expect(damaged((leg) => { leg.pending.nonce = -1 })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
+    for (const bytes of ['02F8', 'x', 7]) expect(damaged((leg) => { leg.pending.signedHex = bytes })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
+    // A record an earlier version wrote has no bytes, and is read.
+    const { signedHex: _signedHex, ...bare } = pending
+    expect(damaged((leg) => { delete leg.pending.signedHex }).payments[0]?.legs[0]?.pending).toEqual(bare)
     expect(damaged((leg) => { leg.pending.chainId = 0.5 })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
   })
 

@@ -24,7 +24,7 @@ describe('a call that is no longer wanted', () => {
   }
 
   it('signs nothing and writes nothing when Confirm comes after the deadline, even from a sheet that did not end', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.ignoreAbort = true
     const tab = fixture.newTab(1)
     const call = fixture.call('ETH_0_1', 'signMessage', [message], { tab, deadlineMs: 120 })
@@ -32,7 +32,7 @@ describe('a call that is no longer wanted', () => {
   })
 
   it('signs nothing and writes nothing when Confirm comes after the page cancelled the call', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.ignoreAbort = true
     const tab = fixture.newTab(1)
     const cancel = new AbortController()
@@ -41,7 +41,7 @@ describe('a call that is no longer wanted', () => {
   })
 
   it('closes its sheet when the call ends', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     const tab = fixture.newTab(1)
     const cancel = new AbortController()
     const call = fixture.call('ETH_0_1', 'signMessage', [message], { tab }, cancel.signal)
@@ -53,7 +53,7 @@ describe('a call that is no longer wanted', () => {
   })
 
   it('signs nothing when the page left the site while the sheet was up', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     const tab = fixture.newTab(1)
     const call = fixture.call('ETH_0_1', 'signMessage', [message], { tab })
     const sheet = await nextSheet(fixture)
@@ -67,7 +67,7 @@ describe('a call that is no longer wanted', () => {
 
 describe('where a signature is asked', () => {
   it('asks a call with no live tab on the wallet\'s page, for an integration with no site at the root of its chain', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const signature = await fixture.call('ETH_0_1', 'signMessage', [message], { caller: INTEGRATION }) as Uint8Array
     expect(signature).toHaveLength(65)
@@ -79,7 +79,7 @@ describe('where a signature is asked', () => {
   })
 
   it('never anchors a site\'s call: with its tab gone, it is refused and nothing is opened', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     tab.alive = false
@@ -90,7 +90,7 @@ describe('where a signature is asked', () => {
   })
 
   it('asks an integration that works for a site on that site\'s tab, naming both', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(5)
     await fixture.call('ETH_0_1', 'signMessage', [message], { caller: INTEGRATION, onBehalfOf: SITE, sender: 5 })
@@ -102,7 +102,7 @@ describe('where a signature is asked', () => {
   })
 
   it('does not ask that integration\'s call on a tab that moved to another site', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(5)
     tab.origin = OTHER_SITE
@@ -111,7 +111,7 @@ describe('where a signature is asked', () => {
   })
 
   it('keeps two tabs\' sheets apart: each carries its own caller and its own facts, and each answer signs its own request', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     const first = fixture.newTab(1)
     const second = fixture.newTab(2, OTHER_SITE)
     const one = fixture.call('ETH_0_1', 'signMessage', [new TextEncoder().encode('first message')], { tab: first })
@@ -134,7 +134,7 @@ describe('the score of what a request does', () => {
   const transaction = (to: string, data: Uint8Array): { to: string, data: Uint8Array } => ({ to, data })
 
   it('is the lower of the token\'s and the spender\'s for an approval, and never the token\'s alone', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     fixture.scores.set(`caip10:eip155:1:${TOKEN}`, 4)
@@ -151,7 +151,7 @@ describe('the score of what a request does', () => {
   })
 
   it('is severe for an approval with no practical limit, whatever it is rated', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     await fixture.call('ETH_0_1', 'signTransaction', [transaction(TOKEN, approve((1n << 256n) - 1n))], { tab })
@@ -159,7 +159,7 @@ describe('the score of what a request does', () => {
   })
 
   it('is the contract\'s own for a call that gives nobody power', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     fixture.scores.set(`caip10:eip155:1:${TOKEN}`, 4)
@@ -169,7 +169,7 @@ describe('the score of what a request does', () => {
   })
 
   it('is not asked for at all for a message', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     await fixture.call('ETH_0_1', 'signMessage', [message], { tab: fixture.newTab(1) })
     expect(fixture.scored).toEqual([])

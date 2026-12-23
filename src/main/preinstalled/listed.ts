@@ -277,7 +277,7 @@ export function paymentCarriesOf (packets: readonly PacketListing[] = PREINSTALL
   return packets.flatMap((packet) => {
     try {
       const origin = originOf(packet)
-      return (packet.carries ?? []).filter(isPaymentCarry).map(({ payment, declaration, beside, leg, earlier }): LegCarry => ({ payment, to: `${origin}#${declaration}`, ...(beside === undefined ? {} : { beside }), leg, ...(earlier === undefined ? {} : { earlier }) }))
+      return (packet.carries ?? []).filter(isPaymentCarry).map(({ payment, declaration, beside, leg, earlier, keepsUnread }): LegCarry => ({ payment, to: `${origin}#${declaration}`, ...(keepsUnread === undefined ? {} : { keepsUnread }), ...(beside === undefined ? {} : { beside }), leg, ...(earlier === undefined ? {} : { earlier }) }))
     } catch {
       return []
     }

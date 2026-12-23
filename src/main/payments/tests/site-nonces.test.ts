@@ -5,7 +5,7 @@ import { codeOf, ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/walle
 import { patienceOf, placeTransaction, WAIT_FOR_ADDRESS_MS } from '../../wallet/site-transaction.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
 import type { Session } from '../../wallet/wallet-session.js'
-import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
+import { PROBE_EVERY_MS } from '../executors/place-ledger.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import { KEY, leaveAfterSigning, later, nonceOf, pass, PAYEE, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'

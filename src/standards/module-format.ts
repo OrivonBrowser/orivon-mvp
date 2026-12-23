@@ -223,6 +223,8 @@ export interface StandardModule {
   readonly description: string
   /** Only internal principals use this code; a site's ask for it is treated exactly like an unknown code. */
   readonly browserOnly?: true
+  /** A `browserOnly` code an integration may use as it uses any other, on its own grant; a site's and an extension's ask is still treated as for an unknown code. */
+  readonly openToIntegrations?: true
   /** The core answers this code; no integration may provide it. */
   readonly coreAnswered?: true
   /** The router picks providers by this argument of every page-visible function. */

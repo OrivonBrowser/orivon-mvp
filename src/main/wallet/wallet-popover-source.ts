@@ -1,5 +1,5 @@
 // What one window's wallet popover is built from: this process's wallet, read when the popover is asked for and not before, so a window
-// made ahead of the wallet still opens. The window's own facts (is it private, are test networks on, how is the Ethereum node) come in
+// made ahead of the wallet still opens. The window's own facts (is it private, are test networks on, how is a chain's node) come in
 // as functions.
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
@@ -14,7 +14,8 @@ import { walletServices } from './wallet-subsystem.js'
 export interface WindowFacts {
   readonly isPrivate: boolean
   readonly testnets: () => boolean
-  readonly ethNode: () => 'on' | 'starting' | 'off'
+  /** How the node that answers a network module is. */
+  readonly nodeWord: (module: string) => 'on' | 'starting' | 'off'
   /** Puts text on the clipboard. */
   readonly copy: (text: string) => void
 }
@@ -28,14 +29,17 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
     allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.type === 'account' && allowedInPrivateWindows(entry)) ?? false,
     sources: async () => await (walletReaders()?.service.sources() ?? Promise.reject(new Error('the wallet has not started'))),
     accountOf: (entryId) => walletReaders()?.service.accountOf(entryId),
+    speller: (code) => walletReaders()?.service.speller(code),
     triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
-    balances: {
-      peek: (query) => walletReaders()?.balances.peek(query) ?? { ethereum: { state: 'none' }, bitcoin: { state: 'none' }, prices: {} },
-      read: async (query) => await (walletReaders()?.balances.read(query) ?? Promise.reject(new Error('the wallet has not started')))
+    holdings: {
+      peek: (query) => walletReaders()?.holdings.peek(query) ?? { balance: { state: 'none' } },
+      read: async (query) => await (walletReaders()?.holdings.read(query) ?? Promise.reject(new Error('the wallet has not started')))
     },
+    assets: () => walletReaders()?.assets() ?? [],
+    title: (code) => walletReaders()?.title(code) ?? code,
     recent: (limit) => walletServices()?.signingLog.recent(limit) ?? [],
     testnets: facts.testnets,
-    ethNode: facts.ethNode,
+    nodeWord: facts.nodeWord,
     now
   })
   return {
@@ -45,10 +49,10 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
       build: async (selection, reads) => walletReaders() === undefined && !facts.isPrivate ? { view: { state: 'setting-up' } } : await summary.build(selection, reads)
     },
     onBalances: (listener) => {
-      // A popover opened before the wallet started has no balance reader yet: it takes it, and redraws, when the wallet's state changes.
-      let stopBalances = walletReaders()?.balances.onChange(listener)
+      // A popover opened before the wallet started has no holdings reader yet: it takes it, and redraws, when the wallet's state changes.
+      let stopBalances = walletReaders()?.holdings.onChange(listener)
       const stopReaders = onWalletReaders(() => {
-        stopBalances ??= walletReaders()?.balances.onChange(listener)
+        stopBalances ??= walletReaders()?.holdings.onChange(listener)
         listener()
       })
       return () => { stopBalances?.(); stopReaders() }

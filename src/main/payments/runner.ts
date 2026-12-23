@@ -424,7 +424,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
 
   function resume (): void {
     if (inert) return
-    tellExecutors(payments, executorFor, log)
+    tellExecutors(payments, executorFor, log, deps.adoptStep, deps.readBack)
     for (const payment of [...payments]) {
       const first = payment.legs[0] as StoredLeg
       // A first signature that was never given is not asked for at a later launch (nothing has moved); one that sent an allowance first is ended and kept, saying so, and not signed late.
@@ -453,7 +453,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     letGo: (id) => siteHolds.press(id, payments),
     dismiss,
     setAside: files.setAside,
-    problems: () => problemsOf({ payments, parked, slow, ...files.problems() }),
+    problems: () => problemsOf({ payments, parked, slow, unreadableAt: deps.carries?.find((carry) => carry.keepsUnread === true)?.to ?? '', ...files.problems() }),
     pending: () => pendingPayments(payments, deps.heldSends?.() ?? new Set<string>()),
     onChange: (listener) => {
       listeners.add(listener)

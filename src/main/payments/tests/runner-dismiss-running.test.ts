@@ -6,11 +6,11 @@ import { join } from 'node:path'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET } from '../../../payments/assets.js'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { LegExecutor } from '../executors/executor.js'
-import type { BtcPort } from '../executors/ports.js'
+import type { BtcNode as BtcPort } from '../executors/tests/rig-nodes.js'
 import { createUnresolvedSends } from '../executors/unresolved-sends.js'
 import { ask, BTC_PAYEE, coinOf, fundedCoin, PAYER, rig as directRig } from '../executors/tests/rig.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
@@ -74,12 +74,12 @@ describe('a Bitcoin send dismissed while its driver waits on a node', () => {
     const ledger = createUnresolvedSends()
     const executor = r.executor(ledger)
     const first = fundedCoin(1)
-    const other = coinOf(r.btc.world, 2, 1_000_000)
+    const other = coinOf(r.btc.world, 2, 2_000_000)
     r.btc.world.coins = [first]
     // The first send is taken and never shown; the second step's read of the node is the one that is slow.
-    const node = slowConfirmations(r.btc.port, (calls) => calls === 2)
+    const node = slowConfirmations(r.btc.port, () => ledger.sends().length === 1)
     const dir = dirOf()
-    const runner = runnerOver(executor, DIRECT_TRANSFER_ID, dir)
+    const runner = runnerOver(executor, TRANSFER_ID, dir)
     const confirmed = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE)
     const id = begin(runner, confirmedPayment({ payer: PAYER, legs: [confirmed.leg], details: [{ destination: BTC_PAYEE }], first: confirmed.prepared, unit: { symbol: 'BTC', decimals: 8 }, amount: '0.0025', waived: [] }))
     await node.reached

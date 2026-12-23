@@ -1,11 +1,11 @@
 // Starting a send from the wallet page: it pays what main kept of the lookup, holds the send in the book from before the payment starts until its payment ends in any way, and ends
 // a send the person has not yet paid when the lookup it came from runs out.
+import { ethPayload } from '../../../../test/support/recorded-coin-bytes.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignRequest } from '../../../wallet/account.js'
-import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import type { InternalCaller } from '../../pages/internal-ipc.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
 import { ownSendPayer } from '../own-send-origin.js'
@@ -17,6 +17,7 @@ import { createSendLookups, RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HE
 import { createSendStats } from '../send-stats.js'
 import { walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
+import { DECLARED, judgeRecipient } from './send-asset-rows.js'
 
 
 const ACCOUNT = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
@@ -50,7 +51,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   }
   const callInternal = (async () => { state.asked += 1; return await Promise.resolve(state.answer) }) as unknown as StandardRouter['callInternal']
   const stats = createSendStats()
-  const lookups = createSendLookups({ callInternal, now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
+  const lookups = createSendLookups({ callInternal, recipient: judgeRecipient, now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
   const book: SendBook = createSendBook()
   const held: SendEntry[] = []
   const realHold = book.hold.bind(book)
@@ -75,6 +76,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
      ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
     
     send: {
+      assets: () => DECLARED,
       testNetworks: () => state.testNetworks,
       ethereumChain: async () => await Promise.resolve(state.chain),
       from: async () => await Promise.resolve(undefined),

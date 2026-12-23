@@ -17,7 +17,7 @@ export const NOSTR_CRYPTO_READ_BY = readByLine(NOSTR_CRYPTO_NAME)
 /** What the host of the fixture Crypto says it was asked, and how it behaves. */
 export interface NostrCryptoState {
   readonly calls: { readonly addressFromKey: number, readonly prepare: number, readonly read: number, readonly finish: number }
-  /** How many calls of `page` the door `testCoin` was given, and the bytes of each request `read` was handed, as hex. */
+  /** How many calls of `page` the door `TestProviders.CoinProvider` was given, and the bytes of each request `read` was handed, as hex. */
   readonly pageCalls: number
   readonly readPayloads: readonly string[]
   readonly behaviour: Record<string, boolean | number>
@@ -28,7 +28,7 @@ export async function misbehaveNostrCrypto (app: ElectronApplication, change: Re
   await misbehaveSiteCrypto(app, NOSTR_CRYPTO_PRINCIPAL, change)
 }
 
-/** The files of the site that offers the fixture Crypto, with its tree declared as a site's is. Its pages' `window.nostr` is answered by it; `testDoor` adds the door `testCoin`. */
+/** The files of the site that offers the fixture Crypto, with its tree declared as a site's is. Its pages' `window.nostr` is answered by it; `testDoor` adds the door `TestProviders.CoinProvider`. */
 export async function nostrCryptoSite (options: Parameters<typeof testCryptoSiteFiles>[0] & { testDoor?: boolean } = {}): Promise<Awaited<ReturnType<typeof withDeclaredTree>>> {
   const { testDoor = false, ...rest } = options
   const doors = await fixtureDoors('nostr')

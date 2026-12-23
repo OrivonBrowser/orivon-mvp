@@ -4,13 +4,12 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
 import type { LegRequest } from '../../../../payments/types.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { confirmedLeg } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from '../executor.js'
-import { createNonceLedger } from '../nonce-ledger.js'
+import { createPlaceLedger } from '../place-ledger.js'
 import { PortError } from '../ports.js'
-import type { NonceLedger } from '../nonce-ledger.js'
-import { ask, ETH_ADDRESS, NOW, PAYEE, rig } from './rig.js'
+import type { PlaceLedger } from '../place-ledger.js'
+import { ask, directExecutor, ETH_ADDRESS, NOW, PAYEE, rig } from './rig.js'
 import { channelRig } from './channel-rig.js'
 
 const KEY = `1:${ETH_ADDRESS.toLowerCase()}`
@@ -19,8 +18,8 @@ const ETH = ethereumAsset('mainnet', 'ETH')
 const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
 /** A ledger on `now` that holds the address of the rigs until ten minutes after `now`. */
-function heldLedger (now: () => number): NonceLedger {
-  const nonces = createNonceLedger(now)
+function heldLedger (now: () => number): PlaceLedger {
+  const nonces = createPlaceLedger(now)
   nonces.take(KEY, 4)
   nonces.hold(KEY, 4, now() + 600_000)
   return nonces
@@ -29,7 +28,7 @@ function heldLedger (now: () => number): NonceLedger {
 const outcomeOf = async (promise: Promise<unknown>): Promise<unknown> => await promise.then(() => undefined, (caught: unknown) => caught)
 
 interface Case {
-  readonly nonces: NonceLedger
+  readonly nonces: PlaceLedger
   /** Begins the payment; `waiting` is what the runner hands the executor to be told when the payment waits for the address. */
   readonly start: (signal: AbortSignal, waiting?: (waiting: boolean) => void) => Promise<unknown>
   readonly signs: () => number
@@ -46,7 +45,7 @@ async function direct (): Promise<Case> {
   const plain = rig()
   const clock = { now: NOW }
   const nonces = heldLedger(() => clock.now)
-  const executor = createDirectTransferExecutor({ now: () => clock.now, monotonic: () => clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+  const executor = directExecutor({ now: () => clock.now, monotonic: () => clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
   const leg = await plain.confirm(ask(ETH, 10n ** 17n), PAYEE)
   return { nonces, start: async (signal, waiting) => await executor.start(told(leg, waiting), signal), signs: () => plain.eth.world.signs, lapse: () => {}, drain: () => { plain.eth.world.coin = 0n } }
 }
@@ -110,7 +109,7 @@ describe('the signatures of one leg of an installed facilitator', () => {
   it('are one turn of the ledger in a leg of an installed facilitator whose steps are several', async () => {
     const r = channelRig()
     r.world.from = 'DAI'
-    const nonces = createNonceLedger(() => r.world.now)
+    const nonces = createPlaceLedger(() => r.world.now)
     const events: string[] = []
     let asked = false
     const base = r.ports.sign.ethereum
@@ -132,7 +131,7 @@ describe('the signatures of one leg of an installed facilitator', () => {
 
 describe('a leg the runner ends without a step of its own', () => {
   interface Signed {
-    readonly nonces: NonceLedger
+    readonly nonces: PlaceLedger
     readonly executor: LegExecutor
     readonly state: LegState
     /** The rig of a direct transfer, whose node a test can make time out. */
@@ -141,21 +140,21 @@ describe('a leg the runner ends without a step of its own', () => {
 
   async function signedDirect (): Promise<Signed> {
     const plain = rig()
-    const nonces = createNonceLedger(() => NOW)
-    const executor = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    const nonces = createPlaceLedger(() => NOW)
+    const executor = directExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
     return { nonces, executor, plain, state: await executor.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), plain.signal) }
   }
 
   async function signedChannel (): Promise<Signed> {
     const r = channelRig()
     r.world.from = 'DAI'
-    const nonces = createNonceLedger(() => r.world.now)
+    const nonces = createPlaceLedger(() => r.world.now)
     const executor = r.executor({ nonces })
     return { nonces, executor, state: await executor.start(await r.confirm(PAYEE), r.signal) }
   }
 
   const signed: ReadonlyArray<readonly [string, () => Promise<Signed>]> = [['a direct transfer', signedDirect], ['a leg of an installed facilitator', signedChannel]]
-  const floorOf = async (nonces: NonceLedger): Promise<number> => await nonces.exclusive(KEY, async (floor) => floor)
+  const floorOf = async (nonces: PlaceLedger): Promise<number> => await nonces.exclusive(KEY, async (floor) => floor)
 
   it.each(signed)('gives the nonce of %s back when nothing of it reached the network, and only that one', async (_name, make) => {
     const { nonces, executor, state } = await make()

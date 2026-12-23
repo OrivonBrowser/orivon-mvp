@@ -19,7 +19,8 @@ import { createBtcPage } from './page/index.js'
 /** The longest text a call or an answer carries: the standard's own bound. */
 const MAX_TEXT = 262_144
 const MAX_PAYLOAD = 262_144
-const MAX_KEYS = 64
+const MAX_KEYS = 128
+const MAX_LISTS = 64
 const NETWORKS: readonly string[] = ['mainnet', 'testnet', 'regtest']
 const MAX_OWN = 256
 
@@ -57,7 +58,7 @@ function aboutOf (value: unknown): BtcAbout | undefined {
   const own = about['own']
   const lists = about['lists']
   if (own !== undefined && (!Array.isArray(own) || own.length > MAX_OWN || !own.every((index) => typeof index === 'number'))) return undefined
-  if (lists !== undefined && (!Array.isArray(lists) || lists.length > MAX_KEYS || !lists.every((list) => typeof record(list)?.['id'] === 'string' && typeof record(list)?.['label'] === 'string'))) return undefined
+  if (lists !== undefined && (!Array.isArray(lists) || lists.length > MAX_LISTS || !lists.every((list) => typeof record(list)?.['id'] === 'string' && typeof record(list)?.['label'] === 'string'))) return undefined
   return { ...(about['internal'] === true ? { internal: true } : {}), ...(own === undefined ? {} : { own: own as number[] }), ...(lists === undefined ? {} : { lists: lists as NonNullable<BtcAbout['lists']> }) }
 }
 

@@ -2,7 +2,6 @@
 // sheet that ask the person (`pay-request.ts`). The wallet's own timers run on the clock the test moves; the gate and the sheet are the real ones or stand-ins as the test says.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSendBegin, LOOKUP_EXPIRED_WORDS, SEND_REREAD_MS } from '../../wallet/send-begin.js'
-import { sendAssets } from '../../wallet/send-assets.js'
 import { createSendBook } from '../../wallet/send-book.js'
 import type { SendEntry } from '../../wallet/send-book.js'
 import type { HeldLookup } from '../../wallet/send-lookups.js'
@@ -11,12 +10,13 @@ import { createOwnSends } from '../own-send.js'
 import { createPayRequests } from '../pay-request.js'
 import type { PayRequests } from '../pay-request.js'
 import type { PaymentEnd, PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
+import { offeredAssets } from '../../wallet/tests/send-asset-rows.js'
 
 const NOW = 1_800_000_000_000
 const TEN_MINUTES = 10 * 60_000
 const ACCOUNT = '0x52908400098527886E0F7030069857D2E4169EE7'
 const TXID = `0x${'ab'.repeat(32)}`
-const ETH = sendAssets(false)[0] as ReturnType<typeof sendAssets>[number]
+const ETH = offeredAssets(false)[0] as ReturnType<typeof offeredAssets>[number]
 
 const tick = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)); await new Promise((resolve) => setImmediate(resolve)) }
 

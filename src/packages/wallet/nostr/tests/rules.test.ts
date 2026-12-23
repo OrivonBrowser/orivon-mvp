@@ -46,7 +46,7 @@ describe('what a call of NOSTR_0_1 asks for', () => {
 
   it('hands the Account the cipher call at the site\'s path, and the facts the bytes of the same peer and text', async () => {
     const sealed = await prepare('nip44Encrypt', PEER, 'meet at noon')
-    expect(sealed).toMatchObject({ ok: true, kind: 'cipher', asks: 'encrypt a private message', confirm: 'Encrypt', cipher: { direction: 'encrypt', path: PATH, peer: hexToBytes(PEER), payload: bytes('meet at noon') } })
+    expect(sealed).toMatchObject({ ok: true, kind: 'cipher', asks: 'encrypt a private message', cipher: { direction: 'encrypt', path: PATH, peer: hexToBytes(PEER), payload: bytes('meet at noon') } })
     expect(sealed['request']).toMatchObject({ path: PATH, scheme: 'nip44-v2', payloadType: 'nip44-v2' })
     const { facts, risk } = await read(sealed['request'])
     expect(riskLevelOf(risk as number)).toBe('high')
@@ -55,7 +55,7 @@ describe('what a call of NOSTR_0_1 asks for', () => {
 
     const payload = new TextDecoder().decode(encrypt(bytes('meet at noon'), conversationKey(KEY, hexToBytes(PEER))))
     const opened = await prepare('nip44Decrypt', PEER, payload)
-    expect(opened).toMatchObject({ ok: true, kind: 'cipher', asks: 'read a private message', confirm: 'Read', cipher: { direction: 'decrypt', payload: bytes(payload) } })
+    expect(opened).toMatchObject({ ok: true, kind: 'cipher', asks: 'read a private message', cipher: { direction: 'decrypt', payload: bytes(payload) } })
     const reading = await read(opened['request'])
     expect(riskLevelOf(reading['risk'] as number)).toBe('high')
     expect(JSON.stringify(reading['facts'])).toContain('Read a private message from npub1')

@@ -5,7 +5,6 @@
 // under plain vitest.
 import { randomUUID } from 'node:crypto'
 import { parseUnits } from '../../payments/units.js'
-import { recipientText } from '../../protocols/resolution/coin-types.js'
 import type { RecheckOutcome, SendLookups } from './send-lookups.js'
 import { RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS } from './send-lookups.js'
 import { sendFacts } from './send-facts.js'
@@ -23,8 +22,6 @@ export const SEND_KEPT_LIMIT = 16
 /** How often a payment whose state could not be read is read again, for as long as it is held. */
 export const SEND_REREAD_MS = 15_000
 
-const ETHEREUM_COIN = 60
-const BITCOIN_COIN = 0
 const MAX_ID = 64
 const MAX_AMOUNT = 80
 
@@ -122,9 +119,8 @@ export function createSendBegin (host: SendBeginHost): {
       const units = parseUnits(amount, asset.decimals)
       const paid = paidAsset(asset)
       if (!units.ok || paid === undefined) return notStarted(number, 'invalid')
-      // The account in the one spelling the signature is read back in, so the book finds it by the bytes: a resolver's own spelling is never the key.
-      const account = recipientText(asset.kind === 'bitcoin' ? BITCOIN_COIN : ETHEREUM_COIN, held.account)
-      if (typeof account !== 'string') return notStarted(number, 'stale')
+      // Held in the one spelling its Crypto writes (`send-lookups.ts`), so the book finds it by the bytes.
+      const account = held.account
       const book = host.book()
       const door = host.door()
       if (book === undefined || door === undefined) return notStarted(number, 'unavailable')

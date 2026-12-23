@@ -355,3 +355,6 @@ export const STORAGE_CARRY_PORT_MESSAGE = 'orivon-storage-carry-port:'
 
 /** Ordinary tab's top frame -> main: a service worker controls the document that just began, so the shell can tell a page its worker answered from one nothing answered. See ./sessions/worker-control.ts. */
 export const WORKER_CONTROL_CHANNEL = 'orivon-worker-control:report'
+
+/** An ordinary tab's top frame -> main, synchronous (`ipcRenderer.sendSync`), once as its document starts: the names pages find coins under, which the page's first script must find. The message holds nothing, and main answers from memory. See ./shell/page-doors-list.ts. */
+export const PAGE_DOORS_CHANNEL = 'orivon-page-doors:list'

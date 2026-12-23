@@ -80,7 +80,7 @@ lower-case hexadecimal digits.
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
 | `account` | Key holding and signing | `descriptors` (required), `hid?`, `camera?` | `page` |
-| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes`, `page?` (at most 4 names pages find the coin under, as data the browser draws them from; this build reads them and draws none), `assets?` (at most 64 coins and tokens that can be held and paid with it; this build reads them and uses none) | `page` |
+| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes`, `page?` (at most 4 names pages find the coin under, as data the browser draws them from; `codes` of one names the node codes its requests may call as the page), `assets?` (at most 64 coins and tokens that can be held and paid with it), `sends?` (at most 8 node functions the browser itself sends a signed payment through) | `page` |
 | `address-list` | Addresses for a crypto code | `codes`, `paths?` (only with `data`: section Hosting shapes) | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_2` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `tunnelOnly?`, `net?` | `page` |
@@ -547,7 +547,9 @@ the others of the same site still are.
 gathering, tunnel, protocol) uses no code that reaches keys, addresses, an Account or payments. A type that holds
 keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
 whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
-profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
+profile, prices and scores. It uses no group in section `write` (what a crypto names in `sends` and in the `codes` of a page's name is no
+use of its own: the browser sends what the person signed, and a page's request runs on the page's grants;
+`main/integrations/crypto-nodes.ts` holds both to Orivon's codes of a chain's nodes), and no read whose argument picks the party
 it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may use those, and the prompt
 names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
 No type but an AI agent uses a code that reaches keys, addresses or payments beside another that can send data out: an
@@ -835,7 +837,7 @@ a resolver lists it in `codes` beside a code that looks names up (`NAMES_0_1`, `
 that provides it, and a payment power inside `NAMES_0_3` would tie it to the power to send a name to a server. The manifest refuses `NAMES_PAY_0_1` alone, because a row
 that answered payments and nothing else would leave every name of its namespace unloadable. A resolver that lists it says so at install ("says which account a name is paid
 to"), at the risk of the type, and its reach is `sends`, as `resolve`'s is. The coin type is ENSIP-9's number: `0` Bitcoin, `60` Ethereum, `0x80000000` together with a chain id from 2 for an EVM chain.
-`src/protocols/resolution/coin-types.ts` says which of them a name may be paid on and reads an account from text or from ENSIP-9 bytes: an EVM account in EIP-55 case, the zero account
+`src/standards/pay-accounts.ts` says, from the standard's own data (`pay-accounts.json`), which of them a name may be paid on and reads an account from text, and the ENS package reads one from ENSIP-9 bytes (`src/packages/ens/integration/coin-types.ts`): an EVM account in EIP-55 case, the zero account
 as `null`, a mainnet Bitcoin address in lower case and never a testnet one. The router keeps three rules for `payTo` (`src/main/standards/call-rules.ts`). A coin type this build cannot check an account of ends the call `invalid` before any resolver is asked. The first
 resolver of the name's namespace in the person's order that lists the code answers alone: when it fails, times out or is not to be asked, the call ends and no other resolver is asked in its place,
 which `resolve`'s walk still does, because asking a second row only when the first is down would change who decides where money goes. A row the person has not turned off keeps that place when it cannot answer (revoked by Orivon, passed over for failing, asking, stopped or with no provider running): the call ends `unavailable` at it, and only a row the person turned off is skipped. And the answer is written in its canonical text, or the call
@@ -1159,11 +1161,24 @@ How each is hosted, and what a page or a component is handed, is in [`integratio
 
 None of them needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
 
+## A Crypto's page names, assets and sends
+
+A `crypto` declaration says more than its codes (`src/contracts/crypto-integration.ts`), all of it data the browser reads:
+
+- `page`: the names pages find its coin under, such as `window.ethereum`, with their functions, events, failures and announcement. The browser draws them, no code of the
+  Crypto runs in a page, and each request is answered by the Crypto's `page` function one step at a time, under the page's own grants. A name is one the coin's file
+  lists or `CoinProviders.Coin`; `quiet` is what the browser answers a site that holds nothing of the coin.
+- `assets`: what can be held and paid, which the send form, the popover and the payments read.
+- `sends`: the node code, function and form that take a signed transaction. The browser sends there the bytes the person signed; no Crypto may use a code that can send.
+
+The Crypto's `read` says what the person is shown on a sheet and its `finish` whether the Account's answer is the signature. What one for `CRYPTO_RULES_0_2` must do:
+[`crypto-rules-0-2.md`](../../src/standards/official/crypto-rules-0-2.md).
+
 ## The panel
 
 An account or a payment integration often has something to show while a person confirms an
 operation: the steps on a hardware device, its options, a QR code. `panel` names that page. The
-browser draws the frame (who asks, the Web3 Score), the facts it decoded from the payload itself,
+browser draws the frame (who asks, the Web3 Score), the facts of the request as the installed Crypto read it,
 and the Reject and Confirm buttons; the panel fills the space between. It is sandboxed at the
 integration's own origin, it can reject, and it cannot confirm.
 

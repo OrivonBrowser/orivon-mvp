@@ -7,11 +7,11 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createDirectTransferExecutor } from '../../../main/payments/executors/direct-transfer.js'
-import type { EthTransaction, PaymentPorts } from '../../../main/payments/executors/ports.js'
-import { createNonceLedger } from '../../../main/payments/executors/nonce-ledger.js'
+import type { EthTransaction } from '../../../main/payments/executors/ports.js'
+import type { RigPorts as PaymentPorts } from '../../../main/payments/executors/tests/rig-nodes.js'
+import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
-import { createDirectTransferFacilitator, DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { directExecutor, TRANSFER_ID, transferFacilitator } from '../../wallet/transfer/tests/transfer-facilitator.js'
 import type { PaymentAsk } from '../../../payments/types.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { ANVIL_ACCOUNTS, skipReason, startAnvil } from '../../../../test/support/devnets/anvil.js'
@@ -92,7 +92,7 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
       btc: wallet.btc,
       sign: { ethereum: ethereumSigner(account, asked), bitcoin: wallet.signBitcoin, leafSpend: async () => { throw new Error('no leaf spend in this rig') } }
     }
-    const nonces = createNonceLedger()
+    const nonces = createPlaceLedger()
     const swap = hostSwap({
       origin: THORCHAIN_ORIGIN,
       declarationId: SWAP_DECLARATION_ID,
@@ -101,22 +101,23 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
       row: createSwapRow({ refusal: (reason: string) => Object.assign(new Error(reason), { code: 'invalid' }) }, { network: 'regtest' }),
       codes: { [THORNODE_CODE]: thornodeCode(node), [ETH_READ_CODE]: ethereumCode(rpc), [BTC_READ_CODE]: wallet.reads },
       ports,
+      bitcoinKey: wallet.publicKey,
       nonces
     })
     const facilitators = [
       swap.facilitator,
-      createDirectTransferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
+      transferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     ]
     const executors = {
       [swap.id]: swap.executor,
-      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
+      [TRANSFER_ID]: directExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
     }
     const ask: PaymentAsk = { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH, amount: '0.1' }] }
     // The second leg's gas is paid in Ether the person already holds, so the holding is the Bitcoin and the account's Ether.
     const routes = await plannedRoutes(ask, [{ asset: BITCOIN_ASSET, balance: 600_000n }, { asset: ETH, balance: 10n * WEI }], facilitators, [{ asset: BITCOIN_ASSET, decimals: 8 }, { asset: ETH, decimals: 18 }], async () => (await code(payee)).length > 0)
     const route = routes.find((candidate) => candidate.legs.length === 2)
     if (route === undefined) throw new Error(`the planner composed no route of two legs: ${JSON.stringify(routes.map((candidate) => candidate.legs.map((leg) => leg.facilitator)))}`)
-    expect(route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset])).toEqual([[swap.id, 'swap', 'BTC', 'ETH'], [DIRECT_TRANSFER_ID, 'transfer', 'ETH', 'ETH']])
+    expect(route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset])).toEqual([[swap.id, 'swap', 'BTC', 'ETH'], [TRANSFER_ID, 'transfer', 'ETH', 'ETH']])
     const [first] = route.legs
     const routerHeld = await reads.ethBalance(PINNED_ROUTER)
 

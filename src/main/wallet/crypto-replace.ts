@@ -1,12 +1,15 @@
 // Making an installed Crypto the one that answers a coin. A Crypto decides what the person signs for every site that uses the coin, so
 // it takes the place of the active one only on the person's answer, a second press, and only when every site already connected to the
-// coin would keep its address (compared with the build's own, or where `onePath` with the Crypto it replaces). The Crypto it replaces stays installed and idle, one click back. Going back to the build's own Crypto
+// coin would keep its address (compared with the Crypto it replaces). The Crypto it replaces stays installed and idle, one click back. Going back to the build's own Crypto
 // asks nothing: it is the one the person already trusts.
 import { INSTALLABLE_CRYPTO_CODES } from '../../integrations/dependency-graph.js'
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AddressProblem } from './crypto-address-check.js'
+import type { connectedAddresses } from './crypto-address-check.js'
+import type { AddressesKept } from './carried-addresses.js'
+import { CRYPTO_SEES } from '../integrations/door-words.js'
 import type { DomainReply } from '../integrations/integrations-domain.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -27,7 +30,8 @@ export interface CryptoReplaceDeps {
   /** Whether every site connected to the coin keeps its address under the Crypto of `row`: the site that would not or could not be checked, or undefined. */
   readonly changesAddressOf: (row: IntegrationEntry) => Promise<AddressProblem | undefined>
   /** The installed Crypto alone reads and checks its coin: an address that would move is told against the Crypto being replaced. */
-  readonly onePath?: boolean
+  readonly addressesKept: AddressesKept
+  readonly addressesHeld: ReturnType<typeof connectedAddresses>
 }
 
 const nameOf = (row: IntegrationEntry): string => row.builtIn ? `${row.name} (built in)` : row.name
@@ -42,7 +46,7 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
     kind: 'consent',
     title: `Replace your ${coin} support from ${nameOf(current)} with ${next.name}?`,
     message: `${current.name} stays installed but idle, so you can go back in one click (Integrations > Crypto).`,
-    detail: `${next.name} would decide what your account is asked to sign for every site that uses ${coin}. You still read and approve each thing it signs.`,
+    detail: `${next.name} would decide what your account is asked to sign for every site that uses ${coin}. You still read and approve each thing it signs. ${CRYPTO_SEES}`,
     warning: true,
     risk: 'high',
     buttons: [`Keep ${current.name}`, 'Replace'],
@@ -54,8 +58,10 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
 }
 
 export interface CryptoReplace {
-  /** `CryptoReplaceDeps.changesAddressOf`, for a move of the Crypto's files that asks the person nothing. */
-  readonly addressProblem: CryptoReplaceDeps['changesAddressOf']
+  /** Spells the addresses of the connected sites before a move of the Crypto's files that asks the person nothing; what it answers spells them again after it (`addressKeeper`). */
+  readonly addressesKept: CryptoReplaceDeps['addressesKept']
+  /** The address each connected site has under the Crypto of a row now: what an update of its files is held to before it is written. */
+  readonly addressesHeld: CryptoReplaceDeps['addressesHeld']
   /** Makes the Crypto of `ref` the one that answers its coin, asking first when it is an installed one. */
   readonly use: (ref: EntryRef, ask: Ask) => Promise<DomainReply>
   /** Asks about each coin the installed items could answer, once they are added and idle beside the one that answers now. */
@@ -80,14 +86,15 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
       if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
       const problem = await deps.changesAddressOf(row)
       if (problem?.kind === 'unchecked') return { ok: false, reason: 'failed', detail: `Orivon could not check the address of ${problem.site}; unlock your wallet and try again. ${replaced.name} stays.` }
-      if (problem !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${problem.site} differently from ${deps.onePath === true ? replaced.name : 'Orivon'}, so ${replaced.name} stays.` }
+      if (problem !== undefined) return { ok: false, reason: 'failed', detail: `${row.name} spells the address of ${problem.site} differently from ${replaced.name}, so ${replaced.name} stays.` }
     }
     const changed = deps.service.change((entries) => replaceActive(entries, ref))
     return changed.ok ? { ok: true } : { ok: false, reason: changed.reason }
   }
 
   return {
-    addressProblem: deps.changesAddressOf,
+    addressesKept: deps.addressesKept,
+    addressesHeld: deps.addressesHeld,
     use,
     async offer (rows, ask) {
       for (const ref of rows) {

@@ -2,7 +2,6 @@
 // amount. Every name or account the person typed is drawn with its hidden characters spelled out, so text made of blanks cannot hide what is paid. Pure: a view draws what this returns.
 import { parseUnits } from '../../../../payments/units.js'
 import { spellHidden } from '../../../../standards/decoders/hidden-characters.js'
-import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID, pinnedToken } from '../../../../wallet/eth/tokens.js'
 
 export const SEND_PRIVATE_WORDS = 'Sending is not available in a private window. Open the wallet in a normal window to send.'
 export const SEND_RECHECK_NOTE = 'Orivon looks the name up again right before you sign, and stops the send if the answer changed.'
@@ -22,10 +21,11 @@ export interface AnswerFace {
   readonly kind: string
 }
 
-/** What the words need of an asset: its unit and the name of its chain (`Ethereum`, `Sepolia` or `Bitcoin`), which is the name of the coin in every sentence. */
+/** What the words need of an asset: its unit, the title of its network, which is the name of the coin in the sentences about a name, and what to call the coin no Account can send. */
 export interface AssetFace {
   readonly unit: string
   readonly chain: string
+  readonly coin: string
 }
 
 /** Where a send's payment is, as main reads it; `txid` comes with `paid`. */
@@ -64,12 +64,9 @@ export function proofWords (answer: AnswerFace): string | null {
 /** The dot and last label of a name, in lower case: the ending the lookup is routed by. */
 const endingOf = (text: string): string => `.${(text.split('.').pop() ?? '').toLowerCase()}`
 
-/** The chain a text typed for `asset` is judged on, for the one table of tokens the wallet pins. */
-const chainIdOf = (asset: AssetFace): number => asset.chain === 'Sepolia' ? SEPOLIA_CHAIN_ID : MAINNET_CHAIN_ID
-
 /**
- * The sentence for a lookup that gave no account: the code of how a name's lookup ended, or of why main refused a typed text. The words of a typed address are the ones
- * main's reading of it writes (`send-recipient.ts`), and never repeat the text.
+ * The sentence for a name's lookup that gave no account, by the code of how it ended. A refusal of the typed text comes with its own sentence (`send-recipient.ts`), which is shown as
+ * it is.
  */
 export function lookupRefusalWords (code: string, text: string, asset: AssetFace): string {
   const name = drawnText(text)
@@ -80,25 +77,12 @@ export function lookupRefusalWords (code: string, text: string, asset: AssetFace
     case 'timeout': return 'Your name resolver did not answer in time. Try again.'
     case 'limit': return 'Orivon is answering too many lookups right now. Try again in a moment.'
     case 'closed': return 'The lookup ended before it was answered. Try again.'
-    case 'checksum': return 'This address has a mistake in its capital letters (its checksum), so it may be mistyped. Check it, or paste it again.'
-    case 'zero': return 'This is the zero address. Money sent there is lost to everyone, so Orivon does not send to it.'
-    case 'token-contract': {
-      const symbol = pinnedToken(chainIdOf(asset), text)?.symbol
-      return `This is the address of ${symbol === undefined ? "a token's" : `the ${symbol}`} contract, not an account. Whatever is sent there cannot be taken back, so Orivon does not send to it.`
-    }
-    case 'other-coin':
-      return asset.chain === 'Bitcoin'
-        ? `This is an Ethereum address, and you are sending ${asset.unit}. Choose an Ethereum asset, or type a Bitcoin address.`
-        : `This is a Bitcoin address, and you are sending ${asset.unit}. Choose BTC, or type an Ethereum address.`
-    case 'testnet': return 'This is a Bitcoin test network address. Orivon pays Bitcoin on the main network only.'
-    case 'no-coin': return `Names cannot be looked up for ${asset.unit}. Type an address.`
-    case 'unreadable': return 'This is not an address or a name Orivon can read.'
     default: return 'Orivon could not look this up, so nothing can be sent.'
   }
 }
 
 /** The sentence for the coin of an asset when no Account can pay it. */
-export const noFromWords = (asset: AssetFace): string => `No account can send ${asset.chain === 'Bitcoin' ? 'Bitcoin' : asset.unit} yet. Create or import one under Accounts.`
+export const noFromWords = (asset: AssetFace): string => `No account can send ${asset.coin} yet. Create or import one under Accounts.`
 
 /** Where a send is, or why it ended; `name` is the name it pays, or null for an address that was typed. */
 export function sendStatusWords (status: StatusFace, name: string | null): string {

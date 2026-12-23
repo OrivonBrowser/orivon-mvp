@@ -15,6 +15,7 @@ import type { CryptoOperation, PlainValue } from '../../../wallet/crypto.js'
 import { CONFORMANCE_PATH, conformanceKey, conformanceNet, ethConformanceInvoke } from '../../../wallet/eth/conformance.js'
 import { ETH_REQUIRES, ETH_SPELLING, ethAddressFromKey } from '../../../wallet/eth/eth-code.js'
 import { ETH_SCHEME } from '../../../wallet/sign-payloads/eth.js'
+import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { signEthPayload } from '../../../wallet/sign-payloads/eth-sign.js'
 import { createIntegrationCrypto } from '../integration-crypto.js'
 
@@ -93,6 +94,23 @@ describe('the fixture Ethereum Crypto answers', () => {
     expect(loaded.state().calls).toEqual({ addressFromKey: 1, prepare: 1, read: 0, finish: 0 })
     expect(loaded.state().prepared).toEqual(['sendSeries'])
     expect(await loaded.provided['addressFromKey']?.(contextOver(), 'BTC_0_1', PUBLIC)).toBeNull()
+  })
+
+  it('takes a series step with no gas at the node\'s estimate, and words each condition the browser hands back', async () => {
+    const { provided } = load()
+    const target = FROM.address
+    const steps = [{ to: target, label: 'First' }, { to: target, gas: 90_000, checks: [{ to: target, data: Uint8Array.of(1, 2, 3, 4), result: Uint8Array.of(9) }] }]
+    const context = contextOver({ chainId: 1, estimateGas: 52_000, getBlock: {}, gasPrice: '0x1' })
+    const asked = await provided['prepare']?.(context, 'ETH_0_1', encodePlain({ name: 'sendSeries', args: [{ chainId: 1, steps }] }, 100_000), FROM, null, { origin: 'https://a.example' }) as { kind: string, many: string[], checks: string[] }
+    expect(asked.kind).toBe('many')
+    expect(asked.many.map((text) => decodePlain(text, 100_000))).toEqual([
+      { name: 'signTransaction', args: [{ to: target, gas: 52_000, chainId: 1 }], label: 'First', estimated: true },
+      { name: 'signTransaction', args: [{ to: target, gas: 90_000, chainId: 1 }] }
+    ])
+    const { request } = await provided['prepare']?.(context, 'ETH_0_1', asked.many[1], FROM, null, { place: 3 }) as { request: unknown }
+    const read = async (checks: string | undefined) => await provided['read']?.(context, 'ETH_0_1', request, null, { checks }) as { conditions?: string[] }
+    expect((await read(asked.checks[1])).conditions).toEqual([`Sent only if ${target} still answers 0x09`])
+    expect((await read(asked.checks[0])).conditions).toBeUndefined()
   })
 
   it('is struck, and refused as failed, when it answers a request for another key or a field the request does not have', async () => {

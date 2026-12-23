@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { NO_RULES } from '../../../payments/rules.js'
 import { MAY_ARRIVE_FAILURE } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
-import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
+import type { HoldNote, PlaceLedger } from '../executors/place-ledger.js'
 import { fileText } from '../in-progress-model.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { createPaymentRunner } from '../runner.js'
@@ -23,7 +23,7 @@ export const paymentWith = (held: LegState) => paymentOf({ id: ID, legs: [stored
 export interface Timer { readonly ms: number, readonly fire: () => void, done: boolean }
 
 /** A runner started over a file that holds `payments`, with the hour's timer in the test's hands. */
-export function launch (payments: ReturnType<typeof paymentOf>[], script: Script = {}, options: { readonly delay?: (ms: number, signal: AbortSignal) => Promise<void>, readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'> } = {}) {
+export function launch (payments: ReturnType<typeof paymentOf>[], script: Script = {}, options: { readonly delay?: (ms: number, signal: AbortSignal) => Promise<void>, readonly holds?: Pick<PlaceLedger, 'holdOn' | 'letGo'> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-runner-watch-'))
   writeFileSync(join(dir, IN_PROGRESS_FILE), fileText(payments))
   const executor = fakeExecutor('fake', script)

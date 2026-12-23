@@ -1,11 +1,9 @@
+import { compressedPublicKey, xOnlyPublicKey, ethPayload, nip44Seal } from '../../../../test/support/recorded-coin-bytes.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { AccountDescriptor, AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { CallScope, SignRequest } from '../../../wallet/account.js'
-import { compressedPublicKey, xOnlyPublicKey } from '../../../wallet/keys/secp256k1.js'
-import { cipher as nip44, conversationKey } from '../../../wallet/nostr/nip44.js'
 import { PAYLOAD_HANDLERS } from '../../../packages/wallet/account/handlers.js'
-import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -65,8 +63,7 @@ function account (behaviour: Behaviour = {}): { call: AccountCall, calls: Array<
         return outcome?.ok === true ? { ok: true, signature: outcome.signature } : { ok: false, reason: 'failed' }
       }
       case 'accountCipher': {
-        const output = nip44(KEY, { direction: request.direction ?? 'encrypt', peerPublicKey: request.peerPublicKey ?? PEER, payload: request.payload })
-        return request.direction === 'decrypt' ? { ok: true, direction: 'decrypt', plaintext: output } : { ok: true, direction: 'encrypt', ciphertext: output }
+        return request.direction === 'decrypt' ? { ok: true, direction: 'decrypt', plaintext: new TextEncoder().encode('hello') } : { ok: true, direction: 'encrypt', ciphertext: nip44Seal(KEY, request.peerPublicKey ?? PEER, request.payload) }
       }
       default: return undefined
     }
@@ -148,17 +145,6 @@ describe('the public key of an installed Account', () => {
     expect(await provider.accountGetKey('one', { scheme: ECDSA, path: `m/9'/0'/0'/${'1/'.repeat(600)}1` })).toEqual({ ok: false, reason: 'path-not-served' })
     expect(await provider.accountGetKey('bad id', { scheme: ECDSA, path: PATH })).toEqual({ ok: false, reason: 'unknown-account' })
     expect(calls).toEqual([])
-  })
-
-  it.each([
-    ['a short key', new Uint8Array(32).fill(2)],
-    ['a long key', new Uint8Array(34).fill(2)],
-    ['text', 'abcdef'],
-    ['a key not on the curve', Uint8Array.from([2, ...new Uint8Array(32).fill(255)])]
-  ])('is refused as %s, and counted against the Account', async (_name, publicKey) => {
-    const { provider, strike } = setup({ raw: { accountGetKey: { ok: true, publicKey } } })
-    expect(await provider.accountGetKey('one', { scheme: ECDSA, path: PATH })).toEqual({ ok: false, reason: 'failed' })
-    expect(strike).toHaveBeenCalledOnce()
   })
 
   it('is refused as another key for a path it answered before, and counted', async () => {
@@ -289,19 +275,6 @@ describe('what an installed Account signs', () => {
     expect(edge.strike).not.toHaveBeenCalled()
   })
 
-  it('is refused a word that is no payload type of the wallet, and a scheme whose keys the browser cannot read, before the Account is asked', async () => {
-    const { provider, calls } = setup()
-    expect(await provider.accountOperate('one', sign({ payloadType: 'made-up' }))).toEqual({ ok: false, reason: 'unsupported' })
-    expect(await provider.accountOperate('one', sign({ payloadType: 'constructor' }))).toEqual({ ok: false, reason: 'unsupported' })
-    expect(await provider.accountOperate('one', sign({ scheme: 'ed25519' }))).toEqual({ ok: false, reason: 'unsupported' })
-    expect(calls).toEqual([])
-    const edwards: AccountIntegration = { ...declaration, descriptors: [{ algorithm: { mode: 'hd-wallet', scheme: 'ed25519', capabilities: ['sign'] }, key: { keyList: ['m/9\'/0\'/0\'/{*}'], held: 'here' }, context: { maxPayloadSize: 1024 } }] }
-    const other = setup({}, entry({ declaration: edwards }))
-    expect(await other.provider.accountOperate('one', sign({ scheme: 'ed25519' }))).toEqual({ ok: false, reason: 'unsupported' })
-    expect(other.calls).toEqual([])
-    expect(other.strike).not.toHaveBeenCalled()
-  })
-
   it('is refused a path its key list does not hold, a payload past maxPayloadSize and a chain its descriptor does not name, before the Account is asked', async () => {
     const { provider, calls } = setup()
     expect(await provider.accountOperate('one', sign({ path: 'm/44\'/0\'/0\'/0/0' }))).toEqual({ ok: false, reason: 'path-not-served' })
@@ -384,10 +357,8 @@ describe('what an installed Account encrypts and decrypts', () => {
     expect(opened.ok && opened.direction === 'decrypt' && new TextDecoder().decode(opened.plaintext)).toBe('hello')
   })
 
-  it('is refused a peer key that is not 32 bytes or not on the curve, an empty payload and one past maxPayloadSize, before the Account is asked', async () => {
+  it('is refused an empty payload, one past maxPayloadSize, another scheme and a path not served, before the Account is asked', async () => {
     const { provider, calls } = setup()
-    expect(await provider.accountCipher('one', encrypt({ peerPublicKey: new Uint8Array(31) }))).toEqual({ ok: false, reason: 'failed' })
-    expect(await provider.accountCipher('one', encrypt({ peerPublicKey: new Uint8Array(32).fill(255) }))).toEqual({ ok: false, reason: 'failed' })
     expect(await provider.accountCipher('one', encrypt({ payload: new Uint8Array() }))).toEqual({ ok: false, reason: 'failed' })
     expect(await provider.accountCipher('one', encrypt({ payload: new Uint8Array(2049) }))).toEqual({ ok: false, reason: 'payload-too-large' })
     expect(await provider.accountCipher('one', encrypt({ scheme: 'nip44-v1' }))).toEqual({ ok: false, reason: 'unsupported' })
@@ -401,7 +372,6 @@ describe('what an installed Account encrypts and decrypts', () => {
   })
 
   it.each([
-    ['ciphertext that is not a payload', { ok: true, direction: 'encrypt', ciphertext: new TextEncoder().encode('not a payload') }],
     ['a plaintext where a ciphertext was asked for', { ok: true, direction: 'encrypt', plaintext: new Uint8Array(3) }],
     ['the other direction', { ok: true, direction: 'decrypt', plaintext: new Uint8Array(3) }],
     ['both texts', { ok: true, direction: 'encrypt', ciphertext: new Uint8Array(200).fill(65), plaintext: new Uint8Array(3) }]
@@ -412,13 +382,12 @@ describe('what an installed Account encrypts and decrypts', () => {
   })
 
   it('refuses a decrypted text that is not UTF-8, is empty or is past the limit of NIP-44', async () => {
-    const payload = nip44(KEY, { direction: 'encrypt', peerPublicKey: PEER, payload: new TextEncoder().encode('x') })
+    const payload = nip44Seal(KEY, PEER, new TextEncoder().encode('x'))
     for (const plaintext of [Uint8Array.of(0xff, 0xfe), new Uint8Array(), new Uint8Array(65_536).fill(97)]) {
       const { provider, strike } = setup({ raw: { accountCipher: { ok: true, direction: 'decrypt', plaintext } } })
       expect(await provider.accountCipher('one', encrypt({ direction: 'decrypt', payload }))).toEqual({ ok: false, reason: 'failed' })
       expect(strike).toHaveBeenCalledOnce()
     }
-    expect(conversationKey(KEY, PEER)).toHaveLength(32)
   })
 })
 
@@ -466,11 +435,11 @@ describe('what an installed Account is told', () => {
   })
 })
 
-describe('an installed Account where the installed Crypto alone reads and checks its coin', () => {
-  function onePath (behaviour: Behaviour = {}) {
+describe('an installed Account, of which the wallet reads nothing of the coin', () => {
+  function made1 (behaviour: Behaviour = {}) {
     const made = account(behaviour)
     const strike = vi.fn()
-    const provider = createIntegrationAccount({ entry: () => entry(), call: made.call, strike, onePath: true })
+    const provider = createIntegrationAccount({ entry: () => entry(), call: made.call, strike })
     return { provider, strike, calls: made.calls }
   }
   const getKey = { scheme: ECDSA, path: PATH }
@@ -480,32 +449,32 @@ describe('an installed Account where the installed Crypto alone reads and checks
     ['a key past the longest there is', new Uint8Array(66)],
     ['text', 'abc']
   ])('refuses %s and counts it', async (_name, publicKey) => {
-    const { provider, strike } = onePath({ raw: { accountGetKey: { ok: true, publicKey } } })
+    const { provider, strike } = made1({ raw: { accountGetKey: { ok: true, publicKey } } })
     expect(await provider.accountGetKey('one', getKey)).toEqual({ ok: false, reason: 'failed' })
     expect(strike).toHaveBeenCalledTimes(1)
   })
 
   it('takes a key of any curve within that size, which the Crypto is left to refuse, and holds the Account to it', async () => {
     const odd = Uint8Array.of(9, 1, 2, 3)
-    const { provider } = onePath({ raw: { accountGetKey: { ok: true, publicKey: odd } } })
+    const { provider } = made1({ raw: { accountGetKey: { ok: true, publicKey: odd } } })
     expect(await provider.accountGetKey('one', getKey)).toEqual({ ok: true, publicKey: odd })
     const answers: Uint8Array[] = [odd, Uint8Array.of(8, 1, 2, 3)]
     const made = account()
     const strike = vi.fn()
-    const changing = createIntegrationAccount({ entry: () => entry(), call: async (fn, args, scope) => fn === 'accountGetKey' ? { ok: true, publicKey: answers.shift() } : await made.call(fn, args, scope), strike, onePath: true })
+    const changing = createIntegrationAccount({ entry: () => entry(), call: async (fn, args, scope) => fn === 'accountGetKey' ? { ok: true, publicKey: answers.shift() } : await made.call(fn, args, scope), strike })
     expect((await changing.accountGetKey('one', getKey)).ok).toBe(true)
     expect(await changing.accountGetKey('one', getKey)).toEqual({ ok: false, reason: 'failed' })
     expect(strike).toHaveBeenCalledWith('answered another public key for a path it answered before')
   })
 
   it('asks for a signature of a payload type the build has no handler for, at a path the Account serves', async () => {
-    const { provider, calls } = onePath({ raw: { accountOperate: { ok: true, signature: Uint8Array.of(1) } } })
+    const { provider, calls } = made1({ raw: { accountOperate: { ok: true, signature: Uint8Array.of(1) } } })
     expect(await provider.accountOperate('one', sign({ payloadType: 'xyz-message' }))).toEqual({ ok: true, signature: Uint8Array.of(1) })
     expect(calls.at(-1)?.args[1]).toMatchObject({ payloadType: 'xyz-message', payload: DIGEST })
   })
 
   it('still refuses a payload type that is no word, a path outside the key list and a payload past the size', async () => {
-    const { provider, calls } = onePath()
+    const { provider, calls } = made1()
     expect((await provider.accountOperate('one', sign({ payloadType: 'a b' }))).ok).toBe(false)
     expect((await provider.accountOperate('one', sign({ path: 'm/44\'/60\'/0\'/0/0' }))).ok).toBe(false)
     expect((await provider.accountOperate('one', sign({ payload: new Uint8Array(4096) }))).ok).toBe(false)
@@ -518,13 +487,13 @@ describe('an installed Account where the installed Crypto alone reads and checks
     ['nothing', new Uint8Array()],
     ['more than a cipher text may be', new Uint8Array(87_473)]
   ])('refuses a cipher text that is %s and counts it', async (_name, ciphertext) => {
-    const { provider, strike } = onePath({ raw: { accountCipher: { ok: true, direction: 'encrypt', ciphertext } } })
+    const { provider, strike } = made1({ raw: { accountCipher: { ok: true, direction: 'encrypt', ciphertext } } })
     expect(await provider.accountCipher?.('one', cipherOf)).toEqual({ ok: false, reason: 'failed' })
     expect(strike).toHaveBeenCalledTimes(1)
   })
 
   it('hands on a peer key and a cipher text of any spelling within their sizes, and refuses a peer key past them', async () => {
-    const { provider } = onePath({ raw: { accountCipher: { ok: true, direction: 'encrypt', ciphertext: Uint8Array.of(5) } } })
+    const { provider } = made1({ raw: { accountCipher: { ok: true, direction: 'encrypt', ciphertext: Uint8Array.of(5) } } })
     expect(await provider.accountCipher?.('one', cipherOf)).toEqual({ ok: true, direction: 'encrypt', ciphertext: Uint8Array.of(5) })
     expect(await provider.accountCipher?.('one', { ...cipherOf, peerPublicKey: new Uint8Array(66) })).toEqual({ ok: false, reason: 'failed' })
   })

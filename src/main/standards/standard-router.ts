@@ -121,7 +121,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     const refused = refusedArguments(found.moduleCode, fn, args)
     if (refused !== null) throw fail('invalid', `${fn}: ${refused}`)
-    if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
+    if (!internal && registry.isBrowserOnly(code, found.group, parsePrincipal(principal)?.kind === 'integration')) throw fail('denied', wordsFor('denied'))
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
     // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
     // An integration's call that serves a request is metered by the chain's root as well, or one site looping lookups through a
@@ -257,6 +257,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           outcomes?.()?.answered(provider.id)
           lookup.answered()
           metered?.value(checked.value)
+          context.answered?.({ code: found.moduleCode, provider: provider.id, depth: context.depth, proof: true, proven: mark.proven })
           // The chain's first asker learns which provider this read was answered through, as it learns the proof the provider gave.
           context.readThrough?.(provider.id)
           const proved: ProvedAnswer = { value: checked.value, proven: mark.proven, ...(mark.proven && mark.block !== undefined ? { block: mark.block } : {}) }
@@ -265,6 +266,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         outcomes?.()?.answered(provider.id)
         lookup.answered()
         metered?.value(checked.value)
+        context.answered?.({ code: found.moduleCode, provider: provider.id, depth: context.depth, proof: false, proven: false })
         return checked.value
       }
       if (alone && list.length > 1) noteRefusedCall(found.moduleCode, fn, 'sole-answerer')
@@ -373,7 +375,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const module = registry.lookup(code)
     if (module === null) return false
     return registry.groupsFor(code).some((group) => {
-      if (!internal && registry.isBrowserOnly(code, group)) return false
+      if (!internal && registry.isBrowserOnly(code, group, parsePrincipal(caller)?.kind === 'integration')) return false
       const table = tableFor(code, module.code, group, internal ? undefined : caller)
       return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
@@ -396,7 +398,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
       const root = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.streams || found.deadlineMs === undefined || options.deadlineMs === undefined ? found.deadlineMs : Math.max(found.deadlineMs, options.deadlineMs), options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane, options.tunnel)
-      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }), ...(options.readThrough === undefined ? {} : { readThrough: options.readThrough }), ...(options.hostAsked === undefined ? {} : { hostAsked: options.hostAsked }) }
+      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }), ...(options.readThrough === undefined ? {} : { readThrough: options.readThrough }), ...(options.signed === undefined ? {} : { signed: options.signed }), ...(options.hostAsked === undefined ? {} : { hostAsked: options.hostAsked }) }
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
     }
@@ -436,7 +438,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(internals.has(context) ? { internal: true as const } : {}),
             ...(sinks.has(context) ? { progress: sinks.get(context) as LineSink } : {}),
             ...(served.lines === undefined ? {} : { lines: served.lines }),
-            ...(served.readThrough === undefined ? {} : { readThrough: served.readThrough })
+            ...(served.readThrough === undefined ? {} : { readThrough: served.readThrough }),
+            ...(served.signed === undefined ? {} : { signed: served.signed })
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),

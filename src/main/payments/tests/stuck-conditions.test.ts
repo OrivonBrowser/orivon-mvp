@@ -3,7 +3,8 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createBuiltinHealth } from '../../integrations/builtin-health.js'
 import { createOwnConditions } from '../../integrations/own-conditions.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
-import { seeded } from '../../integrations/tests/support.js'
+import { installed, seeded } from '../../integrations/tests/support.js'
+import { TRANSFER_DECLARATION } from '../../../packages/wallet/transfer/declaration.js'
 import type { StuckPayment } from '../../wallet/payments-feed.js'
 import { registerStuckPayments } from '../stuck-conditions.js'
 
@@ -12,7 +13,7 @@ function rig () {
   const listeners = new Set<() => void>()
   const conditions = createOwnConditions()
   registerStuckPayments(conditions, { stuckOf: (id) => stuck.get(id), onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } })
-  const entries = seeded(...describeBuiltins({ modules: [] }))
+  const entries = seeded(...describeBuiltins({ modules: [] }), installed(TRANSFER_DECLARATION, 'payment', 'https://wallet.orivon.eth'))
   const health = createBuiltinHealth({ ownConditions: conditions, waitWordsOf: () => undefined, entries: () => entries, revocationOf: () => undefined, hasProvider: () => true, onChange: () => () => {}, now: () => 1000 })
   return { stuck, listeners, conditions, health, payment: entries.find((entry) => entry.type === 'payment') as IntegrationEntry, node: entries.find((entry) => entry.type === 'tunnel') as IntegrationEntry }
 }

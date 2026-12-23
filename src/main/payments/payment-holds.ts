@@ -1,6 +1,6 @@
 // Which transactions of a payment still hold the paying address, as the nonce ledger knows them: what the panel words and what a Dismiss may let go. Pure.
 import type { PendingStep } from './executors/executor.js'
-import type { HoldNote } from './executors/nonce-ledger.js'
+import type { HoldNote } from './executors/place-ledger.js'
 import type { StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 

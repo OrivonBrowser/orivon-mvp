@@ -10,9 +10,13 @@ import type { AddressListInfo } from '../../wallet/address-list.js'
 import { pathForIndex } from '../../wallet/key-list.js'
 import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddress, type SiteAddressRefusal, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
+import type { CryptoClient } from './crypto-client.js'
 import type { ListsWanted } from './installed-cryptos.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletEvents } from './wallet-events.js'
+
+/** The one question the wallet's views ask a Crypto about an address. */
+export type Speller = Pick<CryptoClient, 'addressFromKey'>
 
 /** An Account provider and the registry row that stands for it. */
 export interface AccountSource {
@@ -32,6 +36,8 @@ export interface WalletServiceDeps {
   /** Resolves once the first list of each Account whose first read is on its way has ended (`InstalledAccounts.firstReadsEnd`). Left out, a call that finds no Account is refused at once. */
   readonly firstReadsEnd?: () => Promise<void>
   readonly log?: (message: string) => void
+  /** How the active Crypto of a code spells a key. Left out, no address is spelled. */
+  readonly speller?: (code: string) => Speller | undefined
 }
 
 /** The Cryptos the build ships as rows of its own: none, every Crypto of a coin is an installed row of the wallet package. */
@@ -76,6 +82,8 @@ export interface WalletService {
   usableLists: (code: string) => Promise<readonly { readonly id: string, readonly label: string, readonly format?: string, readonly isDefault: boolean }[]>
   /** The provider behind a registry row of the Accounts. */
   accountOf: (entryId: string) => AccountProvider | undefined
+  /** What spells a key of `code` for the person, or undefined when no Crypto of it may answer now. */
+  speller: (code: string) => Speller | undefined
   /** Calls `listener` when the triage or the registry changes. Returns the removal. */
   onChange: (listener: () => void) => () => void
 }
@@ -173,6 +181,7 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
       return listsFor(read, code, account).map((list) => ({ id: list.id, label: list.label, ...(list.format === undefined ? {} : { format: list.format }), isDefault: list.id === defaultRow?.id }))
     },
     accountOf: (entryId) => deps.accounts().find((source) => source.entryId === entryId)?.provider,
+    speller: (code) => deps.speller?.(code),
     onChange: deps.events.onChange
   }
 }

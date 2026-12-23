@@ -7,13 +7,13 @@
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import type { PrivateKeyAccount } from 'viem/accounts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createDirectTransferExecutor } from '../../../main/payments/executors/direct-transfer.js'
 import { LegError } from '../../../main/payments/executors/executor.js'
 import type { LegExecutor } from '../../../main/payments/executors/executor.js'
-import { createNonceLedger } from '../../../main/payments/executors/nonce-ledger.js'
-import type { EthTransaction, PaymentPorts } from '../../../main/payments/executors/ports.js'
+import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
+import type { EthTransaction } from '../../../main/payments/executors/ports.js'
+import type { RigPorts as PaymentPorts } from '../../../main/payments/executors/tests/rig-nodes.js'
 import { ethereumAsset } from '../../../payments/assets.js'
-import { createDirectTransferFacilitator, DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { directExecutor, TRANSFER_ID, transferFacilitator } from '../../wallet/transfer/tests/transfer-facilitator.js'
 import type { PaymentAsk } from '../../../payments/types.js'
 import { pinnedTokenBySymbol } from '../../../wallet/eth/tokens.js'
 import { skipReason, startAnvil } from '../../../../test/support/devnets/anvil.js'
@@ -61,12 +61,12 @@ describe('Ether into USDC into the payee, on a fork of Ethereum mainnet', () => 
     const reads = ethereumReads(rpc, account)
     const asked: EthTransaction[] = []
     const ports: PaymentPorts = { eth: reads.eth, btc: {} as PaymentPorts['btc'], sign: { ethereum: ethereumSigner(account, asked), bitcoin: noBitcoin, leafSpend: async () => { throw new Error('no leaf spend in this rig') } } }
-    const nonces = createNonceLedger()
+    const nonces = createPlaceLedger()
     const swap = hostUniswap(rpc, ports, nonces)
-    const direct = createDirectTransferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
+    const direct = transferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     const executors: Record<string, LegExecutor> = {
       [swap.id]: swap.executor,
-      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
+      [TRANSFER_ID]: directExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
     }
     return { reads, asked, swapId: swap.id, facilitators: [swap.facilitator, direct], executors }
   }
@@ -78,7 +78,7 @@ describe('Ether into USDC into the payee, on a fork of Ethereum mainnet', () => 
     const routes = await plannedRoutes(ask, [{ asset: ETH, balance: 10n ** 22n }], facilitators, supported)
     const route = routes.find((candidate) => candidate.legs.length === 2)
     if (route === undefined) throw new Error(`the planner composed no route of two legs: ${JSON.stringify(routes.map((candidate) => candidate.legs.map((leg) => leg.facilitator)))}`)
-    expect(route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset])).toEqual([[swapId, 'swap', 'ETH', 'USDC'], [DIRECT_TRANSFER_ID, 'transfer', 'USDC', 'USDC']])
+    expect(route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset])).toEqual([[swapId, 'swap', 'ETH', 'USDC'], [TRANSFER_ID, 'transfer', 'USDC', 'USDC']])
     return route
   }
 
@@ -114,9 +114,9 @@ describe('Ether into USDC into the payee, on a fork of Ethereum mainnet', () => 
     // The launch ends when the second leg is about to be signed: the first leg is done and kept, the second has nothing signed.
     let ended: () => void = () => {}
     const died = new Promise<void>((resolve) => { ended = resolve })
-    const direct = first.executors[DIRECT_TRANSFER_ID] as LegExecutor
+    const direct = first.executors[TRANSFER_ID] as LegExecutor
     const dying: LegExecutor = { ...direct, start: async () => { launched.runner.stop(); ended(); throw new LegError('unavailable', 'the launch ended') } }
-    const launched = routeRunner({ executors: { ...first.executors, [DIRECT_TRANSFER_ID]: dying }, facilitators: first.facilitators })
+    const launched = routeRunner({ executors: { ...first.executors, [TRANSFER_ID]: dying }, facilitators: first.facilitators })
     const begun = launched.runner.begin(await confirmedRoute(route, [account.address, payee], first.facilitators, ask, '1500'))
     expect(begun.ok).toBe(true)
     await died

@@ -25,6 +25,8 @@ export type RunRefusalCode =
   | 'component-stream'
   | 'account-transport'
   | 'not-a-model'
+  | 'address-moved'
+  | 'address-unchecked'
   | 'node-unchecked'
   | 'node-not-started'
   | 'node-not-stopped'
@@ -53,6 +55,7 @@ const PASSING: ReadonlySet<RunRefusalCode> = new Set<RunRefusalCode>([
   'node-not-stopped',
   'feed-unreadable',
   'bundle-unavailable',
+  'address-unchecked',
   'not-saved'
 ])
 
@@ -116,9 +119,6 @@ export const contractDeclarationRefused = (name: string, subject: string, why: s
 export const gatewayDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
   ({ ...refusal('gateway-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
 
-/** The same words for a declaration the chain does not bear out: what the person's node showed of the contract is not what the integration says. */
-export const contractCodeRefused = (name: string, subject: string, why: string): RunRefusal =>
-  ({ ...refusal('contract-code', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
 
 /** `fn` is the first function of `code` that streams its result, in a group the component would provide. */
 export const componentStreams = (name: string, code: string, fn: string): RunRefusal =>
@@ -135,6 +135,12 @@ export const listUnusable = (name: string, code: string, why: string): RunRefusa
 /** A package the build carries lists an Address list for `code` that its listing declares no description for: nothing says what the list derives, so nothing pins it. */
 export const listNotDeclared = (name: string, code: string): RunRefusal =>
   refusal('list-unusable', `The build's listing of ${name} declares no description for ${code}, so it is not added.`)
+
+export const addressMoved = (name: string, site: string): RunRefusal =>
+  ({ code: 'address-moved', words: `${name} would change the address of ${site}, and of what is paid to it, so it stays as it is.` })
+
+export const addressUnchecked = (name: string, site: string): RunRefusal =>
+  ({ code: 'address-unchecked', words: `Orivon could not check that ${site} keeps its address under ${name}. Unlock your wallet and try again.` })
 
 export const nodeUnchecked = (name: string): RunRefusal =>
   refusal('node-unchecked', `This version of Orivon cannot test ${name} yet, so it does not add it.`)

@@ -12,6 +12,8 @@ import type { Rig } from '../../integrations/tests/install-rig.js'
 import type { MoveExtras } from '../carried-move.js'
 import type { ListedSite } from '../listed.js'
 import { startPreinstalls } from '../start.js'
+import { setupPanelOf } from '../../integration-host/account-panel.js'
+import { ACCOUNT_DECLARATION, BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION } from '../../../packages/wallet/integration/declaration.js'
 import { PUBLISHER, listedFrom } from './site-fixture.js'
 
 const rigs: Rig[] = []
@@ -146,6 +148,29 @@ describe('a copy an earlier build added', () => {
     expect(noted.map((problem) => problem.detail)).toEqual([])
     expect(made.integrations.entries().find((entry) => !entry.builtIn)?.declaration).toMatchObject({ url: 'https://other.example/?q=%s' })
   })
+
+  it('of the wallet, whose Cryptos named the codes that send among their uses, moves to one that uses none, and its Account has its panel again', async () => {
+    const wallet = [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION].map(({ icon: _picture, ...each }): Integration => each)
+    const files = Object.fromEntries(['panel.html', 'eth-host.js', 'btc-host.js', 'nostr-host.js'].map((path) => [path, 'export {}']))
+    const sending: Readonly<Record<string, string>> = { [ETH_CRYPTO_DECLARATION.id]: 'ETH_NET_0_1', [BTC_CRYPTO_DECLARATION.id]: 'BTC_NET_0_1' }
+    const earlier = wallet.map((each): Integration => {
+      const code = sending[each.id]
+      if (each.type !== 'crypto' || code === undefined) return each
+      const { sends: _ways, ...rest } = each
+      return { ...rest, uses: [...rest.uses ?? [], { code, optional: true, why: 'Sends.' }] }
+    })
+    const ids = wallet.map((each) => each.id)
+    const made = rig()
+    const panel = (): string | undefined => setupPanelOf(made.integrations, `${ORIGIN}#${ACCOUNT_DECLARATION.id}`, (origin) => origin === ORIGIN)?.url
+    await firstStart(made, await build(ids, { integrations: earlier, files }))
+    expect(panel()).toBeUndefined()
+    await laterStart(made, await build(ids, { integrations: wallet, files, version: '1.1.0' }))
+    expect(noted.map((problem) => problem.detail)).toEqual([])
+    expect(panel()).toBe(`${ORIGIN}/panel.html`)
+    const granted = made.integrations.grants.list().flatMap((grant) => grant.uses.map((use) => use.code))
+    expect(granted).toContain('ETH_NET_0_1_READONLY')
+    expect(granted.filter((code) => Object.values(sending).includes(code))).toEqual([])
+  })
 })
 
 describe('a copy whose newer version runs a program on this computer', () => {
@@ -214,17 +239,42 @@ describe('a copy that provides the Crypto a coin uses', () => {
 
   it('is put back when a connected site\'s address would change under the new one', async () => {
     const { made, held, listed } = await activeCoin()
-    const addressProblem = vi.fn(async () => ({ site: 'dapp.example', kind: 'moved' as const }))
-    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(held)
-    await laterStart(made, listed, extras({ addressProblem }))
-    expect(addressProblem).toHaveBeenCalledWith(expect.objectContaining({ type: 'crypto', key: 'ETH_0_1' }))
+    // The addresses are read of the copy in place, and compared once the new one is.
+    const pinned: Array<string | undefined> = []
+    const addressesKept = vi.fn(async () => {
+      pinned.push(await made.bundles.pinnedHash(ORIGIN))
+      return async () => {
+        pinned.push(await made.bundles.pinnedHash(ORIGIN))
+        return { moved: 'dapp.example', unchecked: [] }
+      }
+    })
+    await laterStart(made, listed, extras({ addressesKept }))
+    expect(addressesKept).toHaveBeenCalledWith(expect.objectContaining({ type: 'crypto', key: 'ETH_0_1' }))
+    expect(pinned).toEqual([held, listed.site.bundleHash])
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(held)
     expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
   })
 
+  it('moves all the same when a connected site\'s address cannot be compared, names the site, and is not looked at again', async () => {
+    const { made, listed } = await activeCoin()
+    const addressesKept = vi.fn(async () => async () => ({ unchecked: ['dapp.example', 'other.example'] }))
+    expect(await laterStart(made, listed, extras({ addressesKept }))).toBe(true)
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
+    expect(noted).toEqual([expect.objectContaining({ code: 'carried-copy-uncompared', detail: `${ORIGIN}: dapp.example, other.example` })])
+    await laterStart(made, listed, extras({ addressesKept }))
+    expect(addressesKept).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves when its own files cannot be read any more, and says it could not be put back when a site\'s address is another one', async () => {
+    const { made, listed } = await activeCoin()
+    vi.spyOn(made.deps.bundles, 'readFile').mockResolvedValue(undefined)
+    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => ({ moved: 'dapp.example', unchecked: [] }) }))).toBe(true)
+    expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example would change under this version\'s copy, and the earlier copy could not be put back')])
+  })
+
   it('stays moved when every connected site keeps its address', async () => {
     const { made, listed } = await activeCoin()
-    expect(await laterStart(made, listed, extras({ addressProblem: async () => undefined }))).toBe(true)
+    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => ({ unchecked: [] }) }))).toBe(true)
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
   })
 

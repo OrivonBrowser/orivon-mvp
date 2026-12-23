@@ -58,35 +58,21 @@ grant check comes first, so an app without `trust.score` learns nothing, not eve
 needs it and must not import `ipc.ts`, which imports `dispatchNet`: that is a cycle. `ipc.ts`
 re-exports it.
 
-### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
+### `door.*` ([`dispatch/door.ts`](dispatch/door.ts), [`door-validation.ts`](door-validation.ts), [`compat-validation.ts`](compat-validation.ts))
 
-**A shim has no authority of its own.** `compat.ethereum`, `compat.bitcoin` and `compat.nostr` carry `{ method, params? }` (the method at most 64
-characters, the params an object or array of at most 256 KiB, and for `compat.bitcoin` 360 KB, the room a base64 PSBT of the largest
-size the wallet reads needs) and nothing else: an origin, a caller or a deadline in the payload makes it `invalid`. Each handler is
-main's (`ctx.compat.ethereum`, `ctx.compat.bitcoin`, `ctx.compat.nostr`, read live like the rest of `ControlCtx`; a method with no handler is
-`unavailable`, and one shim's handler never answers another's method), and it is handed tools that act
-only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), and a
-revoke, plus a hold on the frame's question place for a notice the shim shows instead of a question. A grant, a decline, a per-frame
-question lock and a deadline therefore mean what they mean for `orivon.use`, and the question waits for the person: no clock of the browser cuts it.
-A notice is a question that was never put, so it has the question's end and the question's marks: `noticeSignal` ends it when the page stops waiting,
-`decline` records the Not now the person's own would have (for the rest of the visit, while the page is still on the origin) when the person closed the notice, and `declined` says that a repeat would draw nothing, so a page cannot tell a window with no Account by how a repeat
-or a long wait ends. The reply
-carries the shim's own error code inside a successful control result, because the control error codes are a closed set (a number for `window.ethereum`, one of the browser's code words for `window.nostr`). The page's side
-gives the call no budget (`NO_BUDGET`, see DESIGN.md): it ends when the shim answers, the page withdraws it or the page leaves, and `abandoned` is checked by the
-handler before it sends.
+**A page door has no authority of its own.** `door.request` carries `{ door, method, args }` and `door.wait` carries `{ door }`, exact keys and nothing else: an origin, a caller or a deadline in
+the payload makes it `invalid`. The handler is main's (`ctx.compat.doors`, read live like the rest of `ControlCtx`; with none it is `unavailable`), and it is handed tools
+(`dispatch/page-tools.ts`) that act only as the origin of the sending frame: the ordinary code question (`use.request`), one call of a granted code (`use.call`), a revoke, the right to ask for a
+payment (`acquirePayGrant`, as `orivon.pay` takes it), and a hold on the frame's question place for a notice shown instead of a question. A grant, a decline, a per-frame question lock and a
+deadline therefore mean what they mean for `orivon.use`, and the question waits for the person: no clock of the browser cuts it. A notice is a question that was never put, so it has the
+question's end and the question's marks: `noticeSignal` ends it when the page stops waiting, `decline` records the Not now the person's own would have (for the rest of the visit, while the page
+is still on the origin), and `declined` says that a repeat would draw nothing, so a page cannot tell a window with no Account by how a repeat or a long wait ends. The reply carries the door's own
+error code inside a successful control result, because the control error codes are a closed set. The page's side gives the call no budget (`NO_BUDGET`, see DESIGN.md): it ends when main answers,
+the page withdraws it or the page leaves.
 
-**`compat.awaitEvent` is a long poll that main ends itself.** It takes no payload and answers the events owed to the sending page, or
-null. The wait is main's: it ends at 25 s by main's own clock (the `timeoutMs` of the envelope is never the length of a wait, so a
-renderer asking for two billion milliseconds pins nothing), when the tab starts another document or goes, or when the same tab
-starts another wait, and then it answers null, as `app.nextOpenUrl` does. Only a tab's top frame may wait. The preload sends no
-abandon message for it, and it stays on the control bucket. The handler is `ctx.compat.ethereumEvents`; the events it answers
-are for the origin of the sending frame alone.
-
-`compat.webln` carries `{ method: 'sendPayment', params: { invoice } }` (the invoice 1 to 4096 characters, the same cap the BOLT 11
-decoder holds) or `{ method: 'status', params: { id, since? } }` (`since` is `asking` or `paying`), exact keys and nothing else. Its handler
-(`ctx.compat.webln`) carries `payGrant` in its tools (every shim's tools do; only this handler uses it), the site's right to ask for a payment, acquired through
-the same path as `orivon.pay`'s (`acquirePayGrant`), so the question is asked once per site and the shim holds no grant of its own. The
-payment itself enters the payment gate through its internal entry (`src/main/payments/compat-webln.ts`).
+**`door.wait` is a long poll that main ends itself.** It answers the events owed to the sending page, or null. The wait is main's: it ends by main's own clock (the `timeoutMs` of the envelope is
+never the length of a wait), when the tab starts another document or goes, or when the same tab starts another wait of that door. Only a tab's top frame may wait. The preload sends no abandon
+message for it, and it stays on the control bucket. The events it answers are for the origin of the sending frame alone.
 
 ### `use.request`, `use.call` and `use.cancel` ([`dispatch/use.ts`](dispatch/use.ts), [`use-validation.ts`](use-validation.ts))
 

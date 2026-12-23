@@ -4,10 +4,9 @@ import type { CodeHandle, OrivonUse, StandardCode, UseOptions } from '../../../.
 import type { EthFees } from '../../../../payments/fees.js'
 import { ethFeesInBounds, MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
 import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
+import type { MoneyRefusal } from '../../../../wallet/crypto.js'
 import { Refusal } from '../crypto.js'
 
-/** The code a transaction the person signed is sent through: the one function the read code lacks. */
-export const ETH_SEND_CODE = 'ETH_NET_0_1'
 export const ETH_PRICE_CODE = 'ETH_PRICE_0_1'
 
 /** Reads in flight at once: the browser lets 16 calls of a code run, and the rest would be refused. */
@@ -23,6 +22,11 @@ export const WORDS = {
   payee: 'the payee is not an Ethereum address',
   lost: 'funds sent to this address could not be taken back'
 } as const
+
+/** A payment that cannot be priced or built, with why. */
+export class MoneyRefused extends Refusal {
+  constructor (readonly why: MoneyRefusal, words: string) { super('bad-arguments', words) }
+}
 
 const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
 const UNITS = /^(?:0|[1-9][0-9]{0,77})$/
@@ -73,11 +77,15 @@ export async function paymentFees (net: EthNetCall): Promise<EthFees> {
     fees = null
   }
   const high = fees !== null && fees.maxFeePerGas > MAX_ETH_FEE_PER_GAS
-  return ethFeesInBounds(fees) ? fees : unavailable(high ? WORDS.feeHigh : WORDS.feeUnread)
+  if (!ethFeesInBounds(fees)) throw high ? new MoneyRefused('fee-too-high', WORDS.feeHigh) : new MoneyRefused('fee-unreadable', WORDS.feeUnread)
+  return fees
 }
 
-/** The words a refusal is answered with: its own, or that the network could not be read. */
-export const wordsOf = (error: unknown): string => error instanceof Refusal && error.words !== undefined ? error.words : WORDS.unread
+/** The answer to a payment that cannot be made. A network that could not be read refuses nothing: it is thrown, and the browser takes the call as not answered. */
+export function refusalOf (error: unknown): { readonly ok: false, readonly words: string, readonly reason: MoneyRefusal } {
+  if (!(error instanceof Refusal) || error.words === undefined || error.reason === 'unavailable') throw error
+  return { ok: false, words: error.words, reason: error instanceof MoneyRefused ? error.why : 'other' }
+}
 
 /** Runs `work` over `items`, at most `width` at a time, stopping at the first failure. */
 export async function inPool<T, R> (items: readonly T[], width: number, work: (item: T) => Promise<R>): Promise<R[]> {

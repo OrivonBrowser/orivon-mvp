@@ -8,10 +8,10 @@ import type { PageDoor } from '../../src/contracts/index.js'
 
 export type DoorCoin = 'nostr' | 'ethereum' | 'bitcoin'
 
-const PAGES: Readonly<Record<DoorCoin, { readonly module: string, readonly create: string, readonly doors: readonly PageDoor[] }>> = {
-  nostr: { module: './src/packages/wallet/nostr/page/nostr.js', create: 'createNostrPage', doors: [NOSTR_DOOR] },
-  ethereum: { module: './src/packages/wallet/eth/page/ethereum.js', create: 'createEthPage', doors: [ETHEREUM_DOOR] },
-  bitcoin: { module: './src/packages/wallet/btc/page/index.js', create: 'createBtcPage', doors: [BITCOIN_DOOR, WEBLN_DOOR] }
+const PAGES: Readonly<Record<DoorCoin, { readonly module: string, readonly create: string, readonly title: string, readonly doors: readonly PageDoor[] }>> = {
+  nostr: { module: './src/packages/wallet/nostr/page/nostr.js', create: 'createNostrPage', title: 'Test Nostr', doors: [NOSTR_DOOR] },
+  ethereum: { module: './src/packages/wallet/eth/page/ethereum.js', create: 'createEthPage', title: 'Test Ethereum', doors: [ETHEREUM_DOOR] },
+  bitcoin: { module: './src/packages/wallet/btc/page/index.js', create: 'createBtcPage', title: 'Test Bitcoin', doors: [BITCOIN_DOOR, WEBLN_DOOR] }
 }
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -36,5 +36,6 @@ export async function fixtureDoors (coin: DoorCoin): Promise<{ readonly page: re
     script = bundled(coin)
     scripts.set(coin, script)
   }
-  return { page: PAGES[coin].doors, pageScript: await script }
+  // A door is listed under the name of the Crypto that declares it, which is the fixture's.
+  return { page: PAGES[coin].doors.map((door) => ({ ...door, title: PAGES[coin].title })), pageScript: await script }
 }

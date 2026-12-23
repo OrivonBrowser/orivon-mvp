@@ -112,7 +112,7 @@ export function plannedUses (declaration: Integration, standards: StandardsRead)
   return (declaration.uses ?? []).map((use) => {
     const described = view.describe(use.code)
     const module = view.lookup(use.code)
-    const groups = (described?.groups ?? []).filter((group) => !group.browserOnly).map((group): PlannedGroup =>
+    const groups = (described?.groups ?? []).filter((group) => !group.browserOnly || described?.openToIntegrations === true).map((group): PlannedGroup =>
       {
       const unit = view.meterOf(use.code, group.id)?.unit
       return { id: group.id, words: group.words, risk: group.risk, section: group.section, reach: reachOfGroup(view, use.code, group.id), ...(unit === undefined ? {} : { meterUnit: unit }) }

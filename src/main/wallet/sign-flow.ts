@@ -22,11 +22,11 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { ScoreSubject } from '../browsing/operation-score.js'
-import { pinKeysFor } from './answer-finish.js'
+import { pinKeysFor, tellSaid } from './answer-finish.js'
 import type { Finish, Judged } from './answer-finish.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
-import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings, withinRows } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
 import { readFacts } from './read-facts.js'
 import { applyWords, readCall, sayWords } from './explained-sheet.js'
@@ -164,11 +164,12 @@ export interface Work<T> {
   readonly onConfirm?: () => void
 }
 
-/** What an answer that ended the work is: the refusal the person is told, and for an answer the wallet's check refused the fixed word of that check, which only the log and the report carry. */
+/** What an answer that ended the work is: the refusal the person is told, the fixed word of the wallet's check that refused it (for the log and the report alone), and the sentence that names the Crypto that judged it, shown in place of the refusal's own. */
 export interface Failed {
   readonly ok: false
   readonly reason: AccountRefusal
   readonly why?: string
+  readonly words?: string
 }
 
 /** What `act` returns for an answer that came after the work was cut short: never judged, never passed on, never counted against the Account. */
@@ -193,7 +194,7 @@ const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => de
  * What the sheet waits on once the Account answered: the answer's result, or the words for the party that was wrong. An answer the wallet's check judged and refused is the Account's lie, so it
  * is a strike on the Account that answered, whichever it is, and a `bad-signature` refusal, which `confirmed` shows, logs and notes as it does the one an installed Account's proxy gives to an
  * answer that is no signature of the shape the standard allows. A request the check could not judge says nothing of the answer, so it shows the generic words, leaves a note and a line naming the
- * check's reason, and strikes nothing. A Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing, and neither does an answer to a payload type the wallet has no check
+ * check's reason, and strikes nothing. A Crypto that says the answer is not the Account's is named with what it says, and a note names it and the Account: nobody is counted. A Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing, and neither does an answer to a payload type the wallet has no check
  * for, which is refused whoever gave it.
  */
 export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: Pick<Session, 'address'>, judged: Judged): { readonly ok: true, readonly value: PlainValue } | Failed {
@@ -207,6 +208,10 @@ export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: P
     saying(deps)(`${UNJUDGED_LINE} (${judged.reason})`)
     noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'request-not-judged', detail: `the wallet could not judge the request an answer was for, so it refused the answer and counted it against nobody: ${judged.reason}` })
     return { ok: false, reason: 'failed' }
+  }
+  if (judged.fault === 'said') {
+    const words = tellSaid(judged, session.address.accountEntryId, saying(deps))
+    return { ok: false, reason: 'failed', words }
   }
   if (judged.fault === 'crypto') {
     saying(deps)(REFUSED_ANSWER_LINE)
@@ -334,7 +339,8 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
           noteProblem({ area: 'wallet', summary: refusalWords('bad-signature'), code: 'account-bad-signature', detail: `the answer of an Account was refused: it is no signature of its payload type, or it does not match its key${why}` })
         }
         record('failed')
-        await sheet.failed(refusalWords(result.reason))
+        if (result.words === undefined) await sheet.failed(refusalWords(result.reason))
+        else await sheet.failed(result.words, 'browser')
         throw fail(result.reason === 'rejected' ? 'denied' : 'unavailable', 'no provider can answer this call now')
       }
       record('signed')
@@ -406,7 +412,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
   const readBy = given?.readBy
-  const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address)
+  const facts = withinRows(withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address))
   return {
     facts,
     ...(readBy === undefined ? {} : { readBy }),
@@ -446,6 +452,29 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   // The call is a declared name call the person confirmed and the Account signed: the names it carries are not what the browser kept of them.
   tellNameChange(deps.nameChanged, job.nameCall, session.root)
   return signed
+}
+
+/**
+ * A signature for a coin a site defines itself: the request is shown as the bytes it is and asked at Severe, since nothing in the browser reads that coin. The site's own code receives the
+ * answer, so `finish` judges it first: it is a signature of the digest by the key of the path, or it reaches nobody and counts against the Account.
+ */
+export async function confirmAndSignAsGiven (deps: SignFlowDeps, job: Common & Pick<SignJob, 'request' | 'notes' | 'finish'> & { readonly facts: ConfirmFacts }): Promise<PlainValue> {
+  const { session, context, request } = job
+  const { spec, place } = await frame(deps, job, withNotes(job.facts, job.notes ?? []), 'severe', 'not rated')
+  return await confirmed(deps, {
+    session,
+    context,
+    spec,
+    place,
+    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: job.facts.headline },
+    act: async (signal) => {
+      const result = await session.account.accountOperate(session.address.accountId, request, { serving: context, signal })
+      if (!result.ok) return result
+      if (signal.aborted) return CUT_SHORT
+      const judged = await job.finish(result.signature)
+      return signal.aborted ? CUT_SHORT : answered(deps, session, judged)
+    }
+  })
 }
 
 /** The result of a prepared private-message call, once the person confirmed it. The log line holds neither text. */

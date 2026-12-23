@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanConfirmSpec, type ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
-import { factsFromLine, fitChips, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from '../confirm-facts.js'
+import { factsFromLine, fitChips, UNREADABLE_FACTS, withCautions, withNotes, withRows, withinRows, withSpenderNamed, withWarnings } from '../confirm-facts.js'
 
 describe('the facts of a decoder line written as parts', () => {
   it('is a headline, the warnings as chips and the labelled rows', () => {
@@ -184,9 +184,10 @@ describe('notes that came with the request', () => {
 
   it('give way when the strip is full: the decoder\'s rows keep their place', () => {
     const rows = Array.from({ length: 12 }, (_, at) => ({ label: 'Details', value: String(at) }))
-    const facts = withNotes({ headline: 'h', rows, chips: [] }, [note])
+    const facts = withinRows(withNotes({ headline: 'h', rows, chips: [] }, [note]), 12)
     expect(facts.rows).toHaveLength(12)
-    expect(facts.rows.at(-1)).toEqual({ label: 'Details', value: '11' })
+    expect(facts.rows.at(-2)).toEqual({ label: 'Details', value: '10' })
+    expect(facts.rows.at(-1)).toEqual({ label: 'Not shown', value: '2 more lines of this request', shell: true })
     expect(facts.rows.some((row) => row.payload === true)).toBe(false)
   })
 
@@ -240,12 +241,13 @@ describe('the rows the shell adds about a request', () => {
 
   it('are never the ones cut off: a decoded call with a full strip loses its own last rows and keeps the shell\'s, after the rest', () => {
     const rows = Array.from({ length: 12 }, (_, at) => ({ label: `Field${String(at)}`, value: 'x' }))
-    const facts = withNotes(withRows({ headline: 'h', rows, chips: [] }, [order]), [{ label: 'Note', value: 'n' }])
+    const facts = withinRows(withNotes(withRows({ headline: 'h', rows, chips: [] }, [order]), [{ label: 'Note', value: 'n' }]), 12)
     const labels = facts.rows.map((row) => row.label)
     expect(labels).toHaveLength(12)
     expect(labels).toContain('Order')
-    expect(labels.indexOf('Order')).toBe(11)
-    expect(withRows({ headline: 'h', rows, chips: [] }, [order]).rows.slice(0, 11).map((row) => row.label)).toEqual(rows.slice(0, 11).map((row) => row.label))
+    expect(labels.indexOf('Order')).toBe(10)
+    expect(labels.slice(0, 10)).toEqual(rows.slice(0, 10).map((row) => row.label))
+    expect(facts.rows.at(-1)).toEqual({ label: 'Not shown', value: '3 more lines of this request', shell: true })
   })
 })
 

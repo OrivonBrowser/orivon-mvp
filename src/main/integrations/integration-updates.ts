@@ -38,6 +38,7 @@ import type { RunRefusal } from './run-refusals.js'
 export interface UpdateExtras {
   readonly hosts: ApplyDeps['hosts']
   readonly relaunch: ApplyDeps['relaunch']
+  readonly addressesHeld?: ApplyDeps['addressesHeld']
   readonly publisher: PublisherReader
   readonly kept: UpdateKept
   /** Whether looking at `origin` must wait: it is routed through a tunnel, or it supplies the tunnel the browser needs. */

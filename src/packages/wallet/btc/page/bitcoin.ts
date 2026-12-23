@@ -98,9 +98,15 @@ const givenAddress = (entry: Spelled): GivenAddress => ({
 
 /** The keys of the addresses the site is given, asked of the browser and spelled; null when there is no payment key. */
 async function spelled (steps: Steps): Promise<{ readonly payment: Spelled, readonly ordinals: Spelled | null } | null> {
-  const keys = answeredOf(await steps.keys([role('payment'), role('ordinals')]))
-  const payment = spell('payment', keys)
-  return payment === null ? null : { payment, ordinals: spell('ordinals', keys) }
+  const payment = spell('payment', answeredOf(await steps.keys([role('payment')])))
+  if (payment === null) return null
+  if (payment.kind === 'p2tr') return { payment, ordinals: { ...payment, purpose: 'ordinals' } }
+  // A collectible's address is the Taproot one (BIP-86) at the account and index of the BIP-84 address the site was given.
+  const path = payment.path.replace(/^m\/84'/, "m/86'")
+  if (path === payment.path) return { payment, ordinals: null }
+  const beside = answeredOf(await steps.keys([{ scheme: ECDSA_SCHEME, path }])).filter((key) => key.path === path)
+  const ordinals = spell('ordinals', beside.map((key) => ({ ...key, role: 'ordinals' })))
+  return { payment, ordinals: ordinals?.kind === 'p2tr' && ordinals.network === payment.network ? ordinals : null }
 }
 
 /** What the site was given, read after the wallet's own `getAddresses` answered for it, and only when the two agree. */

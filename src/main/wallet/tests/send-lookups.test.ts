@@ -10,13 +10,13 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, StandardRouter } from '../../standards/standard-router.js'
 import type { SendAsset } from '../send-assets.js'
-import { sendAssets } from '../send-assets.js'
 import { RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HELD_LIMIT, SEND_HELD_MS, createSendLookups } from '../send-lookups.js'
 import type { HeldLookup, LookupOutcome } from '../send-lookups.js'
 import { createSendStats } from '../send-stats.js'
+import { offeredAssets, judgeRecipient } from './send-asset-rows.js'
 
 const asset = (id: string): SendAsset => {
-  const found = sendAssets(true).find((candidate) => candidate.id === id)
+  const found = offeredAssets(true).find((candidate) => candidate.id === id)
   if (found === undefined) throw new Error(`no asset ${id}`)
   return found
 }
@@ -57,6 +57,7 @@ function rig () {
   let numbered = 0
   const lookups = createSendLookups({
     callInternal,
+    recipient: judgeRecipient,
     now: () => clock.at,
     counts,
     noteProblem: (problem) => { problems.push(problem); return undefined },
@@ -96,7 +97,7 @@ describe('a lookup of a name', () => {
     await lookups.lookup(PAGE, `  ${NAME} `, ETH)
     expect(calls[0]?.args[0]).toBe(NAME)
     const refused = await lookups.lookup(PAGE, 'not a name', ETH)
-    expect(refused).toEqual({ refused: 'unreadable' })
+    expect(refused).toEqual({ refused: 'unreadable', words: 'This is not an address or a name Orivon can read.' })
     expect(calls).toHaveLength(1)
   })
 
@@ -302,6 +303,21 @@ describe('a lookup a send holds', () => {
   })
 })
 
+describe('the account a name is paid to', () => {
+  it('is held in the spelling its Crypto writes, never the resolver\'s', async () => {
+    const { lookups, state } = rig()
+    state.reply = async () => await Promise.resolve(answer(ACCOUNT.toLowerCase()))
+    expect(heldOf(await lookups.lookup(PAGE, NAME, ETH)).account).toBe(ACCOUNT)
+  })
+
+  it('is refused in the Crypto\'s words, and held by nothing, when the Crypto does not take it', async () => {
+    const { lookups, state } = rig()
+    state.reply = async () => await Promise.resolve(answer('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'))
+    expect(await lookups.lookup(PAGE, NAME, ETH)).toEqual({ refused: 'recipient', words: expect.stringContaining('the USDC contract') })
+    expect(lookups.held(PAGE, 'id-1')).toBeUndefined()
+  })
+})
+
 describe('an address typed', () => {
   it('makes no call and is held as typed, in the one spelling of its coin, with no answerer to name', async () => {
     const { lookups, calls, clock } = rig()
@@ -320,9 +336,9 @@ describe('an address typed', () => {
 
   it('refuses an address the form cannot send to with the reason, makes no call and holds nothing', async () => {
     const { lookups, calls } = rig()
-    expect(await lookups.lookup(PAGE, '0x0000000000000000000000000000000000000000', ETH)).toEqual({ refused: 'zero' })
-    expect(await lookups.lookup(PAGE, BITCOIN, ETH)).toEqual({ refused: 'other-coin' })
-    expect(await lookups.lookup(PAGE, '0xD8dA6BF26964aF9D7eEd9e03E53415D37aA96045', ETH)).toEqual({ refused: 'checksum' })
+    expect(await lookups.lookup(PAGE, '0x0000000000000000000000000000000000000000', ETH)).toEqual({ refused: 'recipient', words: 'This is the zero address. Money sent there is lost to everyone, so Orivon does not send to it.' })
+    expect(await lookups.lookup(PAGE, BITCOIN, ETH)).toEqual({ refused: 'recipient', words: 'This is a Bitcoin address, and you are sending ETH. Choose BTC, or type an Ethereum address.' })
+    expect(await lookups.lookup(PAGE, '0xD8dA6BF26964aF9D7eEd9e03E53415D37aA96045', ETH)).toEqual({ refused: 'recipient', words: 'This address has a mistake in its capital letters (its checksum), so it may be mistyped. Check it, or paste it again.' })
     expect(calls).toHaveLength(0)
   })
 
@@ -520,7 +536,7 @@ describe('through the router, a lookup follows the rules of a site\'s call', () 
   function over (providers: readonly CodeProvider[]) {
     const router = createStandardRouter({ registry, providers: { providersFor: () => providers, coreFor: () => [] }, now: Date.now })
     const counts = createSendStats()
-    return { lookups: createSendLookups({ callInternal: async (...call) => await router.callInternal(...call), now: Date.now, counts, noteProblem: () => undefined, log: () => {} }), counts }
+    return { lookups: createSendLookups({ callInternal: async (...call) => await router.callInternal(...call), recipient: judgeRecipient, now: Date.now, counts, noteProblem: () => undefined, log: () => {} }), counts }
   }
 
   it('is answered by the first resolver of the ending alone, and holds the account written in its canonical text', async () => {

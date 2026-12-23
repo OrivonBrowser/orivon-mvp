@@ -18,6 +18,13 @@ export class DnsStatusFailure extends Error {
   override readonly name = 'DnsStatusFailure'
 }
 
+/** The system's codes behind a fetch that says only that it failed. */
+function causeOf (error: Error): string {
+  const cause = error.cause as { code?: unknown, errors?: Array<{ code?: unknown, address?: unknown }> } | undefined
+  const each = cause?.errors?.map((one) => `${String(one.code)} ${String(one.address)}`).join(', ') ?? (typeof cause?.code === 'string' ? cause.code : '')
+  return each === '' ? '' : ` (${each})`
+}
+
 export interface DnsAnswer {
   readonly type?: unknown
   readonly data?: unknown
@@ -54,7 +61,7 @@ export async function dohQuery (endpoints: readonly string[], fetch: WebFetch, n
       return Array.isArray(body.Answer) ? body.Answer as DnsAnswer[] : []
     } catch (error) {
       if (error instanceof DnsStatusFailure) answeredWithStatus = true
-      errors.push(error instanceof Error ? error.message : String(error))
+      errors.push(error instanceof Error ? `${error.message}${causeOf(error)}` : String(error))
     }
   }
   const message = `no DNS-over-HTTPS resolver answered for ${name}: ${errors.join('; ')}`

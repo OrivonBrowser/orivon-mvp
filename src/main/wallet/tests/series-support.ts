@@ -1,6 +1,9 @@
 // What the tests of a site's series share: the steps a site asks for, the call that asks, a wait for the series to end, and a nonce door that records what it was asked.
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
+import { rulesOver } from '../../../packages/wallet/eth/tests/read-support.js'
+import { createEthTold } from '../../../packages/wallet/eth/told/rules.js'
+import type { Replaced } from './one-path-support.js'
 import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import type { SeriesProgress } from '../series-store.js'
 import type { SendOutcome, SiteNonceClaim, SiteNonceRequest, SiteNonces } from '../site-nonces.js'
@@ -22,6 +25,12 @@ export const id = (address: string): string => `caip10:eip155:1:${address}`
 export function explainDeposits (fixture: WalletFixture): void {
   fixture.scores.set(id(CONTRACT), 3)
   fixture.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [DEPOSIT] }])
+}
+
+/** `read` of the Crypto as its script runs it, with what the browser was told beside the bytes, which the fixture Crypto otherwise leaves out. */
+export function toldRead (): { readonly read: Replaced } {
+  const rules = rulesOver(() => { throw new Error('no chain') }, createEthTold().told)
+  return { read: async (args) => await rules('read', ...args) }
 }
 
 export const transfer = (value = '0x16345785d8a0000'): { to: string, value: string, gas: number } => ({ to: PAYEE, value, gas: 21_000 })

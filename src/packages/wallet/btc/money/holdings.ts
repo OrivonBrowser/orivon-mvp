@@ -14,11 +14,10 @@ export interface Holding {
 
 const sum = (coins: readonly { readonly sats: number }[]): string => coins.reduce((total, coin) => total + BigInt(coin.sats), 0n).toString()
 
-/** An empty list when the asset was not asked for, or when the paying addresses cannot be read: that is no holding, never zero. */
+/** An empty list when the asset was not asked for. Throws when any address cannot be read: that is no answer, never a smaller sum or zero. */
 export async function btcHoldings (node: BtcNode, addresses: readonly string[], assets: readonly string[]): Promise<Holding[]> {
   if (!assets.includes(BTC_ASSET) || addresses.length === 0) return []
-  const coins = await utxosOf(node, addresses).catch((): null => null)
-  if (coins === null) return []
+  const coins = await utxosOf(node, addresses, { every: true })
   const usd = await node.price()
   return [{ asset: BTC_ASSET, units: sum(coins), spendable: sum(spendable(coins)), ...(usd === undefined ? {} : { usd }), proven: false }]
 }

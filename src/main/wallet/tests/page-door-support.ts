@@ -15,20 +15,34 @@ export const CODE = 'COIN_0_1' as StandardCode
 export const PRINCIPAL = 'https://coin.example#coin'
 
 export const FIXTURE_DOOR: PageDoor = {
-  name: 'fixture',
+  name: 'FixtureProviders.Coin',
   title: 'Fixture Wallet',
   methods: ['request', 'sign', 'bit.send'],
   constants: { version: 2 },
   events: ['accountsChanged', 'disconnect'],
   failure: 'throws',
   asks: ['fixture_connect', 'sign'],
+  codes: ['NET_0_1'],
   declined: { code: 4001, message: 'User rejected the request.' },
-  absent: { code: 4900, message: 'No wallet.' }
+  absent: { code: 4900, message: 'No wallet.' },
+  quiet: {
+    answers: {
+      fixture_accounts: { value: [], told: { accounts: [] } },
+      fixture_chain: { read: { code: 'NET_0_1', fn: 'chainId', as: '0x-hex' }, told: 'chain' },
+      fixture_network: { read: { code: 'NET_0_1', fn: 'chainId', as: 'decimal' } },
+      fixture_switch: { read: { code: 'NET_0_1', fn: 'chainId', as: '0x-hex' }, named: 'chainId', value: null, error: { code: 4902, message: 'Another chain.' } },
+      'bit.send': { error: { code: 4100, message: 'Not connected.' } },
+      version: {}
+    },
+    unknown: { code: -32601, message: 'No such request.' },
+    malformed: { code: -32602, message: 'Check the request.' },
+    left: { events: [{ name: 'accountsChanged', value: [] }], told: { accounts: [] } }
+  }
 }
 
 export const row = (door: PageDoor = FIXTURE_DOOR, more: Record<string, unknown> = {}): IntegrationEntry => ({
   id: PRINCIPAL, type: 'crypto', key: CODE, principal: PRINCIPAL, builtIn: false, state: 'on', name: 'Coin',
-  declaration: { type: 'crypto', id: 'coin', codes: [CODE], uses: [{ code: 'NET_0_1', access: ['read'] }], page: [door] },
+  declaration: { type: 'crypto', id: 'coin', codes: [CODE], uses: [{ code: 'USED_0_1', why: 'Reads.' }], page: [door] },
   ...more
 }) as unknown as IntegrationEntry
 
@@ -41,7 +55,7 @@ export function toolsOf (more: Partial<Record<keyof CompatTools, unknown>> = {})
   return {
     abandoned: new AbortController().signal,
     caller: { window: () => undefined, stillOn: () => true, id: {} },
-    holds: () => false,
+    holds: () => true,
     ask: vi.fn(async () => {}),
     call: vi.fn(async () => null),
     holdQuestion: () => () => {},
@@ -53,6 +67,9 @@ export function toolsOf (more: Partial<Record<keyof CompatTools, unknown>> = {})
     ...more
   } as unknown as CompatTools
 }
+
+/** The tools of a page whose site holds nothing. */
+export const strangerTools = (more: Parameters<typeof toolsOf>[0] = {}): CompatTools => toolsOf({ holds: () => false, ...more })
 
 export type Step = Record<string, unknown>
 export type PageFn = (event: any, state: unknown) => Step | Promise<Step>
@@ -82,6 +99,8 @@ export function world (page: PageFn, more: Partial<PageDoorDeps> = {}, door: Pag
     whyUnavailable: () => 'no-account',
     notice,
     keys: async () => [],
+    quietRead: async () => 11_155_111,
+    reads: (_code, fn) => fn === 'getAddresses',
     disconnected,
     events,
     ...more
@@ -89,4 +108,4 @@ export function world (page: PageFn, more: Partial<PageDoorDeps> = {}, door: Pag
   return { host, entries, doors, events, seen: events_, strike, notice, disconnected }
 }
 
-export const request = (method: string, args: unknown[] = []) => ({ door: 'fixture', method, args })
+export const request = (method: string, args: unknown[] = []) => ({ door: FIXTURE_DOOR.name, method, args })

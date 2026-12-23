@@ -3,7 +3,7 @@
 // groups hold again, as if it had been reached by valid edits.
 import { DEFAULTED_TYPES, ONE_LIST_TYPES, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
-import { add, setPrivateWindows, setState } from '../../integrations/registry-edit.js'
+import { add, move, setPrivateWindows, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_ROWS, choiceOf } from './entry-codec.js'
@@ -80,7 +80,8 @@ export function withEarlierModes (remembered: ReadonlyMap<string, BuiltInChoice>
 /**
  * `rows` with the mode the person kept for each earlier row given to the row that took over from it, and `remembered` without the choices that were given: the
  * carry happens once, and what the person sets afterwards is never overwritten. A row that took over and is not in `rows` yet, a choice that is not there, and a mode the
- * row does not allow leave both as they are. Only the mode is carried: the earlier place is not, since the row that took over lands where its declaration says.
+ * row does not allow leave both as they are. A payment row also takes the earlier place, as the facilitators are asked in that order; a row of another carried type lands
+ * where its declaration says.
  */
 export function carriedModes (rows: readonly IntegrationEntry[], remembered: ReadonlyMap<string, BuiltInChoice>, carries: readonly CarriedRow[]): { readonly rows: readonly IntegrationEntry[], readonly remembered: ReadonlyMap<string, BuiltInChoice>, readonly carried: number } {
   let next = rows
@@ -96,6 +97,11 @@ export function carriedModes (rows: readonly IntegrationEntry[], remembered: Rea
     if (privateWindows === true && choice.privateWindows !== undefined) {
       const allowed = setPrivateWindows(next, to, choice.privateWindows)
       if (allowed.ok) next = allowed.entries
+    }
+    // A payment row's place is the order the facilitators are asked in, so it goes with the row; the other carried types keep no place.
+    if (target.type === 'payment') {
+      const placedAt = move(next, target, choice.order)
+      if (placedAt.ok) next = placedAt.entries
     }
     kept = new Map([...kept].filter(([, each]) => each !== choice))
     carried += 1

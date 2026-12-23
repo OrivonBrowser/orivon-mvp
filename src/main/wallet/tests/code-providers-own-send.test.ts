@@ -132,7 +132,7 @@ describe('an own send the book does not hold', () => {
     for (const [fn, args] of [['signMessage', [new TextEncoder().encode('hello')]], ['signTypedData', [typed]], ['signTransaction', [{ ...ether(), data: hexToBytes('12345678') }]]] as const) {
       expect(await codeOf(fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', fn, args, { onBehalfOf: PAYER, background: true })), fn).toBe('denied')
     }
-    const bare = await walletFixture()
+    const bare = await walletFixture({})
     bare.auto.answer = 'confirm'
     expect(await codeOf(sign(bare, ether()))).toBe('denied')
     expect(fixture.sheets).toEqual([])

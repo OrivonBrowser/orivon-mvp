@@ -4,9 +4,12 @@
 // goes on until a block has them. Signed bytes are never made twice. The page is needed to write the step, never to send it. The
 // wallet signs only a spend that pays an address it proves is the person's (`wallet/btc/swap-refund-call.ts`).
 
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { BITCOIN_CODE } from '../../../payments/assets.js'
+import { settledAt } from '../../../standards/coins/index.js'
 import { holdsLegKey } from '../leg-key.js'
-import { BITCOIN_CONFIRMATIONS } from './bitcoin-transfer.js'
+import { codeOfLeg } from '../leg-names.js'
+import type { SendSigned } from './chain-port.js'
 import type { LegState, Payer } from './executor.js'
 import { LegError, RefundAccountError, refuse } from './executor.js'
 import type { PaymentPorts, PortsFor } from './ports.js'
@@ -20,6 +23,8 @@ const MAX_PSBT_BYTES = 10_000
 
 export interface LaterStepDeps {
   readonly portsFor: PortsFor
+  /** How the signed step is sent, as every signed transaction of a payment is. */
+  readonly send: SendSigned
   /** The page's `next`: the transaction that moves the leg on, paying `details.address`. */
   readonly next: (origin: string, transaction: string, keep: string, details: { readonly address: string, readonly feeRate: number }, signal: AbortSignal) => Promise<unknown>
   /** What the leg has become since the step was asked for (the payee was paid, or the coins came back another way), judged as any payout is, or undefined while it goes on. */
@@ -99,9 +104,9 @@ export function createLaterStep (deps: LaterStepDeps): (state: LegState, payer: 
   async function send (state: LegState, step: Step, payer: Payer, signal: AbortSignal): Promise<LegState> {
     const { btc } = deps.portsFor(state.payer)
     // The node may hold the bytes already and refuse them: whether it shows them is what decides.
-    await btc.send(hexToBytes(step.hex), signal).catch(() => undefined)
+    await deps.send({ code: codeOfLeg(state), raw: step.hex, payer: state.payer }, signal)
     const seen = await btc.confirmations(step.txid, signal).catch(() => undefined)
-    const mined = typeof seen === 'number' && seen >= BITCOIN_CONFIRMATIONS
+    const mined = typeof seen === 'number' && settledAt(BITCOIN_CODE, seen)
     if (mined && step.ends === 'returned') return { ...state, phase: 'refunded' }
     // Bytes no node shows may have lost to another spend of the same coins. A mined step that was to pay out says nothing of what the payee got: the wallet signs only a spend to
     // the person's own address, so the leg ends by what the facilitator says and what is proved of it, as any payout does.

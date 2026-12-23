@@ -5,7 +5,7 @@
 import { fail } from '../../broker/errors.js'
 import type { PlainValue } from '../../wallet/crypto.js'
 
-/** Longer than this and a wait would outlive the page's own budget for it (`TIMEOUT_MS.compatEvents`). */
+/** Longer than this and a wait would outlive the page's own budget for it (`TIMEOUT_MS.doorWait`). */
 export const DOOR_WAIT_MS = 25_000
 /** How often a door with a waiting page is asked what changed by itself. */
 export const DOOR_TICK_MS = 5_000

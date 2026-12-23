@@ -9,9 +9,9 @@ import type { SignRequest } from '../../wallet/account.js'
 import type { AnsweredKey, CoreCrypto, CryptoFacts, CryptoIdentity, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, ReadResult } from '../../wallet/crypto.js'
 import { keyListMatches, parsePath } from '../../wallet/key-list.js'
 import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
-import { isOfficialPayloadType, payloadTypeFits } from '../../wallet/sign-payloads/by-code.js'
-import { isPayloadType } from '../../wallet/sign-payloads/index.js'
+import { isOfficialPayloadType, isPayloadType, payloadTypeFits } from '../../standards/coins/payload-types.js'
 import { CRYPTO_REQUIRES } from './builtins.js'
+import { MAX_ROW_VALUE } from '../shell/confirm-sheet/confirm-spec.js'
 
 /** The code the wallet asks a Crypto through. */
 export { CRYPTO_RULES_CODE } from '../../integrations/dependency-graph.js'
@@ -81,7 +81,7 @@ export function factsOf (value: unknown): CryptoFacts | undefined {
   const kept: { label: string, value: string }[] = []
   for (const each of rows as unknown[]) {
     const row = record(each)
-    if (row === undefined || !onlyKeys(row, ['label', 'value']) || typeof row['label'] !== 'string' || row['label'].length > MAX_LABEL || typeof row['value'] !== 'string' || row['value'].length > MAX_RULES_TEXT) return undefined
+    if (row === undefined || !onlyKeys(row, ['label', 'value']) || typeof row['label'] !== 'string' || row['label'].length > MAX_LABEL || typeof row['value'] !== 'string' || row['value'].length > MAX_ROW_VALUE) return undefined
     kept.push({ label: row['label'], value: row['value'] })
   }
   const cautions: { kind: 'danger' | 'caution', text: string }[] = []
@@ -186,7 +186,8 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
       const reply = record(await ask('finish', [code, text, carry ?? null, signature, keysWire(keys)]))
       if (reply === undefined) return refused('unavailable')
       if (reply['ok'] !== true) return reasonOf(reply, FINISH_REFUSALS)
-      if (!onlyKeys(reply, ['ok', 'result'])) return broke('answered a field the result does not have')
+      // `sent` names the transaction a signature made, which a request of this shape does not use.
+      if (!onlyKeys(reply, ['ok', 'result', 'sent'])) return broke('answered a field the result does not have')
       const result: PlainValue | undefined = decodePlain(reply['result'], MAX_RULES_TEXT)
       if (result === undefined) return broke('answered a result that is not plain data')
       return { ok: true, result }

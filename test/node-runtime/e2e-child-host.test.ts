@@ -151,6 +151,8 @@ it('[app:forked-child-ends-with-last-page] a child outlives the page that starte
       await chrome.click(`[data-id="${tabAId}"] .close`)
       await waitFor(async () => (await tabIds(chrome)).length === 1)
 
+      // Tab B's title is there before its script has run.
+      await waitForPageGlobal(viewB, 'childHostE2e')
       const afterCloseA = await waitForCountAbove(viewB, afterStart)
       check('closing tab A leaves the heartbeat running, observed from tab B, which never started it itself', afterCloseA > afterStart, `saw ${afterCloseA} after ${afterStart}`)
 
@@ -170,6 +172,7 @@ it('[app:forked-child-ends-with-last-page] a child outlives the page that starte
       check('the heartbeat is still running just before the reload', beforeReload > 0, `saw ${beforeReload}`)
 
       await view.reload()
+      await waitForPageGlobal(view, 'childHostE2e')
       const stillRunning = await heartbeatStopped(view)
       check(
         'after reloading the app\'s only page, heartbeat.txt read back from the fresh page never advances -- the child from before the reload is gone',

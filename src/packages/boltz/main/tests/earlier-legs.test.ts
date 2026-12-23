@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { MAY_ARRIVE_FAILURE } from '../../../../main/payments/executors/executor.js'
 import type { LegState } from '../../../../main/payments/executors/executor.js'
 import { createLaterStep } from '../../../../main/payments/executors/facilitator-step.js'
+import { sendOver } from '../../../../main/payments/executors/tests/send-over.js'
 import { channelRig } from '../../../../main/payments/executors/tests/channel-rig.js'
 import { decodeBolt11 } from '../../../../payments/bolt11.js'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
@@ -61,6 +62,7 @@ describe('the swaps of an earlier version', () => {
     const follow = r.executor()
     const step = createLaterStep({
       portsFor: () => r.ports,
+      send: sendOver(() => r.ports),
       next: async () => { throw new Error('a signed step is not written again') },
       recheck: async ({ step: _step, ...unsigned }, _payer, signal) => { const found = await follow.advance(unsigned, signal); return found.phase === 'done' ? found : undefined }
     })

@@ -27,7 +27,7 @@ function payment (proof: boolean) {
 }
 
 async function ready (): Promise<{ fixture: WalletFixture, tab: ReturnType<WalletFixture['newTab']> }> {
-  const fixture = await walletFixture()
+  const fixture = await walletFixture({})
   fixture.auto.answer = 'confirm'
   return { fixture, tab: fixture.newTab(1) }
 }
@@ -49,7 +49,8 @@ describe('a Bitcoin payment', () => {
     const signed = await fixture.call('BTC_0_1', 'signTransaction', [built.bytes], { tab }) as { psbt: Uint8Array, txHex: string | null }
     expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
     const [sheet] = fixture.sheets
-    expect(sheet?.spec.verb).toBe('sign a Bitcoin payment')
+    expect(sheet?.spec.verb).toBe('sign with your account')
+    expect(sheet?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a Bitcoin payment', payload: true })
     expect(sheet?.spec.risk).toBe('high')
     const shown = `${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`
     expect(shown).toContain('0.0009 BTC')
@@ -60,12 +61,15 @@ describe('a Bitcoin payment', () => {
   it('reads the proof of an input from the network, bound to the read-only code, when the page supplied none', async () => {
     const { fixture, tab } = await ready()
     const made = funding([{ script: own(0), amount: 100_000n }], 1)
-    fixture.reply.btc = (fn, args) => fn === 'getTransaction' && args[0] === made.txid ? { raw: made.raw, height: null, confirmations: 0 } : null
+    const proof = (fn: string, args: readonly unknown[]): unknown => fn === 'getTransaction' && args[0] === made.txid ? { raw: made.raw, height: null, confirmations: 0 } : null
+    fixture.reply.btc = proof
+    // The fixture hands a read through the read-only code to its Ethereum node.
+    fixture.reply.eth = proof
     const built = payment(false)
     // The input is the one the made funding pays, so the read finds its proof.
     const bare = buildPsbt([{ ...spend(0, false), txid: made.txid }], [{ script: outside, amount: 90_000n }])
     await fixture.call('BTC_0_1', 'signTransaction', [bare.bytes], { tab })
-    expect(fixture.netCalls.filter((entry) => entry.fn === 'getTransaction')).toEqual([{ code: 'BTC_NET_0_1', fn: 'getTransaction' }])
+    expect(fixture.netCalls.filter((entry) => entry.fn === 'getTransaction')).toEqual([{ code: 'BTC_NET_0_1_READONLY', fn: 'getTransaction' }])
     expect(readPsbt(built.bytes)).not.toBeNull()
     expect(fixture.sheets[0]?.spec.risk).toBe('high')
   })
@@ -87,7 +91,7 @@ describe('a Bitcoin payment', () => {
     const naming = (sighashType: number) => buildPsbt([{ ...spend(0, true), sighashType }], [{ script: outside, amount: 90_000n }])
     for (const type of [SigHash.NONE, SigHash.SINGLE_ANYONECANPAY]) {
       const refused = await fixture.call('BTC_0_1', 'signTransaction', [naming(type).bytes], { tab }).then(() => null, (error: unknown) => error as { code: string, message: string })
-      expect(refused, String(type)).toMatchObject({ code: 'unavailable', message: 'An input to sign names a hash type this wallet does not sign. It signs SIGHASH_ALL, and Default or All for a Taproot input.' })
+      expect(refused, String(type)).toMatchObject({ code: 'unavailable', message: 'Fixture Crypto: An input to sign names a hash type this wallet does not sign. It signs SIGHASH_ALL, and Default or All for a Taproot input.' })
     }
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
@@ -95,7 +99,7 @@ describe('a Bitcoin payment', () => {
     expect(fixture.log.recent().every((line) => line.outcome !== 'signed')).toBe(true)
     // Each refusal leaves a fixed line and a note for a report, with no site, address or amount in them.
     expect(fixture.logs).toHaveLength(2)
-    expect(noted.map((problem) => problem.code)).toEqual(['hash-type-refused', 'hash-type-refused'])
+    expect(noted.map((problem) => problem.code)).toEqual(['crypto-refused-request', 'crypto-refused-request'])
     expect(JSON.stringify([fixture.logs, noted])).not.toMatch(/shop\.example|bc1|90000|90,000/)
     // The same payment naming ALL is signed after Confirm: only the hash type was in the way.
     const signed = await fixture.call('BTC_0_1', 'signTransaction', [naming(SigHash.ALL).bytes], { tab }) as { txHex: string | null }
@@ -136,7 +140,8 @@ describe('a Bitcoin payment', () => {
     const { fixture, tab } = await ready()
     const signature = await fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }) as string
     expect(signature.length).toBeGreaterThan(40)
-    expect(fixture.sheets[0]?.spec.verb).toBe('sign a message')
+    expect(fixture.sheets[0]?.spec.verb).toBe('sign with your account')
+    expect(fixture.sheets[0]?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a message', payload: true })
     expect(fixture.sheets[0]?.spec.risk).toBe('medium')
     expect(fixture.sheets[0]?.spec.facts.headline).not.toContain('prove it')
     expect(JSON.stringify(fixture.log.recent())).not.toContain('prove it')
@@ -177,7 +182,8 @@ describe('the refund of a swap, which only the browser asks for', () => {
     expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
     const [sheet] = fixture.sheets
     expect(sheet?.anchored).toEqual({ kind: 'internal' })
-    expect(sheet?.spec.verb).toBe('spend coins locked to a key of yours for one payment')
+    expect(sheet?.spec.verb).toBe('sign with your account')
+    expect(sheet?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'take back the coins of a Lightning payment that did not complete', payload: true })
     expect(sheet?.spec.risk).toBe('medium')
     expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('Take back 0.0014')
     expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-swap-refund', outcome: 'signed', path: swapRefundPath('mainnet', 4) })

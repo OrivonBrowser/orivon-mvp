@@ -6,8 +6,8 @@
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '../channels.js'
 import type { Built, Selection, WalletSummary } from './wallet-summary.js'
-import { isNetwork, parseRef, refOf } from './wallet-summary.js'
-import { FAILED_MS } from './balances.js'
+import { parseRef, refOf } from './wallet-summary.js'
+import { FAILED_MS } from './holdings.js'
 import type { PopoverChain, PopoverView, SeriesView, WalletTarget } from './wallet-popover-view.js'
 import type { PaymentsFeedDoor } from './payments-feed.js'
 import { createDismissArm } from './dismiss-arm.js'
@@ -43,7 +43,6 @@ export type WalletPopoverCommand =
 const SET_ASIDE_GUARD_MS = 500
 const SET_ASIDE_WINDOW_MS = 10_000
 
-const CHAINS: readonly unknown[] = ['ethereum', 'bitcoin', 'nostr']
 const TARGETS: readonly unknown[] = ['wallet', 'accounts', 'send']
 
 /** What main does for the popover; each is the window's own, never something the page names. */
@@ -255,7 +254,7 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       case 'copyAddress': {
         const shown = last?.shown
         const ref = parseRef(command.account)
-        if (shown === undefined || ref === undefined || refOf(ref) !== refOf(shown.account) || !CHAINS.includes(command.chain)) return false
+        if (shown === undefined || ref === undefined || refOf(ref) !== refOf(shown.account) || typeof command.chain !== 'string' || !Object.hasOwn(shown.addresses, command.chain)) return false
         const address = shown.addresses[command.chain]
         if (address === undefined) return false
         actions.copy(address)
@@ -274,7 +273,7 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
         return walletBuilt(await rebuild(true))
       }
       case 'setNetwork': {
-        if (!isNetwork(command.network) || last?.shown?.networks.includes(command.network) !== true) return undefined
+        if (typeof command.network !== 'string' || last?.shown?.networks.includes(command.network) !== true) return undefined
         selection = { ...selection, network: command.network }
         page = 'wallet'
         return walletBuilt(await rebuild(true))

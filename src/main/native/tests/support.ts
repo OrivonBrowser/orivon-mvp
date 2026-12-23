@@ -1,5 +1,5 @@
 // A copy of this computer's shell, a native program, in a folder of its own, and the declaration and door a test runs it through.
-import { chmodSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { statSync } from 'node:fs'
@@ -77,12 +77,18 @@ export function doorOf (fx: Fixture, more: Partial<NativeProgram> = {}): Held {
   return { door, logs, state }
 }
 
+/** Whether the process still runs. One that has ended and waits for its parent to collect it takes a signal 0 like a running one, so its state is read where the system says it. */
 export const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
-    return true
   } catch {
     return false
+  }
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+    return stat[stat.lastIndexOf(')') + 2] !== 'Z'
+  } catch {
+    return true // No /proc: the signal is all there is.
   }
 }
 

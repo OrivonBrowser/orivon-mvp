@@ -37,6 +37,8 @@ export interface PendingStep {
   readonly nonce: number
   readonly txid: string
   readonly sentAt: number
+  /** The signed transaction, hex, kept as a leg's is: a launch knows it again as one signed here. Absent on a record an earlier version wrote. */
+  readonly signedHex?: string
 }
 
 /**
@@ -111,6 +113,14 @@ export interface Expected {
   readonly senders?: readonly string[]
 }
 
+/** What a transfer moves: an asset of the leg's coin, where to, and how much in base units. */
+export interface TransferMove {
+  readonly kind: 'transfer'
+  readonly asset: string
+  readonly to: string
+  readonly amount: string
+}
+
 /** Where a leg is. Plain data: JSON can store it, and nothing in it is a word a service said. */
 export interface LegState {
   readonly executor: string
@@ -128,6 +138,10 @@ export interface LegState {
   /** The transaction id, from the signed bytes; `0x` and 64 digits for Ethereum, 64 digits for Bitcoin. */
   readonly txid: string
   readonly expected: Expected
+  /** The coin of the transaction, as its standard code. A leg that has one is written with its `code`, its `place` in line and its `move` (`../leg-names.ts`). */
+  readonly code?: string
+  /** What a transfer moves. A leg that has one is done when its own transaction is shown to have moved it, and nobody who offered it is asked what became of it. */
+  readonly move?: TransferMove
   readonly signedAt: number
   /** The last send of these bytes that was tried or taken, whatever it answered: the grace a node needs to show a transaction counts from here (`sentLately`). */
   readonly broadcastAt?: number
@@ -175,7 +189,7 @@ export interface LegExecutor {
   start: (input: ConfirmedLeg, signal: AbortSignal) => Promise<LegState>
   /** One step forward from a held state: sends the same bytes again while they are not known to the network, then reads what became of them. Never signs. */
   advance: (state: LegState, signal: AbortSignal) => Promise<LegState>
-  /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it, and holds its address again while the leg is signed or sent and not in a block (`ethereum-holds.ts`). */
+  /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it, and holds its address again while the leg is signed or sent and not in a block (`place-holds.ts`). */
   adopt: (state: LegState) => void
   /**
    * Takes up, at a restart, an earlier transaction of a leg that the leg's record says was sent and not shown in a block (`PendingStep`), the leg itself having ended:
@@ -397,7 +411,7 @@ export function stampSend<T extends LegState> (graces: Graces, state: T): T {
  * or never sent. The grace is over only when the wall clock and the monotonic clock agree that it is (`Graces`), so a clock stepped forward ends none early;
  * one stepped back only makes the wait longer.
  */
-export function sentLately (state: LegState, graces: Graces): boolean {
+export function sentLately (state: Pick<LegState, 'broadcastAt' | 'signedAt' | 'txid'>, graces: Graces): boolean {
   return withinGrace(state.broadcastAt ?? state.signedAt, state.txid, graces)
 }
 

@@ -15,7 +15,7 @@ import { WALLET_PACKET } from '../index.js'
 
 type Json = Record<string, any>
 const NEW_ID = 'https://wallet.orivon.eth#transfer'
-const KNOWN = new Set(['direct-transfer', 'facilitator-channel'])
+const KNOWN = new Set(['facilitator-channel'])
 const PHASES = [
   'eth-signed-not-sent', 'eth-sent', 'eth-let-go', 'eth-failed', 'usdc-signed-not-sent', 'usdc-sent', 'sepolia-signed-not-sent', 'sepolia-sent',
   'btc-signed-not-sent', 'btc-sent', 'btc-confirming', 'btc-may-arrive'
@@ -26,15 +26,14 @@ const textOf = (name: string): string => readFileSync(fileURLToPath(new URL(`./r
 const paymentOf = (name: string): Json => (JSON.parse(textOf(name)) as { payments: Json[] }).payments[0] as Json
 const legOf = (name: string): Json => paymentOf(name)['legs'][0] as Json
 
-const PACKET = { ...WALLET_PACKET, carries: [DIRECT_TRANSFER_PAYMENT_CARRY] }
-const CARRIES: readonly LegCarry[] = paymentCarriesOf([PACKET])
+const CARRIES: readonly LegCarry[] = paymentCarriesOf([WALLET_PACKET])
 const carried = (payment: Json): Json => carryPayment(payment, CARRIES, () => undefined, () => true, () => {}).value as Json
 const carry = (leg: Json): Json | 'wait' => DIRECT_TRANSFER_PAYMENT_CARRY.leg(structuredClone(leg), undefined)
 
 describe('the direct transfers of an earlier version', () => {
   it('goes to the row of the wallet package: its payments, the person\'s choice for it and the rules that name it', () => {
     expect(CARRIES).toMatchObject([{ payment: EARLIER_PAYMENT_ID, to: NEW_ID }])
-    expect(rowCarriesOf([PACKET])).toContainEqual({ from: EARLIER_PAYMENT_ID, entry: EARLIER_PAYMENT_ID, to: NEW_ID })
+    expect(rowCarriesOf([WALLET_PACKET])).toContainEqual({ from: EARLIER_PAYMENT_ID, entry: EARLIER_PAYMENT_ID, to: NEW_ID })
   })
 
   it.each(PHASES)('keeps the bytes, the id, the times and the phase of a transfer recorded %s, under the names that name no chain', (name) => {
@@ -115,19 +114,36 @@ describe('the direct transfers of an earlier version', () => {
     for (const carry of [silent, untold]) expect(carryPayment(payment, [carry], () => undefined, () => true, () => {}).value).toBe(payment)
   })
 
-  it.each([...PHASES, 'channel-allowance-pending'])('keeps a record %s as written, and followed as before, in a runner that reads the earlier names', (name) => {
+  it.each(PHASES)('is taken up whole by the browser once carried, and written back under the names that name no chain (%s)', (name) => {
     const userData = mkdtempSync(join(tmpdir(), 'orivon-transfer-carry-'))
     const dir = join(userData, 'payments')
     mkdirSync(dir)
     writeFileSync(join(dir, IN_PROGRESS_FILE), textOf(name))
     const store = openInProgressStore({ dir, knownExecutors: KNOWN, carries: CARRIES, log: () => {} })
-    expect(store.loaded.payments).toEqual(readFile(textOf(name), KNOWN).payments)
+    const before = legOf(name)['held'] as Json
+    expect(store.kept()).toBe(0)
     expect(store.loaded.payments).toHaveLength(1)
-    expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe(textOf(name))
+    expect(store.loaded.payments[0]?.legs[0]).toMatchObject({ leg: { facilitator: NEW_ID }, held: { ...before, executor: 'facilitator-channel' } })
+    store.write(store.loaded.payments)
+    expect(JSON.parse(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8'))).toEqual({ version: 1, payments: [carried(paymentOf(name))] })
   })
 
-  it.each(PHASES)('is left alone and counted as unread by a browser that does not know the new names (%s)', (name) => {
-    const text = JSON.stringify({ version: 1, payments: [carried(paymentOf(name))] })
+  it('keeps the leg of another service, with its allowance in no block, as written', () => {
+    const text = textOf('channel-allowance-pending')
+    const userData = mkdtempSync(join(tmpdir(), 'orivon-transfer-carry-'))
+    const dir = join(userData, 'payments')
+    mkdirSync(dir)
+    writeFileSync(join(dir, IN_PROGRESS_FILE), text)
+    const store = openInProgressStore({ dir, knownExecutors: KNOWN, carries: CARRIES, log: () => {} })
+    expect(store.loaded.payments).toEqual(readFile(text, KNOWN).payments)
+    expect(store.loaded.payments).toHaveLength(1)
+    expect(readFileSync(join(dir, IN_PROGRESS_FILE), 'utf8')).toBe(text)
+  })
+
+  it.each(PHASES)('is left alone and counted as unread by a browser that does not know its coin (%s)', (name) => {
+    const payment = carried(paymentOf(name))
+    payment['legs'][0]['held']['code'] = 'NEW_0_1'
+    const text = JSON.stringify({ version: 1, payments: [payment] })
     const read = readFile(text, KNOWN)
     expect(read.payments).toEqual([])
     const userData = mkdtempSync(join(tmpdir(), 'orivon-transfer-older-'))

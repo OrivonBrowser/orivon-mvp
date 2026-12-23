@@ -4,20 +4,25 @@
 import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { parseTransaction } from 'viem'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { encodeUpload } from '../../../packages/ethfs/integration/library/encoding.js'
 import { FakeChain } from '../../../packages/ethfs/integration/library/tests/chain.test-helpers.js'
 import { planWrite, signable } from '../../../packages/ethfs/integration/library/write.js'
 import type { AccountRefusal, SignManyResult, SignRequest } from '../../../wallet/account.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 
+import { FIXTURE_CRYPTO_ID, FIXTURE_CRYPTO_NAME } from './one-path-support.js'
 import { call, nodeAnswers, recordingDoor, sendSeries, seriesOf, storeAsIntegration, transfer, untilEnds } from './series-support.js'
 import type { StoredPlan } from './series-support.js'
 import { codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
-const WORDS = 'Your account returned a signature that does not match its key.'
+const WORDS = `${FIXTURE_CRYPTO_NAME} says the signature does not match the key of your account.`
 const PRINCIPAL = 'integration:https://acct.example#keys'
+
+afterEach(() => { setProblemNoter(() => undefined) })
 
 interface Behaviour {
   /** The place of the signature the Account swaps for another member's: well formed, and wrong. */
@@ -99,7 +104,7 @@ describe('a site\'s series signed by an Account that signs several requests in o
   })
 
   it('asks the Account for what the sheet showed and nothing else: each request is the one the Crypto prepared for its step', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     sent(fixture)
     const account = batching(fixture)
@@ -139,7 +144,7 @@ describe('a site\'s series signed by an Account that signs several requests in o
   })
 
   it('asks a series of one step in the way it always asked, with the one request', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     sent(fixture)
     const account = batching(fixture)
@@ -170,7 +175,7 @@ describe('what a signature that fails does to the whole series', () => {
   })
 
   it('does not ask the Account again, one at a time, after a signature that was wrong', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const account = batching(fixture, { lieAt: 1 })
     await codeOf(sendSeries(fixture, seriesOf(steps(3))))
@@ -178,14 +183,18 @@ describe('what a signature that fails does to the whole series', () => {
     expect(account.direct()).toBe(0)
   })
 
-  it('counts a lie against an installed Account once, whatever the number of signatures that followed it', async () => {
-    const fixture = await walletFixture()
+  it('counts nobody for a signature the Crypto calls wrong, and notes the Crypto and the Account once, whatever the number of signatures that followed it', async () => {
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    const fixture = await walletFixture({})
     installed(fixture)
     fixture.auto.answer = 'confirm'
     batching(fixture, { lieAt: 1 })
     await codeOf(sendSeries(fixture, seriesOf(steps(4))))
-    expect(fixture.struck).toHaveLength(1)
-    expect(fixture.struck[0]?.reason).toBe('answered a signature that does not match its key')
+    expect(fixture.struck).toEqual([])
+    expect(noted.map((each) => each.code)).toEqual(['crypto-says-bad-signature'])
+    expect(noted[0]?.detail).toContain(FIXTURE_CRYPTO_ID)
+    expect(noted[0]?.detail).toContain(fixture.log.recent()[0]?.accountEntryId as string)
   })
 
   it('counts nothing against the Account, and marks nothing signed, when the person rejects on the device', async () => {
@@ -213,7 +222,7 @@ describe('what a signature that fails does to the whole series', () => {
     const gate = new Promise<void>((resolve) => { release = resolve })
     let reach: () => void = () => {}
     const reached = new Promise<void>((resolve) => { reach = resolve })
-    // The answer that comes after the Cancel is a wrong one, which would be a lie counted if it were judged.
+    // The answer that comes after the Cancel is a wrong one, which the sheet would name if it were judged.
     const account = batching(fixture, { lieAt: 1, gate, reached: reach })
     const pending = codeOf(sendSeries(fixture, seriesOf(steps(3))))
     await reached
@@ -244,7 +253,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   const sign = async (fixture: WalletFixture, transactions: Array<ReturnType<typeof signable>>): Promise<StoredPlan> => await storeAsIntegration(fixture, transactions)
 
   it('is asked in calls of at most eight requests, each in the order of the series, and every transaction is signed once', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture)
@@ -258,7 +267,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   })
 
   it('asks the last request of a series, when it is alone in its call, as one request: a batch of one is no batch', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture)
@@ -270,7 +279,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   })
 
   it('goes one at a time from the start when the first call answers unsupported, without asking for a batch again', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture, { answers: ['unsupported'] })
@@ -281,7 +290,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   })
 
   it('ends the series, with nothing signed, when a later call answers unsupported after the first was signed', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture, { answers: [undefined, 'unsupported'] })
@@ -292,7 +301,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   })
 
   it('ends at the call that holds a wrong signature and asks for no more, though the series goes on past it', async () => {
-    const fixture = await walletFixture()
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture, { lieAt: 1 })

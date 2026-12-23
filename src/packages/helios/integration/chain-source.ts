@@ -97,13 +97,16 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     deps.facts?.state(next)
   }
 
-  const report = (message: LightClientReport, servers?: (counts: readonly ServerCounts[]) => void): void => {
+  const report = (message: LightClientReport, consensusRpc: string, servers?: (counts: readonly ServerCounts[]) => void): void => {
     if (message.type === 'status') {
       setState(message.status)
       if (message.status.state === 'failed' && message.status.bootstrapMissing === true) checkpoints.bootstrapMissing()
     } else if (message.type === 'checkpoint') checkpoints.note(message.root, message.timestamp)
     else if (message.type === 'server') deps.notes?.outcome(message.problem)
-    else servers?.(message.servers)
+    else if (message.type === 'beacon-reach') {
+      // Ethereum's own network only: the other chains' first servers are not remembered.
+      if (network === 'mainnet') store.saveBeaconSilent(consensusRpc, message.silent)
+    } else servers?.(message.servers)
   }
 
   const ensure = async (): Promise<LightClient> => {
@@ -133,12 +136,15 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         checkpoint,
         ...(lead !== undefined && lead !== 0 ? { clockLeadMs: lead } : {}),
         // A test build's stand-in beacon servers stand alone.
-        ...(using.consensusFallbackRpcs === undefined || using.consensusFallbackRpcs.length === 0 || deps.test?.beaconApis !== undefined ? {} : { consensusFallbackRpcs: using.consensusFallbackRpcs }),
+        ...(using.consensusFallbackRpcs === undefined || using.consensusFallbackRpcs.length === 0 || deps.test?.beaconApis !== undefined ? {} : {
+          consensusFallbackRpcs: using.consensusFallbackRpcs,
+          ...(network === 'mainnet' && store.beaconSilent(using.consensusRpc) ? { consensusSilent: true as const } : {})
+        }),
         ...(own !== undefined && (own.execution || own.consensus) ? { ownServers: own } : {}),
         ...(network === 'mainnet' ? {} : { network })
       }
       const servers = deps.facts?.client(ownRoles())
-      return start(config, fetch, (message) => { report(message, servers) }, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory)
+      return start(config, fetch, (message) => { report(message, using.consensusRpc, servers) }, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory)
     })()
     try {
       return await running

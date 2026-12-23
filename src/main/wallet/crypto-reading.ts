@@ -2,7 +2,7 @@
 // ones of the subjects it named; the rows and cautions of the browser's own are what only the browser knows. A request the Crypto cannot read, or answers for in a way that breaks a
 // rule, is said to be unreadable and asked at Severe.
 import { NOT_RATED } from '../../trust/operation-mix.js'
-import type { OperationMix } from '../../trust/operation-mix.js'
+import type { CopyRead, OperationMix } from '../../trust/operation-mix.js'
 import { addressOfCaip10, evmChainNumber } from '../../trust/operation-subject.js'
 import type { SignRequest } from '../../wallet/account.js'
 import type { AnsweredKey } from '../../wallet/crypto.js'
@@ -10,18 +10,21 @@ import { riskLevelOf } from '../consent/risk-scale.js'
 import { cleanLine } from '../shell/confirm-sheet/clean-line.js'
 import type { ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { originOf } from './asking-place.js'
-import { UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed } from './confirm-facts.js'
+import { UNREADABLE_FACTS, withAsks, withCautions, withNotes, withRows, withSpenderNamed, withinRows } from './confirm-facts.js'
 import type { About, CryptoClient, Reading, Told } from './crypto-client.js'
 import { toldOf } from './crypto-told.js'
 import type { Declared } from './crypto-told.js'
 import { rateSubjects } from './operation-rating.js'
 import type { PublishedAddresses } from './published-seat.js'
 import { tellNamesChanged } from './name-change-forget.js'
+import { providersOwnWords } from './provider-words.js'
 import { quoted, readByOf } from './read-facts.js'
 import type { RequestReading, SignFlowDeps } from './sign-flow.js'
 import { mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
+/** The tag a line of the log begins with. One in a Crypto's note is dropped, so its words never read as a line another part of the browser wrote. */
+const TAG = /^\[[^\]]*\] */
 /** A request with no risk of the Crypto's is asked at High. */
 const UNSAID_RISK = 8
 /** The longest the addresses published for a site are waited for. */
@@ -42,6 +45,8 @@ export interface ReadingJob {
   readonly request: SignRequest
   readonly keys: readonly AnsweredKey[]
   readonly about: About
+  /** What the Crypto says the person is asked to do, drawn among its own words. */
+  readonly asks?: string
   readonly rows?: readonly ConfirmRow[]
   readonly notes?: readonly ConfirmRow[]
   readonly cautions?: readonly string[]
@@ -50,6 +55,16 @@ export interface ReadingJob {
 export type CryptoRequestReading = RequestReading & {
   /** The names whose record the request changes. */
   readonly names: readonly string[]
+  /** The words of the conditions the request was read with. */
+  readonly conditions: readonly string[]
+  /** Nothing could be read of the request: the facts say so and are nobody's. */
+  readonly unread?: true
+}
+
+/** The same code at another address, as the Crypto proves it. */
+export async function copyBy (crypto: Pick<CryptoClient, 'codeId'>, id: string): Promise<CopyRead> {
+  const copy = await crypto.codeId(id)
+  return copy === null ? { kind: 'none', why: 'not-proven' } : { kind: 'read', id: copy }
 }
 
 /** The score of each subject, with the Crypto's proof of the same code elsewhere where the browser's score lookup takes one. */
@@ -58,10 +73,7 @@ function scorerOf (deps: SignFlowDeps, job: ReadingJob): (id: string) => Promise
   return async (id) => {
     const { scoreSubject } = deps
     if (scoreSubject !== undefined) {
-      return await scoreSubject(id, origin, async () => {
-        const copy = await job.crypto.codeId(id)
-        return copy === null ? { kind: 'none', why: 'not-proven' } : { kind: 'read', id: copy }
-      })
+      return await scoreSubject(id, origin, async () => await copyBy(job.crypto, id))
     }
     const address = addressOfCaip10(id)
     const chainId = evmChainNumber(id.split(':').slice(1, 3).join(':'))
@@ -77,9 +89,6 @@ async function publishedFor (sources: ReadingSources, job: ReadingJob): Promise<
   const asked = sources.published({ caller: session.root, origin: originOf(session.root), sender: session.parties.sender, ms: PUBLISHED_WAIT_MS, signal })
   return await Promise.race([asked.catch((): readonly string[] => []), late])
 }
-
-/** Whether a provider block is one the browser handed over: a Crypto draws no words under the name of a provider that gave none. */
-const saidBy = (told: Told | null, by: string): boolean => told?.providers.some((provider) => provider.by === by && provider.functions !== undefined) === true
 
 export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSources, job: ReadingJob): Promise<CryptoRequestReading> {
   const { session, context, crypto, request, keys, about } = job
@@ -100,22 +109,23 @@ export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSou
     reading = await read(told)
     mustBeWanted(context)
   }
-  if (reading?.explained !== undefined && !saidBy(told, reading.explained.by)) {
-    crypto.strike('explained a call in the name of a provider that gave it no words')
+  if (reading?.explained !== undefined && !providersOwnWords(told, reading.explained)) {
+    crypto.strike('explained a call in words the provider it names did not give')
     reading = null
   }
-  if (reading === null) return { facts: shell(UNREADABLE_FACTS), risk: 'severe', score: rating.score, names: [] }
+  if (reading === null) return { facts: shell(UNREADABLE_FACTS), risk: 'severe', score: rating.score, names: [], conditions: [], unread: true }
 
-  if (reading.note !== undefined) say(`[sheet-words] ${cleanLine(crypto.by.name, 60)}: ${cleanLine(reading.note, 80)}`)
-  if (rating.code !== undefined && rating.code !== 'by-code') say(`[sheet-words] no code id: ${rating.code}`)
+  if (reading.note !== undefined) say(`[sheet-words] ${cleanLine(crypto.by.name, 60)}: ${cleanLine(reading.note, 80).replace(TAG, '')}`)
+  if (rating.code !== undefined) say(`[sheet-words] ${rating.code === 'by-code' ? 'rated by its code' : `no code id: ${rating.code}`}`)
   const power = subjects.find((subject) => subject.role === 'power')
   return {
-    facts: withSpenderNamed(shell(quoted(reading.facts)), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id)),
+    facts: withinRows(withSpenderNamed(shell(withAsks(quoted(reading.facts), job.asks)), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id))),
     readBy: readByOf(deps, { ...crypto.by, browser: false }),
     risk: riskLevelOf(reading.risk ?? UNSAID_RISK),
     score: rating.score,
     ...(reading.explained === undefined ? {} : { explained: reading.explained }),
-    names: reading.names
+    names: reading.names,
+    conditions: reading.conditions
   }
 }
 

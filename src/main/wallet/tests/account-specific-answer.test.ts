@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { CallContext } from '../../../standards/call-context.js'
-import { signDigestPayload } from '../../../wallet/sign-payloads/digest.js'
+import { digestSignature } from '../../../../test/support/recorded-coin-bytes.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { createAccountSpecificGrants } from '../account-specific-grant.js'
 import { createAccountSpecificSeat } from '../account-specific-wiring.js'
@@ -67,10 +67,7 @@ describe('the answer to a digest a site\'s coin asked for', () => {
   it('is refused before the site\'s code sees it when the signature is by another key, with the words and a strike on an installed Account', async () => {
     const { fixture, call } = await door()
     installedRow(fixture)
-    fixture.operate.mockImplementation(async (_id, request) => {
-      const outcome = await signDigestPayload(request, { fingerprint: 0, privateKeyAt: () => OTHER_KEY.slice() })
-      return outcome.ok ? { ok: true, signature: outcome.signature } : { ok: false, reason: 'failed' }
-    })
+    fixture.operate.mockImplementation(async (_id, request) => ({ ok: true, signature: digestSignature(request.payloadType, request.payload, OTHER_KEY) }))
     await expect(call('secp256k1-ecdsa', 'digest-ecdsa')).rejects.toMatchObject({ code: 'unavailable' })
     expect(fixture.sheets[0]?.failures).toEqual([WORDS])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
@@ -79,11 +76,7 @@ describe('the answer to a digest a site\'s coin asked for', () => {
 
   it.each([['256 KiB of anything the Account holds', new Uint8Array(256 * 1024).fill(9)], ['a signature and a trailing byte', undefined]] as const)('is refused when it is %s instead of exactly a signature', async (_name, extra) => {
     const { fixture, call } = await door()
-    fixture.operate.mockImplementation(async (_id, request) => {
-      const outcome = await signDigestPayload(request, { fingerprint: 0, privateKeyAt: () => new Uint8Array(32).fill(1) })
-      if (!outcome.ok) return { ok: false, reason: 'failed' }
-      return { ok: true, signature: extra ?? new Uint8Array([...outcome.signature, 0]) }
-    })
+    fixture.operate.mockImplementation(async (_id, request) => ({ ok: true, signature: extra ?? new Uint8Array([...digestSignature(request.payloadType, request.payload, new Uint8Array(32).fill(1)), 0]) }))
     await expect(call('secp256k1-ecdsa', 'digest-ecdsa')).rejects.toMatchObject({ code: 'unavailable' })
     expect(fixture.sheets[0]?.failures).toEqual([WORDS])
   })

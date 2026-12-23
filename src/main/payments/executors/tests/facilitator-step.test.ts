@@ -34,6 +34,15 @@ describe('the later step', () => {
     expect(w.calls.signed).toHaveLength(1)
   })
 
+  it('sends the signed bytes as a transaction of the leg\'s coin for the site that is paid, and goes on whatever the send came to', async () => {
+    for (const answer of ['sent', 'refused', 'unknown', 'unsent'] as const) {
+      const out: unknown[] = []
+      const state = due({ step: { hex: '02', txid: 'aa'.repeat(32), ends: 'returned' } })
+      expect(await createLaterStep(stepDeps(world(), { send: async (transaction) => { out.push(transaction); return answer } }))(state, PAYER, none)).toBe(state)
+      expect(out).toEqual([{ code: 'BTC_0_1', raw: '02', payer: state.payer }])
+    }
+  })
+
   it('leaves a leg whose mined step was to pay out to what the facilitator is then judged by, and never calls it paid itself', async () => {
     const w = world()
     const state = due({ step: { hex: '02', txid: 'aa'.repeat(32), ends: 'sent' } })

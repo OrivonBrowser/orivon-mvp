@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { choiceFor, MAIN_GROUP_ID } from '../../../wallet/address-groups.js'
 import { CONNECTIONS_FILE, createConnections } from '../connections.js'
 import { shortAddress } from '../address-views.js'
+import { createDoorAlso } from '../page-door-also.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { applyChoices } from '../site-choice.js'
 import { createWalletSite } from '../site-wallet.js'
-import { ETH_ADDRESS_0, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
+import { BTC_ADDRESS_0, ETH_ADDRESS_0, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 
 const UNLOCKED = { unlock: true, autoConnectOn: true }
 const WALLET_ROWS = [{ code: 'ETH_0_1', group: 'addresses' }, { code: 'ETH_0_1', group: 'sign' }]
@@ -218,5 +219,32 @@ describe('what is kept when the question is answered', () => {
     const offer = await connect.offer(SITE, 'shop.example', WALLET_ROWS, { unlock: false, autoConnectOn: true })
     await offer?.settle('asked', { codes: ['BTC_0_1'], separate: true })
     expect(connections.list()).toEqual([])
+  })
+})
+
+describe('what the question also names when a door\'s ask step noted it', () => {
+  it('is a line under the noting Crypto\'s name, for that site and code only, until the note ends', async () => {
+    const fixture = await walletFixture()
+    const connections = createConnections({ triage: fixture.triage, log: () => {} })
+    const also = createDoorAlso()
+    const connect = createWalletConnect({ service: fixture.service, triage: fixture.triage, connections, also })
+    const lines = async (principal: string, code: string) => (await connect.offer(principal, 'shop.example', [{ code, group: 'addresses' }], { unlock: false, autoConnectOn: true }))?.lines
+    const end = also.note(SITE, 'BTC_0_1', 'Bitcoin', [{ label: 'Ordinals address', address: 'bc1pexampleordinalsaddress' }])
+    expect(await lines(SITE, 'BTC_0_1')).toHaveLength(2)
+    expect((await lines(SITE, 'BTC_0_1'))?.[1]).toMatch(/^Bitcoin adds Ordinals address: bc1p/)
+    expect(await lines(SITE, 'ETH_0_1')).toHaveLength(1)
+    expect(await lines('https://third.example', 'BTC_0_1')).toHaveLength(1)
+    end()
+    expect(await lines(SITE, 'BTC_0_1')).toHaveLength(1)
+  })
+
+  it('puts the name of the Crypto that adds an address before its words, and never as the browser\'s own', async () => {
+    const fixture = await walletFixture()
+    const connections = createConnections({ triage: fixture.triage, log: () => {} })
+    const also = createDoorAlso()
+    const connect = createWalletConnect({ service: fixture.service, triage: fixture.triage, connections, also })
+    also.note(SITE, 'BTC_0_1', 'Orivon', [{ label: 'Checked by Orivon', address: BTC_ADDRESS_0 }])
+    const offer = await connect.offer(SITE, 'shop.example', [{ code: 'BTC_0_1', group: 'addresses' }], { unlock: false, autoConnectOn: true })
+    expect(offer?.lines[1]).toBe(`Orivon (as it names itself) adds Checked by Orivon: ${shortAddress(BTC_ADDRESS_0)}`)
   })
 })

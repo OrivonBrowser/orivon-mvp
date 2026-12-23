@@ -41,7 +41,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     title: 'Orivon Wallet',
     summary: 'Your keys, your addresses and the ways you pay.',
     mark: 'orivon',
-    rows: ['builtin:saved-passwords', 'builtin:passwords', 'builtin:direct-transfer'],
+    rows: ['builtin:saved-passwords', 'builtin:passwords'],
     gui: true
   },
   single(rowOf(sqliteLibrarySource(), 'builtin:sqlite3'), 'orivon.sqlite', 'SQLite'),

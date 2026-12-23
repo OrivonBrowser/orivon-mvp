@@ -5,7 +5,7 @@ import type { ProblemSources } from '../runner-problems.js'
 import type { StoredLeg } from '../in-progress-model.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
 
-const EMPTY: Omit<ProblemSources, 'payments'> = { parked: new Map(), slow: new Set(), unreadable: 0, unreadableSince: 0 }
+const EMPTY: Omit<ProblemSources, 'payments'> = { parked: new Map(), slow: new Set(), unreadable: 0, unreadableSince: 0, unreadableAt: '' }
 
 /** A payment whose second step ended as `change` makes that step. */
 const endedAt = (change: Partial<StoredLeg>): ProblemSources => ({

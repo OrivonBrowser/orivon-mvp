@@ -128,7 +128,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
 - **The default secure DNS tells Quad9 the names you open.** Orivon looks site names up at Quad9
   over HTTPS, so the network you are on no longer sees them, and Quad9 does. When Quad9 cannot be
   reached the lookup goes to this computer's own DNS, so a network that blocks Quad9 still loads
-  pages, and its owner sees the names again. Settings > Privacy picks another provider or turns it
+  pages, and its owner sees the names again. On a network with only IPv6 that translates IPv4
+  (NAT64), the default asks this computer's own DNS, and choosing Quad9 or Cloudflare alone opens
+  no IPv4-only site there. Settings > Privacy picks another provider or turns it
   off. Sites you send through a tunnel are never looked up here, and `.eth` names are resolved
   apart from it.
 - **The wallet's balance and coin reads tell their servers your addresses.** The Bitcoin reads go to
@@ -150,9 +152,10 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   web: DuckDuckGo by default, a short list or your own address in Settings. Suggestions from the
   Web2 engine as you type are off by default; switched on, each pause in typing sends the text,
   and a private window never sends it. The Web3 search gives no suggestions.
-- **Spell-check dictionaries are downloaded from Chromium's dictionary host.** The download happens
-  once per language, the first time that language is used while spell checking is on (Settings,
-  on by default). The request names a language and nothing else.
+- **Spell-check dictionaries are downloaded from Google's dictionary host, `redirector.gvt1.com`.**
+  The download happens once per language, while spell checking is on (Settings, on by default): when
+  you first type in a page, or once the first web page is whole and no tab has been loading for 10 s.
+  The request names a language and nothing else. macOS checks spelling with its own dictionaries.
 
 ## What `.eth` and IPFS reveal
 

@@ -4,17 +4,17 @@
 // failing, is handed back to the built-in beside it for the wallet exactly as the registry's table hands it back for a site. Every
 // read is of the registry at the time of use, so an install, a Replace and a private window change it with no event of their own.
 import { fail } from '../../broker/errors.js'
-import type { StandardCode } from '../../contracts/index.js'
+import type { CoinAsset, SignedSend, StandardCode } from '../../contracts/index.js'
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { pinOfList } from '../../wallet/address-list.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
-import type { CoreCrypto, CryptoProvider } from '../../wallet/crypto.js'
+import type { CoreCrypto, CryptoProvider, PlainValue } from '../../wallet/crypto.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import type { CryptoOffer } from '../../wallet/triage.js'
 import { formatsOf } from '../../standards/coins/index.js'
 import { NO_DEADLINE, nested, topLevel } from '../../standards/call-context.js'
-import type { CallContext } from '../../standards/call-context.js'
+import type { AnsweredRead, CallContext } from '../../standards/call-context.js'
 import type { SubsystemContext } from '../registry.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
@@ -22,10 +22,13 @@ import { chainContextOf } from '../standards/builtin-providers/environment.js'
 import { rootOf } from './asking-place.js'
 import { CRYPTO_REQUIRES } from './builtins.js'
 import { createCryptoClient } from './crypto-client.js'
+import { createCryptoMoney } from './crypto-money.js'
+import type { CryptoMoney } from './crypto-money.js'
 import type { CryptoClient } from './crypto-client.js'
 import { ADDRESS_LIST_CODE, createIntegrationAddressList, declaredListCall } from './integration-address-list.js'
 import { CRYPTO_RULES_CODE, createIntegrationCrypto } from './integration-crypto.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
+import { signedBytesOf } from './signed-bytes.js'
 
 /** A list's description is read again after this long; a change inside it is seen at the next read. */
 export const DESCRIBE_TTL_MS = 60_000
@@ -35,8 +38,14 @@ export const DESCRIBE_RETRY_MS = 3_000
 export const DESCRIBE_WAIT_MS = 1_500
 const MAX_CHECKED = 1_024
 
-/** One call of `code` to the host of `principal`; `serving` is the site call it is made inside, absent for one the wallet makes on its own. */
-export type RulesCall = (principal: string, code: string) => (fn: string, args: readonly unknown[], serving: ProviderContext | undefined) => Promise<unknown>
+/** Whom the browser makes a call for with no call of a site behind it, as a payment that runs on its own does: every read made to answer it is this site's, on its route and in its budget. `signal` ends it early. */
+export interface OnBehalf {
+  readonly onBehalfOf: string
+  readonly signal: AbortSignal
+}
+
+/** One call of `code` to the host of `principal`; `serving` is the site call it is made inside or the site it is made for, absent for one the wallet makes on its own. */
+export type RulesCall = (principal: string, code: string) => (fn: string, args: readonly unknown[], serving: ProviderContext | OnBehalf | undefined, answered?: (read: AnsweredRead) => void) => Promise<unknown>
 
 export interface InstalledCryptosDeps {
   readonly entries: () => readonly IntegrationEntry[]
@@ -48,6 +57,10 @@ export interface InstalledCryptosDeps {
   readonly strike: (principal: string, reason: string) => void
   /** How the list of `principal` described `code` when it was added or last updated, or undefined when nothing was pinned. */
   readonly pinnedList: (principal: string, code: string) => string | undefined
+  /** Told the answer of each signature of `code` its Crypto named a transaction, with the call it was made in. */
+  readonly finished?: (code: string, result: PlainValue, serving: ProviderContext) => void
+  /** The hash of the files the integration of `principal` runs from: what it spelled is remembered for those files alone. Left out, its declaration's hash stands for them. */
+  readonly bundleOf?: (principal: string) => string | undefined
   readonly now?: () => number
 }
 
@@ -72,8 +85,20 @@ export interface InstalledCryptos {
   readonly candidate: (row: IntegrationEntry, builtin: Pick<CoreCrypto, 'addressFromKey'>) => CryptoProvider | undefined
   /** The installed Crypto that answers `code` for the call `serving`, as the one provider of the crypto codes asks it (`crypto-client.ts`), or undefined when none is active. */
   readonly clientFor: (code: StandardCode, serving: ProviderContext) => CryptoClient | undefined
+  /** The money of the active installed Crypto of the code, asked inside the call `serving` serves or for the site it names, or on the wallet's own behalf without one; undefined with none. */
+  readonly moneyFor: (code: StandardCode, serving?: ProviderContext | OnBehalf) => CryptoMoney | undefined
+  /** What can be held and paid with the coins of the active installed Cryptos, as their declarations list it, in the order of the codes. */
+  readonly assets: () => readonly CoinAsset[]
+  /** Where the active installed Crypto of the code says its signed transactions go; empty with none. */
+  readonly sends: (code: string) => readonly SignedSend[]
+  /** `moneyFor` for a Crypto that holds and pays something (its declaration lists `assets`): what numbers the place of a transaction. Undefined for a coin that has none. */
+  readonly placesFor: (code: StandardCode, serving?: ProviderContext) => CryptoMoney | undefined
+  /** The name of the installed Crypto that answers `code` now, or undefined when none is active. */
+  readonly nameOf: (code: StandardCode) => string | undefined
   /** The same of a row that may not be the active one yet, asked on the wallet's own behalf. */
   readonly clientCandidate: (row: IntegrationEntry) => CryptoClient | undefined
+  /** What spells a key of `code` for the wallet's own views, the active installed Crypto asked on the wallet's own behalf; undefined with none that may answer now. */
+  readonly speller: (code: string) => Pick<CryptoClient, 'addressFromKey'> | undefined
   /** Calls `listener` when a list's description changes after the wallet read it. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
 }
@@ -103,7 +128,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     }
     return held
   }
-  const clientOf = (row: IntegrationEntry, serving: ProviderContext | undefined): CryptoClient | undefined => {
+  const clientOf = (row: IntegrationEntry, serving: ProviderContext | undefined, remembers = true): CryptoClient | undefined => {
     const { principal } = row
     if (principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, row.key)) return undefined
     const call = deps.call(principal, CRYPTO_RULES_CODE)
@@ -111,9 +136,10 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       code: row.key,
       by: { id: row.id, name: row.name },
       requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'],
-      spelled: spelledBy(`${principal}\n${row.declarationHash ?? ''}`),
+      ...(remembers ? { spelled: spelledBy(`${principal}\n${deps.bundleOf?.(principal) ?? row.declarationHash ?? ''}`) } : {}),
       call: async (fn, args) => await call(fn, args, serving),
       callAfter: async (fn, args) => await call(fn, args, undefined),
+      ...(serving === undefined || deps.finished === undefined ? {} : { finished: (result: PlainValue) => { deps.finished?.(row.key, result, serving) } }),
       strike: (reason) => { deps.strike(principal, reason) }
     })
   }
@@ -201,6 +227,20 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     return accepted
   }
 
+  const moneyFor = (code: StandardCode, serving?: ProviderContext | OnBehalf): CryptoMoney | undefined => {
+    const row = activeFor(effective(deps.entries()), 'crypto', code)
+    if (row === undefined || row.builtIn || row.principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, code)) return undefined
+    const { principal } = row
+    const call = deps.call(principal, CRYPTO_RULES_CODE)
+    return createCryptoMoney({
+      code,
+      by: { id: row.id, name: row.name },
+      requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'],
+      call: async (fn, args, read) => await call(fn, args, serving, read),
+      strike: (reason) => { deps.strike(principal, reason) }
+    })
+  }
+
   return {
     effective,
     async offers (wanted = {}) {
@@ -243,8 +283,35 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       const row = activeFor(effective(deps.entries()), 'crypto', code)
       return row === undefined || row.builtIn ? undefined : clientOf(row, serving)
     },
+    moneyFor,
+    placesFor (code, serving) {
+      const declaration = activeFor(effective(deps.entries()), 'crypto', code)?.declaration
+      return declaration?.type === 'crypto' && (declaration.assets?.length ?? 0) > 0 ? moneyFor(code, serving) : undefined
+    },
+    assets () {
+      const entries = effective(deps.entries())
+      return Object.keys(CRYPTO_REQUIRES).flatMap((code) => {
+        const row = activeFor(entries, 'crypto', code)
+        if (row === undefined || row.builtIn || !usable(row) || row.declaration?.type !== 'crypto') return []
+        return (row.declaration.assets ?? []).filter((asset) => asset.code === code)
+      })
+    },
+    sends (code) {
+      const row = activeFor(effective(deps.entries()), 'crypto', code)
+      if (row === undefined || row.builtIn || deps.revocationOf(row) !== undefined || row.declaration?.type !== 'crypto') return []
+      return (row.declaration.sends ?? []).filter((each) => each.code === code)
+    },
+    nameOf (code) {
+      const row = activeFor(effective(deps.entries()), 'crypto', code)
+      return row === undefined || row.builtIn ? undefined : row.name
+    },
+    speller (code) {
+      const row = activeFor(effective(deps.entries()), 'crypto', code)
+      return row === undefined || row.builtIn || !usable(row) ? undefined : clientOf(row, undefined)
+    },
     clientCandidate (row) {
-      return isInstalled(row, 'crypto') ? clientOf(row, undefined) : undefined
+      // With no address remembered: this is asked to compare spellings, and what was spelled before an update is not what the files in place spell.
+      return isInstalled(row, 'crypto') ? clientOf(row, undefined, false) : undefined
     },
     onChange (listener) {
       listeners.add(listener)
@@ -268,11 +335,13 @@ export function walletCallInside (parties: ServedParties, serving: { readonly de
  * The function's own deadline is counted from the host being ready: a host that is not running is started first, and that start has its own bound (the document's preload reporting ready,
  * then the window the channel gives the document to provide), so a cold start never takes the time the function was given. A call made inside a site's call still ends with it.
  */
-export async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], serving: ProviderContext | undefined): Promise<unknown> {
+export async function callHost (ctx: SubsystemContext, principal: string, code: string, fn: string, args: readonly unknown[], asked: ProviderContext | OnBehalf | undefined, answered?: (read: AnsweredRead) => void): Promise<unknown> {
   const { standards } = ctx
   const channels = standards === undefined ? undefined : hostedChannelsOf(standards)
   const spec = standards?.view.lookup(code)?.functions[fn]
   if (standards === undefined || channels === undefined || spec === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  const behalf = asked !== undefined && 'onBehalfOf' in asked ? asked : undefined
+  const serving = behalf === undefined ? asked as ProviderContext | undefined : undefined
   const parties = serving === undefined ? undefined : standards.router.partiesOf(serving)
   if (serving !== undefined && parties === undefined) throw fail('unavailable', 'the call is not one the browser made')
   const channel = await channels.channelFor(principal)
@@ -280,11 +349,16 @@ export async function callHost (ctx: SubsystemContext, principal: string, code: 
   let serves: CallContext
   let signal: AbortSignal
   if (serving === undefined || parties === undefined) {
-    serves = topLevel(WALLET_PRINCIPAL, started, spec.deadlineMs)
-    signal = new AbortController().signal
+    serves = topLevel(WALLET_PRINCIPAL, started, spec.deadlineMs, behalf?.onBehalfOf)
+    signal = behalf?.signal ?? new AbortController().signal
   } else {
     serves = walletCallInside(parties, serving, started, spec.deadlineMs)
     signal = serving.signal
+  }
+  // Only the reads of a chain node the host asked for itself, one level down: what a node reads to answer them is not the host's read.
+  if (answered !== undefined) {
+    const own = serves.depth + 1
+    serves = { ...serves, answered: (read) => { if (read.depth === own && standards.view.lookup(read.code)?.nodeKind === 'chain') answered(read) } }
   }
   const value = await channel.call({ code, fn, args, depth: serves.depth, deadlineAt: serves.deadlineAt, signal, serves })
   if (!standards.view.checkResult(code, fn, value).ok) {
@@ -306,9 +380,11 @@ export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
     entries: () => integrations.entries(),
     revocationOf: (entry) => integrations.revocationOf(entry),
     skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
-    call: (principal, code) => async (fn, args, serving) => await callHost(ctx, principal, code, fn, args, serving),
+    call: (principal, code) => async (fn, args, serving, answered) => await callHost(ctx, principal, code, fn, args, serving, answered),
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
-    pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code]
+    pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code],
+    finished: (code, result, serving) => { signedBytesOf(ctx).finished(code, result, standards.router.partiesOf(serving)) },
+    bundleOf: (principal) => integrations.grants.get(principal)?.bundleHash
   })
   made.set(ctx, cryptos)
   return cryptos

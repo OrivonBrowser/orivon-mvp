@@ -250,6 +250,20 @@ describe('use.grant', () => {
     }
   })
 
+  it('offers Sepolia to an integration as any network and to nobody else: a site and an extension read it as a code nothing defines', () => {
+    const sepolia = OFFICIAL_MODULES.find((module) => module.code === 'SEPOLIA_NET_0_1') as StandardModule
+    expect([sepolia.browserOnly, sepolia.openToIntegrations]).toEqual([true, true])
+    const extension = 'extension:abcdefghijklmnopabcdefghijklmnop'
+    for (const [holder, groups] of [[SITE, []], [extension, []], [integrationPrincipal('https://wallet.example', 'crypto-eth') ?? '', ['read', 'broadcast']]] as const) {
+      const ledger = new CodeGrantLedger({ now: () => 1 })
+      const use = createUseCapability({ ledger, standards: createStandardRegistry([sepolia]), now: () => 1, canonical: (origin) => origin })
+      const plan = use.plan(holder, ['SEPOLIA_NET_0_1'])
+      expect(plan.codes[0]?.groups.map((group) => group.id), holder).toEqual(groups)
+      use.grant(holder, plan, allow('remembered', ['SEPOLIA_NET_0_1', ['read', 'broadcast']]))
+      expect(ledger.granted(holder).map((row) => row.group), holder).toEqual(groups)
+    }
+  })
+
   it('drops a group the module no longer has when the answer arrives', () => {
     const { use, ledger, registry } = build()
     const plan = use.plan(SITE, [NET])

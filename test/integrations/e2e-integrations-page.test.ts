@@ -532,11 +532,11 @@ const drawn = async (image: Locator): Promise<boolean> =>
 it('draws the mark a built-in names beside its name, on its row and on its own page, and the letter tile when this build bundles no such mark', async () => {
   const { app, chrome } = await launchAlone()
   try {
-    // One mark is a small PNG the build inlines, one an id nothing bundles, and one an SVG too large to inline, which the page serves as a file.
+    // One mark is a small PNG the build inlines, one an id nothing bundles, and one a small SVG, inlined as a data URL of its own type.
     await describeBuiltIns(app, [
       { ...builtIn('Alpha feed', 'network-node', CODE), icon: 'orivon' },
       { ...builtIn('Beta feed', 'network-node', CODE), icon: 'not-bundled' },
-      { ...builtIn('Gamma feed', 'network-node', CODE), icon: 'uniswap' }
+      { ...builtIn('Gamma feed', 'network-node', CODE), icon: 'ethereum' }
     ])
     const page = await openIntegrations(app, chrome, NODES)
     expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
@@ -566,8 +566,8 @@ it('draws the uses line on the name resolver and on the Crypto rows as it does u
     const crypto = await openIntegrations(app, chrome, '/type/crypto')
     await crypto.waitForSelector('.irow')
     // The Ethereum Crypto is also listed, as a row it serves, under the code of the plan group: the row of its own code is the one read.
-    expect(await crypto.locator('.irow:not(.served-row)', { hasText: 'Orivon Ethereum' }).locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
-    expect(await row(crypto, 'Orivon Bitcoin').locator('.row-uses').allTextContents()).toEqual(['Uses BTC_NET_0_1_READONLY when there is one'])
+    expect(await crypto.locator('.irow:not(.served-row)', { hasText: 'Orivon Ethereum' }).locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it, ETH_PRICE_0_1 when there is one'])
+    expect(await row(crypto, 'Orivon Bitcoin').locator('.row-uses').allTextContents()).toEqual(['Uses BTC_NET_0_1_READONLY when there is one, BTC_PRICE_0_1 when there is one'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -634,7 +634,7 @@ it('shows the index for the bare address and for an address that names no place 
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await page.locator('a.index-row').count()).toBe(21)
+    expect(await page.locator('a.index-row').count()).toBe(20)
     expect(await page.locator('.integrations-body .view .group').count()).toBe(0)
     await page.close()
     const hidden = await openIntegrations(app, chrome, '/type/data-gathering')

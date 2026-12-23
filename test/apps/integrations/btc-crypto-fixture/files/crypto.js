@@ -207,7 +207,7 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
     if (other !== undefined) return other
     const prepared = prepareOperation(call, from)
     if (!prepared.ok) return prepared
-    return { ...prepared, kind: 'sign', asks: call.name === 'signMessage' ? 'sign a message' : 'sign a Bitcoin payment', confirm: 'Sign', keys: keyAsksOf(from) }
+    return { ...prepared, kind: 'sign', asks: call.name === 'signMessage' ? 'sign a message' : 'sign a Bitcoin payment', keys: keyAsksOf(from) }
   },
 
   read: (_context, coin, request, keys, about = null) => {

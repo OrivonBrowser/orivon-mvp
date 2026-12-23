@@ -2,9 +2,9 @@
 // waits for a transaction that is gone and none signs at a number that is still taken.
 import { describe, expect, it } from 'vitest'
 import { ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
-import { PENDING_STEP_HOLD_MS, watchGap } from '../executors/ethereum-holds.js'
+import { PENDING_STEP_HOLD_MS, watchGap } from '../executors/place-holds.js'
 import type { LegState } from '../executors/executor.js'
-import { GAP_AFTER_MS } from '../executors/nonce-ledger.js'
+import { GAP_AFTER_MS } from '../executors/place-ledger.js'
 import { claimOf, KEY, later, nonceOf, rawAt, requestTold, site, txidOf, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 

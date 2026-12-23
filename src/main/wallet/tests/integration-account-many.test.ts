@@ -1,12 +1,12 @@
 // What an installed Account is asked when the wallet wants several signatures in one call (`accountOperateMany`): the same steps each request of
 // `accountOperate` passes, the capability word on the descriptor that serves each, one pinned key read for each path, and an answer that is exactly one
 // string of bytes for each request or nothing.
+import { compressedPublicKey } from '../../../../test/support/recorded-coin-bytes.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { AccountDescriptor, AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { MAX_BATCH_REQUESTS } from '../../../wallet/account.js'
 import type { CallScope, SignRequest } from '../../../wallet/account.js'
-import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 import { PAYLOAD_HANDLERS } from '../../../packages/wallet/account/handlers.js'
 import { createIntegrationAccount } from '../integration-account.js'
 import type { AccountCall } from '../integration-account.js'

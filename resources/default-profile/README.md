@@ -11,6 +11,10 @@ which the build reads from here and refuses to build without. The unpacked folde
 id that key gives, `fkgkibajhfbepljeaefdnfnegdcjomkh`, on every profile (the Chrome Web Store's copy has another id). A newer
 release is a change to the entry's version, url and sha256; a profile whose entry still says the extension came with
 Orivon takes the newer version at its next start, and one that has its own copy keeps it. The package's declaration (`src/packages/extensions/`) pins the same sha256, which `declaration.test.ts` keeps level.
+`readyWhenListening` marks a content blocker: it names the `webRequest` event whose listener the extension registers
+once it has read its lists, and until then the parts of a web page wait (`src/main/extensions/first-page-hold.ts`). Its
+own fetches of newer lists wait for the first page to be whole (`src/main/extensions/list-fetch-hold.ts`).
+For uBlock Origin that is `onResponseStarted`, which only its own start registers: check it again when the version moves.
 
 **`site-engines.json`.** The four site shortcuts a new profile starts with (Wikipedia, YouTube, GitHub, OpenStreetMap): each an `id`, a `name`, the `keyword` typed before a query and a
 `template` with `%s` once, in `{ version, engines }` as the engine store writes its own file. They are the person's engines to edit and remove, not integrations, and

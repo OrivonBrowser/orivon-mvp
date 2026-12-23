@@ -1,4 +1,4 @@
-// The direct transfer's executor against real chains: an Ether transfer and a token transfer mined by anvil (a local Ethereum node in Docker),
+// The plain transfer's execution (the wallet's `transfer` integration and the browser's executor) against real chains: an Ether transfer and a token transfer mined by anvil (a local Ethereum node in Docker),
 // and a Bitcoin payment mined by a regtest node. The ports are this spec's own, talking JSON-RPC and Esplora REST to the devnets; what is
 // under test is the executor and the bytes it signs: that a node accepts them, that sending them again after a lost save pays once, and that
 // a leg is done only after the chain shows the transfer. The light client's proof is not under test here (the spec's node is the authority).
@@ -14,18 +14,18 @@ import { bytesToHex as viemHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { BITCOIN_ASSET, ethereumAsset } from '../../src/payments/assets.js'
 import { checkQuotedLeg } from '../../src/payments/check-quote.js'
-import { createDirectTransferFacilitator } from '../../src/payments/facilitators/direct-transfer.js'
 import type { LegRequest } from '../../src/payments/types.js'
-import { createDirectTransferExecutor } from '../../src/main/payments/executors/direct-transfer.js'
 import { confirmedLeg, LegError } from '../../src/main/payments/executors/executor.js'
 import type { ConfirmedLeg, LegState } from '../../src/main/payments/executors/executor.js'
+import { rigSource } from '../../src/main/payments/executors/tests/rig-signer.js'
 import { PortError } from '../../src/main/payments/executors/ports.js'
-import type { BtcPort, EthPort, EthReceipt } from '../../src/main/payments/executors/ports.js'
-import type { PaymentPorts } from '../../src/main/payments/executors/direct-transfer.js'
+import type { EthReceipt } from '../../src/main/payments/executors/ports.js'
+import type { BtcNode as BtcPort, EthNode as EthPort, RigPorts as PaymentPorts } from '../../src/main/payments/executors/tests/rig-nodes.js'
 import { createEsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import type { EsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import { outspendOf } from '../support/pay-route-bitcoin-support.js'
 import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
+import { directExecutor, transferFacilitator } from '../../src/packages/wallet/transfer/tests/transfer-facilitator.js'
 import { TRANSFER_TOPIC } from '../../src/wallet/eth/eth-token-calls.js'
 import { ANVIL_ACCOUNTS, skipReason, startAnvil } from '../support/devnets/anvil.js'
 import type { RunningAnvil } from '../support/devnets/anvil.js'
@@ -109,21 +109,6 @@ const btcPorts: BtcPort = {
   address: async () => ownAddress,
   coins: async (address) => (await (esplora as EsploraClient).utxos(address)).map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address })),
   feeRate: async () => 2,
-  build: async (outputs, _rate, coins) => {
-    const client = esplora as EsploraClient
-    const tx = new Transaction()
-    let held = 0n
-    for (const coin of coins) {
-      const funding = await client.txHex(coin.txid)
-      tx.addInput({ txid: coin.txid, index: coin.index, nonWitnessUtxo: funding as Uint8Array, witnessUtxo: { script: own.script, amount: BigInt(coin.sats) } })
-      held += BigInt(coin.sats)
-    }
-    const paid = (outputs as readonly { readonly address: string, readonly amountSats: number }[]).reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
-    for (const output of outputs as readonly { readonly address: string, readonly amountSats: number }[]) tx.addOutputAddress(output.address, BigInt(output.amountSats), { bech32: 'bcrt', pubKeyHash: 0x6f, scriptHash: 0xc4, wif: 0xef })
-    const fee = 1_000n
-    tx.addOutput({ script: own.script, amount: held - paid - fee })
-    return { psbt: tx.toPSBT(0), changeAddress: ownAddress }
-  },
   send: async (raw) => await (esplora as EsploraClient).broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
   confirmations: async (txid) => {
     const client = esplora as EsploraClient
@@ -164,8 +149,8 @@ const ports: PaymentPorts = {
   }
 }
 
-const facilitator = createDirectTransferFacilitator({ now: NOW, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await ethPorts.fees(signal), bitcoinFeeRate: async () => 2 })
-const executor = (): ReturnType<typeof createDirectTransferExecutor> => createDirectTransferExecutor({ now: NOW, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports })
+const facilitator = transferFacilitator({ now: NOW, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await ethPorts.fees(signal), bitcoinFeeRate: async () => 2 })
+const executor = (): ReturnType<typeof directExecutor> => directExecutor({ now: NOW, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, source: rigSource(() => ports, secp256k1.getPublicKey(key, true)) })
 
 async function confirm (request: LegRequest, destination: string): Promise<ConfirmedLeg> {
   const [quoted] = await facilitator.quote(request)
@@ -174,7 +159,7 @@ async function confirm (request: LegRequest, destination: string): Promise<Confi
   return confirmedLeg({ leg: checked.leg, prepared: await facilitator.prepare(checked.leg, { destination }), destination, payer: PAYER })
 }
 
-async function untilDone (run: ReturnType<typeof createDirectTransferExecutor>, from: LegState, between: () => Promise<void> = async () => {}): Promise<LegState> {
+async function untilDone (run: ReturnType<typeof directExecutor>, from: LegState, between: () => Promise<void> = async () => {}): Promise<LegState> {
   let state = from
   for (let turn = 0; turn < 20 && state.phase !== 'done' && state.phase !== 'failed'; turn += 1) {
     state = await run.advance(state, signal)

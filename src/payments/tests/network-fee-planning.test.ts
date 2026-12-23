@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../assets.js'
 import { composeRoutes } from '../compose.js'
-import { createDirectTransferFacilitator } from '../facilitators/direct-transfer.js'
-import type { DirectTransferDeps } from '../facilitators/direct-transfer.js'
+import { transferFacilitator } from '../../packages/wallet/transfer/tests/transfer-facilitator.js'
+import type { TransferReads } from '../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import { fundingOf } from '../network-fee.js'
 import type { AssetRef, Holding, Leg, PaymentAsk } from '../types.js'
 import { BTC, pair, quoted, quoter } from './fixtures.js'
@@ -13,8 +13,8 @@ const MAX_FEE_PER_GAS = 30_000_000_000n
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC = ethereumAsset('mainnet', 'USDC')
 
-function facilitator (over: Partial<DirectTransferDeps> = {}) {
-  return createDirectTransferFacilitator({
+function facilitator (over: Partial<TransferReads> = {}) {
+  return transferFacilitator({
     now: () => NOW,
     testNetworks: () => false,
     receiptsProvable: () => true,
@@ -29,7 +29,7 @@ const askOf = (asset: AssetRef, amount: string, symbol = asset.asset): PaymentAs
 const bitcoinAsk = (amount: string): PaymentAsk => askOf(BITCOIN_ASSET, amount)
 
 /** The payee is a plain account unless a test says otherwise. */
-async function plan (holdings: readonly Holding[], ask: PaymentAsk, over: Partial<DirectTransferDeps> = {}, payeeHasCode: boolean | null = false) {
+async function plan (holdings: readonly Holding[], ask: PaymentAsk, over: Partial<TransferReads> = {}, payeeHasCode: boolean | null = false) {
   return await composeRoutes({ ask, holdings, quoters: [facilitator(over)], supported: SUPPORTED, now: NOW, payeeHasCode: async () => payeeHasCode })
 }
 

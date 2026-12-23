@@ -1,11 +1,9 @@
+import { encodeApprove, encodeDepositWithExpiry, encodeTransfer, encodePermit2 } from '../../../test/support/recorded-coin-bytes.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { encodeApprove, encodeDepositWithExpiry } from '../../wallet/eth/thorchain-calls.js'
-import { encodeTransfer } from '../../wallet/eth/eth-token-calls.js'
-import { PERMIT2 } from '../../wallet/eth/eth-known.js'
-import { encodePermit2Approve as encodePermit2 } from '../../wallet/eth/uniswap-calls.js'
 import { readDeposit, readSteps } from '../facilitator-steps.js'
 import type { DepositBounds, StepBounds } from '../facilitator-steps.js'
+import { PERMIT2 } from '../../trust/payment-pins.js'
 
 const ROUTER = '0x1111111254EEB25477B68fb85Ed929f73A960582'
 const OTHER = '0x2222222222222222222222222222222222222222'

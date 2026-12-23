@@ -9,7 +9,6 @@ import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { EthereumNetwork } from '../../payments/assets.js'
 import type { Facilitator } from '../../payments/facilitator.js'
-import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { sameAsset } from '../../payments/types.js'
@@ -19,7 +18,7 @@ import type { TriageState } from '../../wallet/address-groups.js'
 import type { Subsystem } from '../registry.js'
 import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { StandardRouter } from '../standards/standard-router.js'
-import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { ownConditionsOf } from '../integrations/own-conditions.js'
 import { paymentsFeed, providePaymentsFeed } from '../wallet/payments-feed.js'
@@ -29,21 +28,30 @@ import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { provideSiteNonces } from '../wallet/site-nonces.js'
 import type { SiteNonces } from '../wallet/site-nonces.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
-import { directTransferSource } from './direct-transfer-source.js'
-import { createDirectTransferExecutor } from './executors/direct-transfer.js'
 import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
+import { createGraces, LegError } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
+import { createCryptoPort, followedStep, lineReads } from './executors/crypto-port.js'
+import type { MoneyFor } from './executors/crypto-port.js'
+import { adoptStep } from './executors/place-holds.js'
+import type { SendSigned } from './executors/chain-port.js'
+import { broadcastSignedOf } from '../wallet/broadcast-signed.js'
+import type { BroadcastSigned } from '../wallet/broadcast-signed.js'
+import { installedCryptosOf } from '../wallet/installed-cryptos.js'
+import { signedBytesOf } from '../wallet/signed-bytes.js'
 import { createLaterStep } from './executors/facilitator-step.js'
 import type { PaymentPorts } from './executors/ports.js'
-import { createNonceLedger } from './executors/nonce-ledger.js'
-import type { NonceLedger } from './executors/nonce-ledger.js'
+import { createPlaceLedger } from './executors/place-ledger.js'
+import type { PlaceLedger } from './executors/place-ledger.js'
 import { createUnresolvedSends } from './executors/unresolved-sends.js'
-import { createRouterPorts } from './executors/router-ports.js'
+import type { SignOperation, SourceFor } from './executors/move-signer.js'
+import { payingSource } from '../wallet/paying-source.js'
+import { createRouterPorts, payingAddress, signOver } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createTakeLegKey } from './leg-key.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
-import { createHoldings, firstHoldingsAccount, mainAccountName, payingBalancesOf } from './holdings.js'
+import { createHoldings, mainAccountName, payingBalancesOf } from './holdings.js'
 import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
@@ -74,6 +82,8 @@ export interface PaymentsServices {
   readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
   /** The ids of the executors a stored leg may name. */
   readonly executorIds: () => ReadonlySet<string>
+  /** Takes up a transaction a leg sent ahead of its own, with the chain reads of the paying site: needs no executor. */
+  readonly adoptStep: NonNullable<LegExecutor['adoptStep']>
   /** The ports of the executors for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
   /** Whether `address` holds code on `network`, proven by the light client and read from that network's own servers; null when it cannot be read. Carries the address and the network alone. */
@@ -89,7 +99,7 @@ export interface PaymentsServices {
   /** The integration a facilitator's row came from, when that integration is off or gone; undefined while its page can be asked, and for a facilitator of the browser's own. */
   readonly awayOf: (facilitatorId: string) => AwayIntegration | undefined
   /** What the nonce ledger the Ethereum executors share knows of the transactions that hold an address, for the runner's panel and its Dismiss. */
-  readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
+  readonly holds?: Pick<PlaceLedger, 'holdOn' | 'letGo'>
   /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
   readonly heldSends: () => ReadonlySet<string>
 }
@@ -101,6 +111,10 @@ export interface PaymentsOptions {
   readonly callInternal: () => RouterPortsDeps['callInternal'] | undefined
   /** The proven read over the router, or undefined until the standards have started. */
   readonly provenRead: () => RouterPortsDeps['provenRead'] | undefined
+  /** How the browser sends bytes the person signed; undefined until the standards have started, and nothing is sent then. */
+  readonly broadcastSigned: () => BroadcastSigned | undefined
+  /** The money of the active Crypto of a coin; undefined until the standards have started, and a leg is then looked at by nobody. */
+  readonly money: MoneyFor
   readonly readers: () => WalletReaders | undefined
   readonly triage: () => TriageState
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). */
@@ -139,13 +153,12 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     const callInternal = options.callInternal()
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
     const readers = options.readers()
-    const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
-    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses, freshBitcoin: refundAddressOf(options.readers) }
+    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, freshBitcoin: refundAddressOf(options.readers) }
   }
   const portsFor = (origin: string): PaymentPorts => createRouterPorts(routerDeps())(origin)
-  const nonces = createNonceLedger(options.monotonic)
+  const nonces = createPlaceLedger(options.monotonic)
   const unresolved = createUnresolvedSends()
-  const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved }
+  const graces = createGraces(options.now, options.monotonic)
   const takeLegKey = createTakeLegKey({
     portsFor,
     accountName: async () => {
@@ -167,22 +180,33 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const registry = createFacilitatorRegistry({
     entries: options.entries,
     installed: channel,
-    sources: [directTransferSource(direct)],
+    sources: [],
     privateSession: options.privateSession
   })
-  const executors = new Map<string, LegExecutor>([[DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)]])
   const payoutClaims = new Set<string>()
+  const { broadcastSigned, money } = options
+  // Every signed transaction of a payment goes out here: a leg's own, one it sends ahead of its own, and a later step.
+  const send: SendSigned = async ({ payer, ...transaction }, signal) => await broadcastSigned()?.({ ...transaction, origin: payer, signal }) ?? 'unsent'
+  const source: SourceFor = async (code, payer, signal) => {
+    const readers = options.readers()
+    const { callInternal } = routerDeps()
+    const found = readers === undefined ? null : await payingSource(readers.service, code, async () => await payingAddress(callInternal, code, payer, signal), signal)
+    if (found === null) throw new LegError('unavailable', 'the wallet named no address to pay from')
+    return found
+  }
+  const sign: SignOperation = async (...asked) => await signOver(routerDeps().callInternal)(...asked)
   const channelExecutors = new Map<string, LegExecutor>()
   // A leg of an installed facilitator goes on whether or not its row is still there: what is signed is sent and followed, and what needs the page waits for it (`awayOf`).
   const channelExecutorFor = (facilitatorId: string): LegExecutor | undefined => {
     if (originOfFacilitator(facilitatorId) === undefined) return undefined
     const have = channelExecutors.get(facilitatorId)
     if (have !== undefined) return have
-    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, testNetworks: options.testNetworks, portsFor, send, money, source, sign, nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
     const executor: LegExecutor = {
       ...made,
       refund: createLaterStep({
         portsFor,
+        send,
         next: async (origin, transaction, keep, details, signal) => ({ kind: 'spend', standard: 'BTC_0_1', ...await channel.nextOf(facilitatorId, origin, transaction, keep, details, signal) }),
         // What the facilitator's `status` says now, for a step that is due: it may have been paid after all, or the coins may have come back another way.
         recheck: async (state, _payer: Payer, signal) => {
@@ -204,12 +228,6 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const rules = options.rules ?? createPaymentRulesStore({ path: null })
   const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
   const holdings = createHoldings({
-    balances: () => walletReaders()?.balances,
-    account: async () => {
-      const readers = options.readers()
-      return readers === undefined ? undefined : await firstHoldingsAccount(readers.service)
-    },
-    triage: options.triage,
     testNetworks: options.testNetworks,
     ...(options.log === undefined ? {} : { log: options.log }),
     ethereumPaying: async (origin, network) => await payingBalancesOf(portsFor(origin).eth, origin, network, AbortSignal.timeout(ETHER_READ_MS), options.log),
@@ -230,9 +248,11 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
-    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId) ?? channelExecutorFor(facilitatorId),
+    executorFor: (facilitatorId) => options.privateSession ? undefined : channelExecutorFor(facilitatorId),
     awayOf,
-    executorIds: () => new Set([...executors.values()].map((executor) => executor.id).concat(CHANNEL_EXECUTOR_ID)),
+    executorIds: () => new Set([CHANNEL_EXECUTOR_ID]),
+    // The leg's own service may be gone: the transaction is followed all the same.
+    adoptStep: (step, payer) => { adoptStep(nonces, lineReads(createCryptoPort({ send: async () => 'unsent', money, graces }), followedStep(step, payer)), graces, step) },
     portsFor,
     codeAt: async (origin, address, network, signal) => {
       try {
@@ -244,7 +264,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
-    siteNonces: createSiteNonces(nonces, { reads: (origin) => portsFor(origin).eth }),
+    siteNonces: createSiteNonces(nonces),
     holds: nonces,
     heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }
@@ -318,6 +338,8 @@ export const paymentsSubsystem: Subsystem = {
         const router: StandardRouter | undefined = ctx.standards?.router
         return router === undefined ? undefined : createRoutedProvenRead(router)
       },
+      broadcastSigned: () => ctx.standards === undefined ? undefined : broadcastSignedOf(ctx),
+      money: (code, payer, signal) => ctx.standards === undefined || ctx.integrations === undefined ? undefined : installedCryptosOf(ctx).moneyFor(code, { onBehalfOf: payer, signal }),
       readers: walletReaders,
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
@@ -348,6 +370,8 @@ export const paymentsSubsystem: Subsystem = {
       now: Date.now,
       delay: realDelay,
       awayOf: services.awayOf,
+      adoptStep: services.adoptStep,
+      readBack: (code, raw) => { signedBytesOf(ctx).readBack(code, raw) },
       noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) },
       ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })
     })

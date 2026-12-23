@@ -11,8 +11,10 @@ import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { conditionOf, MAX_PLAN_STEPS, MAX_STEP_CHECKS } from './asks.js'
 import type { Condition } from './asks.js'
 import { chainOf, createEthCrypto, limited, Refusal } from './crypto.js'
+import type { EthFinished } from './crypto.js'
 import { ethFacts, withDangers } from './facts.js'
 import { preparePlan, prepareSeries } from './many.js'
+import { createChainPicker } from './chains.js'
 import { createChainReader } from './net.js'
 import { createEthMoney } from './money/index.js'
 import { createEthPage } from './page/ethereum.js'
@@ -47,6 +49,13 @@ const RECORD_CALLS: Readonly<Record<string, { readonly do: 'status' | 'cancel', 
 }
 
 const answer = (value: PlainValue): Record<string, unknown> => ({ ok: true, kind: 'answer', value: encodePlain(value, MAX_TEXT) as string })
+
+/** A transaction the caller gave no nonce, at the place in line the browser took for it. */
+function atPlace (operation: CryptoOperation, place: unknown): CryptoOperation {
+  const transaction = record(operation.args[0])
+  if (operation.name !== 'signTransaction' || typeof place !== 'number' || transaction === undefined || transaction['nonce'] !== undefined) return operation
+  return { name: operation.name, args: [{ ...transaction, nonce: place } as PlainValue] }
+}
 
 /** A request a Crypto was asked about, or undefined for one that is not a request of an Account. */
 function requestOf (value: unknown): { readonly scheme: string, readonly path: string, readonly payloadType: string, readonly payload: Uint8Array } | undefined {
@@ -86,17 +95,27 @@ export interface ToldJob {
 export interface EthRulesDeps {
   /** The reads of the chain, as `createChainReader` makes them; a test hands its own. */
   readonly reader?: ReturnType<typeof createChainReader>
+  readonly sepolia?: ReturnType<typeof createChainReader>
   /** Reads a request again with what score providers and name systems say of it; left out, the reading of the bytes stands. */
   readonly told?: (job: ToldJob) => Promise<Record<string, unknown>> | Record<string, unknown>
+}
+
+/** The chain a transaction of the browser's own names, which its nodes are picked by. */
+function chainNamedBy ({ name, args }: CryptoOperation): number | undefined {
+  const chainId = name === 'signTransaction' ? record(args[0])?.['chainId'] : undefined
+  return typeof chainId === 'number' ? chainId : undefined
 }
 
 /** The functions of `CRYPTO_RULES_0_2` for ETH_0_1, as `OrivonIntegrationHost.provide` takes them. */
 export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementation {
   const reader = deps.reader ?? createChainReader()
+  const nodes = createChainPicker(reader, deps.sepolia)
 
   /** The call as something other than a signature: an address, the chain, a batch or a record. Undefined for a call that signs, or one this code has not. */
   async function prepareOther (operation: CryptoOperation, source: SigningSource, internal: boolean, net: () => EthNetCall): Promise<Record<string, unknown> | undefined> {
     const { name, args } = operation
+    // Asked before the browser read any address, which is how it finds the calls that need none.
+    if (source.address === '' && (name === 'getAddresses' || name === 'sendSeries' || name === 'sendPlan')) return refused('unavailable')
     if (name === 'getAddresses') return answer([source.address])
     if (name === 'chainId') return answer(Number(await chainOf(limited(net()))))
     const kept = Object.hasOwn(RECORD_CALLS, name) ? RECORD_CALLS[name] : undefined
@@ -113,7 +132,7 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
 
   return {
     page: createEthPage(),
-    ...createEthMoney(reader),
+    ...createEthMoney(nodes),
 
     addressFromKey: (_context: IntegrationCallContext, coin: unknown, publicKey: unknown) => coin === ETH_CODE && publicKey instanceof Uint8Array ? ethAddressFromKey(publicKey) : null,
 
@@ -128,7 +147,7 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
           const other = await prepareOther(operation, source, asking['internal'] === true, () => reader(context.use))
           if (other !== undefined) return other
         }
-        const prepared = await createEthCrypto({ net: reader(context.use) }).prepare(operation, source)
+        const prepared = await createEthCrypto({ net: asking?.['internal'] === true ? (await nodes(context.use, chainNamedBy(operation))).net : reader(context.use) }).prepare(atPlace(operation, asking?.['place']), source)
         if (!prepared.ok) return refused(prepared.reason)
         const carry = prepared.carry === undefined ? undefined : encodePlain(prepared.carry, MAX_TEXT)
         if (carry === null) return refused('failed')
@@ -156,14 +175,15 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
       const screening = screenEth(asked.payloadType, asked.payload, origin)
       if (screening === null) return refused('bad-arguments')
       const signer = signerOf(keys, asked) ?? ''
-      const conditions = conditionsOf(asking?.['checks']).map((check) => ({ label: 'Condition', value: checkWords(check, signer) }))
-      facts = withDangers({ ...facts, rows: [...facts.rows, ...conditions] }, screening.warnings)
+      const conditions = conditionsOf(asking?.['checks']).map((check) => checkWords(check, signer))
+      facts = withDangers(facts, screening.warnings)
       const subjects = subjectsOf(screening)
       const reading = {
         ok: true,
         facts,
         risk: RISK_NUMBER[screening.risk],
         ...(subjects.length === 0 ? {} : { subjects }),
+        ...(conditions.length === 0 ? {} : { conditions }),
         ...(screening.call !== undefined && record(told) === undefined ? { more: true } : {})
       }
       return deps.told !== undefined && record(told) !== undefined ? await deps.told({ request: asked, keys, about, told, reading, use: context.use }) : reading
@@ -197,7 +217,8 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
       const finished = await crypto.finish(operation, carry === null ? undefined : decodePlain(carry, MAX_TEXT), signature)
       if (!finished.ok) return refused(finished.reason)
       const result = encodePlain(finished.result, MAX_TEXT)
-      return result === null ? refused('failed') : { ok: true, result }
+      const sent = (finished as EthFinished).sent
+      return result === null ? refused('failed') : { ok: true, result, ...(sent === undefined ? {} : { sent: { id: sent.id } }) }
     }
   }
 }

@@ -6,9 +6,11 @@ import type { CipherRequest, SignRequest } from '../../wallet/account.js'
 import type { AddressRequest, AnsweredKey, CryptoFacts, CryptoOperation, CryptoRefusal, CryptoRequires, PlainValue, SigningSource } from '../../wallet/crypto.js'
 import { keyListMatches, parsePath } from '../../wallet/key-list.js'
 import { decodePlain, encodePlain, encodePlainParts } from '../../wallet/plain-wire.js'
-import { payloadTypeFits } from '../../wallet/sign-payloads/by-code.js'
+import { payloadTypeFits } from '../../standards/coins/payload-types.js'
 import { cleanLine } from '../shell/confirm-sheet/clean-line.js'
+import { MAX_CHECK } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ConfirmExplained, ConfirmSentencePart } from '../shell/confirm-sheet/confirm-spec.js'
+import { MAX_STEP_CHECKS } from '../shell/confirm-sheet/series-body.js'
 import { isSubjectId } from '../../trust/operation-subject.js'
 import { factsOf, MAX_RULES_TEXT } from './integration-crypto.js'
 import type { CryptoCall } from './integration-crypto.js'
@@ -25,6 +27,8 @@ export interface About {
   readonly own?: readonly number[]
   readonly lists?: readonly { readonly id: string, readonly label: string, readonly format?: string }[]
   readonly names?: readonly string[]
+  /** The place in line the browser took for this transaction, which the Crypto signs at when the caller named none. */
+  readonly place?: number
   readonly checks?: string
 }
 
@@ -33,9 +37,9 @@ export type Asked =
   | { readonly ok: false, readonly reason: CryptoRefusal, readonly words?: string }
   | { readonly ok: true, readonly kind: 'answer', readonly value: PlainValue }
   | { readonly ok: true, readonly kind: 'keys', readonly keys: readonly KeyAsk[] }
-  | { readonly ok: true, readonly kind: 'sign', readonly request: SignRequest, readonly carry?: string, readonly asks?: string, readonly confirm?: string, readonly keys: readonly KeyAsk[] }
-  | { readonly ok: true, readonly kind: 'cipher', readonly request: SignRequest, readonly cipher: CipherRequest, readonly asks?: string, readonly confirm?: string }
-  | { readonly ok: true, readonly kind: 'many', readonly many: readonly string[], readonly checks?: readonly string[], readonly asks?: string, readonly confirm?: string }
+  | { readonly ok: true, readonly kind: 'sign', readonly request: SignRequest, readonly carry?: string, readonly asks?: string, readonly keys: readonly KeyAsk[] }
+  | { readonly ok: true, readonly kind: 'cipher', readonly request: SignRequest, readonly cipher: CipherRequest, readonly asks?: string }
+  | { readonly ok: true, readonly kind: 'many', readonly many: readonly string[], readonly checks?: readonly string[], readonly asks?: string }
   | { readonly ok: true, readonly kind: 'record', readonly do: 'status' | 'cancel', readonly id: string }
 
 export interface Subject {
@@ -52,6 +56,8 @@ export interface Reading {
   readonly more: boolean
   readonly explained?: ConfirmExplained
   readonly names: readonly string[]
+  /** The words of each condition `about.checks` holds, in their order: the browser draws every one apart from the rows, and asks nobody about a step that has fewer words than conditions. */
+  readonly conditions: readonly string[]
   readonly note?: string
   readonly soFar?: string
 }
@@ -63,8 +69,14 @@ export interface Told {
   readonly published?: readonly string[]
 }
 
+/** What a signed transaction is called on its chain, and what it spends, as the Crypto says of the answer it built. */
+export interface Sent {
+  readonly id: string
+  readonly spends?: readonly string[]
+}
+
 export type Finished =
-  | { readonly ok: true, readonly result: PlainValue }
+  | { readonly ok: true, readonly result: PlainValue, readonly sent?: Sent }
   | { readonly ok: false, readonly reason: CryptoRefusal }
 
 export interface CryptoClient {
@@ -97,10 +109,12 @@ export interface CryptoClientDeps {
   readonly callAfter?: CryptoCall
   /** The addresses already spelled, by key; the caller bounds and keeps it. */
   readonly spelled?: Map<string, string>
+  /** Told the answer of each signature the Crypto named a transaction (`sent`), once it is known to be one. */
+  readonly finished?: (result: PlainValue) => void
   readonly strike: (reason: string) => void
 }
 
-export const MAX_KEY_ASKS = 64
+export const MAX_KEY_ASKS = 128
 const MAX_SPELLED = 1_024
 const MAX_MANY = 256
 const MAX_SUBJECTS = 4
@@ -121,6 +135,9 @@ const line = (value: unknown, max: number): string | undefined => typeof value =
 const optional = <K extends string, V> (key: K, value: V | undefined): { [P in K]?: V } => (value === undefined ? {} : { [key]: value }) as { [P in K]?: V }
 
 const MAX_PARTS = 256
+/** The first byte of the request of a private message, by direction. */
+const ENCRYPT = 0x01
+const DECRYPT = 0x02
 
 const wireOf = (operation: CryptoOperation): { readonly name: string, readonly args: CryptoOperation['args'] } => ({ name: operation.name, args: operation.args })
 
@@ -141,7 +158,12 @@ function requestOf (value: unknown, payloadFits: (payloadType: string) => boolea
   return { scheme, path, payloadType, payload: payload.slice(), context: { ...asked } as SignRequest['context'], ...(ownIndexes === undefined ? {} : { ownIndexes: [...ownIndexes as number[]] }) }
 }
 
-function keyAsksOf (value: unknown): KeyAsk[] | undefined {
+/** Whether the request a private message is read from says what the Account is asked to do: one byte for the direction, the peer's key, then exactly the bytes handed to the Account. */
+const readsAs = (read: Uint8Array, encrypt: boolean, peer: Uint8Array, payload: Uint8Array): boolean =>
+  read.length === 1 + peer.length + payload.length && read[0] === (encrypt ? ENCRYPT : DECRYPT) && peer.every((byte, at) => read[1 + at] === byte) && payload.every((byte, at) => read[1 + peer.length + at] === byte)
+
+/** Keys a call or an answer names: at most `MAX_KEY_ASKS`, each a scheme word and a path, or undefined for any other value. */
+export function keyAsksOf (value: unknown): KeyAsk[] | undefined {
   if (value === undefined) return []
   if (!list(value, MAX_KEY_ASKS)) return undefined
   const asks: KeyAsk[] = []
@@ -151,6 +173,15 @@ function keyAsksOf (value: unknown): KeyAsk[] | undefined {
     asks.push({ scheme: ask['scheme'], path: ask['path'] })
   }
   return asks
+}
+
+function sentOf (value: unknown): Sent | undefined {
+  const sent = record(value)
+  if (sent === undefined || !onlyKeys(sent, ['id', 'spends'])) return undefined
+  const { id, spends } = sent
+  if (!text(id, 256) || !ADDRESS.test(id)) return undefined
+  if (spends !== undefined && !(list(spends, 256) && spends.every((each) => text(each, 256) && ADDRESS.test(each)))) return undefined
+  return { id, ...optional('spends', spends === undefined ? undefined : [...spends as string[]]) }
 }
 
 function sentenceOf (value: unknown): ConfirmSentencePart[] | undefined {
@@ -192,9 +223,9 @@ function explainedOf (value: unknown): ConfirmExplained | undefined {
 /** A reading of `read` or `readMany`, or undefined for an answer that is not one. */
 export function readingOf (value: unknown): Reading | undefined {
   const reply = record(value)
-  if (reply === undefined || reply['ok'] !== true || !onlyKeys(reply, ['ok', 'facts', 'risk', 'subjects', 'more', 'explained', 'names', 'note', 'soFar'])) return undefined
+  if (reply === undefined || reply['ok'] !== true || !onlyKeys(reply, ['ok', 'facts', 'risk', 'subjects', 'more', 'explained', 'names', 'conditions', 'note', 'soFar'])) return undefined
   const facts = factsOf(reply['facts'])
-  const { risk, subjects = [], more, names = [], note, soFar } = reply
+  const { risk, subjects = [], more, names = [], conditions = [], note, soFar } = reply
   if (facts === undefined || (risk !== undefined && !(Number.isInteger(risk) && (risk as number) >= 1 && (risk as number) <= 10))) return undefined
   if (!list(subjects, MAX_SUBJECTS) || (more !== undefined && typeof more !== 'boolean')) return undefined
   const rated: Subject[] = []
@@ -204,10 +235,12 @@ export function readingOf (value: unknown): Reading | undefined {
     rated.push({ role: subject['role'], id: subject['id'] })
   }
   if (!list(names, MAX_NAMES) || !names.every((name): name is string => text(name, MAX_NAME))) return undefined
+  // Words the sheet would cut are no words of a condition: each fits its line whole.
+  if (!list(conditions, MAX_STEP_CHECKS) || !conditions.every((each): each is string => text(each, MAX_CHECK) && cleanLine(each, MAX_CHECK) !== '')) return undefined
   if ((note !== undefined && !text(note, 80)) || (soFar !== undefined && !text(soFar, MAX_RULES_TEXT))) return undefined
   const explained = reply['explained'] === undefined ? undefined : explainedOf(reply['explained'])
   if (reply['explained'] !== undefined && explained === undefined) return undefined
-  return { ok: true, facts, ...optional('risk', risk as number | undefined), subjects: rated, more: more === true, ...optional('explained', explained), names, ...optional('note', note as string | undefined), ...optional('soFar', soFar as string | undefined) }
+  return { ok: true, facts, ...optional('risk', risk as number | undefined), subjects: rated, more: more === true, ...optional('explained', explained), names, conditions, ...optional('note', note as string | undefined), ...optional('soFar', soFar as string | undefined) }
 }
 
 export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
@@ -222,7 +255,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
     }
   }
   const failed = (reason: CryptoRefusal = 'failed'): { readonly ok: false, readonly reason: CryptoRefusal } => ({ ok: false, reason })
-  const broke = (reason: string): { readonly ok: false, readonly reason: CryptoRefusal } => {
+  const struck = (reason: string): { readonly ok: false, readonly reason: CryptoRefusal } => {
     deps.strike(reason)
     return failed()
   }
@@ -242,19 +275,21 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
   }
 
   const REPLY: Readonly<Record<string, readonly string[]>> = {
-    sign: ['ok', 'kind', 'request', 'carry', 'asks', 'confirm', 'keys'],
+    sign: ['ok', 'kind', 'request', 'carry', 'asks', 'keys'],
     answer: ['ok', 'kind', 'value'],
     keys: ['ok', 'kind', 'keys'],
-    cipher: ['ok', 'kind', 'request', 'cipher', 'asks', 'confirm'],
-    many: ['ok', 'kind', 'many', 'checks', 'asks', 'confirm'],
+    cipher: ['ok', 'kind', 'request', 'cipher', 'asks'],
+    many: ['ok', 'kind', 'many', 'checks', 'asks'],
     record: ['ok', 'kind', 'record']
   }
 
   function askedOf (reply: Fields, from: SigningSource, about: About): Asked {
+    // A call asked before any address is read only finds out whether it needs one: an answer that does not fit is no answer, and the call is asked again with the address.
+    const broke = (reason: string): ReturnType<typeof failed> => from.path === '' ? failed() : struck(reason)
     const kind: unknown = reply['kind'] ?? 'sign'
     const allowed = typeof kind === 'string' && Object.hasOwn(REPLY, kind) ? REPLY[kind] as readonly string[] : undefined
     if (allowed === undefined || !onlyKeys(reply, allowed)) return broke('answered a field the standard does not give that kind of answer')
-    const words = { ...optional('asks', line(reply['asks'], 80)), ...optional('confirm', line(reply['confirm'], 24)) }
+    const words = optional('asks', line(reply['asks'], 80))
     const malformed = (): Asked => broke('answered a call with a shape the standard does not allow')
     switch (kind) {
       case 'answer': {
@@ -285,6 +320,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
         const { direction, path, peer, payload } = cipher
         if ((direction !== 'encrypt' && direction !== 'decrypt') || !(peer instanceof Uint8Array) || peer.length !== 32 || !(payload instanceof Uint8Array) || payload.length === 0 || payload.length > MAX_SIGN_PAYLOAD_BYTES) return malformed()
         if (request.scheme !== CIPHER_SCHEME || request.path !== from.path || path !== from.path) return broke('answered a cipher call for a key other than the caller\'s')
+        if (!readsAs(request.payload, direction === 'encrypt', peer, payload)) return broke('answered a cipher call for something other than what it gives to read')
         return { ok: true, kind, request, cipher: { scheme: CIPHER_SCHEME, direction, path: from.path, peerPublicKey: peer.slice(), payload: payload.slice() }, ...words }
       }
       default: {
@@ -360,9 +396,14 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
         const reason = reply['reason']
         return failed(typeof reason === 'string' && FINISH_REFUSALS.includes(reason) ? reason as CryptoRefusal : 'failed')
       }
-      if (!onlyKeys(reply, ['ok', 'result', 'sent'])) return broke('answered a field the result does not have')
+      if (!onlyKeys(reply, ['ok', 'result', 'sent'])) return struck('answered a field the result does not have')
       const result = text(reply['result'], MAX_RULES_TEXT) ? decodePlain(reply['result'], MAX_RULES_TEXT) : undefined
-      return result === undefined ? broke('answered a result that is not plain data') : { ok: true, result }
+      if (result === undefined) return struck('answered a result that is not plain data')
+      if (reply['sent'] === undefined) return { ok: true, result }
+      const named = sentOf(reply['sent'])
+      if (named === undefined) return struck('named a send with a shape the standard does not allow')
+      deps.finished?.(result)
+      return { ok: true, result, sent: named }
     },
 
     async codeId (subject) {

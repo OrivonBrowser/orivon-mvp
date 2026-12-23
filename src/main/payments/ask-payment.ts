@@ -42,6 +42,8 @@ export const REFRESH_MARGIN_MS = 30_000
 
 export const NO_ROUTE_WORDS = 'No route meets your rules.'
 export const NOTHING_TO_PAY_WORDS = 'Nothing you hold can pay this right now.'
+/** What a send from the wallet page says when no facilitator that only transfers is on: nothing is wrong with what the person holds. */
+export const NOTHING_CARRIES_WORDS = 'Nothing that can send this is turned on. Turn a direct transfer on in Integrations.'
 export const NOT_READY_WORDS = 'Payments are not ready yet. Nothing was sent.'
 export const PRICE_CHANGED_WORDS = 'The price changed while you decided. Check the rows, then pay.'
 export const AMOUNTS_CHANGED_WORDS = 'The amounts changed when the payment was prepared. Check the row, then pay.'
@@ -435,6 +437,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           log(`[pay] the routes for ${origin} could not be planned: ${error instanceof Error ? error.message : String(error)}`)
         }
         if (signal.aborted) return CLOSED
+        if (input.own !== undefined && services.facilitators(origin).length === 0) session.notice = NOTHING_CARRIES_WORDS
         if (deps.runner() === undefined) {
           session.ranked = []
           session.notice = NOT_READY_WORDS

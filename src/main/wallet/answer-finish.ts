@@ -5,16 +5,20 @@
 // the answer (a Bitcoin transaction rebuilt from the request, never the Account's bytes) with the keys it was asked for, whoever the Crypto is,
 // and its own `bad-signature` for an answer that passed is its refusal, never a strike on the Account the wallet's own check just cleared. A payload
 // type with no check is refused before any Crypto sees the answer, and blames no party.
+import { providerNameShown } from '../../trust/provider-name.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { SignRequest } from '../../wallet/account.js'
 import { answeredKeysOf, answerCheckOf, answerKeysOf } from '../../wallet/answer-check.js'
 import type { AnswerKey } from '../../wallet/answer-check.js'
 import type { AnsweredKey, CryptoOperation, CryptoProvider, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
-import type { CryptoClient } from './crypto-client.js'
+import type { SignedAs } from '../../standards/call-context.js'
+import type { CryptoClient, Finished } from './crypto-client.js'
 import type { Session } from './wallet-session.js'
 
 /**
  * What an answer became: the result the page is given, or which party was wrong. `account`: the answer was judged and fails. `request`: the wallet could not judge the request, so
  * nothing is known of the answer. `crypto`: the Crypto refused an answer that passed. `unchecked`: the wallet has no check for the payload type. Only `account` is a strike.
+ * `said`: a Crypto says the answer is not the Account's, on its word alone, so either of the two may be the one at fault: the person is told who says so and nobody is counted.
  * The `reason` of the first two is a fixed word of the check that refused, which a report carries.
  */
 export type Judged =
@@ -22,6 +26,10 @@ export type Judged =
   | { readonly ok: false, readonly fault: 'account' | 'request', readonly reason: string }
   | { readonly ok: false, readonly fault: 'crypto' }
   | { readonly ok: false, readonly fault: 'unchecked' }
+  | { readonly ok: false, readonly fault: 'said', readonly by: CryptoClient['by'], readonly of: AnswerOf }
+
+/** What an Account was asked for: a signature, or a private message sealed or opened. */
+export type AnswerOf = 'signature' | 'message'
 
 /**
  * Asks the Account, once, for each key the check of `request` will read, before the person is asked, and has the session remember what it answered. The check reads those keys
@@ -53,15 +61,21 @@ export function finishing (crypto: Pick<CryptoProvider, 'finish'>, operation: Cr
   }
 }
 
+/** What a Crypto's `finish` makes of an answer: its `bad-signature` is that Crypto's word about the Account; any other refusal, and silence, are nobody's. */
+export function judgedBy (crypto: Pick<CryptoClient, 'by'>, done: Finished, of: AnswerOf): Judged {
+  if (done.ok) return { ok: true, value: done.result }
+  return done.reason === 'bad-signature' ? { ok: false, fault: 'said', by: crypto.by, of } : { ok: false, fault: 'crypto' }
+}
+
 /**
- * The judging of the one path of the crypto codes: the Crypto's `finish` alone, handed the Account's bytes and the keys its `prepare` asked for. Its `bad-signature` is the
- * Account's lie; any other refusal, and silence, are nobody's.
+ * The judging of the one path of the crypto codes: the Crypto's `finish` alone, handed the Account's bytes and the keys its `prepare` asked for. `signed` is told how the Crypto named the
+ * transaction of an answer it took.
  */
-export function finishingBy (crypto: Pick<CryptoClient, 'finish'>, operation: CryptoOperation, carry: string | undefined, keys: readonly AnsweredKey[]): Finish {
+export function finishingBy (crypto: Pick<CryptoClient, 'finish' | 'by'>, operation: CryptoOperation, carry: string | undefined, keys: readonly AnsweredKey[], of: AnswerOf, signed?: (as: SignedAs) => void): Finish {
   return async (signature) => {
     const done = await crypto.finish(operation, carry, signature, keys)
-    if (done.ok) return { ok: true, value: done.result }
-    return done.reason === 'bad-signature' ? { ok: false, fault: 'account', reason: 'refused-by-crypto' } : { ok: false, fault: 'crypto' }
+    if (done.ok && done.sent !== undefined) signed?.(done.sent)
+    return judgedBy(crypto, done, of)
   }
 }
 
@@ -73,4 +87,17 @@ export function finishingAsGiven (request: Pick<SignRequest, 'scheme' | 'path' |
     const checked = await check(request, key, signature)
     return checked.ok ? { ok: true, value: checked.value } : { ok: false, fault: checked.side === 'request' ? 'request' : 'account', reason: checked.reason }
   }
+}
+
+const SAID_LINE = 'wallet: a Crypto says an Account\'s answer is not of its key, so nothing was signed; which of the two is wrong is not known and neither was counted against'
+
+/**
+ * Logs and notes that a Crypto says an answer is not the Account's, and answers the sentence the person reads. The browser cannot tell whether the Crypto or the Account is the one at
+ * fault, so the sentence says whose word it is and the note names both.
+ */
+export function tellSaid ({ by, of }: Extract<Judged, { readonly fault: 'said' }>, accountEntryId: string, say: (line: string) => void): string {
+  say(SAID_LINE)
+  noteProblem({ area: 'wallet', summary: 'The coin support you use says the answer of your account does not match its key, so nothing was signed. Either of the two may be wrong.', code: 'crypto-says-bad-signature', detail: `the Crypto ${by.id} says so of the Account ${accountEntryId}` })
+  const name = providerNameShown(by.name, [])
+  return of === 'message' ? `${name} says what your account answered is not the message it was asked for.` : `${name} says the signature does not match the key of your account.`
 }

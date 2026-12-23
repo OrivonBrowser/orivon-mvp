@@ -3,7 +3,7 @@
 // in flight is let go again, so that nothing is let go of the address afterwards for a payment that is gone.
 import { describe, expect, it } from 'vitest'
 import type { LegState } from '../executors/executor.js'
-import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
+import type { HoldNote, PlaceLedger } from '../executors/place-ledger.js'
 import { legOf, NOW, PAYEE, paymentOf, storedLeg } from './payments-fixture.js'
 import { bitcoinHeld, ID, launch, TXID } from './runner-launch.js'
 
@@ -15,7 +15,7 @@ const live = () => paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), dest
 /** The ledger as the runner reads it: what is known of each transaction, and the ones the person let go. */
 function ledger (notes: Map<string, HoldNote>) {
   const letGone: string[] = []
-  const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = { holdOn: (txid) => notes.get(txid), letGo: (txid) => { letGone.push(txid) } }
+  const holds: Pick<PlaceLedger, 'holdOn' | 'letGo'> = { holdOn: (txid) => notes.get(txid), letGo: (txid) => { letGone.push(txid) } }
   return { holds, letGone }
 }
 

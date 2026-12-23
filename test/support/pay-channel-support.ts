@@ -6,9 +6,12 @@ import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
 import { createChannelFacilitators } from '../../src/main/payments/channel-facilitators.js'
 import { createChannelExecutor } from '../../src/main/payments/executors/facilitator-channel.js'
 import { createLaterStep } from '../../src/main/payments/executors/facilitator-step.js'
+import { rigMoney } from '../../src/main/payments/executors/tests/rig-money.js'
+import { rigSign, rigSource } from '../../src/main/payments/executors/tests/rig-signer.js'
+import { sendOver } from '../../src/main/payments/executors/tests/send-over.js'
 import type { LegExecutor, LegState } from '../../src/main/payments/executors/executor.js'
-import type { NonceLedger } from '../../src/main/payments/executors/nonce-ledger.js'
-import type { PaymentPorts } from '../../src/main/payments/executors/ports.js'
+import type { PlaceLedger } from '../../src/main/payments/executors/place-ledger.js'
+import type { RigPorts as PaymentPorts } from '../../src/main/payments/executors/tests/rig-nodes.js'
 import { createTakeLegKey } from '../../src/main/payments/leg-key.js'
 import type { Facilitator } from '../../src/payments/facilitator.js'
 
@@ -23,8 +26,10 @@ export interface PackageSwap {
   readonly row: IntegrationImplementation
   readonly codes: CodeAnswers
   readonly ports: PaymentPorts
+  /** The public key of the Bitcoin address `ports` pays from, which the Crypto builds with; left out for a swap that pays no Bitcoin. */
+  readonly bitcoinKey?: Uint8Array
   /** Shared with every other executor that signs for the same address. */
-  readonly nonces: NonceLedger
+  readonly nonces: PlaceLedger
 }
 
 export interface HostedSwap {
@@ -67,11 +72,12 @@ export function hostSwap (swap: PackageSwap): HostedSwap {
   })
   const facilitator = channel.create(entry, 'https://shop.eth')
   if (facilitator === undefined) throw new Error('the declaration offers no route')
-  const made = createChannelExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => swap.ports, nonces: swap.nonces, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, id)
+  const made = createChannelExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => swap.ports, send: sendOver(() => swap.ports), money: rigMoney(() => swap.ports), source: rigSource(() => swap.ports, swap.bitcoinKey), sign: rigSign(() => swap.ports.sign), nonces: swap.nonces, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, id)
   const executor: LegExecutor = {
     ...made,
     refund: createLaterStep({
       portsFor: () => swap.ports,
+      send: sendOver(() => swap.ports),
       next: async (origin, transaction, keep, details, signal) => ({ kind: 'spend', standard: 'BTC_0_1', ...await channel.nextOf(id, origin, transaction, keep, details, signal) }),
       recheck: async (state, _payer, signal) => {
         const { step: _step, ...unsigned }: LegState = state

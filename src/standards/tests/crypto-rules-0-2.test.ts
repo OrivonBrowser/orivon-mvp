@@ -4,7 +4,7 @@ import { createOfficialRegistry, OFFICIAL_MODULES } from '../official/index.js'
 
 const registry = createOfficialRegistry()
 
-const GROUPS = { many: ['readMany'], told: ['codeId', 'landed'], page: ['page'], money: ['build', 'cost', 'holdings', 'look', 'place', 'recipient'], send: ['send'] }
+const GROUPS = { many: ['readMany'], told: ['codeId', 'landed'], page: ['page'], money: ['build', 'cost', 'holdings', 'look', 'place', 'recipient'] }
 
 describe('CRYPTO_RULES_0_2', () => {
   const code = 'CRYPTO_RULES_0_2'

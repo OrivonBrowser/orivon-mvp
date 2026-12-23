@@ -7,14 +7,14 @@ import type { ZoomStore } from '../zoom/zoom-store.js'
 import { clearBrowsingData, parseClearRequest } from './clear-data.js'
 import type { ClearDeps } from './clear-data.js'
 
-export function privacyDomain (history: HistoryService, zoomStore: Pick<ZoomStore, 'size'>, deps: ClearDeps): InternalDomain {
+export function privacyDomain (history: HistoryService, zoomStore: Pick<ZoomStore, 'size'>, deps: ClearDeps, dnsAnswering: () => string = () => 'unknown'): InternalDomain {
   return {
     pages: ['settings'],
     handle: async (command) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as { type?: unknown, request?: unknown }
       switch (request.type) {
         case 'status':
-          return { history: history.status(), zoomSites: zoomStore.size }
+          return { history: history.status(), zoomSites: zoomStore.size, quad9Silent: dnsAnswering() === 'system-quad9-silent' }
         case 'clear': {
           const parsed = parseClearRequest(request.request)
           return parsed === null ? undefined : await clearBrowsingData(parsed, deps)

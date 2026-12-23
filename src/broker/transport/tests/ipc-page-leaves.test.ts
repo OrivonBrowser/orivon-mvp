@@ -138,14 +138,14 @@ describe('a use.call with no budget whose page leaves', () => {
   })
 })
 
-describe('a compat request with no budget whose page leaves', () => {
+describe('a door call with no budget whose page leaves', () => {
   it.each(ways)('ends the `abandoned` its handler is given (which the handler hands to the Account\'s key read) when %s', async (_name, leave) => {
     vi.useFakeTimers()
     const w = world()
     let abandoned: AbortSignal | undefined
-    const ctx = { requestGrant: undefined, compat: { bitcoin: async (_origin: string, _request: unknown, tools: { abandoned: AbortSignal }) => { abandoned = tools.abandoned; return await new Promise<never>(() => {}) } } } as unknown as ControlCtx
+    const ctx = { requestGrant: undefined, compat: { doors: { request: async (_origin: string, _request: unknown, tools: { abandoned: AbortSignal }) => { abandoned = tools.abandoned; return await new Promise<never>(() => {}) } } } } as unknown as ControlCtx
     const page = leavingPage(APP)
-    const running = handleControlRequest(w.broker, page.event, unbudgeted('compat.bitcoin', { method: 'getAddresses' }), w.transport, undefined, ctx)
+    const running = handleControlRequest(w.broker, page.event, unbudgeted('door.request', { door: 'fixture', method: 'getAddresses', args: [] }), w.transport, undefined, ctx)
     await vi.advanceTimersByTimeAsync(0)
     expect(abandoned?.aborted).toBe(false)
     await vi.advanceTimersByTimeAsync(6 * HOUR_MS)
@@ -160,10 +160,10 @@ describe('a compat request with no budget whose page leaves', () => {
     const { ctx: routing, signals } = holdingRouter()
     const ctx = {
       ...routing,
-      compat: { nostr: async (_origin: string, _request: unknown, tools: { call: (code: string, fn: string, args: unknown[]) => Promise<unknown> }) => await tools.call(NET, 'getBlockHeight', []) }
+      compat: { doors: { request: async (_origin: string, _request: unknown, tools: { call: (code: string, fn: string, args: unknown[]) => Promise<unknown> }) => await tools.call(NET, 'getBlockHeight', []) } }
     } as unknown as ControlCtx
     const page = leavingPage(APP)
-    const running = handleControlRequest(w.broker, page.event, unbudgeted('compat.nostr', { method: 'getPublicKey' }), w.transport, undefined, ctx)
+    const running = handleControlRequest(w.broker, page.event, unbudgeted('door.request', { door: 'fixture', method: 'getPublicKey', args: [] }), w.transport, undefined, ctx)
     await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(signals).toHaveLength(1)
     page.navigate()
@@ -172,17 +172,17 @@ describe('a compat request with no budget whose page leaves', () => {
   })
 })
 
-describe('the caller a shim is handed', () => {
+describe('the caller a door handler is handed', () => {
   it('names the document that asked: the same while the page stays, another after a reload, and never the tab\'s alone', async () => {
     const w = world()
     const seen: Array<{ id: unknown, document: unknown }> = []
-    const ctx = { requestGrant: undefined, compat: { nostr: async (_origin: string, _request: unknown, tools: { caller: { id?: unknown, document?: unknown } }) => { seen.push({ id: tools.caller.id, document: tools.caller.document }); return { ok: true, result: null } } } } as unknown as ControlCtx
+    const ctx = { requestGrant: undefined, compat: { doors: { request: async (_origin: string, _request: unknown, tools: { caller: { id?: unknown, document?: unknown } }) => { seen.push({ id: tools.caller.id, document: tools.caller.document }); return { ok: true, result: null } } } } } as unknown as ControlCtx
     const page = leavingPage(APP)
-    for (const id of ['a', 'b']) await handleControlRequest(w.broker, page.event, unbudgeted('compat.nostr', { method: 'getPublicKey' }, id), w.transport, undefined, ctx)
+    for (const id of ['a', 'b']) await handleControlRequest(w.broker, page.event, unbudgeted('door.request', { door: 'fixture', method: 'getPublicKey', args: [] }, id), w.transport, undefined, ctx)
     page.navigateInPage()
-    await handleControlRequest(w.broker, page.event, unbudgeted('compat.nostr', { method: 'getPublicKey' }, 'c'), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, page.event, unbudgeted('door.request', { door: 'fixture', method: 'getPublicKey', args: [] }, 'c'), w.transport, undefined, ctx)
     page.navigate()
-    await handleControlRequest(w.broker, page.event, unbudgeted('compat.nostr', { method: 'getPublicKey' }, 'd'), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, page.event, unbudgeted('door.request', { door: 'fixture', method: 'getPublicKey', args: [] }, 'd'), w.transport, undefined, ctx)
 
     expect(seen.map((each) => each.id)).toEqual([page.tab, page.tab, page.tab, page.tab])
     expect(seen[1]?.document).toBe(seen[0]?.document)

@@ -1,18 +1,17 @@
-// The signing sheet of a call that points a name at an address, for a contract a name system declared: the name, what the record held, read by the browser itself and
-// marked when it was not proven, and whether the new address is one this browser published for the site that asks. The list is asked only for a call that sets a contenthash,
-// for the site and page that asked, and a list that cannot be had reads as a list of nothing.
+// The addresses this browser published for a site, which the wallet lists for the installed Crypto beside a call a name system declared: asked for the site and page that asked,
+// only when a declaration names the contract, and a list that cannot be had reads as a list of nothing. What the Crypto draws of them is tested in its package.
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { encodeFunctionData, namehash, parseAbi } from 'viem'
+import { encodeFunctionData, parseAbi } from 'viem'
 import { describe, expect, it } from 'vitest'
+import { claimData, CONTENT, describing, labelOf, OTHER, plain, REGISTRY, SET_CONTENT, SIGNATURES } from '../../../packages/wallet/eth/told/tests/world.js'
 import { writeContenthash } from '../../../standards/record-writing.js'
-import { REGISTRY, SET_CONTENT, SIGNATURES_WITH_CONTENT, describing, plain } from '../../integrations/tests/name-call-world.js'
-import { PRINCIPAL, labelOf, nameCallLines, setTextData, worldOf } from './name-call-sheet-support.js'
-import type { WorldOptions } from './name-call-sheet-support.js'
+import type { PublishedFor } from '../published-seat.js'
+import { toldWorld } from './told-world-support.js'
+import type { ToldWorldOptions } from './told-world-support.js'
 import { nextSheet, SITE } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
-import type { PublishedFor } from '../published-seat.js'
 
-const deployed = plain(SIGNATURES_WITH_CONTENT)
+const deployed = plain(SIGNATURES)
 const contract = describing(deployed, { functions: [SET_CONTENT, ...describing(deployed).functions] })
 
 const spelled = (address: string): { readonly address: string, readonly bytes: Uint8Array } => {
@@ -22,127 +21,55 @@ const spelled = (address: string): { readonly address: string, readonly bytes: U
 }
 const OLD = spelled('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')
 const MINE = spelled('ipns://k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8')
-const NOT_PUBLISHED = { kind: 'caution', text: 'Not published here for this site: make sure you control it' }
+const NOT_PUBLISHED = { kind: 'caution', text: 'Not published here for this site: make sure you control it', quoted: true }
 
-const setContent = (label: string, address: string): Uint8Array => hexToBytes(encodeFunctionData({ abi: parseAbi(['function setContent(bytes32 name, bytes hash)']), args: [labelOf(label), `0x${Buffer.from(spelled(address).bytes).toString('hex')}`] } as never).slice(2))
+const setContent = hexToBytes(encodeFunctionData({ abi: parseAbi(['function setContent(bytes32 name, bytes hash)']), args: [labelOf('alice'), `0x${Buffer.from(MINE.bytes).toString('hex')}`] } as never).slice(2))
 
-async function sheetOf (fixture: WalletFixture, data: Uint8Array) {
+async function sheetOf (fixture: WalletFixture, to = REGISTRY, data = setContent) {
   fixture.auto.answer = 'reject'
   const tab = fixture.newTab(7)
-  await fixture.call('ETH_0_1', 'signTransaction', [{ to: REGISTRY, data }], { tab }).catch(() => undefined)
+  await fixture.call('ETH_0_1', 'signTransaction', [{ to, data }], { tab }).catch(() => undefined)
   return (await nextSheet(fixture)).spec
 }
 
 const rowOf = (spec: Awaited<ReturnType<typeof sheetOf>>, label: string) => spec.facts.rows.find((row) => row.label === label)
+const world = async (over: ToldWorldOptions = {}) => await toldWorld({ contract, world: { [REGISTRY]: deployed }, content: OLD.bytes, ...over })
 
-const world = async (over: WorldOptions = {}) => await worldOf({ contract, world: { [REGISTRY]: deployed }, content: OLD.bytes, ...over })
-
-describe('the sheet of a call that points a name at an address', () => {
-  it('names the name, the address it pointed at, read by the browser, and the address it will, and marks one this browser published for the site', async () => {
+describe('the addresses published for a site, listed for a call a name system declared', () => {
+  it('asks for them once, for the site and page that asked, and the address among them is marked', async () => {
+    expect(CONTENT.returns).toBe('contenthash')
     const asked: PublishedFor[] = []
     const { fixture } = await world({ published: async (call) => { asked.push(call); return [MINE.address] } })
-    const spec = await sheetOf(fixture, setContent('alice', MINE.address))
+    const spec = await sheetOf(fixture)
     expect(spec.facts.headline).toBe('Change where alice.demo points')
-    expect(rowOf(spec, 'Name')?.value).toBe('alice.demo')
     expect(rowOf(spec, 'Now')?.value).toBe(OLD.address)
-    expect(rowOf(spec, 'New')?.value).toBe(MINE.address)
     expect(rowOf(spec, 'Published here')?.value).toBe('Yes, for this site')
     expect(spec.facts.chips).toEqual([])
-    expect(nameCallLines(fixture)).toEqual(['[wallet] name call set-record by demo: now proven, code proven'])
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({ origin: SITE, sender: 7 })
     expect(asked[0]?.caller).toContain('shop.example')
   })
 
-  it('warns that an address the browser did not publish for the site is one to be sure of, and marks nothing', async () => {
-    const { fixture } = await world({ published: async () => [OLD.address] })
-    const spec = await sheetOf(fixture, setContent('alice', MINE.address))
-    expect(rowOf(spec, 'Published here')).toBeUndefined()
-    expect(spec.facts.chips).toEqual([NOT_PUBLISHED])
-  })
-
   it('reads a list that cannot be had, and a build that lists none, as a list of nothing, and still draws the sheet', async () => {
     for (const published of [async (): Promise<readonly string[]> => { throw new Error('no node') }, undefined]) {
       const { fixture } = await world(published === undefined ? {} : { published })
-      const spec = await sheetOf(fixture, setContent('alice', MINE.address))
+      const spec = await sheetOf(fixture)
       expect(spec.facts.headline).toBe('Change where alice.demo points')
       expect(rowOf(spec, 'Published here')).toBeUndefined()
       expect(spec.facts.chips).toEqual([NOT_PUBLISHED])
     }
   })
 
-  it('reads a list that never answers as a list of nothing, once the sheet\'s own bound has passed', async () => {
-    const { fixture } = await world({ deadlineMs: 150, published: async () => await new Promise<readonly string[]>(() => {}) })
-    const spec = await sheetOf(fixture, setContent('alice', MINE.address))
+  it('reads a list that never answers as a list of nothing, once the wallet\'s own bound has passed', async () => {
+    const { fixture } = await world({ published: async () => await new Promise<readonly string[]>(() => {}) })
+    const spec = await sheetOf(fixture)
     expect(spec.facts.chips).toEqual([NOT_PUBLISHED])
   })
 
-  it('does not ask for the list for a call that sets no contenthash', async () => {
+  it('does not ask for the list for a call to a contract no name system declared', async () => {
     let asked = 0
-    const { fixture } = await world({ text: 'https://old.example', published: async () => { asked += 1; return [] } })
-    const spec = await sheetOf(fixture, setTextData('alice', 'url', 'https://new.example'))
-    expect(spec.facts.headline).toBe('Change the url record of alice.demo')
+    const { fixture } = await world({ published: async () => { asked += 1; return [] } })
+    await sheetOf(fixture, OTHER, claimData('alice'))
     expect(asked).toBe(0)
-  })
-
-  it('marks what the record held "(not verified)" when the node did not prove it, and says it could not read it when the node gave no answer', async () => {
-    const unproven = await world({ proven: false, published: async () => [MINE.address] })
-    const spec = await sheetOf(unproven.fixture, setContent('alice', MINE.address))
-    expect(rowOf(spec, 'Now')?.value).toBe(`${OLD.address} (not verified)`)
-    expect(nameCallLines(unproven.fixture)).toEqual(['[wallet] name call set-record by demo: now unproven, code unproven'])
-
-    const empty = await world({ content: new Uint8Array(), published: async () => [MINE.address] })
-    expect(rowOf(await sheetOf(empty.fixture, setContent('alice', MINE.address)), 'Now')?.value).toBe('none')
-
-    const silent = await world({ content: new Uint8Array([1, 2, 3]), published: async () => [MINE.address] })
-    const odd = await sheetOf(silent.fixture, setContent('alice', MINE.address))
-    expect(rowOf(odd, 'Now')?.value).toBe('a value the browser cannot read (0x010203)')
-  })
-})
-
-describe('what the sheet says of a name\'s other records', () => {
-  const NOTE = { label: 'Other records' }
-  const MAYBE = 'Any inherited address and records stop applying once sent'
-  /** The sheet of a call made by `caller`: the resolver that answers for the contract, or a site. */
-  const sheetBy = async (caller: string, data: Uint8Array = setContent('alice', MINE.address)) => {
-    const { fixture } = await world({ published: async () => [MINE.address] })
-    fixture.auto.answer = 'reject'
-    await fixture.call('ETH_0_1', 'signTransaction', [{ to: REGISTRY, data }], { tab: fixture.newTab(7), caller }).catch(() => undefined)
-    return (await nextSheet(fixture)).spec
-  }
-  const noteOf = (spec: Awaited<ReturnType<typeof sheetBy>>) => spec.facts.rows.find((row) => row.label === NOTE.label)
-
-  it('draws the cautious words as the browser\'s own row for a call that sets a record, whoever asks, and names no integration as having said them', async () => {
-    for (const caller of [PRINCIPAL, SITE]) {
-      const sheet = await sheetBy(caller)
-      expect(noteOf(sheet), caller).toEqual({ label: 'Other records', value: MAYBE, shell: true })
-    }
-  })
-
-  it('says it of a call that sets a record and of no other', async () => {
-    const claim = await sheetBy(PRINCIPAL, hexToBytes(encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf('alice')] }).slice(2)))
-    expect(noteOf(claim)).toBeUndefined()
-  })
-})
-
-describe('a call that gives the name as its hash, from a site that carries no name', () => {
-  const byHash = describing(deployed, { functions: [{ ...SET_CONTENT, args: [{ role: 'name', as: 'namehash' }, { role: 'value', as: 'contenthash' }] }, ...describing(deployed).functions] })
-  const data = hexToBytes(encodeFunctionData({ abi: parseAbi(['function setContent(bytes32 node, bytes hash)']), args: [namehash('alice.demo'), `0x${Buffer.from(spelled(MINE.address).bytes).toString('hex')}`] }).slice(2))
-
-  it('shows the hash, says the browser cannot tell which name it changes, and still shows what the hash holds now as the browser read it', async () => {
-    const { fixture } = await world({ contract: byHash, published: async () => [MINE.address] })
-    const spec = await sheetOf(fixture, data)
-    expect(spec.facts.headline).toBe('Change where a name points')
-    expect(rowOf(spec, 'Node')?.value).toBe(namehash('alice.demo'))
-    expect(rowOf(spec, 'Name')).toBeUndefined()
-    expect(rowOf(spec, 'Now')?.value).toBe(OLD.address)
-    expect(rowOf(spec, 'New')?.value).toBe(MINE.address)
-    expect(spec.facts.chips).toEqual([{ kind: 'caution', text: 'The browser cannot tell which name this changes' }])
-  })
-
-  it('marks what the hash holds now when the node did not prove it', async () => {
-    const { fixture } = await world({ contract: byHash, proven: false })
-    const spec = await sheetOf(fixture, data)
-    expect(rowOf(spec, 'Now')?.value).toBe(`${OLD.address} (not verified)`)
   })
 })

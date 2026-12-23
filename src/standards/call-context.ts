@@ -67,6 +67,22 @@ export type ChainLines = (detail: string, fraction?: number) => void
  */
 export type ReadThrough = (provider: string) => void
 
+/** One read the router answered, as the browser's own code may be told of it: the code asked, the provider that answered, whether proof was asked for (`UseOptions.proof`) and given. */
+export interface AnsweredRead {
+  readonly code: string
+  readonly provider: string
+  /** The `depth` of the call that was answered, which tells a read a host made itself from one made further down the chain. */
+  readonly depth: number
+  readonly proof: boolean
+  readonly proven: boolean
+}
+
+/** What a Crypto named the signature it finished: the id its transaction goes by on the chain, and what it spends, in the Crypto's own words for a coin whose transactions have no place in line. */
+export interface SignedAs {
+  readonly id: string
+  readonly spends?: readonly string[]
+}
+
 export interface CallContext {
   readonly caller: Principal
   /**
@@ -100,6 +116,10 @@ export interface CallContext {
   readonly lines?: ChainLines
   /** Set by main on the first call of a chain whose asker wants the providers its reads were answered through, and carried by each call made inside it. */
   readonly readThrough?: ReadThrough
+  /** Set by main on a call to a host whose own reads the browser judges, and carried by the calls made inside it: the router tells it each call it answered, never the provider or the caller. */
+  readonly answered?: (read: AnsweredRead) => void
+  /** Set by main on a call of its own that signs, and on no call made inside it: told how the Crypto named the signature, before the call is answered. */
+  readonly signed?: (as: SignedAs) => void
   /**
    * Set by main on the one call of a chain that asks an integration to `canonical` or `mount` an address for a "Load sites from" row, or to `read` a mount made for a row with a server, and on no call made inside it: the row the
    * call serves, as the integration is told it (`IntegrationCallContext.row`).
@@ -152,6 +172,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
       ...(parent.tunnel === undefined ? {} : { tunnel: parent.tunnel }),
       ...(parent.lines === undefined ? {} : { lines: parent.lines }),
       ...(parent.readThrough === undefined ? {} : { readThrough: parent.readThrough }),
+      ...(parent.answered === undefined ? {} : { answered: parent.answered }),
       ...(parent.names === undefined ? {} : { names: parent.names }),
       depth: parent.depth + 1,
       deadlineAt

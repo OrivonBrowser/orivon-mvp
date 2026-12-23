@@ -21,34 +21,6 @@ const unmined = (more: Parameters<typeof chain>[0] = {}): Chain => chain({ getTr
 
 const look = async (world: Chain, id: string, raw: string, move: unknown = ether): Promise<unknown> => await moneyOver(world)('look', 'ETH_0_1', id, raw, move)
 
-describe('sending signed bytes', () => {
-  const send = async (world: Chain, raw: string): Promise<unknown> => await moneyOver(world)('send', 'ETH_0_1', raw)
-  const failing = (code: string) => () => { throw Object.assign(new Error(code), { code }) }
-
-  it('hands the bytes once to the code that sends, and nothing else', async () => {
-    const { raw, id } = await signed()
-    const world = chain({ sendRawTransaction: () => id })
-    expect(await send(world, raw)).toBe('sent')
-    expect(world.calls).toEqual([{ code: 'ETH_NET_0_1', fn: 'sendRawTransaction', args: [Uint8Array.from(Buffer.from(raw, 'hex'))] }])
-  })
-
-  it('says refused only for the network\'s refusal of the bytes, and unknown for every other failure', async () => {
-    const { raw } = await signed()
-    expect(await send(chain({ sendRawTransaction: failing('invalid') }), raw)).toBe('refused')
-    for (const code of ['timeout', 'closed', 'unavailable', 'denied', 'limit']) expect(await send(chain({ sendRawTransaction: failing(code) }), raw), code).toBe('unknown')
-    expect(await send(chain({ sendRawTransaction: () => null }), raw)).toBe('unknown')
-    const without = chain()
-    without.missing.add('ETH_NET_0_1')
-    expect(await send(without, raw)).toBe('unknown')
-  })
-
-  it('hands no node bytes that are no signed transaction', async () => {
-    const world = chain()
-    for (const raw of ['', 'zz', '02c0', `0x${(await signed()).raw}`]) expect(await send(world, raw), raw).toBe('refused')
-    expect(world.calls).toEqual([])
-  })
-})
-
 describe('what became of a transaction', () => {
   it('is mined only on a receipt of status 1, proven, delivering the amount of the move', async () => {
     const { raw, id } = await signed()
@@ -86,6 +58,13 @@ describe('what became of a transaction', () => {
     const world = unmined({ getTransactionCount: () => 6 })
     expect(await look(world, id, raw)).toEqual({ state: 'replaced', proven: true })
     expect(world.calls.find((each) => each.fn === 'getTransactionCount')?.args).toEqual([account.address, 'latest'])
+  })
+
+  it('reads nothing of the count of its address when only whether a node shows it is asked', async () => {
+    const { raw, id } = await signed()
+    const world = unmined({ getTransactionCount: () => 6 })
+    expect(await moneyOver(world)('look', 'ETH_0_1', id, raw, ether, true)).toEqual({ state: 'none', proven: true })
+    expect(world.calls.some((each) => each.fn === 'getTransactionCount')).toBe(false)
   })
 
   it('reads the receipt again before it says replaced, since it may have been mined between the reads', async () => {

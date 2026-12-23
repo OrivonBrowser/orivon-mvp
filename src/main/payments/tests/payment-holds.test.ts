@@ -1,6 +1,6 @@
 // The transaction a site holds an address by, as the panel offers to let go of it: only while a payment waits for the hold.
 import { describe, expect, it } from 'vitest'
-import type { HoldNote } from '../executors/nonce-ledger.js'
+import type { HoldNote } from '../executors/place-ledger.js'
 import { siteHoldOf } from '../payment-holds.js'
 
 const SITE_TX = `0x${'5e'.repeat(32)}`

@@ -8,38 +8,27 @@
 ## Decision
 
 A Crypto or an Address list a site offers is installed like any integration. The wallet reaches it through two standards only the browser calls,
-`CRYPTO_RULES_0_1` and `ADDRESS_LIST_0_1`, over the integration channel, through proxies (`src/main/wallet/integration-crypto.ts` and
-`integration-address-list.ts`) that stand where the build's own Crypto and lists stand, so the triage, the sign flow and the address views need no case for them.
+`CRYPTO_RULES_0_2` and `ADDRESS_LIST_0_1`, over the integration channel, through proxies (`src/main/wallet/crypto-client.ts` and `integration-address-list.ts`) that stand where the Cryptos and lists the build installs stand, so the triage, the sign flow and the address views need no case for them.
 
-- **The Crypto answers a request and a result, nothing else.** `prepare` returns `{ request, carry }`; a reply with any other field is refused and counted against
-  the Crypto. The request carries the scheme and the path the wallet sent (they come from the site's address choice), a payload type from the short list the
-  coin allows (`src/wallet/sign-payloads/by-code.ts`; a digest type is on none of them), a payload within the signing bound and a chain or network word. The
-  facts the person confirms are decoded from exactly those payload bytes by Orivon's own decoder of the coin, never taken from the Crypto. The result of `finish`
-  is plain data, read by `src/wallet/plain-wire.ts`.
-- **The address is the browser's.** For a key it can spell, the browser asks its own copy of the coin's rules first and asks the Crypto for the same key; an answer that
-  differs is refused, counted, and answered as no address. A Crypto cannot give every site an address the coin does not spell, and it cannot make one site's address
-  differ between the two.
+- **The Crypto reads and checks its coin, and the address is its word** ([ADR-TBD](ADR-TBD-the-installed-crypto-reads-and-checks-a-request-and-core-does-not.md)). The browser draws what it read under its name,
+  holds its request to the coin's key lists and payload types, and hands the Account the very bytes `read` was handed.
 - **Exactly one answers a coin, and the person says which.** A Crypto added beside the active one is installed idle. Making it the default asks "Replace your
   Nostr support from Orivon Nostr (built in) with Test Nostr?", answered by a second press, and is refused before the question when the Crypto would spell the
   address of any site already connected to the coin differently (`src/main/wallet/crypto-address-check.ts`). The old Crypto stays installed and idle: it gets no calls, and
-  routing for a coin reads the registry's active row, never an override naming a row since made idle. Going back to the build's own Crypto asks nothing. The question is
+  routing for a coin reads the registry's active row, never an override naming a row since made idle. Going back to a Crypto the build installs asks nothing. The question is
   put after an install adds the item, and by Make default on an idle one; both go through `src/main/wallet/crypto-replace.ts`.
-- **An install tests the Crypto before anything is written, with nobody's keys.** The vectors of `CRYPTO_RULES_0_1` and of the coin's own module run through the
-  proxy the wallet will use, signed by a test Account that holds a published key (the S5-05..07 adapters), with the host started over the pinned bundle with no network
-  and no grant, and ended before the answer. A failure is refused in words and writes nothing. A pass is kept in the grant record and read by one predicate
-  (`isVerifiedImplementation`): every vector that ran passed and at least one expected a value. The row of the installed Crypto and the page of its detail show
-  "Verified implementation" by that predicate, and a run that passed only refusal vectors still installs and says how many tests passed. The vectors are public, so a pass
-  is not trust: every run-time check above stays on.
+- **An install tests the Crypto before anything is written, with nobody's keys.** The published address vectors of the coin run through `addressFromKey`, with the host
+  started over the pinned bundle with no network and no grant, and ended before the answer. No signature is tested. A failure is refused in words and writes nothing.
+  A pass is kept in the grant record and shown as "Verified implementation"; the vectors are public, so a pass is not trust.
 - **An Address list is a path template and nothing else.** It describes itself (`describe`): a derivation list is one template with exactly one `{i}`, which the
   browser fills in and derives through the person's Account and the coin's Crypto; the list never receives a key or an address. An install accepts the template only
   inside the coin's own key list and when no list the build offers can give a second site the same address (`templatesCollide`), so a list that meets another at a different index, or has no `{i}`, is refused; one equal
   to an existing template gives each group the same address it already has. What it described at install is kept in the grant record, and a list that later describes a
   different template is struck and no longer offered: a new template comes through an update, which tests it again. A fixed list is refused until a view shows its
   addresses, because it would carry the badge and do nothing.
-- **Only the coins whose requests the browser can decode and test are installable.** An installed Crypto answers `ETH_0_1` and `NOSTR_0_1`; an install for another coin is
-  refused with the list of those it can run. An Address list may list `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1`.
+- **A Crypto may be for any coin that has a file** (`src/standards/coins/coins.json`): `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1`. An Address list may list those codes.
 - **A private window follows the switch.** An installed Crypto or list is copied into the private session only when its "Allow in private windows" switch is on; a
-  coin whose active Crypto is not copied is answered by the build's own, which the private registry makes active.
+  coin whose active Crypto is not copied is answered by the Crypto the build installs, which the private registry makes active.
 
 ### What a Crypto or an Address list may use
 
@@ -67,8 +56,7 @@ An Address list decides which key a site is given, and a template that meets ano
 
 ## Alternatives considered
 
-- **A Crypto that returns the facts with its request.** Rejected: the person would read the Crypto's description of what the Crypto built. The facts come from a decoder Orivon pins, run over the bytes handed to the Account.
-- **Trust the Crypto's address and check its grammar only.** Rejected: a hostile Crypto answers an attacker's address that passes the grammar. The coin's rules are small and pure, so the browser asks its own copy and compares.
+- **Orivon decodes the facts from the bytes and compares the address with its own copy.** Rejected: core would hold a reader and a speller for every coin, and a fourth coin could not be installed.
 - **Replace on install, with Back to built-in as the remedy.** Rejected: the first request built by a new Crypto would already be signed under its rules. The person answers first.
 - **A Crypto that stays active beside the new one, tried in order.** Rejected: "exactly one" is what makes a sheet's author known, and what lets a person judge a Crypto once.
 - **Run the vectors with the person's Account.** Rejected: a Crypto under test would be asked to build requests the person's keys could sign. The test Account holds a published key, and the host has no grant and no route to the person's Account while it runs.
@@ -84,7 +72,7 @@ The Crypto supplies only bytes the Account can sign and a result built from the 
 - A Crypto still sees every site's public keys and so can link the addresses of "separate address for this site". Installing one is a High row, and the question says what it decides.
 - A pass at install proves the Crypto answers the public vectors, not that it will always answer as they do; the run-time checks stay on after "Verified implementation".
 - With several lists or Accounts in use, one Account's used indexes have gaps, because the wallet counts once per coin; another wallet restoring the phrase may need a gap limit above 20.
-- A Crypto for a coin other than `ETH_0_1` and `NOSTR_0_1` is refused. `BTC_0_1` has a decoder and conformance vectors, but building its request and the decoder context of each request are outside `CRYPTO_RULES_0_1`; a code that relies on a community decoder has no proxy path yet.
+- A Crypto that lies about what a request says is believed until somebody finds it.
 - The Crypto is given the public keys of the sites only once the person answered Replace, and never while it is idle.
 
 ## Reversibility

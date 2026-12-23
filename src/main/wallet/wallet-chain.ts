@@ -1,5 +1,5 @@
-// The chain `window.ethereum` tells a page it is on: the one the wallet's Ethereum reads answer to `chainId`, which is the chain
-// `ETH_0_1` signs for and `ETH_NET_0_1` sends on. It is read as the wallet and for no site, so a page that holds no connection is told the
+// The number a chain says that a door tells a page nobody connected (`page-door-quiet.ts`): for `window.ethereum` the chain the wallet's Ethereum reads answer to `chainId`,
+// which is the one `ETH_0_1` signs for and `ETH_NET_0_1` sends on. It is read as the wallet and for no site, so a page that holds no connection is told the
 // same as one that does, and no node learns which site asked.
 import { fail } from '../../broker/errors.js'
 

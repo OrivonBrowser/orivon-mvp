@@ -3,7 +3,6 @@
 // asking tab, and `orivon.pay`, a link the active row of its scheme reads as a payment and `window.webln.sendPayment` all pay through
 // one gate and one sheet on that tab. Called by `index.ts`. Tied to Electron through what it is given.
 import { fail } from '../../broker/errors.js'
-import type { WeblnHandler } from '../../broker/transport/control-ctx.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { SubsystemContext } from '../registry.js'
 import { LINK_PAYMENT_CODE } from '../../integrations/dependency-graph.js'
@@ -14,7 +13,6 @@ import { verifierNameForget } from '../verifier/verifier-subsystem.js'
 import { installWalletCodes } from '../wallet/install-wallet-codes.js'
 import { shellPlaces } from '../wallet/shell-places.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
-import { createWeblnCompat } from './compat-webln.js'
 import { createDoorPay } from './door-pay.js'
 import { installPay } from './install-pay.js'
 import { createShellPaymentSheet } from './install-payment-sheet.js'
@@ -33,10 +31,9 @@ const forgottenByTheHost = (name: string): void => { verifierNameForget(name, NA
 /** Installs them, and answers what reads a link the active row of its scheme opens as a payment (the payment sheet), or undefined while the payments do not run. */
 export function installWalletPayments (ctx: SubsystemContext, shell: ShellServices): InPlaceLinks {
   const wallet = walletServices()
-  // `window.webln.sendPayment` pays through the same gate and sheet, which are made below.
-  let weblnPayments: WeblnHandler | undefined
+  // A page door's `pay` step pays through the same gate and sheet as `orivon.pay`, which are made below.
   let doorPayments: ReturnType<typeof createDoorPay> | undefined
-  if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, forgetName: forgottenByTheHost, webln: async (origin, request, tools) => weblnPayments === undefined ? { ok: false, code: -32000, message: 'not supported' } : await weblnPayments(origin, request, tools), doorPay: async (origin, order, tools) => { if (doorPayments === undefined) throw fail('unavailable', 'this browser has no payments'); return await doorPayments(origin, order, tools) }, ...shellPlaces(shell.windows) })
+  if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, forgetName: forgottenByTheHost, doorPay: async (origin, order, tools, by) => { if (doorPayments === undefined) throw fail('unavailable', 'this browser has no payments'); return await doorPayments(origin, order, tools, by) }, testNetwork: paymentsTestNetwork(), ...shellPlaces(shell.windows) })
   // A payment reads the receipt of its transaction from a node that proves its answers and offers test networks only while the person has them on.
   const paying = shellPlaces(shell.windows).places
   providePaymentsEnvironment({
@@ -48,7 +45,6 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   const places = shellPlaces(shell.windows)
   const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
   doorPayments = createDoorPay(payRequests)
-  weblnPayments = createWeblnCompat({ requests: payRequests, now: Date.now, network: paymentsTestNetwork() ?? 'mainnet' })
   // A link the person follows, of a scheme whose active row opens payments, is read by that row and paid through the same gate and sheet.
   return createPaymentLinks({
     pay: createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents }),
