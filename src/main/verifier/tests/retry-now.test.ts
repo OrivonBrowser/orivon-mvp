@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
+  moved: [] as Array<() => void>,
   asks: [] as Array<(asks: boolean) => void>,
   given: [] as Array<() => void>,
   signIns: { pageLoading: vi.fn((_byPerson: boolean) => false), proxyMoved: vi.fn() },
@@ -14,6 +15,7 @@ vi.mock('../../auth/proxy-sign-in-state.js', () => ({
   onProxySignedIn: (listener: () => void) => { state.given.push(listener) },
   proxySignIns: state.signIns
 }))
+vi.mock('../../route/system-ways.js', () => ({ onSystemProxyMoved: (listener: () => void) => { state.moved.push(listener) } }))
 vi.mock('electron', () => ({ webContents: { fromId: (id: number) => id === 7 ? state.tab : undefined } }))
 vi.mock('../../auth/person-opened.js', () => ({ openedByPerson: () => state.byPerson }))
 
@@ -56,6 +58,12 @@ describe('trying again at once', () => {
 })
 
 describe('what is passed on', () => {
+  it('tells the sign-ins when the system\'s proxy moved', () => {
+    state.moved[0]?.()
+    expect(state.signIns.proxyMoved).toHaveBeenCalledOnce()
+    set()
+  })
+
   it('tells the host whether a proxy asks', () => {
     state.asks[0]?.(true)
     expect(set()).toEqual({ ...NOTHING, host: [{ type: 'proxy-asks', asks: true }] })

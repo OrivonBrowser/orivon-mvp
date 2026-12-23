@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { WaitingPages } from '../waiting-pages.js'
 
 const SITE = 'https://site.eth/'
+
+// The verifier serves a `.eth` name while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 function tab (loading = true): { loading: boolean, dead: boolean, isDestroyed: () => boolean, isLoading: () => boolean, reload: Mock<() => void> } {
   const contents = { loading, dead: false, isDestroyed: () => contents.dead, isLoading: () => contents.loading, reload: vi.fn<() => void>() }
