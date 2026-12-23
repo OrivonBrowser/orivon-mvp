@@ -262,6 +262,8 @@ irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/rele
 
 **Linux, one line.** Paste this into a terminal. It installs Orivon for your user, with no sudo (the newest
 release's AppImage unpacked once so that it starts as fast as the `.deb`, a menu entry and an icon), and opens it. Run it again to update.
+It needs what a desktop already has (GTK 3, NSS, ALSA, GBM) and names what is missing. The AppImage run by itself also
+needs FUSE (package `fuse3` or `fuse`): where it cannot mount, start it with `--appimage-extract-and-run`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-linux.sh | bash
