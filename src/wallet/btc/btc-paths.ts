@@ -1,10 +1,12 @@
 // The derivation paths the Bitcoin code uses: BIP-84 for native segwit and BIP-86 for taproot, on the main chain (coin
 // type 0) and on the test chains (coin type 1), each below a hardened account, with chain 0 for receiving and 1 for change.
-import { MAX_OWN_INDEXES_PER_REQUEST } from '../account.js'
+import { readOwnIndexes } from '../account.js'
 import { pathSegments } from './psbt-inspect.js'
 import type { BtcNetwork } from './btc-address.js'
 
 const HARDENED = 0x80000000
+
+export { readOwnIndexes }
 
 /** The words an Account's descriptors use for the two algorithms Bitcoin keys sign with. */
 export const ECDSA_SCHEME = 'secp256k1-ecdsa'
@@ -60,12 +62,3 @@ export const schemeOfPurpose = (purpose: BtcPurpose): string => (purpose === 84 
 
 /** Whether a value is a whole index below the hardened range, which is every index a path can name. */
 const isIndex = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value < HARDENED
-
-/** The distinct indexes of a request's `ownIndexes`, or null when the value is not a list of at most `MAX_OWN_INDEXES_PER_REQUEST` of them. Absent is an empty list. */
-export function readOwnIndexes (value: unknown): readonly number[] | null {
-  if (value === undefined) return []
-  if (!Array.isArray(value) || value.length > MAX_OWN_INDEXES_PER_REQUEST) return null
-  // By place: `every` and `some` pass over a hole in the list, which the spread that follows would turn into an undefined index.
-  for (let at = 0; at < value.length; at += 1) if (!isIndex((value as unknown[])[at])) return null
-  return [...new Set<number>(value as number[])]
-}

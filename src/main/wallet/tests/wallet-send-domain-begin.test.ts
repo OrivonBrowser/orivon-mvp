@@ -1,11 +1,11 @@
 // Starting a send from the wallet page: it pays what main kept of the lookup, holds the send in the book from before the payment starts until its payment ends in any way, and ends
 // a send the person has not yet paid when the lookup it came from runs out.
+import { ethPayload } from '../../../../test/support/recorded-coin-bytes.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignRequest } from '../../../wallet/account.js'
-import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import type { InternalCaller } from '../../pages/internal-ipc.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
 import { ownSendPayer } from '../own-send-origin.js'

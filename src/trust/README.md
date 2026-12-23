@@ -20,7 +20,7 @@ per-app connection log, so the site-info view shows those rows as a provider's j
 **What it depends on.** [`src/contracts/`](../contracts/), the one definition of the
 characters that draw as blank ([`src/standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts)),
 which `provider-name.ts` cuts a name by, and the table of look-alikes in [`../protocols/resolution/`](../protocols/resolution/) (`confusables.ts`, the skeleton of a label);
-otherwise each module is a pure function of what its caller passes in.
+otherwise `@noble/hashes` alone.
 
 **What it must never import.** [`src/broker/`](../broker/) internals.
 

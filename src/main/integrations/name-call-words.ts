@@ -4,8 +4,8 @@
 import type { NameCallContract } from '../../contracts/index.js'
 import type { CodeMismatch } from '../../wallet/eth/code-walk.js'
 import { chainTitle } from '../../wallet/eth/eth-known.js'
-import { NAME_CALL_LIMITS } from '../../wallet/eth/name-call-check.js'
-import type { NameCallRefusal } from '../../wallet/eth/name-call-check.js'
+import { NAME_CALL_LIMITS } from './name-call-check.js'
+import type { NameCallRefusal } from './name-call-check.js'
 
 /** The id of the grant row an install of a resolver with declared contracts adds. */
 export const NAME_CALLS_GRANT_ID = 'name-calls'

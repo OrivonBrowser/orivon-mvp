@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { THORCHAIN_ROUTERS } from '../../wallet/eth/decoders/thorchain-router.js'
-import { PERMIT2 } from '../../wallet/eth/eth-known.js'
-import { MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
-import { UNISWAP_DEPLOYMENTS } from '../../wallet/eth/uniswap-contracts.js'
 import { readDeclaredLegs } from '../declared-legs.js'
 import type { DeclaredLeg } from '../declared-legs.js'
 import { MAX_QUOTE_AHEAD_MS, MAX_WORST_SECONDS, readQuotedLeg, wireLeg, wireRequest } from '../facilitator-wire.js'
 import type { LegRequest } from '../types.js'
+import { PERMIT2 } from '../../trust/payment-pins.js'
+import { MULTICALL3 } from '../../trust/payment-pins.js'
+import { UNISWAP_DEPLOYMENTS } from '../../../test/support/recorded-coin-pins.js'
+import { THORCHAIN_ROUTERS } from '../../../test/support/recorded-coin-pins.js'
 
 const NOW = 1_800_000_000_000
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }

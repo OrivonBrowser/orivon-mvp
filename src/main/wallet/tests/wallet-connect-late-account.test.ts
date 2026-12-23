@@ -1,11 +1,11 @@
 // An installed Account that is slow to answer its first list: the first offer for a question is made without it, the wallet says when the
 // Account's list came in, and the next offer names it, with the accounts the person already saw named by the same words.
+import { compressedPublicKey } from '../../../../test/support/recorded-coin-bytes.js'
 import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { choiceFor } from '../../../wallet/address-groups.js'
-import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 
 import { createConnections } from '../connections.js'
 import { createInstalledAccounts, LIST_TTL_MS, LIST_WAIT_MS } from '../installed-accounts.js'

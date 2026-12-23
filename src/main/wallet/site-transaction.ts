@@ -2,7 +2,7 @@
 // the transaction's own `nonce`. It is `places.ts` over that line.
 import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
-import type { EthNetCall } from '../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../wallet/net-call.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { takePlace, Unplaceable } from './places.js'
 import type { PlacingDeps, TakenPlace } from './places.js'

@@ -1,12 +1,12 @@
 // What the build knows of ETH_0_1 apart from any Crypto's work: the code and the keys a Crypto of it asks for, the form of the reads of the chain a Crypto makes, the most gas one
 // transaction may ask for, and how an address is spelled from a public key. The spelling is the browser's own second opinion: whichever Crypto is active, an address a site is given is
 // the one this gives (`integration-crypto.ts` holds an installed Crypto to it). Pure: it reads no chain and keeps no key.
+import type { EthNetCall } from '../net-call.js'
 import type { AddressRequest, CoreCrypto, CryptoRequires } from '../crypto.js'
 import { coinRequires } from '../crypto.js'
 import { addressOfPublicKey, toChecksumAddress } from '../sign-payloads/eth-address.js'
 
-/** One call to ETH_NET_0_1_READONLY: the function name and its arguments. */
-export type EthNetCall = (fn: string, args: readonly unknown[]) => Promise<unknown>
+export type { EthNetCall }
 
 export const ETH_CODE = 'ETH_0_1'
 export const ETH_REQUIRES: CryptoRequires = coinRequires('ETH_0_1')
