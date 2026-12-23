@@ -65,9 +65,9 @@ export interface OrivonShell {
   openMenu: (anchor: PanelAnchor) => void
   /** A pointer went down on a toolbar button that opens a popup; main stamps the moment so the click that follows is judged by it. */
   press: (button: PressButton) => void
-  /** The menu button was hovered or focused: builds the menu's view ahead of
+  /** The pointer rests on that button, or the keyboard reached it: main builds its popup ahead of
    * the click that usually follows. Safe to call more than once. */
-  prewarmMenu: () => void
+  prewarm: (button: PressButton) => void
   /** A call with arguments that is not a command, run by main's `CHROME_ACTIONS[name]`
    * (src/main/shell/chrome-actions.ts); resolves to what the action returns. A plain command goes through `runCommand`. */
   act: (name: string, payload?: unknown) => Promise<unknown>
@@ -164,7 +164,7 @@ const api: OrivonShell = {
 
   openMenu: (anchor: PanelAnchor) => { send({ type: 'openMenu', anchor }) },
   press: (button: PressButton) => { send({ type: 'press', button }) },
-  prewarmMenu: () => { send({ type: 'prewarmMenu' }) },
+  prewarm: (button: PressButton) => { send({ type: 'prewarm', button }) },
   act: async (name: string, payload?: unknown) => await request({ type: 'act', name, payload }),
   moveTab: (id: string, index: number) => { send({ type: 'moveTab', id, index }) },
   beginTabDrag: (id: string) => { send({ type: 'tabDragStart', id }) },

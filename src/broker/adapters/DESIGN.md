@@ -29,3 +29,20 @@ person or another part of the browser happens to write for the first time while 
 belongs in a group only if, absent or empty beside everything else, it blocks nothing and the next start makes it again or does not need it.
 
 A file that already existed keeps both fsyncs: what a profile holds never loses a guarantee.
+
+## A write the disk confirms later (`write-behind.ts`)
+
+An fsync on the main thread stops every window, menu and page for as long as the disk takes: a few milliseconds on an idle fast disk, 0.2 to 2.3 seconds
+each on a laptop whose disk was busy, 27 times in the first minute of a new profile. `writeFileBehind` puts the new file in place at once and has the disk
+confirm it off the main thread, one file at a time, since the threads that do it also read files for every page.
+
+What stays: a reader sees the new file when the call returns, a crash of the browser loses nothing, and after a power cut a file is one whole version, never empty or cut.
+The last version the disk confirmed stays beside the file as a hard link until the new one is confirmed, and `startWriteBehind`, before anything reads the profile,
+puts it back over a file whose digest is not the new version's. Renaming without that link would leave this to the file system: ext4 flushes a file renamed
+over another but not a new one, and others promise neither.
+
+What is given up: after a power cut, a write made in the moment before may be undone. The disk is asked as soon as it is free, so that moment is as long as the
+main thread used to wait. So it is for state the person can see and set again (which integrations are added, what a site may do). A payment, a key, a password and anything that must be on
+disk before something leaves this computer keep `writeFileAtomic`, which is durable when it returns.
+
+Windows keeps `writeFileAtomic` for all of them: a file whose version before is still open there may refuse to be replaced, which is not measured yet.

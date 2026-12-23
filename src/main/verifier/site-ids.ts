@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
 import { fail } from '../../broker/errors.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { keyScopeOf } from '../../protocols/verifier-host/partition-key.js'
@@ -145,7 +145,7 @@ export class SiteIds {
     const state = this.state
     if (state === undefined) return
     mkdirSync(this.dir, { recursive: true })
-    writeFileAtomic(this.path, JSON.stringify({
+    writeFileBehind(this.path, JSON.stringify({
       version: 1,
       generations: Object.fromEntries(state.generations),
       handed: Object.fromEntries([...state.handed].map(([host, ids]) => [host, Object.fromEntries(ids)])),

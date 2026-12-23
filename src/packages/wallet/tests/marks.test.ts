@@ -8,7 +8,7 @@ import { digestOf, vetIcon } from '../../../main/integrations/icon-vetting.js'
 import { createInstalledIcons } from '../../../main/integrations/installed-icons.js'
 import { builtIn, installed, seeded } from '../../../main/integrations/tests/support.js'
 import { ROOT } from '../../tests/privilege-scan.js'
-import { WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
+import { WALLET_ADDRESS, walletManifest } from '../integration/declaration.js'
 import { MARK_PATHS } from '../integration/marks.js'
 import { packet } from '../packet.js'
 
@@ -61,15 +61,12 @@ describe('the marks of the wallet package\'s rows', () => {
   /** What a row of each type is kept under in the registry: the code it answers, the scheme it reads, or the one key of a payment or an Account. */
   const keyOf = (declaration: Integration): string => 'codes' in declaration && declaration.codes !== undefined ? declaration.codes[0] as string : 'schemes' in declaration ? declaration.schemes[0] as string : declaration.type === 'payment' ? 'payment' : 'account'
 
-  const drawnFor = async (origin: string, held: Record<string, string>): Promise<Map<string, string>> => {
+  const drawnFor = async (origin: string): Promise<Map<string, string>> => {
     const icons = createInstalledIcons({
       pinnedHash: async () => 'tree-1',
       readFile: async (_origin, path) => bytesOf(path),
       readFetched: async (_bundle, path) => bytesOf(path)
-    }, {
-      of: (asked) => held[asked] === undefined ? undefined : { origin: asked, name: held[asked] as string, title: 'Orivon Wallet' },
-      paired: (name, asked) => name === WALLET_PACKAGE_ID && asked === ORIGIN
-    })
+    }, (asked, hash) => asked === ORIGIN && hash === 'tree-1')
     const drawn = new Map<string, string>()
     for (const declaration of manifest.integrations) {
       const [url] = (await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(declaration, keyOf(declaration), origin)))).values()
@@ -78,8 +75,8 @@ describe('the marks of the wallet package\'s rows', () => {
     return drawn
   }
 
-  it('are drawn beside every row of the package while the build lists it, each as the file of its row', async () => {
-    const drawn = await drawnFor(ORIGIN, { [ORIGIN]: WALLET_PACKAGE_ID })
+  it('are drawn beside every row of the package while the build carries its files, each as the file of its row', async () => {
+    const drawn = await drawnFor(ORIGIN)
     expect([...drawn.keys()]).toEqual(Object.keys(WEARS))
     for (const [id, path] of Object.entries(WEARS)) {
       const type = path.endsWith('.svg') ? 'image/svg+xml' : 'image/png'
@@ -88,6 +85,6 @@ describe('the marks of the wallet package\'s rows', () => {
   })
 
   it('are refused beside the same rows from any other site: the files are the build\'s own marks, and an added copy is vetted as ever', async () => {
-    expect((await drawnFor('https://other.example', { 'https://other.example': WALLET_PACKAGE_ID })).size).toBe(0)
+    expect((await drawnFor('https://other.example')).size).toBe(0)
   })
 })

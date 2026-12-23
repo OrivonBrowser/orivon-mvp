@@ -38,6 +38,8 @@ export interface TunnelFacts {
   readonly proxy: () => string
   /** The `network.route.kind` setting as saved. */
   readonly kind: () => TunnelKind
+  /** The image read and vetted for a tunnel's row, when it has one. */
+  readonly iconOf?: (rowId: string) => string | undefined
   /** How many connections the tunnel integration of `principal` carries now. */
   readonly connections?: (principal: string) => number
   /** The keys a site, an app or a tab is set to: one with no tunnel is listed as missing. */
@@ -45,13 +47,14 @@ export interface TunnelFacts {
 }
 
 /** The facts from the live browser, read at each ask: one that is not there yet (the routes, the hosts) reads as nothing. */
-export function tunnelFactsFor (ctx: Pick<SubsystemContext, 'integrations' | 'integrationHealth' | 'integrationHost' | 'routes'>, settings: ShellServices['settings']): TunnelFacts {
+export function tunnelFactsFor (ctx: Pick<SubsystemContext, 'integrations' | 'integrationHealth' | 'integrationHost' | 'integrationInstall' | 'routes'>, settings: ShellServices['settings']): TunnelFacts {
   return {
     rows: () => ctx.integrations?.entries() ?? [],
     healthOf: (row) => ctx.integrationHealth?.healthOf(row) ?? { status: 'working' },
     proxy: () => settings.get('network.route.proxy'),
     kind: () => settings.get('network.route.kind'),
     connections: (principal) => ctx.integrationHost?.tunnelConnections(principal) ?? 0,
+    iconOf: (rowId) => ctx.integrationInstall?.tunnelIcons?.of(rowId),
   }
 }
 
@@ -83,7 +86,8 @@ export function describeTunnels (facts: TunnelFacts): readonly TunnelDescription
   const listed = entriesOf(entries, 'tunnel', BROWSER_SCOPE).flatMap((row): TunnelDescription[] => {
     const key = row.builtIn ? kindOfTunnelId(row.id) : row.principal === undefined ? undefined : tunnelKeyOf(row.principal)
     if (key === undefined) return []
-    return [{ key, name: row.name, row: row.id, installed: !row.builtIn, isDefault: row.id === defaultId, ...(row.origin === undefined ? {} : { from: formatOriginForDisplay(row.origin) }), ...statusOf(row, key, facts) }]
+    const iconUrl = facts.iconOf?.(row.id)
+    return [{ key, name: row.name, ...(iconUrl === undefined ? {} : { iconUrl }), row: row.id, installed: !row.builtIn, isDefault: row.id === defaultId, ...(row.origin === undefined ? {} : { from: formatOriginForDisplay(row.origin) }), ...statusOf(row, key, facts) }]
   })
   const known = new Set(listed.map((tunnel) => tunnel.key))
   const gone = [...new Set([...(defaultId === undefined ? [chosen] : []), ...facts.referenced?.() ?? []])].filter((key) => !known.has(key))

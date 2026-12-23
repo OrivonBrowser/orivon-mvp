@@ -9,7 +9,8 @@ import { OVERLAY_COMMAND_CHANNEL } from '../channels.js'
 export interface OverlayPort {
   ready: () => unknown
   request: (command: unknown) => unknown
-  size: (height: number) => void
+  /** `drawn`: the content of the show just told is laid out. */
+  size: (height: number, drawn?: boolean) => void
   close: (reason: 'request' | 'escape' | 'blur') => void
 }
 
@@ -35,8 +36,8 @@ export function registerOverlayIpc (contents: WebContents, url: string, port: Ov
           return undefined
         }
       case 'size': {
-        const { height } = message as { height?: unknown }
-        if (typeof height === 'number' && Number.isFinite(height)) port.size(height)
+        const { height, drawn } = message as { height?: unknown, drawn?: unknown }
+        if (typeof height === 'number' && Number.isFinite(height)) port.size(height, drawn === true)
         return undefined
       }
       case 'close':

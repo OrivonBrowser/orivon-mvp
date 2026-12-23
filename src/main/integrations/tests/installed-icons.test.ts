@@ -5,9 +5,9 @@ import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { digestOf } from '../icon-vetting.js'
 import { createInstalledIcons, withBuiltInRows } from '../installed-icons.js'
 import type { FetchedBundle, IntegrationBundles } from '../integration-bundles.js'
-import type { PackageNames } from '../package-names.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
-import { listSites, pairedNamesOf } from '../../preinstalled/listed.js'
+import { carriedPacketsOf, listSites } from '../../preinstalled/listed.js'
+import type { EmbeddedPacket } from '../../preinstalled/store.js'
 import { originOf } from '../install-entry-points.js'
 import { icoOf, pngOf, svgOf, text } from './icon-fixtures.js'
 import { ORIGIN, OTHER_ORIGIN, builtIn, seeded, installed } from './support.js'
@@ -33,7 +33,8 @@ function bundlesOver (files: Files, tree: string | null = 'tree-1'): Pick<Integr
 
 const withIcon = (id: string, name: string, icon: string | undefined): Integration => ({ type: 'search', id, name, url: 'https://search.example/?q=%s', ...(icon === undefined ? {} : { icon }) })
 const GOOD = pngOf(32, 32)
-const fetched = {} as FetchedBundle
+/** Files fetched from a site the build carries nothing for. */
+const fetched = { canonicalOrigin: ORIGIN, tree: { root: 'tree-1' } } as unknown as FetchedBundle
 
 describe('createInstalledIcons.urlsFor', () => {
   /** The build's own rows beside Helios's: the marks they name are the words an installed integration's name may not hold beside an icon of its own. */
@@ -219,72 +220,59 @@ describe('createInstalledIcons.picturesFor', () => {
   })
 })
 
-describe('the icon of a package the build lists', () => {
+describe('an icon of a package this build carries', () => {
   const LISTED = 'https://trade.orivon.eth'
-  const NAME = 'orivon.trade'
   const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
   const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'))
-  /** What the profile's record of names and the build's list say: the build pairs `orivon.trade` with `LISTED` only, and each origin of `held` holds the name beside it. */
-  const names = (held: Record<string, string>): Pick<PackageNames, 'of' | 'paired'> => ({
-    of: (origin) => held[origin] === undefined ? undefined : { origin, name: held[origin], title: 'Trade' },
-    paired: (name, origin) => name === NAME && origin === LISTED
-  })
+  /** The build carries one packet: the site `LISTED`, whose files hash to `tree-1`. */
+  const carried = (origin: string, bundleHash: string): boolean => origin === LISTED && bundleHash === 'tree-1'
+  const fetchedFrom = (origin: string, root: string): FetchedBundle => ({ canonicalOrigin: origin, tree: { root } }) as unknown as FetchedBundle
   const files = { 'mark.png': mark, 'icon.png': GOOD }
+  const rows = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(),
+    installed(withIcon('a', 'Feed', 'mark.png'), 'search', LISTED), installed(withIcon('b', 'Ethereum', 'icon.png'), 'search', LISTED),
+    installed(withIcon('a', 'Feed', 'mark.png'), 'search', OTHER_ORIGIN), installed(withIcon('b', 'Ethereum', 'icon.png'), 'search', OTHER_ORIGIN))
 
-  it('is kept at the origin the list pairs it with, whether it is a built-in\'s mark or beside a name core keeps, and refused from any other origin', async () => {
-    const icons = createInstalledIcons(bundlesOver(files), names({ [LISTED]: NAME, [ORIGIN]: 'example.site', [OTHER_ORIGIN]: NAME }))
-    const rows = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...shippedMarkedRows(),
-      installed(withIcon('a', 'Feed', 'mark.png'), 'search', LISTED), installed(withIcon('b', 'Ethereum', 'icon.png'), 'search', LISTED),
-      installed(withIcon('a', 'Feed', 'mark.png'), 'search', ORIGIN), installed(withIcon('b', 'Ethereum', 'icon.png'), 'search', ORIGIN),
-      installed(withIcon('a', 'Feed', 'mark.png'), 'search', OTHER_ORIGIN))
-    const urls = await icons.urlsFor(rows)
+  it('is kept while the files at the origin are the ones the build pins, whether it is a built-in\'s mark or beside a name core keeps, and refused from any other origin', async () => {
+    const urls = await createInstalledIcons(bundlesOver(files), carried).urlsFor(rows)
     expect([...urls.keys()].sort()).toEqual([`${LISTED}#a`, `${LISTED}#b`])
   })
 
-  it('is read from the build\'s list and never from a name: the same name held by an origin the list does not pair draws nothing', async () => {
-    const rows = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(withIcon('a', 'Feed', 'mark.png'), 'search', ORIGIN))
-    expect((await createInstalledIcons(bundlesOver(files), names({ [ORIGIN]: NAME })).urlsFor(rows)).size).toBe(0)
+  it('is vetted as anybody\'s once the files at that origin are others, as an update that is not the build\'s leaves them', async () => {
+    expect((await createInstalledIcons(bundlesOver(files, 'tree-2'), carried).urlsFor(rows)).size).toBe(0)
     expect((await createInstalledIcons(bundlesOver(files)).urlsFor(rows)).size).toBe(0)
   })
 
-  it('is kept for a package picture at the paired origin, and refused beside a core name from another origin', async () => {
-    const icons = createInstalledIcons(bundlesOver(files), names({ [LISTED]: NAME, [ORIGIN]: 'example.site' }))
-    const urls = await icons.picturesFor([{ origin: LISTED, title: 'Helios prices', path: 'mark.png' }, { origin: ORIGIN, title: 'Helios prices', path: 'mark.png' }], entries)
-    expect([...urls.keys()]).toEqual([LISTED])
-  })
-
-  it('is kept in the question that offers it at the paired origin, and vetted as ever for the same manifest from another origin', async () => {
-    const icons = createInstalledIcons(bundlesOver(files), names({}))
+  it('is kept for a package picture and in the question that offers it, by the same pin', async () => {
+    const icons = createInstalledIcons(bundlesOver(files), carried)
+    const pictures = await icons.picturesFor([{ origin: LISTED, title: 'Helios prices', path: 'mark.png' }, { origin: ORIGIN, title: 'Helios prices', path: 'mark.png' }], entries)
+    expect([...pictures.keys()]).toEqual([LISTED])
     const declaration = withIcon('a', 'Ethereum', 'mark.png')
-    expect(await icons.fromFetched(fetched, declaration, entries, { origin: LISTED, name: NAME })).toMatch(/^data:image\/png;base64,/)
-    expect(await icons.fromFetched(fetched, declaration, entries, { origin: ORIGIN, name: NAME })).toBeUndefined()
-    expect(await icons.fromFetched(fetched, declaration, entries, { origin: LISTED, name: 'example.site' })).toBeUndefined()
-    expect(await icons.fromFetched(fetched, declaration, entries)).toBeUndefined()
+    expect(await icons.fromFetched(fetchedFrom(LISTED, 'tree-1'), declaration, entries)).toMatch(/^data:image\/png;base64,/)
+    expect(await icons.fromFetched(fetchedFrom(LISTED, 'tree-2'), declaration, entries)).toBeUndefined()
+    expect(await icons.fromFetched(fetchedFrom(ORIGIN, 'tree-1'), declaration, entries)).toBeUndefined()
+    expect(await icons.pictureFromFetched(fetchedFrom(LISTED, 'tree-1'), 'mark.png', 'Ethereum', entries)).toMatch(/^data:image\/png;base64,/)
+    expect(await icons.pictureFromFetched(fetchedFrom(LISTED, 'tree-2'), 'mark.png', 'Ethereum', entries)).toBeUndefined()
   })
 
-  it('still draws no icon that fails vetting as an image, at the paired origin too', async () => {
-    const icons = createInstalledIcons(bundlesOver({ 'bad.svg': text(svgOf('<script/>')) }), names({}))
-    expect(await icons.fromFetched(fetched, withIcon('a', 'Trade', 'bad.svg'), entries, { origin: LISTED, name: NAME })).toBeUndefined()
+  it('still draws no icon that fails vetting as an image', async () => {
+    const icons = createInstalledIcons(bundlesOver({ 'bad.svg': text(svgOf('<script/>')) }), carried)
+    expect(await icons.fromFetched(fetchedFrom(LISTED, 'tree-1'), withIcon('a', 'Trade', 'bad.svg'), entries)).toBeUndefined()
   })
 })
 
 describe('an icon against the packages the build ships', () => {
   const LISTED = 'https://wallet.orivon.eth'
-  const NAME = 'orivon.wallet'
   /** A package's own mark, which no core file holds, and the same file one byte longer. */
   const MARK = pngOf(24, 24, [200, 40, 40])
   const CHANGED = new Uint8Array([...MARK, 0])
   const shipped = async (): Promise<{ readonly names: readonly string[], readonly marks: readonly string[] }> => ({ names: ['Bitcoin', 'Ledger', 'Nostr', 'Wallet account'], marks: [digestOf(MARK)] })
-  const names: Pick<PackageNames, 'of' | 'paired'> = {
-    of: (origin) => origin === LISTED ? { origin, name: NAME, title: 'Wallet' } : undefined,
-    paired: (name, origin) => name === NAME && origin === LISTED
-  }
+  const carried = (origin: string): boolean => origin === LISTED
   const files = { 'mark.png': MARK, 'changed.png': CHANGED, 'icon.png': GOOD }
   const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'))
   const rows = (...declarations: Integration[]) => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...declarations.map((declaration) => installed(declaration, 'search')))
 
   it('draws no mark one byte from a shipped package\'s beside the whole of its name in lookalike letters, and none that is the mark itself', async () => {
-    const icons = createInstalledIcons(bundlesOver(files), names, shipped)
+    const icons = createInstalledIcons(bundlesOver(files), carried, shipped)
     for (const name of ['Ledg\u0435r', 'Bitco\u0456n', 'Bitcoin', 'LEDGER', 'N0str', 'Bltcoin']) expect((await icons.urlsFor(rows(withIcon('a', name, 'changed.png')))).size, name).toBe(0)
     expect((await icons.urlsFor(rows(withIcon('a', 'Acme feed', 'mark.png')))).size).toBe(0)
     expect(await icons.fromFetched(fetched, withIcon('a', 'Ledg\u0435r', 'changed.png'), entries)).toBeUndefined()
@@ -293,27 +281,22 @@ describe('an icon against the packages the build ships', () => {
   })
 
   it('draws the icon of a name that only holds a shipped package\'s name when no bundled mark stands for it, and its own icon beside any other name', async () => {
-    const icons = createInstalledIcons(bundlesOver(files), names, shipped)
+    const icons = createInstalledIcons(bundlesOver(files), carried, shipped)
     for (const name of ['Wallet Account Picker', 'Acme feed']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(1)
     expect(await icons.fromFetched(fetched, withIcon('a', 'Wallet Account Picker', 'icon.png'), entries)).toMatch(/^data:image\/png;base64,/)
     expect((await icons.picturesFor([{ origin: ORIGIN, title: 'Wallet Account Picker', path: 'icon.png' }], entries)).size).toBe(1)
   })
 
-  it('keeps every package the build lists, whatever name and mark it carries, and refuses the same row from an origin the list does not pair', async () => {
-    const listed = listSites(PREINSTALLED_PACKETS, [], [], '').packets.map(({ site }) => ({ origin: originOf(site), name: `orivon.${site.folder}` }))
+  it('keeps every package the build carries, whatever name and mark it has, and refuses the same row from an origin it carries nothing for', async () => {
+    const listed = listSites(PREINSTALLED_PACKETS, [], [], '').packets.map(({ site }) => originOf(site))
     expect(listed.length).toBe(PREINSTALLED_PACKETS.length)
-    const held = new Map(listed.map(({ origin, name }) => [origin, name]))
-    const all: Pick<PackageNames, 'of' | 'paired'> = {
-      of: (origin) => held.has(origin) ? { origin, name: held.get(origin) as string, title: 'Package' } : undefined,
-      paired: pairedNamesOf(listSites(PREINSTALLED_PACKETS, [], [], '').packets)
-    }
-    const icons = createInstalledIcons(bundlesOver(files), all, shipped)
-    const urls = await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...listed.map(({ origin }) => installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', origin)), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', OTHER_ORIGIN)))
-    expect([...urls.keys()].sort()).toEqual(listed.map(({ origin }) => `${origin}#a`).sort())
+    const icons = createInstalledIcons(bundlesOver(files), carriedPacketsOf(listSites(PREINSTALLED_PACKETS, [], PREINSTALLED_PACKETS.map((packet) => ({ store: packet.name, bundleHash: 'tree-1' }) as unknown as EmbeddedPacket), '').packets), shipped)
+    const urls = await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...listed.map((origin) => installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', origin)), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', OTHER_ORIGIN)))
+    expect([...urls.keys()].sort()).toEqual(listed.map((origin) => `${origin}#a`).sort())
   })
 
-  it('keeps the package the list pairs with its origin: its own name and its own mark are drawn there, and refused from another origin', async () => {
-    const icons = createInstalledIcons(bundlesOver(files), names, shipped)
+  it('keeps the package the build carries: its own name and its own mark are drawn there, and refused from another origin', async () => {
+    const icons = createInstalledIcons(bundlesOver(files), carried, shipped)
     const urls = await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', LISTED), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', OTHER_ORIGIN)))
     expect([...urls.keys()]).toEqual([`${LISTED}#a`])
   })

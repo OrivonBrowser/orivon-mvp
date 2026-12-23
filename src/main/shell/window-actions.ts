@@ -9,6 +9,7 @@ import { copyLinkCommand, copyWebLinkCommand, emailLinkCommand } from '../os/sha
 import { realShareDeps } from '../os/share-runner.js'
 import { shareAddressFor, webLinkForTab } from '../os/share.js'
 import type { NetworksPanel } from '../networks/networks-panel.js'
+import { isSiteInfoPage } from '../permissions/site-info-panel.js'
 import type { SiteInfoPanel } from '../permissions/site-info-panel.js'
 import type { WalletPopover } from '../wallet/wallet-popover.js'
 import { isRect } from './actions/overlay.js'
@@ -70,6 +71,9 @@ export function shellActions (parts: WindowParts): ShellActions {
     const state = tabs.getState()
     return tabForTunnelPopover(state, (id) => tabs.partitionOf(id), hasOwnPartition, openingAddress) ?? shellPageTabForTunnelPopover(state)
   }
+
+  /** The website an address belongs to, as the site-info popup names it. */
+  const originOf = (address: string | undefined): string | undefined => address === undefined ? undefined : isolationKeyFromUrl(address) ?? undefined
 
   const showTabMenuFor = (id: string): void => {
     const { tabs: all } = tabs.getState()
@@ -150,8 +154,7 @@ export function shellActions (parts: WindowParts): ShellActions {
         return
       }
       // A tab whose first page has not committed has no address to send: the button is about the one it is opening, as it is once the page has come.
-      const address = url !== undefined && url !== '' ? url : page === 'tunnels' ? addressOfFrontTab(tabs.getState(), openingAddress) : undefined
-      const origin = address === undefined ? undefined : isolationKeyFromUrl(address) ?? undefined
+      const origin = originOf(url !== undefined && url !== '' ? url : page === 'tunnels' ? addressOfFrontTab(tabs.getState(), openingAddress) : undefined)
       if (origin === undefined) return // no canonical origin -- nothing this popup can show
       panels.networks.close()
       panels.wallet.close()
@@ -167,7 +170,14 @@ export function shellActions (parts: WindowParts): ShellActions {
       if (isRect(anchor)) entry.overlays.toggle('menu', anchor, undefined, pressedAt)
     },
     press: (button) => { presses.note(button) },
-    prewarmMenu: () => { entry.overlays.prewarm('menu') },
+    prewarm: (button) => {
+      if (button === 'networks' || button === 'wallet') { panels[button].prewarm(); return }
+      if (!isSiteInfoPage(button)) { entry.overlays.prewarm(button); return }
+      const tab = button === 'tunnels' ? aboutTab() : undefined
+      const origin = tab === undefined ? originOf(addressOfFrontTab(tabs.getState(), openingAddress)) : undefined
+      if (tab !== undefined) panels.siteInfo.prewarm({ tab }, button)
+      else if (origin !== undefined) panels.siteInfo.prewarm({ origin }, button)
+    },
     ...tabDragActions(parts),
     showTabMenu: showTabMenuFor
   }

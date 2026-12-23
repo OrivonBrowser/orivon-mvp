@@ -208,7 +208,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // What the packets the build lists declare and look like, as the build embedded it, so an ordinary start reads no packet file: the icons an installed integration may be drawn with are vetted against it,
     // and `completeCarried` and the Web3 Score migration read the packets' blocks and declarations from it. Only a packet handed in by folder (a test's) is read from its files.
     const reading = readListed(listed.packets)
-    const install = createIntegrationInstall({ ...installDeps, turns, widgets, updateExtras, shipped: async () => (await reading).look })
+    const install = createIntegrationInstall({ ...installDeps, turns, widgets, updateExtras, shipped: async () => (await reading).look, carriedPacket: carriedPacketsOf(listed.packets) })
     // A folder is loaded through the install's own parts, and a private session holds none: it adds and removes nothing.
     const unpacked = ctx.privateSession
       ? undefined

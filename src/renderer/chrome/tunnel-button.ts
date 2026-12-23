@@ -1,6 +1,7 @@
 import type { ShellState, TabState } from '../../main/shell/tabs.js'
 import type { ChromeModule } from './context.js'
 import { hasSite, must } from './context.js'
+import { popupButton } from './popup-button.js'
 
 export const TUNNEL_BUTTON_LABEL = 'Tunnels'
 
@@ -95,7 +96,7 @@ export function createTunnelButton (): ChromeModule {
     init: (ctx) => {
       const el = must(document.querySelector<HTMLButtonElement>('#tunnel-btn'), '#tunnel-btn missing')
       button = el
-      el.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('tunnels') })
+      popupButton(el, ctx.shell, () => 'tunnels')
       el.addEventListener('click', () => {
         const active = ctx.activeTab()
         if (!hasButton(active)) return

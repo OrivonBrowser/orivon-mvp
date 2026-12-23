@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import type { OverlayDef, OverlayWindow } from '../overlay-types.js'
 
 interface FakeView { name: string, spec: OverlayViewSpec, destroyed: boolean }
@@ -20,7 +21,7 @@ vi.mock('../overlay-view.js', () => ({
       detach: () => {},
       hide: () => {},
       reshow: () => {},
-      setBounds: () => {},
+      setBounds: drawsAtOnce(spec),
       getBounds: () => ({ x: 40, y: 150, width: 800, height: 600 }),
       zoomFactor: () => 1.5,
       focusWhenReady: () => {},

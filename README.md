@@ -283,7 +283,7 @@ git clone https://github.com/OrivonBrowser/orivon-mvp.git
 cd orivon-mvp
 npm install
 npm start         # your real profile, as an installed build
-# npm run dev     # hot reload, on a throwaway profile each launch
+# npm run dev     # developer mode, on a throwaway profile each launch
 ```
 
 You need Node.js 22.13 or newer and no compiler. [`docs/development/setup.md`](docs/development/setup.md)

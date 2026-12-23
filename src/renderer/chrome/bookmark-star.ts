@@ -1,5 +1,6 @@
 import type { ChromeContext, ChromeModule } from './context.js'
 import { hasSite, must } from './context.js'
+import { popupButton } from './popup-button.js'
 
 /** The star opens the bookmark bubble under itself. A page that is not saved is saved first, by main, which reads
  * the address and title from its own tab record; this only says where the star is, and answers the Mod+D event
@@ -16,7 +17,7 @@ export function createBookmarkStar (): ChromeModule {
     name: 'bookmark-star',
     init: (ctx) => {
       star = must(document.querySelector<HTMLButtonElement>('#bookmark-toggle'), '#bookmark-toggle missing')
-      star.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('bookmark-edit') })
+      popupButton(star, ctx.shell, () => 'bookmark-edit')
       star.addEventListener('click', () => { if (hasSite(ctx.activeTab())) openBubble(ctx, { add: true, toggle: true }) })
     },
     render: (state) => {
