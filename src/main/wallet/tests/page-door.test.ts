@@ -13,6 +13,13 @@ describe('a call of a door', () => {
     expect(w.seen).toEqual([{ code: 'COIN_0_1', name: FIXTURE_DOOR.name, event: { kind: 'request', method: 'request', args: [connect], origin: ORIGIN, holds: [['COIN_0_1', 'addresses'], ['COIN_0_1', 'sign'], ['NET_0_1', 'read']] } }])
   })
 
+  it('reads a member a library left unset as one that is not there, as a request without parameters is built', async () => {
+    const w = world(() => answer(null))
+    const sent = [{ method: 'fixture_connect', params: undefined }, { retryCount: 0, signal: undefined }]
+    expect(await w.host.request(ORIGIN, request('request', sent), toolsOf())).toEqual({ ok: true, result: null })
+    expect(w.seen[0]?.event.args).toStrictEqual([connect, { retryCount: 0 }])
+  })
+
   it('words a refusal of the Crypto, and strikes a Crypto whose answer is no step', async () => {
     const refused = world(() => ({ do: 'fail', error: JSON.stringify({ code: 4100, message: 'Not authorized.' }) }))
     expect(await refused.host.request(ORIGIN, request('sign'), toolsOf())).toEqual({ ok: false, code: 4100, message: 'Not authorized.' })
