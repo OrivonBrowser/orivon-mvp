@@ -1,5 +1,5 @@
 // The origins whose person turned off the program an app's listed publisher may run (`bare.worker`), kept in
-// <userData>/bare-worker-off.json (memory only in a private session). A turned-off origin stays off across restarts, list
+// <userData>/bare-worker-off.json. A turned-off origin stays off across restarts, list
 // refreshes and app updates, and only the person's own switch (`./bare-worker-consent.ts`'s `turnOn`) takes it back.
 //
 // The grant ledger's decline record is not used for this: an accepted first-visit question or an app update wipes it whole
@@ -8,6 +8,9 @@
 // A file that cannot be read whole says nothing of whom it held, so from then on every origin counts as off until the person
 // turns it on: the program is native code, and starting one the person had turned off is the worse mistake. The file keeps
 // that (`lost`, with the origins turned on since), so a later start does not take the shorter list for the whole one.
+//
+// A private session has no file. Every origin is off there until the person turns it on, which it forgets when it ends: the
+// program can leave files on the computer that no private session deletes, and the profile's own list names sites visited.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -19,11 +22,12 @@ const MAX_ORIGIN_CHARS = 300
 /** What `status()` says once a lost record has been written over by a newer one. */
 const LOST = 'An earlier list of programs turned off could not be read, so each is off until it is turned on'
 
+/** Why an origin is off: the person turned it off, the record of whom they turned off was lost, or this is a private session. */
+export type BareWorkerOffReason = 'person' | 'lost' | 'private'
+
 export interface BareWorkerOffStore {
-  /** Whether the person turned the program off for this origin. */
-  has (origin: string): boolean
-  /** Whether `origin` counts as off only because an earlier record was lost: nobody turned it off that this record knows of. */
-  unsure (origin: string): boolean
+  /** Why the program is off for this origin; undefined when it is not. */
+  why (origin: string): BareWorkerOffReason | undefined
   /** Records the person's switch; a failed write is said by `status()` and the record still holds for this run. */
   set (origin: string, off: boolean): void
   /** What the report shows: how many origins are off, and why the file could not be read or kept, when it could not. */
@@ -32,39 +36,37 @@ export interface BareWorkerOffStore {
 
 export class BareWorkerOff implements BareWorkerOffStore {
   private readonly off = new Set<string>()
-  /** An earlier record could not be read, so who it held is not known. */
-  private lost = false
-  /** The origins the person turned on since the record was lost; empty while it is not. */
+  /** Why an origin the person said nothing of is off; undefined while it is not. */
+  private unsaid: 'lost' | 'private' | undefined
+  /** The origins the person turned on while those they said nothing of are off. */
   private readonly on = new Set<string>()
   private lastError: string | null = null
 
-  /** `filePath` null keeps the record in memory. A file that is missing is a profile that turned nothing off; one that cannot be read is said by `status()`, and every origin counts as off until it is turned on. */
+  /** `filePath` null is a private session's: nothing is kept, and every origin is off until it is turned on. A file that is missing is a profile that turned nothing off; one that cannot be read is said by `status()`, and every origin counts as off until it is turned on. */
   constructor (private readonly filePath: string | null) {
-    if (filePath !== null) this.load(filePath)
+    if (filePath === null) this.unsaid = 'private'
+    else this.load(filePath)
   }
 
-  has (origin: string): boolean {
-    return this.off.has(origin) || this.unsure(origin)
-  }
-
-  unsure (origin: string): boolean {
-    return this.lost && !this.off.has(origin) && !this.on.has(origin)
+  why (origin: string): BareWorkerOffReason | undefined {
+    if (this.off.has(origin)) return 'person'
+    return this.on.has(origin) ? undefined : this.unsaid
   }
 
   set (origin: string, off: boolean): void {
-    if (off === this.has(origin) && !this.unsure(origin)) return
+    if (off ? this.off.has(origin) : this.why(origin) === undefined) return
     if (off) {
       this.off.add(origin)
       this.on.delete(origin)
     } else {
       this.off.delete(origin)
-      if (this.lost) this.on.add(origin)
+      if (this.unsaid !== undefined) this.on.add(origin)
     }
     this.persist()
   }
 
   status (): { readonly off: readonly string[], readonly lastError: string | null } {
-    return { off: [...this.off].sort(), lastError: this.lastError ?? (this.lost ? LOST : null) }
+    return { off: [...this.off].sort(), lastError: this.lastError ?? (this.unsaid === 'lost' ? LOST : null) }
   }
 
   private load (filePath: string): void {
@@ -82,7 +84,7 @@ export class BareWorkerOff implements BareWorkerOffStore {
       const whole = this.take(file['off'], this.off)
       if (!whole) this.lose('some of its origins are not ones this browser wrote')
       if (file['lost'] === undefined) return
-      this.lost = true
+      this.unsaid = 'lost'
       if (Array.isArray(file['on'])) this.take(file['on'], this.on)
     } catch (error) {
       this.lose(errorText(error))
@@ -97,7 +99,7 @@ export class BareWorkerOff implements BareWorkerOffStore {
   }
 
   private lose (why: string): void {
-    this.lost = true
+    this.unsaid = 'lost'
     this.lastError = `The list of programs turned off could not be read, so each is off until it is turned on: ${why}`
   }
 
@@ -105,7 +107,7 @@ export class BareWorkerOff implements BareWorkerOffStore {
     if (this.filePath === null) return
     try {
       mkdirSync(dirname(this.filePath), { recursive: true })
-      writeFileAtomic(this.filePath, JSON.stringify({ version: FILE_VERSION, off: [...this.off].sort(), ...(this.lost ? { lost: true, on: [...this.on].sort() } : {}) }))
+      writeFileAtomic(this.filePath, JSON.stringify({ version: FILE_VERSION, off: [...this.off].sort(), ...(this.unsaid === 'lost' ? { lost: true, on: [...this.on].sort() } : {}) }))
       this.lastError = null
     } catch (error) {
       this.lastError = `The list of programs turned off could not be kept on disk: ${errorText(error)}`

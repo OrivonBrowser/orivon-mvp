@@ -19,7 +19,7 @@ import { ownReaderOf, readerRefusal } from './reader-gate.js'
 import type { ReaderGateFacts } from './reader-gate.js'
 import { bareRuntimeStatus, resolveBareRuntime } from './runtime-binary.js'
 
-/** The file the person's "off" for a listed publisher's program is kept in; a private session keeps it in memory only. */
+/** The file the person's "off" for a listed publisher's program is kept in; a private session keeps none, and has every one off until it is turned on there. */
 const OFF_FILE = 'bare-worker-off.json'
 
 /** The web contents of the tab a call came from, which the caller hands over opaque. */
