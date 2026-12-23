@@ -156,24 +156,19 @@ Pick<BrokerFsMethods, EntryCall> & { sync: Pick<BrokerFsSyncMethods, EntryCall> 
     await runFsIo(key, grant, async () => { await deps.fs.utimes(resolved, times) })
   }
 
-  /** The mode is checked before anything is read, and again against what the path turns out to be. */
+  /** The mode is checked before anything is read, and again, by the adapter, against what it is about to change. */
   async function chmod (origin: string, path: string, mode: number): Promise<void> {
     const key = canonical(origin)
     const { resolved, grant } = confineForOrigin(key, path)
     assertFileMode(mode, false)
-    await runFsIo(key, grant, async () => {
-      assertFileMode(mode, (await deps.fs.stat(resolved)).isDirectory)
-      await deps.fs.chmod(resolved, mode)
-    })
+    await runFsIo(key, grant, async () => { await deps.fs.chmod(resolved, mode, (directory) => { assertFileMode(mode, directory) }) })
   }
 
   const sync: Pick<BrokerFsSyncMethods, EntryCall> = {
     chmod: (origin, path, mode) => {
       const { resolved } = confineForOrigin(canonical(origin), path)
       assertFileMode(mode, false)
-      const io = syncIo()
-      assertFileMode(mode, io.stat(resolved).isDirectory)
-      io.chmod(resolved, mode)
+      syncIo().chmod(resolved, mode, (directory) => { assertFileMode(mode, directory) })
     },
     readdirKinds: (origin, path) => {
       const { root, resolved } = confineForOrigin(canonical(origin), path, READS_ROOT)

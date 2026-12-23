@@ -26,6 +26,10 @@ removes everything an app stores, so a file it cannot read would stay on the dis
 
 ## Reasoning
 
+Whether a mode takes the owner's access away depends on what the path is, so the check and the change are made on one
+open handle: looked up twice, a path the app renames in between has a file's 0600 land on a folder, which the browser
+could then neither list, count nor remove.
+
 The one new thing on the disk is a file that a site wrote and that the system would run. The files folder is inside
 the browser's profile, in a folder a file manager hides by default; no part of Orivon opens or reveals a file there,
 and the site that wrote it cannot run it. A person who walks there and double-clicks can still run it: macOS runs an

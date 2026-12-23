@@ -9,7 +9,7 @@
 // here instead.
 
 import {
-  chmodSync, createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
+  chmodSync, closeSync, constants, createReadStream, createWriteStream, existsSync, fchmodSync, fstatSync, openSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
 } from 'node:fs'
 import type { Dirent, WriteStream } from 'node:fs'
 import {
@@ -196,6 +196,41 @@ function notADirectory (): NodeJS.ErrnoException {
   return Object.assign(new Error('not a directory'), { code: 'ENOTDIR' })
 }
 
+// `chmod` holds the path open between the look at what it is and the change, so that another call renaming in between
+// cannot have a mode checked for a file applied to a folder. Windows cannot open a folder and has no modes to lose, so
+// it takes the path twice. Non-blocking: opening a FIFO would otherwise wait for a writer.
+const OPEN_FOR_MODE = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)
+
+async function chmodChecked (path: string, mode: number, check: (directory: boolean) => void): Promise<void> {
+  if (process.platform === 'win32') {
+    check((await fsStat(path)).isDirectory())
+    await fsChmod(path, mode)
+    return
+  }
+  const handle = await fsOpen(path, OPEN_FOR_MODE)
+  try {
+    check((await handle.stat()).isDirectory())
+    await handle.chmod(mode)
+  } finally {
+    await handle.close()
+  }
+}
+
+function chmodCheckedSync (path: string, mode: number, check: (directory: boolean) => void): void {
+  if (process.platform === 'win32') {
+    check(statSync(path).isDirectory())
+    chmodSync(path, mode)
+    return
+  }
+  const fd = openSync(path, OPEN_FOR_MODE)
+  try {
+    check(fstatSync(fd).isDirectory())
+    fchmodSync(fd, mode)
+  } finally {
+    closeSync(fd)
+  }
+}
+
 /** A date as `utimes` takes it. Node reads a negative number as "now", so an earlier date than 1970 already on a file goes as a `Date`. */
 function timeValue (ms: number): number | Date {
   return ms < 0 ? new Date(ms) : ms / 1000
@@ -318,7 +353,7 @@ export function nodeFs (userDataPath: string): BrokerFs {
       await fsRmdir(path)
     },
     utimes: async (path, times) => { await fsUtimes(path, ...bothTimes(times, await fsStat(path))) },
-    chmod: async (path, mode) => { await fsChmod(path, mode) },
+    chmod: chmodChecked,
     stat: async (path) => {
       const s = await fsStat(path)
       return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
@@ -377,7 +412,7 @@ const nodeFsSync: BrokerFsSync = {
     rmdirSync(path)
   },
   utimes: (path, times) => { utimesSync(path, ...bothTimes(times, statSync(path))) },
-  chmod: (path, mode) => { chmodSync(path, mode) },
+  chmod: chmodCheckedSync,
   stat: (path) => {
     const s = statSync(path)
     return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }

@@ -90,7 +90,8 @@ export interface BrokerFs {
   /** An empty directory only. Anything else there, a link among them, fails ENOTDIR on every system; one with entries fails ENOTEMPTY. */
   rmdir(path: string): Promise<void>
   utimes(path: string, times: FileTimes): Promise<void>
-  chmod(path: string, mode: number): Promise<void>
+  /** `check` is told what `path` is and throws to refuse; it and the change are made on one look-up of the path. */
+  chmod(path: string, mode: number, check: (directory: boolean) => void): Promise<void>
   /** `force` is never exposed above this layer -- a missing path surfaces ENOENT, mapped to `notFound`, the same as every other fs call. */
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
   rename(from: string, to: string): Promise<void>
@@ -142,7 +143,7 @@ export interface BrokerFsSync {
   readdirKinds(path: string): readonly RawDirEntry[]
   rmdir(path: string): void
   utimes(path: string, times: FileTimes): void
-  chmod(path: string, mode: number): void
+  chmod(path: string, mode: number, check: (directory: boolean) => void): void
   rm(path: string, opts?: { recursive?: boolean }): void
   rename(from: string, to: string): void
   /**

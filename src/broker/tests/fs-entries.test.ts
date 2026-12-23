@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { renameSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,9 +19,9 @@ import type { DirectoryEntry, OrivonError } from '../../contracts/index.js'
 
 const posixOnly = process.platform === 'win32' ? it.skip : it
 
-async function realBroker (picked?: string): Promise<{ broker: Broker, root: string, outside: string }> {
+async function realBroker (picked?: string, wrap: (fs: ReturnType<typeof nodeFs>) => ReturnType<typeof nodeFs> = (fs) => fs): Promise<{ broker: Broker, root: string, outside: string }> {
   const userData = await mkdtemp(join(tmpdir(), 'orivon-fs-entries-'))
-  const fs = nodeFs(userData)
+  const fs = wrap(nodeFs(userData))
   const broker = createBroker(baseDeps({ fs, ...(picked === undefined ? {} : { pickPath: async () => ({ canceled: false, paths: [picked] }) }) }))
   await broker.registerApp(APP, manifestWith({ fs: {} }))
   await broker.grant(APP, 'fs', [])
@@ -272,6 +273,41 @@ describe('chmod', () => {
     expect(codes(await rejection(broker.fs.chmod(APP, 'none', 0o600)))).toEqual({ code: 'notFound', platformCode: 'ENOENT' })
     expect(codes(await rejection(broker.fs.chmod(APP, '.', 0o700)))).toEqual({ code: 'denied' })
   })
+
+  // Another call of the app renames between the browser learning what the path is and changing its mode. The mode has
+  // to land on what was checked: a folder left at 0o600 cannot be listed, counted or removed.
+  for (const [form, run] of [
+    ['asynchronous', async (broker: Broker) => { await broker.fs.chmod(APP, 'f', 0o600) }],
+    ['blocking', async (broker: Broker) => { broker.fs.sync.chmod(APP, 'f', 0o600) }]
+  ] as const) {
+    posixOnly(`applies the mode to what it checked, ${form}, when the path changes hands in between`, async () => {
+      let root = ''
+      let swapped = false
+      const swap = (): void => {
+        if (swapped || root === '') return
+        swapped = true
+        renameSync(join(root, 'f'), join(root, 'g'))
+        renameSync(join(root, 'd'), join(root, 'f'))
+      }
+      const made = await realBroker(undefined, (fs) => ({
+        ...fs,
+        stat: async (path) => { const info = await fs.stat(path); swap(); return info },
+        chmod: async (path, mode, check) => { await fs.chmod(path, mode, (directory) => { check(directory); swap() }) },
+        sync: {
+          ...fs.sync!,
+          stat: (path) => { const info = fs.sync!.stat(path); swap(); return info },
+          chmod: (path, mode, check) => { fs.sync!.chmod(path, mode, (directory) => { check(directory); swap() }) }
+        }
+      }))
+      await made.broker.fs.writeFile(APP, 'f', new Uint8Array(1))
+      await made.broker.fs.mkdir(APP, 'd')
+      await made.broker.fs.chmod(APP, 'd', 0o700)
+      root = made.root
+      await run(made.broker)
+      expect(swapped).toBe(true)
+      expect([await diskMode(join(made.root, 'f')), await diskMode(join(made.root, 'g'))]).toEqual([0o700, 0o600])
+    })
+  }
 
   posixOnly('never follows a link outside the folder', async () => {
     const { broker, root, outside } = await realBroker()
