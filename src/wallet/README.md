@@ -18,7 +18,8 @@ the Bitcoin coin: the Crypto of `BTC_0_1`, its Address lists, its decoder and th
 [`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
-rows), [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar) and
+rows), [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar),
+[`src/standards/coins/`](../standards/coins/README.md) and the official modules (the coins, and which codes are closed to sites, for `connect-policy.ts`) and
 [`src/standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts) (the list of characters that draw as blank, and how they are spelled). Nothing else,
 except [`keys/`](keys/README.md), the key layer, [`nostr/`](nostr/README.md), [`eth/`](eth/README.md) and [`btc/`](btc/README.md), which also depend on the pinned noble and
 scure packages (`btc/` on `@scure/btc-signer`, `eth/` on `viem`), `sign-payloads/nostr.ts` on the NIP-01 id of [`nostr/`](nostr/README.md), and `nostr/` and `eth/` on the
