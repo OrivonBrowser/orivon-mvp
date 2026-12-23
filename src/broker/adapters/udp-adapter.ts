@@ -17,6 +17,7 @@ import { bindAddressFor } from '../policy/bind-scope.js'
 import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { countPorts, portAt, randomStart } from './port-pick.js'
+import { askReceiveBuffer } from './udp-receive-buffer.js'
 
 /** How many ports to try inside the granted ranges before giving up. */
 const BIND_ATTEMPTS = 64
@@ -205,6 +206,7 @@ export async function bindUdp (
     throw fail('limit', 'no free port in the granted range', undefined, errnoCode(lastError))
   }
 
+  askReceiveBuffer(socket)
   const address = socket.address()
   const dropped = { count: 0 }
   const readable = readableOf(socket, dropped, windowBytes)
