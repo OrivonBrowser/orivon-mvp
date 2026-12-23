@@ -2,15 +2,15 @@
 // their own, so no name system can list its address. The name is decoded from the call's own DNS bytes and the value the name holds is read from the contract called. Nothing about that contract
 // is checked, and the reading says so. Pure.
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { decodeArguments, parseSignature, selectorOf } from '../../../../wallet/eth/abi-read.js'
-import type { AbiType } from '../../../../wallet/eth/abi-read.js'
+import { decodeArguments, parseSignature, selectorOf } from '../../../coin-lib/eth/abi-read.js'
+import type { AbiType } from '../../../coin-lib/eth/abi-read.js'
 import { readCallData } from './name-call-read-data.js'
-import { wordsOf } from '../../../../wallet/eth/decoders/contenthash-words.js'
-import { readDnsName } from '../../../../wallet/eth/dns-name.js'
-import { nodeOf } from '../../../../wallet/eth/eth-contenthash.js'
-import { MAX_NAME_CALL_LINE, visible } from '../../../../wallet/eth/eth-facts.js'
-import type { EthReading, FactRow } from '../../../../wallet/eth/eth-facts.js'
-import { chainName } from '../../../../wallet/eth/eth-known.js'
+import { wordsOf } from '../../../coin-lib/eth/decoders/contenthash-words.js'
+import { readDnsName } from '../../../coin-lib/eth/dns-name.js'
+import { nodeOf } from '../../../coin-lib/eth/eth-contenthash.js'
+import { MAX_NAME_CALL_LINE, visible } from '../../../coin-lib/eth/eth-facts.js'
+import type { EthReading, FactRow } from '../../../coin-lib/eth/eth-facts.js'
+import { chainName } from '../../../coin-lib/eth/eth-known.js'
 
 export const NAME_SETTER_SIGNATURE = 'setContenthash(bytes,bytes)'
 const SELECTOR = selectorOf(NAME_SETTER_SIGNATURE)
