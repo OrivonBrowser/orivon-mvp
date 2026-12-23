@@ -19,9 +19,9 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { StreamSource } from './main-world-code-stream.js'
-import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
+import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
 import type { BareWorkerBridge } from '../ports/bare-worker.js'
-import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, InstallOutcome, InstallRequest, InstalledPackage, IpFamily, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { MarkResult } from '../../contracts/mark.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -82,7 +82,8 @@ export interface MainWorldWebContextBridge {
  */
 export interface MainWorldDirectoryBridge {
   readonly id: string
-  readdir: (path?: string) => Promise<readonly string[]>
+  readdir: (path?: string, kinds?: boolean) => Promise<readonly string[] | readonly DirectoryEntry[]>
+  rmdir: (path: string) => Promise<void>
   stat: (path?: string) => Promise<FileStat>
   mkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   rm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
@@ -146,6 +147,11 @@ export interface MainWorldFetchBridge {
   readonly reportConsumed: (bytesConsumed: number) => void
   /** Gives the body up: closes its port, which stops the browser's pump and ends the read. Never throws. */
   readonly cancel: () => void
+}
+
+/** The folder handle a page holds: the bridge's calls, with `readdir` taking `DirectoryHandle`'s own options. */
+export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir'> {
+  readdir: (path?: string, opts?: { kinds?: boolean }) => Promise<readonly string[] | readonly DirectoryEntry[]>
 }
 
 export interface OrivonLimits {
@@ -281,7 +287,10 @@ export interface MainWorldBridge {
   // wrapping needed, exactly like fsReadFile/fsWriteFile above, so these
   // four are plain proxied closures too.
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
-  fsReaddir: (path: string) => Promise<readonly string[]>
+  fsReaddir: (path: string, kinds?: boolean) => Promise<readonly string[] | readonly DirectoryEntry[]>
+  fsRmdir: (path: string) => Promise<void>
+  fsUtimes: (path: string, atimeMs?: number, mtimeMs?: number) => Promise<void>
+  fsChmod: (path: string, mode: number) => Promise<void>
   fsStat: (path: string) => Promise<FileStat>
   fsRm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsRename: (from: string, to: string) => Promise<void>
@@ -316,8 +325,8 @@ export interface MainWorldBridge {
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-streams.ts`'s own `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
-  netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
-  netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
+  netUdpBind: (opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<MainWorldUdpBridge>
+  netListen: (opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<MainWorldServerBridge>
   /** `orivon.use`: the answer of `use.request`, one entry per code asked. `installOrivon` builds the handles; nothing in the answer is trusted until it has checked the names. */
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<MainWorldCodeSpec | null>>
   /** One function of one granted code (`use.call`); `onAbandon` registers the page's withdrawal, which sends `use.cancel`. */

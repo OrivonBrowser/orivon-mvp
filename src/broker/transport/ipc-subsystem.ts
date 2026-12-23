@@ -2,7 +2,7 @@
 // it on ipcMain (`registerBrokerIpc`, ./ipc.ts). The only file of the control channel's core that imports an `electron` value (./picker-dialog.ts
 // is the OS picker's own); ./ipc.ts and the rest import types from it only, so their tests run under plain Node.
 
-import { localAddresses } from '../adapters/local-addresses.js'
+import { networkInterfaces } from 'node:os'
 import { tabKindShowing } from '../../main/route/tab-tunnel.js'
 import { ipcMain, MessageChannelMain, net, session } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
@@ -116,7 +116,8 @@ export const brokerIpcSubsystem: Subsystem = {
     keepClear(() => closedPort.current())
     // A network node's peers are bare IPv4 addresses, which a network with only IPv6 reaches through a translator alone.
     const nat64 = createNat64()
-    const bind6: Bind = async (ranges, signal, scope, taken) => await bindUdp(ranges, signal, scope, taken, undefined, 'udp6')
+    // The node's own socket, so a port something holds on IPv4 is no reason to pass it over (that check is for an app's listener).
+    const bind6: Bind = async (ranges, signal, scope, taken) => await bindUdp(ranges, signal, scope, taken, 'ipv6', () => 'local')
     const deps: CreateBrokerOptions = {
       dial: dialTcp,
       // `dialTls` -- ADR-0017's real node:tls stack, no override, no new
@@ -134,7 +135,7 @@ export const brokerIpcSubsystem: Subsystem = {
       listenSecure: listenSecureTcp,
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
-      localAddresses,
+      interfaces: () => networkInterfaces(),
       tunnelledByTab: (origin) => tabKindShowing(origin) !== undefined,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
       // Nor a name under a domain found for a carrier other than the route, which would tell that route's far end what the person is about to open.

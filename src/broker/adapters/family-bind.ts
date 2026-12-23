@@ -6,9 +6,9 @@
 
 import type { BindScope, IpFamily } from '../../contracts/index.js'
 import { bindAddressesFor, LOOPBACK_ADDRESS } from '../policy/bind-scope.js'
-import type { PortRange } from '../policy/bind.js'
-import { errnoOf, fail } from '../errors.js'
-import { countPorts, portAt, randomStart } from './port-pick.js'
+import type { PortRange, TakenPort } from '../policy/bind.js'
+import { errnoOf, fail, noFreePort } from '../errors.js'
+import { countPorts, portAt, randomStart, takenPortError } from './port-pick.js'
 
 /** How many ports to try inside the granted ranges before giving up. */
 export const BIND_ATTEMPTS = 64
@@ -26,6 +26,8 @@ export interface FamilyBind<S> {
   /** Opens one socket on `address`:`port`; rejects with the system's error, holding nothing. */
   readonly open: (address: string, port: number) => Promise<S>
   readonly close: (socket: S) => Promise<void>
+  /** The ports to treat as taken: each counts as an attempt and fails as a port another program holds does. One that throws ends the bind. */
+  readonly taken?: TakenPort | undefined
   /** The scope at which the origin binding already holds `port` on IPv4 itself. Unset answers that it does not. */
   readonly ownsIpv4?: OwnsIpv4 | undefined
   /** Whether the system keeps others off 127.0.0.1 on a port someone holds on 0.0.0.0. Unset answers no. */
@@ -79,7 +81,7 @@ function revoked (): Error {
  * a machine without IPv6 is IPv4 alone.
  */
 export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound<S>> {
-  const { ranges, family, scope, signal, open, close } = bind
+  const { ranges, family, scope, signal, taken, open, close } = bind
   if (signal.aborted) throw revoked()
   const total = countPorts(ranges)
   if (total === 0) throw fail('internal', 'no granted port ranges to bind within')
@@ -90,6 +92,11 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
   const start = randomStart(total)
   for (let attempt = 0; attempt < Math.min(BIND_ATTEMPTS, total); attempt += 1) {
     const port = portAt(ranges, (start + attempt) % total)
+    // Asked before anything is opened, so a check that throws leaves nothing bound.
+    if (taken?.(port) === true) {
+      lastError = takenPortError()
+      continue
+    }
     const sockets: S[] = []
     let bound = ''
     let failed = false
@@ -97,6 +104,7 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
       try {
         await assertIpv4Unshared(port, bind)
       } catch (error) {
+        if (signal.aborted) throw revoked()
         lastError = error
         continue
       }
@@ -122,7 +130,7 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
   }
   // 'limit', not 'unreachable': every port the grant covers is taken, which is
   // a resource exhaustion the app can act on.
-  throw fail('limit', 'no free port in the granted range', undefined, errnoOf(lastError))
+  throw noFreePort(errnoOf(lastError))
 }
 
 /** An address without the `%zone` the system appends to a link-local one: the zone is a network card's name, which no app is told. */

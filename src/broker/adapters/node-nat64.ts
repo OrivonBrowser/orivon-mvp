@@ -19,10 +19,12 @@ export function throughNat64 (dial: Dial, prefixNow: () => Promise<string | unde
 
 /**
  * A node's datagram socket: an IPv6 one where there is a translator, which the node sees as the IPv4 socket it asked
- * for, sending to and hearing from the IPv4 addresses as written.
+ * for, sending to and hearing from the IPv4 addresses as written. A bind that names IPv6 is opened as asked: its
+ * holder sees which addresses it has.
  */
 export function bindThroughNat64 (bind: Bind, bind6: Bind, prefixNow: () => Promise<string | undefined> = createNat64()): Bind {
-  return async (ranges, signal, scope, taken) => {
+  return async (ranges, signal, scope, taken, family = 'ipv4', ...own) => {
+    if (family !== 'ipv4') return await bind(ranges, signal, scope, taken, family, ...own)
     const prefix = await prefixNow()
     if (prefix === undefined) return await bind(ranges, signal, scope, taken)
     const bound = await bind6(ranges, signal, scope, taken)

@@ -316,6 +316,7 @@ export function installStreamBuilders (
         id: u.id,
         localAddress: u.localAddress,
         localPort: u.localPort,
+        datagramTtl: true as const,
         readable,
         writable,
         refusals,

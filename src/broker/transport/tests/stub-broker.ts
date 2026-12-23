@@ -211,7 +211,6 @@ export function stubBroker (
     // Satisfies `Broker`; a host instance's net is the subsystem's to ask for, never the control channel's.
     netOn: () => { throw new Error('netOn is not stubbed') },
     net: {
-      localAddresses: async (origin) => { calls.push({ method: 'net.localAddresses', origin, args: undefined }); return [] },
       connect: async (origin, opts) => {
         calls.push({ method: 'net.connect', origin, args: withoutSignal(opts) })
         return await (overrides.connect?.(origin, opts) ?? notStubbed())

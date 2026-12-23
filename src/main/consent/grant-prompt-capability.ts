@@ -96,7 +96,7 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return {
         warning: true,
         message: `${WARNING_MARK}Accept incoming connections on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this site, not only computers it reached out to first.'
+        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if your router lets it in -- can connect to this site, not only computers it reached out to first. It can also see the addresses of this computer on its networks.'
       }
     // Beside the two network kinds, not inside them: a router port is its own door. It asks the router in the person's home to forward the port to this computer for as
     // long as the holder asks, so anyone on the internet can dial it, and the holder may dial from the same ports, which is how two computers behind routers meet.
@@ -110,7 +110,7 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return {
         warning: true,
         message: `${WARNING_MARK}Receive data on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can send this site data, not only computers it contacted first. It can also see the addresses of this computer on its networks.'
+        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if your router lets it in -- can send this site data, not only computers it contacted first. It can also see the addresses of this computer on its networks.'
       }
     // Not merged with udp.bind.network here -- that merge only makes sense
     // when a single request names BOTH (a real P2P app's normal shape: one

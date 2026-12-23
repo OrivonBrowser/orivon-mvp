@@ -17,6 +17,7 @@ const EVERY_METHOD: Readonly<Record<ControlMethod, true>> = {
   'app.manifest': true, 'app.grants': true, 'app.requestGrant': true, 'app.nextOpenUrl': true, 'app.requestSchemeHandler': true, 'app.isSchemeHandler': true,
   'app.clientId': true,
   'fs.readFile': true, 'fs.writeFile': true, 'fs.mkdir': true, 'fs.readdir': true, 'fs.stat': true, 'fs.rm': true, 'fs.rename': true,
+  'fs.rmdir': true, 'fs.utimes': true, 'fs.chmod': true, 'fs.dirRmdir': true,
   'fs.open': true, 'fs.read': true, 'fs.write': true, 'fs.fstat': true, 'fs.truncate': true, 'fs.sync': true, 'fs.close': true,
   'fs.userSelected': true,
   'fs.dirReaddir': true, 'fs.dirStat': true, 'fs.dirMkdir': true, 'fs.dirRm': true, 'fs.dirRename': true,

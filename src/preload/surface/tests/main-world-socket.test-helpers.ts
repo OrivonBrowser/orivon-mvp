@@ -169,6 +169,7 @@ export function fakeDirectoryBridgeResult (overrides: Partial<MainWorldDirectory
   return {
     id: 'd1',
     readdir: async () => ['a.txt'],
+    rmdir: async () => {},
     stat: async () => ({ size: 0, isFile: false, isDirectory: true, mtimeMs: 0 }),
     mkdir: async () => {},
     rm: async () => {},
@@ -199,6 +200,9 @@ export function fakeBridge (
   fsSync: (op: string, args: unknown[]) => ResponseEnvelope<unknown>
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsReaddir: (path: string) => Promise<readonly string[]>
+  fsRmdir: (path: string) => Promise<void>
+  fsUtimes: (path: string, atimeMs?: number, mtimeMs?: number) => Promise<void>
+  fsChmod: (path: string, mode: number) => Promise<void>
   fsStat: (path: string) => Promise<FileStat>
   fsRm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsRename: (from: string, to: string) => Promise<void>
@@ -244,6 +248,9 @@ export function fakeBridge (
     fsSync,
     fsMkdir: async () => {},
     fsReaddir: async () => [],
+    fsRmdir: async () => {},
+    fsUtimes: async () => {},
+    fsChmod: async () => {},
     fsStat: async () => ({ size: 0, isFile: true, isDirectory: false, mtimeMs: 0 }),
     fsRm: async () => {},
     fsRename: async () => {},

@@ -25,14 +25,13 @@ export interface TcpServerDescriptor {
 }
 
 /**
- * What `net.udpBind` and `net.listen` send: the app's argument, without a `scope` key it left undefined, so the broker's own default
- * applies to an omitted one. Whatever else the app passed, including something that is not an object at all, is forwarded as it is: the
+ * What `net.udpBind` and `net.listen` send: the app's argument, without a `scope` or `family` key it left undefined, so the broker's
+ * own default applies to an omitted one. Whatever else the app passed, including something that is not an object at all, is forwarded as it is: the
  * broker refuses a bad argument or a scope that is neither 'local' nor 'network' as 'invalid'.
  */
 export function bindPayload (opts: unknown): unknown {
-  if (typeof opts !== 'object' || opts === null || !('scope' in opts) || opts.scope !== undefined) return opts
-  const { scope: _omitted, ...rest } = opts
-  return rest
+  if (typeof opts !== 'object' || opts === null) return opts
+  return Object.fromEntries(Object.entries(opts).filter(([key, value]) => (key !== 'scope' && key !== 'family') || value !== undefined))
 }
 
 /** `descriptor`'s datagram socket over its delivered `port`, with `control` carrying its close. */

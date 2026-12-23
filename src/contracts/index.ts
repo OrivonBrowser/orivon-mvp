@@ -33,7 +33,11 @@ export type {
   LookupAddress,
   FileHandle,
   FileStat,
+  DirectoryEntry,
   DirectoryHandle,
+  FolderChange,
+  FolderWatch,
+  FolderWatchOptions,
   IdentityHandle,
   WebContext
 } from './handles.js'
@@ -114,10 +118,11 @@ export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
 
 export type { AddressListIntegration, AddressListPath, PaymentIntegration } from './wallet-integrations.js'
 
+export type { OrivonFs } from './fs.js'
+
 export type {
   Orivon,
   OrivonNet,
-  OrivonFs,
   OrivonId,
   OrivonWeb,
   EmbedPopup,
@@ -126,6 +131,10 @@ export type {
   WebContextOptions,
   OrivonSecrets,
   ConnectOptions,
+  IpFamily,
+  ResolveOptions,
+  DnsRecord,
+  DnsRecordType,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope

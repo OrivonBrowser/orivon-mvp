@@ -5,12 +5,12 @@
 // (overridable, matching @orivon/shim/globals.ts) so a test never mutates the shared global.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { BindScope, CapabilityRequest, InstallRequest, PaymentRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { BindScope, CapabilityRequest, InstallRequest, IpFamily, PaymentRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { MakeCodeStream } from './main-world-code-stream.js'
 import type { MakeFetch } from './main-world-fetch.js'
 import type { MakeStreamBuilders, StreamBuilders } from './main-world-streams.js'
 import type {
-  CallSiteMethods, MainWorldBridge, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits
+  CallSiteMethods, MainWorldBridge, MainWorldDirectory, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits
 } from './main-world-bridges.js'
 
 export function installOrivon (
@@ -126,10 +126,11 @@ export function installOrivon (
   }
 
   /** `buildFile`'s own DirectoryHandle counterpart (A195) -- `open` reuses `buildFile` on whatever it resolves, so a folder-opened file gets the identical wrapped shape `orivon.fs.open()` itself would hand it. */
-  function buildDirectory (d: MainWorldDirectoryBridge): MainWorldDirectoryBridge {
+  function buildDirectory (d: MainWorldDirectoryBridge): MainWorldDirectory {
     return Object.freeze({
       id: d.id,
-      readdir: async (path?: string) => await callRevived(d.readdir(path)),
+      readdir: async (path?: string, opts?: { kinds?: boolean }) => await callRevived(d.readdir(path, opts?.kinds === true)),
+      rmdir: async (path: string) => { await callRevived(d.rmdir(path)) },
       stat: async (path?: string) => await callRevived(d.stat(path)),
       mkdir: async (path: string, opts?: { recursive?: boolean }) => { await callRevived(d.mkdir(path, opts)) },
       rm: async (path: string, opts?: { recursive?: boolean }) => { await callRevived(d.rm(path, opts)) },
@@ -247,7 +248,7 @@ export function installOrivon (
     throw toOrivonError(r.code, r.platformCode === undefined ? { message: r.message } : { message: r.message, platformCode: r.platformCode })
   }
   // The page's synchronous twin of `fs` (`Symbol.for('orivon.synchronous')`, like a Worker's): the path-based members only, no `open`, attributed like readFileSync.
-  const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
+  const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rmdir', 'utimes', 'chmod', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
 
   // `orivon.use`'s handles (README.md's Design notes: why the answer is read back field by field, and what a handle holds). Names and shapes
   // from the main process are checked here again; the name rule mirrors src/standards/type-spec.ts (tests/main-world-socket-use.test.ts compares the two).
@@ -430,7 +431,9 @@ export function installOrivon (
       // NOT `async`, genuinely synchronous through `executeInMainWorld` -- see `syncCall`.
       readFileSync: guarded((path: string) => syncCall('readFile', [path]) as Uint8Array, true),
       mkdir: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsMkdir(path, opts)) }),
-      readdir: guarded(async (path: string) => await callRevived(bridge.fsReaddir(path))),
+      readdir: guarded(async (path: string, opts?: { kinds?: boolean }) => await callRevived(bridge.fsReaddir(path, opts?.kinds === true))),
+      rmdir: guarded(async (path: string) => { await callRevived(bridge.fsRmdir(path)) }),
+      utimes: guarded(async (path: string, times: { atimeMs?: number, mtimeMs?: number }) => { await callRevived(bridge.fsUtimes(path, times?.atimeMs, times?.mtimeMs)) }), chmod: guarded(async (path: string, mode: number) => { await callRevived(bridge.fsChmod(path, mode)) }),
       stat: guarded(async (path: string) => await callRevived(bridge.fsStat(path))),
       rm: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsRm(path, opts)) }),
       rename: guarded(async (from: string, to: string) => { await callRevived(bridge.fsRename(from, to)) }),
@@ -470,8 +473,8 @@ export function installOrivon (
     net: Object.freeze({
       connect: guarded(netConnectImpl),
       connectSecure: guarded(netConnectSecureImpl),
-      udpBind: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildUdpSocket } = streamsOrDenied(); return buildUdpSocket(await callRevived(bridge.netUdpBind(opts))) }),
-      listen: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListen(opts))) }),
+      udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => { const { buildUdpSocket } = streamsOrDenied(); return buildUdpSocket(await callRevived(bridge.netUdpBind(opts))) }),
+      listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListen(opts))) }),
       listenSecure: guarded(async (opts: SecureListenOptions) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListenSecure(opts))) }),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
       localAddresses: guarded(async () => await callRevived(bridge.netLocalAddresses()))

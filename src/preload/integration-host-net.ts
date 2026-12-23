@@ -7,7 +7,7 @@
 // site's does.
 import { ipcRenderer } from 'electron'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_NET_PORT_CHANNEL } from '../main/channels.js'
-import type { BindScope, LookupAddress, RouterMapping, SecureConnectOptions, SecureListenOptions } from '../contracts/index.js'
+import type { BindScope, IpFamily, LookupAddress, RouterMapping, SecureConnectOptions, SecureListenOptions } from '../contracts/index.js'
 import { createSocketBridge } from './ports/socket-bridge.js'
 import type { IpcRendererLike } from './ports/socket-bridge.js'
 import { wrapPort } from './ports/socket.js'
@@ -24,9 +24,9 @@ export interface HostNetBridge {
   readonly netConnect: (opts: { host: string, port: number, localPort?: number }, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
-  readonly netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
+  readonly netListen: (opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<MainWorldServerBridge>
   readonly netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
-  readonly netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
+  readonly netUdpBind: (opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<MainWorldUdpBridge>
   /** `orivonIntegration.router`: the router is asked for one port, and told to let it go. */
   readonly routerOpen: (port: number) => Promise<RouterMapping>
   readonly routerClose: (port: number) => Promise<void>

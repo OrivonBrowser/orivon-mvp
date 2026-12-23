@@ -224,7 +224,6 @@ it('Phase 2: the real broker binds a real UDP socket, round-trips a datagram, an
       listenSecure: listenSecureTcp,
       resolve: resolveHost,
       resolveLookup,
-      localAddresses: () => [],
       proxyConfigured: async () => false,
       now: () => Date.now(),
       fs: fsStub,
