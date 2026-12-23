@@ -89,7 +89,7 @@ export async function sendMany (sending: Sending, fn: 'sendSeries' | 'sendPlan',
   if (!answer.ok || answer.kind !== 'many') throw new Error(`the Crypto answered ${answer.ok ? answer.kind : answer.reason}`)
   const job: ManyJob = {
     session, context, parties, crypto, about, many: answer.many, checks: answer.checks ?? [], group: fn === 'sendSeries' ? 'series' : 'plan',
-    ...(answer.asks === undefined ? {} : { asks: answer.asks }), ...(answer.confirm === undefined ? {} : { confirm: answer.confirm })
+    ...(answer.asks === undefined ? {} : { asks: answer.asks })
   }
   return await manyCall(deps, job)
 }

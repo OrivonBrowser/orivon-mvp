@@ -27,7 +27,6 @@ export type Asked =
     readonly cipher: { readonly direction: CipherRequest['direction'], readonly path: string, readonly peer: Uint8Array, readonly payload: Uint8Array }
     readonly request: CipherFactsRequest
     readonly asks: string
-    readonly confirm: string
   }
 
 const refuse = (reason: CryptoRefusal): Asked => ({ ok: false, reason })
@@ -46,8 +45,7 @@ export function createNostrAsk () {
       kind: 'cipher',
       cipher: { direction, path, peer: peerPublicKey, payload },
       request: { scheme: CIPHER_SCHEME, path, payloadType: CIPHER_SCHEME, payload: facts, context: {} },
-      asks: direction === 'encrypt' ? ENCRYPT : DECRYPT,
-      confirm: direction === 'encrypt' ? 'Encrypt' : 'Read'
+      asks: direction === 'encrypt' ? ENCRYPT : DECRYPT
     }
   }
 

@@ -257,7 +257,7 @@ async function seriesOf (context, ask) {
     const transaction = { to: step.to, gas: step.gas, chainId: ask.chainId, ...(step.value === undefined ? {} : { value: step.value }), ...(data === undefined ? {} : { data }) }
     many.push(JSON.stringify({ name: 'signTransaction', args: [transaction], ...(step.label === undefined ? {} : { label: step.label }), ...(at === 0 && ask.title !== undefined ? { title: ask.title } : {}) }))
   }
-  return { ok: true, kind: 'many', many, checks: many.map(() => JSON.stringify({ conditions: [], pointer: null })), asks: `send ${String(many.length)} transactions, one after another`, confirm: 'Send all' }
+  return { ok: true, kind: 'many', many, checks: many.map(() => JSON.stringify({ conditions: [], pointer: null })), asks: `send ${String(many.length)} transactions, one after another` }
 }
 
 /** A call that is not a signature, or undefined for one that signs. */
@@ -315,7 +315,7 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
       const other = await otherOperation(context, call, from)
       if (other !== undefined) return other
       const prepared = await prepareOperation(context, call, from)
-      return { ...prepared, kind: 'sign', asks: ASKS[call.name], confirm: 'Sign', keys: [{ scheme: from.scheme, path: from.path }] }
+      return { ...prepared, kind: 'sign', asks: ASKS[call.name], keys: [{ scheme: from.scheme, path: from.path }] }
     } catch (error) {
       return error instanceof Refusal ? refused(error.reason) : refused('failed')
     }

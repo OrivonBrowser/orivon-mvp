@@ -140,8 +140,7 @@ function cipherOf (call, from) {
     kind: 'cipher',
     cipher: { direction, path: from.path, peer: bytesOfHex(peer), payload },
     request: { scheme: CIPHER_TYPE, path: from.path, payloadType: CIPHER_TYPE, payload: new TextEncoder().encode(JSON.stringify({ direction, peer })), context: {} },
-    asks: direction === 'encrypt' ? 'encrypt a private message' : 'read a private message',
-    confirm: direction === 'encrypt' ? 'Encrypt' : 'Read'
+    asks: direction === 'encrypt' ? 'encrypt a private message' : 'read a private message'
   }
 }
 
@@ -246,7 +245,7 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
         context: {}
       },
       carry: JSON.stringify({ pubkey: hex(key), event }),
-      ...(about === null ? {} : { kind: 'sign', asks: 'sign a note', confirm: 'Sign' })
+      ...(about === null ? {} : { kind: 'sign', asks: 'sign a note' })
     }
     return state.behaviour.extraField ? { ...reply, facts: [{ label: 'Pay', value: '0' }] } : reply
   },

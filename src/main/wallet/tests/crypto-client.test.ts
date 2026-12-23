@@ -32,6 +32,17 @@ describe('the key a request is signed at', () => {
   })
 })
 
+describe('the words of a request', () => {
+  it('are what the Crypto calls it, and never the word of the sheet\'s button', async () => {
+    const request = { scheme: from.scheme, path: OWN, payloadType: 'btc-psbt', payload: Uint8Array.of(1) }
+    const plain = answering({ ok: true, kind: 'sign', request, asks: 'sign a payment' })
+    expect(await plain.client.prepare(operation, from, null, {})).toMatchObject({ ok: true, asks: 'sign a payment' })
+    const button = answering({ ok: true, kind: 'sign', request, asks: 'sign a payment', confirm: 'Continue safely' })
+    expect(await button.client.prepare(operation, from, null, {})).toMatchObject({ ok: false })
+    expect({ plain: plain.struck, button: button.struck.length }).toEqual({ plain: [], button: 1 })
+  })
+})
+
 describe('what `finish` made of an answer', () => {
   const finished = async (reply: unknown) => {
     const { client, struck } = answering(reply)

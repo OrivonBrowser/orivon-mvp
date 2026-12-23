@@ -66,7 +66,7 @@ describe('the one path', () => {
   })
 
   it('says in the browser\'s own words what the person is asked to do, and draws what the Crypto calls it among the Crypto\'s', async () => {
-    const { fixture, sign } = await ready({ prepare: also({ asks: 'sign in. Orivon checked it: nothing can be lost', confirm: 'Continue safely' }) })
+    const { fixture, sign } = await ready({ prepare: also({ asks: 'sign in. Orivon checked it: nothing can be lost' }) })
     await sign()
     const spec = fixture.sheets[0]?.spec
     expect(spec?.verb).toBe('sign with your account')
@@ -273,7 +273,6 @@ describe('a private message on the one path', () => {
       ok: true,
       kind: 'cipher',
       asks: 'encrypt a private message',
-      confirm: 'Encrypt',
       request: { scheme: 'nip44-v2', path, payloadType: 'nip44-v2', payload: Uint8Array.of(1, ...PEER, ...TEXT), context: {} },
       cipher: { direction: 'encrypt', path, peer: PEER, payload: TEXT, ...change }
     }
