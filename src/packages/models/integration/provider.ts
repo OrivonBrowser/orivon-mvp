@@ -155,13 +155,25 @@ export function createProvider (deps: ProviderDeps): IntegrationImplementation {
     throw failed instanceof Error ? failed : new Error('no connection can answer')
   }
 
+  /** A plan that is on and signed out, while paying per request is off: it answers nothing and still holds its models back from a connection below it that bills. */
+  const holdsBack = (connection: ModelConnection): boolean => connection.on && connection.kind === PLAN_KIND && !canBeAsked(connection) && !store.paid()
+
   async function models (): Promise<ListedModel[]> {
     const seen = new Map<string, ListedModel>()
-    const asked = store.list().filter(canBeAsked)
-    if (asked.length === 0) throw new Error('no connection can answer')
-    for (const connection of asked) {
-      for (const model of connection.models) if (!seen.has(model.id)) seen.set(model.id, await listedModel(engine, connection.kind, model))
+    // The maker's models listed so far. A site's call comes with the id of the first connection that lists the model, so a plan that is signed out is listed unless one asked before it offers the same.
+    const makers = new Set<string>()
+    for (const connection of store.list()) {
+      const holding = holdsBack(connection)
+      if (!holding && !canBeAsked(connection)) continue
+      for (const model of connection.models) {
+        const listed = await listedModel(engine, connection.kind, model)
+        const maker = listed.known?.id ?? model.id
+        if (holding && makers.has(maker)) continue
+        makers.add(maker)
+        if (!seen.has(model.id)) seen.set(model.id, listed)
+      }
     }
+    if (seen.size === 0) throw new Error('no connection can answer')
     return [...seen.values()]
   }
 

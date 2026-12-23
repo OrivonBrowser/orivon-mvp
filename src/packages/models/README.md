@@ -10,7 +10,8 @@ The person's connections to AI models, as one `network-node` integration (`orivo
 | `integration/` | The connections and the host page: the store, order, choice, who pays, health, usage, report facts, the declaration, and the joining of the engine and the sign-in to them |
 | `engine/` | The kinds of service and the adapters that speak to them |
 | `plan/` | The ChatGPT plan's sign-in and sessions |
-| `carry-wire.ts`, `main/carry.ts`, `main/lend-carry.ts`, `integration/carry.ts` | The one-time move of the connections an earlier build kept in the profile into the page |
+| `carry-wire.ts`, `main/carry.ts`, `main/lend-carry.ts`, `integration/carry.ts` | The one-time move of the connections an earlier build kept in the profile into the page. A connection billed by the request that was asked only after the person's Claude plan is carried off, unless they allowed paying per request: the plan answers again only once Claude Code is added |
+| `integration/move-notes.ts` | What the page says of that move until the person has read it: the connections left off, and the integrations that asked one connection alone and now ask them all |
 | `listing.ts` | How the build's list names the package |
 | `e2e/` | The real shell: the engine in a page, the connections by kind, route, plan, thinking, the page, the move, its pictures |
 | `main/index.ts`, `packet.ts` | The door core imports and the files of the packet |

@@ -18,13 +18,24 @@ describe('the list of models', () => {
     expect(list[0]).not.toHaveProperty('known')
   })
 
-  it('is unavailable with no connection, or only one whose key or sign-in is missing', async () => {
-    const plan = fakePlan()
-    const r = rig({ plan })
+  it('is unavailable with no connection, or only one whose key is missing', async () => {
+    const r = rig()
     await expect(models(r)).rejects.toThrow()
     const hosted = await r.add()
     r.keys.remove(hosted)
-    plan.signedOut.add(await r.plan())
+    await expect(models(r)).rejects.toThrow()
+  })
+
+  it('still lists the models of a plan that is signed out while paying per request is off, so a call for one is the plan\'s; not one that is off, nor with paying allowed', async () => {
+    const plan = fakePlan()
+    const r = rig({ plan })
+    const id = await r.plan()
+    plan.signedOut.add(id)
+    expect((await models(r)).map((each) => each.id)).toEqual(['small'])
+    r.store.setPaid(true)
+    await expect(models(r)).rejects.toThrow()
+    r.store.setPaid(false)
+    r.store.change(id, { on: false })
     await expect(models(r)).rejects.toThrow()
   })
 })

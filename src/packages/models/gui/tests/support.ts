@@ -13,7 +13,7 @@ export const row = (id: string, over: Partial<ConnectionRow> = {}): ConnectionRo
 })
 
 export const state = (over: Partial<ModelsState> = {}): ModelsState => ({
-  rows: [], kinds: [], canSignIn: true, full: false, paid: false, keysPersist: true, signIn: { status: 'none' }, ...over
+  rows: [], moved: { off: [], tied: [] }, kinds: [], canSignIn: true, full: false, paid: false, keysPersist: true, signIn: { status: 'none' }, ...over
 })
 
 export class FakeNode {

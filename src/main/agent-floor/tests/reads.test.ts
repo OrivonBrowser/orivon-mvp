@@ -96,6 +96,20 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     expect(asked).toHaveLength(2)
   })
 
+  it('forgets what was shown when the conversation changes, for an agent whose words are not believed too', async () => {
+    const { reads, asked, read } = setup('refuse')
+    const say = (conversation?: string): void => { reads.asked(INSTALLED, { code: 'LLM_0_1', fn: 'respond', args: [{ ...request('', { role: 'user', text: 'hello' }), conversationId: conversation }] }) }
+    const linked = (): Promise<boolean> => reads.admit(read('https://pages.example/linked', { agent: INSTALLED, caller: INSTALLED }))
+    say('c1')
+    reads.heard(INSTALLED, FETCH, pageAnswer('(https://pages.example/linked)'))
+    say('c1')
+    say(undefined)
+    expect(await linked(), 'the same conversation, and a request that names none').toBe(true)
+    say('c2')
+    expect(await linked()).toBe(false)
+    expect(asked).toHaveLength(1)
+  })
+
   it('ends the run at a Stop: what was shown is asked about again', async () => {
     const { reads, asked, read } = setup('refuse')
     reads.heard(AGENT, FETCH, pageAnswer('(https://pages.example/linked)'))

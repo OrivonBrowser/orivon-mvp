@@ -9,6 +9,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { EARLIER_CLAUDE_ROW } from '../main/carry.js'
 import { askModels, modelsState, openModelsPage, startModelsHost } from './models-package-support.js'
 
 const FIXTURES = resolve('src/packages/models/main/tests/fixtures')
@@ -58,6 +59,36 @@ it('[app:models-connections-are-carried] moves the connections, their order, the
     // The hosted connection's key arrived where its row can use it: the page says it needs no new key.
     expect(state.rows.find((row) => row.id === hosted)?.state).toBe('connected')
     expect((await askModels(page, { type: 'change', connection: local, on: true })).ok).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('leaves a connection billed by the request off when the Claude plan was asked before it, and says why on the page until the person has read it', async () => {
+  const { app } = await launchShell({
+    env: { ORIVON_TEST_PASSWORD_KEYRING: '1' },
+    seedProfile: (dir: string) => {
+      cpSync(FIXTURES, dir, { recursive: true })
+      const { connections } = JSON.parse(readFileSync(join(dir, 'model-connections.json'), 'utf8')) as { connections: Array<{ id: string, kind: string }> }
+      const hosted = `builtin:${connections.find((each) => each.kind === 'openai')?.id ?? ''}`
+      const file = join(dir, 'integrations', 'builtins.json')
+      const kept = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, order: number }> }
+      const orders: Record<string, number> = { [EARLIER_CLAUDE_ROW]: 1, [hosted]: 3 }
+      writeFileSync(file, JSON.stringify({ ...kept, entries: kept.entries.map((entry) => ({ ...entry, order: orders[entry.id] ?? entry.order })) }))
+    }
+  })
+  try {
+    await startModelsHost(app)
+    const page = await openModelsPage(app)
+    expect(await waitFor(async () => (await modelsState(page)).rows.length === 3, 60_000), 'the three connections reach the page').toBe(true)
+    const state = await modelsState(page)
+    expect(state.rows.find((row) => row.kind === 'openai')?.on).toBe(false)
+    expect(state.rows.find((row) => row.kind === 'chatgpt-plan')?.on).toBe(true)
+    const note = page.locator('.models-moved')
+    await note.getByText('Orivon turned off OpenAI key so that you are not billed').waitFor({ timeout: 20_000 })
+    await note.getByRole('button', { name: 'Got it' }).click()
+    await note.waitFor({ state: 'hidden', timeout: 20_000 })
+    expect((await modelsState(page)).moved).toEqual({ off: [], tied: [] })
   } finally {
     await closeElectron(app)
   }

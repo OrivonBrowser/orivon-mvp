@@ -1,6 +1,6 @@
 // The words the page puts around what the host sends: how a connection is paid, how it is doing, what it used today, and what each way of connecting one says before it asks for anything. Plain strings
 // and functions of numbers, so a test reads each of them. The sentences of a failure and of a sign-in come from the host, fixed there; these are the page's own.
-import type { Billing, ConnectionRow, EffortLevel } from '../gui-wire.js'
+import type { Billing, ConnectionRow, EffortLevel, MoveNotes } from '../gui-wire.js'
 
 export const PAGE_TITLE = 'Models'
 export const MODELS_BLURB = 'The models that answer when a site or an AI agent asks for one. Orivon asks them in this order, top first, and a site never learns which one answered.'
@@ -156,6 +156,15 @@ export const SHEET_WORDS = {
 } as const
 
 export const connectedWords = (name: string, keptKey: boolean): string => `Connected ${name}.${keptKey ? ' Its key is kept and is not shown again.' : ''}`
+export const MOVED_SEEN = 'Got it'
+/** What the move of an earlier version's connections leaves to say, a line for each thing. */
+export function movedLines (moved: MoveNotes): string[] {
+  const names = moved.off.join(', ')
+  const off = moved.off.length === 0
+    ? []
+    : [`Orivon turned off ${names} so that you are not billed: your Claude plan used to answer first, and it answers again only once you add the Claude Code package. To use ${moved.off.length === 1 ? 'it' : 'one'} now, press “${ROW_BUTTONS.turnOn}” on its row.`]
+  return [...off, ...moved.tied.map(({ asker, connection }) => `${asker} used to ask only ${connection}. Now it asks every connection here that is on, in this order, so what it sends can reach another service. Turn off the ones it must not use.`)]
+}
 export const removedWords = (name: string): string => `Removed ${name}.`
 
 /** The words for a request the host refused. The host states its own sentence; no answer at all reads as that. */
