@@ -47,13 +47,3 @@ export function orderForProxy (addresses: readonly string[], limit = MAX_ADDRESS
 export function keepResolverOrder (addresses: readonly string[]): string[] {
   return distinct(addresses).slice(0, MAX_ADDRESSES)
 }
-
-/** Whether a proxy's status to a CONNECT says that address could not be reached, so that the next is worth a try; a 403 or 407 ends the attempt. */
-export function nextAddressAfterStatus (status: number): boolean {
-  return status === 502 || status === 503 || status === 504
-}
-
-/** Whether the word a SOCKS proxy gives for a refused connect (the `socks` package's name for the reply) says the address was unreachable or refused. */
-export function nextAddressAfterSocks (reply: string): boolean {
-  return reply === 'NetworkUnreachable' || reply === 'HostUnreachable' || reply === 'ConnectionRefused' || reply === 'Failed'
-}

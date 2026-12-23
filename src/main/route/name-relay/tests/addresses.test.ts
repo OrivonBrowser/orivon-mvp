@@ -1,7 +1,7 @@
 // Which addresses the relay asks a proxy to connect to, in which order, and which it never sends upstream.
 
 import { describe, expect, it } from 'vitest'
-import { isInside, keepResolverOrder, MAX_ADDRESSES, nextAddressAfterSocks, nextAddressAfterStatus, orderForProxy } from '../addresses.js'
+import { isInside, keepResolverOrder, MAX_ADDRESSES, orderForProxy } from '../addresses.js'
 
 describe('an address that means the proxy\'s own machine', () => {
   it.each([
@@ -53,17 +53,5 @@ describe('for a connection the system sends outside any proxy', () => {
   it('keeps the resolver\'s order and sends an inside address as a direct connection would', () => {
     expect(keepResolverOrder(['2001:db8::1', '93.184.216.1', '127.0.0.1', '93.184.216.1'])).toEqual(['2001:db8::1', '93.184.216.1', '127.0.0.1'])
     expect(keepResolverOrder(['1.1.1.1', '1.1.1.2', '1.1.1.3', '1.1.1.4'])).toEqual(['1.1.1.1', '1.1.1.2', '1.1.1.3'])
-  })
-})
-
-describe('when the next address is worth a try', () => {
-  it('is after a proxy that says the address could not be reached, not after one that refuses or asks for a sign-in', () => {
-    for (const status of [502, 503, 504]) expect(nextAddressAfterStatus(status)).toBe(true)
-    for (const status of [400, 401, 403, 404, 407, 500, 501, 200]) expect(nextAddressAfterStatus(status)).toBe(false)
-  })
-
-  it('is after a SOCKS reply of unreachable or refused', () => {
-    for (const reply of ['NetworkUnreachable', 'HostUnreachable', 'ConnectionRefused', 'Failed']) expect(nextAddressAfterSocks(reply)).toBe(true)
-    for (const reply of ['Failure', 'NotAllowed', 'CommandNotSupported', 'AddressNotSupported', 'Rejected', '']) expect(nextAddressAfterSocks(reply)).toBe(false)
   })
 })

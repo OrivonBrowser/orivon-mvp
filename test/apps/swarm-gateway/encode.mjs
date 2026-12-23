@@ -184,11 +184,11 @@ export function buildManifest (entries, store, options = {}) {
  * A website: each file stored, a manifest naming them, the index document on `/`.
  * @param {Record<string, string | Uint8Array>} files path (no leading slash) -> content
  * @param {Map<string, Uint8Array>} store
- * @param {{ indexDocument?: string, contentTypes?: Record<string, string>, obfuscationKey?: Uint8Array, level?: number }} [options]
+ * @param {{ indexDocument?: string, errorDocument?: string, contentTypes?: Record<string, string>, obfuscationKey?: Uint8Array, level?: number }} [options]
  * @returns {string} the root reference
  */
 export function buildSite (files, store, options = {}) {
-  const entries = [{ path: '/', metadata: { 'website-index-document': options.indexDocument ?? 'index.html' } }]
+  const entries = [{ path: '/', metadata: { 'website-index-document': options.indexDocument ?? 'index.html', ...(options.errorDocument !== undefined && { 'website-error-document': options.errorDocument }) } }]
   for (const [path, content] of Object.entries(files)) {
     const bytes = typeof content === 'string' ? toBytes(content) : content
     const type = options.contentTypes?.[path]

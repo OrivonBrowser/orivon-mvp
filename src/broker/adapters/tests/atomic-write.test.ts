@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { writeFileAtomic, writeFileAtomicAsync } from '../atomic-write.js'
+import { whileHeld, whileHeldAsync, writeFileAtomic, writeFileAtomicAsync } from '../atomic-write.js'
 
 // The gates let a test make one specific step throw, without touching every other call through the real
 // module. Declared through vi.hoisted because vi.mock's factory runs before the rest of this file.
@@ -240,5 +240,31 @@ describe('writeFileAtomicAsync', () => {
     asyncGate.failCloseWith = new Error('EBADF: bad file descriptor, on its own this time')
 
     await expect(writeFileAtomicAsync(path, 'hello')).rejects.toThrow('EBADF')
+  })
+})
+
+describe('a file another program holds, on Windows', () => {
+  const refused = (code: string): Error => Object.assign(new Error(code), { code })
+
+  it('is tried again until it is let go', () => {
+    let tries = 0
+    expect(whileHeld(() => { if ((tries += 1) < 3) throw refused('EPERM'); return 'read' }, 'win32')).toBe('read')
+    expect(tries).toBe(3)
+  })
+
+  it('gives up with the error as it came when it is never let go', async () => {
+    let tries = 0
+    vi.useFakeTimers()
+    const done = expect(whileHeldAsync(async () => { tries += 1; throw refused('EBUSY') }, 'win32')).rejects.toMatchObject({ code: 'EBUSY' })
+    await vi.runAllTimersAsync()
+    await done
+    vi.useRealTimers()
+    expect(tries).toBe(6)
+  })
+
+  it.each([['linux', 'EPERM'], ['win32', 'ENOSPC']] as const)('is not tried again on %s for %s', (platform, code) => {
+    let tries = 0
+    expect(() => { whileHeld(() => { tries += 1; throw refused(code) }, platform) }).toThrow(code)
+    expect(tries).toBe(1)
   })
 })

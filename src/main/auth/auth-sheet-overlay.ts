@@ -134,6 +134,8 @@ function createAuthSheet (deps: AuthSheetDeps): (win: OverlayWindow) => OverlayH
         close()
         return undefined
       },
+      // A proxy's question is not the page's: the page that waits for the answer loads again under it.
+      staysOnNavigation: () => shownId !== null && deps.challenges.get(shownId)?.server.isProxy === true,
       closed: (reason) => {
         const id = shownId
         shownId = null
