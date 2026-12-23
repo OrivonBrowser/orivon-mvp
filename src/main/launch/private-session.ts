@@ -12,7 +12,9 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readF
 import { tmpdir, uptime } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { BUILTINS_FILE, INTEGRATIONS_DIR } from '../integrations/stored-file.js'
-import { forceSettingsFile, heldSettings } from '../settings/settings-file.js'
+import { sharedTunnelIn } from '../route/route-store.js'
+import { SHARED_INSTALLED_KEY, ownKeyOf } from '../route/tunnel-keys.js'
+import { forceSettingsFile, heldSettings, readSettingBeforeReady } from '../settings/settings-file.js'
 import { copyPackagePreferences } from './package-preferences.js'
 import { copyPublicSeed } from './public-seed.js'
 import type { PrivateTunnel } from './launch-context.js'
@@ -54,12 +56,23 @@ export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tu
     // What the packages keep for the person (`./package-preferences.ts`): a private window reads the profile's choices there, as it reads the settings.
     if (preferenceFiles !== undefined) copyPackagePreferences(from, dir, preferenceFiles)
     copyPublicSeed(home, dir)
-    if (tunnel !== undefined) forceSettingsFile(join(dir, 'settings.json'), heldSettings(tunnel))
+    if (tunnel === undefined) nameSharedTunnel(from, join(dir, 'settings.json'))
+    else forceSettingsFile(join(dir, 'settings.json'), heldSettings(tunnel))
   } catch (error) {
     removePrivateDir(dir, tmp)
     throw error
   }
   return dir
+}
+
+/**
+ * Names the copy's default tunnel by the key a new process can read for itself, where the opening profile's is the shared key of an earlier build: which tunnel that stands for is in the profile's routes, which a
+ * session is not given. Where the profile does not say, the shared key stays: no tunnel answers to it, so what follows the default is refused and no other tunnel is taken for it.
+ */
+function nameSharedTunnel (from: string, settings: string): void {
+  if (readSettingBeforeReady(settings, 'network.route.kind') !== SHARED_INSTALLED_KEY) return
+  const principal = sharedTunnelIn(from)
+  if (principal !== undefined) forceSettingsFile(settings, new Map([['network.route.kind', ownKeyOf(principal)]]))
 }
 
 /** The session says it is running, and which process it is. The boot time

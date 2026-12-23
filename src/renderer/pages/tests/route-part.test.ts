@@ -39,11 +39,11 @@ describe('RoutePart', () => {
     expect(route.last?.result).toEqual({ ok: false, reason: 'silent' })
   })
 
-  it('asks Nym to be tested by name, and keeps its answer apart from the proxy\'s', async () => {
-    const { part: route, request } = part({ nym: true, ok: true, ms: 1200 })
+  it('asks a tunnel to be tested by its key, and keeps its answer apart from the proxy\'s', async () => {
+    const { part: route, request } = part({ tunnel: true, ok: true })
     await route.test('nym', 'nym')
     expect(request).toHaveBeenCalledWith('route', { type: 'test', kind: 'nym' })
-    expect(route.last).toEqual({ key: 'nym', subject: 'nym', result: { nym: true, ok: true, ms: 1200 } })
+    expect(route.last).toEqual({ key: 'nym', subject: 'nym', result: { tunnel: true, ok: true } })
   })
 
   it('keeps what an installed tunnel\'s test found as whether it carried a connection', async () => {
@@ -75,11 +75,11 @@ describe('proxyTestWords', () => {
 })
 
 describe('Nym in the tunnel part', () => {
-  it('reads a Nym test answer, and a reason it does not know as a connection that failed', () => {
-    expect(resultOf({ nym: true, ok: true, ms: 4200 })).toEqual({ nym: true, ok: true, ms: 4200 })
-    expect(resultOf({ nym: true, ok: false, reason: 'unavailable', detail: 'not in this build' })).toEqual({ nym: true, ok: false, reason: 'unavailable', detail: 'not in this build' })
-    expect(resultOf({ nym: true, ok: false, reason: 'because' })).toEqual({ nym: true, ok: false, reason: 'failed', detail: '' })
-    expect(resultOf({ nym: true, ok: true, ms: 'slow' })).toEqual({ nym: true, ok: false, reason: 'failed', detail: '' })
+  it('reads the answer of a tunnel\'s test in the tunnel menu, and one it does not know as a connection that failed', () => {
+    expect(resultOf({ tunnel: 'Nym mixnet', ok: true, ms: 4200 })).toEqual({ tunnel: 'Nym mixnet', ok: true, ms: 4200 })
+    expect(resultOf({ tunnel: 'Nym mixnet', ok: false, detail: 'It cannot be started here.' })).toEqual({ tunnel: 'Nym mixnet', ok: false, detail: 'It cannot be started here.' })
+    expect(resultOf({ tunnel: 'Nym mixnet', ok: false, reason: 'because' })).toEqual({ tunnel: 'Nym mixnet', ok: false, detail: '' })
+    expect(resultOf({ tunnel: 'Nym mixnet', ok: true, ms: 'slow' })).toEqual({ tunnel: 'Nym mixnet', ok: false, detail: '' })
   })
 
 })

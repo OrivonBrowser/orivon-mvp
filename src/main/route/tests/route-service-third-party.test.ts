@@ -6,7 +6,7 @@ import { isolationCredentials } from '../../../broker/route/socks5.js'
 import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import { tunnelTarget } from '../tunnel-targets.js'
-import { principalOfKey, tunnelKeyOf } from '../tunnel-keys.js'
+import { keepTunnelKey, principalOfKey, tunnelKeyOf } from '../tunnel-keys.js'
 import { THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
 import { createRouteService } from '../route-service.js'
 import type { ProxySettings, RouteService, RouteServiceOptions } from '../route-service.js'
@@ -18,6 +18,8 @@ const SITE = 'https://tunnel-lover.example'
 const TOR: ActiveTunnel = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
 const OTHER: ActiveTunnel = { principal: 'integration:https://other.example#tunnel', name: 'Other' }
 const INSTALLED = tunnelTarget('integration')
+// The profile records Tor as the tunnel the shared key stands for, as its routes file does; a key recorded for none is `removed-tunnel.test.ts`.
+keepTunnelKey(TOR.principal, 'integration')
 /** The tunnel the build's packet list carries over under the key `nym`. */
 const NYM: ActiveTunnel = { principal: principalOfKey('nym') ?? '', name: 'Nym' }
 const SECRET = new Uint8Array(32).fill(7)
@@ -70,7 +72,7 @@ describe('where the third-party tunnel leaves', () => {
     expect(routes.targetOf('nym')).toEqual(tunnelTarget('nym'))
   })
 
-  it('is nowhere once the registry says none is active, so a switch to it is refused, and it waits until the registry has said', () => {
+  it('is nowhere once the registry says its tunnel is not on, so a switch to it is refused, and it waits until the registry has said', () => {
     const waiting = service('nym')
     expect(waiting.routes.targetOf('integration')).toEqual(INSTALLED)
 
@@ -86,14 +88,14 @@ describe('where the third-party tunnel leaves', () => {
     expect(other.routeSwitch.blockedFor(SITE, 'nym')).toBeUndefined()
   })
 
-  it('never hands the shared key to the tunnel the build carries over, though it is the first one on', () => {
+  it('never hands the shared key to another tunnel, the one the build carries over among them, though it is the first one on', () => {
     const { routes } = service('socks5')
     const both = tunnels(undefined)
-    both.set(NYM)
+    both.set(NYM, OTHER)
     routes.followThirdPartyTunnels(both.source)
-    expect(routes.targetOf('integration'), 'the removed tunnel is not replaced by this one').toBeUndefined()
+    expect(routes.targetOf('integration'), 'the removed tunnel is replaced by neither').toBeUndefined()
 
-    both.set(NYM, TOR)
+    both.set(NYM, OTHER, TOR)
     expect(routes.activeTunnel()?.principal).toBe(TOR.principal)
   })
 

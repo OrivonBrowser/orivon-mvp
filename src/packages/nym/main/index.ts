@@ -10,7 +10,7 @@ import { lendHostReport, lendHostValues } from '../../../main/integration-host/h
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import { NYM_ID } from '../declaration.js'
 import { NYM_PACKET } from '../listing.js'
-import { PRIVACY_KEY } from '../settings.js'
+import { EARLIER_SETTING, PRIVACY_KEY } from '../settings.js'
 import { EARLIER_ROW, carryEarlierNym } from './carry.js'
 import type { CarryDeps } from './carry.js'
 import { createPreference } from './preference-file.js'
@@ -41,11 +41,11 @@ function carryDepsOf ({ folder, settings, say, registry }: NymInputs): CarryDeps
   }
 }
 
-/** Lends the hidden page the level the profile's preference file holds, and keeps what the page tells of it. */
-export function installNymPackage (inputs: PreferenceInputs): void {
+/** Lends the hidden page the level the profile's preference file holds, or an earlier version's setting until there is one, and keeps what the page tells of it. */
+export function installNymPackage (inputs: PreferenceInputs & { readonly settings: Pick<CarryDeps['settings'], 'retiredValue'> }): void {
   const principal = integrationPrincipal(originOf(NYM_PACKET), NYM_ID)
   if (principal === null) return
-  const preference = createPreference(inputs)
+  const preference = createPreference({ ...inputs, earlier: () => inputs.settings.retiredValue(EARLIER_SETTING) })
   lendHostValues(principal, (): Record<string, string> => {
     const level = preference.read()
     return level === undefined ? {} : { [PRIVACY_KEY]: level }

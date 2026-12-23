@@ -17,7 +17,7 @@ import { nodeRowsOf } from './node-rows.js'
 import { tunnelSourceFor } from './tunnel-watch.js'
 import { setState } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
-import { describeTunnels, tunnelFactsFor, tunnelReadingsOf, tunnelsInUse } from '../route/route-domain.js'
+import { describeTunnels, reportedTunnel, tunnelFactsFor, tunnelReadingsOf, tunnelsInUse } from '../route/route-domain.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
 
@@ -102,7 +102,8 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     },
     metrics: readMetrics
   })
-  setTunnelReader(() => tunnelReadingsOf(describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] }), carried))
+  const tunnels = () => describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] })
+  setTunnelReader(() => tunnelReadingsOf(tunnels(), carried), (key) => reportedTunnel(tunnels().find((tunnel) => tunnel.key === key), carried))
   // A report names a card by what the build knows of it: a node a package of the build carries by its name, any other installed node only as installed.
   setNetworkReader(() => source.states().map((state) => {
     const row = ctx.integrations?.entries().find((entry) => entry.id === state.id)
