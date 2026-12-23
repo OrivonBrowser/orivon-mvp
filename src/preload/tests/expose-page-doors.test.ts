@@ -1,10 +1,12 @@
-// The list a view was built with, and the closures the doors ask main through: they never reject, because an error thrown over `contextBridge` arrives without its `code`.
+// The list a document asks main for, and the closures the doors ask main through: they never reject, because an error thrown over `contextBridge` arrives without its `code`.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { NO_BUDGET } from '../../main/channels.js'
+import { NO_BUDGET, PAGE_DOORS_CHANNEL } from '../../main/channels.js'
 
 const sent = vi.hoisted(() => ({ calls: [] as Array<{ method: string, payload: unknown, timeoutMs: number }>, answer: undefined as unknown, failure: undefined as unknown }))
 
-vi.mock('electron', () => ({ contextBridge: {} }))
+const page = vi.hoisted(() => ({ sendSync: vi.fn(), executeInMainWorld: vi.fn() }))
+
+vi.mock('electron', () => ({ contextBridge: { executeInMainWorld: page.executeInMainWorld }, ipcRenderer: { sendSync: page.sendSync } }))
 vi.mock('../surface/control-call.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../surface/control-call.js')>(),
   call: async (method: string, payload: unknown, timeoutMs: number) => {
@@ -14,23 +16,41 @@ vi.mock('../surface/control-call.js', async (importOriginal) => ({
   }
 }))
 
-const { doorsOf, doorRequestBridge, doorWaitBridge } = await import('../expose-page-doors.js')
-const { pageDoorsArg, providePageDoors } = await import('../../main/shell/page-doors-list.js')
+const { doorBridge, doorRequestBridge, doorWaitBridge, exposePageDoors } = await import('../expose-page-doors.js')
+const { installPageDoors } = await import('../surface/page-doors.js')
 
 beforeEach(() => {
   sent.calls = []
   sent.answer = undefined
   sent.failure = undefined
+  page.sendSync.mockReset()
+  page.executeInMainWorld.mockReset()
 })
 
 describe('the list', () => {
-  it('reads what main put on the command line, words that are not ASCII included, and nothing from an argument it cannot read', () => {
-    const drawn = [{ name: 'fixture', title: 'Portefeuille é', icon: '', methods: ['sign'], failure: 'throws' as const, declined: { code: 1 }, absent: { code: 2 } }]
-    providePageDoors(() => drawn)
-    expect(doorsOf(['electron', pageDoorsArg() as string])).toEqual(drawn)
-    providePageDoors(() => [])
-    expect(pageDoorsArg()).toBeUndefined()
-    for (const argv of [[], ['--orivon-page-doors=%%%'], ['--orivon-page-doors=e30=']]) expect(doorsOf(argv)).toEqual([])
+  const drawn = [{ name: 'fixture', title: 'Portefeuille \u00e9', icon: '', methods: ['sign'], failure: 'throws' as const, declined: { code: 1 }, absent: { code: 2 } }]
+
+  it('is asked for once, synchronously, and drawn before anything else of the page can run', () => {
+    page.sendSync.mockReturnValue(drawn)
+    exposePageDoors()
+    expect(page.sendSync).toHaveBeenCalledExactlyOnceWith(PAGE_DOORS_CHANNEL)
+    expect(page.executeInMainWorld).toHaveBeenCalledExactlyOnceWith({ func: installPageDoors, args: [doorBridge, drawn] })
+  })
+
+  it('draws nothing where there is no door, nor of an answer that is no list', () => {
+    for (const answer of [[], null, undefined, {}, 'doors']) {
+      page.sendSync.mockReturnValue(answer)
+      exposePageDoors()
+    }
+    expect(page.executeInMainWorld).not.toHaveBeenCalled()
+  })
+
+  it('costs the page its doors and nothing more when main cannot be asked', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    page.sendSync.mockImplementation(() => { throw new Error('closed') })
+    expect(() => { exposePageDoors() }).not.toThrow()
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
   })
 })
 

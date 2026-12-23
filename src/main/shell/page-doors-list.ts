@@ -1,10 +1,11 @@
-// The doors a tab's preload is built with (`preload/expose-page-doors.ts`): a value fixed when the view is made, handed over on the command line of the page's process like the app-tab
-// flag, so a door is there before the page's first script. A view built with another list than the one in force is made again at its next navigation (`tab-partition.ts`). The list is
-// the wallet's to provide; this file knows its shape only.
-import type { WebContentsView } from 'electron'
-
-/** The literal the preload reads the list after, spelled again in `preload/expose-page-doors.ts`. */
-export const PAGE_DOORS_FLAG = '--orivon-page-doors='
+// The names pages find coins under, handed to each document of a tab that asks for them (`preload/expose-page-doors.ts`): synchronously, as the document starts and before the page's first
+// script, and from memory. So a page has the names in force when it loads, and no view is made again when they change (./DESIGN.md). The list is the wallet's to provide; this file knows
+// its shape only. Tied to Electron through the IPC.
+import { ipcMain } from 'electron'
+import type { IpcMainEvent } from 'electron'
+import { PAGE_DOORS_CHANNEL } from '../channels.js'
+import { topFrameOrigin } from '../sessions/top-frame-origin.js'
+import type { ShellInstaller } from './shell-installers.js'
 
 /** What a preload draws of a door: no `asks`, which main alone reads, and of `declined` and `absent` the codes the page reads when the browser itself cannot carry a call. */
 export interface DrawnDoor {
@@ -26,25 +27,23 @@ export function providePageDoors (doors: (() => readonly DrawnDoor[]) | undefine
   provided = doors
 }
 
-const listOf = (): readonly DrawnDoor[] => provided?.() ?? []
-
-/** The argument a view's preload is built with, or undefined when there is no door. */
-export function pageDoorsArg (): string | undefined {
-  const doors = listOf()
-  return doors.length === 0 ? undefined : `${PAGE_DOORS_FLAG}${Buffer.from(JSON.stringify(doors)).toString('base64')}`
+/** The doors in force, for the top frame of a page; none for any other sender. */
+export function pageDoorsFor (event: Pick<IpcMainEvent, 'sender' | 'senderFrame'>): readonly DrawnDoor[] {
+  return topFrameOrigin(event) === undefined ? [] : provided?.() ?? []
 }
 
-/** What a page could tell of a list: everything but the pictures, which arrive after the list and must not make a view again. */
-const signature = (): string => JSON.stringify(listOf().map(({ icon: _, ...door }) => door))
-
-const builtWith = new WeakMap<WebContentsView, string>()
-
-export function noteDoorsOf (view: WebContentsView): void {
-  builtWith.set(view, signature())
-}
-
-/** Whether `view` was built with another list than the one in force. A view nobody noted (a popup, a test double) is left as it is. */
-export function doorsStale (view: WebContentsView): boolean {
-  const built = builtWith.get(view)
-  return built !== undefined && built !== signature()
+export const installPageDoorsList: ShellInstaller = {
+  name: 'page-doors-list',
+  install: () => {
+    // Always answered: the document waits on a synchronous call until it is.
+    ipcMain.on(PAGE_DOORS_CHANNEL, (event) => {
+      let doors: readonly DrawnDoor[] = []
+      try {
+        doors = pageDoorsFor(event)
+      } catch (error) {
+        console.error('[shell] the names a page finds coins under could not be read:', error)
+      }
+      event.returnValue = doors
+    })
+  }
 }

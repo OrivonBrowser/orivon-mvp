@@ -1,4 +1,4 @@
-// The page doors: the `window` names integrations declare (a Crypto's `page`), installed into an ordinary tab's main world from the list the view was built with. Everything a door
+// The page doors: the `window` names integrations declare (a Crypto's `page`), installed into an ordinary tab's main world from the list main answered as the document started. Everything a door
 // answers is asked of main over two control methods, `door.request` and `door.wait`, which carry it out as the origin's own code calls; nothing here knows a method, a coin or a key,
 // and no code of an integration runs in the page.
 //

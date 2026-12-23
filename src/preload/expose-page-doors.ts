@@ -1,24 +1,15 @@
-// Installs the page doors into an ordinary tab's main world (./surface/page-doors.ts), from the list the view was built with (`--orivon-page-doors=`, `main/shell/page-doors-list.ts`),
-// with the two closures they reach the main process through. Called from ./ordinary-tab.ts, after core's own names, so a door never takes one of them.
-import { contextBridge } from 'electron'
+// Installs the page doors into an ordinary tab's main world (./surface/page-doors.ts), from the list main answers as the document starts (`main/shell/page-doors-list.ts`), with the
+// two closures they reach the main process through. Called from ./ordinary-tab.ts, after core's own names, so a door never takes one of them.
+import { contextBridge, ipcRenderer } from 'electron'
+import { PAGE_DOORS_CHANNEL } from '../main/channels.js'
 import { call, TIMEOUT_MS } from './surface/control-call.js'
 import { installPageDoors } from './surface/page-doors.js'
 import type { DoorBridge, DoorPollReply, DoorReply, DrawnDoor } from './surface/page-doors.js'
 
-/** Spelled again from `main/shell/page-doors-list.ts`: the preload imports no code of main but the channels. */
-const FLAG = '--orivon-page-doors='
-
-/** The doors of `argv`, or none. The list is main's, checked there; what cannot be read draws nothing. */
-export function doorsOf (argv: readonly string[]): readonly DrawnDoor[] {
-  const given = argv.find((each) => each.startsWith(FLAG))
-  if (given === undefined) return []
-  try {
-    const bytes = Uint8Array.from(atob(given.slice(FLAG.length)), (character) => character.charCodeAt(0))
-    const doors: unknown = JSON.parse(new TextDecoder().decode(bytes))
-    return Array.isArray(doors) ? doors as DrawnDoor[] : []
-  } catch {
-    return []
-  }
+/** The doors in force. Asked synchronously: the page's first script must find them, so an answer that came later would be too late. The list is main's, checked there. */
+export function askDoors (): readonly DrawnDoor[] {
+  const doors: unknown = ipcRenderer.sendSync(PAGE_DOORS_CHANNEL)
+  return Array.isArray(doors) ? doors as DrawnDoor[] : []
 }
 
 function transportFailure (error: unknown): DoorReply {
@@ -52,10 +43,10 @@ export const doorBridge: DoorBridge = { request: doorRequestBridge, wait: doorWa
 
 /** Fail-open like `exposeFetchRoute()`: a page without a door is degraded, not broken, so a failure is logged and the rest of the preload goes on. */
 export function exposePageDoors (): void {
-  const doors = doorsOf(process.argv)
-  if (doors.length === 0 || typeof contextBridge.executeInMainWorld !== 'function') return
+  if (typeof contextBridge.executeInMainWorld !== 'function') return
   try {
-    contextBridge.executeInMainWorld({ func: installPageDoors, args: [doorBridge, doors] })
+    const doors = askDoors()
+    if (doors.length > 0) contextBridge.executeInMainWorld({ func: installPageDoors, args: [doorBridge, doors] })
   } catch (error) {
     console.error('[orivon] the page doors were not installed', error)
   }
