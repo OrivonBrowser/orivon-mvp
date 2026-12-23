@@ -205,7 +205,7 @@ export const routeSubsystem: Subsystem = {
       return systemSession
     }
     // Ordinary hosts only: a name the verifier serves is asked of the session that holds the copy below, which is never this one.
-    setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url), async (url) => await askHolderOfCopy(systemMirrorSession(), url))
+    setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url), async (url) => await askHolderOfCopy(systemMirrorSession(), url), systemProxySession)
     // Made now, so that the first question finds its proxy set.
     systemProxySession()
     // Orivon's own direct requests and the lookups about a website set to off go through a session of their own that follows the system as the controller sets it (`systemConfig`), never the one above.

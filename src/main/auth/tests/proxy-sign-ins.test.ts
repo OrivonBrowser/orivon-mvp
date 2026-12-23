@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Credentials } from '../auth-queue.js'
 import { ProxySignIns } from '../proxy-sign-ins.js'
-import type { ProxyAnswer, ProxyAsk, ProxyServer } from '../proxy-sign-ins.js'
+import type { ProxyAnswer, ProxyAsk, ProxyServer, ProxySignInDeps } from '../proxy-sign-ins.js'
 
 const CORP: ProxyServer = { transport: 'http', host: 'proxy.corp', port: 3128, kind: 'basic', realm: 'corp' }
 const RIGHT: Credentials = { username: 'ann', password: 'right' }
@@ -21,7 +21,7 @@ interface World {
   readonly asks: boolean[]
 }
 
-function world (waiting: string[] = []): World {
+function world (waiting: string[] = [], attempt?: ProxySignInDeps<string>['attempt']): World {
   const sheets: Sheet[] = []
   const log: string[] = []
   const w: Omit<World, 'signIns'> & { signIns?: ProxySignIns<string> } = { sheets, log, waiting, front: waiting[0] ?? '', given: 0, renewed: 0, asks: [] }
@@ -34,6 +34,7 @@ function world (waiting: string[] = []): World {
       sheets.push(sheet)
       return () => { sheet.gone = true }
     },
+    ...(attempt === undefined ? {} : { attempt }),
     changed: () => { w.asks.push(w.signIns?.asks() ?? false) },
     given: () => { w.given += 1 },
     renewed: () => { w.renewed += 1 },
@@ -358,5 +359,103 @@ describe('what is written down', () => {
     await second
     expect(w.log).toEqual(["the system's proxy asks for a sign-in", "the sign-in to the system's proxy was turned away", "the system's proxy asks for a sign-in", "a sign-in to the system's proxy was given"])
     for (const spy of spies) { expect(spy).not.toHaveBeenCalled(); spy.mockRestore() }
+  })
+})
+
+describe('an answer nobody has tried yet', () => {
+  const URL_OF_IT = 'https://server.test/'
+  /** A world whose trials end with the words of `say`, one after another. */
+  function trying (waiting: string[]): { w: World, tried: Array<{ readonly server: ProxyServer, readonly answer: Credentials, readonly url: string }>, ended: () => boolean, say: (word: 'taken' | 'refused' | undefined) => Promise<void> } {
+    const tried: Array<{ readonly server: ProxyServer, readonly answer: Credentials, readonly url: string }> = []
+    let end: (word: 'taken' | 'refused' | undefined) => void = () => {}
+    let last: AbortSignal | undefined
+    const w = world(waiting, async (server, answer, url, moved) => { tried.push({ server, answer, url }); last = moved; return await new Promise((resolve) => { end = resolve }) })
+    return { w, tried, ended: () => last?.aborted === true, say: async (word) => { end(word); await new Promise((resolve) => { setImmediate(resolve) }) } }
+  }
+  const met = (ask: Partial<ProxyAsk<string>> = {}): ProxyAsk<string> => own({ url: URL_OF_IT, ...ask })
+
+  it('is tried by one request, however many pages, requests and nodes wait, and a refused one reaches none of them', async () => {
+    const { w, tried, say } = trying(['site.eth'])
+    const all = [...Array.from({ length: 20 }, async () => await w.signIns.ask(met())), w.signIns.ask({ server: CORP, from: 'page', tab: 'news', url: URL_OF_IT }), w.signIns.ask(own({ from: 'node' }))]
+    w.sheets[0]?.end({ username: 'ann', password: 'typo' })
+    expect(tried).toEqual([{ server: CORP, answer: { username: 'ann', password: 'typo' }, url: URL_OF_IT }])
+    // More arrive before the proxy has said anything.
+    all.push(w.signIns.ask(met()))
+    expect(await w.signIns.ask(met({ knownOnly: true }))).toEqual(NONE)
+    expect(await Promise.all(all.map(now))).toEqual(all.map(() => 'waiting'))
+    await say('refused')
+    expect(await Promise.all(all.map(now)), 'they wait for the next answer').toEqual(all.map(() => 'waiting'))
+    expect(w.sheets.slice(1)).toMatchObject([{ first: false, username: 'ann' }])
+    expect([w.given, w.renewed, w.signIns.asks()]).toEqual([0, 0, true])
+    w.sheets[1]?.end(RIGHT)
+    await say('taken')
+    expect(await Promise.all(all)).toEqual(all.map(() => ({ ...RIGHT, revision: 1, taken: true })))
+    expect(tried).toHaveLength(2)
+    expect([w.given, w.renewed, w.signIns.asks()]).toEqual([1, 1, false])
+  })
+
+  it('is given to everybody when the proxy says nothing of it in time', async () => {
+    const { w, say } = trying(['site.eth'])
+    const all = [w.signIns.ask(met()), w.signIns.ask(met())]
+    w.sheets[0]?.end(RIGHT)
+    await say(undefined)
+    expect(await Promise.all(all)).toEqual(all.map(() => ({ ...RIGHT, revision: 1 })))
+    expect(w.given).toBe(1)
+  })
+
+  it('stands, once the proxy took it, whatever it says to a node', async () => {
+    const { w, say } = trying(['site.eth'])
+    const node = w.signIns.ask(met({ from: 'node' }))
+    w.sheets[0]?.end(RIGHT)
+    await say('taken')
+    await node
+    expect(await w.signIns.ask(met({ from: 'node', tried: 1 }))).toEqual({ none: 'stands' })
+  })
+
+  it('raises no sheet while it is tried, and a page that goes meanwhile is out of it', async () => {
+    const { w, say } = trying(['site.eth'])
+    const left = w.signIns.ask({ server: CORP, from: 'page', tab: 'left', opened: true, url: URL_OF_IT })
+    const stays = w.signIns.ask(met())
+    w.sheets[0]?.end(RIGHT)
+    w.front = 'site.eth'
+    w.signIns.tabShown('site.eth', true)
+    w.signIns.tabChanged('left', false)
+    expect(w.signIns.pageLoading(true)).toBe(false)
+    expect(await left).toEqual(NONE)
+    expect(w.sheets).toHaveLength(1)
+    await say('taken')
+    expect(await stays).toMatchObject(RIGHT)
+  })
+
+  it('goes to nobody when the system\'s proxy moved before the word came', async () => {
+    const { w, say, ended } = trying(['site.eth'])
+    const answer = w.signIns.ask(met())
+    w.sheets[0]?.end(RIGHT)
+    expect(ended()).toBe(false)
+    w.signIns.proxyMoved()
+    expect(ended(), 'the trial itself ends too').toBe(true)
+    expect(await answer).toEqual(NONE)
+    await say('taken')
+    expect(await w.signIns.ask(met({ knownOnly: true }))).toEqual(NONE)
+    expect(w.given).toBe(0)
+  })
+
+  it('is asked for no more when it was refused and no page waits by then', async () => {
+    const { w, say } = trying(['site.eth'])
+    const answer = w.signIns.ask(met())
+    w.sheets[0]?.end(RIGHT)
+    w.waiting = []
+    await say('refused')
+    expect(await answer).toEqual(NONE)
+    expect(w.sheets).toHaveLength(1)
+  })
+})
+
+describe('a proxy that names another realm each time', () => {
+  it('fills nothing: what is remembered of it stays bounded, and it is one question for the person', async () => {
+    const w = world()
+    for (let at = 0; at < 2_000; at += 1) await w.signIns.ask(own({ server: { ...CORP, realm: `${String(at)}${'x'.repeat(1_000)}` } }))
+    const { unanswered } = w.signIns as unknown as { unanswered: ReadonlySet<string> }
+    expect(unanswered.size).toBeLessThanOrEqual(100)
   })
 })
