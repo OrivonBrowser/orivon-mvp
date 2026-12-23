@@ -7,6 +7,7 @@ import { sharedPageTracker } from '../children/children-subsystem.js'
 import type { BareWorkerConsentStatus } from '../consent/bare-worker-consent.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import type { RouteService } from '../route/route-service.js'
+import { onTabRoutesMoved } from '../route/tab-tunnel.js'
 import { systemProxyFor } from '../route/system-proxy.js'
 import { setBareReportSource } from './bare-report.js'
 import type { AllowListState, RuntimePin } from './bare-report.js'
@@ -52,7 +53,8 @@ export function createBareSubsystem (makeParts: (ctx: SubsystemContext) => BareL
         return ctx.routes
       }
       const facts: RouteFacts = {
-        isRouted: (origin) => routes().hub.isRouted(origin),
+        // The route of the origin, not `isRouted`, which does not know that a tab shows the website on a tunnel.
+        isRouted: (origin) => routes().hub.routeFor(origin) !== undefined,
         everywhere: () => routes().everywhere(),
         systemProxy: async () => await systemProxyFor(GENERIC_PROXY_PROBE_URL)
       }
@@ -61,7 +63,11 @@ export function createBareSubsystem (makeParts: (ctx: SubsystemContext) => BareL
         allowList: parts.allowList,
         readerRefusal: parts.readerRefusal,
         routeRefusal: async (origin) => await routeRefusal(facts, origin),
-        onRouteChange: (listener) => routes().hub.onChange(() => { listener() }),
+        onRouteChange: (listener) => {
+          const hub = routes().hub.onChange(() => { listener() })
+          const tabs = onTabRoutesMoved(listener)
+          return () => { hub(); tabs() }
+        },
         runtime: parts.runtime.resolve,
         declaration: async (origin) => {
           try {
