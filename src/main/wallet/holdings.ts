@@ -147,7 +147,11 @@ export function createWalletHoldings (deps: HoldingsDeps): WalletHoldings {
     if (sources.length === 0) return none
     const answer = await money.holdings(sources, [query.asset])
     const holding = answer.ok ? answer.value.holdings.find((each) => each.asset === query.asset) : undefined
-    if (!answer.ok || holding === undefined) return none
+    if (!answer.ok || holding === undefined) {
+      // In constant words and the code alone: the report tells a balance not read from none held, and names no address.
+      console.warn(`[wallet] no balance of ${query.code} was read`)
+      return none
+    }
     return { balance: { state: 'ready', units: holding.units, badge: badgeOf(query.code, money.by.name, holding, answer.value.reads) }, ...(holding.usd === undefined ? {} : { usd: holding.usd }) }
   }
 
