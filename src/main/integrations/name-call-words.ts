@@ -2,7 +2,8 @@
 // Every sentence is the browser's own. A refusal names the integration, and the contract by its address once that is well formed,
 // and never repeats text a declaration wrote.
 import type { NameCallContract } from '../../contracts/index.js'
-import { chainTitle } from '../../trust/payment-pins.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
+import { ETH_READ_NETWORKS, ethReadNetworkOf } from '../standards/routed-proven-read.js'
 import { NAME_CALL_LIMITS } from './name-call-check.js'
 import type { NameCallRefusal } from './name-call-check.js'
 
@@ -14,6 +15,13 @@ const NAME_CALLS_RISK = 3
 
 const ADDRESS = /^0x[0-9a-f]{40}$/
 const ENDING = /^\.[a-z0-9-]{1,63}$/
+
+/** A network as the standard of its node names it, such as "the Sepolia network"; `network <id>` for one the browser reads no node of. */
+function chainTitle (chainId: number): string {
+  const network = ethReadNetworkOf(chainId)
+  const module = network === undefined ? undefined : OFFICIAL_MODULES.find(({ code }) => ETH_READ_NETWORKS[network].code === `${code}_READONLY`)
+  return module === undefined ? `network ${String(chainId)}` : `the ${module.title}`
+}
 
 const count = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? '' : 's'}`
 

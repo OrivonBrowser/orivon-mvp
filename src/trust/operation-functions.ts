@@ -16,7 +16,7 @@ export const FUNCTION_SKIPS = [
 
 export type FunctionSkip = typeof FUNCTION_SKIPS[number]
 
-/** One function a provider explains. Structurally what `src/packages/wallet/eth/told/explained-call.ts` takes in, plus the mark a key this client does not know leaves. */
+/** One function a provider explains. Structurally what a Crypto takes in to explain a call, plus the mark a key this client does not know leaves. */
 export interface ScoreFunction {
   readonly selector: string
   readonly signature: string

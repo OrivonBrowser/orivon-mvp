@@ -128,7 +128,7 @@ it('[app:name-resolver-declared-contracts-update-reads-nothing-until-confirmed] 
       await call(phased.app, 'install', `${ORIGIN}/`)
       const adding = await waitQuestion(phased.app, 90_000)
       await adding.waitForSelector('.q:not(.arming)')
-      check('the question has the row for the one contract', (await readQuestion(adding)).choices.some((row) => row.startsWith('Reads calls to 1 contract on the main network for .fixturens names')))
+      check('the question has the row for the one contract', (await readQuestion(adding)).choices.some((row) => row.startsWith('Reads calls to 1 contract on the Ethereum network for .fixturens names')))
       await answerQuestion(phased.app, 'Add to browser')
       check('the resolver is added', await settled(phased.app, 'outcomes') === 'installed')
       check(`it holds the claim function alone (${JSON.stringify(declaredBy(phased.userData))})`, JSON.stringify(declaredBy(phased.userData)) === JSON.stringify([`${REGISTRY}: claim(bytes32)`]))

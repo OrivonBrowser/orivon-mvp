@@ -99,6 +99,7 @@ import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 import { createFatalExit } from './startup/fatal-exit.js'
 import { endStartAtCritical, recordFatal } from './startup/record-fatal.js'
+import { makeListenerRoom } from './listener-room.js'
 
 // Do not add `ozone-platform: x11` here: the GPU process crashes under XWayland.
 // A window that never appears is `shell/window-frame.ts`'s `showOnce` (README.md, Design notes).
@@ -191,11 +192,6 @@ app.on('before-quit', (event) => {
 /** A private directory a crash left is removed a while after start, when nothing else needs the disk. */
 const SWEEP_DELAY_MS = 20_000
 
-/** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
-const APP_LISTENER_ROOM = 24
-/** And what each of those installers watches on every WebContents reaches that default before a view's own watchers subscribe. */
-const CONTENTS_LISTENER_ROOM = 14
-
 export { recordFatal }
 
 /** Starts the browser this process is. */
@@ -211,10 +207,9 @@ export function boot (runtime: Runtime): void {
   printStartupLineAtCap()
   // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
   moveLongNamedPartitionFolders(runtime.dir)
-  app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
+  makeListenerRoom(app)
   // Before any session: each one asks for its spelling dictionary as it is made (spellcheck/README.md).
   const dictionaries = holdDictionaries(app)
-  app.on('web-contents-created', (_event, contents) => { contents.setMaxListeners(Math.max(contents.getMaxListeners(), CONTENTS_LISTENER_ROOM)) })
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.
   applyGlobalPrivacyControl(app.commandLine, readSettingBeforeReady(join(runtime.dir, 'settings.json'), 'privacy.globalPrivacyControl'))
   // The same, for the opt-in that gives an X11 session WebGPU (graphics/README.md).
