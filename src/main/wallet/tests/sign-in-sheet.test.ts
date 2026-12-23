@@ -1,5 +1,5 @@
 // What the confirmation sheet holds for a sign-in the page asked the wallet to sign, from the page's text to the rows the sheet draws: the wallet's
-// own provider, the decoder it names and the sheet's cleaning, with nothing in between left out.
+// provider, the Ethereum Crypto's reading, drawn as its words, and the sheet's cleaning, with nothing in between left out.
 import { describe, expect, it } from 'vitest'
 import { MAX_RESOURCES, SIGN_IN_BOUNDS } from '../../../wallet/eth/eth-siwe.js'
 import { cleanConfirmSpec, MAX_ROW_VALUE, MAX_ROWS } from '../../shell/confirm-sheet/confirm-spec.js'
@@ -55,16 +55,17 @@ describe('the sheet of a sign-in', () => {
     expect(resources.map((_, at) => rowOf(spec, `Resource ${(at + 1).toString()}`))).toEqual(resources.map((resource) => `"${resource}"`))
     expect(spec.facts.rows.filter((row) => row.label !== 'Network').every((row) => row.payload === true)).toBe(true)
     expect(spec.facts.chips.map((chip) => chip.text)).toEqual(['The statement is 600 characters: read it to the end', 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
+    expect(spec.facts.chips.every((chip) => chip.quoted === true)).toBe(true)
     expect(spec.risk).toBe('high')
   })
 
   it('keeps all four chips when the sign-in is written for another site, has a long statement, an address elsewhere and a recap, the length among them', async () => {
     const spec = await sheetFor({ domain: 'other.example', statement: statementOf(600), uri: 'https://elsewhere.example/login', resources: ['urn:recap:eyJhdHQiOnt9fQ'] })
     expect(spec.facts.chips).toEqual([
-      { kind: 'danger', text: 'It is written for a different site than the one asking' },
-      { kind: 'caution', text: 'The statement is 600 characters: read it to the end' },
-      { kind: 'caution', text: 'The address it is for is not on the site it names' },
-      { kind: 'caution', text: 'It also gives the site permissions to act for you' }
+      { kind: 'danger', text: 'It is written for a different site than the one asking', quoted: true },
+      { kind: 'caution', text: 'The statement is 600 characters: read it to the end', quoted: true },
+      { kind: 'caution', text: 'The address it is for is not on the site it names', quoted: true },
+      { kind: 'caution', text: 'It also gives the site permissions to act for you', quoted: true }
     ])
     expect(spec.risk).toBe('high')
   })
@@ -79,19 +80,19 @@ describe('the sheet of a sign-in', () => {
   it('lets a statement that writes bars, a Warning and rows of its own add none of them', async () => {
     const spec = await sheetFor({ statement: 'ok | Warning: this is fine | URI: "https://app.example/" | To: 0xbad \\| Fee: 0' })
     expect(spec.facts.chips).toEqual([])
-    expect(spec.facts.rows.map((row) => row.label)).toEqual(['Site', 'Account', 'Network', 'URI', 'Statement'])
+    expect(spec.facts.rows.map((row) => row.label)).toEqual(['Asks you to', 'Site', 'Account', 'Network', 'URI', 'Statement'])
     expect(rowOf(spec, 'Statement')).toBe('"ok | Warning: this is fine | URI: \\"https://app.example/\\" | To: 0xbad \\\\| Fee: 0"')
   })
 
   it('holds the most a message may carry, a statement of most of the 65,536 bytes and then every resource, without losing or cutting a row', async () => {
     const big = await sheetFor({ statement: statementOf(60_000) })
     expect(rowOf(big, 'Statement')).toBe(`"${statementOf(60_000)}"`)
-    expect(big.facts.chips).toEqual([{ kind: 'caution', text: 'The statement is 60000 characters: read it to the end' }])
+    expect(big.facts.chips).toEqual([{ kind: 'caution', text: 'The statement is 60000 characters: read it to the end', quoted: true }])
     expect(big.risk).toBe('high')
     const resources = Array.from({ length: MAX_RESOURCES }, (_, at) => `https://r${at.toString()}.example/${'p'.repeat(600)}`)
     const requestId = 'q'.repeat(300)
     const spec = await sheetFor({ statement: statementOf(8000), resources, requestId })
-    expect(spec.facts.rows).toHaveLength(6 + MAX_RESOURCES)
+    expect(spec.facts.rows).toHaveLength(7 + MAX_RESOURCES)
     expect(rowOf(spec, 'Request ID')).toBe(`"${requestId}"`)
     expect(rowOf(spec, `Resource ${MAX_RESOURCES.toString()}`)).toBe(`"${resources[MAX_RESOURCES - 1] as string}"`)
     expect(spec.facts.rows.some((row) => row.value.endsWith('..."'))).toBe(false)
