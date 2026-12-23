@@ -30,7 +30,6 @@ async function updating (spelled: string | null, held: HeldAddresses) {
     return rows.find((row) => row.publicKey.join() === (args[1] as Uint8Array).join())?.address ?? spelled
   })
   const addressesHeld = vi.fn(async () => held)
-  Object.assign(made.deps, { onePath: true })
   const up = updatesRig(made, { nodes, extras: { addressesHeld } })
   expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
   const row = made.integrations.entries().find((entry) => !entry.builtIn)
