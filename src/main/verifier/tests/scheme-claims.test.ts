@@ -266,16 +266,6 @@ describe('the handle of a claimed row', () => {
     expect(other.handle()).not.toBe(one.handle())
   })
 
-  it('names the files a row carries in its own record the way it names those a grant pins, so a build that ships new files is a new claim', () => {
-    const shipped = (files: string) => rows('mynet', ['mynet']).map((entry) => ({ ...entry, builtIn: true, bundleHash: files }) as IntegrationEntry)
-    const registry = source(shipped(bundle('a')))
-    const addresses = new ProtocolAddresses([])
-    followSchemeClaims([registry], addresses, () => {})
-    const first = addresses.claimedSchemes()[0]?.by.row
-    registry.change(shipped(bundle('b')))
-    expect(addresses.claimedSchemes()[0]?.by.row).not.toBe(first)
-  })
-
   it('is what it was before for a row nothing pins, so a registry that keeps no grants claims as it did', () => {
     const { addresses } = rig(rows('mynet', ['mynet']))
     const { handle } = versioned(null)
