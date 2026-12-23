@@ -85,8 +85,9 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       check('and the page is read once the person allows it', callsOf(again.card)[0] === 'WEB_FETCH_0_1 fetchText: done' && hits(HOST_A).join() === '/plain,/plain')
 
       // ---- 3. a website the person refused stays refused in Auto, with no question ----
-      const refused = await sendTask(journey, panel, [callStep('f3', FETCH, { url: plainB }, 'Reading the other site.'), finalStep('I could not read it.')], `Please read ${plainB}`, [{ kind: 'question', press: 'Not now' }])
-      check(`Manual asked about the other website and Not now sent nothing to it (${JSON.stringify([questionOf(refused.sheets[0]).title, hits(HOST_B)])})`, questionOf(refused.sheets[0]).title === 'Read a web page?' && hits(HOST_B).length === 0)
+      // An address the person typed is one the browser did not show the agent, so it asks about the address first, and then for the website.
+      const refused = await sendTask(journey, panel, [callStep('f3', FETCH, { url: plainB }, 'Reading the other site.'), finalStep('I could not read it.')], `Please read ${plainB}`, [{ kind: 'question', press: 'Allow once' }, { kind: 'question', press: 'Not now' }])
+      check(`Manual asked about the other website and Not now sent nothing to it (${JSON.stringify([refused.sheets.map((sheet) => questionOf(sheet).title), hits(HOST_B)])})`, refused.sheets.map((sheet) => questionOf(sheet).title).join('|') === 'Read this address?|Read a web page?' && hits(HOST_B).length === 0)
       check('the person puts the agent in Auto', await setMode('auto') === 'auto')
       const stays = await sendTask(journey, panel, [callStep('f4', FETCH, { url: plainB }, 'Trying the other site again.'), finalStep('Still refused.')], `Please read ${plainB} once more`)
       check(`in Auto the refused website is refused again with no question and nothing is sent to it (${JSON.stringify(callsOf(stays.card))})`, !callsOf(stays.card)[0]?.startsWith('WEB_FETCH_0_1 fetchText: done') && hits(HOST_B).length === 0 && await nobodyAsked())
@@ -94,8 +95,8 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       // ---- 3b. Edit automatically is not Auto: a website it has not read asks as it always did ----
       const plainC = served.url(HOST_C, '/plain')
       check('the person puts the agent in Edit automatically', await setMode('edits') === 'edits')
-      const edits = await sendTask(journey, panel, [callStep('f5', FETCH, { url: plainC }, 'Reading a third site.'), finalStep('I did not read it.')], `Please read ${plainC}`, [{ kind: 'question', press: 'Not now' }])
-      check(`Edit automatically asks about the third website and Not now sends nothing to it (${JSON.stringify([questionOf(edits.sheets[0]).title, hits(HOST_C)])})`, questionOf(edits.sheets[0]).title === 'Read a web page?' && hits(HOST_C).length === 0)
+      const edits = await sendTask(journey, panel, [callStep('f5', FETCH, { url: plainC }, 'Reading a third site.'), finalStep('I did not read it.')], `Please read ${plainC}`, [{ kind: 'question', press: 'Allow once' }, { kind: 'question', press: 'Not now' }])
+      check(`Edit automatically asks about the third website and Not now sends nothing to it (${JSON.stringify([edits.sheets.map((sheet) => questionOf(sheet).title), hits(HOST_C)])})`, edits.sheets.map((sheet) => questionOf(sheet).title).join('|') === 'Read this address?|Read a web page?' && hits(HOST_C).length === 0)
       check('the person puts the agent back in Auto', await setMode('auto') === 'auto')
 
       // ---- 4. Auto builds, keeps and publishes a site: no plan card, no sheet for the calls, no browser question; the change of the name fails, nothing having answered it ----
