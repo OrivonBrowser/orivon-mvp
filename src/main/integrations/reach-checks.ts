@@ -18,7 +18,7 @@ import { transportOf } from './account-checks.js'
 import { egressKeys, notOrivonsCode, programNotForAModel, sendsOut, sendsOutBesideKeys, unknownReach } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { PlannedUse } from './planned-uses.js'
-import { REACH_CLASS_BY_TYPE, SECRET_HOLDERS, TAB_PAGE_TYPES, answerReachesTab, listedChannels } from './reach-tables.js'
+import { REACH_CLASS_BY_TYPE, SECRET_HOLDERS, TAB_PAGE_TYPES, answerReachesTab, isOfficialModule, listedChannels } from './reach-tables.js'
 
 /** What the reach checks read of the browser's standards: the codes' definitions, the groups a code covers and who may call each group. */
 export type ReachView = Pick<StandardRegistryView, 'lookup' | 'groupsFor' | 'isBrowserOnly' | 'isCoreAnswered'>
@@ -91,15 +91,14 @@ function keysBesideDataOut (type: Integration['type'], uses: readonly PlannedUse
 }
 
 /**
- * A program runs for an AI model only: a declaration that names one is refused unless every code it provides is a model node's. A code this build holds no
- * definition of is no model's, except a site's own (`@`) while the plan is read, which is read before the site's standards are: the run checks ask again
- * over them (`item-run-checks.ts`), with `unknownToo`.
+ * A program runs for an AI model only: a declaration that names one is refused unless every code it provides is a model node's and Orivon's own. What a code of a third
+ * party is for is its definer's word, so an integration could define one of its own and call it a model's. A code this build holds no definition of is no model's.
  */
-export function programRefusals (declaration: Integration, view: Pick<StandardRegistryView, 'lookup'>, unknownToo = false): readonly UseRefusal[] {
+export function programRefusals (declaration: Integration, view: Pick<StandardRegistryView, 'lookup'>): readonly UseRefusal[] {
   if (!runsPrograms(declaration)) return []
   return providesOf(declaration).filter((code) => {
     const module = view.lookup(code)
-    return module === null ? unknownToo || !code.includes('@') : nodeKindOf(module) !== 'model'
+    return module === null || !isOfficialModule(module) || nodeKindOf(module) !== 'model'
   }).slice(0, 1).map((code) => ({ code, refusal: programNotForAModel(declaration.name) }))
 }
 

@@ -233,7 +233,7 @@ export interface Capabilities {
   readonly bare?: BareCapability
   /**
    * Programs the person installed that the browser starts and exchanges lines of text with (`OrivonNative`, `integration-host-native.ts`). An INTEGRATION's only, and only a `network-node`
-   * whose every code is an AI model's (`nodeKind` `model`): a site's manifest that declares it is refused, and no site is ever granted it.
+   * whose every code is Orivon's own code of an AI model (`nodeKind` `model`, no definer): a site's manifest that declares it is refused, and no site is ever granted it.
    */
   readonly native?: NativeCapability
   /**
