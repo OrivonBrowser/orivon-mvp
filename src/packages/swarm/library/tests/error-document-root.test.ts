@@ -7,15 +7,19 @@ import type { Server } from 'node:https'
 import { buildSite } from '../../../../../test/apps/swarm-gateway/encode.mjs'
 import type { FetchResponse } from '../../../../loader/fetch/budget.js'
 import { fetchManifestAtRoot } from '../../../../loader/fetch/manifest-at-root.js'
-import { ENS } from '../../../ens/descriptor.js'
-import { defineProtocol } from '../../../protocol.js'
-import { ProtocolRegistry } from '../../../registry.js'
-import { createSwarmGatherer } from '../../../swarm/gatherer.js'
-import { referenceCid } from '../../../swarm/reference.js'
-import { A, fakeSwarm } from '../../../swarm/tests/swarm.test-helpers.js'
-import { createRunCertificate } from '../certificate.js'
-import { createVerifierServer } from '../server.js'
-import { RoutedSites, Sites } from '../sites.js'
+import { defineProtocol } from '../../../../protocols/protocol.js'
+import { ProtocolRegistry } from '../../../../protocols/registry.js'
+import { swarmContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { ENS } from '../../../../protocols/tests/ens-descriptor.js'
+import type { DataGatherer } from '../../../../protocols/resolution/providers.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
+import { createRunCertificate } from '../../../../protocols/verifier-host/serve/certificate.js'
+import { RoutedSites } from '../../../../protocols/verifier-host/serve/routed-sites.js'
+import { createVerifierServer } from '../../../../protocols/verifier-host/serve/server.js'
+import { WITH_SWARM, sitesOf, swarmRowOf } from '../../../../protocols/verifier-host/serve/tests/ipfs-row.test-helpers.js'
+import { createSwarmGatherer } from '../gatherer.js'
+import { referenceCid } from '../reference.js'
+import { A, fakeSwarm } from './swarm.test-helpers.js'
 
 const store = new Map<string, Uint8Array>()
 const FILES = { 'index.html': 'home', 'oops.html': 'no such page' }
@@ -23,19 +27,31 @@ const roots: Record<string, string> = {
   'plain.eth': referenceCid(buildSite(FILES, store)),
   'styled.eth': referenceCid(buildSite(FILES, store, { errorDocument: 'oops.html' }))
 }
+const reader = createSwarmGatherer({ fetch: fakeSwarm(store).fetch, endpoints: [A], feedIndexes: { highest: () => undefined, record: () => {} } })
+/** The reader as the package tells the host of its mounts: the content it read is an identity, `cid:<cid>`. */
+const reported: DataGatherer = {
+  ...reader,
+  mount: async (...call) => {
+    const site = await reader.mount(...call)
+    return { ...site, root: { identity: `cid:${site.root.cid}` } }
+  }
+}
 const registry = new ProtocolRegistry([defineProtocol(ENS, {
-  resolvers: [{ id: 'stub', namespaces: ['.eth'], resolve: async (name) => [{ type: 'contenthash', pointer: { kind: 'swarm', cid: roots[name]! }, provenance: { via: 'fixture' } }] }],
-  gatherers: [createSwarmGatherer({ fetch: fakeSwarm(store).fetch, endpoints: [A], feedIndexes: { highest: () => undefined, record: () => {} } })]
+  resolvers: [{ id: 'stub', namespaces: ['.eth'], resolve: async (name) => [{ type: 'contenthash', pointer: swarmContent(roots[name]!), provenance: { via: 'fixture' } }] }],
+  sources: [swarmRowOf(reported)]
 })])
+
+const sites = (): ReturnType<typeof sitesOf> => sitesOf(registry, undefined, undefined, undefined, undefined, undefined, WITH_SWARM)
 
 let server: Server
 let port: number
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), createRunCertificate())
+  routeDomains('eth')
+  server = createVerifierServer(registry, new RoutedSites(sites(), sites), createRunCertificate())
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
-afterAll(() => { server.close() })
+afterAll(() => { server.close(); routeNothing() })
 
 /** The loader's fetch, with the name reached where the browser's own resolver rule sends it. */
 async function fromServer (url: string, _addresses: readonly string[], _signal: AbortSignal, headers: Record<string, string> = {}): Promise<FetchResponse> {

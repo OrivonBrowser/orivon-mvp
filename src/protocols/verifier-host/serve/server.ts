@@ -419,6 +419,8 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       'cache-control': etag === undefined || !plain ? 'no-store' : 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
       ...(etag === undefined || !plain ? {} : { etag }),
+      // A site's own 404 page still says which root has no such path, as `sendError` does: see `loader/fetch/manifest-at-root.ts`.
+      ...(root !== undefined && answered === 404 ? { [CONTENT_ROOT_HEADER]: root } : {}),
       ...loadedUnder
     }
     const range = file.listing === true || !plain ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
