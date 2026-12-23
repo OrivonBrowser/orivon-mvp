@@ -11,7 +11,7 @@ import { sendFacts } from './send-facts.js'
 import type { PaidAsset, SendBook, SendEntry, SendHold } from './send-book.js'
 import type { SendAsset } from './send-assets.js'
 import { isOwnSendEnd } from './send-door.js'
-import type { OwnSendEnd, OwnSends, OwnSendStatus } from './send-door.js'
+import type { OwnSendEnd, OwnSends, OwnSendStatus, TakenClick } from './send-door.js'
 import type { NoteSend, SendEnding } from './send-stats.js'
 
 export const LOOKUP_EXPIRED_WORDS = 'This name was looked up too long ago: look it up again.'
@@ -68,7 +68,7 @@ const paidAsset = (asset: SendAsset): PaidAsset | undefined => {
 }
 
 export function createSendBegin (host: SendBeginHost): {
-  readonly begin: (owner: object, tab: unknown, id: string, asset: SendAsset, amount: string) => Promise<{ readonly sendId: string } | { readonly refused: BeginRefusal }>
+  readonly begin: (owner: object, tab: unknown, id: string, asset: SendAsset, amount: string, click?: TakenClick) => Promise<{ readonly sendId: string } | { readonly refused: BeginRefusal }>
   readonly status: (owner: object, sendId: string) => Promise<SendStatusAnswer>
   readonly gone: (owner: object) => void
   readonly limits: { readonly id: number, readonly amount: number }
@@ -112,7 +112,7 @@ export function createSendBegin (host: SendBeginHost): {
 
   return {
     limits: { id: MAX_ID, amount: MAX_AMOUNT },
-    async begin (owner, tab, id, asset, amount) {
+    async begin (owner, tab, id, asset, amount, click) {
       const held = host.lookups.held(owner, id)
       if (held === undefined || held.coinType !== asset.coinType) return notStarted(held?.number, 'stale')
       const { number } = held
@@ -161,7 +161,7 @@ export function createSendBegin (host: SendBeginHost): {
         unpin()
         return notStarted(number, 'busy')
       }
-      const began = await door.begin({ tab, asset, amount, account, facts: { rows, cautions, token }, ends: live.ends.signal }).catch((): { readonly ok: false, readonly reason: 'unavailable' } => ({ ok: false, reason: 'unavailable' }))
+      const began = await door.begin({ tab, asset, amount, account, facts: { rows, cautions, token }, ends: live.ends.signal, ...(click === undefined ? {} : { click }) }).catch((): { readonly ok: false, readonly reason: 'unavailable' } => ({ ok: false, reason: 'unavailable' }))
       if (!began.ok) {
         letGo()
         return notStarted(number, began.reason)

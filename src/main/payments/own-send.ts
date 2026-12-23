@@ -14,7 +14,7 @@ import type { PaymentPorts } from './executors/ports.js'
 import type { PayRequests } from './pay-request.js'
 
 export interface OwnSendsDeps {
-  readonly requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
+  readonly requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait' | 'takeInput'>
   /** Who says, for the site at `origin`, whether an address can be paid. */
   readonly payee: (origin: string) => PayeeJudge
   readonly now: () => number
@@ -101,14 +101,21 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
   }
 
   return {
+    takeClick: (tab) => deps.requests.takeInput(tab),
     async begin (call) {
+      // Before the first wait: the Crypto that judges the address may take longer to answer than a click lasts.
+      const click = call.click ?? deps.requests.takeInput(call.tab)
       const offer = await readOffer(requestOf(call), deps.now(), deps.payee(OWN_SEND_ORIGIN), unitsOf(call.asset))
       if (!offer.ok) {
         log(`[pay] a send was not read as a payment: ${offer.message}`)
+        click.giveBack()
         return { ok: false, reason: offer.why === 'unjudged' ? 'unavailable' : 'invalid' }
       }
       const gone = new AbortController().signal
-      if (call.ends.aborted) return { ok: false, reason: 'denied' }
+      if (call.ends.aborted) {
+        click.giveBack()
+        return { ok: false, reason: 'denied' }
+      }
       // The send is taken down by its form (its page went) or by `expire`, which gives words: the grant ends with either, and carries the reason of the first.
       const expiry = new AbortController()
       const asking = AbortSignal.any([call.ends, expiry.signal])
@@ -122,6 +129,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           sender: call.tab,
           offer: offer.offer,
           ask: offer.ask,
+          input: click,
           own: call.facts,
           onConfirm: () => { confirmed = true },
           onNavigate: () => { navigated = true },
