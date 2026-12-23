@@ -51,6 +51,8 @@ export interface ChainSourceDeps {
   readonly servers?: () => Promise<ServersInUse>
   /** True when the person asked for a page since the last call: the wait after a failed checkpoint fetch ends (`asked.ts`). */
   readonly asked?: () => Promise<boolean>
+  /** True when the person signed in to the system's proxy since the last call: a failed checkpoint fetch or client is tried again at once. */
+  readonly signedIn?: () => Promise<boolean>
   /** Told each state the client reports of itself, and `off` when it is given back: what the page says of how the package stands is made from it. */
   readonly onState?: (state: LightClientState) => void
   /** Told which servers each client was started on and how each attempt at an execution server ended, for the bug report (`server-report.ts`). */
@@ -111,6 +113,10 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
 
   const ensure = async (): Promise<LightClient> => {
     clearTimeout(idle)
+    if (running !== undefined && state.state === 'failed' && await deps.signedIn?.() === true) {
+      checkpoints.proxyAnswers?.()
+      void running?.then((client) => { client.retryNow?.(true) }, () => {})
+    }
     running ??= (async () => {
       try {
         chosen = deps.servers === undefined ? undefined : await deps.servers()
@@ -123,6 +129,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
       let checkpoint: string
       try {
         if (!gnosis && await deps.asked?.() === true) checkpoints.hurry?.()
+        if (await deps.signedIn?.() === true) checkpoints.proxyAnswers?.()
         checkpoint = gnosis ? NO_CHECKPOINT : await checkpoints.start()
       } finally {
         deps.facts?.changed()

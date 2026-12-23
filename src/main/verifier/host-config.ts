@@ -8,7 +8,7 @@ import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { AnsweredRoute, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts } from './host-proxy.js'
+import { ccipDirectFor, proxyAsksNow, recordHttpDirectFor, tunnelFront, tunnelProfileFronts } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
 import { localNodeStandsIn } from './local-nodes.js'
 import { loopbackPort, routePort } from './loopback-port.js'
@@ -98,7 +98,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
     nameSchemes: stored.allNameSchemes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }) }),
-    shell: hostShell(),
+    shell: hostShell(), ...proxyAsksNow(),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const })
   }
 }

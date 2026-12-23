@@ -3,6 +3,7 @@
 
 import type { UtilityProcess } from 'electron'
 import type { RouteChallengeSource } from '../route/lookup-session.js'
+import { ownRequestsTunnelled } from '../route/own-requests.js'
 import { createHostLogin } from './host-login.js'
 
 let credentials: RouteChallengeSource = () => undefined
@@ -12,7 +13,7 @@ export function setHostLoginCredentials (next: RouteChallengeSource): void {
   credentials = next
 }
 
-export const HOST_LOGIN = createHostLogin((info) => credentials(info))
+export const HOST_LOGIN = createHostLogin((info) => credentials(info), () => !ownRequestsTunnelled())
 
 /** What `hostForker` is given besides its own spec for the verifier host: its requests' sign-ins are raised in main, and each process it starts is noted for `HOST_LOGIN`. */
 export const HOST_LOGIN_FORK = { respondToAuthRequestsFromMainProcess: true, onFork: (child: UtilityProcess): void => { HOST_LOGIN.forked(child) } } as const
