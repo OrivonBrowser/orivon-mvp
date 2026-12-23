@@ -4,13 +4,14 @@
 - **Date:** 2026-11-03
 - **Type:** architecture / security
 - **Decided by:** owner (`window.webln` offers `sendPayment` only; every other method is not supported); AI recommendation for the rest
-- **Related:** [ADR-TBD-wallet-globals-are-compatibility-shims-over-codes](ADR-TBD-wallet-globals-are-compatibility-shims-over-codes.md)
-  (a wallet global is a handler behind a `compat.*` method, with no authority of its own)
+- **Related:** [ADR-TBD-pages-find-a-coin-under-names-its-crypto-declares-as-data](ADR-TBD-pages-find-a-coin-under-names-its-crypto-declares-as-data.md)
+  (a door has no authority of its own)
 
 ## Decision
 
-`window.webln` is a compatibility shim over `orivon.pay`, installed like `window.ethereum`. Its one working method, `sendPayment`,
-becomes a payment for the invoice: the browser decodes it, builds the ask from the invoice's own amount, and enters the gate a page's
+`window.webln` is a door the Bitcoin Crypto declares. Its one working method, `sendPayment`,
+becomes a payment for the invoice: the Crypto reads it and answers with the step `pay`, the browser holds the order to the amount the invoice asks and names the Crypto as the reader
+(`src/main/payments/door-pay.ts`), and enters the gate a page's
 `orivon.pay` passes (the person's click spent on the tab, the site's `PAY_0_1` right to ask, one payment on screen per tab, the notice of
 a private window), so the payment sheet and whichever facilitator carries the Lightning leg do the rest. `enable()` resolves with no question; `getInfo`, `keysend`,
 `makeInvoice`, `signMessage`, `verifyMessage` and `lnurl` reject `not supported`.
