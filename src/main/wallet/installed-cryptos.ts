@@ -9,7 +9,7 @@ import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { pinOfList } from '../../wallet/address-list.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
-import type { CoreCrypto, CryptoProvider, PlainValue } from '../../wallet/crypto.js'
+import type { PlainValue } from '../../wallet/crypto.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import type { CryptoOffer } from '../../wallet/triage.js'
 import { formatsOf } from '../../standards/coins/index.js'
@@ -26,7 +26,7 @@ import { createCryptoMoney } from './crypto-money.js'
 import type { CryptoMoney } from './crypto-money.js'
 import type { CryptoClient } from './crypto-client.js'
 import { ADDRESS_LIST_CODE, createIntegrationAddressList, declaredListCall } from './integration-address-list.js'
-import { CRYPTO_RULES_CODE, createIntegrationCrypto } from './integration-crypto.js'
+import { CRYPTO_RULES_CODE } from './integration-crypto.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
 import { signedBytesOf } from './signed-bytes.js'
 
@@ -79,10 +79,6 @@ export interface InstalledCryptos {
   readonly effective: (entries: readonly IntegrationEntry[]) => readonly IntegrationEntry[]
   /** The offers of the installed Cryptos and the installed Address lists the triage matches to their rows. */
   readonly offers: (wanted?: ListsWanted) => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
-  /** The installed Crypto that answers `code` for the call `serving`, or undefined when the built-in answers. */
-  readonly cryptoFor: (code: StandardCode, builtin: Pick<CoreCrypto, 'addressFromKey'>, serving: ProviderContext) => CryptoProvider | undefined
-  /** The Crypto of an installed row that is not the active one yet, answering on the wallet's own behalf: what Replace holds it to before it asks. */
-  readonly candidate: (row: IntegrationEntry, builtin: Pick<CoreCrypto, 'addressFromKey'>) => CryptoProvider | undefined
   /** The installed Crypto that answers `code` for the call `serving`, as the one provider of the crypto codes asks it (`crypto-client.ts`), or undefined when none is active. */
   readonly clientFor: (code: StandardCode, serving: ProviderContext) => CryptoClient | undefined
   /** The money of the active installed Crypto of the code, asked inside the call `serving` serves or for the site it names, or on the wallet's own behalf without one; undefined with none. */
@@ -117,7 +113,6 @@ const isInstalled = (entry: IntegrationEntry, type: 'crypto' | 'address-list'): 
 export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCryptos {
   const now = deps.now ?? Date.now
   const described = new Map<string, Described>()
-  const checked = new Map<string, Set<string>>()
   const spelled = new Map<string, Map<string, string>>()
   /** The addresses one version of a Crypto already spelled, so each key is asked once. */
   const spelledBy = (kept: string): Map<string, string> => {
@@ -249,35 +244,6 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
         ? [{ id: row.id, code: row.key, requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'] }]
         : [])
       return { cryptos, lists: wanted.none === true ? [] : await listsOf(entries, wanted) }
-    },
-    cryptoFor (code, builtin, serving) {
-      const entries = effective(deps.entries())
-      const row = activeFor(entries, 'crypto', code)
-      if (row === undefined || row.builtIn || row.principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, code)) return undefined
-      const { principal } = row
-      const call = deps.call(principal, CRYPTO_RULES_CODE)
-      const kept = `${principal}\n${row.declarationHash ?? ''}`
-      const verified = checked.get(kept) ?? new Set<string>()
-      if (!checked.has(kept)) {
-        if (checked.size >= MAX_CHECKED) checked.delete(checked.keys().next().value as string)
-        checked.set(kept, verified)
-      }
-      return createIntegrationCrypto({
-        code,
-        by: { id: row.id, name: row.name },
-        requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'],
-        builtin,
-        verified,
-        call: async (fn, args) => await call(fn, args, serving),
-        strike: (reason) => { deps.strike(principal, reason) }
-      })
-    },
-    candidate (row, builtin) {
-      const { principal } = row
-      if (!isInstalled(row, 'crypto') || principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, row.key)) return undefined
-      const code = row.key
-      const call = deps.call(principal, CRYPTO_RULES_CODE)
-      return createIntegrationCrypto({ code, by: { id: row.id, name: row.name }, requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'], builtin, call: async (fn, args) => await call(fn, args, undefined), strike: (reason) => { deps.strike(principal, reason) } })
     },
     clientFor (code, serving) {
       const row = activeFor(effective(deps.entries()), 'crypto', code)

@@ -62,16 +62,16 @@ describe('the call into an installed Crypto serves the site that asked', () => {
   for (const crypto of CRYPTOS) {
     it(`is made on behalf of the site the page is, for ${crypto.name} Crypto`, async () => {
       const { cryptos, sent } = walletOver(crypto.rows(), { caller: SITE })
-      const answering = cryptos.cryptoFor('BTC_0_1', { addressFromKey: async () => null }, {} as ProviderContext)
-      expect(answering?.by.browser).toBe(false)
-      await answering?.read(request)
+      const answering = cryptos.clientFor('BTC_0_1', {} as ProviderContext)
+      expect(answering).toBeDefined()
+      await answering?.read(request, [], {}, null)
       expect(sent).toHaveLength(1)
       expect(sent[0]?.serves.onBehalfOf).toBe(SITE)
     })
 
     it(`is made on behalf of the site at the root of the chain when an integration asked for it, for ${crypto.name} Crypto`, async () => {
       const { cryptos, sent } = walletOver(crypto.rows(), { caller: THIRD_PARTY_PRINCIPAL, onBehalfOf: OTHER_SITE })
-      await cryptos.cryptoFor('BTC_0_1', { addressFromKey: async () => null }, {} as ProviderContext)?.read(request)
+      await cryptos.clientFor('BTC_0_1', {} as ProviderContext)?.read(request, [], {}, null)
       expect(sent[0]?.serves.onBehalfOf).toBe(OTHER_SITE)
     })
   }

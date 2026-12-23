@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vitest'
 import { nostrFacts } from '../../../packages/wallet/nostr/facts.js'
 import { decodeNostr } from '../../../wallet/nostr/nostr-decoder.js'
-import { NOSTR_SPELLING } from '../../../wallet/nostr/nostr-code.js'
 import { encodeNostrEvent, NOSTR_EVENT } from '../../../wallet/sign-payloads/nostr.js'
 import type { NostrEventFields } from '../../../wallet/sign-payloads/nostr.js'
 import { factsFromLine } from '../confirm-facts.js'
@@ -48,8 +47,8 @@ describe('what the wallet package\'s Nostr Crypto says of an event', () => {
 
     it(`passes the wallet's check of an installed Crypto's facts: ${name}`, async () => {
       const payload = encodeNostrEvent(fields)
-      const read = await nostrPackageCrypto({ builtin: NOSTR_SPELLING }).read({ scheme: 'secp256k1-schnorr', path: 'm/44\'/1237\'/0\'/0/0', payloadType: NOSTR_EVENT, payload: payload ?? new Uint8Array(), context: {} })
-      expect(read.ok, JSON.stringify(read)).toBe(nostrFacts(payload ?? new Uint8Array()) !== null)
+      const read = await nostrPackageCrypto().read({ scheme: 'secp256k1-schnorr', path: 'm/44\'/1237\'/0\'/0/0', payloadType: NOSTR_EVENT, payload: payload ?? new Uint8Array(), context: {} }, [], {}, null)
+      expect(read !== null, JSON.stringify(read)).toBe(nostrFacts(payload ?? new Uint8Array()) !== null)
     })
   }
 

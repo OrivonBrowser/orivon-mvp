@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { communityRequestRefusal } from '../integration-crypto.js'
 import { siteCoinRequestRefusal } from '../site-coin-request.js'
 
 const OWN = "m/44'/9999'/0'/0/0"
 
-describe.each([
-  ['by the build\'s handlers', communityRequestRefusal],
-  ['by coins.json alone', siteCoinRequestRefusal]
-])('what a coin a site defined may ask an Account to sign, read %s', (_how, refusal) => {
+const refusal = siteCoinRequestRefusal
+
+describe('what a coin a site defined may ask an Account to sign', () => {
   it('lets a digest be signed at a path no coin of Orivon\'s uses', () => {
     expect(refusal({ payloadType: 'digest-ecdsa', path: OWN })).toBeUndefined()
     expect(refusal({ payloadType: 'digest-schnorr', path: "m/44'/9999'/7'/1/3" })).toBeUndefined()
