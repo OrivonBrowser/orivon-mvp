@@ -3,8 +3,10 @@
  * another, each on a fresh profile, and writes the table of what opened. .github/workflows/eth-canary.yml runs it
  * on Linux, Windows and macOS after the e2e build.
  *
- *   node scripts/ci/eth-canary.mjs [--settings default,clock-1h-behind,...] [--out <folder>]
+ *   node scripts/ci/eth-canary.mjs [--settings default,clock-1h-behind,...] [--out <folder>] [--package <executable>]
  *   node scripts/ci/eth-canary.mjs --restore
+ *
+ * With `--package` each setting opens the sites in that installed package (eth-canary-packaged.mjs), not the source build.
  *
  * The clock, time zone and language settings change the computer itself and need administrator rights, so they run
  * only on a GitHub runner (GITHUB_ACTIONS=true) and are reported as not run anywhere else. `--restore` puts the
@@ -229,8 +231,14 @@ function restore (commands) {
   }
 }
 
-function runSpec (env) {
-  const args = ['scripts/run/run-headless.mjs', 'npx', 'vitest', 'run', '--config', 'test/vitest.e2e.config.ts', SPEC]
+/** What a row runs: the live spec on the source build, or the installed package at `executable`. */
+export function rowArgs (executable) {
+  const run = executable === undefined ? ['npx', 'vitest', 'run', '--config', 'test/vitest.e2e.config.ts', SPEC] : ['node', 'scripts/ci/eth-canary-packaged.mjs', executable]
+  return ['scripts/run/run-headless.mjs', ...run]
+}
+
+function runSpec (env, executable) {
+  const args = rowArgs(executable)
   return spawnSync(process.execPath, args, { stdio: 'inherit', env: { ...process.env, ...env }, timeout: SPEC_TIMEOUT_MS }).status
 }
 
@@ -248,7 +256,7 @@ const systemNow = () => Number(spawnSync(process.execPath, ['-p', 'Date.now()'],
 export const clockHeld = (offByMs) => offByMs.every((ms) => Math.abs(ms) < CLOCK_TOLERANCE_MS)
 
 /** @param {{ calm: boolean }} owed set when an earlier row's restore jumped the clock forward and nothing has waited since */
-function runSetting (setting, out, platform, onRunner, trueNow, owed) {
+function runSetting (setting, out, platform, onRunner, trueNow, owed, executable) {
   const row = { id: setting.id, ...(setting.known === undefined ? {} : { known: setting.known }) }
   if (setting.proxy === true && platform === 'linux') return { ...row, skipped: 'the network rows have Linux\'s proxies' }
   if (setting.registryToolsOff !== undefined && platform !== 'win32') return { ...row, skipped: 'a Windows policy' }
@@ -302,7 +310,7 @@ function runSetting (setting, out, platform, onRunner, trueNow, owed) {
       row.quiet = quietNote(waited)
       console.log(`[eth-canary] ${setting.id}: ${row.quiet}; processors busy ${waited.busy.map((share) => `${String(Math.round(share * 100))}%`).join(' ')}`)
     }
-    row.status = runSpec(env)
+    row.status = runSpec(env, executable)
     if (setting.clockSeconds !== undefined) row.clockOffByMs.push(offBy())
   } catch (error) {
     row.error = error.message
@@ -401,7 +409,7 @@ if (isInvokedDirectly(import.meta.url)) {
   const owed = { calm: false }
   for (const setting of chosenSettings(flag('--settings'))) {
     console.log(`[eth-canary] ${system}: ${setting.id}`)
-    rows.push(runSetting(setting, out, process.platform, onRunner, trueNow, owed))
+    rows.push(runSetting(setting, out, process.platform, onRunner, trueNow, owed, flag('--package')))
     writeFileSync(join(out, 'matrix.md'), table(system, rows))
   }
   const summary = table(system, rows)
