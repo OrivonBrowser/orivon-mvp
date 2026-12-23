@@ -61,6 +61,22 @@ export function kindShowing (tabs: Iterable<ShownTab>, origin: string, isInstall
   return tunnelOfChoice(choiceShowing(tabs, origin, isInstalledApp))
 }
 
+/** The choice of every tab of `tabs` that shows, or is loading, the website at `origin`; undefined stands for a tab with none. */
+export function choicesShowing (tabs: Iterable<ShownTab>, origin: string): Array<TabTunnelChoice | undefined> {
+  return [...tabs].filter((tab) => showing(tab, origin)).map((tab) => tab.choice)
+}
+
+/** Every tab, in every window, with the page it shows and the one it is loading. */
+export function * shownTabs (windows: Pick<WindowRegistry, 'all'>): Generator<ShownTab> {
+  for (const window of windows.all()) {
+    if (window.window.isDestroyed()) continue
+    for (const id of window.tabs.ids()) {
+      const record = window.tabs.record(id)
+      if (record !== undefined) yield { choice: record.tunnelChoice, url: window.tabs.liveWebContents(id)?.getURL() ?? '', inflightUrl: record.inflightUrl }
+    }
+  }
+}
+
 /** The tabs that carry a choice, in every window. */
 export function * tabsWithChoice (windows: Pick<WindowRegistry, 'all'>): Generator<ShownTab> {
   for (const window of windows.all()) {

@@ -86,6 +86,11 @@ export class OriginRegistry {
     if (this.#tables.get(key) === table) this.#tables.delete(key)
   }
 
+  /** Every live table, with its key. */
+  all (): Array<[string, OriginTable]> {
+    return [...this.#tables]
+  }
+
   /** The keys that have a table now. */
   keys (): readonly string[] {
     return [...this.#tables.keys()]

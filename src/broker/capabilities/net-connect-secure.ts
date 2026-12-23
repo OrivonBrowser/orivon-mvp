@@ -24,6 +24,7 @@ import { classifyAddress } from '../policy/address.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, isLoopbackTarget } from '../policy/connect-routed.js'
 import { dialSecureThroughRoute } from '../route/routed-secure.js'
+import { sameWay } from './net-reroute.js'
 
 export interface ConnectSecureOptions {
   readonly deps: CreateBrokerOptions
@@ -134,6 +135,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     // Only a peer other than this machine goes through it.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(hostArg)
+    const stillRouted = isLoopbackTarget(hostArg) ? undefined : sameWay(deps.routeFor, key, route)
 
     /**
      * Whether `port` on any of `hosts` (the name asked and the addresses it resolved to, or the one a test's stand-in answers for) is held for another principal: a loopback listener Orivon runs, a port
@@ -220,6 +222,11 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         throw fail('revoked', 'the grant authorising this connection was withdrawn')
       }
 
+      if (stillRouted?.() === false) {
+        await dialed.destroy('revoked')
+        throw fail('revoked', 'the way this origin reaches the network changed while connecting')
+      }
+
       // No address was checked when the name binds the peer by itself (and no
       // route is in force), or when a route carries a name the proxy resolves.
       const addressUnchecked = standIn !== undefined || nameBound || (viaRoute && (bound || !isLiteral(host)))
@@ -237,7 +244,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           const decision = regrantDecision(patterns, host, socketFields.remoteAddress, port, answersChecked, deps.ownAddress)
           if (decision === 'own-address') deps.answerRefused?.('own-address')
           return decision === 'covered'
-        }
+        },
+        ...(stillRouted === undefined ? {} : { stillRouted })
       })
 
       const handshake = authorizationError === undefined
