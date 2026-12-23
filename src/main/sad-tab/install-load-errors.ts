@@ -3,6 +3,7 @@ import { requestSlot } from '../overlays/tab-slots.js'
 import { upgradeTracker } from '../privacy/https-fallback.js'
 import { partitionAfterFileBlock } from '../local-files/partition.js'
 import { loadRefusals } from '../route/load-refusals.js'
+import { whenTold } from '../route/proxy-mirror/mirror-status.js'
 import { relayReasonFor } from '../route/name-relay/relay-status.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { forgetLoadErrors, watchLoadErrors, type LoadErrorDeps } from './load-error-watch.js'
@@ -18,6 +19,7 @@ export const installLoadErrors: ShellInstaller = {
       ask: requestSlot,
       claimed: (id, url, code) => upgradeTracker.claims(id, url, code),
       refused: (id, url) => loadRefusals.claims(id, url),
+      whenTold,
       relay: (url, code) => code === TUNNEL_FAILED ? relayReasonFor(url) : undefined,
       movesTab: (partition, url, code) => partitionAfterFileBlock(url, code, true, partition) !== undefined
     }
