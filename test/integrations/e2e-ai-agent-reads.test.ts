@@ -86,7 +86,7 @@ it('[app:ai-agent-reads-what-the-browser-showed-it-with-no-question] [app:ai-age
       const asked = await waitQuestion(app)
       await asked.waitForSelector('.q:not(.arming)')
       const said = await readQuestion(asked)
-      check(`the question names the agent and says it wrote the address itself (${JSON.stringify([said.title, said.message])})`, said.title === 'Read this address?' && said.message.startsWith(`${AGENT_NAME} from `) && said.message.includes('wrote this address itself') && !said.message.includes('comes with Orivon'))
+      check(`the question names the agent and says the browser cannot tell who wrote the address (${JSON.stringify([said.title, said.message])})`, said.title === 'Read this address?' && said.message.startsWith(`${AGENT_NAME} from `) && said.message.includes('cannot tell whether you typed it') && !said.message.includes('comes with Orivon'))
       check('and who receives it', said.message.includes(`https://${HOST_A}:${String(pages.port)}`))
       check(`shows the address in full, query and all, uncut (${said.detail.length} characters)`, said.detail === composed)
       check(`with Refuse on the left and the guarded Allow once on the right (${JSON.stringify(said.buttons)})`, said.buttons.join() === 'Refuse,Allow once')
