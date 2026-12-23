@@ -11,6 +11,7 @@ import { connect as netConnect, isIP } from 'node:net'
 import type { Socket } from 'node:net'
 import { SocksClient } from 'socks'
 import type { SocksClientOptions } from 'socks'
+import { askReceiveBuffer } from '../adapters/udp-receive-buffer.js'
 import { fail } from '../errors.js'
 import type { RoutedDatagram, RoutedUdp, RouteProvider } from './provider.js'
 
@@ -185,6 +186,7 @@ async function openUdp (options: Socks5ProviderOptions, signal: AbortSignal): Pr
     try { socket.close() } catch { /* never bound */ }
     throw error
   }
+  askReceiveBuffer(socket)
   let established: Established
   try {
     // Only a proxy on this computer is told the port: behind a NAT the address and port a far relay would see are not these, and a strict relay would drop the datagrams.
