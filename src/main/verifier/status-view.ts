@@ -252,7 +252,7 @@ export function swarmNodeView (node: SwarmNodeState): SwarmNodeView {
     }
     case 'starting': return {
       state: 'starting',
-      summary: node.peers === undefined || node.peers === 0 ? 'Starting, and finding peers.' : `Starting: ${String(node.peers)} peer${node.peers === 1 ? '' : 's'} found so far.`
+      summary: node.reason !== undefined ? `Starting, but ${node.reason}.` : node.peers === undefined || node.peers === 0 ? 'Starting, and finding peers.' : `Starting: ${String(node.peers)} peer${node.peers === 1 ? '' : 's'} found so far.`
     }
     case 'ready': return { state: 'ready', summary: `Running, with ${String(node.peers)} peer${node.peers === 1 ? '' : 's'}.` }
     case 'failed': return { state: 'failed', summary: `Not running: ${node.reason}. It tries again shortly.` }

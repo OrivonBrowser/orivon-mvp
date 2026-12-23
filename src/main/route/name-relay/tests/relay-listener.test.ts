@@ -10,7 +10,7 @@ import { startRelayListener } from '../relay-listener.js'
 import { LookupRefusal } from '../proxied-lookup.js'
 import { setSystemProxyProbe, systemProxyFor } from '../../system-proxy.js'
 import type { NameLookup } from '../proxied-lookup.js'
-import { closeAll, closeLater, keep, startConnectProxy, startEcho } from './upstream-fixtures.test-helpers.js'
+import { closeAll, closeLater, keep, startConnectProxy, startEcho } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 
 afterEach(async () => {
   setSystemProxyProbe(undefined)

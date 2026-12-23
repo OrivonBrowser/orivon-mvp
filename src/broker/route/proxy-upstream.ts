@@ -1,14 +1,21 @@
-// The relay's connection to an address: through the proxy the system named (an HTTP or HTTPS proxy by CONNECT, SOCKS5, SOCKS4),
-// or straight to it for a first `DIRECT`. Every call asks for an address, never a name, and hands the stream back paused.
-// Tied to the operating system's network (`node:net`, `node:tls`), not to Electron.
+// One connection through a proxy the system names (an HTTP or HTTPS proxy by CONNECT, SOCKS5, SOCKS4), or straight to the
+// address for a first `DIRECT`, for the name relay and for the local nodes. The proxy is asked for exactly the host the caller
+// hands over, and the stream comes back paused. Tied to the operating system's network (`node:net`, `node:tls`), not to Electron.
 
 import { connect as netConnect, isIP } from 'node:net'
 import type { Socket } from 'node:net'
 import { connect as tlsConnect, getCACertificates } from 'node:tls'
 import { SocksClient } from 'socks'
-import { createSocks5Provider } from '../../../broker/route/socks5.js'
-import { nextAddressAfterSocks, nextAddressAfterStatus } from './addresses.js'
-import type { ProxyEntry } from './proxied-lookup.js'
+import { createSocks5Provider } from './socks5.js'
+import type { Socks5Credentials } from './socks5.js'
+
+/** A proxy the system names, as the URL scheme a session's proxy rules give it (`SOCKS` is `socks4`). */
+export interface ProxyEntry {
+  readonly scheme: 'http' | 'https' | 'socks5' | 'socks4'
+  /** A name, or an IP literal without brackets. */
+  readonly host: string
+  readonly port: number
+}
 
 /** How long each step of reaching an address (connecting, then the proxy's answer) may take. */
 export const UPSTREAM_TIMEOUT_MS = 15_000
@@ -31,6 +38,8 @@ export interface UpstreamOptions {
   readonly timeoutMs?: number
   /** The certificates an HTTPS proxy is verified against, as PEM; the bundled and the system's roots when left out. */
   readonly roots?: readonly string[]
+  /** Offered to a SOCKS5 proxy next to "no authentication", for one that keeps connections apart by them. */
+  readonly credentials?: Socks5Credentials
 }
 
 /** What a connection that its client gave up on rejects with. */
@@ -108,12 +117,22 @@ async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: numbe
   })
 }
 
+/** Whether a proxy's status to a CONNECT says that address could not be reached, so that the next is worth a try; a 403 or 407 ends the attempt. */
+export function nextAddressAfterStatus (status: number): boolean {
+  return status === 502 || status === 503 || status === 504
+}
+
+/** Whether the word a SOCKS proxy gives for a refused connect (the `socks` package's name for the reply) says the address was unreachable or refused. */
+export function nextAddressAfterSocks (reply: string): boolean {
+  return reply === 'NetworkUnreachable' || reply === 'HostUnreachable' || reply === 'ConnectionRefused' || reply === 'Failed'
+}
+
 function failureOfStatus (status: number): UpstreamFailure {
   if (nextAddressAfterStatus(status)) return new UpstreamFailure('address', 'unreachable')
   return new UpstreamFailure('final', status === 407 ? 'sign-in' : 'refused')
 }
 
-/** `CONNECT <address>:<port>` over `socket`, a connection to an HTTP or HTTPS proxy. The request carries the address and nothing that could name a site. */
+/** `CONNECT <address>:<port>` over `socket`, a connection to an HTTP or HTTPS proxy. The request carries the host it was handed and nothing else that could name a site. */
 async function tunnel (socket: Socket, address: string, port: number, signal: AbortSignal, timeoutMs: number): Promise<Socket> {
   const authority = `${isIP(address) === 6 ? `[${address}]` : address}:${String(port)}`
   try {
@@ -172,7 +191,7 @@ async function viaSocks4 (proxy: ProxyEntry, address: string, port: number, sign
 
 async function viaSocks5 (proxy: ProxyEntry, address: string, port: number, signal: AbortSignal, options: UpstreamOptions): Promise<Socket> {
   try {
-    return await createSocks5Provider({ host: proxy.host, port: proxy.port, timeoutMs: options.timeoutMs ?? UPSTREAM_TIMEOUT_MS }).connect(address, port, signal)
+    return await createSocks5Provider({ host: proxy.host, port: proxy.port, timeoutMs: options.timeoutMs ?? UPSTREAM_TIMEOUT_MS, ...(options.credentials === undefined ? {} : { credentials: options.credentials }) }).connect(address, port, signal)
   } catch (error) {
     throw signal.aborted ? abandoned() : failureOfSocks(error)
   }
@@ -180,10 +199,11 @@ async function viaSocks5 (proxy: ProxyEntry, address: string, port: number, sign
 
 /**
  * A stream to `address:port` through `proxy`, paused. Rejects with an `UpstreamFailure` saying what to try next, or with an
- * `AbortError` when `signal` fires first. SOCKS4 carries IPv4 only.
+ * `AbortError` when `signal` fires first. `address` may be a name where the proxy is to look it up (SOCKS4 takes one as 4a); SOCKS4
+ * carries no IPv6 address.
  */
 export async function connectThroughProxy (proxy: ProxyEntry, address: string, port: number, signal: AbortSignal, options: UpstreamOptions = {}): Promise<Socket> {
-  if (proxy.scheme === 'socks4' && isIP(address) !== 4) throw new UpstreamFailure('address', 'unreachable')
+  if (proxy.scheme === 'socks4' && isIP(address) === 6) throw new UpstreamFailure('address', 'unreachable')
   if (proxy.scheme === 'socks5') return await viaSocks5(proxy, address, port, signal, options)
   if (proxy.scheme === 'socks4') return await viaSocks4(proxy, address, port, signal, options)
   return await tunnel(await dialProxy(proxy, signal, options), address, port, signal, options.timeoutMs ?? UPSTREAM_TIMEOUT_MS)

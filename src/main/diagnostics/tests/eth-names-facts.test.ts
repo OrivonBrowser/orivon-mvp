@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { buildDiagnostics } from '../diagnostics-facts.js'
 import { ethNamesFacts, ethNamesWords } from '../eth-names-facts.js'
 import type { EthNamesReading } from '../eth-names-facts.js'
+import { IPFS_NODE_IDENTITY } from '../../../protocols/ipfs-node/protocol.js'
+import { signInReason } from '../../verifier/local-node-controller.js'
 import { reportMarkdown } from '../report-text.js'
 import { buildPayload } from '../report-payload.js'
 import { FACTS, sources } from './report-fixtures.js'
@@ -21,7 +23,7 @@ describe('ethNamesFacts', () => {
       servers: [{ role: 'execution', place: 2, answered: 3, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }],
       secureDns: { ...DNS, forSeconds: null, failedTries: null },
       nodeDns: { ipfs: { lastAnswer: 'system', changes: 3, notPublic: 2, wrongCertificate: 1, resting: true }, swarm: null },
-      ipfsNode: { source: 'node', state: 'ready', reason: null, peers: 12 },
+      ipfsNode: { source: 'node', state: 'ready', reason: null, peers: 12, path: 'proxy' },
       pageLoads: { opened: 1, failedAtName: 2, failedAtContent: 0, last: { at: 'name', code: 'not-synced', ms: 20_004 } }
     })
     expect(buildDiagnostics(FACTS).ethNames.lightClient.state).toBe('failed')
@@ -39,7 +41,7 @@ describe('ethNamesFacts', () => {
         { role: 'checkpoint', place: secret, answered: secret, refused: secret, silent: 0, nameNotFound: 0, unreachable: 0, url: secret }
       ],
       nodeDns: { ipfs: { lastAnswer: secret, changes: secret, notPublic: secret, wrongCertificate: secret, resting: secret, host: secret }, swarm: { lastAnswer: 'system', address: secret } },
-      ipfsNode: { source: secret, state: secret, reason: `the IPFS node's file x is missing from ${secret}`, peers: secret },
+      ipfsNode: { source: secret, state: secret, reason: `the IPFS node's file x is missing from ${secret}`, peers: secret, path: secret },
       pageLoads: { opened: secret, failedAtName: secret, failedAtContent: secret, last: { at: secret, code: secret, ms: secret, host: secret } },
       extra: secret
     } as unknown as EthNamesReading
@@ -47,6 +49,12 @@ describe('ethNamesFacts', () => {
     const text = `${JSON.stringify(out)}\n${ethNamesWords(out).join('\n')}`
     expect(text).not.toMatch(/secret|mine|ann|abc123|https/)
     expect(out.ipfsNode.reason).toBe('files-missing')
+  })
+
+  it('says which way the node leaves this computer, and that a proxy asked it for a sign-in', () => {
+    expect(ethNamesWords(ethNamesFacts(FACTS.ethNames, DNS))).toContain('IPFS: from node; the node is ready, connecting the way the system\'s proxy settings say, 12 peers.')
+    const stopped = ethNamesFacts({ ...FACTS.ethNames, ipfsNode: { source: 'node', state: 'off', reason: signInReason(IPFS_NODE_IDENTITY) } }, DNS)
+    expect(stopped.ipfsNode).toMatchObject({ reason: 'proxy-sign-in', path: null })
   })
 
   it('counts the roots the computer adds, once they were read', () => {

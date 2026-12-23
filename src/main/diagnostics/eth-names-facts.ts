@@ -18,7 +18,7 @@ export interface EthNamesReading {
   readonly ownServers: { readonly execution: boolean, readonly consensus: boolean }
   readonly nodeDns: { readonly ipfs: NodeDns | null, readonly swarm: NodeDns | null }
   readonly servers: readonly ServerCounts[]
-  readonly ipfsNode: { readonly source: string, readonly state: string, readonly reason?: string, readonly peers?: number }
+  readonly ipfsNode: { readonly source: string, readonly state: string, readonly reason?: string, readonly peers?: number, readonly path?: string | undefined }
   readonly pageLoads: { readonly opened: number, readonly failedAtName: number, readonly failedAtContent: number, readonly last: { readonly at: string, readonly code: string, readonly ms: number } | undefined }
 }
 
@@ -38,7 +38,7 @@ export interface EthNames {
   readonly servers: readonly ServerCounts[]
   readonly secureDns: Required<SecureDnsReading>
   readonly nodeDns: EthNamesReading['nodeDns']
-  readonly ipfsNode: { readonly source: string, readonly state: string, readonly reason: string | null, readonly peers: number | null }
+  readonly ipfsNode: { readonly source: string, readonly state: string, readonly reason: string | null, readonly peers: number | null, readonly path: string | null }
   readonly pageLoads: { readonly opened: number, readonly failedAtName: number, readonly failedAtContent: number, readonly last: { readonly at: string, readonly code: string, readonly ms: number } | null }
 }
 
@@ -52,6 +52,9 @@ const ANSWERING_WORDS: Readonly<Record<string, string>> = {
   'system-translated-network': 'system, because this network has only IPv6 and translates IPv4'
 }
 const LOOKUP_SOURCES = ['secure', 'system'] as const
+/** How a running node leaves this computer: on its own sockets, through the tunnel, or the way the system's proxy settings send each connection. */
+const NODE_PATHS = ['direct', 'tunnel', 'proxy'] as const
+const PATH_WORDS: Readonly<Record<string, string>> = { direct: 'connecting directly', tunnel: 'connecting through the tunnel', proxy: 'connecting the way the system\'s proxy settings say' }
 const NODE_STATES = ['off', 'starting', 'ready', 'failed'] as const
 const LOAD_CODES = ['invalid-name', 'not-found', 'unsupported', 'not-synced', 'unverifiable', 'unavailable'] as const
 
@@ -59,7 +62,7 @@ const LOAD_CODES = ['invalid-name', 'not-found', 'unsupported', 'not-synced', 'u
 const NODE_REASONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^IPFS is read from public gateways/, 'switched-off'],
   [/^a test build/, 'test-build'],
-  [/^a proxy is configured/, 'proxy'],
+  [/^your system's proxy asks for a sign-in/, 'proxy-sign-in'],
   [/goes through the tunnel/, 'tunnel'],
   [/is missing from/, 'files-missing'],
   [/is not the one this build pins/, 'files-changed'],
@@ -113,7 +116,7 @@ export function ethNamesFacts (reading: EthNamesReading, dns: SecureDnsReading):
     servers: orivons(reading.servers, own),
     secureDns: { setting: word(dns.setting, DNS_SETTINGS) ?? 'other', answering: word(dns.answering, DNS_ANSWERING) ?? 'other', forSeconds: whole(dns.forSeconds ?? undefined), failedTries: whole(dns.failedTries ?? undefined) },
     nodeDns: { ipfs: lookups(reading.nodeDns.ipfs), swarm: lookups(reading.nodeDns.swarm) },
-    ipfsNode: { source: word(ipfsNode.source, ['node', 'gateways']) ?? 'other', state: word(ipfsNode.state, NODE_STATES) ?? 'other', reason, peers: whole(ipfsNode.peers) },
+    ipfsNode: { source: word(ipfsNode.source, ['node', 'gateways']) ?? 'other', state: word(ipfsNode.state, NODE_STATES) ?? 'other', reason, peers: whole(ipfsNode.peers), path: word(ipfsNode.path, NODE_PATHS) },
     pageLoads: {
       opened: count(pageLoads.opened),
       failedAtName: count(pageLoads.failedAtName),
@@ -157,7 +160,7 @@ export function ethNamesWords (eth: EthNames): string[] {
     `Secure DNS: set to ${secureDns.setting}; answering now: ${ANSWERING_WORDS[secureDns.answering] ?? secureDns.answering}${secureDns.forSeconds === null ? '' : `, for ${String(secureDns.forSeconds)} s`}${secureDns.failedTries === null || secureDns.failedTries === 0 ? '' : ` after ${String(secureDns.failedTries)} failed ${secureDns.failedTries === 1 ? 'try' : 'tries'}`}.`,
     lookupWords('IPFS', eth.nodeDns.ipfs),
     lookupWords('Swarm', eth.nodeDns.swarm),
-    `IPFS: from ${ipfsNode.source}; the node is ${ipfsNode.state}${ipfsNode.reason === null ? '' : ` (${ipfsNode.reason})`}${ipfsNode.peers === null ? '' : `, ${String(ipfsNode.peers)} peers`}.`,
+    `IPFS: from ${ipfsNode.source}; the node is ${ipfsNode.state}${ipfsNode.path === null ? '' : `, ${PATH_WORDS[ipfsNode.path] ?? ipfsNode.path}`}${ipfsNode.reason === null ? '' : ` (${ipfsNode.reason})`}${ipfsNode.peers === null ? '' : `, ${String(ipfsNode.peers)} peers`}.`,
     ...(eth.extraRoots === null ? [] : [`Certificate roots this computer's store adds to Orivon's list: ${String(eth.extraRoots)}.`]),
     `.eth pages: ${String(pageLoads.opened)} opened, ${String(pageLoads.failedAtName)} failed at the name, ${String(pageLoads.failedAtContent)} failed at the content.${last}`
   ]

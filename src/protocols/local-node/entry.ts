@@ -11,6 +11,7 @@ import { startNode } from './service.js'
 import { envName, failure } from './protocol.js'
 import type { FromNode, ToNode } from './protocol.js'
 import { createParentRouteSource } from './route-source.js'
+import { createParentWaySource } from './way-source.js'
 
 function post (message: FromNode): void {
   process.parentPort.postMessage(message)
@@ -26,10 +27,12 @@ function main (): void {
   let started = false
   let clockLeadMs = 0
   const routeListeners: Array<(message: ToNode) => void> = []
-  const route = createParentRouteSource({ post, listen: (listener) => { routeListeners.push(listener) } })
+  const channel = { post, listen: (listener: (message: ToNode) => void) => { routeListeners.push(listener) } }
+  const route = createParentRouteSource(channel)
+  const ways = createParentWaySource(channel)
   process.parentPort.on('message', (event) => {
     const message = event.data as ToNode
-    if (message.type === 'route' || message.type === 'route-reset') {
+    if (message.type === 'route' || message.type === 'way' || message.type === 'route-reset') {
       for (const listener of routeListeners) listener(message)
       return
     }
@@ -46,7 +49,7 @@ function main (): void {
       return
     }
     const log = process.env[envName(kind.name, 'LOG')] === '1'
-    startNode(kind, message.config, { post, route, extraRoots: async () => await roots, clockLead: () => clockLeadMs, ...(log ? { onLog: (line: string) => { console.log(`[${kind.name}] ${line}`) } } : {}) }).catch(() => {
+    startNode(kind, message.config, { post, route, ways, extraRoots: async () => await roots, clockLead: () => clockLeadMs, ...(log ? { onLog: (line: string) => { console.log(`[${kind.name}] ${line}`) } } : {}) }).catch(() => {
       // startNode posts the reason of every setup failure before it rethrows.
     })
   })

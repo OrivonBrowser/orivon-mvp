@@ -10,14 +10,14 @@ import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { ROUTED_NAME_NOT_CARRIED } from '../front.js'
 import type { FrontTarget } from '../front.js'
 import { keepResolverOrder, MAX_ADDRESSES, orderForProxy } from './addresses.js'
-import { onAnonymityPort, parseProxyAnswer, stricterAnswer } from './proxy-answer.js'
+import { answerForConnection, onAnonymityPort } from './proxy-answer.js'
 import type { ProxyAnswer } from './proxy-answer.js'
 import { LookupRefusal } from './proxied-lookup.js'
-import type { LookupAnswer, NameLookup, ProxyEntry } from './proxied-lookup.js'
+import type { LookupAnswer, NameLookup } from './proxied-lookup.js'
 import { RelayRefusal } from './relay-failures.js'
 import type { RelayFailures } from './relay-failures.js'
-import { abandoned, connectDirect, connectThroughProxy, UpstreamFailure } from './upstream.js'
-import type { UpstreamOptions } from './upstream.js'
+import { abandoned, connectDirect, connectThroughProxy, UpstreamFailure } from '../../../broker/route/proxy-upstream.js'
+import type { ProxyEntry, UpstreamOptions } from '../../../broker/route/proxy-upstream.js'
 
 /** How many connections the relay carries at once, the opening ones included. */
 export const RELAY_MAX_OPEN = 512
@@ -170,12 +170,7 @@ export function createRelayOpener (deps: RelayOpenerDeps): (target: FrontTarget)
     if (BUILTIN_ADDRESSES.namesServedHost(target.host)) throw new RelayRefusal('refused', 403, ROUTED_NAME_NOT_CARRIED)
     let answer: ProxyAnswer
     try {
-      answer = parseProxyAnswer(await deps.systemAnswer(target.url))
-      // The other URLs the connection may be for are asked only while no proxy has been named: a proxy is taken whenever one URL names it.
-      for (const url of target.alsoAsk ?? []) {
-        if (answer.kind === 'proxies') break
-        answer = stricterAnswer(answer, parseProxyAnswer(await deps.systemAnswer(url)))
-      }
+      answer = await answerForConnection([target.url, ...target.alsoAsk ?? []], deps.systemAnswer)
     } catch {
       throw new RelayRefusal('unsure')
     }
