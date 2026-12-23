@@ -2,7 +2,8 @@
 // makes under its grants. The website has no tunnel of its own. Its sockets go to this computer's LAN address, which a
 // direct socket reaches (a counting server listens there) and which the SOCKS5 fixture maps elsewhere, so each socket is
 // seen either at the proxy or directly. A name only the proxy knows, a datagram, a network bind, a network listener and a
-// name lookup are tried too. The second case holds a socket opened before any tab had a tunnel.
+// name lookup are tried too. The second case holds a socket opened before any tab had a tunnel, and the third gives the other
+// tab a tunnel that is no longer installed.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tab-tunnel-page-sockets.test.ts
 import { createSocket } from 'node:dgram'
@@ -153,8 +154,8 @@ async function start (): Promise<{ app: ElectronApplication, chrome: Page }> {
 
 const activeId = async (chrome: Page): Promise<string> => (await activeTabInfo(chrome)).activeId as string
 
-async function giveProxy (app: ElectronApplication, tabId: string): Promise<void> {
-  const done = await app.evaluate((_electron, id) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string) => boolean } }).__orivonDevTabTunnel?.set(id, 'socks5'), tabId)
+async function giveTunnel (app: ElectronApplication, tabId: string, choice = 'socks5'): Promise<void> {
+  const done = await app.evaluate((_electron, given) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string) => boolean } }).__orivonDevTabTunnel?.set(given.tabId, given.choice), { tabId, choice })
   expect(done, 'the test seam found the tab').toBe(true)
 }
 
@@ -188,7 +189,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel
   const here = String(HERE)
   const { app, chrome } = await start()
   try {
-    await giveProxy(app, await activeId(chrome))
+    await giveTunnel(app, await activeId(chrome))
     const view = await open(app, chrome)
     await probe(view, 'tcp', here, tcp.port)
     await probe(view, 'secure', here, tls.port)
@@ -221,7 +222,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a socket opened before another tab
     const before = (await tabIds(chrome)).length
     await chrome.click('#new-tab')
     expect(await waitFor(async () => (await tabIds(chrome)).length === before + 1)).toBe(true)
-    await giveProxy(app, await activeId(chrome))
+    await giveTunnel(app, await activeId(chrome))
     const tunnelled = await open(app, chrome, [plain])
 
     expect(await waitFor(() => held.closed() === 1), 'the direct socket is closed').toBe(true)
@@ -231,6 +232,31 @@ it('[app:tab-tunnel-carries-the-page-sockets] a socket opened before another tab
     await probe(tunnelled, 'tcp', here, tcp.port)
     await delay(1000)
     expect({ direct: tcp.connections() - direct, proxy: connected(here, tcp.port) - asked }).toEqual({ direct: 0, proxy: 2 })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:tab-tunnel-carries-the-page-sockets] while a tab on a tunnel that is gone is at the website, no socket of the website opens in any tab, and one open before is closed', async () => {
+  const here = String(HERE)
+  const { app, chrome } = await start()
+  try {
+    const plain = await open(app, chrome)
+    const before = held.closed()
+    expect(await probe(plain, 'hold', here, held.port)).toBe('open')
+
+    const tabs = (await tabIds(chrome)).length
+    await chrome.click('#new-tab')
+    expect(await waitFor(async () => (await tabIds(chrome)).length === tabs + 1)).toBe(true)
+    await giveTunnel(app, await activeId(chrome), 't-0123456789abcdef')
+    await clickAddressBarRetrying(chrome, url())
+
+    expect(await waitFor(() => held.closed() === before + 1), 'the direct socket is closed').toBe(true)
+    const direct = tcp.connections()
+    const asked = connected(here, tcp.port)
+    const refused = [await probe(plain, 'tcp', here, tcp.port), await probe(plain, 'secure', here, tls.port), await probe(plain, 'listen')]
+    await delay(500)
+    expect({ refused, direct: tcp.connections() - direct, proxy: connected(here, tcp.port) - asked }).toEqual({ refused: ['unreachable', 'unreachable', 'denied'], direct: 0, proxy: 0 })
   } finally {
     await closeElectron(app)
   }
