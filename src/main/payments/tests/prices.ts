@@ -8,10 +8,12 @@ export interface FeeReads {
   readonly ethereumChain?: () => Promise<number | null>
   readonly ethereumFees?: () => Promise<EthFees | null>
   readonly bitcoinFeeRate?: () => Promise<number | null>
+  /** The code at every address, or a failure when it cannot be read; none when left out. */
+  readonly code?: () => Promise<Uint8Array>
 }
 
 export function pricesOver (reads: FeeReads): (origin: string) => PriceMoves {
   const none = async (): Promise<null> => await Promise.resolve(null)
-  const nodes = { eth: { chainId: async () => await (reads.ethereumChain?.() ?? 1) ?? 0, fees: reads.ethereumFees ?? none, code: async () => new Uint8Array() }, btc: { feeRate: reads.bitcoinFeeRate ?? none } }
+  const nodes = { eth: { chainId: async () => await (reads.ethereumChain?.() ?? 1) ?? 0, fees: reads.ethereumFees ?? none, code: reads.code ?? (async () => new Uint8Array()) }, btc: { feeRate: reads.bitcoinFeeRate ?? none } }
   return createPrices(rigMoney(() => nodes as unknown as ReturnType<Parameters<typeof rigMoney>[0]>), 15_000)
 }

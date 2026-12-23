@@ -11,13 +11,14 @@ import { BITCOIN_ASSET } from '../../../../payments/assets.js'
 import { mostOf } from '../../holdings.js'
 import { btcMoneyOver } from '../../../../packages/wallet/btc/money/tests/held-coins.js'
 import { pair, quoted, quoter } from '../../../../payments/tests/fixtures.js'
-import type { Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
+import type { AssetRef, Holding, LegRequest, PaymentAsk } from '../../../../payments/types.js'
 import { buildTransaction } from '../../../../wallet/btc/btc-build.js'
 import type { BuildDeps, BuildInput } from '../../../../wallet/btc/btc-build.js'
 import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { BIP84, BIP86, funding, ownAddress, ownScript, publicKeyAt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { FeeNotCovered, LegError } from '../executor.js'
-import { ask, FEES, NOW, PAYEE, rig } from './rig.js'
+import { pricesOver } from '../../tests/prices.js'
+import { ask, FEES, NOW, PAYEE, PAYER, rig } from './rig.js'
 
 const SUPPORTED = directSupportedAssets(false)
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -31,7 +32,9 @@ const refusalOf = async (promise: Promise<unknown>): Promise<LegError | undefine
 
 /** The routes the planner offers for `holdings`, for a payee that is a contract (`true`), an account (`false`) or cannot be told (`null`). */
 async function planned (quoters: readonly Facilitator[], holdings: readonly Holding[], plan: PaymentAsk, code: boolean | null = false): Promise<ComposeResult> {
-  return await composeRoutes({ ask: plan, holdings, quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => code })
+  const price = pricesOver({ ethereumFees: async () => FEES, code: async () => { if (code === null) throw new Error('no node'); return code ? Uint8Array.of(1) : new Uint8Array() } })(PAYER.origin)
+  const payeeCost = async (asset: AssetRef): Promise<bigint | undefined> => (await price(asset.code, [{ kind: 'transfer', asset: asset.asset, to: PAYEE, amount: '1' }]))?.reserve
+  return await composeRoutes({ ask: plan, holdings, quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => code, payeeCost })
 }
 
 describe('Ether to a payee that is a contract', () => {

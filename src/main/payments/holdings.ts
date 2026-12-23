@@ -2,7 +2,7 @@
 // can spend, each read as the payments principal on behalf of the paying site. Only an amount a node answered is a holding; a chain that could not
 // be read is no holding, never zero.
 
-import { BITCOIN_ASSET, ETHEREUM_CODE, ETHEREUM_NETWORKS, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { BITCOIN_ASSET, ETHEREUM_NETWORKS, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
 import type { EthereumNetwork } from '../../payments/assets.js'
 import { untilAborted } from '../../payments/compose.js'
 import { LATER_LEG_FEE_MARGIN_PERCENT } from '../../payments/fees.js'
@@ -52,7 +52,7 @@ export async function unitsAt (money: Pick<CryptoMoney, 'holdings'>, sources: re
   return held === undefined ? undefined : held.spendable ?? held.units
 }
 
-/** What reading the paying address of the Ethereum payments takes: the chain the wallet's Ethereum reads answer on, the coin's Crypto and where the wallet pays the coin from. */
+/** What reading the paying address of a coin with chains takes: the chain the wallet's reads of it answer on, the coin's Crypto and where the wallet pays the coin from. */
 export interface PayingReads extends Pick<SpendableReads, 'source'> {
   readonly chainId: EthPort['chainId']
   readonly money: (code: string, signal: AbortSignal) => Pick<CryptoMoney, 'holdings'> | undefined
@@ -60,7 +60,7 @@ export interface PayingReads extends Pick<SpendableReads, 'source'> {
 
 /**
  * What the address the wallet pays from holds on `network`, by the reads an executor makes at its turn: its Ether and each pinned token, side by side and each by itself. Undefined when the
- * wallet's Ethereum reads answer on another chain, since a payment on `network` would be refused for it at Pay. A symbol whose read failed is absent.
+ * wallet's reads answer on another chain, since a payment on `network` would be refused for it at Pay. A symbol whose read failed is absent.
  */
 export async function payingBalancesOf (reads: PayingReads, network: EthereumNetwork, signal: AbortSignal, log: (message: string) => void = warn): Promise<PayingBalances | undefined> {
   const { chainId } = ETHEREUM_NETWORKS[network]
@@ -68,11 +68,13 @@ export async function payingBalancesOf (reads: PayingReads, network: EthereumNet
     log(`[payments] the holdings on ${network} were not read: the wallet's Ethereum reads answer on another chain`)
     return undefined
   }
-  const money = reads.money(ETHEREUM_CODE, signal)
-  if (money === undefined) return undefined
-  const source = await reads.source(ETHEREUM_CODE, signal)
   const symbols = [NATIVE_SYMBOL, ...pinnedTokensOf(chainId).map((token) => token.symbol)]
-  const units = await Promise.all(symbols.map(async (symbol) => await unitsAt(money, [source], ethereumAsset(network, symbol).asset, signal)))
+  const assets = symbols.map((symbol) => ethereumAsset(network, symbol))
+  const [{ code }] = assets as [AssetRef]
+  const money = reads.money(code, signal)
+  if (money === undefined) return undefined
+  const source = await reads.source(code, signal)
+  const units = await Promise.all(assets.map(async ({ asset }) => await unitsAt(money, [source], asset, signal)))
   const found = Object.fromEntries(symbols.flatMap((symbol, at) => units[at] === undefined ? [] : [[symbol, units[at]]]))
   if (units.includes(undefined)) log(`[payments] some balances of the paying address on ${network} could not be read`)
   return found
