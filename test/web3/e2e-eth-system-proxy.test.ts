@@ -389,11 +389,13 @@ describe.skipIf(!WINDOWS)('a computer whose Windows settings detect the proxy au
 })
 
 describe.skipIf(!LINUX)('an environment proxy that is down', () => {
-  it('does not stop a .eth name loading, since the name never goes to the proxy', async () => {
+  it('leaves a .eth name with the verifier, whose own page says the files could not be had: the name never goes to the proxy, so no load of it fails there', async () => {
     const { app, chrome } = await launchShell(proxyEnvironment('http://127.0.0.1:1'))
     try {
-      const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
-      report('proxy down', { eth, failures: await loadFailures(app) })
+      const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'Cannot check this site right now', 120_000)
+      const failures = await loadFailures(app)
+      report('proxy down', { eth, failures })
+      expect(failures).toEqual([])
       expect(eth.result, JSON.stringify(eth)).toBe('page')
     } finally {
       await closeElectronApp(app)
