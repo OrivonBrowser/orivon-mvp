@@ -1,9 +1,9 @@
-# ADR-TBD: File calls have a paced budget of their own
+# ADR-0132: File calls have a paced budget of their own
 
-- **Status:** proposed, provisional
+- **Status:** accepted. *Provisional* on the numbers
 - **Date:** 2026-12-23
 - **Type:** architecture
-- **Decided by:** AI recommendation, not yet confirmed by the owner
+- **Decided by:** AI recommendation accepted by default
 
 ## Decision
 A call that names a file (`fs.*` and `DirectoryHandle`'s, `fs.userSelected` excepted) draws on a per-origin budget of

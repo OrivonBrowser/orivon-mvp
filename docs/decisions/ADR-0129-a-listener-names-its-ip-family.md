@@ -1,6 +1,6 @@
-# ADR-TBD: A listener names its IP family, and IPv6 is never added unasked
+# ADR-0129: A listener names its IP family, and IPv6 is never added unasked
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-23
 - **Type:** architecture
 - **Decided by:** AI recommendation accepted by default

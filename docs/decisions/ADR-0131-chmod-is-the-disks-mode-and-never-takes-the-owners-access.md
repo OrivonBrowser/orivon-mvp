@@ -1,9 +1,9 @@
-# ADR-TBD: chmod sets the disk's mode, and refuses one that takes the owner's access away
+# ADR-0131: chmod sets the disk's mode, and refuses one that takes the owner's access away
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-23
 - **Type:** security
-- **Decided by:** AI recommendation, awaiting the owner
+- **Decided by:** AI recommendation accepted by default
 
 ## Decision
 

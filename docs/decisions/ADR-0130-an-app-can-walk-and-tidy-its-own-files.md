@@ -1,9 +1,9 @@
-# ADR-TBD: an app can list its own files folder, walk it in one call a folder, and hold 1,024 files open
+# ADR-0130: an app can list its own files folder, walk it in one call a folder, and hold 1,024 files open
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-23
 - **Type:** architecture
-- **Decided by:** AI recommendation, awaiting the owner
+- **Decided by:** AI recommendation accepted by default
 
 ## Decision
 
