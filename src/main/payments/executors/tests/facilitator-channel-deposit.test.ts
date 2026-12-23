@@ -10,8 +10,7 @@ import type { PreparedDeposit, PreparedLeg } from '../../../../payments/facilita
 import { readQuotedLeg } from '../../../../payments/facilitator-wire.js'
 import type { AssetRef, Leg } from '../../../../payments/types.js'
 import { validInvoice } from '../../../../payments/tests/invoice-builder.js'
-import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
-import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
+import { dataScriptOf } from '../../../../../test/support/recorded-coin-bytes.js'
 import { legKey, stepsKey } from '../../facilitator-channel.js'
 import type { QuoteMemo, StepsMemo } from '../../facilitator-channel.js'
 import { DEPOSIT_LATE_FAILURE } from '../chain-transfer.js'
@@ -21,7 +20,7 @@ import type { ChannelExecutorDeps } from '../facilitator-channel.js'
 import { PortError } from '../ports.js'
 import { ATTACKER, channelRig, DAI, ORIGIN, OUTPUT, paying, ROW, USDC } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
-import { BTC_PAYEE, ETH_ADDRESS, NOW, PAYEE, PAYER, fundedCoin } from './rig.js'
+import { BTC_PAYEE, BTC_PAYEE_SCRIPT, ETH_ADDRESS, NOW, PAYEE, PAYER, fundedCoin } from './rig.js'
 
 const INPUT = 250_000n
 const MEMO = '=:ETH.ETH:0x2222222222222222222222222222222222222222:0'
@@ -102,7 +101,7 @@ describe('a Bitcoin deposit of an installed facilitator', () => {
     expect(r.btc.world.signs).toBe(1)
     expect(r.btc.world.sent).toHaveLength(0)
     const made = state.signedHex
-    expect(made).toContain(bytesToHex(decodeAddress(BTC_PAYEE)?.script ?? new Uint8Array()))
+    expect(made).toContain(bytesToHex(BTC_PAYEE_SCRIPT))
     expect(made).toContain(bytesToHex(dataScriptOf(new TextEncoder().encode(MEMO))))
   })
 

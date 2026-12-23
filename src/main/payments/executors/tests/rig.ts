@@ -34,6 +34,7 @@ const own = p2wpkh(secp256k1.getPublicKey(BTC_KEY, true))
 const other = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 40), true))
 export const BTC_ADDRESS = encodeAddress(own.script, 'mainnet') ?? ''
 export const BTC_PAYEE = encodeAddress(other.script, 'mainnet') ?? ''
+export const BTC_PAYEE_SCRIPT = other.script
 export const BTC_FUNDS = 1_000_000n
 
 export const ask = (asset: AssetRef, amount: bigint): LegRequest => ({ from: asset, to: asset, amount })
