@@ -111,6 +111,14 @@ export interface Expected {
   readonly senders?: readonly string[]
 }
 
+/** What a transfer moves: an asset of the leg's coin, where to, and how much in base units. */
+export interface TransferMove {
+  readonly kind: 'transfer'
+  readonly asset: string
+  readonly to: string
+  readonly amount: string
+}
+
 /** Where a leg is. Plain data: JSON can store it, and nothing in it is a word a service said. */
 export interface LegState {
   readonly executor: string
@@ -128,6 +136,10 @@ export interface LegState {
   /** The transaction id, from the signed bytes; `0x` and 64 digits for Ethereum, 64 digits for Bitcoin. */
   readonly txid: string
   readonly expected: Expected
+  /** The coin of the transaction, as its standard code. A leg that has one is written with its `code`, its `place` in line and its `move` (`../leg-names.ts`). */
+  readonly code?: string
+  /** What a transfer moves. A leg that has one is done when its own transaction is shown to have moved it, and nobody who offered it is asked what became of it. */
+  readonly move?: TransferMove
   readonly signedAt: number
   /** The last send of these bytes that was tried or taken, whatever it answered: the grace a node needs to show a transaction counts from here (`sentLately`). */
   readonly broadcastAt?: number

@@ -16,16 +16,18 @@ import { ethFeesInBounds, STEP_GAS_LIMIT } from '../../../payments/fees.js'
 import type { EthFees } from '../../../payments/fees.js'
 import { gasReserve } from '../../../payments/gas-reserve.js'
 import type { AssetRef, Leg } from '../../../payments/types.js'
+import { sameAsset } from '../../../payments/types.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { isPinnedContract as isContractOfTheBrowser } from '../../../wallet/eth/claimed-selectors.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { StepsMemo } from '../facilitator-channel.js'
-import { abandonBitcoin, advanceBitcoin, DEPOSIT_LATE_FAILURE, SEEN_STEP_MS, signDeposit, watchSend } from './coins-transfer.js'
+import { abandonBitcoin, advanceBitcoin, DEPOSIT_LATE_FAILURE, SEEN_STEP_MS, signDeposit, startBitcoin, watchSend } from './coins-transfer.js'
 import type { BitcoinDeps } from './coins-transfer.js'
+import { transferNames } from '../leg-names.js'
 import type { PaymentPorts } from './direct-transfer.js'
-import { abandonEthereum, adoptEthereum, advanceEthereum } from './numbered-transfer.js'
+import { abandonEthereum, adoptEthereum, advanceEthereum, startEthereum } from './numbered-transfer.js'
 import type { EthereumDeps } from './numbered-transfer.js'
 import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
 import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, refuseFeeBounds, reportSent, sendRecorded, undelivered } from './executor.js'
@@ -52,6 +54,8 @@ export interface ChannelExecutorDeps {
   readonly monotonic: () => number
   /** Whether a mainnet receipt can be proven: provisionally, that the person's first Ethereum node is on and working (`../receipts-provable.ts`). */
   readonly receiptsProvable: () => boolean
+  /** Whether the person has test networks on: a plain transfer of a test asset is signed only then. Left out, they are off. */
+  readonly testNetworks?: () => boolean
   readonly portsFor: (origin: string) => PaymentPorts
   readonly nonces?: PlaceLedger
   /** The Bitcoin sends that were tried and that no node shows, which a deposit is built against; shared with every executor that sends Bitcoin for the same coins. */
@@ -273,12 +277,27 @@ async function beginDeposit (deps: ChannelExecutorDeps, unresolved: UnresolvedSe
   }
 }
 
+/** A plain transfer, whoever offered it, is the browser's own send: its transaction is built, bounded and read back here, and it is done when the chain shows it moved the asset. */
+async function beginTransfer (ethereum: EthereumDeps, bitcoin: BitcoinDeps, input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
+  const { leg, prepared } = input
+  const asset = readDirectAsset(leg.from)
+  if (asset === undefined || !sameAsset(leg.from, leg.to)) return refuse('not an asset a transfer moves')
+  if (prepared.deposit !== undefined || prepared.key !== undefined || prepared.keep !== undefined) return refuse('the prepared leg asks for more than a transfer')
+  const signed = asset.kind === 'bitcoin' ? await startBitcoin(bitcoin, input, signal) : await startEthereum(ethereum, input, asset, signal)
+  return { ...signed, executor: CHANNEL_EXECUTOR_ID, ...transferNames(leg.from.code, leg.from.asset, signed.expected) }
+}
+
 async function begin (deps: ChannelExecutorDeps, nonces: PlaceLedger, unresolved: UnresolvedSends, graces: Graces, facilitator: string, input: ConfirmedLeg, signal: AbortSignal): Promise<LegState> {
   if (!isConfirmedLeg(input)) return refuse('a payment starts only from a route the person confirmed')
   const { leg, prepared, payer } = input
   const asset = readDirectAsset(leg.from)
   if (leg.facilitator !== facilitator) return refuse('not a leg of this facilitator')
   if (leg.input !== prepared.input || prepared.output < leg.output) return refuse('the prepared leg is not the one that was confirmed')
+  if (leg.mechanism === 'transfer') {
+    const { eth, btc, sign } = deps.portsFor(payer.origin)
+    const shared = { now: deps.now, graces, sign }
+    return await beginTransfer({ ...shared, eth, nonces, receiptsProvable: deps.receiptsProvable, testNetworks: deps.testNetworks ?? (() => false) }, { ...shared, btc, unresolved }, input, signal)
+  }
   if (asset?.kind === 'bitcoin') return await beginDeposit(deps, unresolved, graces, facilitator, input, signal)
   if (asset === undefined || asset.test || prepared.deposit !== undefined) return refuse('the leg is not between assets that can be carried out here')
   if (!deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
@@ -356,6 +375,13 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     return settled({ ...state, depositMined: mined }, await payout(deps, claims, facilitator, state, ownBlock, signal))
   }
 
+  /** The step of a plain transfer: the chain alone says what became of it. */
+  async function stepTransfer (state: LegState, signal: AbortSignal): Promise<LegState> {
+    if (state.network === 'bitcoin') return tracked(await advanceBitcoin(bitcoinFor(state.payer), state, signal), signal)
+    const ethereum = { ...ethereumFor(state.payer), testNetworks: deps.testNetworks ?? (() => false) }
+    return await stepHeld({ nonces, now: deps.now, eth: ethereum.eth }, state, async () => await advanceEthereum(ethereum, state, signal), signal)
+  }
+
   async function stepBitcoin (state: LegState, signal: AbortSignal): Promise<LegState> {
     const late = tooLate(deps.now(), state.sendBy)
     // The send is the direct transfer's; it is shown the leg as a plain send, so that a mined deposit is all it judges.
@@ -411,6 +437,7 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
       if (state.executor !== CHANNEL_EXECUTOR_ID) return refuse('not a leg of an installed facilitator')
       // A signed later step is sent and followed by the one that takes it; a leg whose coins came back has nothing left.
       if (isAbsorbing(state.phase) || state.phase === 'refunded' || state.step !== undefined) return state
+      if (state.move !== undefined) return await stepTransfer(state, signal)
       if (state.phase === 'refund-pending') {
         const found = settled(state, await payout(deps, claims, facilitator, state, state.depositMined?.block ?? 0, signal))
         return found.phase === 'done' || found.phase === 'refunded' ? found : state
