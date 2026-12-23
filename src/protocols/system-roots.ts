@@ -70,7 +70,7 @@ export function createSystemRoots (read: () => Promise<readonly string[]> = read
   return {
     extra: async () => await inTime(all()),
     count: () => {
-      void all()
+      void all() // orivon:floating-ok -- the read catches its own failure and answers no roots
       return found
     },
     trust: async () => {
