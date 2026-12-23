@@ -46,8 +46,10 @@ name two different copies, and a site that declares a hash the person already ho
 
 **The three group kinds are a table, not code paths.** [`registry-model.ts`](registry-model.ts)'s `GROUP_BY_TYPE`
 says whether a type is exclusive (one row active), ordered (rows tried in the person's order) or additive (every row
-on is available), and `STATES_BY_GROUP` says which states a group may use. Adding a type is a line in each table
-and the compiler refuses the type until it has one.
+on is available), and `STATES_BY_GROUP` says which states a group may use; `statesOf` is the one reader, and leaves
+'Asks first' out for a tunnel. Adding a type is a line in each table and the compiler refuses the type until it has one.
+The tunnels of the whole browser are one ordered list: an installed one lands on top of it, nothing else moves them, and
+`backToBuiltIn` refuses them.
 
 **A widget is a row of the dashboard type in a group of its own.** [`registry-model.ts`](registry-model.ts)'s `groupOf(type, key)` is the
 one place that answers which kind a group is: `GROUP_BY_TYPE` for every key, except that the keys `widget:<id>` of the dashboard type

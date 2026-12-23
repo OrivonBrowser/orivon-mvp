@@ -23,14 +23,15 @@ afterEach(async () => {
 })
 
 /** A browser with a live SOCKS5 proxy and another installed tunnel that is on, so that a fall back to either is seen. */
-async function browser (options: { kind?: TunnelKind, everywhere?: boolean, store?: RouteStore, off?: boolean } = {}) {
+async function browser (options: { kind?: TunnelKind, everywhere?: boolean, store?: RouteStore, off?: boolean, installed?: string[] } = {}) {
   const fixture: Socks5Fixture = await startSocks5Fixture({ names: { 'far.example:443': { host: '127.0.0.1', port: 9 } }, refuseUnmapped: true })
   closers.push(async () => { await fixture.close() })
   let off = options.off ?? false
   const listeners = new Set<() => void>()
   const askedOther: string[] = []
+  const installed = [...options.installed ?? [OTHER_TUNNEL]]
   const source: ThirdPartyTunnels = {
-    on: () => [{ principal: OTHER_TUNNEL, name: 'Other', key: tunnelKeyOf(OTHER_TUNNEL) }],
+    on: () => installed.map((principal) => ({ principal, name: principal, key: tunnelKeyOf(principal) })),
     endpoint: async (principal) => { askedOther.push(principal); return { port: fixture.port, secret: 'run-secret' } },
     ownOff: () => off,
     onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
@@ -51,7 +52,7 @@ async function browser (options: { kind?: TunnelKind, everywhere?: boolean, stor
     await route.provider.connect('far.example', 443, new AbortController().signal).then((socket) => { socket.destroy() }, () => {})
     return fixture.requests.length > before ? 'carried' : 'refused'
   }
-  return { routes, store, askedOther, connect, set: (next: boolean) => { off = next; for (const listener of [...listeners]) listener() } }
+  return { routes, store, askedOther, connect, set: (next: boolean) => { off = next; for (const listener of [...listeners]) listener() }, install: (principal: string) => { installed.unshift(principal); for (const listener of [...listeners]) listener() } }
 }
 
 describe('the person\'s SOCKS5 address switched off', () => {
@@ -107,5 +108,15 @@ describe('the person\'s SOCKS5 address switched off', () => {
     expect(run.routes.hub.kindOf(SITE)).toBe('socks5')
     expect(await run.connect()).toBe('refused')
     expect(run.askedOther).toEqual([])
+  })
+})
+
+describe('a tunnel installed above the one the whole browser goes through', () => {
+  it('leaves the whole browser where it was', async () => {
+    const run = await browser({ everywhere: true, kind: tunnelKeyOf(OTHER_TUNNEL) })
+    expect(await run.connect('https://no-choice.example')).toBe('carried')
+    run.install('integration:https://newer.example#tunnel')
+    expect(await run.connect('https://no-choice.example')).toBe('carried')
+    expect(new Set(run.askedOther)).toEqual(new Set([OTHER_TUNNEL]))
   })
 })
