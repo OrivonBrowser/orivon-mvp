@@ -35,6 +35,12 @@ host on one bad block from a hostile gateway. The exporter resolves paths only.
 Why raw blocks and not CARs, and the limits' real-site figures:
 [`spike-results/ens-ipfs.md`](../../../docs/planning/spike-results/ens-ipfs.md) section EI-1c.
 
+**A path the site does not have follows `_redirects`.** [`redirects.ts`](redirects.ts) reads the file at the site's root as
+the IPFS Web Redirects File specification and its reference parser do: at most 64 KiB, the first matching rule wins, and a
+file that does not read is a 500 naming the line. Only a missing path is looked up in it, so a file the site has is never
+intercepted. A 200, 404, 410 or 451 rule names a path of the same site, read and verified like any file; only a redirect may
+leave it, and a redirect whose `to` is a path never leads elsewhere, whatever the asked path put into it.
+
 **A folder without an `index.html` is listed, as a public gateway lists it.** [`unixfs.ts`](unixfs.ts) answers a
 request for such a directory (the root or any sub-directory) with an HTML page built in [`directory-page.ts`](directory-page.ts),
 flagged `listing` and served at the folder's slash form: the form without it is answered with a bodyless redirect before any

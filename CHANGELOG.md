@@ -46,6 +46,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- An error page says in words what the IPFS or Swarm node or the gateways answered, and what happens next; the addresses and status codes are in the log and a bug report.
 - **A problem report says which DNS the nodes use**: for the IPFS node and the Swarm node, whose answer came last, how often that changed, how many of the computer's answers were dropped as wrong, and whether DNS over HTTPS is resting.
 - **The blocker's list updates wait for the first page**, 25 seconds at most, so a slow line brings the page before the lists.
 - **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not.
@@ -55,6 +56,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- A site's `_redirects` file is followed on `ipfs://`, `ipns://` and `.eth` (IPFS Web Redirects File), so a deep link or reload of a single-page site opens; a Swarm site's error document is sent with its 404.
 - On a network with only IPv6 and NAT64 (some mobile operators and offices), websites with no IPv6 address and most
   `.eth` sites now open: the default Secure DNS uses the network's own DNS there, and the IPFS and Swarm nodes reach
   IPv4 peers through the translator.
