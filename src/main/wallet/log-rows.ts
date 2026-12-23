@@ -1,6 +1,6 @@
 // What the wallet page's Activity view shows of the signing log: a page of lines, newest first, in the words a person reads, and the
 // callers that have a line, for the filter. The log keeps no payload and no text, so there is none to show: what the person
-// confirmed is the headline the sheet drew.
+// confirmed is the headline the sheet drew, after the name of the Crypto that wrote it when it is a Crypto's.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
 import { accountName } from './address-views.js'
@@ -49,7 +49,8 @@ export function callerWords (principal: string, display: (origin: string) => str
 
 function whatWords (entry: SigningLogEntry): string {
   if (entry.kind === 'cipher') return entry.operation === 'encrypt' ? 'Encrypted a message' : 'Decrypted a message'
-  return entry.headline ?? `Signed ${entry.operation}`
+  if (entry.headline === undefined) return `Signed ${entry.operation}`
+  return entry.readBy === undefined ? entry.headline : `${entry.readBy}: ${entry.headline}`
 }
 
 const accountOf = (summary: Parameters<typeof accountName>[0] | undefined): string => summary === undefined ? 'An account that is not available' : accountName(summary)

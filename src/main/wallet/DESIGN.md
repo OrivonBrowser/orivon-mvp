@@ -96,6 +96,10 @@ wallet page's behalf. That page is no site and no principal, so its root, `orivo
 send only while `send-book.ts` holds it, and finds the entry from the token its payer carries, never from a field of the call and never from what the page said. A released entry, the page's bare origin, another send's payment, another origin and a build with no book find none, and the call is denied, before the Account is used, with a fixed line
 in the log and a report note, because the person is shown nothing for it. The sheet shows the entry's rows as the shell's, its cautions as chips after any danger chip, and what the Crypto reads in the bytes: the person compares the two.
 
+**A payment of the browser's own is asked only beside a reading.** Core reads no byte of what is signed, so the rows that say who is paid, which it writes from what the person asked for, are worth something only
+next to what the Crypto read in the bytes. When `read` is silent, fails, refuses, answers no reading or gives only the first half of one, a site's request is still asked (as unreadable, at Severe), and a payment
+the browser built (a send of the wallet's page, a leg paid to a site, the refund of a swap: `isOwnPayment`) ends `unavailable` before any sheet, with a line in the log and a report note. Nothing was signed, so the payment asks again.
+
 After the person's last Confirm and the key check, a `name` entry's `recheck` (the name looked up again) runs, and the sheet says it is reading again meanwhile. Words from
 it, whether the account changed or the name could not be read, show on the sheet and end the call `denied`, which the payments end as a declined leg with nothing sent.
 `unavailable` would be retried and would ask the person again, so it is never the answer. A recheck that throws is read as words too and leaves a fixed line in the log.

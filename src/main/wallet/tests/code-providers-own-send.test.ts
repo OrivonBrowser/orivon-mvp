@@ -1,6 +1,6 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { hex } from '@scure/base'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { encodeAddress } from '../../../packages/coin-lib/btc/btc-address.js'
@@ -10,6 +10,7 @@ import { MAX_CHIP } from '../../shell/confirm-sheet/confirm-spec.js'
 import { ownSendPayer } from '../own-send-origin.js'
 import { createSendBook, OWN_SEND_ORIGIN } from '../send-book.js'
 import type { PaidAsset, SendBook, SendEntry } from '../send-book.js'
+import type { Replaced } from './one-path-support.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -363,6 +364,84 @@ describe('a book miss, in the log and in a report', () => {
       expect(fixture.logs).toHaveLength(1)
       expect(noted).toHaveLength(1)
     } finally { give() }
+  })
+})
+
+/** What a Crypto that gives no whole reading of a request does when it is asked for one. */
+const UNREAD: ReadonlyArray<readonly [string, () => Replaced]> = [
+  ['is silent', () => () => undefined],
+  ['fails', () => async () => { throw new Error('the page went away') }],
+  ['refuses', () => () => ({ ok: false, reason: 'unavailable' })],
+  ['answers a shape that is no reading', () => async (_args, own) => ({ ...await own() as object, extra: 1 })],
+  ['begins a reading and never ends it', () => {
+    let asked = 0
+    return async (_args, own) => { asked += 1; return asked === 1 ? { ...await own() as object, more: true } : undefined }
+  }]
+]
+
+describe('a payment of the browser\'s own that the Crypto did not read', () => {
+  const noted: Array<{ area?: string, summary: string, code?: string, detail?: string }> = []
+  beforeEach(() => { noted.length = 0; setProblemNoter((problem) => { noted.push(problem); return 'n1' }) })
+  afterEach(() => { setProblemNoter(() => undefined) })
+  const unread = async (read: Replaced): Promise<WalletFixture & { readonly book: SendBook }> => {
+    const book = createSendBook()
+    const fixture = await walletFixture({ sends: book, replace: { read } })
+    fixture.auto.answer = 'confirm'
+    return Object.assign(fixture, { book })
+  }
+
+  it.each(UNREAD)('is never asked beside the browser\'s own rows for a send of the wallet page, when `read` %s: no sheet, no Account, one line in the log and one note', async (_name, read) => {
+    const fixture = await unread(read())
+    const held = entry()
+    fixture.book.hold(held)
+    expect(await codeOf(sign(fixture, ether(ELSEWHERE)))).toBe('unavailable')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(fixture.log.recent()).toEqual([])
+    expect(fixture.book.holds(held)).toBe(true)
+    expect(fixture.logs).toHaveLength(1)
+    expect(noted).toEqual([expect.objectContaining({ area: 'wallet', code: 'own-payment-not-read' })])
+    for (const secret of [ELSEWHERE, PAYEE, 'alice', '1000000000000000000']) expect(JSON.stringify([fixture.logs, noted])).not.toContain(secret)
+  })
+
+  it.each(UNREAD)('is not asked for a leg paid to a site either, on its tab or in the background, when `read` %s', async (_name, read) => {
+    const fixture = await unread(read())
+    fixture.newTab(4)
+    expect(await codeOf(sign(fixture, ether(), { onBehalfOf: SITE, sender: 4 }))).toBe('unavailable')
+    expect(fixture.sheets).toEqual([])
+    const behind = await unread(read())
+    expect(await codeOf(sign(behind, ether(), { onBehalfOf: SITE, background: true }))).toBe('unavailable')
+    expect(behind.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(behind.operate).not.toHaveBeenCalled()
+  })
+
+  it.each(UNREAD)('is not asked for the refund of a swap, when `read` %s', async (_name, read) => {
+    const fixture = await unread(read())
+    const refund = swapFixture(4).refund(ownScript(BIP84(0), 'p2wpkh'))
+    expect(await codeOf(fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'BTC_0_1', 'signLeafSpend', [refund, 4], { onBehalfOf: SITE, background: true }))).toBe('unavailable')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+
+  it('is asked again as any payment once the Crypto reads it', async () => {
+    let silent = true
+    const fixture = await unread(async (_args, own) => silent ? undefined : await own())
+    fixture.book.hold(entry())
+    expect(await codeOf(sign(fixture, ether()))).toBe('unavailable')
+    silent = false
+    expect(await sign(fixture, ether())).toBeInstanceOf(Uint8Array)
+    expect(fixture.sheets).toHaveLength(1)
+    expect(fixture.sheets[0]?.spec.facts.rows).toContainEqual({ label: 'Paid to', value: 'alice.example', shell: true })
+    expect(fixture.sheets[0]?.spec.readBy).toBeDefined()
+  })
+
+  it('leaves a site\'s own request as it was: asked at Severe, with no reader named', async () => {
+    const fixture = await unread(() => undefined)
+    await fixture.call('ETH_0_1', 'signTransaction', [ether()], { tab: fixture.newTab(4) })
+    expect(fixture.sheets[0]?.spec).toMatchObject({ risk: 'severe', facts: { headline: 'The browser cannot read this request' } })
+    expect(fixture.sheets[0]?.spec.readBy).toBeUndefined()
+    expect(noted).toEqual([])
   })
 })
 

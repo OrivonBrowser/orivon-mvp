@@ -90,6 +90,27 @@ describe('what a line holds', () => {
     expect(new SigningLog({ dir }).page({ limit: 5 }).entries[0]?.entry.headline).toBe(kept)
   })
 
+  it('keeps the name of the Crypto whose words the headline is, as one line of at most 60 characters, and reads it back', () => {
+    const log = new SigningLog({ dir })
+    expect(log.append(entry({ headline: 'Sign in to shop.example', readBy: 'Their Crypto (as it names itself)' }))).toBe(true)
+    log.append(entry({ headline: 'Sign in to shop.example', readBy: `Their\n\u202e Crypto ${'x'.repeat(200)}` }))
+    const [first, second] = linesOf().map((line) => JSON.parse(line) as { readBy: string })
+    expect(first?.readBy).toBe('Their Crypto (as it names itself)')
+    expect(second?.readBy).toMatch(/^Their \\u\{202e\} Crypto x+\.\.\.$/)
+    expect(second?.readBy.length).toBeLessThanOrEqual(60)
+    expect(new SigningLog({ dir }).recent().map((each) => each.readBy)).toEqual([second?.readBy, first?.readBy])
+  })
+
+  it('names nobody where there are no words to name them for: a cipher call, a line with no headline, a name that is no text', () => {
+    const log = new SigningLog({ dir })
+    const { headline: _headline, ...bare } = entry()
+    log.append(entry({ kind: 'cipher', operation: 'decrypt', scheme: 'nip44-v2', readBy: 'Their Crypto' }))
+    log.append({ ...bare, readBy: 'Their Crypto' })
+    log.append(entry({ readBy: 7 as never }))
+    expect(linesOf()).toHaveLength(3)
+    for (const line of linesOf()) expect(JSON.parse(line)).not.toHaveProperty('readBy')
+  })
+
   it('cuts a headline by what is drawn and on a whole spelling', () => {
     const log = new SigningLog({ dir })
     log.append(entry({ headline: `Send ${'\u2800'.repeat(300)}` }))

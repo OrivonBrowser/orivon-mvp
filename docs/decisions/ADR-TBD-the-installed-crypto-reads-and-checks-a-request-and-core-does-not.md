@@ -18,7 +18,7 @@ the strikes, and four rules for every Crypto:
 - The bytes the Account signs are the array `read` was handed.
 - A function that uses a key gives its caller only what `finish` made of the Account's answer, after a sheet and a press.
 - A path outside the coin's key lists, or a payload type outside the coin's short list (`src/standards/coins/coins.json`), is refused.
-- A request nobody could read is drawn as unreadable and asked at Severe; a Crypto that says no risk is asked at High.
+- A site's request nobody could read is drawn as unreadable and asked at Severe, and a payment of the browser's own is then not asked; a Crypto that says no risk is asked at High.
 
 A coin a site defines for itself has no Crypto: the browser draws it as unreadable and severe, and checks its digest signature itself.
 
