@@ -19,7 +19,7 @@
   something reads Gnosis Chain. Its pin file is the package's ([`src/packages/helios/gnosis-light-client.json`](../src/packages/helios/gnosis-light-client.json)); only the fetched files are here.
 - [`bare-runtime/`](bare-runtime/README.md): the program that starts a Pear desktop app's worker, pinned for each operating
   system and architecture, from one npm tarball.
-- [`nym-tunnel/`](nym-tunnel/): Nym's mixnet client as WebAssembly, the built-in tunnel for installed apps. Built
+- [`nym-tunnel/`](nym-tunnel/): Nym's mixnet client as WebAssembly, the tunnel of the Nym package (`src/packages/nym/`). Built
   from Nym's source with one patch (`vendor/nym-smolmix/`).
 
 A node's or the tunnel's folder holds only its manifest (`<name>.json`: the IPFS directory's CID and each file's size
