@@ -8,10 +8,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { profileThatReadsIpfs } from '../support/private-ipfs-profile.js'
 import { LIBRARY_MODULE, libraryWasm, librarySha256, librarySiteAFiles, librarySiteBFiles, loadedTitle } from '../apps/integrations/libraries/site.mjs'
-import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { answerAccepting, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -25,30 +25,6 @@ const PIN_TIMEOUT_MS = 25_000
 const LOAD_TIMEOUT_MS = 30_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
-
-/**
- * A profile whose first start added the package that reads `ipfs://`, kept for the private window: a private session adds no package, so what reads an address there is what
- * a normal start left in the profile it stands on, and an added row runs in a private window only once the person allows it there (`privateWindows`). No site is added to it,
- * so the private window's sites are the ones it loads for the first time.
- */
-async function profileThatReadsIpfs (env: Record<string, string>): Promise<string> {
-  const first = await launchShell({ env })
-  const kept = profileDirOf(first.app) as string
-  let added = false
-  try {
-    added = await waitFor(() => readInstalledEntries(kept).some((entry) => entry.type === 'protocol' && entry.key === 'ipfs'), 90_000)
-  } finally {
-    await closeElectron(first.app, { keepProfile: added })
-  }
-  expect(added, 'the first start added the package that reads ipfs://').toBe(true)
-  const file = join(kept, 'integrations', 'installed.json')
-  const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ origin?: string, type: string, key: string, privateWindows?: boolean }> }
-  // Every row of the package: the reader reads for the rows of the person's load order that the package brings with it, and a private window holds only the rows allowed there.
-  const origins = new Set(record.entries.filter((entry) => entry.type === 'protocol' && entry.key === 'ipfs').map((entry) => entry.origin))
-  for (const entry of record.entries) if (origins.has(entry.origin)) entry.privateWindows = true
-  writeFileSync(file, JSON.stringify(record))
-  return kept
-}
 
 const storeIndex = (userData: string): StoredLibrary[] => {
   const file = join(userData, 'libraries', 'index.json')

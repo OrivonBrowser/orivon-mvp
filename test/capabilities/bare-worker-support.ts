@@ -15,6 +15,7 @@ import { answerAccepting, answerQuestion, stubNativeDialogs, waitQuestion } from
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, closeElectronApp, shellWindowCount, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
+import { profileThatReadsIpfs } from '../support/private-ipfs-profile.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
 
@@ -198,16 +199,18 @@ export async function openIpnsApp (options: { listed: boolean, privateWindow?: t
   writeAllowList(listFile, [options.listed ? key : otherKey])
   const origin = `https://${key}.ipns.orivon`
   const url = `${origin}/`
+  const env = {
+    ORIVON_TEST_ETH_FIXTURES: '{}',
+    ...ipfsGatewayEnv(gateway),
+    ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500',
+    ORIVON_TEST_BARE_ALLOW_LIST: listFile,
+    ORIVON_TEST_BARE_ALLOW_LIST_REFRESH_MS: '400'
+  }
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER, ...(options.privateWindow === true ? ['--orivon-private'] : [])],
-    env: {
-      ORIVON_TEST_ETH_FIXTURES: '{}',
-      ...ipfsGatewayEnv(gateway),
-      ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500',
-      ORIVON_TEST_BARE_ALLOW_LIST: listFile,
-      ORIVON_TEST_BARE_ALLOW_LIST_REFRESH_MS: '400'
-    }
+    ...(options.privateWindow === true ? { reuseProfile: await profileThatReadsIpfs(env) } : {}),
+    env
   })
   const close = async (): Promise<void> => {
     await closeElectronApp(app)
