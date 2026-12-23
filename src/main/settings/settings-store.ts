@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs'
 import { copyFile, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { whileHeldAsync, writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
 import { SETTINGS_FILE_VERSION, isSettingsFile, settingsFromFile } from './settings-file.js'
@@ -56,7 +56,8 @@ export class SettingsStore {
   private async readFromDisk (): Promise<void> {
     let parsed: unknown
     try {
-      parsed = JSON.parse(await readFile(this.filePath, 'utf8'))
+      // A file another program holds for a moment is not one that cannot be used.
+      parsed = JSON.parse(await whileHeldAsync(async () => await readFile(this.filePath, 'utf8')))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         console.warn(`[orivon] settings file unreadable, using defaults: ${readFailure(error)}`)

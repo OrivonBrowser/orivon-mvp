@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { GUEST_DATA_DIR } from '../../local-node/kind.js'
-import { CONFIG_FILE, PASSWORD_FILE, nodeArguments, nodeYaml, prepareDataDir } from '../config.js'
+import { CONFIG_FILE, IDENTITY_FILE, PASSWORD_FILE, nodeArguments, nodeYaml, prepareDataDir } from '../config.js'
 
 let directory: string
 
@@ -69,5 +69,29 @@ describe('prepareDataDir', () => {
     await writeFile(join(directory, PASSWORD_FILE), 'oops\n')
     await prepareDataDir(directory, 24_242)
     expect((await readFile(join(directory, PASSWORD_FILE), 'utf8')).trim()).toMatch(/^[0-9a-f]{48}$/)
+  })
+})
+
+describe('the node\'s keys', () => {
+  const keys = JSON.stringify({ signing_key: 'a', overlay_nonce: 'b', libp2p_keypair: 'c' })
+
+  it.each(['', '{ "signing_key": "a', '\u00ff\u00fe noise', '{}', 'null'])('moves aside an identity holding %j, which the node refuses every start over', async (text) => {
+    await writeFile(join(directory, IDENTITY_FILE), text)
+    await prepareDataDir(directory, 24_242)
+    await expect(readFile(join(directory, IDENTITY_FILE))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readFile(join(directory, `${IDENTITY_FILE}.damaged`), 'utf8')).toBe(text)
+  })
+
+  it('leaves whole keys where they are', async () => {
+    await writeFile(join(directory, IDENTITY_FILE), keys)
+    await prepareDataDir(directory, 24_242)
+    expect(await readFile(join(directory, IDENTITY_FILE), 'utf8')).toBe(keys)
+  })
+
+  it.skipIf(process.platform === 'win32')('rewrites a config file that is read-only', async () => {
+    await prepareDataDir(directory, 24_242)
+    await chmod(join(directory, CONFIG_FILE), 0o400)
+    await prepareDataDir(directory, 25_000)
+    expect(await readFile(join(directory, CONFIG_FILE), 'utf8')).toContain('127.0.0.1:25000')
   })
 })

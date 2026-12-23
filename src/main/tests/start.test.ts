@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../start.ts', import.meta.url), 'utf8')
 describe('the process entry', () => {
   it('imports only what it needs to take the single-instance lock, so a second start does not load the browser', () => {
     const imported = [...source.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].map((match) => match[1])
-    expect(imported.sort()).toEqual(['./launch/compile-cache.js', './launch/shipped-code.js', './launch/start-launch.js', './startup/startup-marks-runner.js', './startup/startup-profile-runner.js', 'electron', 'node:module'])
+    expect(imported.sort()).toEqual(['./launch/compile-cache.js', './launch/shipped-code.js', './launch/start-launch.js', './launch/unwritable-profile.js', './startup/startup-marks-runner.js', './startup/startup-profile-runner.js', 'electron', 'node:module'])
   })
 
   it('imports the start-up profile first, so a profile asked for covers what the other imports evaluate', () => {
