@@ -16,13 +16,14 @@ import type { PaymentPorts } from './executors/ports.js'
 import { chainReadOf, createOwnSends } from './own-send.js'
 import { createPayRequests } from './pay-request.js'
 import type { PayRequests } from './pay-request.js'
+import type { PayeeJudge } from '../../payments/types.js'
 import { payeeOf, paymentsServices } from './payments-subsystem.js'
 import type { PaymentSheet } from './pay-sheet.js'
 
 const NOTICE_TITLE = 'Payment'
 const NOTHING = (): void => {}
 
-export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'windows'>, tell: ShellPlaces['tell'], sheet?: PaymentSheet): PayRequests {
+export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'windows'>, tell: ShellPlaces['tell'], sheet?: PaymentSheet, payee: (origin: string) => PayeeJudge = payeeOf): PayRequests {
   const requests = createPayRequests({
     isTab: (sender) => shell.windows.findTab(sender as WebContents) !== null,
     showsWallet: (tab) => showsWalletPage((tab as WebContents)),
@@ -49,7 +50,7 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
     // The switch of a standard is a row of the registry of integrations, so a change of any row is the moment to read it again.
     watchSwitches: (onChange) => ctx.integrations?.onChange(onChange) ?? NOTHING,
     privateSession: ctx.privateSession,
-    payee: payeeOf,
+    payee,
     now: Date.now,
     randomId: () => `pay_${randomBytes(16).toString('hex')}`
   })
@@ -62,7 +63,7 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
       if (services === undefined) throw new Error('the payments have not started')
       return services.portsFor(origin)
     }
-    provideOwnSends(createOwnSends({ requests, payee: payeeOf, now: Date.now, stillOn: (tab) => showsWalletPage(tab as WebContents), ethereumChain: chainReadOf(ports) }))
+    provideOwnSends(createOwnSends({ requests, payee, now: Date.now, stillOn: (tab) => showsWalletPage(tab as WebContents), ethereumChain: chainReadOf(ports) }))
   }
   return requests
 }

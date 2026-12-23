@@ -13,6 +13,7 @@ import type { AskPaymentDeps } from '../ask-payment.js'
 import type { PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
 import type { PlanServices } from '../payment-plan.js'
 import { goodOffer } from './payees.js'
+import { mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import type { BeginResult, ConfirmedPayment, PaymentRunner } from '../runner.js'
 
 export const NOW = 1_800_000_000_000
@@ -77,6 +78,7 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
   const plan: PlanServices = {
     facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return options.only !== undefined ? options.only(prepared) : pairs.map((pair) => swapper(pair, prepared)) },
     supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
+    most: async (_origin, asked) => await mostHeld(asked),
     holdings: async () => options.held ?? [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
     rules: () => ({ rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n }) }),
     scores: { rate: async (routes) => routes },

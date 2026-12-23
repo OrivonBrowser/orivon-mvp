@@ -22,6 +22,7 @@ import type { PaymentSheetResult } from '../pay-sheet.js'
 import { planRoutes } from '../payment-plan.js'
 import type { PlanServices } from '../payment-plan.js'
 import { PAYEES } from './payees.js'
+import { heldCoins, mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import { offeredAssets, DECLARED } from '../../wallet/tests/send-asset-rows.js'
 
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
@@ -85,7 +86,8 @@ function planning (chain: number | null): PlanServices {
   return {
     facilitators: () => [direct],
     supportedAssets: () => supported,
-    holdings: async () => supported.map((each) => hold(each.asset, each.asset.code === 'BTC_0_1' ? 10n ** 12n : 10n ** 30n)),
+    holdings: async () => supported.map((each) => each.asset.code === 'BTC_0_1' ? heldCoins([10 ** 12]) : hold(each.asset, 10n ** 30n)),
+    most: async (_origin, asked) => await mostHeld(asked),
     rules: () => ({ rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: () => 0n }) }),
     scores: { rate: async (routes) => routes },
     now: () => NOW,
