@@ -186,20 +186,20 @@ describe('a plan of storage asked for by an integration', () => {
     expect((await untilEnds(fixture, progress.id, `${SITE}\n${SITE}`)).state).toBe('done')
   })
 
-  it('reads the chain once for the whole plan, not once for each transaction', async () => {
-    const fixture = await walletFixture({})
-    fixture.auto.answer = 'confirm'
-    fixture.newTab(4)
-    watched(fixture)
-    const read: string[] = []
-    const seen = fixture.reply.eth
-    fixture.reply.eth = (fn, args) => { read.push(fn); return seen(fn, args) }
-    await untilEnds(fixture, (await askFor(fixture, planOf(await storage(3)))).id)
-    const count = (fn: string): number => read.filter((each) => each === fn).length
-    // Two for the whole plan of six transactions, never one each: the count that places the first, and the one the row behind it stands on.
-    expect(count('getTransactionCount')).toBe(2)
-    // The chain id is read to place and by the browser for the steps, three times in all, never once for each transaction.
-    expect(count('chainId')).toBeLessThanOrEqual(3)
+  it('reads the chain for the whole plan, not once for each transaction', async () => {
+    const readsOf = async (files: number) => {
+      const fixture = await walletFixture({})
+      fixture.auto.answer = 'confirm'
+      fixture.newTab(4)
+      watched(fixture)
+      const { steps } = await untilEnds(fixture, (await askFor(fixture, planOf(await storage(files)))).id)
+      const count = (fn: string): number => fixture.netCalls.filter((entry) => entry.fn === fn).length
+      return { steps: steps.length, transactionCount: count('getTransactionCount'), chainId: count('chainId') }
+    }
+    const [small, large] = [await readsOf(1), await readsOf(3)]
+    expect(large.steps).toBeGreaterThan(small.steps)
+    // The Crypto names the line of the address, says its next number once the address is free, and reads the chain id once more to prepare: the same for a plan of any size.
+    for (const reads of [small, large]) expect(reads).toMatchObject({ transactionCount: 2, chainId: 3 })
   })
 })
 

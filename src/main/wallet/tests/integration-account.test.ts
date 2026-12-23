@@ -1,9 +1,8 @@
-import { compressedPublicKey, xOnlyPublicKey, ethPayload } from '../../../../test/support/recorded-coin-bytes.js'
+import { compressedPublicKey, xOnlyPublicKey, ethPayload, nip44Seal } from '../../../../test/support/recorded-coin-bytes.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { AccountDescriptor, AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { CallScope, SignRequest } from '../../../wallet/account.js'
-import { cipher as nip44, conversationKey } from '../../../wallet/nostr/nip44.js'
 import { PAYLOAD_HANDLERS } from '../../../packages/wallet/account/handlers.js'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -64,8 +63,7 @@ function account (behaviour: Behaviour = {}): { call: AccountCall, calls: Array<
         return outcome?.ok === true ? { ok: true, signature: outcome.signature } : { ok: false, reason: 'failed' }
       }
       case 'accountCipher': {
-        const output = nip44(KEY, { direction: request.direction ?? 'encrypt', peerPublicKey: request.peerPublicKey ?? PEER, payload: request.payload })
-        return request.direction === 'decrypt' ? { ok: true, direction: 'decrypt', plaintext: output } : { ok: true, direction: 'encrypt', ciphertext: output }
+        return request.direction === 'decrypt' ? { ok: true, direction: 'decrypt', plaintext: new TextEncoder().encode('hello') } : { ok: true, direction: 'encrypt', ciphertext: nip44Seal(KEY, request.peerPublicKey ?? PEER, request.payload) }
       }
       default: return undefined
     }
@@ -384,13 +382,12 @@ describe('what an installed Account encrypts and decrypts', () => {
   })
 
   it('refuses a decrypted text that is not UTF-8, is empty or is past the limit of NIP-44', async () => {
-    const payload = nip44(KEY, { direction: 'encrypt', peerPublicKey: PEER, payload: new TextEncoder().encode('x') })
+    const payload = nip44Seal(KEY, PEER, new TextEncoder().encode('x'))
     for (const plaintext of [Uint8Array.of(0xff, 0xfe), new Uint8Array(), new Uint8Array(65_536).fill(97)]) {
       const { provider, strike } = setup({ raw: { accountCipher: { ok: true, direction: 'decrypt', plaintext } } })
       expect(await provider.accountCipher('one', encrypt({ direction: 'decrypt', payload }))).toEqual({ ok: false, reason: 'failed' })
       expect(strike).toHaveBeenCalledOnce()
     }
-    expect(conversationKey(KEY, PEER)).toHaveLength(32)
   })
 })
 

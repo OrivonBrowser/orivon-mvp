@@ -1,4 +1,3 @@
-import { MAX_DATA_BYTES } from '../wallet/btc/btc-build.js'
 import type { FacilitatorQuoter } from './facilitator.js'
 import { btcRateInBounds } from './fees.js'
 import type { AssetRef, Duration, Leg, LegFee, LegRequest, NetworkCost, Stopper } from './types.js'
@@ -15,6 +14,8 @@ export interface QuoteLimits {
 }
 
 const MAX_SECONDS = 365 * 24 * 3600
+/** The most bytes a data output of a payment carries, so no quote can have more reserved for. */
+export const MAX_DATA_BYTES = 80
 /** The most contracts a leg names, and the longest each is. */
 const MAX_CONTRACTS = 8
 const MAX_TIMELOCK_BLOCKS = 1_000_000

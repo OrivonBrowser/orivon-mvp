@@ -62,6 +62,7 @@ describe('a personal message', () => {
       // The Ethereum Crypto is the wallet package's: its words are an integration's, drawn quoted.
       body: { kind: 'integration' }
     })
+    expect(sheet?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a message', payload: true })
     expect(sheet?.spec.facts.rows.map((row) => row.label)).toContain('Message')
     expect(sheet?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a message', payload: true })
     const [line] = fixture.log.recent()

@@ -20,6 +20,29 @@ export const TOKEN_CONTRACTS: ReadonlySet<string> = new Set([
 
 export const isTokenContract = (address: string): boolean => TOKEN_CONTRACTS.has(address.toLowerCase())
 
+/** A token a payment is offered in. The address is the only thing that makes a token: a symbol read from a chain or a contract a page supplied never does. */
+export interface PinnedToken {
+  readonly chainId: number
+  /** EIP-55. */
+  readonly contract: string
+  readonly symbol: string
+  readonly decimals: number
+}
+
+export const PINNED_TOKENS: readonly PinnedToken[] = [
+  { chainId: MAINNET_CHAIN_ID, contract: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', symbol: 'USDC', decimals: 6 },
+  { chainId: MAINNET_CHAIN_ID, contract: '0xdAC17F958D2ee523a2206206994597C13D831ec7', symbol: 'USDT', decimals: 6 },
+  { chainId: MAINNET_CHAIN_ID, contract: '0x6B175474E89094C44Da98b954EedeAC495271d0F', symbol: 'DAI', decimals: 18 },
+  { chainId: MAINNET_CHAIN_ID, contract: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', symbol: 'WETH', decimals: 18 },
+  { chainId: SEPOLIA_CHAIN_ID, contract: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', symbol: 'USDC', decimals: 6 }
+]
+
+/** The pinned tokens of one chain, in table order. */
+export const pinnedTokensOf = (chainId: number): readonly PinnedToken[] => PINNED_TOKENS.filter((token) => token.chainId === chainId)
+
+/** The pinned token with `symbol` on `chainId`, or undefined: the only way a symbol becomes a contract. */
+export const pinnedTokenBySymbol = (chainId: number, symbol: string): PinnedToken | undefined => PINNED_TOKENS.find((token) => token.chainId === chainId && token.symbol === symbol)
+
 const APPROVE_SELECTOR = [0x09, 0x5e, 0xa7, 0xb3]
 
 const hexOf = (bytes: Uint8Array): string => `0x${[...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`
