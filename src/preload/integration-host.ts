@@ -29,6 +29,7 @@ import { wrapPort } from './ports/socket.js'
 import { installHostApi } from './integration-host-world.js'
 import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
 import { installStreamBuilders } from './surface/main-world-streams.js'
+import { installUdpSockets } from './surface/main-world-udp.js'
 
 // A component's document, whatever its launch says, is given no page surface.
 if (inDeclaredDocument() && !process.argv.some((argument) => argument.startsWith(INTEGRATION_HOST_COMPONENT_ARGUMENT))) {
@@ -40,11 +41,10 @@ if (inDeclaredDocument() && !process.argv.some((argument) => argument.startsWith
   openHost(runtime, () => {
     const net = process.argv.includes(INTEGRATION_HOST_NET_ARGUMENT)
     if (net) {
+      const limits = { readWindowBytes: LIMITS.readWindowBytes, writeWindowBytes: LIMITS.writeWindowBytes, inboundDatagramWindow: LIMITS.inboundDatagramWindow, outboundDatagramWindow: LIMITS.outboundDatagramWindow }
+      contextBridge.executeInMainWorld({ func: installUdpSockets, args: [limits] })
       contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
-      contextBridge.executeInMainWorld({
-        func: installHostNet,
-        args: [createHostNetBridge(runtime.tunnel), { readWindowBytes: LIMITS.readWindowBytes, writeWindowBytes: LIMITS.writeWindowBytes, inboundDatagramWindow: LIMITS.inboundDatagramWindow, outboundDatagramWindow: LIMITS.outboundDatagramWindow }]
-      })
+      contextBridge.executeInMainWorld({ func: installHostNet, args: [createHostNetBridge(runtime.tunnel), limits] })
     }
     // Immediately before installHostApi, in the same synchronous turn: it takes the builder, and `secrets`, off the window.
     contextBridge.executeInMainWorld({ func: installHostSecrets, args: [createHostSecretsBridge()] })

@@ -387,7 +387,8 @@ describe('a host that listens or binds a datagram socket', () => {
     const udpPort = pairs[0]?.port1
     udpPort?.emit({ kind: 'datagram-credit', handleId: 'handle-udp-1', datagramsConsumed: 0, bytesConsumed: 0 })
     udpPort?.emit({ kind: 'send', handleId: 'handle-udp-1', data: new Uint8Array([9]), address: '10.0.0.1', port: 6881 })
-    await tick()
+    // What one turn of the loop gathers goes as it ends: the pump reads after the first of these is asked for.
+    for (let turn = 0; turn < 2; turn += 1) await new Promise((resolve) => { setImmediate(resolve) })
 
     expect(udpPort?.sent).toContainEqual(expect.objectContaining({ kind: 'datagram', handleId: 'handle-udp-1', address: '93.184.216.34' }))
     expect(sent).toHaveLength(1)

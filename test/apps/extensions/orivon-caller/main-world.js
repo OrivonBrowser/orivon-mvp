@@ -127,11 +127,13 @@
     // document_start and again once the document is parsed and loaded. Both must find nothing: the slot lives only
     // inside the preload's one synchronous turn. 'orivon' says whether window.orivon was installed by then, so an
     // answer of 'undefined' for the slot cannot mean that nothing ran.
-    const slot = Symbol.for('orivon.stream-builders')
-    report('stream-slot', typeof globalThis[slot])
+    // The UDP builder's slot, which the stream builders empty, is read with it: the first of the two that is there is told.
+    const slots = [Symbol.for('orivon.stream-builders'), Symbol.for('orivon.internal-udp')]
+    const seen = () => slots.map((slot) => typeof globalThis[slot]).find((type) => type !== 'undefined') ?? 'undefined'
+    report('stream-slot', seen())
     report('stream-slot-orivon', typeof window.orivon)
-    document.addEventListener('DOMContentLoaded', () => { report('stream-slot-parsed', typeof globalThis[slot]) })
-    window.addEventListener('load', () => { report('stream-slot-loaded', typeof globalThis[slot]) })
+    document.addEventListener('DOMContentLoaded', () => { report('stream-slot-parsed', seen()) })
+    window.addEventListener('load', () => { report('stream-slot-loaded', seen()) })
     return
   }
 

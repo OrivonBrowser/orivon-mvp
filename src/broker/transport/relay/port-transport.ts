@@ -12,6 +12,7 @@ import type { RegisteredBareWorker } from './bare-worker.js'
 import type { PendingUses } from '../pending-uses.js'
 import type { PortDeliveryOptions } from './deliver-port.js'
 import type { BrokerToRendererMessage, SecureHandshake } from '../../../contracts/index.js'
+import type { DatagramsMessage } from '../../../shared/datagram-batch.js'
 
 /**
  * What `orivon.net.connect` resolves to over CONTROL_CHANNEL. Deliberately
@@ -71,7 +72,7 @@ export interface TcpServerDescriptor {
  * What goes over a port: a message, with any port it hands over in `transfer`
  * alone (AcceptedMessage's `port` is set back on it by the preload).
  */
-export type PortMessageOnTheWire = BrokerToRendererMessage extends infer M ? M extends { port: unknown } ? Omit<M, 'port'> : M : never
+export type PortMessageOnTheWire = DatagramsMessage | (BrokerToRendererMessage extends infer M ? M extends { port: unknown } ? Omit<M, 'port'> : M : never)
 
 export interface PortLike {
   postMessage: (message: PortMessageOnTheWire, transfer?: readonly unknown[]) => void

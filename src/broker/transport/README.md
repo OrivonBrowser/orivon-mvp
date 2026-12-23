@@ -264,8 +264,8 @@ message is unchanged.
 
 **[`relay/datagram.ts`](relay/datagram.ts) tears down on every reason, deliberately.** A UDP
 socket has no write queue to lose: `send` hands a datagram to the OS or refuses it. Waiting would
-only hold the slot and the port past the grant. Read this and the TCP branch as a pair before
-"fixing" either; `relay/tests/datagram.test.ts` pins all five reasons.
+only hold the slot and the port past the grant; `relay/tests/datagram.test.ts` pins all five
+reasons. Datagrams go in batches: [`relay/DESIGN.md`](relay/DESIGN.md).
 
 ### `relay/port-pump.ts`: the read-side byte pump
 

@@ -36,7 +36,7 @@ change belongs in their stream.
 |---|---|---|---|
 | `shell` | `src/main/index.ts`, `src/main/shell/window.ts`, `src/main/shell/tabs.ts`, `src/main/browsing/omnibox.ts`, `src/main/shell/chrome-ipc.ts`, `src/renderer/`, `src/preload/shell.ts`, **`scripts/qa/smoke.mjs`**, **`test/` except `test/apps/`** | 1 | **done**, maintenance only |
 | `contracts` | `src/contracts/` | n/a | **change-controlled**, see below |
-| `shared` | `src/shared/` | n/a | **change-controlled**, same rules as `contracts`. Nearly empty by design; see its `README.md` |
+| `shared` | `src/shared/` | n/a | **change-controlled**, same rules as `contracts`. Small by design; see its `README.md` |
 | `broker` | `src/broker/` and its seven directories (`policy/`, `grants/`, `handles/`, `capabilities/`, `transport/`, `adapters/`, `route/`), `src/preload/app.ts`, `src/preload/surface/orivon.ts`, `src/preload/ports/socket-bridge.ts`, `src/preload/ports/socket.ts`, `src/preload/surface/main-world-socket.ts` | 2 | critical path |
 | `shim` | the `@orivon/shim` pin in `package.json`, the `renderer.resolve.alias` map in `electron.vite.config.ts`; the shim's source is its own repository, [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim) | 3 | |
 | `loader` | `src/loader/` | 4 | **done** |

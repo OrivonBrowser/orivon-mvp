@@ -146,3 +146,17 @@ describe('cachingProxyProbe when the system proxy changes', () => {
     expect(resolve).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('cachingProxyProbe -- what it knows already', () => {
+  it('knows nothing it was not asked, then the answer, and nothing again once that is too old', async () => {
+    let now = 0
+    const probe = cachingProxyProbe(async (url) => url === URL_A ? 'DIRECT' : 'PROXY 127.0.0.1:8080', () => now)
+    expect(probe.known?.(URL_A)).toBeUndefined()
+    await probe(URL_A)
+    await probe(URL_B)
+    expect(probe.known?.(URL_A)).toBe(false)
+    expect(probe.known?.(URL_B)).toBe(true)
+    now = 5_000
+    expect(probe.known?.(URL_A)).toBeUndefined()
+  })
+})

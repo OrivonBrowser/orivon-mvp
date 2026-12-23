@@ -92,13 +92,17 @@ export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string
     }
   }
 
-  return async (url) => {
-    if (typeof url !== 'string' || url.length > MAX_PROBE_URL_LENGTH) return true
+  function known (url: string): boolean | undefined {
     const cached = cache.get(url)
-    if (cached !== undefined && cached.expiresAt > now()) {
-      remember(url, cached) // a hit is also a touch: moves url to most-recently-used
-      return cached.proxied
-    }
+    if (cached === undefined || cached.expiresAt <= now()) return undefined
+    remember(url, cached) // a hit is also a touch: moves url to most-recently-used
+    return cached.proxied
+  }
+
+  const probe = async (url: string): Promise<boolean> => {
+    if (typeof url !== 'string' || url.length > MAX_PROBE_URL_LENGTH) return true
+    const answer = known(url)
+    if (answer !== undefined) return answer
 
     const askedAt = changes
     let proxied: boolean
@@ -111,4 +115,5 @@ export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string
     if (askedAt === changes) remember(url, { proxied, expiresAt: now() + CACHE_TTL_MS })
     return proxied
   }
+  return Object.assign(probe, { known })
 }
