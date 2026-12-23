@@ -130,16 +130,16 @@ describe('the look of the packages the build lists', () => {
 })
 
 describe('the words an installed integration\'s name may not hold beside an icon of its own', () => {
-  /** What the build vetted as a word before its Cryptos and Accounts left core: the services of its own marks, never a bundled mark nothing the build ships names. */
-  const BEFORE = ['bitcoin', 'boltz', 'ens', 'ethereum', 'helios', 'ipfs', 'ledger', 'nostr', 'nym', 'orivon', 'swarm', 'thorchain', 'uniswap']
+  /** The services of the marks the build ships, those of a package it carries included: never a bundled mark nothing the build ships names. */
+  const WORDS = ['bitcoin', 'boltz', 'claude', 'ens', 'ethereum', 'helios', 'ipfs', 'ledger', 'nostr', 'nym', 'orivon', 'swarm', 'thorchain', 'uniswap']
 
-  it('are those of the build before its services left core that a bundled mark stands for, and no others: renaming a listed name turns this red, never silently drops a word', () => {
+  it('are the services that a mark the build ships stands for, and no others: renaming a listed name turns this red, never silently drops a word', () => {
     const words = new Set([...shippedMarkIds(), ...shippedMarkWords(look.names), ...look.words ?? []])
-    expect([...words].sort()).toEqual([...BEFORE].sort())
+    expect([...words].sort()).toEqual([...WORDS].sort())
   })
 
-  it('hold the service of the mark a package carries when the package is named for it (Helios, Nym, the payment packages\' own marks, and the wallet package\'s Orivon mark), and no file named for one of a package\'s integrations', () => {
-    expect(look.words).toEqual(['helios', 'boltz', 'orivon', 'thorchain', 'uniswap', 'nym'])
+  it('hold the service of the mark a package carries when the package is named for it (Helios, Claude, Nym, the payment packages\' own marks, and the wallet package\'s Orivon mark), and no file named for one of a package\'s integrations', () => {
+    expect(look.words).toEqual(['helios', 'boltz', 'orivon', 'claude', 'thorchain', 'uniswap', 'nym'])
   })
 
   it('hold bitcoin, ledger, nostr and ens by the names the listed packages declare', () => {
@@ -176,8 +176,12 @@ describe('an icon against the real look of the build', () => {
     }
   }, BUILD_TIMEOUT_MS)
 
+  it('draws no icon beside "Claude tools" by somebody else: the Claude package protects its name, as every package the build carries does', async () => {
+    for (const name of ['Claude tools', 'Cl\u0430ude tools']) expect(await drawn(name), name).toBe(false)
+  }, BUILD_TIMEOUT_MS)
+
   it('keeps the own icon of a name that only starts like such a service, or that is the service of a mark the build bundles and ships nothing of', async () => {
-    for (const name of ['Ledgerlike feed', 'Acme', 'Lens', 'OpenAI-compatible provider', 'Ollama models', 'SQLite Viewer', 'Arweave gateway', 'BitTorrent tracker list', 'Claude tools', 'Gemini notes', 'Anthropic proxy', 'xAI Grok', 'OpenRouter models']) {
+    for (const name of ['Ledgerlike feed', 'Acme', 'Lens', 'OpenAI-compatible provider', 'Ollama models', 'SQLite Viewer', 'Arweave gateway', 'BitTorrent tracker list', 'Gemini notes', 'Anthropic proxy', 'xAI Grok', 'OpenRouter models']) {
       expect(await drawn(name), name).toBe(true)
     }
   }, BUILD_TIMEOUT_MS)
