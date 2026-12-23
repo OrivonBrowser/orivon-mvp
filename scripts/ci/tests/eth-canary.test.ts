@@ -48,7 +48,7 @@ describe('the eth canary\'s settings', () => {
     expect(rows.map((row) => row.registryToolsOff)).toEqual([1, 2])
     for (const row of rows) expect(changesSystem(row)).toBe(true)
     expect(registryToolsOffCommands(2)[0]?.[0]).toBe('powershell')
-    expect(registryToolsOffCommands(2)[0]?.[1].at(-1)).toContain('DisableRegistryTools -Type DWord -Value 2')
+    expect(registryToolsOffCommands(2)[0]?.[1]?.at(-1)).toContain('DisableRegistryTools -Type DWord -Value 2')
     expect(registryToolsOnCommands()[0]?.[0]).toBe('powershell')
   })
 

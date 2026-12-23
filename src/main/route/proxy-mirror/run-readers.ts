@@ -71,6 +71,22 @@ async function registryQuery (run: CommandRunner, reg: string, key: string, valu
   }
 }
 
+const saidOfPowerShell = new Set<string>()
+
+/** Says in the log, once for each way, why PowerShell could not stand in for `reg.exe`; nothing it printed is part of it. */
+function noteNoStandIn (why: string): void {
+  if (saidOfPowerShell.has(why)) return
+  saidOfPowerShell.add(why)
+  console.warn(`[route] proxy settings: reg.exe could not be used, and PowerShell ${why}`)
+}
+
+/** How a program failed, as words for the log. */
+function failureWords (error: unknown): string {
+  if (!(error instanceof CommandFailed)) return 'failed'
+  if (error.timedOut) return 'took too long'
+  return error.exitCode === undefined ? 'could not be started' : `exited with code ${String(error.exitCode)}`
+}
+
 /**
  * Windows' proxy settings, read by `reg.exe`; where it gives nothing usable (it cannot start, is blocked, or says even the
  * Internet Settings key, which every user has, is not there, as under the policy "Prevent access to registry editing
@@ -92,8 +108,11 @@ export async function readWindowsSettings (run: CommandRunner = runCommand, syst
   }
   try {
     const powershell = win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-    return parseWindowsSettings(registryOfScript(await other(powershell, ['-NoProfile', '-NonInteractive', '-NoLogo', '-Command', REGISTRY_SCRIPT])))
-  } catch {
+    const settings = parseWindowsSettings(registryOfScript(await other(powershell, ['-NoProfile', '-NonInteractive', '-NoLogo', '-Command', REGISTRY_SCRIPT])))
+    if (settings.kind === 'unreadable') noteNoStandIn('printed no settings')
+    return settings
+  } catch (error) {
+    noteNoStandIn(failureWords(error))
     return { kind: 'unreadable' }
   }
 }
