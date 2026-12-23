@@ -3,7 +3,11 @@
 // only when another server answered, so that a computer with no network says nothing of any server. A person's own beacon
 // server is alone in the list, and nothing is learned of it.
 
+import { maskEndpoint } from '../../../../protocols/servers/endpoint-mask.js'
 import type { WebFetch } from '../../../../protocols/verifier-host/egress.js'
+import type { LightClientNetwork } from '../chain-params.js'
+import { failoverBeacon } from './beacon-failover.js'
+import type { LightClientPace } from './pace.js'
 import type { LightClientConfig, LightClientReport } from './protocol.js'
 
 /** A request small enough to try a server with, and one the light client makes anyway. */
@@ -59,4 +63,35 @@ export function firstBeaconReach (servers: readonly string[], config: Pick<Light
       }
     }
   }
+}
+
+export interface ReachingBeaconDeps {
+  readonly servers: readonly string[]
+  /** The one address Helios knows the beacon server as. */
+  readonly name: string
+  readonly fetch: WebFetch
+  readonly pace: Pick<LightClientPace, 'beaconSilenceMs' | 'beaconHedgeMs'>
+  readonly config: Pick<LightClientConfig, 'consensusSilent'>
+  readonly report: (message: LightClientReport) => void
+  readonly network: LightClientNetwork
+  /** Hears how each server's request ended, `undefined` for a good answer. */
+  readonly note: (server: string, problem: string | undefined) => void
+}
+
+/** The fetch Helios's beacon requests take (`beacon-failover.ts`), with what is learned of the first server's reach held to and kept. */
+export function reachingBeacon ({ servers, name, fetch, pace, config, report, network, note }: ReachingBeaconDeps): { readonly viaConsensus: WebFetch, readonly reach: BeaconReach } {
+  const reach = firstBeaconReach(servers, config, report)
+  const cooled = (server: string, why: string, forMs: number): void => {
+    const others = servers.length > 1 ? `; the others are asked first for ${String(Math.ceil(forMs / 1000))} s` : ''
+    console.error(`[verifier] a beacon server (${maskEndpoint(server)}) ${why}${others}`)
+  }
+  const viaConsensus = failoverBeacon(servers, name, fetch, pace.beaconSilenceMs, cooled, (server, problem) => {
+    note(server, problem)
+    reach.note(server, problem)
+  }, network, {
+    hedgeAfterMs: pace.beaconHedgeMs,
+    heldBack: reach.heldBack,
+    hedged: (leader, next) => { console.error(`[verifier] a beacon server (${maskEndpoint(leader)}) has sent nothing for ${String(pace.beaconHedgeMs / 1000)} s; ${maskEndpoint(next)} is asked too`) }
+  })
+  return { viaConsensus, reach }
 }

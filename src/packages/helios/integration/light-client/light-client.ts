@@ -25,10 +25,10 @@ import { laneNames, publicText } from './lane-names.js'
 import type { ClientLane } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from './pace.js'
 import type { LightClientPace } from './pace.js'
-import { OLD_FINALITY, failoverBeacon } from './beacon-failover.js'
+import { OLD_FINALITY } from './beacon-failover.js'
 import { pinnedReads } from './pinned-reads.js'
 import { failoverRpc } from './rpc-failover.js'
-import { firstBeaconReach } from './beacon-reach.js'
+import { reachingBeacon } from './beacon-reach.js'
 import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD, askServersForFeeHistory, askServersForLogs } from './server-ask.js'
 import { SEND_METHOD, createSingleSend } from './single-send.js'
 import { serverReads } from './server-reads.js'
@@ -140,10 +140,6 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     console.error(`[verifier] an execution server (${maskEndpoint(endpoint)}) ${why}${others}`)
   }
   const beacons = [config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])]
-  const noteBeaconCooling = (server: string, why: string, forMs: number): void => {
-    const others = beacons.length > 1 ? `; the others are asked first for ${String(Math.ceil(forMs / 1000))} s` : ''
-    console.error(`[verifier] a beacon server (${maskEndpoint(server)}) ${why}${others}`)
-  }
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
   /** What the servers said of a block by its hash, kept for the next call that needs it (`pinned-reads.ts`). */
   const pinned = pinnedReads()
@@ -152,15 +148,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const noteBeacon = (server: string, problem: string | undefined): void => {
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
   }
-  const reach = firstBeaconReach(beacons, config, report)
-  const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, (server, problem) => {
-    noteBeacon(server, problem)
-    reach.note(server, problem)
-  }, network, {
-    hedgeAfterMs: pace.beaconHedgeMs,
-    heldBack: reach.heldBack,
-    hedged: (leader, next) => { console.error(`[verifier] a beacon server (${maskEndpoint(leader)}) has sent nothing for ${String(pace.beaconHedgeMs / 1000)} s; ${maskEndpoint(next)} is asked too`) }
-  })
+  const { viaConsensus, reach } = reachingBeacon({ servers: beacons, name: names.consensus, fetch, pace, config, report, network, note: noteBeacon })
   const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
