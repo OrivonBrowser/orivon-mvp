@@ -11,7 +11,6 @@ import { createRequire } from 'node:module'
 import { orivonShimPlugin, shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'
 import type { Server } from 'node:http'
-import { readFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -61,7 +60,8 @@ async function builtApp (): Promise<Record<string, Uint8Array>> {
     appPath: APP_PATH,
     mainDirname: APP_PATH
   }
-  const boot = await readFile(inRepo('../../node_modules/@orivon/shim/dist/electron/boot.js'), 'utf8')
+  // From the source the package ships: an install of it from git holds no `dist/`.
+  const boot = new TextDecoder().decode(await bundleForApp(inRepo('../../node_modules/@orivon/shim/src/shim-electron/boot.ts')))
   const page = (title: string): Uint8Array => text(`<!doctype html><html><head><script src="/boot.js"></script><title>${title}</title></head><body><h1>${title}</h1></body></html>`)
   return {
     '/index.html': page(TITLE),
