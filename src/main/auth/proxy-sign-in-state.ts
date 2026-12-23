@@ -2,12 +2,13 @@
 // asker reaches it: a page or a host process by Electron's `login` event (login-handler.ts), a request of main's own by the `login`
 // of `net.request`, a local node by its parent port.
 
-import { app, BaseWindow, session } from 'electron'
+import { app, BaseWindow, net, session } from 'electron'
 import type { WebContents } from 'electron'
 import type { SignInAnswer, SignInAsk } from '../../protocols/local-node/protocol.js'
-import { systemProxyFor } from '../route/system-proxy.js'
+import { systemOnlySession, systemProxyFor } from '../route/system-proxy.js'
 import { namesVerifierHost } from '../route/verifier-name-guard.js'
 import type { ShellWindow } from '../shell/window-registry.js'
+import { DEFAULT_ENDPOINTS } from '../verifier/endpoints.js'
 import { waitingPages } from '../verifier/waiting-pages.js'
 import { challenges } from './auth-state.js'
 import { requestSlot } from '../overlays/tab-slots.js'
@@ -16,6 +17,7 @@ import type { ProxyTab } from './proxy-sheet.js'
 import { ProxySignIns } from './proxy-sign-ins.js'
 import type { ProxyServer } from './proxy-sign-ins.js'
 import { proxyTransport } from './proxy-transport.js'
+import { tryAtProxy } from './proxy-trial.js'
 import { loadOf } from './tab-load.js'
 
 const askListeners = new Set<(asks: boolean) => void>()
@@ -56,6 +58,10 @@ export const proxySignIns: ProxySignIns<ProxyTab> = new ProxySignIns<ProxyTab>({
   same: (one, other) => one.contents === other.contents,
   inFront,
   raise: (tab, server, first, username, done) => raiseProxySheet({ challenges, ask: requestSlot, loadOf }, tab, server, first, username, done),
+  attempt: (server, answer, url) => {
+    const through = systemOnlySession()
+    return through === undefined ? undefined : tryAtProxy(net, through, server, answer, url)
+  },
   changed: () => { for (const listener of askListeners) listener(proxySignIns.asks()) },
   given: () => { for (const listener of givenListeners) listener() },
   renewed: () => { for (const listener of renewListeners) listener() },
@@ -81,7 +87,10 @@ export async function transportOf (url: string, host: string, port: number, cont
   ])
 }
 
+/** What a node behind a proxy reaches first: its question names the proxy and no address, and the trial of an answer needs one. */
+const NODE_REACHES = DEFAULT_ENDPOINTS.dnsOverHttps[0]
+
 /** A local node met a proxy that asks for a sign-in, one main itself had named to it. */
 export async function signInForNode ({ proxy, kind, realm, stronger, tried }: SignInAsk): Promise<SignInAnswer> {
-  return await proxySignIns.ask({ server: { transport: proxy.scheme, host: proxy.host, port: proxy.port, kind, realm }, from: 'node', knownOnly: stronger === true, ...(tried === undefined ? {} : { tried }) })
+  return await proxySignIns.ask({ server: { transport: proxy.scheme, host: proxy.host, port: proxy.port, kind, realm }, from: 'node', url: NODE_REACHES, knownOnly: stronger === true, ...(tried === undefined ? {} : { tried }) })
 }

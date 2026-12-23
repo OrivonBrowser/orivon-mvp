@@ -7,17 +7,25 @@
 // the system names, which can resolve it or send it anywhere. Those names are asked of a session that holds the copy of the
 // system's settings, and refused without a question where no session does.
 
+import type { Session } from 'electron'
 import { namesVerifierHost } from './verifier-name-guard.js'
 
 type SystemProxyProbe = (url: string) => Promise<string>
 
 let probe: SystemProxyProbe | undefined
 let routedProbe: SystemProxyProbe | undefined
+let only: (() => Session) | undefined
 
-/** Called once at start by whoever owns the routes: `next` answers for ordinary hosts, and `routed` for the names the verifier serves. */
-export function setSystemProxyProbe (next: SystemProxyProbe | undefined, routed?: SystemProxyProbe): void {
+/** Called once at start by whoever owns the routes: `next` answers for ordinary hosts, from the session `from` gives, and `routed` for the names the verifier serves. */
+export function setSystemProxyProbe (next: SystemProxyProbe | undefined, routed?: SystemProxyProbe, from?: () => Session): void {
   probe = next
   routedProbe = routed
+  only = from
+}
+
+/** The session that only ever follows the system, for a request of Orivon's own that must share its sign-in with no other. Never for a name the verifier serves. */
+export function systemOnlySession (): Session | undefined {
+  return only?.()
 }
 
 /** Chromium's answer for `url` on the system's proxy settings: `DIRECT`, or the proxy it names. A name the verifier serves is answered by the session that holds the copy of the settings, and rejects where that session would hand it to the system's script. */
