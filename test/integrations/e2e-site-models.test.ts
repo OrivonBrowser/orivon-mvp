@@ -180,6 +180,8 @@ it('[app:llm-0-1-site-call-follows-the-persons-order] a call that names a model 
 }, QA_TEST_TIMEOUT_MS)
 
 const REFUSED = { code: 'unavailable', message: 'no provider can answer this call now' }
+// Paying per request is off: a plan that cannot answer ends the call at a limit, in words that name no plan, so no connection that bills takes it over.
+const HELD = { code: 'limit', message: 'too many calls' }
 const nothing = { items: [], final: null }
 
 it('[app:llm-0-1-site-refusals-name-no-provider] a plan\'s usage limit, a model nobody offers and an id that only a connection knows each reach the site as the code of the refusal and words that name no service, plan, program, key or computer, and a spent plan is not replaced by a connection paid per request', async () => {
@@ -187,7 +189,7 @@ it('[app:llm-0-1-site-refusals-name-no-provider] a plan\'s usage limit, a model 
   for (const node of ['a', 'b'] as const) await run.setMode(node, 'refuse')
   anthropic.requests.length = 0
   const spent = await ask('script:plan-limit')
-  expect(spent).toEqual({ ...nothing, error: REFUSED })
+  expect(spent).toEqual({ ...nothing, error: HELD })
   expect(posts(), 'the person did not allow a connection paid per request to take over a plan that is spent').toBe(0)
 
   const gone = await ask('script:plain', 'no-such-model-1')
@@ -200,7 +202,7 @@ it('[app:llm-0-1-site-refusals-name-no-provider] a plan\'s usage limit, a model 
   expect(choosing, 'the request of the code has no field that names a connection').toEqual({ ...nothing, error: { code: 'invalid', message: 'respond: request.provider: not a field of this object' } })
 
   fixture.forget()
-  expect(await ask(), 'a plan that is spent rests: the next call is refused in the same words').toEqual({ ...nothing, error: REFUSED })
+  expect(await ask(), 'a plan that is spent rests: the next call is refused in the same words').toEqual({ ...nothing, error: HELD })
   expect(started(), 'and the program is not started for it').toBe(0)
   expect(posts(), 'nor a connection paid per request asked in its place').toBe(0)
   await checkAgain()
@@ -209,9 +211,9 @@ it('[app:llm-0-1-site-refusals-name-no-provider] a plan\'s usage limit, a model 
   expect(started()).toBeGreaterThan(0)
 }, QA_TEST_TIMEOUT_MS)
 
-it('a plan that has to be signed in again reaches the site as the same words as every other refusal', async () => {
+it('a plan that has to be signed in again reaches the site as the same words as a spent plan', async () => {
   const signedOut = await ask('script:signed-out')
-  expect(signedOut).toEqual({ ...nothing, error: REFUSED })
+  expect(signedOut).toEqual({ ...nothing, error: HELD })
   expect(JSON.stringify(signedOut.error)).not.toMatch(FORBIDDEN_WORDS)
   await checkAgain()
   await backOnSite()
