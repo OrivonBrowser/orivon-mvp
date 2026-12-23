@@ -34,6 +34,8 @@ export interface Readiness {
 }
 
 export interface NodeKind extends NodeIdentity {
+  /** The file in its data directory the node reads extra trusted roots from, as PEM; none for a node that takes none. */
+  readonly extraRootsFile?: string
   /** `argv` of the component, the program name first. */
   arguments: (config: LocalNodeConfig) => string[]
   /** Makes what the node reads from its data directory (a config file, a key's password) for this run, with the directory made. */

@@ -17,6 +17,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost) and on a weak computer, each in a network namespace of its own, and writes the table (section The eth canary); `eth-canary-probe.mjs` shows from inside that a row's blocks took, `eth-canary-ipv6.mjs` makes the network with only IPv6, `eth-canary-weak.mjs` the weak computer |
 | `eth-canary-network-table.mjs` | The words of that table |
 | `eth-canary-sleep.mjs` | The bad-network rows where the computer sleeps and wakes |
+| `eth-canary-inspect.mjs` | A program that inspects HTTPS with a root of its own, for the network rows; `eth-canary-probe.mjs` checks from inside a row's namespace that the network is as asked |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
 ## The rules

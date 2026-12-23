@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
 import { blockAges, nameOf, table, verdict } from './eth-canary-network-table.mjs'
+import { startInspector } from './eth-canary-inspect.mjs'
 import { SLEEP_ROWS, sleeper, sleptAttempt } from './eth-canary-sleep.mjs'
 import { clockCommands, clockRestoreCommands } from './eth-canary.mjs'
 import { NAT64_PREFIX, OUTER_V6, deadDials, dualStack, hostsIn, setUpIpv6, tearDownIpv6 } from './eth-canary-ipv6.mjs'
@@ -44,20 +45,22 @@ const BEACON_2 = 'lodestar-mainnet.chainsafe.io'
 const CHECKPOINTS = [BEACON_1, BEACON_2, 'mainnet-checkpoint-sync.stakely.io']
 
 const SLOW_BEACON = 'the first beacon server\'s block is often too old, and nothing younger replaces it in time'
-const NARROW = 'the page is there to read, and its files are still arriving when the wait ends'
 
 /**
  * One row is one load. `block` is what the network refuses, `netem` how slow it is, `gone` a total loss that begins
  * when the page asks for its first file, `filtered` what a provider's own DNS answers some names with (eth-canary-filter.mjs),
+ * `inspect` a program that inspects HTTPS with a root of its own, installed or not (eth-canary-inspect.mjs),
  * `known` why a row is expected to fail today, `limit` a weaker computer and its use measured (eth-canary-weak.mjs),
  * `ipv6` a network with only IPv6 (eth-canary-ipv6.mjs). `onDemand` rows measure, and run only when asked for.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
- *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, known?: string,
+ *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, inspect?: 'trusted' | 'untrusted', known?: string,
  *   limit?: { cpu?: number, memoryMb?: number, swapMb?: number, diskMBs?: number }, ipv6?: boolean,
  *   sleep?: { forS: number, duringLoad?: boolean, lateS?: number, awake?: boolean }, onDemand?: boolean }>}
  */
 export const ROWS = [
   { id: 'plain' },
+  { id: 'tls-inspection', inspect: 'trusted' },
+  { id: 'tls-inspection-untrusted', inspect: 'untrusted', known: 'a program answers in place of every server and the computer does not trust it: no page can open, and Orivon says why' },
   { id: 'drop-quad9', block: { drop: ['dns.quad9.net'] } },
   { id: 'drop-doh', block: { drop: DOH_HOSTS, ips: DOH_IPS } },
   { id: 'drop-chainsafe', block: { drop: [BEACON_2] } },
@@ -70,7 +73,7 @@ export const ROWS = [
   { id: 'reject-first-beacon', block: { reject: [BEACON_1] }, known: SLOW_BEACON },
   { id: 'outage-checkpoints-60s', block: { drop: CHECKPOINTS, liftAfterS: 60 } },
   { id: 'gone-5s', gone: 5 },
-  { id: 'gone-45s', gone: 45, known: 'files asked for while the network is gone are not all asked for again in time' },
+  { id: 'gone-45s', gone: 45 },
   { id: 'delay-300', netem: { delayMs: 300 } },
   { id: 'delay-600-loss-2', netem: { delayMs: 600, lossPct: 2 } },
   { id: 'filtered-dns', filtered: FILTERED },
@@ -78,15 +81,15 @@ export const ROWS = [
   { id: 'filtered-dns-quad9', filtered: FILTERED, block: { drop: ['dns.quad9.net'] } },
   { id: 'nxdomain-first-beacon', filtered: { [BEACON_1]: null }, block: { drop: ['dns.quad9.net'] }, known: SLOW_BEACON },
   { id: 'rate-1024', netem: { rateKbit: 1024 } },
-  { id: 'rate-512', netem: { rateKbit: 512 }, known: NARROW },
+  { id: 'rate-512', netem: { rateKbit: 512 } },
   { id: 'ahead-1h-quad9-chainsafe', clockSeconds: 3600, block: { drop: ['dns.quad9.net', BEACON_2] } },
   { id: 'behind-3m-first-beacon', clockSeconds: -180, block: { drop: [BEACON_1] }, known: SLOW_BEACON },
   { id: 'behind-2d-doh', clockSeconds: -2 * 86_400, block: { drop: DOH_HOSTS, ips: DOH_IPS } },
   { id: 'site-id', site: 'id.orivon.eth' },
   { id: 'site-virgil', site: 'virgil.eth' },
-  { id: 'site-swarm', site: 'swarm.eth', known: 'a first visit over Swarm takes longer than the wait' },
-  { id: 'site-evmnow', site: 'evmnow.eth', known: 'its files are on peers that are hard to reach' },
-  { id: 'site-olivida', site: 'olivida.eth', known: 'a gateway answers 404 for a block that is there, and is not asked again' },
+  { id: 'site-swarm', site: 'swarm.eth' },
+  { id: 'site-evmnow', site: 'evmnow.eth', known: 'the few hosts that have its files seldom answer' },
+  { id: 'site-olivida', site: 'olivida.eth', known: 'the few hosts that have its files seldom answer' },
 
   // A weak computer. `measured` limits nothing: it is what the others are read against.
   { id: 'measured', onDemand: true, limit: {} },
@@ -178,6 +181,7 @@ export function notApplied (row, probe) {
   if (row.block?.udp === true && (probe.udpOther !== 'no answer' || probe.udpResolver !== 'answered')) return `UDP: another server ${probe.udpOther}, the resolver ${probe.udpResolver}`
   const expected = row.filtered === undefined ? undefined : Object.values(row.filtered)[0] ?? 'ENOTFOUND'
   if (expected !== undefined && probe.filtered !== expected) return `the DNS filter did not answer: ${probe.filtered}`
+  if (row.inspect !== undefined && probe.inspected !== 'inspected') return `the connections were not inspected: ${probe.inspected}`
   const delay = row.netem?.delayMs
   if (delay !== undefined && probe.controlMs < delay * 0.8) return `a connection took ${probe.controlMs} ms, under the ${delay} ms added`
   return undefined
@@ -304,6 +308,7 @@ async function runRow (row, out) {
   const timers = []
   const startedAt = Date.now()
   let stopFilter = () => {}
+  let inspector
   const started = performance.now()
   const trueNow = () => startedAt + (performance.now() - started)
   const offBy = () => Math.round(Number(sh([process.execPath, '-p', 'Date.now()'])) - trueNow() - row.clockSeconds * 1000)
@@ -318,7 +323,8 @@ async function runRow (row, out) {
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver }) })
     if (row.filtered !== undefined) stopFilter = await startFilter({ names: row.filtered, upstream: resolver, listen: OUTER_IP, link: OUTER, resolvConf: `/etc/netns/${NS}/resolv.conf`, sudo, sh })
     if (row.netem !== undefined) slowDown(row.netem)
-    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered, ipv6: row.ipv6, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
+    if (row.inspect !== undefined) inspector = await startInspector({ listen: OUTER_IP, link: OUTER, trusted: row.inspect === 'trusted', sudo, sh })
+    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered, ipv6: row.ipv6, root: inspector?.certificate, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
     outcome.probe = reached
     outcome.notApplied = notApplied(row, reached)
     if (outcome.notApplied !== undefined) return outcome
@@ -411,6 +417,7 @@ async function runRow (row, out) {
       sh([file, ...args], { optional: true })
       for (const [restore, restoreArgs] of clockRestoreCommands('linux')) sh([restore, ...restoreArgs], { optional: true })
     }
+    inspector?.stop()
     stopFilter()
     tearDown()
   }

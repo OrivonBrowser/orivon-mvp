@@ -3,6 +3,8 @@
 // arguments, its config files, how it is ready); entry.ts gives this the
 // parent port, and a test gives it a directory and a recorder.
 
+import { rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
 import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
 import { GUEST_DATA_DIR } from './kind.js'
@@ -32,6 +34,8 @@ export interface NodeServiceDeps {
   readonly route?: RouteSource
   /** The fetch behind the node's DNS-over-HTTPS lookups, which only ever reaches `config.dohEndpoints`; the process's own `fetch` by default. */
   readonly dohFetch?: WebFetch
+  /** The system's trusted roots that Node's list lacks, for a kind with an `extraRootsFile`. */
+  readonly extraRoots?: () => Promise<readonly string[]>
   /** How far the node's wall clock is moved from this computer's, in ms, read each time the node asks the time. */
   readonly clockLead?: () => number
   /** Every log line the node writes, as it writes it. */
@@ -62,6 +66,12 @@ function lineSink (onLine: (line: string) => void): OutputStream {
   })
 }
 
+/** No roots leaves no file, so one from an earlier run is not read again. */
+async function writeExtraRoots (path: string, roots: readonly string[]): Promise<void> {
+  if (roots.length === 0) await rm(path, { force: true })
+  else await writeFile(path, `${roots.join('\n')}\n`)
+}
+
 export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: NodeServiceDeps): Promise<RunningNode> {
   const post = (message: FromNode): void => { deps.post(message.type === 'failed' ? failure(message.stage, message.message) : message) }
   try {
@@ -69,6 +79,14 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
   } catch (error) {
     post({ type: 'failed', stage: 'start', message: `could not prepare the data directory: ${describe(error)}` })
     throw error
+  }
+  const roots = await deps.extraRoots?.() ?? []
+  if (kind.extraRootsFile !== undefined) {
+    try {
+      await writeExtraRoots(join(config.dataDir, kind.extraRootsFile), roots)
+    } catch (error) {
+      deps.onLog?.(`the system's trusted roots could not be given to the node: ${describe(error)}`)
+    }
   }
   const tail: string[] = []
   let readiness: Readiness | undefined

@@ -6,6 +6,7 @@
 
 import { kindNamed } from './kinds.js'
 import { waitForSlowConnects } from '../slow-connects.js'
+import { systemRoots } from '../system-roots.js'
 import { startNode } from './service.js'
 import { envName, failure } from './protocol.js'
 import type { FromNode, ToNode } from './protocol.js'
@@ -17,6 +18,8 @@ function post (message: FromNode): void {
 
 function main (): void {
   waitForSlowConnects()
+  // Read while the node compiles; the start waits for it before the node's first name is looked up.
+  const roots = systemRoots.trust()
   process.on('unhandledRejection', (reason) => {
     post(failure('run', reason instanceof Error ? reason.message : String(reason)))
   })
@@ -43,7 +46,7 @@ function main (): void {
       return
     }
     const log = process.env[envName(kind.name, 'LOG')] === '1'
-    startNode(kind, message.config, { post, route, clockLead: () => clockLeadMs, ...(log ? { onLog: (line: string) => { console.log(`[${kind.name}] ${line}`) } } : {}) }).catch(() => {
+    startNode(kind, message.config, { post, route, extraRoots: async () => await roots, clockLead: () => clockLeadMs, ...(log ? { onLog: (line: string) => { console.log(`[${kind.name}] ${line}`) } } : {}) }).catch(() => {
       // startNode posts the reason of every setup failure before it rethrows.
     })
   })

@@ -205,7 +205,8 @@ di Orivon, secondo il posto nell'elenco distribuito, quante richieste ha soddisf
 suo nome non è stato trovato o non è stato raggiungibile (di un server impostato da te si dice solo che è in uso, senza contare nulla);
 l'impostazione del DNS sicuro e se ora risponde Quad9 o il DNS del tuo computer; se IPFS è letto dal tuo nodo IPFS o dai gateway, che cosa
 fa il nodo, una parola fissa per cui non è in funzione e quanti peer ha; e quante pagine `.eth` si sono aperte o non aperte in questa
-esecuzione (al nome o al contenuto), con il codice fisso dell'ultimo errore e la sua durata. Mai un nome, un indirizzo o un server impostato
+esecuzione (al nome o al contenuto), con il codice fisso dell'ultimo errore e la sua durata; e quanti certificati radice di cui il tuo sistema si fida mancano
+all'elenco di Orivon. Mai un nome, un indirizzo o un server impostato
 da te. In ogni
 parte di una segnalazione, il percorso della tua cartella home è sostituito da `~`.
 

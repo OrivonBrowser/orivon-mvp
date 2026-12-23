@@ -4,7 +4,9 @@
  */
 import { createSocket } from 'node:dgram'
 import { Resolver, lookup } from 'node:dns/promises'
+import { readFileSync } from 'node:fs'
 import { connect } from 'node:net'
+import { connect as tlsConnect } from 'node:tls'
 
 /** A server no row blocks. */
 export const CONTROL_HOST = 'github.com'
@@ -32,8 +34,19 @@ function askUdp (server) {
   })
 }
 
+/** `inspected` when a connection to the control host is answered with a certificate under `root`. */
+function inspected (root) {
+  return new Promise((done) => {
+    const socket = tlsConnect({ host: CONTROL_HOST, port: 443, servername: CONTROL_HOST, ca: readFileSync(root) })
+    const end = (got) => { socket.destroy(); done(got) }
+    socket.setTimeout(20_000, () => end('timed out'))
+    socket.once('secureConnect', () => end('inspected'))
+    socket.once('error', (error) => end(error.code ?? error.message))
+  })
+}
+
 /** Run inside the namespace: what can be reached from there. */
-export async function probe ({ drop, reject, udp, filtered, ipv6, resolver, timeoutMs }) {
+export async function probe ({ drop, reject, udp, filtered, ipv6, root, resolver, timeoutMs }) {
   const blocked = await Promise.all([...drop.map((address) => ({ address })), ...reject.map((address) => ({ address, refused: true }))]
     .map(async (entry) => ({ ...entry, got: await dial(entry.address, 443, timeoutMs) })))
   const started = performance.now()
@@ -45,6 +58,7 @@ export async function probe ({ drop, reject, udp, filtered, ipv6, resolver, time
     extra.synthesized = await lookup('ipv4only.arpa', { family: 6 }).then((found) => found.address, (error) => error.code)
   }
   if (filtered) extra.filtered = await lookup(Object.keys(filtered)[0], { family: 4 }).then((found) => found.address, (error) => error.code)
+  if (root !== undefined) extra.inspected = await inspected(root)
   return { blocked, control, controlMs, ...extra }
 }
 

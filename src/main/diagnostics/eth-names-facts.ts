@@ -9,6 +9,8 @@ import type { ServerCounts, ServerRole } from '../../protocols/verifier-host/lig
 
 /** What main knows, before it is cut to words and numbers. */
 export interface EthNamesReading {
+  /** Roots the system's store holds that Node's list lacks; undefined when they were not read. */
+  readonly extraRoots?: number | null | undefined
   readonly lightClient: { readonly state: string, readonly failure: string | undefined, readonly failedStarts: number, readonly msToFirstSync: number | undefined }
   readonly checkpoint: { readonly source: string | undefined, readonly ageSeconds: number | undefined, readonly problem: string | undefined, readonly fetchProblem: string | undefined }
   /** How far this computer's clock is behind the servers', negative when ahead; undefined when it was not measured. */
@@ -27,6 +29,7 @@ export interface NodeDns { readonly lastAnswer: 'secure' | 'system' | null, read
 export interface SecureDnsReading { readonly setting: string, readonly answering: string, readonly forSeconds?: number | null | undefined, readonly failedTries?: number | null | undefined }
 
 export interface EthNames {
+  readonly extraRoots: number | null
   readonly lightClient: { readonly state: string, readonly failure: string | null, readonly failedStarts: number, readonly msToFirstSync: number | null }
   readonly checkpoint: { readonly source: string | null, readonly ageHours: number | null, readonly problem: string | null, readonly fetchProblem: string | null }
   readonly clock: { readonly measured: boolean, readonly secondsBehind: number | null }
@@ -92,6 +95,7 @@ export function ethNamesFacts (reading: EthNamesReading, dns: SecureDnsReading):
   const own = { execution: ownServers.execution === true, consensus: ownServers.consensus === true }
   const reason = ipfsNode.reason === undefined ? null : NODE_REASONS.find(([pattern]) => pattern.test(ipfsNode.reason ?? ''))?.[1] ?? 'other'
   return {
+    extraRoots: whole(reading.extraRoots ?? undefined),
     lightClient: {
       state: word(lightClient.state, STATES) ?? 'other',
       failure: word(lightClient.failure, LIGHT_CLIENT_FAILURES),
@@ -154,6 +158,7 @@ export function ethNamesWords (eth: EthNames): string[] {
     lookupWords('IPFS', eth.nodeDns.ipfs),
     lookupWords('Swarm', eth.nodeDns.swarm),
     `IPFS: from ${ipfsNode.source}; the node is ${ipfsNode.state}${ipfsNode.reason === null ? '' : ` (${ipfsNode.reason})`}${ipfsNode.peers === null ? '' : `, ${String(ipfsNode.peers)} peers`}.`,
+    ...(eth.extraRoots === null ? [] : [`Certificate roots this computer's store adds to Orivon's list: ${String(eth.extraRoots)}.`]),
     `.eth pages: ${String(pageLoads.opened)} opened, ${String(pageLoads.failedAtName)} failed at the name, ${String(pageLoads.failedAtContent)} failed at the content.${last}`
   ]
 }
