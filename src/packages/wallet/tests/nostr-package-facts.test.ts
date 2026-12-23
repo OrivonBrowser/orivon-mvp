@@ -1,12 +1,12 @@
 // The sheet of a Nostr signature says what it said when the browser's own Crypto read the event: the wallet package's Crypto writes its facts from the same decoder, split the way the sheet split the
 // decoder's line, so the same words reach the person, now quoted as an installed Crypto's. Each event here is read both ways and the two must agree word for word.
 import { describe, expect, it } from 'vitest'
-import { nostrFacts } from '../../../packages/wallet/nostr/facts.js'
-import { decodeNostr } from '../../../packages/coin-lib/nostr/nostr-decoder.js'
-import { encodeNostrEvent, NOSTR_EVENT } from '../../../packages/coin-lib/sign-payloads/nostr.js'
-import type { NostrEventFields } from '../../../packages/coin-lib/sign-payloads/nostr.js'
-import { factsFromLine } from '../confirm-facts.js'
-import { nostrPackageCrypto } from './nostr-package-support.js'
+import { nostrFacts } from '../nostr/facts.js'
+import { decodeNostr } from '../../coin-lib/nostr/nostr-decoder.js'
+import { encodeNostrEvent, NOSTR_EVENT } from '../../coin-lib/sign-payloads/nostr.js'
+import type { NostrEventFields } from '../../coin-lib/sign-payloads/nostr.js'
+import { factsFromLine } from '../../../main/wallet/confirm-facts.js'
+import { nostrPackageCrypto } from '../../../main/wallet/tests/nostr-package-support.js'
 
 const event = (kind: number, content: string, tags: string[][] = []): NostrEventFields => ({ created_at: 1_700_000_000, kind, tags, content })
 const RELAY = 'wss://relay.example.org'

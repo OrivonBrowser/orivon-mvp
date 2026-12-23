@@ -3,7 +3,6 @@ import type { AccountSummary, CipherRequest, CipherResult, KeyRequest, SignReque
 import { allocateGroup, emptyTriageState, ensureIndex, setSiteChoice } from '../address-groups.js'
 import type { AddressListInfo, AddressRange } from '../address-list.js'
 import type { CryptoOperation, CryptoRequires, FinishResult, PlainValue, PrepareResult, PreparedOperation, SigningSource } from '../crypto.js'
-import { PAYLOAD_TYPES, isPayloadType } from '../../packages/coin-lib/sign-payloads/index.js'
 import type { SigningLogEntry } from '../signing-log-entry.js'
 import { accountVerdicts, listVerdicts, siteAddressFor } from '../triage.js'
 import { BIP84, ETH, ETH_REQUIRES, LEDGER, MNEMONIC, VAULT, freshSources, summary } from './fixtures.js'
@@ -98,14 +97,5 @@ describe('what a type leaves out on purpose', () => {
 
   it('an account summary names no key', () => {
     expect(Object.keys(summary('main')).sort()).toEqual(['backedUp', 'createdAt', 'id', 'label', 'providerOrigin', 'state', 'type'])
-  })
-})
-
-describe('the payload type list', () => {
-  it('is the one place a payload type is named, and holds only unique short words', () => {
-    expect(new Set(PAYLOAD_TYPES).size).toBe(PAYLOAD_TYPES.length)
-    expect(PAYLOAD_TYPES.every((word) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(word))).toBe(true)
-    expect(isPayloadType('not-a-type')).toBe(false)
-    expect(isPayloadType('constructor')).toBe(false)
   })
 })

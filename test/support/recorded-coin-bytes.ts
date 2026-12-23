@@ -18,6 +18,8 @@ export const compressedPublicKey = (privateKey: Uint8Array): Uint8Array => recal
 export const xOnlyPublicKey = (privateKey: Uint8Array): Uint8Array => recall('xOnlyPublicKey', [privateKey])
 export const ethPayload = (type: string, body: Uint8Array): Uint8Array => recall('ethPayload', [type, body])
 export const encodeAddress = (script: Uint8Array, network: string): string => recall('encodeAddress', [script, network])
+export const npubOf = (publicKey: Uint8Array): string => recall('npubOf', [publicKey])
+export const nativeFee = (chainId: number, wei: bigint): string => recall('nativeFee', [chainId, wei])
 export const dataScriptOf = (memo: Uint8Array): Uint8Array => recall('dataScriptOf', [memo])
 export const digestSignature = (payloadType: string, payload: Uint8Array, key: Uint8Array): Uint8Array => recall('digestSignature', [payloadType, payload, key])
 export const nip44Seal = (key: Uint8Array, peer: Uint8Array, payload: Uint8Array): Uint8Array => recall('nip44Seal', [key, peer, payload])

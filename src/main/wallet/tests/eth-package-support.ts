@@ -1,6 +1,8 @@
 // The row the wallet's tests give an installed Ethereum Crypto, and the offer of it: no Crypto answers behind them, the tests that need one bring their own.
-import { ETH_REQUIRES } from '../../../packages/coin-lib/eth/eth-code.js'
+import { coinRequires } from '../../../wallet/crypto.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+
+const ETH_REQUIRES = coinRequires('ETH_0_1')
 
 /** The row the tests give the Ethereum Crypto: the registry's active Crypto of ETH_0_1, as the package's row is once it is installed. */
 export const ETH_TEST_CRYPTO_ID = 'builtin:test-installed-ethereum'

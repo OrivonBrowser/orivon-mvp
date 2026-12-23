@@ -1,6 +1,8 @@
 // The row the wallet's tests give an installed Bitcoin Crypto, and the offer of it: no Crypto answers behind them, the tests that need one bring their own.
-import { BTC_REQUIRES } from '../../../packages/coin-lib/btc/btc-code.js'
+import { coinRequires } from '../../../wallet/crypto.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+
+const BTC_REQUIRES = coinRequires('BTC_0_1')
 
 /** The row the tests give the Bitcoin Crypto: the registry's active Crypto of BTC_0_1, as the package's row is once it is installed. */
 export const BTC_TEST_CRYPTO_ID = 'builtin:test-installed-bitcoin'

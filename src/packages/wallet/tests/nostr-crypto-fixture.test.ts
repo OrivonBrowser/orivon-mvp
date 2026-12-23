@@ -9,11 +9,11 @@ import rulesModule from '../../../standards/official/crypto-rules-0-2.json'
 import table from '../../../standards/coins/nostr-0-1.vectors.json'
 import type { StandardModule } from '../../../standards/module-format.js'
 import type { CryptoOperation } from '../../../wallet/crypto.js'
-import { computeEventId } from '../../../packages/coin-lib/nostr/nip01.js'
-import { CONFORMANCE_ACCOUNT_ID, createConformanceAccount, NOSTR_CONFORMANCE } from '../../../packages/coin-lib/nostr/conformance.js'
-import { NOSTR_REQUIRES, NOSTR_SCHEME } from '../../../packages/coin-lib/nostr/nostr-code.js'
-import { createCryptoClient } from '../crypto-client.js'
-import type { CryptoClient } from '../crypto-client.js'
+import { computeEventId } from '../../coin-lib/nostr/nip01.js'
+import { CONFORMANCE_ACCOUNT_ID, createConformanceAccount, NOSTR_CONFORMANCE } from '../../coin-lib/nostr/conformance.js'
+import { NOSTR_REQUIRES, NOSTR_SCHEME } from '../../coin-lib/nostr/nostr-code.js'
+import { createCryptoClient } from '../../../main/wallet/crypto-client.js'
+import type { CryptoClient } from '../../../main/wallet/crypto-client.js'
 
 const rules = rulesModule as unknown as StandardModule
 const SCRIPT = new URL('../../../../test/apps/integrations/crypto-fixture/files/crypto.js', import.meta.url)
