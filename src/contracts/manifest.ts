@@ -15,6 +15,9 @@
 // user action (capability-api.md's 2026-09-03 correction).
 
 import type { DevicesCapability } from './devices.js'
+import type { UdpCapability } from './datagram.js'
+
+export type { UdpCapability }
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
@@ -228,24 +231,6 @@ export interface TcpCapability {
    * them (ADR-0034). See `BindScopes`.
    */
   readonly listen?: BindScopes
-}
-
-export interface UdpCapability {
-  /**
-   * Port ranges to receive datagrams on, split by who may reach them
-   * (ADR-0034). Same rules as `TcpCapability.listen`.
-   */
-  readonly bind?: BindScopes
-  /** host:port patterns, same rules as tcp.connect. */
-  readonly send?: readonly Pattern[]
-  /**
-   * Finding devices on the local network: joining multicast groups, sending to
-   * them and to broadcast addresses, and `udpBind`'s `reuseAddress` (see
-   * `UdpMulticast` in ./datagram.js). On top of `bind.network`, which is what
-   * opens the socket. Presence-only: `true` is the only value the loader
-   * accepts.
-   */
-  readonly discovery?: true
 }
 
 /**

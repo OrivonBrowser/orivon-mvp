@@ -85,6 +85,7 @@ export interface OrivonSecrets {
 }
 == datagram.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { BindScopes, Pattern } from './manifest.js'
 export interface Datagram {
   data: Uint8Array
   address: string
@@ -106,6 +107,11 @@ export interface UdpMulticast {
   leaveGroup?: (group: string, options?: GroupOptions) => Promise<void>
   setMulticastInterface?: (address: string) => Promise<void>
   setMulticastLoopback?: (on: boolean) => Promise<void>
+}
+export interface UdpCapability {
+  readonly bind?: BindScopes
+  readonly send?: readonly Pattern[]
+  readonly discovery?: true
 }
 == devices.ts
 export interface HidDeviceFilter {
@@ -515,6 +521,8 @@ export const LIMITS = {
 export type Limits = typeof LIMITS
 == manifest.ts
 import type { DevicesCapability } from './devices.js'
+import type { UdpCapability } from './datagram.js'
+export type { UdpCapability }
 export type GrantId = string
 export type Pattern = string
 export type ConsentGranularity =
@@ -555,11 +563,6 @@ export interface NetCapability {
 export interface TcpCapability {
   readonly connect?: readonly Pattern[]
   readonly listen?: BindScopes
-}
-export interface UdpCapability {
-  readonly bind?: BindScopes
-  readonly send?: readonly Pattern[]
-  readonly discovery?: true
 }
 export interface BindScopes {
   readonly local?: readonly Pattern[]

@@ -29,6 +29,10 @@ import { LIMITS } from '../../../contracts/index.js'
 
 /** The `net.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
 export type NetControlMethod = Extract<ControlMethod, `net.${string}`>
+export function isNetControlMethod (method: ControlMethod): method is NetControlMethod {
+  return method.startsWith('net.')
+}
+
 type MulticastMethod = Extract<NetControlMethod, 'net.udpJoinGroup' | 'net.udpLeaveGroup' | 'net.udpMulticastInterface' | 'net.udpMulticastLoopback'>
 
 /**

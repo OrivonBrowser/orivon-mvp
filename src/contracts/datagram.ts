@@ -2,6 +2,7 @@
 // multicast. handles.ts re-exports these types, so no import site names this file.
 
 import type { OrivonErrorCode } from './errors.js'
+import type { BindScopes, Pattern } from './manifest.js'
 
 /** One UDP packet. The broker never splits or coalesces a datagram. */
 export interface Datagram {
@@ -111,4 +112,23 @@ export interface UdpMulticast {
    * the RECEIVING socket, Linux and macOS that of the sending one.
    */
   setMulticastLoopback?: (on: boolean) => Promise<void>
+}
+
+/** A manifest's `net.udp` (./manifest.js's `NetCapability`). */
+export interface UdpCapability {
+  /**
+   * Port ranges to receive datagrams on, split by who may reach them
+   * (ADR-0034). Same rules as `TcpCapability.listen`.
+   */
+  readonly bind?: BindScopes
+  /** host:port patterns, same rules as tcp.connect. */
+  readonly send?: readonly Pattern[]
+  /**
+   * Finding devices on the local network: joining multicast groups, sending to
+   * them and to broadcast addresses, and `udpBind`'s `reuseAddress` (see
+   * `UdpMulticast` below). On top of `bind.network`, which is what
+   * opens the socket. Presence-only: `true` is the only value the loader
+   * accepts.
+   */
+  readonly discovery?: true
 }

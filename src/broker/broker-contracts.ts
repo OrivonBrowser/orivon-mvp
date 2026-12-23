@@ -43,6 +43,8 @@ export type { BrokerWebMethods, WebContextHost } from './web-context-contracts.j
 export type { BrokerEmbedMethods } from './embed-contracts.js'
 export type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
 export type { PickedPath } from './grants/picked-path-ledger.js'
+import type { BoundMulticast } from './multicast-contracts.js'
+export type { BoundMulticast }
 
 /**
  * What `orivon.net.connect` needs from a live TCP connection, minus the
@@ -119,21 +121,6 @@ export interface BoundUdpSocket {
   readonly destroy: DestroyResource
   /** Absent on a socket that cannot take part in multicast, as one of Orivon's own tunnels cannot. */
   readonly multicast?: BoundMulticast
-}
-
-/**
- * A bound socket's multicast and broadcast controls. `card` is what the system
- * takes to name a network card for the family (../policy/discovery.ts's
- * `cardArgument`). Each call throws the system's error.
- */
-export interface BoundMulticast {
-  readonly families: ReadonlyArray<'IPv4' | 'IPv6'>
-  readonly join: (family: 'IPv4' | 'IPv6', group: string, card: string, source?: string) => void
-  readonly leave: (family: 'IPv4' | 'IPv6', group: string, card: string, source?: string) => void
-  readonly setInterface: (family: 'IPv4' | 'IPv6', card: string) => void
-  readonly setLoopback: (on: boolean) => void
-  /** Lets the socket send to a broadcast address, which the system refuses until asked. */
-  readonly allowBroadcast: () => void
 }
 
 /**
