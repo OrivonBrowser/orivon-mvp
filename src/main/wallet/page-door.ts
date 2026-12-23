@@ -48,8 +48,8 @@ export interface PageDoorDeps {
   readonly keys: (origin: string, code: StandardCode, asks: ReadonlyArray<{ readonly scheme: string, readonly path: string }>, named: boolean, signal: AbortSignal) => Promise<PlainValue | undefined>
   /** Pays what a `pay` step orders through the payment sheet and answers its receipt; rejects as a payment does. Absent, a `pay` step ends `unavailable`. `click` is the press taken for the request (`click`). */
   readonly pay?: (origin: string, order: PlainValue, tools: CompatTools, by: { readonly name: string, readonly codes: readonly StandardCode[], readonly strike: (reason: string) => void }, click?: TakenClick) => Promise<PlainValue>
-  /** Reads and spends the person's press in the tab that asked; undefined while nothing pays. */
-  readonly click?: (tools: CompatTools) => TakenClick | undefined
+  /** Reads the person's press in the tab that asked; what it answers spends it, which only a payment does. Undefined while nothing pays. */
+  readonly click?: (tools: CompatTools) => (() => TakenClick) | undefined
   /** The origin took a row of `code` back: the wallet keeps the mark that stops a Level 4 site connecting itself again. */
   readonly disconnected?: (origin: string, code: string, group: string) => void
   /** What else the question of an `ask` names, kept for the time of the question. */
@@ -269,12 +269,13 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
       const name = requestName(request.method, request.args)
       const asks = held.door.asks.includes(name)
       const tell = (told: PlainValue): void => { if (tools.caller.id !== undefined && tools.caller.stillOn(origin)) deps.events.told(tools.caller.id, origin, held.door.name, told) }
-      // The click behind a request that asks is taken before the first wait: the Crypto may take longer to order a payment than a click lasts. One payment is handed it.
-      let taken = asks ? deps.click?.(tools) : undefined
+      // The click behind a request that asks is read before the first wait: the Crypto may take longer to order a payment than a click lasts. It is spent only by the one payment it is
+      // handed to, so that a request that pays nothing (a connection, a signature) takes no pop-up from the page.
+      let seen = asks ? deps.click?.(tools) : undefined
       const handOver = (): TakenClick | undefined => {
-        const click = taken
-        taken = undefined
-        return click
+        const spend = seen
+        seen = undefined
+        return spend?.()
       }
       try {
         const holder = holderOf(deps.entries(), held.door.name, held.codes)
@@ -305,9 +306,6 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
       } catch (error) {
         console.error('[wallet] a page door request failed:', error)
         return internal
-      } finally {
-        // No payment was ordered of it, so the click is the page's to use again.
-        handOver()?.giveBack()
       }
     },
 

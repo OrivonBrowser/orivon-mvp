@@ -33,7 +33,7 @@ payee: () => PAYEES,     isTab: (sender) => sender === tab,
     servedUnprotected: async () => { trust.reads += 1; return true },
     showsWallet: () => wallet.shows,
     personInput: () => input.fresh,
-    spendInput: () => { input.spent += 1; input.fresh = false; return () => { input.given += 1; input.fresh = true } },
+    holdInput: () => () => { input.spent += 1; input.fresh = false; return () => { input.given += 1; input.fresh = true } },
     sheet: {
       show: vi.fn(async (call: { origin: string, own?: OwnSendFacts, onConfirm?: () => void, unprotected: boolean, signal: AbortSignal }) => {
         shown.push(call)

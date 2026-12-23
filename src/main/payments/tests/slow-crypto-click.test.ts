@@ -27,7 +27,7 @@ function setup (judgeMs = 0, verdict: PayeeVerdict = 'payable') {
   const requests = createPayRequests({
     isTab: (sender) => sender === tab,
     personInput: () => blocker.personInput(tab),
-    spendInput: () => blocker.spendInput(tab),
+    holdInput: () => blocker.holdInput(tab),
     watchDocument: () => () => {},
     showsWallet: () => true,
     servedUnprotected: async () => await Promise.resolve(false),
@@ -78,11 +78,20 @@ describe('the click behind a page door\'s payment', () => {
   it('opens the sheet though the Crypto took longer to order the payment than a click lasts', async () => {
     const w = setup()
     w.press()
-    const click = w.requests.takeInput(w.tab)
+    const click = w.requests.seeInput(w.tab)
+    expect(w.pressLeft(), 'the click is still the page\'s').toBe(true)
     w.clock.now += 6_000
     // The sheet of this rig closes, which the page reads as denied.
-    await expect(createDoorPay(w.requests)(SITE, ORDER, tools(w.tab), BY, click)).rejects.toMatchObject({ code: 'denied' })
+    await expect(createDoorPay(w.requests)(SITE, ORDER, tools(w.tab), BY, click())).rejects.toMatchObject({ code: 'denied' })
     expect(w.sheets).toEqual([SITE])
+  })
+
+  it('pays one request: two made on the same click never both have it', async () => {
+    const w = setup()
+    w.press()
+    const [first, second] = [w.requests.seeInput(w.tab), w.requests.seeInput(w.tab)]
+    expect(first().fresh).toBe(true)
+    expect(second().fresh).toBe(false)
   })
 
   it('goes back to the page when the order cannot be paid', async () => {

@@ -32,7 +32,7 @@ function setup (over: { readonly readMs?: number, readonly judgeMs?: number, rea
   const requests = createPayRequests({
     isTab: (sender) => sender === tab,
     personInput: () => blocker.personInput(tab),
-    spendInput: () => blocker.spendInput(tab),
+    holdInput: () => blocker.holdInput(tab),
     watchDocument: () => () => {},
     servedUnprotected: async () => await Promise.resolve(false),
     sheet: { show: async (input) => { sheets.push(input.offer.accepts[0]?.to ?? ''); return await Promise.resolve({ kind: 'closed' }) } },

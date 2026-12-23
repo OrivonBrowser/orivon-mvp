@@ -52,8 +52,8 @@ export interface PayRequestDeps {
   readonly isTab: (sender: object) => boolean
   /** Whether the browser itself saw a click or key press in the tab that is recent and unspent. */
   readonly personInput: (tab: object) => boolean
-  /** Marks that input spent, and returns what gives it back, for a call that ends before any sheet was shown. */
-  readonly spendInput: (tab: object) => () => void
+  /** That input, to be spent now or later: what it answers marks it spent and returns what gives it back, for a call that ends before any sheet was shown; undefined when something spent it meanwhile. */
+  readonly holdInput: (tab: object) => () => (() => void) | undefined
   /**
    * Whether the files of the page `origin` that `tab` shows came from an unprotected mount: a web server over plain HTTP with nothing checking
    * them, which anyone on the path could have rewritten whatever its name. Read as the call arrives and again once the person has answered the site's
@@ -114,6 +114,8 @@ export interface TakenInput { readonly fresh: boolean, readonly giveBack: () => 
 export interface PayRequests extends PayHost {
   /** Reads and spends the person's press in `tab` now, for a payment whose request is still to be read or judged: handed to `beginInternal` as `input`, or given back. */
   takeInput (tab: unknown): TakenInput
+  /** Reads the press in the tab now and spends it only when the answer is called, which a payment does: until then the page may use its click for a pop-up of its own, or for another payment, and then this one has none. */
+  seeInput (tab: unknown): () => TakenInput
   /** The gate of `begin` for an offer main built; every check but the reading of a page's request. */
   beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
   /** Where payment `id` of `origin` is now, read directly for main's own readers; an id that is unknown, another origin's or forgotten reads `denied`, as it does to a page. */
@@ -285,9 +287,15 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
   }
 
   /** Read and spent in one step, before the first wait: a pop-up's own read of the input during the question or the trust read finds it spent. */
-  function takeInput (tab: unknown): TakenInput {
-    const fresh = typeof tab === 'object' && tab !== null && deps.isTab(tab) && deps.personInput(tab)
-    return { fresh, giveBack: fresh ? deps.spendInput(tab) : NOTHING }
+  const takeInput = (tab: unknown): TakenInput => seeInput(tab)()
+
+  function seeInput (tab: unknown): () => TakenInput {
+    if (typeof tab !== 'object' || tab === null || !deps.isTab(tab) || !deps.personInput(tab)) return () => ({ fresh: false, giveBack: NOTHING })
+    const spend = deps.holdInput(tab)
+    return () => {
+      const giveBack = spend()
+      return { fresh: giveBack !== undefined, giveBack: giveBack ?? NOTHING }
+    }
   }
 
   function tabOf (sender: unknown, origin: string, own?: OwnSendFacts, taken?: TakenInput): Arrived {
@@ -300,6 +308,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
 
   return {
     takeInput,
+    seeInput,
     async begin (call: PayBegin) {
       const arrived = tabOf(call.sender, call.origin)
       const read = readRequest(call.request, deps.now())

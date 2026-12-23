@@ -34,7 +34,7 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   const wallet = walletServices()
   // A page door's `pay` step pays through the same gate and sheet as `orivon.pay`, which are made below.
   let doorPayments: ReturnType<typeof createDoorPay> | undefined
-  let doorClicks: ((tab: unknown) => TakenInput) | undefined
+  let doorClicks: ((tab: unknown) => () => TakenInput) | undefined
   if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, forgetName: forgottenByTheHost, doorPay: async (origin, order, tools, by, click) => { if (doorPayments === undefined) throw fail('unavailable', 'this browser has no payments'); return await doorPayments(origin, order, tools, by, click) }, doorClick: (tools) => doorClicks?.(tools.caller.contents?.() ?? tools.caller.id), testNetwork: paymentsTestNetwork(), ...shellPlaces(shell.windows) })
   // A payment reads the receipt of its transaction from a node that proves its answers and offers test networks only while the person has them on.
   const paying = shellPlaces(shell.windows).places
@@ -47,7 +47,7 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   const places = shellPlaces(shell.windows)
   const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
   doorPayments = createDoorPay(payRequests)
-  doorClicks = (tab) => payRequests.takeInput(tab)
+  doorClicks = (tab) => payRequests.seeInput(tab)
   // A link the person follows, of a scheme whose active row opens payments, is read by that row and paid through the same gate and sheet.
   return createPaymentLinks({
     pay: createLinkPayer({ requests: payRequests, payee: payeeOf, now: Date.now, stillOn: places.places.stillOnContents }),

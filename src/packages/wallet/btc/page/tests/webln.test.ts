@@ -244,7 +244,7 @@ describe('through the gate every payment passes', () => {
 payee: () => PAYEES,       isTab: (sender) => sender === tab,
       watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
       personInput: () => state.input,
-      spendInput: () => { state.input = false; state.spent += 1; return () => { state.input = true } },
+      holdInput: () => () => { state.input = false; state.spent += 1; return () => { state.input = true } },
       servedUnprotected: async () => over.unprotected === true,
       sheet: { show: async (call) => { shown.push(call); return await new Promise<PaymentSheetResult>((resolve) => { finish = resolve }) } },
       notify: async (_tab, _origin, words) => { notices.push(words) },

@@ -59,7 +59,7 @@ payee: () => PAYEES,     isTab: (sender) => sender === tab,
       return trust.unprotected
     },
     personInput: () => input.fresh,
-    spendInput: () => { input.spent += 1; input.fresh = false; return () => { input.given += 1; input.fresh = true } },
+    holdInput: () => () => { input.spent += 1; input.fresh = false; return () => { input.given += 1; input.fresh = true } },
     ...(over.noSheet === true ? {} : { sheet }),
     notify: async (_tab, _origin, words) => { notices.push(words); await new Promise<void>((resolve) => { noticesOpen.push(resolve) }) },
     watchSwitches: (onChange) => { switches.listeners.add(onChange); return () => { switches.listeners.delete(onChange) } },

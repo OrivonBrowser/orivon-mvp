@@ -295,13 +295,13 @@ describe('what feeds a page\'s events', () => {
 })
 
 describe('the person\'s click behind a request that asks', () => {
-  const click = () => { const taken = { fresh: true, giveBack: vi.fn() }; return { taken, take: vi.fn(() => taken) } }
+  const click = () => { const taken = { fresh: true, giveBack: vi.fn() }; const take = vi.fn(() => taken); return { taken, take, see: vi.fn(() => take) } }
   const pays = (event: any) => event.kind === 'request' ? { do: 'pay', state: wire(null), value: wire({}) } : answer('paid')
 
-  it('is taken before the Crypto is asked anything, and handed to the payment the Crypto orders', async () => {
+  it('is read before the Crypto is asked anything, and spent by the payment the Crypto orders', async () => {
     const c = click()
     const pay = vi.fn(async (..._args: unknown[]) => null)
-    const w = world((event) => { expect(c.take).toHaveBeenCalledTimes(1); return pays(event) }, { click: c.take, pay })
+    const w = world((event) => { expect(c.see).toHaveBeenCalledTimes(1); if (event.kind === 'request') expect(c.take).not.toHaveBeenCalled(); return pays(event) }, { click: c.see, pay })
     expect(await w.host.request(ORIGIN, request('sign'), strangerTools())).toEqual({ ok: true, result: 'paid' })
     expect(pay.mock.calls[0]?.[4]).toBe(c.taken)
     expect(c.taken.giveBack).not.toHaveBeenCalled()
@@ -311,22 +311,23 @@ describe('the person\'s click behind a request that asks', () => {
     const c = click()
     const pay = vi.fn(async (..._args: unknown[]) => null)
     let steps = 0
-    const w = world(() => (steps += 1) < 3 ? { do: 'pay', state: wire(null), value: wire({}) } : answer('paid'), { click: c.take, pay })
+    const w = world(() => (steps += 1) < 3 ? { do: 'pay', state: wire(null), value: wire({}) } : answer('paid'), { click: c.see, pay })
     await w.host.request(ORIGIN, request('sign'), strangerTools())
     expect(pay.mock.calls.map((call) => call[4])).toEqual([c.taken, undefined])
   })
 
-  it('goes back when the request ends with no payment ordered', async () => {
+  it('is left to the page by a request that orders no payment', async () => {
     const c = click()
-    const w = world(() => answer('0xabc'), { click: c.take, pay: async () => null })
+    const w = world(() => answer('0xabc'), { click: c.see, pay: async () => null })
     await w.host.request(ORIGIN, request('sign'), toolsOf())
-    expect(c.taken.giveBack).toHaveBeenCalledTimes(1)
+    expect(c.see).toHaveBeenCalledTimes(1)
+    expect(c.take).not.toHaveBeenCalled()
   })
 
   it('is left alone by a request that asks the person nothing', async () => {
     const c = click()
-    const w = world(() => answer('0xabc'), { click: c.take })
+    const w = world(() => answer('0xabc'), { click: c.see })
     await w.host.request(ORIGIN, request('request', [{ method: 'fixture_chain' }]), toolsOf())
-    expect(c.take).not.toHaveBeenCalled()
+    expect(c.see).not.toHaveBeenCalled()
   })
 })

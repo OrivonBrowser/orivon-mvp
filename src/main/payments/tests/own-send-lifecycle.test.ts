@@ -70,7 +70,7 @@ payee: () => PAYEES,       isTab: (sender) => sender === tab,
       servedUnprotected: async () => false,
       showsWallet: () => true,
       personInput: () => true,
-      spendInput: () => () => {},
+      holdInput: () => () => () => {},
       sheet: {
         show: async (input) => {
           sheet.input = input
@@ -140,7 +140,7 @@ payee: () => PAYEES,       isTab: (sender) => sender === tab,
       servedUnprotected: async () => false,
       showsWallet: () => true,
       personInput: () => true,
-      spendInput: () => () => {},
+      holdInput: () => () => () => {},
       sheet: { show: async (input) => { await new Promise<void>((resolve) => { input.signal.addEventListener('abort', () => { resolve() }, { once: true }) }); return { kind: 'closed' } } },
       notify: async () => {},
       privateSession: false,

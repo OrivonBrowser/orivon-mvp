@@ -71,7 +71,7 @@ export interface WalletCodesDeps extends ShellPlaces {
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
   /** Pays what a page door's `pay` step orders; read when a page asks, because the payments start after the wallet does. */
   readonly doorPay?: PageDoorInstallDeps['pay']
-  /** Takes the person's click behind a page door's request that asks, read when the request arrives. */
+  /** Reads the person's click behind a page door's request that asks, when the request arrives; a payment spends it. */
   readonly doorClick?: PageDoorInstallDeps['click']
   /** The network the payments of a test build run on; absent in every other build. */
   readonly testNetwork?: string | undefined
