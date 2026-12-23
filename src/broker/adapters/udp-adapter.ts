@@ -16,8 +16,11 @@ import type { PortRange } from '../policy/bind.js'
 import { bindAddressFor } from '../policy/bind-scope.js'
 import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
+import { isDatagramTtl } from '../policy/datagram-ttl.js'
 import { countPorts, portAt, randomStart } from './port-pick.js'
 import { askReceiveBuffer } from './udp-receive-buffer.js'
+import { createTtlGate } from './udp-ttl.js'
+import type { TtlGate } from './udp-ttl.js'
 
 /** How many ports to try inside the granted ranges before giving up. */
 const BIND_ATTEMPTS = 64
@@ -210,24 +213,34 @@ export async function bindUdp (
   const address = socket.address()
   const dropped = { count: 0 }
   const readable = readableOf(socket, dropped, windowBytes)
+  const ttlGate = createTtlGate(socket)
 
   const bound: BoundUdpSocket = {
     readable,
     localAddress: address.address,
     localPort: address.port,
     get droppedInbound () { return dropped.count },
-    send: async (datagram) => await sendOne(socket, datagram),
+    send: async (datagram) => await sendOne(socket, ttlGate, datagram),
     // Every CloseReason closes the socket the same way. UDP is connectionless,
     // so there is no FIN to flush and no RST to send -- the whole close table
     // ../handles/handle-contracts.ts specifies for TCP collapses to one case
     // here, and pretending otherwise would be ceremony.
-    destroy: async () => { await closeSocket(socket) }
+    destroy: async () => {
+      ttlGate.close()
+      await closeSocket(socket)
+    }
   }
   return bound
 }
 
-async function sendOne (socket: DgramSocket, datagram: Datagram): Promise<SendOutcome> {
+async function sendOne (socket: DgramSocket, ttlGate: TtlGate, datagram: Datagram): Promise<SendOutcome> {
   if (datagram.data.byteLength > LIMITS.maxDatagramBytes) return refused('invalid')
+  if (datagram.ttl !== undefined && !isDatagramTtl(datagram.ttl)) return refused('invalid')
+  return await ttlGate.run(datagram.ttl, async () => await handOver(socket, datagram))
+}
+
+/** Resolves once the system has the datagram or has refused it. */
+async function handOver (socket: DgramSocket, datagram: Datagram): Promise<SendOutcome> {
   return await new Promise<SendOutcome>((resolve) => {
     try {
       socket.send(datagram.data, datagram.port, datagram.address, (error) => {

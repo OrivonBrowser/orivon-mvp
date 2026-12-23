@@ -102,6 +102,7 @@ export interface MainWorldDatagram {
   readonly address: string
   readonly port: number
   readonly family: 'IPv4' | 'IPv6'
+  readonly ttl?: number
 }
 
 /**

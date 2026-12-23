@@ -398,3 +398,16 @@ describe('createDatagramPort -- a send that never reaches the port', () => {
     expect(port.sent).toHaveLength(2)
   })
 })
+
+describe('createDatagramPort -- ttl', () => {
+  it('posts the TTL only when the datagram names one', async () => {
+    const port = fakePort()
+    const dp = createDatagramPort({ handleId: 'h1', port })
+
+    await dp.send({ ...datagram(), ttl: 5 })
+    await dp.send(datagram())
+
+    expect(port.sent[0]).toMatchObject({ ttl: 5 })
+    expect(port.sent[1]).not.toHaveProperty('ttl')
+  })
+})

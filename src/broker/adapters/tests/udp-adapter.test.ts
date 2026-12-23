@@ -302,3 +302,28 @@ describe('bindUdp -- an abort landing mid-bind', () => {
     expect(uncaught).toEqual([])
   })
 })
+
+describe('bindUdp -- a datagram that names a TTL', () => {
+  it.each([0, 256, -1, 1.5, Number.NaN, '5', null])('refuses a TTL of %s as invalid', async (ttl) => {
+    const socket = await bindIn(41900, 41910)
+    const peer = await echoPeer()
+    const outcome = await socket.send({ data: new Uint8Array(1), address: '127.0.0.1', port: peer.port, family: 'IPv4', ttl: ttl as number })
+    expect(outcome).toEqual({ sent: false, code: 'invalid' })
+  })
+
+  it.each([undefined, 5])('answers a datagram (TTL %s) that the close overtakes', async (ttl) => {
+    const socket = await bindIn(41900, 41910)
+    const peer = await echoPeer()
+    const outcome = socket.send({ data: new Uint8Array(1), address: '127.0.0.1', port: peer.port, family: 'IPv4', ...(ttl === undefined ? {} : { ttl }) })
+    await socket.destroy('closed')
+    await expect(Promise.race([outcome, new Promise((resolve) => setTimeout(() => { resolve('never settled') }, 500))]))
+      .resolves.toEqual({ sent: false, code: 'closed' })
+  })
+
+  it.each([1, 255])('sends one with a TTL of %s', async (ttl) => {
+    const socket = await bindIn(41900, 41910)
+    const peer = await echoPeer()
+    const outcome = await socket.send({ data: new Uint8Array(1), address: '127.0.0.1', port: peer.port, family: 'IPv4', ttl })
+    expect(outcome).toEqual({ sent: true })
+  })
+})

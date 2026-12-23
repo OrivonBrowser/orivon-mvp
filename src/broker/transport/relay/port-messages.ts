@@ -9,6 +9,7 @@ import type {
   WriteAbortMessage, WriteEndMessage, WriteMessage
 } from '../../../contracts/index.js'
 import { LIMITS } from '../../../contracts/index.js'
+import { isDatagramTtl } from '../../policy/datagram-ttl.js'
 
 function hasStringHandleId (value: object): value is { handleId: string } {
   return typeof (value as { handleId?: unknown }).handleId === 'string'
@@ -82,7 +83,9 @@ export function isSendMessage (value: unknown): value is SendMessage {
   const data = (value as { data?: unknown }).data
   const address = (value as { address?: unknown }).address
   const port = (value as { port?: unknown }).port
+  const ttl = (value as { ttl?: unknown }).ttl
   return data instanceof Uint8Array && data.byteLength <= LIMITS.maxDatagramBytes &&
+    (ttl === undefined || isDatagramTtl(ttl)) &&
     typeof address === 'string' && address.length > 0 &&
     typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535
 }
