@@ -19,6 +19,12 @@ export interface LocalNodeEvents extends ProcessEvents {
   ready: (peers: number) => void
   /** A routed node wants to know where its tunnel is; the answer goes back with the same id. */
   routeAsk?: (id: number) => void
+  /** A proxied node wants to know which way the system sends a connection; the answer goes back with the same id. */
+  wayAsk?: (id: number, host: string, port: number) => void
+  /** None of the peers the node dialled answered. */
+  noPeerReached?: () => void
+  /** The system's proxy asked the node for a sign-in. */
+  proxySignIn?: () => void
 }
 
 export type LocalNodeSupervisorDeps = ProcessDeps<LocalNodeConfig, LocalNodeEvents>
@@ -43,6 +49,9 @@ export class LocalNodeSupervisor extends ProcessSupervisor<LocalNodeConfig, From
       case 'peers': events.peers(message.count); break
       case 'ready': events.ready(message.peers); break
       case 'route-ask': events.routeAsk?.(message.id); break
+      case 'way-ask': events.wayAsk?.(message.id, message.host, message.port); break
+      case 'no-peer-reached': events.noPeerReached?.(); break
+      case 'proxy-sign-in': events.proxySignIn?.(); break
       case 'failed':
         // A node that cannot run would otherwise live on, doing nothing.
         events.failed?.(message.stage)

@@ -22,6 +22,7 @@ import { answerForFront } from './front-login.js'
 import { startHeliosLightClient } from './light-client/light-client.js'
 import type { FromHost, HostConfig, ToHost } from './protocol.js'
 import { noteStillOff } from './protocols.js'
+import { addressesBehindProxy } from './proxied-addresses.js'
 import { createRelayedAddresses } from './relayed-addresses.js'
 import type { RelayedAddresses } from './relayed-addresses.js'
 import { startHost } from './service.js'
@@ -67,7 +68,9 @@ function main (): void {
       const resolveHost = front === undefined
         ? async (name: string): Promise<readonly string[]> => (await net.resolveHost(name)).endpoints.map((endpoint) => endpoint.address)
         : async (): Promise<readonly string[]> => { throw new Error('a name is resolved at the far end of the tunnel, not on this computer') }
-      relayed = createRelayedAddresses({ post, own: resolveHost })
+      // Behind a proxy this computer may have no DNS for public names, so the check of a CCIP-Read gateway asks DNS-over-HTTPS too, through that proxy.
+      const own = front !== undefined || message.config.ccipDirect ? resolveHost : addressesBehindProxy(resolveHost, message.config.dnsOverHttps, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }))
+      relayed = createRelayedAddresses({ post, own })
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
         // No credentials: this process's fetches are gateways, RPCs and DNS-over-HTTPS endpoints, never a page's own request, so nothing here should carry a cookie or a client certificate a session might hold.

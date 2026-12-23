@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Datagram, LookupAddress } from '../../../contracts/index.js'
 import type { Bind, Dial, DialedSocket, Listen } from '../../../broker/broker-contracts.js'
 import { canonicalAddress } from '../../../broker/policy/address.js'
-import { DNS_PORT, MAX_ACCEPTED, MAX_ANSWERS, MAX_LISTENERS, MAX_SOCKETS, createNodeNet } from '../node-net.js'
+import { DNS_PORT, MAX_ACCEPTED, MAX_ANSWERS, MAX_LISTENERS, MAX_SOCKETS, NO_PEER_AFTER_MS, createNodeNet } from '../node-net.js'
 import type { NodeNetDeps } from '../node-net.js'
 
 const API_PORT = 24_242
@@ -346,5 +346,30 @@ describe('lookup', () => {
   it('passes a failure through', async () => {
     const { net } = harness()
     await expect(net.lookup({ hostname: 'gone.example' })).rejects.toBeDefined()
+  })
+})
+
+describe('a node none of whose peers answers', () => {
+  const refusing: Dial = async () => { throw Object.assign(new Error('refused'), { code: 'unreachable' }) }
+  const dialling = async (dial: Dial, ports: readonly number[]): Promise<number> => {
+    vi.useFakeTimers()
+    let said = 0
+    const never = async (): Promise<never> => { throw new Error('not asked here') }
+    const net = createNodeNet(API_PORT, { dial, listen: never, bind: never, lookup: never }, { noPeerReached: () => { said += 1 } })
+    for (const port of ports) await net.connect({ host: '8.8.8.8', port }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(NO_PEER_AFTER_MS)
+    vi.useRealTimers()
+    return said
+  }
+
+  it('says so once, a while after the first was dialled', async () => {
+    expect(await dialling(refusing, [1634, 1635, 4001])).toBe(1)
+  })
+
+  it('says nothing when one opened, when only one was tried, and of the servers of the web and of DNS', async () => {
+    const opening: Dial = async (addresses, port, signal) => port === 4001 ? fakeSocket() : await refusing(addresses, port, signal)
+    expect(await dialling(opening, [1634, 1635, 4001])).toBe(0)
+    expect(await dialling(refusing, [1634])).toBe(0)
+    expect(await dialling(refusing, [443, 80, 53])).toBe(0)
   })
 })

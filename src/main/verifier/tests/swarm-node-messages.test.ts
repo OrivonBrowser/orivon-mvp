@@ -18,7 +18,8 @@ describe('isFromNode, for a failure message', () => {
 describe('isFromNode', () => {
   it.each([
     { type: 'listening' }, { type: 'peers', count: 0 }, { type: 'peers', count: 120 }, { type: 'ready', peers: 8 },
-    { type: 'failed', stage: 'artifact', message: 'x' }, { type: 'failed', stage: 'compile', message: '' }, { type: 'failed', stage: 'start', message: 'x' }, { type: 'failed', stage: 'run', message: 'x' }
+    { type: 'failed', stage: 'artifact', message: 'x' }, { type: 'failed', stage: 'compile', message: '' }, { type: 'failed', stage: 'start', message: 'x' }, { type: 'failed', stage: 'run', message: 'x' },
+    { type: 'way-ask', id: 1, host: '8.8.8.8', port: 4001 }, { type: 'way-ask', id: 2, host: 'h'.repeat(253), port: 65_535 }, { type: 'proxy-sign-in' }, { type: 'no-peer-reached' }
   ])('accepts %j', (message) => {
     expect(isFromNode(message)).toBe(true)
   })
@@ -26,7 +27,8 @@ describe('isFromNode', () => {
   it.each([
     null, undefined, 'ready', 7, [], {}, { type: 'unknown' }, { type: 'peers' }, { type: 'peers', count: -1 }, { type: 'peers', count: 1.5 }, { type: 'peers', count: '3' },
     { type: 'ready' }, { type: 'ready', peers: Number.NaN }, { type: 'failed' }, { type: 'failed', stage: 'elsewhere', message: 'x' }, { type: 'failed', stage: 'run' }, { type: 'failed', stage: 'run', message: 5 },
-    { type: 'reply', id: 1, ok: true, value: 1 }, { type: 'node-wanted', node: 'swarm-node' }
+    { type: 'reply', id: 1, ok: true, value: 1 }, { type: 'node-wanted', node: 'swarm-node' },
+    { type: 'way-ask', id: 1, host: '8.8.8.8' }, { type: 'way-ask', id: 1, host: '8.8.8.8', port: 0 }, { type: 'way-ask', id: 1, host: '8.8.8.8', port: 65_536 }, { type: 'way-ask', id: 1, host: 'h'.repeat(254), port: 1 }, { type: 'way-ask', id: -1, host: 'a', port: 1 }, { type: 'way-ask', id: 1, host: 7, port: 1 }
   ])('refuses %j', (message) => {
     expect(isFromNode(message)).toBe(false)
   })
@@ -53,6 +55,7 @@ describe('swarmNodeView', () => {
   it('says what each state means in words', () => {
     expect(swarmNodeView({ state: 'off' })).toEqual({ state: 'off', summary: expect.stringContaining('starts when a Swarm address is opened') as string })
     expect(swarmNodeView({ state: 'off', reason: 'a proxy is configured' })).toEqual({ state: 'off', summary: 'Off: a proxy is configured.' })
+    expect(swarmNodeView({ state: 'starting', peers: 0, reason: 'no peer answered' })).toEqual({ state: 'starting', summary: 'Starting, but no peer answered.' })
     expect(swarmNodeView({ state: 'starting' }).summary).toBe('Starting, and finding peers.')
     expect(swarmNodeView({ state: 'starting', peers: 0 }).summary).toBe('Starting, and finding peers.')
     expect(swarmNodeView({ state: 'starting', peers: 1 }).summary).toBe('Starting: 1 peer found so far.')

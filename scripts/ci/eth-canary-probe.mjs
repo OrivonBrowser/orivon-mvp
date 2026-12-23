@@ -7,6 +7,7 @@ import { Resolver, lookup } from 'node:dns/promises'
 import { readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
+import { CLOSED_PORT } from './eth-canary-ports.mjs'
 
 /** A server no row blocks. */
 export const CONTROL_HOST = 'github.com'
@@ -46,13 +47,14 @@ function inspected (root) {
 }
 
 /** Run inside the namespace: what can be reached from there. */
-export async function probe ({ drop, reject, udp, filtered, ipv6, root, resolver, timeoutMs }) {
+export async function probe ({ drop, reject, udp, webPortsOnly, filtered, ipv6, root, resolver, timeoutMs }) {
   const blocked = await Promise.all([...drop.map((address) => ({ address })), ...reject.map((address) => ({ address, refused: true }))]
     .map(async (entry) => ({ ...entry, got: await dial(entry.address, 443, timeoutMs) })))
   const started = performance.now()
   const control = await dial(CONTROL_HOST, 443, 20_000, ipv6 ? 6 : 4)
   const controlMs = Math.round(performance.now() - started)
   const extra = udp ? { udpResolver: await askUdp(resolver), udpOther: await askUdp(resolver === '1.1.1.1' ? '9.9.9.9' : '1.1.1.1') } : {}
+  if (webPortsOnly !== undefined) extra.closedPort = await dial(CONTROL_HOST, CLOSED_PORT, timeoutMs)
   if (ipv6) {
     extra.v4Literal = await dial('1.1.1.1', 443, timeoutMs)
     extra.synthesized = await lookup('ipv4only.arpa', { family: 6 }).then((found) => found.address, (error) => error.code)

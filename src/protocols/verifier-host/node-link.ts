@@ -50,6 +50,7 @@ function unavailable (identity: NodeIdentity, words: NodeWords, answer: NodeNoti
   const why = reason === undefined ? '' : `: ${reason}`
   if (answer?.state === 'off') return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and it is off${why}`, reason ?? `the ${identity.noun} is off`, true)
   if (answer?.state === 'failed') return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and it is not running${why}`, reason ?? `the ${identity.noun} is not running`, true)
+  if (reason !== undefined) return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and ${reason}. It goes on trying; the site opens on a network without that limit`, reason)
   return new NodeUnavailable(words.starting, `the ${identity.noun} is still starting`)
 }
 
@@ -108,7 +109,8 @@ export function createNodeLink (post: (message: FromHost) => void, identity: Nod
     signal.throwIfAborted()
     // The notice each waiter reads is the one in `current`, which a later ask does not clear for it.
     if (notices > seen && current?.state === 'ready') return
-    throw unavailable(identity, words, notices > seen ? current : undefined)
+    // Main tells every change, so what keeps a node that is still starting stands until it says otherwise.
+    throw unavailable(identity, words, notices > seen || current?.state === 'starting' ? current : undefined)
   }
 
   const link: NodeLink = {

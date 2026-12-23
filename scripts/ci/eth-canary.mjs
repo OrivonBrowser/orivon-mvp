@@ -22,6 +22,7 @@ import { cpus, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { SITES } from './eth-canary-sites.mjs'
+import { readLocalProxyFault, startLocalProxy, systemProxyCommands, systemProxySet } from './eth-canary-system-proxy.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
 const SPEC_TIMEOUT_MS = 20 * 60_000
@@ -52,6 +53,8 @@ export const SETTINGS = [
   // The policy "Prevent access to registry editing tools" of company and school computers, under which reg.exe refuses: 1 is its ordinary form, 2 its silent one.
   { id: 'registry-tools-off', registryToolsOff: 1 },
   { id: 'registry-tools-off-silent', registryToolsOff: 2 },
+  // The system's own manual proxy, a program on this computer, on an open network.
+  { id: 'system-proxy', proxy: true },
   // The rows that jump the clock by hours come last: what such a jump starts must not run into another row.
   { id: 'clock-1h-behind', clockSeconds: -3600 },
   { id: 'clock-2d-ahead', clockSeconds: 2 * 86_400 },
@@ -160,7 +163,7 @@ export function settingSeen (setting, seen) {
 }
 
 /** Whether the setting changes the computer itself, which only a throwaway runner may. */
-export const changesSystem = (setting) => setting.clockSeconds !== undefined || setting.zone !== undefined || setting.language !== undefined || setting.registryToolsOff !== undefined
+export const changesSystem = (setting) => setting.clockSeconds !== undefined || setting.zone !== undefined || setting.language !== undefined || setting.registryToolsOff !== undefined || setting.proxy === true
 
 /** The share of time the processors were busy between two readings of os.cpus(). */
 export function busyShare (before, after) {
@@ -243,7 +246,8 @@ export const clockHeld = (offByMs) => offByMs.every((ms) => Math.abs(ms) < CLOCK
 
 /** @param {{ calm: boolean }} owed set when an earlier row's restore jumped the clock forward and nothing has waited since */
 function runSetting (setting, out, platform, onRunner, trueNow, owed) {
-  const row = { id: setting.id }
+  const row = { id: setting.id, ...(setting.known === undefined ? {} : { known: setting.known }) }
+  if (setting.proxy === true && platform === 'linux') return { ...row, skipped: 'the network rows have Linux\'s proxies' }
   if (setting.registryToolsOff !== undefined && platform !== 'win32') return { ...row, skipped: 'a Windows policy' }
   if (changesSystem(setting) && !onRunner) return { ...row, skipped: 'changes the computer, so it runs only on a GitHub runner' }
   const env = { ORIVON_ETH_LIVE: '1', ORIVON_ETH_LIVE_SETTING: setting.id, ORIVON_ETH_LIVE_OUT: join(out, setting.id) }
@@ -251,7 +255,10 @@ function runSetting (setting, out, platform, onRunner, trueNow, owed) {
   /** How far the clock is from the one the row asks for. */
   const offBy = () => Math.round(systemNow() - trueNow() - setting.clockSeconds * 1000)
   const undo = []
+  const proxyLog = join(out, `${setting.id}.proxy.jsonl`)
+  let stopProxy = () => {}
   rmSync(join(out, setting.id), { recursive: true, force: true })
+  rmSync(proxyLog, { force: true })
   try {
     if (setting.registryToolsOff !== undefined) {
       undo.push(...registryToolsOnCommands())
@@ -259,6 +266,13 @@ function runSetting (setting, out, platform, onRunner, trueNow, owed) {
       row.regExit = regQueryExit()
       console.log(`[eth-canary] ${setting.id}: reg query of the Internet Settings key exits ${String(row.regExit)}`)
       if (row.regExit === 0) throw new Error('reg.exe still reads under the policy, so the row tests nothing')
+    }
+    if (setting.proxy === true) {
+      const { set, restore: unset } = systemProxyCommands(platform)
+      stopProxy = startLocalProxy(proxyLog)
+      undo.push(...unset)
+      run(set)
+      if (!systemProxySet(platform)) throw new Error('the system does not read the proxy as set')
     }
     if (setting.zone !== undefined) {
       undo.push(...zoneCommands(platform, UTC))
@@ -292,6 +306,7 @@ function runSetting (setting, out, platform, onRunner, trueNow, owed) {
     // The right time first, so it holds with no network; then network time takes over.
     if (setting.clockSeconds !== undefined) restore(clockCommands(platform, trueNow()).slice(-1))
     restore(undo)
+    stopProxy()
     if (wakesOnRestore(setting)) owed.calm = true
   }
   try {
@@ -300,6 +315,7 @@ function runSetting (setting, out, platform, onRunner, trueNow, owed) {
   } catch {
     row.error ??= `the spec wrote no result (exit ${String(row.status)})`
   }
+  if (setting.proxy === true) row.error ??= readLocalProxyFault(proxyLog)
   return row
 }
 
@@ -321,6 +337,8 @@ export function siteCell (attempts) {
 export function rowPassed (row) {
   if (row.skipped !== undefined) return true
   if (row.error !== undefined || (row.clockOffByMs !== undefined && !clockHeld(row.clockOffByMs))) return false
+  // A row known to fail today turns no job red for the page; an error of its own still does.
+  if (row.known !== undefined) return true
   return row.status === 0 && row.result?.sites.every((site) => site.attempts.at(-1)?.ok === true) === true
 }
 
@@ -332,7 +350,7 @@ export function table (system, rows) {
     const seen = row.result?.seen
     const saw = seen === undefined ? '' : `${seen.timeZone}, language ${seen.appLocale}, region ${seen.systemLocale}, ${seen.calendar}`
     const clock = row.clockOffByMs === undefined || clockHeld(row.clockOffByMs) ? '' : `the clock was ${row.clockOffByMs.map((ms) => `${(ms / 1000).toFixed(0)} s`).join(', then ')} from what was asked; `
-    const note = `${row.regExit === undefined ? '' : `reg query exits ${String(row.regExit)}; `}${clock}${row.quiet === undefined ? '' : `${row.quiet}; `}${row.error === undefined ? '' : `${row.error}; `}`
+    const note = `${row.regExit === undefined ? '' : `reg query exits ${String(row.regExit)}; `}${clock}${row.quiet === undefined ? '' : `${row.quiet}; `}${row.error === undefined ? '' : `${row.error}; `}${row.known === undefined ? '' : `known: ${row.known}; `}`
     return `| ${system} | ${row.id} | ${sites.join(' | ')} | ${cell(`${note}${saw}`)} |`
   })
   return `${head}\n${lines.join('\n')}\n\n${firstTries(rows)}\n`
@@ -367,7 +385,7 @@ if (isInvokedDirectly(import.meta.url)) {
       console.error('[eth-canary] --restore changes the computer, so it runs only on a GitHub runner')
       process.exit(2)
     }
-    restore([...(process.platform === 'win32' ? registryToolsOnCommands() : []), ...clockRestoreCommands(process.platform), ...zoneCommands(process.platform, UTC), ...languageRestoreCommands(process.platform)])
+    restore([...(process.platform === 'win32' ? registryToolsOnCommands() : []), ...clockRestoreCommands(process.platform), ...zoneCommands(process.platform, UTC), ...languageRestoreCommands(process.platform), ...systemProxyCommands(process.platform).restore])
     process.exit(0)
   }
   // Not under qa-artifacts/latest/, which every vitest run empties: only the last setting's evidence would be left.

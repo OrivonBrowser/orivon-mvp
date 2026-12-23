@@ -28,6 +28,13 @@ export const DIAL_DEADLINE_MS = 60_000
 /** The addresses of one name that are tried, and the time all of them together may take: a name with dozens of dead addresses must not hold an opening slot for an hour. */
 export const MAX_ADDRESSES = 4
 export const TOTAL_DIAL_MS = 90_000
+/** How many dials are in flight at once, and how long one address, and all the addresses of one dial, may take. */
+export interface DialLimits {
+  readonly pending: number
+  readonly addressMs: number
+  readonly totalMs: number
+}
+const TUNNEL_DIALS: DialLimits = { pending: MAX_PENDING_DIALS, addressMs: DIAL_DEADLINE_MS, totalMs: TOTAL_DIAL_MS }
 /** A TLS handshake to a DNS-over-HTTPS endpoint through the tunnel. */
 export const HANDSHAKE_MS = 40_000
 /** A DNS-over-HTTPS query through a mixnet: a TLS handshake takes several round trips of about a second each. */
@@ -74,19 +81,19 @@ function inOrder (addresses: readonly string[]): string[] {
 /** Writes one line of what the route did, for the node's log (`ORIVON_IPFS_NODE_LOG=1`); never a secret, only addresses, ports and times. */
 export type Trace = (line: string) => void
 
-export function routedDial (source: RouteSource, trace?: Trace): Dial {
-  const pending = new Semaphore(MAX_PENDING_DIALS)
+export function routedDial (source: RouteSource, trace?: Trace, limits: DialLimits = TUNNEL_DIALS): Dial {
+  const pending = new Semaphore(limits.pending)
   return async (addresses, port, signal) => {
     const queued = Date.now()
     const release = await pending.take(signal)
     try {
       const provider = await source().catch((error: unknown) => { throw mapRouteError(error) })
       let last: unknown
-      const overall = AbortSignal.any([signal, AbortSignal.timeout(TOTAL_DIAL_MS)])
+      const overall = AbortSignal.any([signal, AbortSignal.timeout(limits.totalMs)])
       for (const address of inOrder(addresses).slice(0, MAX_ADDRESSES)) {
         const began = Date.now()
         try {
-          const dialed = await dialThroughRoute({ provider }, address, port, overall, DIAL_DEADLINE_MS)
+          const dialed = await dialThroughRoute({ provider }, address, port, overall, limits.addressMs)
           trace?.(`route dial ${address}:${String(port)} ok in ${String(Date.now() - began)} ms (waited ${String(began - queued)} ms)`)
           return dialed
         } catch (error) {

@@ -6,6 +6,7 @@ import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import type { SettingValue } from '../settings/schema.js'
 import type { SetResult } from '../settings/settings-store.js'
 import type { NymState } from '../route/nym-status.js'
+import type { NodePath } from '../verifier/local-node-controller.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { buildNetworksView, dotOf } from './networks-view.js'
@@ -23,6 +24,8 @@ export interface ProcessMetric {
 export interface LocalNodeSource {
   readonly state: () => LocalNodeState
   readonly processInfo: () => ProcessInfo | undefined
+  /** How the node leaves this computer while it runs. */
+  readonly path?: () => NodePath | undefined
   readonly onChange: (listener: () => void) => () => void
 }
 
@@ -55,6 +58,8 @@ export interface NetworksEnv {
     /** Called when what goes through Nym may have changed. Returns the removal. */
     readonly onRoutesChange?: (listener: () => void) => () => void
   }
+  /** Whether the system is known to have a proxy, which then carries the nodes that ask it. */
+  readonly systemProxy?: () => boolean
   /** Reads `app.getAppMetrics()`; asked only when a popup is drawn. */
   readonly metrics: () => readonly ProcessMetric[]
 }
@@ -111,9 +116,10 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
 
   function facts (metrics: readonly ProcessMetric[]): NetworkFacts {
     // The nodes run through the tunnel while the whole browser is on it and the person asked them to follow (ADR-0087); the card says which.
-    const through = env.settings.get('network.tunnel.everywhere') === true && env.settings.get('network.tunnel.nodes') === true ? (env.settings.get('network.route.kind') === 'socks5' ? 'your tunnel' as const : 'Nym' as const) : undefined
+    const tunnel = env.settings.get('network.tunnel.everywhere') === true && env.settings.get('network.tunnel.nodes') === true ? (env.settings.get('network.route.kind') === 'socks5' ? 'your tunnel' as const : 'Nym' as const) : undefined
     const node = (source: LocalNodeSource, traffic: 'ipfs-node' | 'swarm-node', serviceName: string): NodeFacts => {
       const process = processFactsOf(source.processInfo(), serviceName, metrics)
+      const through = tunnel ?? (source.path?.() === 'proxy' && env.systemProxy?.() === true ? 'your system\'s proxy' as const : undefined)
       return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }
     }
     const lightProcess = processFactsOf(env.lightClient.process(), SERVICE_NAMES.verifier, metrics)
