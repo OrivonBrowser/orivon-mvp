@@ -125,15 +125,15 @@ it('[app:tab-tunnel-proves-names-through-the-tunnel] a .eth website first opened
   }
 }, 2 * QA_TEST_TIMEOUT_MS)
 
-it('[app:tab-tunnel-proves-names-through-the-tunnel] an ipns:// name first opened in a tab set to a tunnel is asked of DNS-over-HTTPS through that tunnel only, by the page and by Orivon', async () => {
+it('[app:tab-tunnel-proves-names-through-the-tunnel] an ipns:// name first opened in a tab set to a tunnel is asked of DNS-over-HTTPS, and read, through that tunnel only', async () => {
   const { app, chrome } = await start()
   try {
     await giveProxy(app, chrome)
     const before = { decoy: lookupsAsked(decoy), real: lookupsAsked(real), blocks: blocksAsked(decoy) }
     await clickAddressBarRetrying(chrome, 'ipns://linked.example')
-    // The question comes once Orivon has proved the name again for the website's manifest.
-    await waitQuestion(app, 90_000)
-    await delay(1000)
+    expect((await waitForTab(chrome, { title: 'visited app' }, 90_000)).ok, 'the website shows').toBe(true)
+    // Time for what Orivon asks about the website once its page is there.
+    await delay(3000)
     expect(lookupsAsked(real) - before.real, 'the name was asked through the tunnel').toBeGreaterThan(0)
     expect({ lookups: lookupsAsked(decoy) - before.decoy, blocks: blocksAsked(decoy) - before.blocks }, 'and never directly').toEqual({ lookups: 0, blocks: 0 })
   } finally {

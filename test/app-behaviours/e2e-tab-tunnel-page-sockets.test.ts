@@ -56,7 +56,8 @@ window.probe = {
   sendFromKept: (host, port) => attempt(async () => { await send(bound, host, port); return 'written' }),
   listen: () => attempt(async () => { const server = await net().listen({ port: 0, scope: 'network' }); await server.close(); return 'listening' }),
   lookup: (hostname) => attempt(async () => { await net().lookup({ hostname }); return 'resolved' }),
-  dialAllTheTime: (host, port) => { setInterval(() => { for (let i = 0; i < 4; i += 1) window.probe.tcp(host, port) }, 5); return 'started' },
+  // Slower than what the browser lets one website ask, so the page is still dialling when its tab closes.
+  dialAllTheTime: (host, port) => { setInterval(() => { window.probe.tcp(host, port) }, 10); return 'started' },
   // Tells the website's server what each call answered: a page can be asked nothing from outside while its tab loads another address.
   tryAllTheTime: (host, tcp, udp, name) => {
     const round = async () => {
@@ -207,8 +208,8 @@ it('[app:tab-tunnel-carries-the-page-sockets] a page that runs on while its tab 
     expect(tcp.connections() - direct, 'nor while the page gave way to the next').toBe(0)
 
     const second = await open(app, chrome)
-    await probe(second, 'dialAllTheTime', here, tcp.port)
     const dialled = connected(here, tcp.port)
+    await probe(second, 'dialAllTheTime', here, tcp.port)
     expect(await waitFor(() => connected(here, tcp.port) - dialled > 20), 'the page dials through the tunnel').toBe(true)
     await chrome.click(`[data-id="${await activeId(chrome)}"] .close`)
     expect(await waitFor(async () => (await tabIds(chrome)).join() === plainTab)).toBe(true)
