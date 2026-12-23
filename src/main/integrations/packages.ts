@@ -173,10 +173,10 @@ function builtInPackages (input: PackagesInput, installed: ReadonlySet<string>):
     })
 }
 
-/** The card of a package the build carries whose origin holds nothing: the build's list gives its name, origin and title, and a card has nothing else to say. */
+/** The card of a package the build carries whose origin holds nothing: the build's list gives its name, origin, title and words, and it has nothing else to say. */
 function emptyCard (pair: ListedPackage): PackageDetail {
   const site = siteOf(pair.origin)
-  return { name: pair.name, title: pair.title ?? site, builtIn: false, origin: pair.origin, site, verified: isVerifiedName(pair.name, pair.origin, () => true), carried: true, ...(pair.summary === undefined ? {} : { summary: pair.summary }), members: [], hasGui: false }
+  return { name: pair.name, title: pair.title ?? site, builtIn: false, origin: pair.origin, site, verified: isVerifiedName(pair.name, pair.origin, () => true), carried: true, ...(pair.summary === undefined ? {} : { summary: pair.summary }), ...(pair.description === undefined ? {} : { description: pair.description }), members: [], hasGui: false }
 }
 
 function installedPackages (input: PackagesInput): Held[] {
