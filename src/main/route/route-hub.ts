@@ -15,6 +15,8 @@ import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
 import { TUNNEL_GONE_TITLE, tunnelGoneSentence } from './tunnel-gone.js'
 import type { TunnelKind } from './route-state.js'
+import { tabChoicesShowing, tunnelAcrossTabs } from './tab-tunnel.js'
+import type { OriginTunnel } from './tab-tunnel.js'
 import { defaultTunnelOfBuild } from './tunnel-keys.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
 import { answeredRoutes } from './answered-routes.js'
@@ -130,6 +132,8 @@ export interface RouteHub {
   isApp: (origin: string) => boolean
   /** The tunnel the traffic of `origin` goes through now, or undefined when it is not routed. */
   kindOf: (origin: string) => TunnelKind | undefined
+  /** The tunnel what the script of a page at `origin` opens (`orivon.net`) goes through now: the one the tabs that show it ask for (`tunnelAcrossTabs`), else `kindOf`. Undefined when it goes through none or is refused. */
+  socketKindOf: (origin: string) => TunnelKind | undefined
   /**
    * The tunnel the requests of the host of the integration `principal` leave by now, or undefined when they leave directly. A network node's follow the person's
    * setting for nodes, or a proxy of the system's own that applies (the default tunnel while the whole browser is on it and the nodes follow it or a proxy applies, else
@@ -323,8 +327,18 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     }
     return viaTable(principal) ?? REFUSING_ROUTE
   }
+  const profileFor = (origin: string): Profile | undefined => isApp(origin) ? undefined : store.unreadable() ? profileOf(unreadableKind(defaultKind())) : profileOf(store.stateOf(origin))
+  /** What the tabs that show `origin` ask of its sockets (`tunnelAcrossTabs`), or undefined when none has a tunnel choice. */
+  const tabTunnelOf = (origin: string): OriginTunnel | undefined => {
+    const choices = tabChoicesShowing(origin)
+    return choices === undefined ? undefined : tunnelAcrossTabs(choices, origin, profileFor(origin), everywhere() ? defaultKind() : undefined)
+  }
   const routeFor: RouteFor = (key) => {
     if (integrationOf(key) !== undefined) return integrationRoute(key)
+    const asked = tabTunnelOf(key)
+    // A tunnel a tab asks for and that cannot be carried out refuses: it never yields to the website's own route or to none.
+    if (asked === 'refused') return REFUSING_ROUTE
+    if (asked !== undefined) return table(profileOrigin(asked)) ?? REFUSING_ROUTE
     return routed(key) ? table(identityOf(key)) ?? REFUSING_ROUTE : undefined
   }
 
@@ -354,6 +368,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     isRouted: routed,
     isApp,
     kindOf,
+    socketKindOf: (origin) => {
+      const asked = tabTunnelOf(origin)
+      return asked === undefined ? kindOf(origin) : asked === 'refused' ? undefined : asked
+    },
     hostKindOf,
     hostKindBySetting,
     holdHosts: (match) => {
@@ -369,7 +387,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       for (const [, entry] of store.entries()) if (entry !== 'off') kinds.add(entry)
       return [...kinds]
     },
-    profileFor: (origin) => isApp(origin) ? undefined : store.unreadable() ? profileOf(unreadableKind(defaultKind())) : profileOf(store.stateOf(origin)),
+    profileFor,
     unreadable: () => store.unreadable(),
     state: (origin) => {
       const kind = kindOf(origin)
