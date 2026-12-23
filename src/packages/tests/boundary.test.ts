@@ -53,12 +53,10 @@ const LISTING = 'listing.js'
 const TESTS_THAT_REACH_THE_LIBRARY: readonly string[] = [
   'main/integrations/tests/wallet-code-checks.test.ts',
   'main/payments/executors/tests/network-fee-payee.test.ts',
-  'main/wallet/tests/bitcoin-fresh-address.test.ts',
   'main/wallet/tests/carried-addresses.test.ts',
   'main/wallet/tests/code-providers-btc.test.ts',
   'main/wallet/tests/code-providers-own-send.test.ts',
   'main/wallet/tests/crypto-address-check.test.ts',
-  'main/wallet/tests/crypto-money.test.ts',
   'main/wallet/tests/installed-cryptos.test.ts',
   'main/wallet/tests/integration-crypto.test.ts',
   'main/wallet/tests/sign-flow-answer.test.ts',
