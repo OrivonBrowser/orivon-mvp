@@ -17,6 +17,8 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`contracts/capability-api.ts`**, **`contracts/handles.ts`**, **`contracts/fs-entries.ts`** and **`contracts/index.ts`**: `orivon.fs.readdir('.')` and `stat('.')` answer for the app's own files folder, `readdir(path, { kinds: true })` says what each entry is, and `rmdir` and `utimes` are new. No app needs to change.
+- **`contracts/limits.ts`**: a site may hold 1,024 open files, was 64; past 4,096 across all sites, a site already holding 64 is refused `limit`. No app needs to change.
 - **`node-net-local-socket-server-on-page`**: reworded, with `@orivon/shim` at 0.7.1. A `net.connect` to a local path made in the same turn as the `server.listen` on it now connects. Apps change nothing. Recheck: none.
 - **`@orivon/shim`** 0.7.1: a page that uses `workerpool` without a script of its own now serves the thread's file, so its manifest's `assets` lists the `orivon-child/` files the build writes (`builds: 'browser'` keeps the package's browser side). Recheck: ports that use `workerpool` or `threads`.
 - **`@orivon/shim`** 0.7.1, fixes: a file with several names (`fs.link`) is no longer read as empty, nor a write over 8 MB to it lost, after a thread or tab changing links is killed; `socket.destroy(error)` ends the connection as Node's does, so only `resetAndDestroy()` resets it; an optional dependency that is not installed throws `MODULE_NOT_FOUND` where it is required instead of failing the build. Recheck: none; rebuild a port to get them.

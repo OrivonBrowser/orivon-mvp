@@ -481,7 +481,7 @@ interface UdpSocket extends Handle {
 > positional `read` and `write` (`src/preload/surface/main-world-socket.ts`).
 >
 > The FOLDER shape, a `DirectoryHandle` (described in `src/contracts/handles.ts`'s own doc
-> comment, not repeated as a section here), reaches a page over eight `fs.dir*` control-channel
+> comment, not repeated as a section here), reaches a page over nine `fs.dir*` control-channel
 > methods, with `fs.dirOpen` resolving files inside it through the same mechanism as `fs.open`.
 > **Provisional:** its method set is not yet confirmed (A167 item 2, A195). A picked path is
 > confined to what was picked, persists across a restart, and is revocable from the settings
@@ -659,7 +659,7 @@ sockets exercised cleanly) with headroom:
 | limit | default |
 |---|---|
 | concurrent open sockets (`TcpSocket` + `TcpServer` + `UdpSocket` + accepted connections) | 64 (`LIMITS.defaultConcurrentSockets`); a manifest may declare up to 512 (`LIMITS.concurrentSockets`, the ceiling) |
-| concurrent open `FileHandle`s | 64 |
+| concurrent open `FileHandle`s | 1,024 (`LIMITS.concurrentFileHandles`); once all origins hold 4,096 (`sharedFileHandles`), an origin already holding 64 (`guaranteedFileHandles`) is refused. **Provisional**, AI-chosen |
 | concurrent open `IdentityHandle`s | 64 |
 | in-flight broker operations, **per origin** | 256 |
 | per-socket read window (section TcpSocket backpressure `WINDOW`) | 1 MiB |
@@ -682,7 +682,7 @@ increase to an aggregate this document already flags as unbounded rather than fi
    ports, and leaving servers uncounted lets one origin hold unbounded listeners inside its
    declared range. Counting it is strictly more conservative and costs a real app one slot of its
    allowance.
-2. **`IdentityHandle` gets its own budget**, equal to the file budget. Uncapped, an unbounded row
+2. **`IdentityHandle` gets its own budget**, 64. Uncapped, an unbounded row
    count is T11 whatever the row holds. It is a *per-kind*
    budget rather than a cap on total rows, because a total-row backstop has the failure mode
    backwards: identity handles, free to acquire and capped by nothing, would exhaust the total and

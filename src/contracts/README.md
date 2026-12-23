@@ -1,7 +1,7 @@
 # `src/contracts/`: the durable interface
 
 **What lives here.** The complete `orivon.*` surface that apps program against, as TypeScript
-types. Twelve files, and reading them in order (`errors` -> `handles` -> `manifest` ->
+types. Thirteen files, and reading them in order (`errors` -> `handles` -> `fs-entries` -> `manifest` ->
 `capability-api` -> `net-options` -> `secure-listen` -> `app` -> `trust` -> `devices`) is the fastest way to understand what Orivon actually is.
 
 **Changing it.** Beyond the own-PR rule: a change an app would feel needs a line under `### Changed for apps` in
