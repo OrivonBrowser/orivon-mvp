@@ -253,6 +253,32 @@ it('the person turns off a listed app\'s permission: the running worker stops, t
   })
 }, TEST_TIMEOUT_MS)
 
+it('in a private window a listed app\'s program is off, with no question, until the person turns it on there', async () => {
+  await runPhase('bare-worker-private-window', async (check) => {
+    const ipns = await openIpnsApp({ listed: true, privateWindow: true })
+    const { app, chrome, url, origin } = ipns
+    try {
+      const rootPid = app.process().pid as number
+      await ipns.waitPinned()
+      const refused = await startWorker(app, url)
+      check(`the start is refused denied at the consent gate (${JSON.stringify(refused)})`, !refused.ok && refused.error?.code === 'denied' && /^the consent gate refused: running a worker is turned off/.test(refused.error.message))
+      await delay(ABSENCE_SETTLE_MS)
+      check('nothing was asked, and no program runs', await questionGone(app) && (await bareUnder(rootPid)).length === 0)
+
+      const { settings, card } = await openAppCard(app, chrome, origin)
+      const row = await bareRow(card)
+      check(`its row in Settings is off and says it is the private window (${JSON.stringify(row)})`, !row.on && row.note.includes('Off in a private window until you turn it on'))
+      await flipBareRow(card, true)
+      const started = await startWorker(app, url)
+      check(`turned on there, it starts (${JSON.stringify(started)})`, started.ok)
+      await press(app, url, 'endIpc')
+      await settings.close()
+    } finally {
+      await ipns.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
 it('a key that leaves the allow-list stops its running worker and is refused at the next start; listed again, it starts again', async () => {
   await runPhase('bare-worker-unlisted', async (check) => {
     const ipns = await openIpnsApp({ listed: true })

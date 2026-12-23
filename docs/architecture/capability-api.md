@@ -1191,7 +1191,7 @@ and the entries of it that may be started; whether the page holds the grant depe
 
 | Origin | What it gets |
 |---|---|
-| `https://<label>.ipns.orivon`, published under an IPNS key on the allow-list | The grant, with no question, on the first start and after every update of the app. It covers only files that Orivon's own reader of `ipns` addresses read: an app kept from files that an integration the person installed served is `'denied'`. The person sees a granted row in the site's permissions and may turn it off; that "off" is stored and the list never turns it back on |
+| `https://<label>.ipns.orivon`, published under an IPNS key on the allow-list | The grant, with no question, on the first start and after every update of the app. It covers only files that Orivon's own reader of `ipns` addresses read: an app kept from files that an integration the person installed served is `'denied'`. The person sees a granted row in the site's permissions and may turn it off; that "off" is stored and the list never turns it back on. In a private window it is off (`'denied'`) until the person turns it on there |
 | A loopback origin: `http://127.0.0.1:<port>`, `localhost`, `[::1]` | A question, whether or not the developer's key is listed, under the highest warning Orivon shows, and allowing takes two presses. A yes covers the pack folder and entries shown, and lasts until the origin's last page closes (a reload keeps it) or the session ends. A no stands until the page that asked is loaded again |
 | Any other origin: an IPNS key off the list, an ENS name (even one whose content hash is a listed key), an https site, a local file | `'denied'`, with no question |
 

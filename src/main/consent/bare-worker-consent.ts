@@ -10,7 +10,7 @@
 import type { Broker } from '../../broker/broker-contracts.js'
 import { isLoopbackHost, isPersistableOrigin } from '../../broker/policy/origin.js'
 import type { PageTracker } from '../children/page-tracker.js'
-import type { BareWorkerOffStore } from './bare-worker-off.js'
+import type { BareWorkerOffReason, BareWorkerOffStore } from './bare-worker-off.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import {
   BARE_WORKER, BARE_WORKER_BUTTONS, BARE_WORKER_QUESTION_MESSAGE, BARE_WORKER_QUESTION_TITLE, BARE_WORKER_ROW_SENTENCE, BARE_WORKER_SERVER_LINE, bareWorkerEntriesLine
@@ -44,8 +44,8 @@ export interface BareWorkerConsentDeps {
 export interface BareWorkerListedState {
   /** False once the person turned it off. */
   readonly on: boolean
-  /** Set when it is off only because the record of what the person turned off was lost. */
-  readonly unsure?: true
+  /** Why it is off; absent while it is on. */
+  readonly off?: BareWorkerOffReason
 }
 
 export interface BareWorkerConsentStatus {
@@ -74,6 +74,8 @@ export interface BareWorkerConsent {
   status (): BareWorkerConsentStatus
   dispose (): void
 }
+
+const stateOf = (off: BareWorkerOffReason | undefined): BareWorkerListedState => off === undefined ? { on: true } : { on: false, off }
 
 /** The index of Allow among the question's buttons. */
 const ALLOW = 1
@@ -194,7 +196,7 @@ export function createBareWorkerConsent (deps: BareWorkerConsentDeps): BareWorke
   function bareWorkerGranted (origin: string): boolean {
     // A loopback origin is decided by the session alone, whatever the list says of it.
     if (isLoopbackOrigin(origin)) return broker.app.heldSync(origin, BARE_WORKER)
-    return listed(origin) && !off.has(origin)
+    return listed(origin) && off.why(origin) === undefined
   }
 
   async function declaredWorker (origin: string): Promise<DeclaredWorker | undefined> {
@@ -277,9 +279,9 @@ export function createBareWorkerConsent (deps: BareWorkerConsentDeps): BareWorke
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    listedState: (origin) => listed(origin) ? { on: !off.has(origin), ...(off.unsure(origin) ? { unsure: true as const } : {}) } : undefined,
+    listedState: (origin) => listed(origin) ? stateOf(off.why(origin)) : undefined,
     turnOff (origin) {
-      if (!listed(origin) || off.has(origin)) return false
+      if (!listed(origin) || off.why(origin) !== undefined) return false
       off.set(origin, true)
       revoked(origin)
       return true
