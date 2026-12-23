@@ -26,7 +26,7 @@ function environmentNamesScript (env: Environment): boolean {
  * leaves nothing to run. A hostile script that answers DIRECT to everything is never noticed that way.
  */
 export function settingsMayRunCode (status: MirrorStatus, env: Environment): boolean {
-  // Settings no copy is made of that name no script and no search (`codeFree`). GNOME's and KDE's may still give Chromium nothing, which has it read the environment.
+  // Manual settings no copy agreed with that name no script and no search (`codeFree`). GNOME's and KDE's may still give Chromium nothing, which has it read the environment.
   if (status.codeFree === true) return (status.source === 'gnome' || status.source === 'kde') && environmentNamesScript(env)
   switch (status.mode) {
     // Where the desktop gave Chromium no proxy it reads the environment: KDE with none set, and GNOME's manual mode with no server (read as none too). The environment's own reader says exactly what `auto_proxy` came to, and none is nothing.

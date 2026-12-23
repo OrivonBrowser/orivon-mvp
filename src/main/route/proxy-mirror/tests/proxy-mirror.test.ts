@@ -182,7 +182,7 @@ describe('a manual proxy', () => {
   })
 
   it('says no code of the system\'s can run only where the settings name no script and no search for one', async () => {
-    for (const [settings, free] of [[{ ...MANUAL, detect: true }, undefined], [{ kind: 'unsupported' }, true]] as const) {
+    for (const [settings, free] of [[{ ...MANUAL, detect: true }, undefined], [{ kind: 'unsupported' }, undefined], [MANUAL, true]] as const) {
       const { mirror, world } = setup({ settings })
       world.corrupt = (url) => url === 'https://example.com/' ? 'DIRECT' : undefined
       await mirror.start()

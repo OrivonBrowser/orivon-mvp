@@ -96,13 +96,11 @@ const STAY_REASON: Readonly<Record<Exclude<SystemSettings['kind'], 'manual' | 's
 }
 
 /**
- * Whether settings no copy is made of still name no script and no search for one, so that asking the system's session about a
- * name runs no code of the system's: manual servers without detection, and what GNOME and KDE give that cannot be carried, which
- * comes only from their manual and environment modes (`system-code.ts` adds the environment's own script).
+ * Whether manual settings name no search for a script beside their servers, so that asking the system's session about a name runs
+ * no code of the system's where no copy of them agreed (`system-code.ts` adds the environment's own script).
  */
-function codeFree (source: SettingsSourceName, settings: SystemSettings): boolean {
-  if (settings.kind === 'manual') return settings.detect !== true
-  return settings.kind === 'unsupported' && (source === 'gnome' || source === 'kde')
+function codeFree (settings: SystemSettings): boolean {
+  return settings.kind === 'manual' && settings.detect !== true
 }
 
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
@@ -204,7 +202,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         doubt(current)
       }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
-      if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind, codeFree: codeFree(deps.source, current) }
+      if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind }
       // A difference that stays means Chromium's session may hold another text than the fetch did: it is made to read the script again.
       if (current.kind === 'script' && attempt === 1) {
         if (!passFetched && !passReloaded) await updateScript(current.url, true)
@@ -220,7 +218,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
     }
     // Both reads must say it: the second may have found what the first did not.
-    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', codeFree: codeFree(deps.source, settings) && codeFree(deps.source, current) }
+    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', codeFree: codeFree(settings) && codeFree(current) }
   }
 
   /** The config for the script fetched from `url`, or undefined when none was fetched. */
@@ -319,7 +317,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   }
 
   function doubt (settings: SystemSettings): void {
-    if (status.codeFree === true && !codeFree(deps.source, settings)) interimFor(settings)
+    if (status.codeFree === true && !codeFree(settings)) interimFor(settings)
   }
 
   /** Has a failed read made again soon, and says in the log when reads keep failing. */
