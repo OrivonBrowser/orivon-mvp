@@ -6,6 +6,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 const PORT = 3128
+/** Hosts Orivon itself asks to open a `.eth` name: a system asks its proxy for much of its own. */
+const OWN = /(?:publicnode\.com|chainsafe\.io|stakely\.io|blxrbdn\.com|quad9\.net|delegated-ipfs\.dev)$/
 const KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
 const reg = (name, type, data) => ['reg', ['add', KEY, '/v', name, '/t', type, '/d', data, '/f']]
 /** Every network service of a Mac that is not switched off, each run with `$1` as its name. */
@@ -35,12 +37,12 @@ export function startLocalProxy (log) {
   return () => { child.kill() }
 }
 
-/** What is wrong with a row by the proxy's own log; `undefined` says it was used and was asked for no `.eth` name. */
+/** What is wrong with a row by the proxy's own log; `undefined` says Orivon used it and asked it for no `.eth` name. */
 export function localProxyFault (log) {
   const asked = log.split('\n').filter((line) => line !== '').map((line) => JSON.parse(line))
   const names = [...new Set(asked.filter(({ host }) => /\.eth\.?$/i.test(host)).map(({ host }) => host))]
   if (names.length > 0) return `the proxy was asked for ${names.join(', ')}`
-  return asked.length === 0 ? 'the proxy was asked for nothing: the system\'s setting was not read' : undefined
+  return asked.some(({ host }) => OWN.test(host)) ? undefined : 'the proxy was asked for none of Orivon\'s servers: the system\'s setting was not read'
 }
 
 export function readLocalProxyFault (log) {

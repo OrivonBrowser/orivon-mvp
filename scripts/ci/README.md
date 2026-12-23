@@ -188,7 +188,8 @@ processors have been under 15% busy for 10 s, at the earliest after 20 s and at 
 note says how long it waited. Those rows are the last ones, so nothing else starts into that work.
 
 The `system-proxy` setting (`eth-canary-system-proxy.mjs`) sets Windows' or macOS's manual proxy to a program on the
-computer, the network left open; it fails if that proxy is asked for a `.eth` name or for nothing.
+computer, the network left open; it fails if that proxy is asked for a `.eth` name, or for none of
+the servers Orivon asks.
 
 The clock, time zone, language and proxy rows change the computer, so they run only on a GitHub runner. Anywhere else the
 script runs the rest and says which it left out:

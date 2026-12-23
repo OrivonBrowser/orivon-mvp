@@ -15,6 +15,7 @@ export const SCRIPT_URL = `http://${PROXY.host}:${PROXY.scriptPort}/proxy.pac`
 const BYPASS = ['localhost', '127.0.0.0/8', '::1']
 const DOCS = { site: 'docs.swarm.eth' }
 const CLOSED = 'the local nodes do not start while the system has a proxy, so the page offers public gateways instead'
+const CLOSED_SWARM = 'the local nodes do not start while the system has a proxy, and Swarm content comes only from Orivon\'s own node'
 const ROUND = `${CLOSED}; and secure DNS asks Quad9 directly, round the proxy`
 
 /**
@@ -23,9 +24,9 @@ const ROUND = `${CLOSED}; and secure DNS asks Quad9 directly, round the proxy`
  */
 export const PROXY_ROWS = [
   { id: 'proxy-http-only', proxy: { system: 'http' }, known: CLOSED },
-  { id: 'proxy-http-only-swarm', ...DOCS, proxy: { system: 'http' }, known: CLOSED },
+  { id: 'proxy-http-only-swarm', ...DOCS, proxy: { system: 'http' }, known: CLOSED_SWARM },
   { id: 'proxy-http-443-only', proxy: { system: 'http', connectPorts: [443] }, known: CLOSED },
-  { id: 'proxy-http-443-only-swarm', ...DOCS, proxy: { system: 'http', connectPorts: [443] }, known: CLOSED },
+  { id: 'proxy-http-443-only-swarm', ...DOCS, proxy: { system: 'http', connectPorts: [443] }, known: CLOSED_SWARM },
   { id: 'proxy-socks-only', proxy: { system: 'socks' }, known: CLOSED },
   { id: 'proxy-http-open', proxy: { system: 'http', direct: true }, known: ROUND },
   { id: 'proxy-pac-only', proxy: { system: 'script' }, known: CLOSED },

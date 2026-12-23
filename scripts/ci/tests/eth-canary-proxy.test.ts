@@ -144,8 +144,9 @@ describe('the settings canary\'s system proxy', () => {
   })
 
   it('fails a row whose proxy was not used, or was asked for a .eth name', () => {
-    expect(localProxyFault('')).toContain('nothing')
+    expect(localProxyFault('')).toContain('none of')
+    expect(localProxyFault('{"host":"gateway.icloud.com"}\n')).toContain('none of')
     expect(localProxyFault('{"host":"vitalik.eth"}\n')).toContain('vitalik.eth')
-    expect(localProxyFault('{"host":"a.example"}\n')).toBeUndefined()
+    expect(localProxyFault('{"host":"dns.quad9.net"}\n')).toBeUndefined()
   })
 })
