@@ -52,8 +52,8 @@ const rig = (...args: Parameters<typeof createRig>): Rig => { const made = creat
 const served = { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } }
 const principal = integrationPrincipal(ORIGIN, 'trade') ?? ''
 
-async function preinstall (made: Rig, listed: Awaited<ReturnType<typeof listedFrom>>, privateSession = false, siteExtensions?: SiteExtensions, withExtensions?: boolean) {
-  return await startPreinstalls({ install: siteExtensions === undefined ? made.deps : { ...made.deps, siteExtensions }, turns: createTurns(), userData: made.userData, privateSession, sites: [listed], ...(withExtensions === undefined ? {} : { withExtensions }) })
+async function preinstall (made: Rig, listed: Awaited<ReturnType<typeof listedFrom>>, privateSession = false, siteExtensions?: SiteExtensions, withExtensions?: boolean, packageOrigins?: ReadonlySet<string>) {
+  return await startPreinstalls({ install: siteExtensions === undefined ? made.deps : { ...made.deps, siteExtensions }, turns: createTurns(), userData: made.userData, privateSession, sites: [listed], ...(withExtensions === undefined ? {} : { withExtensions }), ...(packageOrigins === undefined ? {} : { packageOrigins }) })
 }
 
 describe('a site added from the build\'s snapshot', () => {
@@ -292,12 +292,12 @@ describe('a packet added from the build\'s files', () => {
     expect(questions.asked.map((spec) => spec.icon)).toEqual([`data:image/png;base64,${Buffer.from(blue).toString('base64')}`])
   })
 
-  it('keeps the icon it carries when that is a built-in\'s mark beside a name core keeps, which the same files added from an origin the list does not pair are refused', async () => {
+  it('keeps the icon it carries when that is a built-in\'s mark beside a name core keeps, which the same files added as no package of the build are refused', async () => {
     const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
     const site = { integrations: [searchDeclaration({ name: 'Helios', icon: 'mark.png' })], files: { 'mark.png': new Uint8Array(mark) }, manifest: packet.manifest }
     const listed = await listedFrom(rig({ site, paired: PAIRED }), ['search'])
     const made = rig({ paired: PAIRED })
-    expect(await preinstall(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(await preinstall(made, listed, false, undefined, undefined, new Set([ORIGIN]))).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     expect(questions.asked.map((spec) => spec.icon)).toEqual([`data:image/png;base64,${mark.toString('base64')}`])
     expect(made.packageNames.paired(made.packageNames.of(ORIGIN)?.name ?? '', ORIGIN)).toBe(true)
     questions.asked.length = 0

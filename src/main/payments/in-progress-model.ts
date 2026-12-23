@@ -31,7 +31,7 @@ export interface StoredLeg {
   readonly destination: string
   /** The person's own address a failed leg comes back to, for a facilitator that is told one when the leg is prepared. */
   readonly refund?: string
-  /** The most the network may ask for the leg, in units of the coin it is paid from: set on a leg after the first that is paid from coins, at the fee the plan read with the margin of a later leg, and never moved by a later quote. */
+  /** The most the network may ask for the leg, in units of the coin the fee is paid in: set on a leg after the first, at the fee the plan read with the margin of a later leg, and never moved by a later quote. */
   readonly most?: string
   readonly prepared?: PreparedLeg
   readonly state: RunState

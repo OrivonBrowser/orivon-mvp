@@ -78,7 +78,7 @@ function isOwnFetch (request: Request, origin: string): boolean {
  * answered "failed" for the rest of the start (no file is served and no word taken), or none, after which the paths fall through to `next`. The offer ends with the page's word: after it every path under `OFFER_PATH` falls through to `next` as a path nobody
  * serves. Only a GET of the list, a GET of an offered file and a POST of the word are answered, and only to the page's own fetch.
  */
-export function withOffer (next: AppRequestHandler, origin: string, first: HostOffer | OfferFailed | typeof OFFER_NOT_READY, make: OfferMaker = async () => OFFER_NOT_READY): AppRequestHandler {
+export function withOffer (next: AppRequestHandler, origin: string, first: HostOffer | OfferFailed | typeof OFFER_NOT_READY, make: OfferMaker = async () => OFFER_NOT_READY, flush?: () => void): AppRequestHandler {
   let offer: HostOffer | OfferFailed | typeof OFFER_NOT_READY | undefined = first
   let ended = false
   let asking: ReturnType<OfferMaker> | undefined
@@ -117,6 +117,10 @@ export function withOffer (next: AppRequestHandler, origin: string, first: HostO
       }
       if (said === undefined) return refused(400)
       ended = true
+      // The package removes its copies on a yes, and what the page wrote reaches the disk a little later: it is asked to now.
+      if (said.ok) {
+        try { flush?.() } catch (error) { console.warn(`[integrations] the page's storage was not flushed: ${String(error)}`) }
+      }
       try {
         await current.imported(said)
       } catch {

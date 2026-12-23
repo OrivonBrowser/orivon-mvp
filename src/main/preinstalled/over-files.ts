@@ -11,8 +11,11 @@ import { FILES_RESOLVER, filesFetch } from '../shipped-bundle/files-fetch.js'
 /** What of an install's own deps the parts are made from. */
 export type OverFilesBase = Pick<InstallRunDeps, 'loader' | 'now' | 'integrations' | 'packageNames'>
 
-/** The loader, the bundles and the icons of a runner that reads `origin` from `files` and no other site. */
-export function overFiles (base: OverFilesBase, userData: string, origin: string, files: ReadonlyMap<string, Uint8Array>): Pick<InstallRunDeps, 'loader' | 'bundles' | 'icons'> {
+/**
+ * The loader, the bundles and the icons of a runner that reads `origin` from `files` and no other site. `ownPackage`: the files are those of a package this build carries, held to its
+ * pin before they came here, so the icon they give is the build's own and is drawn beside a name the build keeps.
+ */
+export function overFiles (base: OverFilesBase, userData: string, origin: string, files: ReadonlyMap<string, Uint8Array>, ownPackage: boolean): Pick<InstallRunDeps, 'loader' | 'bundles' | 'icons'> {
   const fetch = filesFetch(origin, files)
   const bundles = createIntegrationBundles({ userData, fetch, resolve: FILES_RESOLVER, now: base.now, named: () => bundlesNamedBy(base.integrations.grants) })
   return {
@@ -25,6 +28,6 @@ export function overFiles (base: OverFilesBase, userData: string, origin: string
       }
     },
     bundles,
-    icons: createInstalledIcons(bundles)
+    icons: createInstalledIcons(bundles, () => ownPackage)
   }
 }

@@ -13,7 +13,7 @@ import { INTEGRATIONS_DIR } from '../integrations/stored-file.js'
 import { createOwedList } from '../integrations/releases-owed.js'
 import type { PendingPacket, PendingState } from '../verifier/pending-resolvers.js'
 import type { ListedSite } from './listed.js'
-import { createPreinstallRecord } from './record.js'
+import { REMOVED, createPreinstallRecord } from './record.js'
 import { originOf } from '../integrations/install-entry-points.js'
 import { checkSnapshot } from './snapshot.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
@@ -48,6 +48,7 @@ export function reasonOf (outcome: string | undefined): string {
   if (outcome === 'refused-no-files') return 'this build carries none of its files'
   if (outcome === 'refused-other-files') return 'its files are not the ones this build lists'
   if (outcome === 'refused-error') return 'it could not be installed'
+  if (outcome === REMOVED) return 'it was not added again, since the record of what was added was lost'
   const code = outcome.startsWith('refused-') ? outcome.slice('refused-'.length) : ''
   return CODE.test(code) ? `its install was refused: ${code}` : 'it has not been added'
 }
@@ -65,7 +66,7 @@ export interface ResolverPackets {
   readonly place: (namespace: string, first: boolean) => Promise<boolean>
   /** Whether a packet given up is tried again at each start: true for a packet that declares a namespace, in a session that adds packets. */
   readonly retriedAtStart: (origin: string) => Promise<boolean>
-  /** Gives each packet that declares a namespace and that the record gives up (only `only`, when given) a fresh run of tries; the origins it did so for. It reads no file when no packet is given up, and writes nothing in a private session. */
+  /** Gives each packet that declares a namespace and that the record gives up (only `only`, when given; else not one written as removed that the registry holds no row of) a fresh run of tries; the origins it did so for. It reads no file when no packet is given up, and writes nothing in a private session. */
   readonly reopen: (only?: string) => Promise<readonly string[]>
 }
 
@@ -165,7 +166,11 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
       const spent = new Set(packets.flatMap((packet) => {
         try {
           const origin = originOf(packet.site)
-          return (only === undefined || origin === only) && !record.added(origin) && !record.mayTry(origin) && record.outcomeOf(origin) !== undefined ? [origin] : []
+          const outcome = record.outcomeOf(origin)
+          if ((only !== undefined && origin !== only) || record.added(origin) || record.mayTry(origin) || outcome === undefined) return []
+          // What the person may have removed is not tried by itself, unless the profile holds a row of it again.
+          if (only === undefined && outcome === REMOVED && !(packet.namespaces ?? []).some((namespace) => registry?.holds(origin, namespace) === true)) return []
+          return [origin]
         } catch {
           return []
         }
@@ -180,7 +185,7 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
 const STANDING: Readonly<Record<Exclude<PendingState, 'private'>, { readonly words: string, readonly next: string }>> = {
   installing: { words: 'being added', next: 'A name opened meanwhile waits for it, within the deadline of its load, and is answered once it is added. A start the browser stopped is counted, and tried again at the next start.' },
   refused: { words: 'refused', next: 'A name resolver the browser carries is tried again, with every check, until its tries are spent, and each time it starts after that.' },
-  'given-up': { words: 'given up', next: 'A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.' },
+  'given-up': { words: 'given up', next: 'A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries, unless it is one that was not added again after the record of what was added was lost.' },
   unreadable: { words: 'not counted as added', next: 'It counts as added again once the list of integrations this profile added can be used; the files that cannot are named in Integrations.' }
 }
 

@@ -38,7 +38,7 @@ import { launchPhase, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { choiceInUse, choiceRadio, linkChoiceOf, showScheme } from './link-scheme-support.js'
-import { writeListing } from './preinstalled-support.js'
+import { asOwnWallet, writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
 import { bech32Of } from '../../src/packages/wallet/tests/links/encode.js'
 import { BIP84, PHRASE, funding, ownScript } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
@@ -85,7 +85,7 @@ beforeAll(async () => {
   esplora = names.first
   const [built, node, ...rest] = await builtPackets(process.cwd(), { packets: [LINKS_PACKET, NODE_PACKET], sites: [] })
   if (built === undefined || node === undefined || rest.length > 0) throw new Error('the build did not make exactly the wallet packet and the nodes packet')
-  listing = writeListing([], [built, node])
+  listing = writeListing([], [asOwnWallet(built), node])
   const treeOf = async (packet: BuiltPacket): Promise<Record<string, string>> => await withDeclaredTree(Object.fromEntries([...packet.files].map(([path, bytes]) => [path.slice(1), new TextDecoder().decode(bytes)])))
   rig = await startRig({ wallet: await treeOf(built), nodes: await treeOf(node) }, {})
 })

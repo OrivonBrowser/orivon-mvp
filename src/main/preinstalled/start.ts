@@ -111,7 +111,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     if (deps.updateExtras === undefined || heldGrants(origin).length === 0) return 'ready'
     const updates = createIntegrationUpdates({
       ...base,
-      ...overFiles(base, deps.userData, origin, files),
+      ...overFiles(base, deps.userData, origin, files, deps.packageOrigins?.has(origin) === true),
       ...deps.updateExtras,
       ask: async (_caller, spec) => answerAsDrawn(spec),
       publisher: async () => ({ ok: true, publisher: site.publisher }),
@@ -147,7 +147,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
       const declared = declaredBy(site, files)
       return createInstallRunner({
         ...base,
-        ...overFiles(base, deps.userData, origin, files),
+        ...overFiles(base, deps.userData, origin, files, deps.packageOrigins?.has(origin) === true),
         ...(carried === undefined ? {} : { siteExtensions: carried }),
         ...(deps.packageOrigins?.has(origin) === true ? { addedByBuild: addedByBuildOf(origin, declared) } : {}),
         ...(carriedBy(site, origin) ? { carriedByBuild: cameWithBuildOf(origin, declared) } : {}),

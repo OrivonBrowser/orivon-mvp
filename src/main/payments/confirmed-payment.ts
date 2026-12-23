@@ -34,8 +34,8 @@ const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
 
 export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
 
-/** What a leg after the first may cost the network when it is paid from coins, as `StoredLeg.most`: the first is signed at the fee the person saw, and gas is bounded by the steps it pays for. */
-const mostOf = (leg: Leg, at: number): Pick<StoredLeg, 'most'> => at === 0 || leg.network?.kind !== 'coins' ? {} : { most: withLaterLegMargin(leg.network.amount).toString() }
+/** What a leg after the first may cost the network, from coins or in gas, as `StoredLeg.most`: the first is signed at the fee the person saw. A later quote of the leg does not move it. */
+const mostOf = (leg: Leg, at: number): Pick<StoredLeg, 'most'> => at === 0 || leg.network === undefined ? {} : { most: withLaterLegMargin(leg.network.amount).toString() }
 
 /** The payment as the runner keeps it from the moment its route is confirmed: every leg quoted, the first as the facilitator prepared it. */
 export const storedPaymentOf = (input: ConfirmedPayment, id: string, now: number): StoredPayment => ({

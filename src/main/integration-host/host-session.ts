@@ -177,7 +177,7 @@ function silenceSpellcheck (target: Session): void {
 
 /** Answers `https` and `http` with a handler built now, replacing whatever an earlier start of this session left. */
 export async function serveHostBundle (target: Session, source: HostSource, origin: string): Promise<void> {
-  serveThrough(target, await createHostHandler(source, origin))
+  serveThrough(target, await createHostHandler({ ...source, flush: () => { target.flushStorageData() } }, origin))
 }
 
 /** Answers both schemes of the session with `handler`. */

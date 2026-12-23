@@ -32,9 +32,9 @@ import { CHANGE_SCRIPT, RECEIVE_KEY, RECEIVE_SCRIPT, addressOf, deviceSigns, dev
 const CODE = 'BTC_0_1'
 const GROUPS = ['addresses', 'sign']
 const OUTSIDE = hex.decode('0014' + '11'.repeat(20))
-/** The words a page's sheet gives for an answer the Crypto judged and refused, and for a request the wallet could not judge. */
+/** The words a page's sheet gives for an answer the Crypto says is not of the key, and for one it did not take without saying the Account is at fault. */
 const BAD_SIGNATURE_WORDS = 'Orivon Bitcoin (as it names itself) says the signature does not match the key of your account.'
-const GENERIC_WORDS = 'The account could not complete this request (failed).'
+const NOT_TAKEN_WORDS = 'Orivon Bitcoin (as it names itself) did not take the answer of your account, so nothing was signed.'
 /** What the main process logs when the Account is counted against: the integration and the reason the wallet gives it. */
 const STRIKE_LINE = `[integration-host] ${BITCOIN_PRINCIPAL}: answered a signature that does not match its key`
 /** What it logs when a Crypto says the answer is not the Account's: either may be the one at fault. */
@@ -177,7 +177,7 @@ it('[app:btc-0-1-refuses-a-payment-naming-a-hash-type-it-never-signs-before-the-
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:btc-0-1-counts-no-account-against-a-payment-it-cannot-judge] gives the page the generic words and counts no Account against, though the Account signs the payment as it was asked, when the payment names a hash type the wallet signs none of on an input it has no key origin to sign by', async () => {
+it('[app:btc-0-1-counts-no-account-against-a-payment-it-cannot-judge] names the Crypto that did not take the answer and counts no Account against, though the Account signs the payment as it was asked, when the payment names a hash type the wallet signs none of on an input it has no key origin to sign by', async () => {
   const before = strikes()
   const said = logged(SAID_LINE).length
   const { signing } = await startPayment('btc-account-unjudged', { script: OUTSIDE }, madeUpCoin(100_000n), (psbt) => withoutFirstInputOrigin(withFirstInputHashType(psbt, SigHash.NONE)))
@@ -186,7 +186,7 @@ it('[app:btc-0-1-counts-no-account-against-a-payment-it-cannot-judge] gives the 
   expect(Transaction.fromPSBT(hex.decode(asked.payload)).getInput(0).sighashType, 'the device is asked for the payment as the page sent it').toBe(SigHash.NONE)
   await btcAnswerWith(app, BITCOIN_PRINCIPAL, deviceSignsAwry(hex.decode(asked.payload), { hashType: SigHash.NONE }))
   const words = await refusalWords(sheet, signing)
-  expect(words).toContain(GENERIC_WORDS)
+  expect(words).toContain(NOT_TAKEN_WORDS)
   expect(words).not.toContain('does not match its key')
   // The line that says the answer was refused is the end of the judging: a strike, when there is one, is logged before it.
   expect(await waitFor(() => logged(REFUSED_ANSWER_LINE).length > 0, 10_000), 'the wallet logged that the answer was refused').toBe(true)
