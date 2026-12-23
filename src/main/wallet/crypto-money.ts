@@ -3,7 +3,8 @@
 // against the Crypto, a call that cannot be answered is `unavailable`, and nothing but the Crypto's own words reads as a refusal or as dead. Which nodes answered and whether their reads were
 // proven is what the router saw, never what the Crypto says.
 import type { AnsweredRead } from '../../standards/call-context.js'
-import type { CryptoOperation, CryptoRequires, SigningSource } from '../../wallet/crypto.js'
+import { MONEY_REFUSALS } from '../../wallet/crypto.js'
+import type { CryptoOperation, CryptoRequires, MoneyRefusal, SigningSource } from '../../wallet/crypto.js'
 import { keyListMatches } from '../../wallet/key-list.js'
 import { decodePlain } from '../../wallet/plain-wire.js'
 import { isSubjectId } from '../../trust/operation-subject.js'
@@ -50,7 +51,14 @@ export interface Holdings {
   readonly reads: readonly NodeRead[]
 }
 
-export type Cost = { readonly ok: true, readonly fee: bigint, readonly reserve: bigint } | { readonly ok: false, readonly words?: string }
+/** A refusal of the Crypto. `reason` is `other` when it says none, or one the standard does not name. */
+export interface Refused {
+  readonly ok: false
+  readonly reason: MoneyRefusal
+  readonly words?: string
+}
+
+export type Cost = { readonly ok: true, readonly fee: bigint, readonly reserve: bigint } | Refused
 
 export interface Place {
   readonly key: string
@@ -58,7 +66,7 @@ export interface Place {
   readonly given?: number
 }
 
-export type Built = { readonly ok: true, readonly operation: CryptoOperation, readonly fee?: bigint } | { readonly ok: false, readonly words?: string }
+export type Built = { readonly ok: true, readonly operation: CryptoOperation, readonly fee?: bigint } | Refused
 
 export interface BuildContext {
   readonly place: number | null
@@ -164,6 +172,9 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
   /** An `ok: false` of a reply: the Crypto's own refusal, with its words when it gave some. */
   const refusal = (reply: Fields): Answer<{ readonly ok: false, readonly words?: string }> => ({ ok: true, value: { ok: false, ...optional('words', wordsOf(reply['words'])) } })
 
+  /** The same of a payment that cannot be priced or built, with why. */
+  const refusedPayment = (reply: Fields): Answer<Refused> => ({ ok: true, value: { ok: false, reason: MONEY_REFUSALS.find((each) => each === reply['reason']) ?? 'other', ...optional('words', wordsOf(reply['words'])) } })
+
   return {
     code,
     by: { id: deps.by.id, name: deps.by.name },
@@ -205,10 +216,10 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
 
     async cost (moves, from) {
       if (moves.length === 0 || moves.length > MAX_MOVES) return failed
-      const got = await answer('cost', [code, moves.map((move) => ({ ...move })), sourceWire(from)], ['ok', 'fee', 'reserve', 'words'])
+      const got = await answer('cost', [code, moves.map((move) => ({ ...move })), sourceWire(from)], ['ok', 'fee', 'reserve', 'reason', 'words'])
       if (!got.ok) return got
       const { reply } = got.value
-      if (reply['ok'] === false) return refusal(reply)
+      if (reply['ok'] === false) return refusedPayment(reply)
       const fee = units(reply['fee'])
       const reserve = units(reply['reserve'])
       return reply['ok'] === true && fee !== undefined && reserve !== undefined ? { ok: true, value: { ok: true, fee, reserve } } : malformed('cost')
@@ -234,10 +245,10 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
       const asked = new Map<string, KeyAsk>()
       let keys: { scheme: string, path: string, publicKey: Uint8Array }[] | null = null
       for (let round = 0; ; round += 1) {
-        const got = await answer('build', [code, { ...move }, source, context.place, spent, keys], ['ok', 'kind', 'keys', 'operation', 'fee', 'words'])
+        const got = await answer('build', [code, { ...move }, source, context.place, spent, keys], ['ok', 'kind', 'keys', 'operation', 'fee', 'reason', 'words'])
         if (!got.ok) return got
         const { reply } = got.value
-        if (reply['ok'] === false) return refusal(reply)
+        if (reply['ok'] === false) return refusedPayment(reply)
         if (reply['ok'] !== true) return malformed('build')
         if (reply['kind'] === 'keys') {
           const more = keyAsksOf(reply['keys'])

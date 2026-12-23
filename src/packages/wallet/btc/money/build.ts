@@ -1,7 +1,7 @@
 // The transaction of one payment, over the coins of the paying address, its change address and the other receive addresses whose keys the browser hands. It is built, then read back as the browser's
 // sheet will read it: the fee is what the inputs leave over, proven by the transactions they spend, between the rate asked and the most Orivon pays. Every coin of a send that may still be mined
 // (`spent`) is spent by it, or it is not made: two payments of the same money could otherwise both be mined.
-import type { AnsweredKey, CryptoOperation, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
+import type { AnsweredKey, CryptoOperation, MoneyRefusal, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
 import { decodeAddress, encodeAddress, networkAccepts, scriptOfKey } from '../../../../wallet/btc/btc-address.js'
 import type { BtcNetwork } from '../../../../wallet/btc/btc-address.js'
 import { buildTransaction, dataScriptOf, MAX_DATA_BYTES, selectSpend } from '../../../../wallet/btc/btc-build.js'
@@ -13,14 +13,14 @@ import { encodePlain } from '../../../../wallet/plain-wire.js'
 import { keyOf } from '../own.js'
 import { outpointOf, spendable, utxosOf } from './coins.js'
 import type { OwnCoin } from './coins.js'
-import { boundsWords, btcRateInBounds, DEPOSIT_RATE_TOO_HIGH_WORDS, MAX_BTC_FEE_RATE } from './fees.js'
+import { boundsReason, boundsWords, btcRateInBounds, DEPOSIT_RATE_TOO_HIGH_WORDS, MAX_BTC_FEE_RATE } from './fees.js'
 import type { BtcMove } from './move.js'
 import type { BtcNode } from './node.js'
 import { buildHolding } from './spend.js'
 import type { CoinKey } from './spend.js'
 
 export type BuildReply =
-  | { readonly ok: false, readonly words: string }
+  | { readonly ok: false, readonly words: string, readonly reason: MoneyRefusal }
   | { readonly ok: true, readonly kind: 'keys', readonly keys: readonly KeyAsk[] }
   | { readonly ok: true, readonly operation: string, readonly fee: string }
 
@@ -32,7 +32,7 @@ export const NOT_COVERED_WORDS = 'the paying address does not hold enough for th
 export const UNLISTED_WORDS = 'An earlier payment was sent and its coins are no longer listed, so this one could be mined beside it. It was not made.'
 export const HELD_SHORT_WORDS = 'The coins of an earlier payment that may still arrive cannot also pay this one, so it was not made.'
 
-const no = (words: string): BuildReply => ({ ok: false, words })
+const no = (words: string, reason: MoneyRefusal = 'other'): BuildReply => ({ ok: false, words, reason })
 
 export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSource, spent: readonly string[], keys: readonly AnsweredKey[]): Promise<BuildReply> {
   const parts = parseBtcPath(from.path)
@@ -71,23 +71,23 @@ export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSourc
   }
 
   const wallet = await node.feeRate()
-  if (!btcRateInBounds(wallet)) return no(boundsWords(wallet))
+  if (!btcRateInBounds(wallet)) return no(boundsWords(wallet), boundsReason(wallet))
   const rate = Math.max(wallet, move.feeRate ?? 0)
-  if (!btcRateInBounds(rate)) return no(DEPOSIT_RATE_TOO_HIGH_WORDS)
+  if (!btcRateInBounds(rate)) return no(DEPOSIT_RATE_TOO_HIGH_WORDS, 'fee-too-high')
   const coins = spendable(await utxosOf(node, [...byAddress.keys()]))
   const listed = new Set(coins.map(outpointOf))
-  if (spent.some((outpoint) => !listed.has(outpoint))) return no(UNLISTED_WORDS)
+  if (spent.some((outpoint) => !listed.has(outpoint))) return no(UNLISTED_WORDS, 'held')
 
   const extra = data === null ? [] : [dataScriptOf(data)]
   const changeKey = byAddress.get(change) as CoinKey
   const covers = selectSpend({ sats: coins.map((coin) => coin.sats), kind, targetSats: Number(move.amount), feeRate: rate, outputScripts: [payee.script, ...extra], changeScript: changeKey.script })
-  if (!covers.ok) return no(NOT_COVERED_WORDS)
+  if (!covers.ok) return no(NOT_COVERED_WORDS, 'fee-short')
 
   const getTransaction = async (txid: string): Promise<Uint8Array | null> => (await node.transaction(txid))?.raw ?? null
   const psbt = spent.length === 0
     ? await plain(coins)
     : await buildHolding({ held: coins.filter((coin) => spent.includes(outpointOf(coin))), others: coins.filter((coin) => !spent.includes(outpointOf(coin))), outputs: [{ script: payee.script, amount: move.amount }, ...extra.map((script) => ({ script, amount: 0n }))], feeRate: rate, change: changeKey, keyOf: (address) => byAddress.get(address) }, getTransaction)
-  if (psbt === null) return no(spent.length === 0 ? 'the wallet could not build this payment' : HELD_SHORT_WORDS)
+  if (psbt === null) return spent.length === 0 ? no('the wallet could not build this payment') : no(HELD_SHORT_WORDS, 'held')
   return checked(psbt)
 
   async function plain (pool: readonly OwnCoin[]): Promise<Uint8Array | null> {

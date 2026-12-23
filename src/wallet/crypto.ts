@@ -99,6 +99,10 @@ export interface PreparedOperation {
 }
 
 export type PrepareResult = ({ readonly ok: true } & PreparedOperation) | { readonly ok: false, readonly reason: CryptoRefusal }
+/** Why a Crypto says a payment cannot be priced or built. `held`: a coin of an earlier send that may still be mined keeps it from being made. */
+export const MONEY_REFUSALS = ['fee-short', 'input-short', 'fee-unreadable', 'fee-too-high', 'held', 'other'] as const
+export type MoneyRefusal = (typeof MONEY_REFUSALS)[number]
+
 export type FinishResult = { readonly ok: true, readonly result: PlainValue } | { readonly ok: false, readonly reason: CryptoRefusal }
 
 /**
