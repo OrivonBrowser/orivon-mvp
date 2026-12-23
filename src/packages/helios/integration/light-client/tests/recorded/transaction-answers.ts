@@ -2,10 +2,10 @@
 // the real servers and holds these to it. The fake nodes of the payments' tests, and the endpoint of the end-to-end suite, answer with them.
 
 /** The failure of `eth_getTransactionReceipt` for a hash no server has a receipt of: a transaction that is pending, that was dropped or that never was. It never answers null. */
-export const NO_RECEIPT_WORDS = 'receipt not found'
+export const NO_RECEIPT_WORDS = 'Error: receipt not found'
 
 /** What `eth_getTransactionByHash` answers for a hash no server knows. */
 export const NO_TRANSACTION = null
 
 /** The failure of both reads for a transaction of a block older than the 8,191 it can prove. */
-export const TOO_OLD_WORDS = 'block 26529985 is outside EIP-2935 ring buffer range (latest: 26549985, buffer size: 8191)'
+export const TOO_OLD_WORDS = 'Error: block 26674015 is outside EIP-2935 ring buffer range (latest: 26694014, buffer size: 8191)'

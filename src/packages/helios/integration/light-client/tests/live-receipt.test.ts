@@ -131,7 +131,6 @@ describe.skipIf(!LIVE)('a transaction read through the light client, live', () =
     }
     const wording = (recorded: unknown): unknown => typeof recorded === 'string' ? recorded.replaceAll(/\d{8,}/g, 'N') : recorded
     const found = { unknown: { receipt: await said('eth_getTransactionReceipt', unknown), transaction: await said('eth_getTransactionByHash', unknown) }, old: { receipt: await said('eth_getTransactionReceipt', old), transaction: await said('eth_getTransactionByHash', old) } }
-    console.log(JSON.stringify(found))
     expect(found).toEqual({
       unknown: { receipt: wording(NO_RECEIPT_WORDS), transaction: NO_TRANSACTION },
       old: { receipt: wording(TOO_OLD_WORDS), transaction: wording(TOO_OLD_WORDS) }
