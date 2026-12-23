@@ -219,7 +219,7 @@ function outcome (run: () => void): NameCallCheck {
  * Whether one declared contract may be read: its chain, address, hashes, namespace and every function and read it names. Every refusal
  * is a fixed reason, never text from the declaration; `function` is the place of the function it is about, `by` the integration that
  * declared the contract first. `servedNamespaces` are the namespaces of the integration, `otherClaims` the contracts other installed
- * integrations declared, and `supportedChains` the chains the browser runs an Ethereum node for.
+ * integrations declared, and `supportedChains` the chains the browser runs a node for.
  */
 export function checkNameCallContract (entry: NameCallContract, servedNamespaces: readonly string[], otherClaims: readonly ClaimedContract[], supportedChains: readonly number[]): NameCallCheck {
   return outcome(() => { checkContract(entry, servedNamespaces, otherClaims, supportedChains) })

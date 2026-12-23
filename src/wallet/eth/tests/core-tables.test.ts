@@ -28,8 +28,7 @@ describe('the lists core holds as literals', () => {
   })
 
   it('reads an approval as the library does', () => {
-    const data = encodeApprove(PERMIT2, 12345n)
-    const bytes = typeof data === 'string' ? hexToBytes(data.slice(2)) : data
+    const bytes = encodeApprove(PERMIT2, 12345n)
     const dirty = bytes.slice()
     dirty[5] = 1
     for (const sample of [bytes, dirty, bytes.slice(0, 67), new Uint8Array(68)]) expect(core.decodeApprove(sample), bytesToHex(sample)).toEqual(decodeApprove(sample))

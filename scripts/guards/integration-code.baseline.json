@@ -203,7 +203,7 @@
     "src/payments/bolt11.ts": 5,
     "src/payments/check-quote.ts": 2,
     "src/payments/declared-legs.ts": 16,
-    "src/payments/facilitator-steps.ts": 7,
+    "src/payments/facilitator-steps.ts": 6,
     "src/payments/facilitator-wire.ts": 7,
     "src/payments/fees.ts": 8,
     "src/payments/network-fee.ts": 15,
