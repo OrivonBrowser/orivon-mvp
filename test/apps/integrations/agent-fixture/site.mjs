@@ -151,7 +151,7 @@ document.getElementById('save').addEventListener('click', () => {
 `
 
 /**
- * @param {{ version?: string, appId?: string, agentId?: string, agentName?: string, panel?: string | null, acting?: boolean, optionalKeep?: boolean }} [options] `panel: null` leaves the declaration without one; `acting` adds `window.act` to the hidden page and the code `IPFS_0_1` to what the agent uses; `optionalKeep` adds `IPFS_0_1` as a use the person may switch off, so the install question has a group that reads and one that writes to start on or off
+ * @param {{ version?: string, appId?: string, agentId?: string, agentName?: string, panel?: string | null, acting?: boolean, optionalKeep?: boolean, walletAndWeb?: boolean }} [options] `panel: null` leaves the declaration without one; `acting` adds `window.act` to the hidden page and the code `IPFS_0_1` to what the agent uses; `optionalKeep` adds `IPFS_0_1` as a use the person may switch off, so the install question has a group that reads and one that writes to start on or off `walletAndWeb` adds the wallet and the page reader, each a use it can do without.
  * @returns {Record<string, string>} path -> content
  */
 export function agentSiteFiles (options = {}) {
