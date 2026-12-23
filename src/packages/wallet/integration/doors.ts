@@ -1,5 +1,6 @@
 // The names pages find the wallet's coins under (`page` of each Crypto declaration): data the browser draws into a page, with no code of the Crypto in it. What each call of these names
-// does is the Crypto's `page` function; `asks` lists the requests that put a question to the person, and `quiet` holds what the browser answers a site that holds nothing of the coin, which are the
+// does is the Crypto's `page` function; `asks` lists the requests that put a question to the person, `codes` the nodes a
+// request may read and send through as the page, under the page's own grants, and `quiet` holds what the browser answers a site that holds nothing of the coin, which are the
 // answers `page` gives a site that is connected to nothing (`../tests/doors-quiet.test.ts`).
 import type { PageDoor, PageDoorError, QuietAnswer, QuietRead } from '../../../contracts/index.js'
 
@@ -22,13 +23,14 @@ export const ETHEREUM_DOOR: PageDoor = {
   failure: 'throws',
   announce: { event: 'eip6963:announceProvider', asks: 'eip6963:requestProvider', rdns: 'org.orivon' },
   asks: ['eth_requestAccounts', 'wallet_requestPermissions'],
+  codes: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'],
   declined: { code: 4001, message: 'User rejected the request.' },
   absent: { code: 4900, message: 'The provider is disconnected.' },
   quiet: {
     answers: {
       eth_accounts: { value: [], told: NO_ACCOUNTS },
       wallet_getPermissions: { value: [], told: NO_ACCOUNTS },
-      wallet_revokePermissions: { value: null },
+      wallet_revokePermissions: { value: null, disconnects: true },
       eth_chainId: { read: CHAIN, told: 'chain' },
       net_version: { read: { ...CHAIN, as: 'decimal' }, told: 'chain' },
       wallet_switchEthereumChain: { read: CHAIN, named: 'chainId', value: null, error: { code: 4902, message: 'Unrecognized chain ID. Try adding the chain using wallet_addEthereumChain first.' } },
@@ -56,12 +58,13 @@ export const BITCOIN_DOOR: PageDoor = {
   failure: 'json-rpc',
   announce: { list: 'btc_providers' },
   asks: ['getAddresses', 'getAccounts', 'wallet_connect'],
+  codes: ['BTC_NET_0_1_READONLY', 'BTC_NET_0_1'],
   declined: { code: -32000, message: 'User rejected the request.' },
   absent: { code: -32603, message: 'The wallet cannot answer now.' },
   quiet: {
     answers: {
       getInfo: { value: { version: '1.5.0', platform: 'web', name: 'Orivon', methods: ['getInfo', 'getAddresses', 'getAccounts', 'wallet_connect', 'wallet_disconnect', 'getBalance', 'signMessage', 'signPsbt', 'sendTransfer'], supports: ['wbip004'] } },
-      wallet_disconnect: { value: null },
+      wallet_disconnect: { value: null, disconnects: true },
       ...ending({ code: -32002, message: 'The site is not connected to this wallet.' }, 'getBalance', 'signMessage', 'signPsbt', 'sendTransfer'),
       ...ending({ code: -32600, message: 'A method name is required.' }, 'request')
     },

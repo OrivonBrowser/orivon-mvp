@@ -1,4 +1,5 @@
-// What a Crypto declaration says beyond its codes: the names pages find its coin under, drawn by the browser from this data alone, and what can be held and paid with it.
+// What a Crypto declaration says beyond its codes: the names pages find its coin under, drawn by the browser from this data alone, what can be held and paid with it, and the node
+// functions the browser itself sends a signed transaction of it through.
 
 import type { IntegrationBase } from './integrations.js'
 import type { StandardCode } from './standards.js'
@@ -11,6 +12,25 @@ export interface CryptoIntegration extends IntegrationBase {
   readonly page?: readonly PageDoor[]
   /** What can be held and paid with this coin. At most 64. */
   readonly assets?: readonly CoinAsset[]
+  /**
+   * Where a signed transaction of this coin goes. The browser itself sends the bytes the person signed there, for its own payments and through the person's nodes. It gives the Crypto
+   * nothing: a Crypto may use no code that can send. A payment no entry is for cannot be sent. At most 8.
+   */
+  readonly sends?: readonly SignedSend[]
+}
+
+/** A function of a node's code that takes one signed transaction, and nothing beside it. */
+export interface SignedSend {
+  /** The coin, one of the declaration's `codes`. */
+  readonly code: StandardCode
+  /** The code of the nodes, one of Orivon's own. */
+  readonly node: StandardCode
+  /** The function, of the `broadcast` group of that code. */
+  readonly fn: string
+  /** How the function takes the transaction: its bytes, or lower-case hex text, with `0x` in front of it or without. */
+  readonly takes: 'bytes' | 'hex' | '0x-hex'
+  /** The assets of the coin, as `assets` names them, whose payments go this way. Left out by one entry of a coin at most, which is for every payment no other entry names. */
+  readonly assets?: readonly string[]
 }
 
 /** One name a Crypto's coin is found under in a page. The browser draws it from this data; no code of the Crypto runs in the page. */
@@ -43,6 +63,11 @@ export interface PageDoor {
   readonly asks: readonly string[]
   /** The door's requests need no Account of the coin: with none, the Crypto answers those of `asks` as well, and the notice is only for a window where no Crypto answers. */
   readonly accountless?: true
+  /**
+   * The codes beside the declaration's own that a request may call, or ask the person for, as the page. They give the Crypto nothing: each call runs under what the page's own site was
+   * granted, and only a code a page may be granted can be named. At most 8.
+   */
+  readonly codes?: readonly StandardCode[]
   readonly declined: PageDoorError
   readonly absent: PageDoorError
   /**
@@ -66,10 +91,10 @@ export interface PageDoorQuiet {
 /**
  * A value (plain JSON data of at most 4,096 characters; none, for a function that resolves with nothing), an error, or the number a chain says. With `named`, the page names a number of its own, written the same way, in that member of the
  * request's first parameter, and reads `value` when it is the one the chain says and `error` when it is not. `told` is what the page counts as told, to measure a later event against: for a chain read,
- * the name the number goes under.
+ * the name the number goes under. `disconnects` also takes back what the site may still hold of the door's `codes`.
  */
 export type QuietAnswer =
-  | { readonly value?: unknown, readonly told?: Readonly<Record<string, unknown>> }
+  | { readonly value?: unknown, readonly told?: Readonly<Record<string, unknown>>, readonly disconnects?: true }
   | { readonly error: PageDoorError }
   | { readonly read: QuietRead, readonly told?: string }
   | { readonly read: QuietRead, readonly named: string, readonly value: unknown, readonly error: PageDoorError }

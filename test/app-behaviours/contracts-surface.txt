@@ -176,6 +176,14 @@ export interface CryptoIntegration extends IntegrationBase {
   readonly codes: readonly StandardCode[]
   readonly page?: readonly PageDoor[]
   readonly assets?: readonly CoinAsset[]
+  readonly sends?: readonly SignedSend[]
+}
+export interface SignedSend {
+  readonly code: StandardCode
+  readonly node: StandardCode
+  readonly fn: string
+  readonly takes: 'bytes' | 'hex' | '0x-hex'
+  readonly assets?: readonly string[]
 }
 export interface PageDoor {
   readonly name: string
@@ -187,6 +195,7 @@ export interface PageDoor {
   readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
   readonly asks: readonly string[]
   readonly accountless?: true
+  readonly codes?: readonly StandardCode[]
   readonly declined: PageDoorError
   readonly absent: PageDoorError
 }
@@ -419,7 +428,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorError } from './crypto-integration.js'
+export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorError, SignedSend } from './crypto-integration.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 export type {
   AccountAlgorithm,

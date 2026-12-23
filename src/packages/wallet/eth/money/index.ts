@@ -1,5 +1,5 @@
 // The functions of `CRYPTO_RULES_0_2` that read, build and follow a payment of ETH_0_1: who the recipient is, what the addresses hold, what moves cost, the place
-// of a transaction in line, the transaction of a move, its send and what became of it. The browser asks the person before any signature; nothing here signs.
+// of a transaction in line, the transaction of a move and what became of it. The browser asks the person before any signature and sends what was signed; nothing here does either.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
 import { ETH_CODE } from '../../../../wallet/eth/eth-code.js'
 import { Refusal } from '../crypto.js'
@@ -7,7 +7,7 @@ import type { ChainNodes, ChainPicker } from '../chains.js'
 import { ethAsset } from './assets.js'
 import { buildMove } from './build.js'
 import { costOf } from './cost.js'
-import { lookUp, sendRaw } from './follow.js'
+import { lookUp } from './follow.js'
 import { holdingsOf } from './holdings.js'
 import { placeOfOperation } from './place.js'
 import { readRecipient } from './recipient.js'
@@ -37,8 +37,6 @@ export function createEthMoney (nodes: ChainPicker): IntegrationImplementation {
 
     // `spent` and `keys` are a coin's that spends outputs: an account's next transaction is told apart by its place alone.
     build: async (context: IntegrationCallContext, coin: unknown, move: unknown, from: unknown, place: unknown) => coin === ETH_CODE ? await buildMove(on(context), move, from, place) : OTHER_COIN,
-
-    send: async (context: IntegrationCallContext, coin: unknown, raw: unknown) => coin === ETH_CODE ? await sendRaw(context.use, nodes, raw) : 'refused',
 
     look: async (context: IntegrationCallContext, coin: unknown, id: unknown, raw: unknown, move: unknown) => {
       mustBeEther(coin)

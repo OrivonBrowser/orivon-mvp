@@ -60,8 +60,10 @@ export interface QuietBeside {
 }
 
 function readAnswer (value: unknown, at: string, error: QuietBeside['error']): Fields {
-  const answer = objectWith(value, at, ['value', 'told', 'error', 'read', 'named'])
+  const answer = objectWith(value, at, ['value', 'told', 'error', 'read', 'named', 'disconnects'])
   const has = (key: string): boolean => present(answer, key) !== undefined
+  const { disconnects } = answer
+  if (disconnects !== undefined && (disconnects !== true || has('read') || has('error'))) reject(`${at}.disconnects must be true, and is for an answer with a value`)
   if (has('read')) {
     const read = readRead(present(answer, 'read'), `${at}.read`)
     if (!has('named')) {
@@ -76,7 +78,7 @@ function readAnswer (value: unknown, at: string, error: QuietBeside['error']): F
     if (Object.hasOwn(answer, 'value') || has('told')) reject(`${at} has a value and an error`)
     return { error: error(answer, at, 'error') }
   }
-  return { ...(Object.hasOwn(answer, 'value') ? { value: plain(answer['value'], `${at}.value`) } : {}), ...(has('told') ? { told: told(present(answer, 'told'), `${at}.told`) } : {}) }
+  return { ...(Object.hasOwn(answer, 'value') ? { value: plain(answer['value'], `${at}.value`) } : {}), ...(has('told') ? { told: told(present(answer, 'told'), `${at}.told`) } : {}), ...(disconnects === true ? { disconnects } : {}) }
 }
 
 function readAnswers (raw: Fields, path: string, beside: QuietBeside): Fields | undefined {

@@ -1,5 +1,4 @@
-// Sending signed bytes and following them. `raw` is the signed transaction as lower-case hex with no prefix, `id` its hash. A send is made once; only the
-// network's refusal of the bytes says `refused`, and every other failure is `unknown`, since they may be in a pool. What became of them: `mined` (a receipt of
+// Following signed bytes the browser sent. `raw` is the signed transaction as lower-case hex with no prefix, `id` its hash. What became of them: `mined` (a receipt of
 // status 1, and for a token the Transfer of the move's amount to its payee), `failed` (mined and did not go through), `replaced` (the chain's count passed its
 // nonce and no receipt shows it), `known` (a node has it) or `none`. A read that fails is an error, never `none`. `proven` says the node checked the answer; the
 // browser decides what it accepts unproven.
@@ -16,8 +15,6 @@ import { callOf, count, handleOf, record, unavailable } from './reads.js'
 
 const RAW = /^(?:[0-9a-f]{2})+$/
 
-export type SendAnswer = 'sent' | 'refused' | 'unknown'
-
 export interface LookAnswer {
   readonly state: 'none' | 'known' | 'mined' | 'failed' | 'replaced'
   readonly proven: boolean
@@ -27,20 +24,6 @@ export interface LookAnswer {
 }
 
 const bytesOf = (raw: unknown): Uint8Array | undefined => typeof raw === 'string' && RAW.test(raw) ? Uint8Array.from({ length: raw.length / 2 }, (_, at) => Number.parseInt(raw.slice(2 * at, 2 * at + 2), 16)) : undefined
-
-export async function sendRaw (use: OrivonUse, nodes: ChainPicker, raw: unknown): Promise<SendAnswer> {
-  const bytes = bytesOf(raw)
-  // Bytes that are no signed transaction are never handed to a node: nothing was sent.
-  const read = bytes === undefined ? null : readSignedTransaction(bytes)
-  if (read === null) return 'refused'
-  try {
-    const { send } = await nodes(use, read.chainId)
-    const hash = await callOf(await handleOf(use, send), 'sendRawTransaction', [bytes])
-    return typeof hash === 'string' ? 'sent' : 'unknown'
-  } catch (error) {
-    return (error as { readonly code?: unknown } | null)?.code === 'invalid' ? 'refused' : 'unknown'
-  }
-}
 
 interface Proved {
   readonly value: unknown

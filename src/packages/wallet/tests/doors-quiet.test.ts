@@ -68,7 +68,11 @@ async function programs (page: Page, coin: string, door: PageDoor, name: string,
 }
 
 describe.each(DOORS)('$name', (door, page, coin) => {
-  const quietly = async (name: string, params: unknown): Promise<unknown> => await quietAnswer(door, name, callOf(door, name, params), async () => CHAIN)
+  /** Whether the site is disconnected as well is held over the browser's own host (`./doors-in-the-browser.test.ts`). */
+  const quietly = async (name: string, params: unknown): Promise<unknown> => {
+    const { disconnects: _disconnects, ...answer } = await quietAnswer(door, name, callOf(door, name, params), async () => CHAIN)
+    return answer
+  }
 
   it.each(Object.keys(door.quiet?.answers ?? {}).filter((name) => name !== 'wallet_switchEthereumChain'))('answers %s to a site that holds nothing as its Crypto does', async (name) => {
     expect(await quietly(name, PARAMS[name])).toEqual(await programs(page, coin, door, name, PARAMS[name]))

@@ -1,5 +1,5 @@
 // The browser's side of `page` of `CRYPTO_RULES_0_2`, as the specs run it: it calls a Crypto's `page`, does the step it answers, calls again, and ends with what the page reads.
-// It holds what the browser holds of one: at most 64 steps a request, a `call` or an `ask` only for the codes the Crypto declares, one question at a time for a tab and a site, and no step
+// It holds what the browser holds of one: at most 64 steps a request, a `call`, an `ask` or a `revoke` only for the coin and the codes its door names, one question at a time for a tab and a site, and no step
 // once the page left or gave up. A test hands it the page's tools (`CompatTools`): the grants, the question, the calls.
 import { isOrivonErrorLike } from '../../../broker/errors.js'
 import type { CompatReply } from '../../../broker/transport/compat-validation.js'
@@ -11,7 +11,7 @@ import type { KeyAsk, PageStep, Row } from '../integration/page-steps.js'
 
 export const MAX_STEPS = 64
 
-/** Every row of the codes the Ethereum Crypto declares, and of the broadcast code its send asks. */
+/** Every row of the coin and of the codes the Ethereum door names. */
 export const ETH_ROWS: readonly Row[] = [['ETH_0_1', 'addresses'], ['ETH_0_1', 'sign'], ['ETH_0_1', 'series'], ['ETH_NET_0_1_READONLY', 'read'], ['ETH_NET_0_1', 'read'], ['ETH_NET_0_1', 'broadcast']]
 
 export type Page = (context: IntegrationCallContext, coin: unknown, door: unknown, event: unknown, state: unknown) => Promise<PageStep>
@@ -20,7 +20,7 @@ export interface DriverDeps {
   readonly page: Page
   readonly coin: string
   readonly door: PageDoor
-  /** Every row of the codes the Crypto declares: what a question may hold and what `holds` is read for. */
+  /** Every row of the coin and of the codes the door names: what `holds` is read for. */
   readonly rows: readonly Row[]
   /** The answer to a `keys` step. */
   readonly keys?: (asks: readonly KeyAsk[], tools: CompatTools) => Promise<unknown> | unknown
@@ -78,7 +78,7 @@ export interface Driven {
 /** One question at a time for a tab and a site, and one stand-in for the browser over a Crypto's `page`. */
 export function createDoorDriver (deps: DriverDeps) {
   const asking = new Map<unknown, Map<string, Promise<void>>>()
-  const declared = new Set(deps.rows.map(([code]) => code))
+  const declared: ReadonlySet<string> = new Set([deps.coin, ...deps.door.codes ?? []])
 
   const keyOf = (tools: CompatTools): unknown => tools.caller.document ?? tools.caller.id
   const heldRows = (tools: CompatTools): Row[] => deps.rows.filter(([code, group]) => tools.holds(code, group))
@@ -127,7 +127,7 @@ export function createDoorDriver (deps: DriverDeps) {
         }
         case 'revoke': {
           const rows = JSON.parse(step.rows ?? '[]') as Array<{ code: string, group: string }>
-          const took = rows.map(({ code, group }) => tools.revoke(code, group)).some(Boolean)
+          const took = rows.filter(({ code }) => declared.has(code)).map(({ code, group }) => tools.revoke(code, group)).some(Boolean)
           if (took) deps.revoked?.(origin)
           return doneEvent(took)
         }

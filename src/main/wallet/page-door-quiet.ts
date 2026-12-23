@@ -12,6 +12,8 @@ export interface QuietReply {
   readonly reply: CompatReply
   /** What the page counts as told, which a later event is measured against. */
   readonly told?: PlainValue
+  /** The site is to hold nothing more of the door's codes. */
+  readonly disconnects?: true
 }
 
 const failed = (error: PageDoorError): QuietReply => ({ reply: { ok: false, code: error.code, message: error.message } })
@@ -40,7 +42,7 @@ export async function quietAnswer (door: PageDoor, name: string, request: { read
   if (answer === undefined) return failed(door.quiet?.unknown ?? door.absent)
   if (!('read' in answer)) {
     if ('error' in answer) return failed(answer.error)
-    return { reply: { ok: true, result: answer.value }, ...(answer.told === undefined ? {} : { told: answer.told as PlainValue }) }
+    return { reply: { ok: true, result: answer.value }, ...(answer.told === undefined ? {} : { told: answer.told as PlainValue }), ...(answer.disconnects === undefined ? {} : { disconnects: true }) }
   }
   const { as } = answer.read
   const naming = 'named' in answer ? answer as Naming : undefined

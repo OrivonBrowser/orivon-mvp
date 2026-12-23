@@ -2,6 +2,8 @@ import { secp256k1 } from '@noble/curves/secp256k1'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { keccak256, parseTransaction } from 'viem'
+import { PAYMENTS_PRINCIPAL } from '../../../../broker/policy/principal.js'
+import { createSignedBytes } from '../../../../main/wallet/signed-bytes.js'
 import { runConformance } from '../../../../standards/conformance.js'
 import ethModule from '../../../../standards/official/eth-0-1.json'
 import type { StandardModule } from '../../../../standards/module-format.js'
@@ -87,6 +89,9 @@ describe('the Crypto of ETH_0_1 over the vector rows', () => {
     expect(bytesToHex((finished as { result: Uint8Array }).result)).toBe(row.signedTransaction)
     // The name of the send on the chain: the hash of the signed bytes, the one `look` is asked about.
     expect(finished).toMatchObject({ sent: { id: keccak256(`0x${row.signedTransaction}`) } })
+    const signed = createSignedBytes()
+    signed.finished('ETH_0_1', (finished as { result: Uint8Array }).result, { caller: PAYMENTS_PRINCIPAL, internal: true })
+    expect(signed.has('ETH_0_1', hexToBytes(row.signedTransaction))).toBe(true)
   })
 
   it('hands back a request and a carry and nothing else, so no facts can come from it', async () => {

@@ -1,5 +1,5 @@
-// The money of an installed Crypto as the browser's own payments ask it (groups `money` and `send` of `CRYPTO_RULES_0_2`): who a typed text pays, what addresses hold, what moves cost, the place
-// of a transaction in line, the transaction of a move, its send and what became of it. Every answer is held to the standard's shape and bounds before anything uses it: a wrong shape is counted
+// The money of an installed Crypto as the browser's own payments ask it (group `money` of `CRYPTO_RULES_0_2`): who a typed text pays, what addresses hold, what moves cost, the place
+// of a transaction in line, the transaction of a move and what became of it once the browser sent it (`broadcast-signed.ts`). Every answer is held to the standard's shape and bounds before anything uses it: a wrong shape is counted
 // against the Crypto, a call that cannot be answered is `unavailable`, and nothing but the Crypto's own words reads as a refusal or as dead. Which nodes answered and whether their reads were
 // proven is what the router saw, never what the Crypto says.
 import type { AnsweredRead } from '../../standards/call-context.js'
@@ -91,8 +91,6 @@ export interface CryptoMoney {
   /** A `null` value is a coin with no numbered place. */
   readonly place: (operation: CryptoOperation, from: MoneySource) => Promise<Answer<Place | null>>
   readonly build: (move: Move, from: MoneySource, context: BuildContext) => Promise<Answer<Built>>
-  /** `unknown` also for a send that was not answered: the bytes may be in a pool. */
-  readonly send: (raw: string) => Promise<'sent' | 'refused' | 'unknown'>
   readonly look: (id: string, raw: string, move: Move | null) => Promise<Answer<Looked>>
 }
 
@@ -263,15 +261,6 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
         if (reply['kind'] !== undefined || operation === undefined || typeof operation['name'] !== 'string' || !Array.isArray(operation['args']) || (reply['fee'] !== undefined && fee === undefined)) return malformed('build')
         return { ok: true, value: { ok: true, operation: { name: operation['name'], args: operation['args'] as CryptoOperation['args'] }, ...optional('fee', fee) } }
       }
-    },
-
-    async send (raw) {
-      if (raw.length > MAX_RULES_TEXT) return 'unknown'
-      const given = await ask('send', [code, raw])
-      if (given === undefined) return 'unknown'
-      if (given.reply === 'sent' || given.reply === 'refused' || given.reply === 'unknown') return given.reply
-      malformed('send')
-      return 'unknown'
     },
 
     async look (id, raw, move) {

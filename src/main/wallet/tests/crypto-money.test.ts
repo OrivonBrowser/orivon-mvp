@@ -84,12 +84,6 @@ describe('what Bitcoin addresses hold, what a payment costs and what became of i
     expect(held).toMatchObject({ ok: true, value: { holdings: [{ asset: 'BTC', units: 70_000n, spendable: 70_000n, proven: false }] } })
   })
 
-  it('reads a send that was refused as refused, and one not answered as unknown', async () => {
-    const w = world()
-    w.broadcast = () => { throw Object.assign(new Error('the node refused the bytes'), { code: 'invalid' }) }
-    expect(await bitcoin(w).send('00')).toBe('refused')
-    expect(await client('BTC_0_1', async () => await Promise.reject(new Error('timeout'))).send('00')).toBe('unknown')
-  })
 })
 
 describe('the money of the Ethereum Crypto', () => {

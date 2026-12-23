@@ -17,7 +17,7 @@ import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isRecord, reject } from './
 import { readNameCallContracts } from './name-call-contracts.js'
 import { readNameGateways, readProtocolGateways } from './name-gateways.js'
 import { readLoadRows } from './load-rows.js'
-import { readCoinAssets, readPageDoors } from './crypto-members.js'
+import { readCoinAssets, readPageDoors, readSignedSends } from './crypto-members.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
 const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
@@ -178,7 +178,9 @@ function nonDefaultPortOffComputer (endpoint: string): boolean {
 export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, (raw: Fields, path: string) => Fields>> = {
   crypto: (raw, path) => {
     const own = codes(raw, path)
-    return compact({ ...own, page: readPageDoors(raw, path, own.codes as readonly string[] | undefined ?? []), assets: readCoinAssets(raw, path) })
+    const listed = own.codes as readonly string[] | undefined ?? []
+    const assets = readCoinAssets(raw, path)
+    return compact({ ...own, page: readPageDoors(raw, path, listed), assets, sends: readSignedSends(raw, path, listed, assets ?? []) })
   },
   'address-list': (raw, path) => {
     const own = codes(raw, path)

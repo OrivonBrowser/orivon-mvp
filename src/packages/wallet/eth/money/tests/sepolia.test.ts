@@ -1,6 +1,7 @@
-// A payment of a test asset is priced, built, placed, sent and followed through the Sepolia nodes while the person's Ethereum nodes are on mainnet, and through the Ethereum nodes when they are on Sepolia
+// A payment of a test asset is priced, built, placed and followed through the Sepolia nodes while the person's Ethereum nodes are on mainnet, and through the Ethereum nodes when they are on Sepolia
 // themselves. A payment of mainnet never leaves the Ethereum nodes, and a site's own transaction is held to the chain its reads answer on.
 import { describe, expect, it } from 'vitest'
+import { readSignedTransaction } from '../../../../../wallet/eth/eth-signed.js'
 import { decodePlain, encodePlain } from '../../../../../wallet/plain-wire.js'
 import { privateKeyToAccount } from 'viem/accounts'
 import { chain, FROM, hex, moneyOver, PAYEE, PAYER } from './support.js'
@@ -9,12 +10,11 @@ import type { Chain } from './support.js'
 const SEPOLIA = 11_155_111
 const TEST_ETHER = { kind: 'transfer', asset: 'ETH@sepolia', to: PAYEE, amount: '1000' }
 const ETHER = { ...TEST_ETHER, asset: 'ETH' }
-const sent = `0x${'ab'.repeat(32)}`
 
 /** Mainnet nodes beside Sepolia nodes, whose address has sent 40 transactions there. */
 function both (): Chain {
-  const world = chain({ sendRawTransaction: () => sent, getTransactionReceipt: () => null, getTransaction: () => null })
-  world.of['SEPOLIA_NET_0_1'] = { ...world.answers, chainId: () => SEPOLIA, getTransactionCount: () => 40, getBalance: () => hex(7n * 10n ** 18n) }
+  const world = chain({ getTransactionReceipt: () => null, getTransaction: () => null })
+  world.of['SEPOLIA_NET_0_1_READONLY'] = { ...world.answers, chainId: () => SEPOLIA, getTransactionCount: () => 40, getBalance: () => hex(7n * 10n ** 18n) }
   return world
 }
 const signed = async (chainId: number): Promise<string> => (await privateKeyToAccount(`0x${'11'.repeat(32)}`).signTransaction({ type: 'eip1559', chainId, nonce: 40, to: PAYEE, value: 1000n, gas: 21_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n })).slice(2)
@@ -27,7 +27,7 @@ describe('a payment of a test asset', () => {
     const built = await moneyOver(world)('build', 'ETH_0_1', TEST_ETHER, FROM, 40, [], null) as { ok: boolean, operation: string }
     expect(built.ok).toBe(true)
     expect(decodePlain(built.operation, 262_144)).toMatchObject({ name: 'signTransaction', args: [{ chainId: SEPOLIA, nonce: 40, value: '0x3e8' }] })
-    for (const fn of ['estimateGas', 'getBalance', 'gasPrice']) expect(codesAsked(world, fn), fn).toEqual(['SEPOLIA_NET_0_1'])
+    for (const fn of ['estimateGas', 'getBalance', 'gasPrice']) expect(codesAsked(world, fn), fn).toEqual(['SEPOLIA_NET_0_1_READONLY'])
   })
 
   it('is priced, counted and placed there', async () => {
@@ -39,20 +39,22 @@ describe('a payment of a test asset', () => {
     expect(await ask('place', 'ETH_0_1', signTransaction({}), FROM)).toEqual({ key: 'eip155:1', next: 5 })
   })
 
-  it('is sent and followed there, and one of mainnet never is', async () => {
+  it.each([[SEPOLIA, TEST_ETHER, 'SEPOLIA_NET_0_1_READONLY'], [1, ETHER, 'ETH_NET_0_1_READONLY']] as const)('is followed on the chain its bytes are signed for, %s, and nowhere else', async (chainId, move, code) => {
+    const world = both()
+    const raw = await signed(chainId)
+    const id = readSignedTransaction(Uint8Array.from(Buffer.from(raw, 'hex')))?.txid
+    expect(await moneyOver(world)('look', 'ETH_0_1', id, raw, move)).toMatchObject({ state: 'none' })
+    expect(codesAsked(world, 'getTransactionReceipt')).toEqual([code])
+  })
+
+  it('is read through a code that can send nothing, whatever is asked', async () => {
     const world = both()
     const ask = moneyOver(world)
-    expect(await ask('send', 'ETH_0_1', await signed(SEPOLIA))).toBe('sent')
-    expect(codesAsked(world, 'sendRawTransaction')).toEqual(['SEPOLIA_NET_0_1'])
-    world.calls.length = 0
-    expect(await ask('send', 'ETH_0_1', await signed(1))).toBe('sent')
-    expect(codesAsked(world, 'sendRawTransaction')).toEqual(['ETH_NET_0_1'])
     const raw = await signed(SEPOLIA)
-    const { readSignedTransaction } = await import('../../../../../wallet/eth/eth-signed.js')
-    const id = readSignedTransaction(Uint8Array.from(Buffer.from(raw, 'hex')))?.txid
-    world.calls.length = 0
-    expect(await ask('look', 'ETH_0_1', id, raw, TEST_ETHER)).toMatchObject({ state: 'none' })
-    expect(codesAsked(world, 'getTransactionReceipt')).toEqual(['SEPOLIA_NET_0_1'])
+    await ask('build', 'ETH_0_1', TEST_ETHER, FROM, 40, [], null)
+    await ask('cost', 'ETH_0_1', [TEST_ETHER], FROM)
+    await ask('look', 'ETH_0_1', readSignedTransaction(Uint8Array.from(Buffer.from(raw, 'hex')))?.txid, raw, TEST_ETHER)
+    expect([...new Set(world.calls.map((call) => call.code))].filter((each) => !each.endsWith('_READONLY'))).toEqual([])
   })
 
   it('goes through the Ethereum nodes when they are on Sepolia', async () => {

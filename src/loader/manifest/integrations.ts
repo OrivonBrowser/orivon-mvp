@@ -23,7 +23,7 @@ const ACCOUNT_KEY_KEYS = ['keyList', 'held', 'transport']
 const ACCOUNT_CONTEXT_KEYS = ['chain', 'network', 'maxPayloadSize']
 const ACCOUNT_DESCRIPTOR_KEYS = ['algorithm', 'key', 'context']
 const ACCOUNT_INTEGRATION_KEYS = ['type', 'descriptors']
-const CRYPTO_INTEGRATION_KEYS = ['type', 'codes', 'page', 'assets']
+const CRYPTO_INTEGRATION_KEYS = ['type', 'codes', 'page', 'assets', 'sends']
 const ADDRESS_LIST_INTEGRATION_KEYS = ['type', 'codes', 'paths']
 // Read by `integration-types.ts`.
 export const ADDRESS_LIST_PATH_KEYS = ['code', 'pathTemplate', 'format']

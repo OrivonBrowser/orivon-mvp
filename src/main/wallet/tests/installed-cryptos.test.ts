@@ -70,6 +70,43 @@ describe('the installed Cryptos the wallet reads', () => {
     })
   })
 
+  describe('where a signed transaction goes', () => {
+    const way = { code: 'NOSTR_0_1', node: 'BTC_NET_0_1', fn: 'broadcastTransaction', takes: 'bytes' } as const
+    const sending = (): readonly IntegrationEntry[] => replaced(registry(installed({ ...nostr, sends: [way, { ...way, code: 'ETH_0_1' }] } as Integration, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+
+    it('is what the active Crypto of the code says of it, and nowhere for a code it is not the Crypto of', () => {
+      const { cryptos } = cryptosOf(sending)
+      expect(cryptos.sends('NOSTR_0_1')).toEqual([way])
+      expect(cryptos.sends('ETH_0_1')).toEqual([])
+    })
+
+    it('is nowhere while the Crypto is not the active one, or once it is revoked', () => {
+      expect(cryptosOf(() => registry(installed({ ...nostr, sends: [way] } as Integration, 'NOSTR_0_1'))).cryptos.sends('NOSTR_0_1')).toEqual([])
+      expect(cryptosOf(sending, { revocationOf: () => 'turned off' }).cryptos.sends('NOSTR_0_1')).toEqual([])
+    })
+  })
+
+  describe('what a finished signature is told as', () => {
+    const serving = { signal: new AbortController().signal } as never
+    const finish = async (reply: object, within: never | undefined = serving): Promise<unknown[]> => {
+      const told: unknown[] = []
+      const active = replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+      const { cryptos } = cryptosOf(() => active, { call: () => async () => reply, finished: (code, result, context) => { told.push([code, result, context === serving]) } })
+      await cryptos.clientFor('NOSTR_0_1', within as never)?.finish({ name: 'signTransaction', args: [] }, undefined, new Uint8Array(64), [])
+      return told
+    }
+
+    it('is its answer, for one the Crypto named a transaction, with the call it was made in', async () => {
+      expect(await finish({ ok: true, result: '"02f8"', sent: { id: 'ab' } })).toEqual([['NOSTR_0_1', '02f8', true]])
+    })
+
+    it('is nothing for a signature that is no transaction, one the Crypto refused, or one it named in no shape the standard has', async () => {
+      expect(await finish({ ok: true, result: '"02f8"' })).toEqual([])
+      expect(await finish({ ok: false, reason: 'bad-signature' })).toEqual([])
+      expect(await finish({ ok: true, result: '"02f8"', sent: { id: 5 } })).toEqual([])
+    })
+  })
+
   describe('which Crypto answers', () => {
     it('is the build\'s while the installed one is idle, and the installed one once it is active', () => {
       const idle = registry(installed(nostr, 'NOSTR_0_1'))

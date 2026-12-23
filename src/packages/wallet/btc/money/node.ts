@@ -1,7 +1,7 @@
 // The Bitcoin node and price the money functions ask: the codes of the call being answered (`context.use`), so each read is filed under the call that needed it and runs on the Crypto's own
 // grant. Nothing here names a server: the person's own providers answer, in the person's order. A read that cannot be done throws, so it is never taken for an empty answer.
 import type { CodeHandle, OrivonUse, StandardCode } from '../../../../contracts/index.js'
-import { BTC_PRICE_CODE, BTC_READ_CODE, BTC_SEND_CODE } from '../../integration/declaration.js'
+import { BTC_PRICE_CODE, BTC_READ_CODE } from '../../integration/declaration.js'
 
 export interface Utxo {
   readonly txid: string
@@ -26,8 +26,6 @@ export interface BtcNode {
   transaction: (txid: string) => Promise<Mined | null>
   /** Null when the node does not know the transaction `txid`. */
   outspend: (txid: string, index: number) => Promise<Outspend | null>
-  /** Sends the signed bytes once, and answers the id the node gives for them. */
-  broadcast: (raw: Uint8Array) => Promise<unknown>
   /** The dollars of one bitcoin as decimal text, or undefined when none could be read. */
   price: () => Promise<string | undefined>
 }
@@ -78,7 +76,6 @@ export function createBtcNode (use: OrivonUse): BtcNode {
       if (!isRecord(found) || found['spent'] !== true || typeof found['txid'] !== 'string' || !TXID.test(found['txid']) || !whole(found['confirmations'])) throw unreadable()
       return { spent: true, txid: found['txid'], confirmations: found['confirmations'] }
     },
-    broadcast: async (raw) => await ask(BTC_SEND_CODE, 'broadcastTransaction', [raw]),
     async price () {
       const found = await ask(BTC_PRICE_CODE, 'price', ['USD']).catch((): null => null)
       const price = isRecord(found) ? found['price'] : undefined

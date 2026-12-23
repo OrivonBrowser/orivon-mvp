@@ -12,6 +12,8 @@ import type { Rig } from '../../integrations/tests/install-rig.js'
 import type { MoveExtras } from '../carried-move.js'
 import type { ListedSite } from '../listed.js'
 import { startPreinstalls } from '../start.js'
+import { setupPanelOf } from '../../integration-host/account-panel.js'
+import { ACCOUNT_DECLARATION, BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION } from '../../../packages/wallet/integration/declaration.js'
 import { PUBLISHER, listedFrom } from './site-fixture.js'
 
 const rigs: Rig[] = []
@@ -147,16 +149,27 @@ describe('a copy an earlier build added', () => {
     expect(made.integrations.entries().find((entry) => !entry.builtIn)?.declaration).toMatchObject({ url: 'https://other.example/?q=%s' })
   })
 
-  it('gives a Crypto that only read a chain the broadcast its newer version may do without, and nothing else', async () => {
-    const coin = (...more: string[]): Integration => ({ type: 'crypto', id: 'coin', name: 'Coin', hosting: 'worker', codes: ['BTC_0_1'], entry: 'coin.js', uses: [{ code: 'BTC_NET_0_1_READONLY', optional: true, why: 'Reads.' }, ...more.map((code) => ({ code, optional: true, why: 'Sends.' }))] }) as unknown as Integration
-    const files = { 'coin.js': 'export {}' }
+  it('of the wallet, whose Cryptos named the codes that send among their uses, moves to one that uses none, and its Account has its panel again', async () => {
+    const wallet = [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION].map(({ icon: _picture, ...each }): Integration => each)
+    const files = Object.fromEntries(['panel.html', 'eth-host.js', 'btc-host.js', 'nostr-host.js'].map((path) => [path, 'export {}']))
+    const sending: Readonly<Record<string, string>> = { [ETH_CRYPTO_DECLARATION.id]: 'ETH_NET_0_1', [BTC_CRYPTO_DECLARATION.id]: 'BTC_NET_0_1' }
+    const earlier = wallet.map((each): Integration => {
+      const code = sending[each.id]
+      if (each.type !== 'crypto' || code === undefined) return each
+      const { sends: _ways, ...rest } = each
+      return { ...rest, uses: [...rest.uses ?? [], { code, optional: true, why: 'Sends.' }] }
+    })
+    const ids = wallet.map((each) => each.id)
     const made = rig()
-    await firstStart(made, await build(['coin'], { integrations: [coin()], files }))
-    const usesOf = (): readonly unknown[] => made.integrations.grants.list().find((grant) => grant.principal === integrationPrincipal(ORIGIN, 'coin'))?.uses ?? []
-    expect(usesOf()).toEqual([{ code: 'BTC_NET_0_1_READONLY', groups: ['read'] }])
-    await laterStart(made, await build(['coin'], { integrations: [coin('BTC_NET_0_1')], files, version: '1.1.0' }))
+    const panel = (): string | undefined => setupPanelOf(made.integrations, `${ORIGIN}#${ACCOUNT_DECLARATION.id}`, (origin) => origin === ORIGIN)?.url
+    await firstStart(made, await build(ids, { integrations: earlier, files }))
+    expect(panel()).toBeUndefined()
+    await laterStart(made, await build(ids, { integrations: wallet, files, version: '1.1.0' }))
     expect(noted.map((problem) => problem.detail)).toEqual([])
-    expect(usesOf()).toEqual([{ code: 'BTC_NET_0_1_READONLY', groups: ['read'] }, { code: 'BTC_NET_0_1', groups: ['read', 'broadcast'] }])
+    expect(panel()).toBe(`${ORIGIN}/panel.html`)
+    const granted = made.integrations.grants.list().flatMap((grant) => grant.uses.map((use) => use.code))
+    expect(granted).toContain('ETH_NET_0_1_READONLY')
+    expect(granted.filter((code) => Object.values(sending).includes(code))).toEqual([])
   })
 })
 

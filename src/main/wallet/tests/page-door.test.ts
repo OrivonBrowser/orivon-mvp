@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FIXTURE_DOOR, ORIGIN, request, strangerTools, toolsOf, wire, world } from './page-door-support.js'
 import type { HeldDoor } from '../page-doors.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 
 const connect = { method: 'fixture_connect' }
 const answer = (value: unknown) => ({ do: 'answer', value: wire(value as never) })
@@ -198,11 +199,35 @@ describe('the question of an `ask` step', () => {
   })
 })
 
+describe('the codes a step may name', () => {
+  const calling = (code: string) => (event: any) => event.kind === 'request' ? { do: 'call', state: wire(null), target: JSON.stringify({ code, fn: 'read', args: '[]' }) } : answer(event.kind)
+
+  it('are the coin\'s own and those its door names, called as the page', async () => {
+    for (const code of ['COIN_0_1', 'NET_0_1']) {
+      const tools = toolsOf()
+      expect(await world(calling(code)).host.request(ORIGIN, request('sign'), tools)).toEqual({ ok: true, result: 'done' })
+      expect(tools.call).toHaveBeenCalledWith(code, 'read', [])
+    }
+  })
+
+  it('are never one the Crypto itself uses and its door does not name: it is not called, a page cannot turn the Crypto off by asking, and the report says it once', async () => {
+    const noted: string[] = []
+    setProblemNoter((problem) => { noted.push(`${problem.code ?? ''} ${problem.detail ?? ''}`); return undefined })
+    const w = world(calling('USED_0_1'))
+    const tools = toolsOf()
+    for (let count = 0; count < 5; count += 1) expect(await w.host.request(ORIGIN, request('sign'), tools)).toEqual({ ok: true, result: 'failed' })
+    setProblemNoter(() => undefined)
+    expect(tools.call).not.toHaveBeenCalled()
+    expect(w.strike).not.toHaveBeenCalled()
+    expect(noted).toEqual(['door-code-unnamed fixture: USED_0_1'])
+  })
+})
+
 describe('taking a connection back', () => {
   const revoking = (rows: unknown) => (event: any) => event.kind === 'request' ? { do: 'revoke', state: wire(null), rows: JSON.stringify(rows) } : answer(event.value)
   const rows = [{ code: 'COIN_0_1', group: 'addresses' }, { code: 'NET_0_1', group: 'read' }]
 
-  it('marks the groups of the declared codes it revoked, so a Level 4 site does not connect itself again, and not those of the codes it only uses', async () => {
+  it('marks the groups of the declared codes it revoked, so a Level 4 site does not connect itself again, and not those of the codes its door names', async () => {
     const w = world(revoking(rows))
     const tools = toolsOf()
     expect(await w.host.request(ORIGIN, request('sign'), tools)).toEqual({ ok: true, result: true })

@@ -80,7 +80,7 @@ lower-case hexadecimal digits.
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
 | `account` | Key holding and signing | `descriptors` (required), `hid?`, `camera?` | `page` |
-| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes`, `page?` (at most 4 names pages find the coin under, as data the browser draws them from; this build reads them and draws none), `assets?` (at most 64 coins and tokens that can be held and paid with it; this build reads them and uses none) | `page` |
+| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes`, `page?` (at most 4 names pages find the coin under, as data the browser draws them from; `codes` of one names the node codes its requests may call as the page), `assets?` (at most 64 coins and tokens that can be held and paid with it), `sends?` (at most 8 node functions the browser itself sends a signed payment through) | `page` |
 | `address-list` | Addresses for a crypto code | `codes`, `paths?` (only with `data`: section Hosting shapes) | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_2` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `tunnelOnly?`, `net?` | `page` |
@@ -553,7 +553,9 @@ the others of the same site still are.
 gathering, tunnel, protocol) uses no code that reaches keys, addresses, an Account or payments. A type that holds
 keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
 whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
-profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
+profile, prices and scores. It uses no group in section `write` (what a crypto names in `sends` and in the `codes` of a page's name is no
+use of its own: the browser sends what the person signed, and a page's request runs on the page's grants;
+`main/integrations/crypto-nodes.ts` holds both to Orivon's codes of a chain's nodes), and no read whose argument picks the party
 it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may use those, and the prompt
 names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
 A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
