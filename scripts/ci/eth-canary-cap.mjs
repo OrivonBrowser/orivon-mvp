@@ -18,17 +18,21 @@ const HOSTING = Object.keys(RANGES.networks)
 const FIRST_BEACON = 'ethereum-beacon-api.publicnode.com'
 const LOOKUPS = 'delegated-ipfs.dev'
 
+const CUT_CONTENT = 'the site\'s blocks come from gateways in the ranges that freeze, and a block over 16 kB never ends'
+const CUT_CHAIN = 'the light client\'s first answers are over 16 kB each, and no beacon server gives them in parts'
+const BLOCKED = 'with the first beacon server refused the second one\'s block is often too old, and with every DNS-over-HTTPS server dropped the site\'s providers are not found'
+
 /**
  * `cap` names the networks whose connections freeze, or `all` for every connection there is. `strict-` rows are the kinds
  * of blocking a strict country uses at once; `doh` is every DNS-over-HTTPS server the browser could ask, given by the caller.
  * @param {{ drop: string[], ips: string[] }} doh
  */
 export const capRows = (doh) => {
-  const strict = { filtered: FILTERED, block: { ...doh, reject: [FIRST_BEACON, LOOKUPS] } }
+  const strict = { known: BLOCKED, filtered: FILTERED, block: { ...doh, reject: [FIRST_BEACON, LOOKUPS] } }
   return [
-    { id: 'cap-16k-cloudflare', cap: ['cloudflare'] },
-    { id: 'cap-16k-hosting', cap: HOSTING },
-    { id: 'cap-16k-all', cap: 'all' },
+    { id: 'cap-16k-cloudflare', cap: ['cloudflare'], known: CUT_CONTENT },
+    { id: 'cap-16k-hosting', cap: HOSTING, known: CUT_CONTENT },
+    { id: 'cap-16k-all', cap: 'all', known: CUT_CHAIN },
     { id: 'strict-dns-first', ...strict },
     { id: 'strict-all', ...strict, cap: HOSTING }
   ]
