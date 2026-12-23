@@ -1,6 +1,6 @@
-// What each mode of an AI agent does to a call, as one table: the browser's gate reads it to answer a call, and the built-in agent reads it to tell its
+// What each mode of an AI agent does to a call, as one table: the browser's gate reads it to answer a call, and the agent's package reads it to tell its
 // model what a call will ask in the mode it is in, so the words and the questions never disagree. The mode in the person's words (its name and the one
-// line saying what it changes) is here too, for the picker and for the built-in agent's panel to say the same. Pure; the person's choice of mode, where it
+// line saying what it changes) is here too, for the picker and for an agent's panel to say the same. Pure; the person's choice of mode, where it
 // is kept and how it is drawn are `../main/agent-floor/`'s.
 import type { AgentMode } from '../contracts/index.js'
 import type { AgentFloor } from './floors.js'

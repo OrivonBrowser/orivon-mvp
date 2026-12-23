@@ -25,6 +25,7 @@ import type { EmbeddedPacket } from '../../../src/main/preinstalled/store.js'
 import { listedFiles } from '../../../src/main/shipped-bundle/listed-files.js'
 import type { PacketContent, PacketListing } from '../../../src/main/shipped-bundle/packet.js'
 import { SHIPPED_INTEGRATIONS_DIR, embedPayload, shippedRecord } from './embed-bundle-plugin.js'
+import { buildDataPlugin } from './agent-build-data.js'
 import { heliosClockProblem } from './helios-chunk.js'
 import { pageScript } from './page-script.js'
 
@@ -137,7 +138,7 @@ function filesOf (root: string, listing: PacketListing, content: PacketContent):
 
 async function builtPacket (root: string, packagesDir: string, listing: PacketListing): Promise<BuiltPacket> {
   const content = await packetContent(root, packagesDir, listing.name)
-  const scripts = Object.fromEntries(await Promise.all(Object.entries(content.scripts).map(async ([path, source]) => [path, await pageScript(root, source, 'orivonPacket')] as const)))
+  const scripts = Object.fromEntries(await Promise.all(Object.entries(content.scripts).map(async ([path, source]) => [path, await pageScript(root, source, 'orivonPacket', [buildDataPlugin(root)])] as const)))
   const problem = heliosClockProblem(Object.entries(scripts).map(([path, code]) => ({ url: `${originOf(listing)}${path}`, code })), listing.name === 'helios' ? 1 : undefined)
   if (problem !== undefined) throw new Error(`${listing.name}: ${problem}`)
   return await assemblePacket(listing, content, scripts, filesOf(root, listing, content))

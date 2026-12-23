@@ -1,5 +1,5 @@
-// The AI agent list: the one in use reads Default, each other reads Idle beside Make default. The agent that comes with the browser is a
-// row like any other and is never removed, so the list is never empty. Choosing another is asked in a panel first (main asks). Above the
+// The AI agent list: the one in use reads Default, each other reads Idle beside Make default. The list is empty once
+// the person has removed every agent. Choosing another is asked in a panel first (main asks). Above the
 // rows, the switch that lets an agent run at all: off until the person turns it on.
 import { h } from '../../shared/dom.js'
 import { AGENT_SWITCH_TITLE, agentSwitchDetail } from '../agent-words.js'

@@ -29,7 +29,7 @@ import {
   framedOverlay, holdCall, hostPages, hostState, live, PANEL_URL, panelPage, panelPages, recordScores, reportedAgent, scoreCalls, sidePanel, slowCallOpen,
   slowCallsWithdrawn, SLOW_SITE, toggleAgent, viewAt
 } from './ai-agent-panel-support.js'
-import { treeOf } from './builtin-agent-workspace-support.js'
+import { treeOf } from '../../src/packages/agent/e2e/builtin-agent-workspace-support.js'
 import { seam } from './channel-support.js'
 import { KINDS, startProbes } from './seal-probe-support.js'
 import type { Kind } from './seal-probe-support.js'

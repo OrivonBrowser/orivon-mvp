@@ -52,8 +52,8 @@ its module) and stops the build when a new version of the bundler names another.
 bundler's module and the packages of the set are text inside its script, and the bundler is run in the worker's own thread. (5) The
 resolver answers every import from the files the page handed over, so a path that leaves the folder, an address and a package outside
 the set are refused before any file is read. The first two are the browser's, tested by the specs of the sealed agent; the last
-three are tested here (`tests/resolve.test.ts`, `tests/run.test.ts`, `src/main/builtin-agent/tests/bundle.test.ts` and
-`build-worker.test.ts`) and in the real shell (`test/integrations/e2e-builtin-ai-agent-build.test.ts`, where a worker the page starts
+three are tested here (`tests/resolve.test.ts`, `tests/run.test.ts`, `src/packages/agent/tests/bundle.test.ts` and
+`build-worker.test.ts`) and in the real shell (`src/packages/agent/e2e/e2e-builtin-ai-agent-build.test.ts`, where a worker the page starts
 is refused every way out and the loopback server it tries sees nothing).
 
 **The bundler's module is carried as data in the worker's script, and named by a library reference, not served as a file.** A

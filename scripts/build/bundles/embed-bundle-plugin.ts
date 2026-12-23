@@ -1,11 +1,10 @@
-// Makes a shipped integration's files and their pin when the main build starts, and puts them into the one file of the browser's own code that
-// carries them. Fails the build rather than ship the placeholder, or a browser whose carrying file this never saw: an integration with no files
-// cannot run. Beside the build it writes `shipped-integrations/<name>.json`, the id a provider is asked about that integration under, so a
-// release reads the id of what it ships instead of working it out.
+// Makes a payload when the main build starts, and puts it into the one file of the browser's own code that carries it. Fails the build rather than
+// ship the placeholder, or a browser whose carrying file this never saw. It also names the record the build writes beside itself for each
+// integration it ships (`shipped-integrations/<name>.json`): the id a provider is asked about it under, so a release reads the id of what it
+// ships instead of working it out.
 import { resolve } from 'node:path'
 import { normalizePath } from 'vite'
 import type { Plugin } from 'vite'
-import type { EmbeddedBundle } from '../../../src/main/shipped-bundle/assemble.js'
 import { EMBEDDED_DIR, storedPayload } from '../../../src/main/shipped-bundle/stored-payload.js'
 import { integrationIdOf } from '../../../src/trust/integration-subject.js'
 
@@ -25,17 +24,8 @@ export interface EmbedPayloadOptions<T> {
   readonly emit: (payload: T) => readonly { readonly fileName: string, readonly source: string | Uint8Array }[]
   /** What of the payload goes into the carrying file, when that is less than what `emit` writes; the whole payload when absent. */
   readonly carried?: (payload: T) => unknown
-  /** What a caller reads of the payload without parsing it: each entry's name in the carrying file, which it must hold exactly once, and the text it becomes. Made from the same payload as `carried`, so the two cannot differ. */
-  readonly apart?: readonly { readonly placeholder: string, readonly of: (payload: T) => string }[]
   /** Runs once the build has written its output to `outDir`, over the payload `emit` wrote from; a throw fails the build, so a file that did not land as made is not shipped. */
   readonly written?: (outDir: string, payload: T) => void | Promise<void>
-}
-
-export interface EmbedBundleOptions extends Pick<EmbedPayloadOptions<EmbeddedBundle>, 'name' | 'placeholder' | 'file' | 'sources' | 'make'> {
-  /** The id the integration's declaration has inside the bundle: with the bundle's hash it names the integration to a provider. */
-  readonly declarationId: string
-  /** The name the carrying file holds in place of the bundle's hash, which is read without the bundle. */
-  readonly hashPlaceholder: string
 }
 
 /**
@@ -59,7 +49,7 @@ export interface ShippedIntegrationRecord {
 }
 
 /** The record of one shipped bundle, or throws when its hash and declaration id name no integration. */
-export function shippedRecord (name: string, declarationId: string, bundle: Pick<EmbeddedBundle, 'origin' | 'bundleHash'>): ShippedIntegrationRecord {
+export function shippedRecord (name: string, declarationId: string, bundle: { readonly origin: string, readonly bundleHash: string }): ShippedIntegrationRecord {
   const id = integrationIdOf({ kind: 'pinned', bundleHash: bundle.bundleHash, declarationId })
   if (id === undefined) throw new Error(`${name}: the bundle hash ${bundle.bundleHash} and the declaration id ${declarationId} name no integration`)
   return { name, id, declarationId, origin: bundle.origin, bundleHash: bundle.bundleHash }
@@ -69,26 +59,12 @@ export function shippedRecord (name: string, declarationId: string, bundle: Pick
 export const shippedRecordFiles = (records: readonly ShippedIntegrationRecord[]): readonly { readonly fileName: string, readonly source: string }[] =>
   records.map((record) => ({ fileName: `${SHIPPED_INTEGRATIONS_DIR}/${record.name}.json`, source: `${JSON.stringify(record, null, 2)}\n` }))
 
-/** `embedPayload` for a shipped integration's bundle: the record beside the build says the id a provider is asked about it under. */
-export function embedBundle (root: string, { name, placeholder, hashPlaceholder, file, sources, declarationId, make }: EmbedBundleOptions): Plugin {
-  return embedPayload(root, {
-    name,
-    placeholder,
-    file,
-    sources,
-    make,
-    apart: [{ placeholder: hashPlaceholder, of: (bundle) => bundle.bundleHash }],
-    emit: (bundle) => shippedRecordFiles([shippedRecord(name, declarationId, bundle)])
-  })
-}
-
 /** Puts what `make` returns, as JSON text, in the one file that carries it, and fails the build rather than ship the placeholder or a browser that never saw the file. */
-export function embedPayload<T> (root: string, { name, placeholder, file, sources, make, emit, carried, apart = [], written }: EmbedPayloadOptions<T>): Plugin {
+export function embedPayload<T> (root: string, { name, placeholder, file, sources, make, emit, carried, written }: EmbedPayloadOptions<T>): Plugin {
   const carrying = normalizePath(resolve(root, file))
   let payload: Promise<T> | undefined
   let embedded = false
   let stored: { readonly fileName: string, readonly source: string } | undefined
-  const names = [placeholder, ...apart.map((each) => each.placeholder)]
   return {
     name: `orivon:${name}`,
     enforce: 'post',
@@ -100,24 +76,19 @@ export function embedPayload<T> (root: string, { name, placeholder, file, source
     },
     async transform (source, id) {
       if (normalizePath(id.split('?')[0] ?? id) !== carrying) return null
-      for (const each of names) {
-        const uses = source.split(each).length - 1
-        if (uses !== 1) throw new Error(`${carrying} must name ${each} exactly once, not ${String(uses)} times`)
-      }
+      const uses = source.split(placeholder).length - 1
+      if (uses !== 1) throw new Error(`${carrying} must name ${placeholder} exactly once, not ${String(uses)} times`)
       payload ??= make(root)
       const made = await payload
       const json = JSON.stringify(carried === undefined ? made : carried(made))
       if (json.length > INLINE_LIMIT) stored = { fileName: `${EMBEDDED_DIR}/${name}.json`, source: json }
       const text = JSON.stringify(stored === undefined ? json : storedPayload(stored.fileName, json))
       embedded = true
-      // The values read apart go in first: the payload's own text may hold any name.
-      const withApart = apart.reduce((code, { placeholder: each, of }) => code.replace(each, () => JSON.stringify(of(made))), source)
-      return { code: withApart.replace(placeholder, () => text), map: null }
+      return { code: source.replace(placeholder, () => text), map: null }
     },
     async generateBundle (_options, output) {
       const chunks = Object.values(output).filter((each) => each.type === 'chunk')
-      const left = names.find((each) => chunks.some((chunk) => chunk.code.includes(each)))
-      if (left !== undefined) throw new Error(`${left} is left in the build`)
+      if (chunks.some((chunk) => chunk.code.includes(placeholder))) throw new Error(`${placeholder} is left in the build`)
       if (!embedded && chunks.some((chunk) => chunk.isEntry && chunk.name === 'index')) throw new Error(`the browser was built without the files of ${name}: ${carrying} was never transformed`)
       if (embedded && payload !== undefined) {
         for (const { fileName, source } of [...emit(await payload), ...(stored === undefined ? [] : [stored])]) this.emitFile({ type: 'asset', fileName, source })

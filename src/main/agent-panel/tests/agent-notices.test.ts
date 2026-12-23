@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { noticeOf } from '../agent-notices.js'
 import type { AgentState } from '../agent-page.js'
 
-const ready: AgentState = { kind: 'ready', page: { principal: 'integration:https://a.example#helper', origin: 'https://a.example', declarationId: 'helper', name: 'Helper', site: 'a.example', builtIn: false, url: 'https://a.example/panel.html' } }
+const ready: AgentState = { kind: 'ready', page: { principal: 'integration:https://a.example#helper', origin: 'https://a.example', declarationId: 'helper', name: 'Helper', site: 'a.example', url: 'https://a.example/panel.html' } }
 
 describe('what the AI agent entry says when it has no page', () => {
-  it('says plainly that no agent is in use and points to Integrations, AI agent, and offering the one that comes with Orivon', () => {
+  it('says plainly that no agent is in use and points to Integrations, AI agent, where one is turned on or added', () => {
     const notice = noticeOf({ kind: 'none' })
     expect(notice.text).toContain('No AI agent is in use')
     expect(notice.text).toContain('Integrations, AI agent')
-    expect(notice.text).toContain('the one that comes with Orivon')
+    expect(notice.text).toContain('Turn one on, or add one a site offers')
     expect(notice.link).toEqual({ label: 'Open Integrations, AI agent', goes: 'integrations' })
   })
 

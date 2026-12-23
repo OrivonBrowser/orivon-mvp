@@ -114,8 +114,22 @@ export interface DoorCarry {
   readonly keeps: string
 }
 
-export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry | PaymentCarry | DoorCarry
+/**
+ * A built-in row that an earlier build ran with a principal of its own, and the declaration of this packet that took it over. The person's switch for the row, its private
+ * windows choice, what they allowed it and the mode they chose for it are given to the new row once, when the profile first holds it.
+ */
+export interface BuiltInCarry {
+  /** The earlier row's id. */
+  readonly builtIn: string
+  /** The address the earlier build ran it at, whose principal for this declaration id holds its grants. */
+  readonly earlierOrigin: string
+  /** The declaration of this packet that took over, with the same id the earlier row declared. */
+  readonly declaration: string
+}
 
+export type PacketCarry = BuiltInCarry | RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry | PaymentCarry | DoorCarry
+
+export const isBuiltInCarry = (carry: PacketCarry): carry is BuiltInCarry => 'builtIn' in carry
 export const isDoorCarry = (carry: PacketCarry): carry is DoorCarry => 'keeps' in carry
 export const isPaymentCarry = (carry: PacketCarry): carry is PaymentCarry => 'payment' in carry
 export const isRowCarry = (carry: PacketCarry): carry is RowCarry => 'from' in carry

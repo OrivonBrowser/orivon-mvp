@@ -13,7 +13,7 @@ const TITLE = 'Actions'
 const backKey = (id: string): string => `use-built-in:${id}`
 const clearKey = (id: string): string => `clear-data:${id}`
 
-/** Deletes what a built-in keeps of its own (the AI agent's conversations); the row stays. */
+/** Deletes what a row keeps of its own (an AI agent's conversations); the row stays. */
 function clearButton (ctx: PageContext, id: string, name: string): HTMLElement {
   const armed = isArmed(clearKey(id))
   const button = h('button', {
@@ -64,8 +64,9 @@ export const actionsSection: EntrySection = {
         }
       })
     if (remove !== null) remove.dataset['focus'] = `${entry.id}:remove`
-    if (back === null && remove === null) return null
+    const clear = entry.canClearData === true && !ctx.isPrivate ? clearButton(ctx, entry.id, entry.name) : null
+    if (back === null && remove === null && clear === null) return null
     const warning = remove === null || entry.removeWarning === undefined ? null : h('p', { className: 'entry-line entry-remove-warning', textContent: entry.removeWarning })
-    return frame('actions', TITLE, h('div', { className: 'entry-actions' }, warning, back, remove))
+    return frame('actions', TITLE, h('div', { className: 'entry-actions' }, warning, back, clear, remove))
   }
 }

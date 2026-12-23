@@ -6,8 +6,8 @@ import { swarmNodePageSiteFiles } from '../apps/integrations/node-pages/swarm-si
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { launchWithNode } from './builtin-agent-codes-support.js'
-import type { CodesRun } from './builtin-agent-codes-support.js'
+import { launchWithNode } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import type { CodesRun } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
 import { principalOf, seam } from './model-support.js'
 
 /** What a read the node was given named: the function, the reference and the path (empty when none). */

@@ -1,10 +1,8 @@
 # `src/main/agent-panel/`: the AI agent in the side panel
 
-**What lives here.** The AI agent in use is an entry of the side panel in every window. It is an installed agent, or the one that
-comes with the browser ([`../builtin-agent/`](../builtin-agent/)), which the entry treats alike. Choosing it from the picker, the
+**What lives here.** The AI agent in use is an entry of the side panel in every window: an installed agent, the one the browser brings being one of them. Choosing it from the picker, the
 toolbar button or the shortcut shows the agent's panel page, a page of the agent's own bundle, in a view in the agent's host
-session beside the page, under a frame the browser draws (the agent's name and site, the mode it is in, a full view, Stop). The built-in agent's
-frame says it comes with Orivon where an installed agent's names its site. The agent's hidden
+session beside the page, under a frame the browser draws (the agent's name and site, the mode it is in, a full view, Stop). The agent's hidden
 host is never started twice: each window's panel is another view on the one host. The entry and the toolbar button are there in
 every window whether or not an agent is set up: with no agent in use, or with AI agents turned off, the entry shows a notice that
 says so and links to where the person can change it; a private window with no agent allowed there says only that, since it is
@@ -12,6 +10,7 @@ allowed from a normal window.
 
 | File | Job |
 |---|---|
+| `delete-data.ts` | "Delete its data" on an agent's row: closes its panels and ends its host with its session cleared |
 | `agent-page.ts` | Pure: which agent a window offers (`chosenAgent`), the state of the entry (`agentStateOf`: ready, off, unavailable, none) and the address of the panel page |
 | `agent-notices.ts` | Pure: the sentence and the link of each notice the entry shows |
 | `agent-modes.ts` | Starts the store of each agent's mode over the registry, forgets the entry of an agent that is removed, and reads each agent's mode for the report. No Electron import |
@@ -39,7 +38,7 @@ The next open starts a new host, so the agent starts fresh. What the agent was s
 **A quit ends the agents' calls first, and nothing else.** The installer's `before-quit` listener is prepended, so it runs before the
 handler that holds the quit while the stores flush and the hosts are shut down. It answers the calls of every AI agent `closed`,
 as a Stop does, and leaves their panels and hosts to leave with the browser. Without it the model's host would go first and fail the
-agent's request with a fault of its own, which the built-in agent's page would keep as a task that failed; answered `closed`, the
+agent's request with a fault of its own, which an agent's page would keep as a task that failed; answered `closed`, the
 page reads it as a stop, and a task it had no time to write is shown as stopped when the agent starts again. Any other caller's calls
 end as they did.
 
@@ -52,7 +51,7 @@ that builds them. `agent-page.ts`, `agent-notices.ts`, `agent-work.ts`, `agent-e
 [`../integrations/`](../integrations/) (the registry rows, the agent switch), [`../side-panel/`](../side-panel/) (the guest
 slot), [`../agent-floor/`](../agent-floor/) (the mode store through `seat.ts`, the words in `modes.ts`), [`../shell/question/`](../shell/question/) (Auto's question), [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) (where it states the agent for the bug report),
 [`../shell/`](../shell/) (the installer type, windows), [`../../loader/fetch/bundle.ts`](../../loader/fetch/bundle.ts) (the
-panel page's path inside the bundle), [`../../contracts/`](../../contracts/) (the shape of `orivonAgentPanel`), [`../../broker/policy/picker-blocklist.ts`](../../broker/policy/picker-blocklist.ts) (the folders a save is refused). The router's `cancelCallsOf` reaches it as a function the installer passes in. `dataDeleted` is how the built-in agent's "Delete its data" ([`../../packages/agent/integration/delete-data.ts`](../../packages/agent/integration/delete-data.ts)) tells each window on the entry that what the agent kept is gone.
+panel page's path inside the bundle), [`../../contracts/`](../../contracts/) (the shape of `orivonAgentPanel`), [`../../broker/policy/picker-blocklist.ts`](../../broker/policy/picker-blocklist.ts) (the folders a save is refused). The router's `cancelCallsOf` reaches it as a function the installer passes in. `dataDeleted` is how "Delete its data" on an agent's row (`delete-data.ts`) tells each window on the entry that what the agent kept is gone.
 
 **What it must never import.** The renderer, or the agent loop and the model of the agent: this folder shows and ends an
 agent's page, and what the agent does inside it is the agent's own.

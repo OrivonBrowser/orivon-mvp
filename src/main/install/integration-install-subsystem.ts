@@ -27,7 +27,7 @@ import { installedOrigins, putBackHeldForTest, putBackInstalled } from './put-ba
 import { createTurns } from '../integrations/turns.js'
 import { withFirstPassWrites } from '../preinstalled/first-pass-writes.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
-import { addsOf, carriedPacketsOf, isOfferedOnly, listedSites, pairedNamesOf, readListed, rowCarriesOf, shelfPackagesOf } from '../preinstalled/listed.js'
+import { addsOf, builtInCarriesOf, carriedPacketsOf, isOfferedOnly, listedSites, pairedNamesOf, readListed, rowCarriesOf, shelfPackagesOf } from '../preinstalled/listed.js'
 import { listedIconOf } from '../preinstalled/listed-icon.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
@@ -316,7 +316,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
     const declarations = (await reading).declarations
     const firstPass = addPackets()
-    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, listedIcon: listedIconOf(listed.packets), resolverRows, rowCarries: rowCarriesOf(), carriedPacket: carriedPacketsOf(listed.packets), firstPass, putBack })
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, listedIcon: listedIconOf(listed.packets), resolverRows, rowCarries: rowCarriesOf(), builtInCarries: builtInCarriesOf(), carriedPacket: carriedPacketsOf(listed.packets), firstPass, putBack })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     // Nothing is released when putting back failed: what the rows and records say is then in doubt.

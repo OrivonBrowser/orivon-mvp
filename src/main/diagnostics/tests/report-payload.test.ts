@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDiagnostics } from '../diagnostics-facts.js'
-import { MAX_INCLUDED_TASK_BYTES } from '../../../packages/agent/integration/last-task.js'
-import { agentTaskText, TASK_BEGIN, TASK_END } from '../agent-task-text.js'
-import { buildPayload, cut, fitDiagnostics, isSendable, LIMITS, previewText, taskBlock, wireBody, wireVersion } from '../report-payload.js'
+import { buildPayload, cut, fitDiagnostics, isSendable, LIMITS, previewText, wireBody, wireVersion } from '../report-payload.js'
 import { formatArgs, logLines } from '../log-ring.js'
 import type { LogLevel } from '../log-ring.js'
 import { forgetSecrets, noteSecret } from '../secret-scrub.js'
@@ -417,71 +415,5 @@ describe('cut', () => {
   it('leaves short text alone', () => {
     expect(cut('abc', 5)).toBe('abc')
     expect(cut('abcdef', 5)).toBe('abcde')
-  })
-})
-
-describe('the AI agent\'s last task, which the person may include', () => {
-  const TASK = agentTaskText({ state: 'done', message: 'Read /home/ann/notes.txt please', answer: 'It says: buy milk.', tokens: 700, steps: [{ tokens: 700, calls: [{ label: 'IPFS_0_2 get', outcome: 'ok' }] }] })
-  const on = { ...CHOICES, agentTask: true }
-
-  it('is not in the report unless the person ticked it, whatever the report was given', () => {
-    const payload = buildPayload(sources({ agentTask: TASK }))
-    expect(CHOICES.agentTask).toBe(false)
-    expect(payload.description).toBe('It crashed.')
-    expect(JSON.stringify(payload)).not.toMatch(/buy milk|notes\.txt|IPFS_0_2/)
-    expect(taskBlock(sources({ agentTask: TASK }))).toBeNull()
-  })
-
-  it('is put after the person\'s words under its marks, as part of the description, when they ticked it', () => {
-    const payload = buildPayload(sources({ choices: on, agentTask: TASK }))
-    expect(payload.description.startsWith('It crashed.\n\n' + TASK_BEGIN)).toBe(true)
-    expect(payload.description.endsWith(TASK_END)).toBe(true)
-    expect(payload.description).toContain('> It says: buy milk.')
-    expect(Object.keys(payload)).toEqual(TOP_LEVEL)
-  })
-
-  it('is shown by the preview, which is the report', () => {
-    expect(previewText(buildPayload(sources({ choices: on, agentTask: TASK })))).toContain('It says: buy milk.')
-  })
-
-  it('adds nothing when ticked and there is no task', () => {
-    expect(buildPayload(sources({ choices: on })).description).toBe('It crashed.')
-  })
-
-  it('has the home directory out of it, as out of every field', () => {
-    const description = buildPayload(sources({ choices: on, agentTask: TASK })).description
-    expect(description).toContain('Read ~/notes.txt please')
-    expect(description).not.toContain('/home/ann')
-  })
-
-  it('has a noted key out of it', () => {
-    noteSecret('0123456789abcdef0123456789abcdef')
-    try {
-      expect(buildPayload(sources({ choices: on, agentTask: `${TASK_BEGIN}\n> my key is 0123456789abcdef0123456789abcdef\n${TASK_END}` })).description).not.toContain('0123456789abcdef0123456789abcdef')
-    } finally {
-      forgetSecrets()
-    }
-  })
-
-  it('leaves the person\'s words whole when they fit with it, and cuts their words, not the task, when they do not', () => {
-    const words = 'w'.repeat(LIMITS.description)
-    const description = buildPayload(sources({ choices: { ...on, description: words }, agentTask: TASK })).description
-    expect(description.length).toBeLessThanOrEqual(LIMITS.description)
-    expect(description.endsWith(taskBlock(sources({ choices: on, agentTask: TASK })) ?? 'missing')).toBe(true)
-    expect(description.startsWith('w')).toBe(true)
-  })
-
-  it('never takes more than the bound of the task, and never goes over the length the server takes', () => {
-    const huge = `${TASK_BEGIN}\n${'x'.repeat(50_000)}\n${TASK_END}`
-    const description = buildPayload(sources({ choices: { ...on, description: 'y'.repeat(LIMITS.description) }, agentTask: huge })).description
-    expect(description.length).toBeLessThanOrEqual(LIMITS.description)
-    expect(MAX_INCLUDED_TASK_BYTES).toBeLessThan(LIMITS.description / 2)
-  })
-
-  it('is not enough to send: the person has to say what happened too', () => {
-    const payload = buildPayload(sources({ choices: { ...on, description: '  ' }, agentTask: TASK }))
-    expect(isSendable(payload)).toBe(true)
-    expect(isSendable(payload, { description: '  ' })).toBe(false)
-    expect(isSendable(payload, { description: 'It crashed.' })).toBe(true)
   })
 })

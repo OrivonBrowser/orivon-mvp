@@ -285,6 +285,16 @@ describe('the question for an update', () => {
     expect(promptItemsOf(made.deps.standards, update).map((item) => item.name)).toEqual(['Site search'])
   })
 
+  it('says that an AI agent holds the wallet beside the web when the update adds the second of the two, which the rows of the update alone do not show', async () => {
+    const agent = (...codes: string[]): Integration => ({ type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'agent.html', uses: codes.map((code) => ({ code, why: 'Needed.' })) }) as unknown as Integration
+    const update = await updateOf(agent('ETH_0_1'), agent('ETH_0_1', 'WEB_FETCH_0_1'), 'agent.html')
+    expect(update.refusals).toEqual([])
+    const items = promptItemsOf((rigs.at(-1) as Rig).deps.standards, update)
+    expect(items.map((item) => item.uses.map((use) => use.code))).toEqual([['WEB_FETCH_0_1']])
+    const content = describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items, asks: true })
+    expect(content.question.facts).toContain('It can read the web and ask you to sign or pay: every payment and signature still needs your press.')
+  })
+
   it('lists every integration when it is asked only because a new one needs the new files', async () => {
     const { made, update } = await planned({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } }, { version: '2.0.0' })
     expect(update.asks).toBe(false)
