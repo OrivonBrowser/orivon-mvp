@@ -16,6 +16,7 @@ import { assertNoElectronSurvivors, launchElectron, mainOutput } from '../../../
 import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
 import { activeTabInfo, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
+import { reportSaying } from '../../helios/e2e/helios-page-support.js'
 
 const LIVE = process.env['ORIVON_OG_LIVE'] === '1'
 
@@ -140,7 +141,8 @@ describe.skipIf(!LIVE)('.og names on mainnet, live', () => {
   }
 
   beforeAll(async () => {
-    app = await launchElectron({ appPath: '.', env: { ...REAL_IPFS_NODE, ORIVON_ETH_LIGHT_CLIENT: 'on' } })
+    // The answers are off because they stand a fixture in for the public gateways, which no real site opens through.
+    app = await launchElectron({ appPath: '.', env: { ...REAL_IPFS_NODE, ORIVON_TEST_PROVIDER_ANSWERS: 'off', ORIVON_ETH_LIGHT_CLIENT: 'on' } })
     const running = app
     expect(await waitFor(async () => await shellWindowCount(running) === 2)).toBe(true)
     chrome = findChrome(running)
@@ -160,11 +162,9 @@ describe.skipIf(!LIVE)('.og names on mainnet, live', () => {
     const typedAt = Date.now()
     await chrome.click('#address')
     await chrome.fill('#address', CONTENT_NAMES[0] as string)
-    const synced = await waitFor(() => /light client synced at block \d+/.test(mainOutput(running)), SYNC_WITHIN_MS)
-    const syncMs = Date.now() - typedAt
-    const block = /light client synced at block (\d+)/.exec(mainOutput(running))?.[1]
-    console.log(`[og live] light client synced=${String(synced)} after ${String(syncMs)} ms at block ${String(block)}`)
-    expect(synced, 'the light client followed the chain').toBe(true)
+    const said = /Light client: [^.]*\./.exec(await reportSaying(running, /Light client: synced/, SYNC_WITHIN_MS))?.[0]
+    console.log(`[og live] ${String(said)} Read ${String(Date.now() - typedAt)} ms after the name was typed`)
+    expect(said, 'the light client followed the chain').toMatch(/Light client: synced/)
   }, SYNC_WITHIN_MS + 30_000)
 
   it.each(CONTENT_NAMES.map((name) => [name]))('opens %s from IPFS under its own name, within 30 s of the light client following the chain', async (name) => {

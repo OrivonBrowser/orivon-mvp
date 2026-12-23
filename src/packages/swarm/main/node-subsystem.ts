@@ -48,5 +48,5 @@ export function swarmChoiceFlipped (): boolean {
 
 /** Gives the node to the list core follows: the verifier host is told of it, the popover shows where it listens, and a flip of the person's choice puts the host to sleep. */
 export function lendSwarmNode (): void {
-  addLocalNode({ name: SWARM_NODE_IDENTITY.name, node: swarmNode, endpointRow: 'Swarm node, on this computer', endpointName: "Orivon's Swarm node", choiceFlipped: swarmChoiceFlipped })
+  addLocalNode({ name: SWARM_NODE_IDENTITY.name, node: swarmNode, endpointRow: 'Swarm node, on this computer', endpointName: "Orivon's Swarm node", choiceFlipped: swarmChoiceFlipped, reads: { network: 'Swarm', schemes: ['bzz:'] } })
 }

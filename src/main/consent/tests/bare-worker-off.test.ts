@@ -56,18 +56,45 @@ describe('BareWorkerOff', () => {
 
   it.each([
     ['text that is not JSON', 'nope'],
+    ['an empty file', ''],
     ['a list of another version', JSON.stringify({ version: 2, off: [A] })],
-    ['no list', JSON.stringify({ version: 1 })]
-  ])('reads %s as nothing turned off and says why', (_name, text) => {
-    writeFileSync(file.replace('nested/', ''), text)
-    const store = new BareWorkerOff(file.replace('nested/', ''))
-    expect(store.has(A)).toBe(false)
+    ['no list', JSON.stringify({ version: 1 })],
+    ['a list with an entry that is no text', JSON.stringify({ version: 1, off: [A, 5] })],
+    ['a list with an absurdly long entry', JSON.stringify({ version: 1, off: ['x'.repeat(400)] })],
+    ['a list longer than any this browser keeps', JSON.stringify({ version: 1, off: Array.from({ length: 10_001 }, (_, n) => `https://k51${String(n)}.ipns.orivon`) })]
+  ])('takes %s for a record that was lost: every origin is off until it is turned on, and why is said', (_name, text) => {
+    const path = join(folder, 'f.json')
+    writeFileSync(path, text)
+    const store = new BareWorkerOff(path)
+    expect(store.has(B)).toBe(true)
+    expect(store.unsure(B)).toBe(true)
+    expect(store.status().lastError).toMatch(/could not be read, so each is off until it is turned on/)
+  })
+
+  it('takes a file that is there and cannot be opened for a lost record too', () => {
+    const store = new BareWorkerOff(folder)
+    expect(store.has(A)).toBe(true)
     expect(store.status().lastError).toMatch(/could not be read/)
   })
 
-  it('takes only origins that are text and not absurdly long', () => {
-    writeFileSync(join(folder, 'f.json'), JSON.stringify({ version: 1, off: [A, 5, null, 'x'.repeat(400)] }))
-    expect(new BareWorkerOff(join(folder, 'f.json')).status().off).toEqual([A])
+  it('keeps the entries of a damaged list that can be read as turned off by the person', () => {
+    writeFileSync(join(folder, 'f.json'), JSON.stringify({ version: 1, off: [A, null] }))
+    const store = new BareWorkerOff(join(folder, 'f.json'))
+    expect(store.status().off).toEqual([A])
+    expect([store.unsure(A), store.unsure(B)]).toEqual([false, true])
+  })
+
+  it('remembers in the file that the record was lost, so turning one origin on does not turn the others on at the next start', () => {
+    const path = join(folder, 'f.json')
+    writeFileSync(path, 'nope')
+    new BareWorkerOff(path).set(A, false)
+    const again = new BareWorkerOff(path)
+    expect([again.has(A), again.has(B)]).toEqual([false, true])
+    expect(again.status().lastError).toMatch(/earlier list/)
+    again.set(A, true)
+    again.set(B, false)
+    const later = new BareWorkerOff(path)
+    expect([later.has(A), later.unsure(A), later.has(B)]).toEqual([true, false, false])
   })
 
   it('still counts a switch for this run when the file cannot be written, and says so', () => {

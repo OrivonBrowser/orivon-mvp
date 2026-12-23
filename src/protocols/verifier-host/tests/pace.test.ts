@@ -27,6 +27,6 @@ describe('the pace of the verifier host', () => {
     expect(mountCeilingMs(true)).toBeGreaterThanOrEqual(paceOn(new RouteMeter(TUNNEL_PROFILE)).mountTimeoutMs)
     route.markUp()
     expect(mountCeilingMs(true)).toBeGreaterThanOrEqual(paceOn(route).mountTimeoutMs)
-    expect(mountCeilingMs(false)).toBe(45_000)
+    expect(mountCeilingMs(false)).toBe(135_000)
   })
 })

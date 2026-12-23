@@ -17,7 +17,8 @@ import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions
 import { openStep } from './resolution/progress.js'
 import { readPointerOf } from './resolution/record-address.js'
 import type { LoadProgress } from './resolution/progress.js'
-import { deadlineSignal, unlessAborted } from './resolution/timing.js'
+import { fixedWalkTime, unlessAborted } from './resolution/timing.js'
+import type { WalkTime } from './resolution/timing.js'
 import { checkReport } from '../standards/record-identity.js'
 import { readerChecks } from '../standards/record-reading.js'
 import type { ReportCheck } from '../standards/record-identity.js'
@@ -42,10 +43,11 @@ interface Attempt {
   /** The row answered that no integration is on for its scheme. */
   readonly noIntegration?: NoIntegrationNow
   readonly retryInMs?: number
+  readonly lasting?: true
 }
 
 function attemptOf (provider: string, error: unknown): Attempt {
-  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error.retryInMs !== undefined && { retryInMs: error.retryInMs }), ...(error instanceof NoIntegrationNow && { noIntegration: error }) }
+  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error.retryInMs !== undefined && { retryInMs: error.retryInMs }), ...(error instanceof NoIntegrationNow && { noIntegration: error }), ...(error.lasting === true && { lasting: true }) }
   // A bug is not an answer: it must never look like one, nor like a proven absence.
   return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
 }
@@ -59,7 +61,10 @@ function exhausted (what: string, attempts: readonly Attempt[], installed?: Inst
   // A source fault is kept only when every unverifiable attempt was one.
   const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
   // The page says one failure, so it is that failure's own wait that says when to try again.
-  return new ResolutionError(failure, `${what} (${reasons})`, sourceFault, failure === 'not-found' ? said : undefined, attempts.find((a) => a.failure === failure)?.retryInMs)
+  const worst = attempts.find((a) => a.failure === failure)
+  const error = new ResolutionError(failure, `${what} (${reasons})`, sourceFault, failure === 'not-found' ? said : undefined, worst?.retryInMs)
+  if (worst?.lasting === true) error.lasting = true
+  return error
 }
 
 const WORDS_OF_LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })
@@ -138,6 +143,8 @@ export interface WalkRequest {
   readonly partition?: string
   /** When the whole load runs out, in epoch milliseconds: each row gets a share of what is left. */
   readonly deadlineAt: number
+  /** Asked instead of `deadlineAt` where the load's time can grow while a source is working. */
+  readonly time?: WalkTime
   /** Whether the person said yes, for this load, to the row the walk would stop to ask about. Asked at most once, and only then. */
   readonly consent?: (row: string) => boolean
   readonly prefer?: string
@@ -371,7 +378,8 @@ export class ProtocolRegistry {
   }
 
   private async walkRecords (name: string, records: readonly NameRecord[], request: WalkRequest): Promise<WalkedSite> {
-    const { signal, partition, deadlineAt } = request
+    const { signal, partition } = request
+    const time = request.time ?? fixedWalkTime(request.deadlineAt)
     const options = { gathered: new Set(this.sourceByRow.keys()), installed: this.installed, ...(request.prefer !== undefined && { prefer: request.prefer }), ...(request.only !== undefined && { only: request.only }) }
     let plan = planWalk(records, request.order, options)
     const stop = plan.steps.at(-1)
@@ -445,16 +453,16 @@ export class ProtocolRegistry {
       }
       // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
       const attemptsLeft = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length
-      const budget = subDeadlineMs(deadlineAt - Date.now(), attemptsLeft)
+      const budget = subDeadlineMs(time.leftMs(), attemptsLeft)
       // A later row, or a different value later in the plan, is what makes this one worth checking before it is taken: a row that stalls on the content fails its mount in its share of the time and the walk moves on.
       const fallback = plan.steps.slice(index + 1).some((later) => later.kind === 'try' && (later.row !== step.row || pointerKey(later.record.pointer) !== key) && !dropped.has(pointerKey(later.record.pointer)))
       const gatherer = this.sourceByRow.get(step.row) as DataGatherer
       request.loading?.(step.row)
       const listed = openStep(request.progress, { stage: 'content', by: rowNameOf(step.row, this.installed), label: LOADING_LABEL, limitMs: budget })
-      const timed = deadlineSignal(signal, budget)
+      const timed = time.row(signal, budget)
       try {
         const hints = { fallback, ...(request.party !== undefined && { party: request.party }), ...(listed !== undefined && { report: listed.report }) }
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints), timed.timeout)
+        const mounted = await unlessAborted(timed.run(async () => await gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints)), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
         const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
@@ -468,7 +476,7 @@ export class ProtocolRegistry {
       } catch (error) {
         const thrown = attemptOf(step.row, error)
         const attempt: Attempt = timed.timeout.aborted && !signal.aborted && !thrown.sourceFault
-          ? { provider: step.row, failure: 'unavailable', message: `did not answer within ${String(Math.round(budget / 100) / 10)} s`, sourceFault: false }
+          ? { provider: step.row, failure: 'unavailable', message: `did not answer within ${String(Math.round(timed.tookMs() / 100) / 10)} s`, sourceFault: false }
           : thrown
         record(step.row, type, key, attempt)
         listed?.failed(attempt.message)

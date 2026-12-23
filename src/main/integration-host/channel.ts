@@ -11,7 +11,7 @@ import { USE_LIMITS } from '../../contracts/index.js'
 import { ACCOUNT_CODE } from '../../integrations/dependency-graph.js'
 import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
-import { NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel } from '../../standards/call-context.js'
+import { NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, OVERDUE } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createAgentMembers, createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
@@ -102,7 +102,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           finish({ ok: false, error })
           if (turn.posted()) send({ type: 'cancel', id })
         }
-        const onAbandoned = (): void => { failures.withdrawn(held.what, request.deadlineAt); cancel(fail('closed', 'the call is no longer wanted')) }
+        const onAbandoned = (): void => { failures.withdrawn(held.what, request.signal.reason === OVERDUE ? now() : request.deadlineAt); cancel(fail('closed', 'the call is no longer wanted')) }
         const held: Pending = {
           serves: request.serves,
           what: `${target}.${request.fn}`,

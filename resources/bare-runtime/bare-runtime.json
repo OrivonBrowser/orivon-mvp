@@ -8,6 +8,19 @@
     "integrity": "sha512-agK+IVJJvUaSIHtN0I9PnAF13N+KoEizcirG6qYcAfXW1pwex6yWbszjW77CB967/I+0NEEst1gw/nydRuWPiA=="
   },
   "licence": { "spdx": "Apache-2.0", "file": "LICENSE", "bytes": 11357, "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
+  "linked": [
+    { "name": "v8", "version": "15.9.128.73", "spdx": "BSD-3-Clause", "file": "linked/v8.txt" },
+    { "name": "libuv", "version": "1.53.0", "spdx": "MIT", "file": "linked/libuv.txt" },
+    { "name": "icu", "version": "b09986242cfb", "spdx": "Unicode-3.0", "file": "linked/icu.txt" },
+    { "name": "simdutf", "version": "f7356eed293f", "spdx": "MIT", "file": "linked/simdutf.txt" },
+    { "name": "abseil-cpp", "version": "d8ad4495323e", "spdx": "Apache-2.0", "file": "linked/abseil-cpp.txt" },
+    { "name": "libcxx", "version": "def01bd012f5", "spdx": "Apache-2.0 WITH LLVM-exception", "file": "linked/libcxx.txt" },
+    { "name": "highway", "version": "2607d3b5b011", "spdx": "Apache-2.0 OR BSD-3-Clause", "file": "linked/highway.txt" },
+    { "name": "fp16", "version": "782eea126dc5", "spdx": "MIT", "file": "linked/fp16.txt" },
+    { "name": "fast_float", "version": "dbeabeeb3e67", "spdx": "MIT", "file": "linked/fast_float.txt" },
+    { "name": "dragonbox", "version": "beeeef91cf6f", "spdx": "Apache-2.0 WITH LLVM-exception", "file": "linked/dragonbox.txt" },
+    { "name": "zlib", "version": "ec453dc9abac", "spdx": "Zlib", "file": "linked/zlib.txt" }
+  ],
   "targets": [
     { "platform": "darwin", "arch": "arm64", "file": "package/prebuilds/darwin-arm64/bare", "bytes": 46139544, "sha256": "d59b5eb3b8995e4699badaa2d4d70b699358c77229219582b62174f7b4341f8e" },
     { "platform": "darwin", "arch": "x64", "file": "package/prebuilds/darwin-x64/bare", "bytes": 47721488, "sha256": "dd84d1d743308c45863945f14378113c974a0fbf9f5abebaa7264b191777a80c" },

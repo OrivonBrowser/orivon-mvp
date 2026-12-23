@@ -16,6 +16,7 @@ import type { NameResolverEntry } from './protocol.js'
 import { addressRecordsOf } from './address-records.js'
 import type { AskRow, RowAnswer } from './name-chain.js'
 import { NodeCallFailed } from './node-asker.js'
+import { ResolverRetry } from './resolver-retry.js'
 import type { NodeAsker } from './node-asker.js'
 import type { TunnelRoute } from './protocol.js'
 import { checkUrl } from './url-fence.js'
@@ -125,10 +126,13 @@ export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, 
 /** How soon a page may ask again after a resolver ran out of time: what it was doing, such as a light client's first sync, goes on behind the call, and the new call waits for it. */
 const TIMED_OUT_RETRY_MS = 3_000
 
-function failureWords (entry: NameResolverEntry, error: unknown): ResolutionError {
+/** The failures of a call that pass by themselves: the resolver could not answer, its page had gone, or it had no room. */
+const PASSING = new Set<NodeCallFailed['code']>(['unavailable', 'closed', 'limit'])
+
+function failureWords (entry: NameResolverEntry, error: unknown, retryInMs: () => number): ResolutionError {
   if (error instanceof ResolutionError) return error
   if (error instanceof NodeCallFailed && error.code === 'timeout') return new ResolutionError('unavailable', `your name resolver, ${entry.name}, did not answer in time`, false, undefined, TIMED_OUT_RETRY_MS)
-  if (error instanceof NodeCallFailed) return new ResolutionError('unavailable', `your name resolver, ${entry.name}, could not answer`)
+  if (error instanceof NodeCallFailed) return new ResolutionError('unavailable', `your name resolver, ${entry.name}, could not answer`, false, undefined, PASSING.has(error.code) ? retryInMs() : undefined)
   return new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
 }
 
@@ -157,6 +161,7 @@ async function answerOfReply (reply: unknown, entry: NameResolverEntry, allowLoo
 /** The asker of the rows that installed resolvers answer: `ask(entry)` is how the chain asks that row for a name, once. */
 export function createRowAsker (options: RowAskerOptions): (entry: NameResolverEntry) => AskRow {
   const told = new Set<string>()
+  const retry = new ResolverRetry()
   return (entry) => async (host, signal, report, asked) => {
     // A row main could not map to a provider that answers a names code is still a row of the group: it fails, and the chain ends there.
     if (entry.unaskable === true) throw new ResolutionError('unavailable', `your name resolver, ${entry.name}, is one this browser cannot ask`)
@@ -168,6 +173,7 @@ export function createRowAsker (options: RowAskerOptions): (entry: NameResolverE
       let readThrough: readonly string[] = []
       const proof = (said: { readonly provedBy?: readonly string[] }): void => { readThrough = said.provedBy ?? [] }
       const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(options.tunnel === undefined ? {} : { route: options.tunnel }), ...(asked?.lane === undefined ? {} : { lane: asked.lane }), ...(report === undefined ? {} : { report }), proof }, signal)
+      retry.answered(host)
       return await answerOfReply(reply, entry, options.allowLoopback, () => {
         if (told.has(entry.handle)) return
         told.add(entry.handle)
@@ -175,7 +181,7 @@ export function createRowAsker (options: RowAskerOptions): (entry: NameResolverE
       }, readThrough)
     } catch (error) {
       if (signal.aborted) throw error
-      throw failureWords(entry, error)
+      throw failureWords(entry, error, () => retry.failed(host))
     }
   }
 }

@@ -16,6 +16,7 @@ import type { NameRecord, PointerStep, RecordType } from '../resolution/records.
 import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import type { LoadSource } from '../protocol.js'
+import type { StepReport } from '../resolution/progress.js'
 import { NoIntegrationNow } from './scheme-answerer.js'
 import type { SchemeAnswerer } from './scheme-answerer.js'
 import { schemeSourceOf } from './provenance-limits.js'
@@ -26,7 +27,7 @@ export interface SchemeReads {
   /** Throws the refusal when the integration that reads `via` may not be asked at all for this load: the first thing a row does, so a refused read looks nothing up and wakes nothing. */
   readonly admit?: (via: SchemeClaim) => void
   readonly canonical: (scheme: string, written: string, signal: AbortSignal | undefined, scope: undefined, partition: string | undefined, via: SchemeClaim) => Promise<string>
-  readonly mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: undefined, scope: undefined, via: SchemeClaim) => Promise<MountedSite>
+  readonly mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: undefined, scope: undefined, via: SchemeClaim, report?: StepReport) => Promise<MountedSite>
 }
 
 /** The reads of a host with no integration bound to them yet: nothing is asked, and the row says no integration is on. */
@@ -132,7 +133,7 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
       // The address goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told, under its name.
       const spelled = await asked.canonical(source.scheme, address.written, signal, undefined, partition, via).catch((error: unknown) => { throw saidBy(error, label) })
       if (!address.spelledAs(spelled)) throw new ResolutionError('unverifiable', `${label} named a ${address.noun} other than the one ${name} names`, true)
-      const site = await asked.mount(source.scheme, spelled, partition, signal, undefined, undefined, via).catch((error: unknown) => { throw mountPassedOver(error, record, hints?.fallback) })
+      const site = await asked.mount(source.scheme, spelled, partition, signal, undefined, undefined, via, hints?.report).catch((error: unknown) => { throw mountPassedOver(error, record, hints?.fallback) })
       const identity = site.root !== undefined && 'identity' in site.root ? site.root.identity : undefined
       if (identity === undefined) throw new ResolutionError('unverifiable', `${label} did not say which ${address.noun} it read`, true)
       if (!address.identifies(identity)) throw new ResolutionError('unverifiable', `${label} read a ${address.noun} other than the one ${name} names`, true)

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { Manifest } from '../../../contracts/index.js'
@@ -18,7 +21,7 @@ const LOOPBACK = 'http://127.0.0.1:5173'
 const withWorker = (entries: string[] = ['main.js']): Manifest => manifestWith({ bare: { worker: { pack: 'worker/', entries } } } as never)
 
 /** A broker that keeps session grants in a set and tells its listeners when they change. */
-function rig (options: { listed?: readonly string[], manifest?: () => Manifest | Promise<Manifest> } = {}) {
+function rig (options: { listed?: readonly string[], manifest?: () => Manifest | Promise<Manifest>, off?: BareWorkerOff } = {}) {
   const held = new Set<string>()
   const changed = new Set<() => void>()
   const listed = new Set(options.listed ?? [LISTED])
@@ -36,7 +39,7 @@ function rig (options: { listed?: readonly string[], manifest?: () => Manifest |
   })
   const consent = createBareWorkerConsent({
     allowList: { listedKeyOf: (origin) => listed.has(origin) ? 'k51key' : null },
-    off: new BareWorkerOff(null),
+    off: options.off ?? new BareWorkerOff(null),
     broker: {
       app: { heldSync: (origin, capability) => held.has(`${origin}|${capability}`), manifest: async () => await (options.manifest?.() ?? withWorker()), grants },
       grant: grant as never,
@@ -85,6 +88,21 @@ describe('an origin whose key is on the allow-list', () => {
 
   it('shows its row on, with a switch that can be turned on again', () => {
     expect(rig().consent.listedState(LISTED)).toEqual({ on: true })
+  })
+
+  it('is not granted while the record of what the person turned off is lost, until the person turns it on', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-bare-lost-'))
+    try {
+      writeFileSync(join(folder, 'off.json'), 'damaged')
+      const { consent } = rig({ off: new BareWorkerOff(join(folder, 'off.json')) })
+      expect(consent.bareWorkerGranted(LISTED)).toBe(false)
+      expect(consent.listedState(LISTED)).toEqual({ on: false, unsure: true })
+      expect(consent.turnOn(LISTED)).toBe(true)
+      expect(consent.bareWorkerGranted(LISTED)).toBe(true)
+      expect(consent.listedState(LISTED)).toEqual({ on: true })
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 
   it('is no longer granted once the person turns it off, which the listeners are told once', () => {
