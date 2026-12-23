@@ -60,14 +60,20 @@ export type ListenAddress = string
  * to each other through routers. Anything else rejects `'invalid'`. It adds
  * no grant and widens none.
  *
+ * A program that listens on the port cannot also connect from it: the
+ * connection rejects, and so does every new try while the listener is open. TCP
+ * hole punching that needs a listener and outgoing connections on one port at
+ * once therefore does not work; two sides that only connect to each other from
+ * chosen ports need no listener. What else one port serves is the system's
+ * rule. On Linux, further connections from it to other destinations while
+ * nothing listens on it, and a listener opened after a connection left from
+ * it. On Windows neither: one socket per port. macOS is not measured.
+ *
  * A port that cannot be used rejects `'limit'` with `platformCode`
  * `EADDRINUSE`: a listener holds it, the app's own included, another site
  * holds it, or a connection from it to the same destination is open or closed
  * moments ago (`TcpSocket.reset` leaves none behind, `close` may for about a
- * minute). Whether one port serves several connections is the system's rule.
- * Linux allows further connections from it to other destinations, and a
- * listener opened on it afterwards, but no connection from a port that is
- * already listening. Windows and macOS may allow one socket per port.
+ * minute).
  *
  * A connection through the person's proxy or tunnel has no port of the app's
  * choosing: asking for one rejects `'denied'`. This computer itself is
