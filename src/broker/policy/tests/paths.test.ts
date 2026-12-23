@@ -361,6 +361,20 @@ describe('confinePath', () => {
     })
   })
 
+  describe('the root itself, only for a caller that lists or stats it', () => {
+    it.each(['.', './', 'a/..'])('answers %j with the root when allowed', (requested) => {
+      expect(confinePath(ROOT, requested, identityRealpath, { allowRoot: true })).toEqual({ ok: true, resolved: ROOT })
+    })
+
+    it.each<[string, ConfineDenialReason]>([['', 'empty'], ['/', 'absolute'], ['..', 'escapes-root'], ['../foo-evil', 'escapes-root']])('still rejects %j', (requested, reason) => {
+      expect(confinePath(ROOT, requested, identityRealpath, { allowRoot: true })).toEqual({ ok: false, reason })
+    })
+
+    it('rejects a root that canonicalises elsewhere than its own canonical form', () => {
+      expect(confinePath(ROOT, '.', realpathStub({}, [ROOT]), { allowRoot: true })).toEqual({ ok: false, reason: 'root-unresolvable' })
+    })
+  })
+
   describe('rejects degenerate input', () => {
     it.each<[string, string, ConfineDenialReason]>([
       ['an empty request', '', 'empty'],
