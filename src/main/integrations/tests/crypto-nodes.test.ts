@@ -23,6 +23,7 @@ describe('where a Crypto says a signed transaction goes', () => {
 
   it.each([
     ['a read', { fn: 'getTransaction' }],
+    ['a read that takes one text, as a send might', { fn: 'getTransaction', takes: 'hex' }],
     ['a function the code does not have', { fn: 'sendRawTransaction' }],
     ['a member every object has', { fn: 'constructor' }],
     ['the code of the reads alone, which covers no send', { node: 'BTC_NET_0_1_READONLY' }],
