@@ -51,8 +51,8 @@ export interface ConfirmedLeg {
   readonly destination: string
   readonly payer: Payer
   /**
-   * The most the network may ask for the transaction of a leg after the first, fixed when the person confirmed: a leg that is one transaction and would cost more is not signed. A leg of several calls
-   * is held to its own (`planned-steps.ts`).
+   * The most the network may ask for the transaction of a leg after the first, fixed when the person confirmed: a leg that would cost more is not signed. A leg of several calls
+   * is held to it in all, and each call to its share (`planned-steps.ts`).
    */
   readonly most?: bigint
   /**
