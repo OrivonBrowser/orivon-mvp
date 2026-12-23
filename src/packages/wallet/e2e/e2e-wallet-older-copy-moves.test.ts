@@ -17,6 +17,7 @@ import { runCode } from '../../../../test/integrations/code-support.js'
 import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import type { AppServer } from '../../../../test/integrations/use-support.js'
 import { pressConfirm, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
+import { startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, visit } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
@@ -69,6 +70,7 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
   const servers: AppServer[] = []
   let app: ElectronApplication | undefined
   let chrome: Page
+  const rpc = await startEthRpcFixture()
   const connected = await startAppServer()
   const site = await startAppServer()
   servers.push(connected, site)
@@ -86,7 +88,7 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
   }
   const present = async (where: Dapp): Promise<string> => await pageCall(where.server, where.view, async () => typeof (window as unknown as { ethereum?: unknown }).ethereum)
   try {
-    ({ app, chrome } = await launchShell({ env: { ...older.env, ...WALLET } }))
+    ({ app, chrome } = await launchShell({ env: { ...older.env, ...WALLET, ORIVON_TEST_ETH_RPC: rpc.url } }))
     const userData = profileOf(app)
     expect(await waitFor(() => siteRecords(userData, ORIGIN).length > 0, 120_000), 'the earlier copy is added').toBe(true)
     const before = { bundle: siteRecords(userData, ORIGIN)[0]?.bundleHash, rows: siteRows(userData, ORIGIN).map((row) => row.id) }
@@ -99,7 +101,7 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
     // A profile an earlier build made holds no record of which copies it has been through.
     rmSync(join(userData, 'integrations', CARRIED_MOVES_FILE), { force: true });
 
-    ({ app, chrome } = await launchShell({ env: { ...WALLET }, reuseProfile: userData }))
+    ({ app, chrome } = await launchShell({ env: { ...WALLET, ORIVON_TEST_ETH_RPC: rpc.url }, reuseProfile: userData }))
     expect(await waitFor(() => siteRecords(userData, ORIGIN)[0]?.bundleHash !== before.bundle, 120_000), 'the copy is the build\'s').toBe(true)
     expect(siteRows(userData, ORIGIN).map((row) => row.id)).toEqual(before.rows)
     await waitForEthereumProvider(app, chrome)
@@ -123,6 +125,7 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
   } finally {
     if (app !== undefined) await closeElectron(app)
     await Promise.all(servers.map(async (server) => { await server.close() }))
+    await rpc.close()
     older.dispose()
   }
 }, 600_000)
