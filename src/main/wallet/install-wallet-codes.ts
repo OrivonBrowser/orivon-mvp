@@ -3,7 +3,7 @@
 // Allow in private windows switch is off for the built-in Account, a keyring that is locked, a phrase never made), the code has no provider
 // and a site that was allowed it reads `null`. The switch of each Crypto and of each list is the registry row's.
 import type { ShellPlaces } from './shell-places.js'
-import { countNameJudgement } from '../diagnostics/name-change-hook.js'
+import { countNameJudgement } from '../diagnostics/declared-call-hook.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'

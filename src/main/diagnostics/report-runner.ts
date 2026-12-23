@@ -31,7 +31,7 @@ import { currentChannel, diagnostics, mainStalls } from './diagnostics-runner.js
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
 import { loadReadings } from './load-hook.js'
-import { nameChangeReading, nameJudgementReading } from './name-change-hook.js'
+import { declaredCallReading, nameJudgementReading } from './declared-call-hook.js'
 import { nameLookupReading } from './name-lookup-hook.js'
 import { schemeAppsReading } from './scheme-apps-hook.js'
 import { siteLimitReading } from './site-limit-hook.js'
@@ -168,7 +168,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       tlsListeners: readTlsListeners(broker),
       bareWorkers: await currentBareWorkers(),
       settings: reportedSettings((key) => services.settings.get(key)),
-      nameChanges: nameChangeReading(),
+      nameChanges: declaredCallReading(),
       nameJudgements: nameJudgementReading(),
       nameLookups: nameLookupReading(),
       walletSends: sendReading(),
