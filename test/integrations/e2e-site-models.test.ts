@@ -213,7 +213,9 @@ it('[app:llm-0-1-report-counts-the-calls-of-sites] orivon://report states how th
   await page.waitForSelector('#report-what')
   let readings: Array<Record<string, unknown>> = []
   expect(await waitFor(async () => {
-    const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { models?: Array<Record<string, unknown>> } | null }
+    const text = await page.locator('#report-preview').textContent() ?? ''
+    if (text === '') return false // The report is written a moment after its page shows.
+    const report = JSON.parse(text) as { diagnostics?: { models?: Array<Record<string, unknown>> } | null }
     readings = report.diagnostics?.models ?? []
     return readings.length > 0
   })).toBe(true)
