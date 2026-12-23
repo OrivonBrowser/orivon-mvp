@@ -102,4 +102,29 @@ describe('the new window question', () => {
     const { gate, request } = setup(0)
     expect(gate(request({ limit: () => false }))).toEqual({ action: 'deny' })
   })
+
+  it('answers a held page\'s print with no, and lets it print once allowed', async () => {
+    const { gate, request, guest } = setup(0)
+    create(gate(request()))
+    const printing = { returnValue: undefined as unknown }
+    guest.ipc.emit('orivon-page-print', printing)
+    expect(printing.returnValue).toBe(false)
+    await settle()
+    expect(guest.ipc.listenerCount('orivon-page-print')).toBe(0)
+  })
+
+  it('tells the opened page what it did while held: where it went, its icon, a load that failed', async () => {
+    const { gate, request, guest, openWindow } = setup(0)
+    const heard: unknown[][] = []
+    openWindow.mockImplementation(() => {
+      for (const name of ['did-navigate', 'page-favicon-updated', 'did-fail-provisional-load']) guest.on(name, (...args: unknown[]) => { heard.push([name, ...args]) })
+    })
+    create(gate(request()))
+    guest.emit('did-fail-provisional-load', {}, -105)
+    guest.emit('did-navigate', {}, `${APP}child`)
+    guest.emit('page-favicon-updated', {}, ['old'])
+    guest.emit('page-favicon-updated', {}, ['new'])
+    await settle()
+    expect(heard).toEqual([['did-fail-provisional-load', {}, -105], ['did-navigate', {}, `${APP}child`], ['page-favicon-updated', {}, ['new']]])
+  })
 })

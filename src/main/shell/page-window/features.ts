@@ -34,9 +34,10 @@ export function parseFeatures (features: string): RequestedBounds {
 
 const within = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), Math.max(low, high))
 
-/** `wanted` as a window's bounds wholly inside `area`, never smaller than the smallest page window. */
-export function clampToArea (wanted: Rect, area: Area): Rect {
-  const width = Math.round(within(wanted.width, MIN_PAGE_WINDOW_WIDTH, area.width))
+/** `wanted` as a window's bounds wholly inside `area`, never smaller than the smallest page window: `minWidth` is what
+ * the site it shows needs (./min-width.ts). */
+export function clampToArea (wanted: Rect, area: Area, minWidth = MIN_PAGE_WINDOW_WIDTH): Rect {
+  const width = Math.round(within(wanted.width, minWidth, area.width))
   const height = Math.round(within(wanted.height, MIN_PAGE_WINDOW_HEIGHT, area.height))
   return {
     width,

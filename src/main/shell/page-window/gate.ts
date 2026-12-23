@@ -91,17 +91,19 @@ export function createAppWindowGate (deps: GateDeps): (request: GateRequest) => 
         // Chromium may name the opener only after this call returns.
         setImmediate(() => {
           if (guest.isDestroyed()) return
-          if (!openedByFrame(guest, deps.opener)) { held.release(); deps.asTab(view, from.partition, details.url); return }
+          if (!openedByFrame(guest, deps.opener)) { const replay = held.release(); deps.asTab(view, from.partition, details.url); replay(); return }
           const close = (): void => { if (!guest.isDestroyed()) guest.close() }
           const drop = line.add({
             ask,
             allow: () => {
               if (guest.isDestroyed()) return
               const url = guest.getURL()
-              held.release()
+              const replay = held.release()
               // The opener may have sent it elsewhere meanwhile: an address that is no popup of this session loads afresh.
-              if (url === '' || url === 'about:blank' || fits(url)) deps.openWindow({ view, partition: from.partition, url: details.url }, details.features)
-              else { close(); deps.openWindow({ url, loadOptions: undefined }, details.features) }
+              if (url === '' || url === 'about:blank' || fits(url)) {
+                deps.openWindow({ view, partition: from.partition, url: details.url }, details.features)
+                replay()
+              } else { close(); deps.openWindow({ url, loadOptions: undefined }, details.features) }
             },
             refuse: close
           })

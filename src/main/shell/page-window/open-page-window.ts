@@ -6,24 +6,23 @@ import type { ShellWindowOptions } from '../window-options.js'
 import type { TabManager } from '../tabs.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { pageWindowBounds } from './features.js'
+import { isPageWindow, markPageWindow } from './marks.js'
 import type { PageWindowContent } from './gate.js'
 
 /** The height of the one bar above a page window's page: the address, with the native window buttons beside it. */
 export const PAGE_BAR_HEIGHT = 40
 
 const makers = new WeakMap<ShellServices, (options: ShellWindowOptions) => BaseWindow>()
-const pageWindows = new WeakSet<BaseWindow>()
 
 export function bindPageWindows (services: ShellServices, make: (options: ShellWindowOptions) => BaseWindow): void {
   makers.set(services, make)
 }
 
-export function markPageWindow (win: BaseWindow): void { pageWindows.add(win) }
-export function isPageWindow (win: BaseWindow): boolean { return pageWindows.has(win) }
+export { isPageWindow, markPageWindow }
 
 /** The tabs of the ordinary window the person is using, or of a new, empty one: where a page window sends what it opens. */
 export function ordinaryTabs (services: ShellServices): TabManager {
-  const usable = services.windows.all().filter((entry) => !entry.window.isDestroyed() && !pageWindows.has(entry.window) && !entry.tabs.isDisposed())
+  const usable = services.windows.all().filter((entry) => !entry.window.isDestroyed() && !isPageWindow(entry.window) && !entry.tabs.isDisposed())
   const found = usable.find((entry) => entry.window.isFocused()) ?? usable.at(-1)
   if (found !== undefined) {
     found.window.focus()
