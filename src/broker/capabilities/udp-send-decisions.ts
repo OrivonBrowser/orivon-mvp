@@ -10,7 +10,7 @@ import type { Grant } from '../../contracts/index.js'
 const MOST = 1024
 
 export interface AllowedSend {
-  /** The literals the check handed back. The datagram goes to the first. */
+  /** The literals the check handed back. The datagram goes to one the socket can reach (`reachable`, ./net-udp.ts). */
   readonly addresses: readonly string[]
   /** What to ask the proxy probe about it; null when no URL names it. */
   readonly probeUrl: string | null

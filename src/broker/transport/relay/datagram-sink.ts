@@ -1,4 +1,5 @@
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
+import { WRITE_HEARTBEAT_MS } from '../../../contracts/ipc.js'
 import type { Datagram, SendAckMessage, SendFailedMessage, SendMessage } from '../../../contracts/index.js'
 import type { SendOutcome } from '../../broker-contracts.js'
 import type { BatchedDatagram } from '../../../shared/datagram-batch.js'
@@ -42,6 +43,7 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
   let pendingAcks = 0
   let ackScheduled = false
   let lateAck: ReturnType<typeof setImmediate> | undefined
+  let heartbeat: ReturnType<typeof setInterval> | undefined
 
   // Coalesced on a microtask rather than sent per datagram. A burst of sends
   // that all complete in one turn -- the common case, since handing a datagram
@@ -98,6 +100,11 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
       return
     }
     inFlight += 1
+    // A datagram may wait long, for a tunnel that is starting or a name that is slow: the page takes a port that says nothing for dead.
+    if (heartbeat === undefined) {
+      heartbeat = setInterval(() => { if (inFlight > 0 && !stopped) send({ kind: 'send-ack', handleId, datagramsAccepted: 0 }) }, WRITE_HEARTBEAT_MS)
+      heartbeat.unref()
+    }
     // `family` is not carried on the wire: the destination decides it, and
     // the adapter reads it off the address it is given. Filled in here so
     // the Datagram type is honestly satisfied rather than cast away.
@@ -146,6 +153,7 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
     stop () {
       stopped = true
       if (lateAck !== undefined) clearImmediate(lateAck)
+      clearInterval(heartbeat)
     }
   }
 }

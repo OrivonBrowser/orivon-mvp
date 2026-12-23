@@ -114,7 +114,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         // A route carries no packet's own lifetime, so one that asks for it is refused rather than sent without.
         if (routing === undefined || live === undefined || datagram.ttl !== undefined) return DENIED
         const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port)
-        return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data) : DENIED
+        return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data, () => ledger.currentGrant(key, 'udp.send') === grant) : DENIED
       }
 
       const decided = await decideDirect(grant, live !== undefined, datagram)
