@@ -117,4 +117,38 @@ describe('what the calls of an installed facilitator need of the chain', () => {
     await h.executor.advance(broadcast, r.signal)
     expect(r.eth.world.attempts).toHaveLength(attempts)
   })
+  it('ends, past its time, a call that was sent and that no node shows a grace after its send, and its nonce goes to the next payment', async () => {
+    const r = channelRig()
+    const h = await held(r, NOW + 30_000)
+    const broadcast = await h.executor.advance(h.state, r.signal)
+    const attempts = r.eth.world.attempts.length
+    r.eth.world.known.clear()
+    r.world.now = NOW + REFUSAL_GRACE_MS
+    expect(await h.executor.advance(broadcast, r.signal)).toMatchObject({ phase: 'broadcast' })
+    r.world.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await h.executor.advance(broadcast, r.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
+    expect(r.eth.world.attempts).toHaveLength(attempts)
+    r.world.now = NOW
+    expect((await h.executor.start(await r.confirm(), r.signal)).nonce).toBe(h.state.nonce)
+  })
+
+  it('is followed past its time while a node shows it or nobody can say, and for a grace after a node last did', async () => {
+    const r = channelRig()
+    const h = await held(r, NOW + 30_000)
+    let state = await h.executor.advance(h.state, r.signal)
+    r.eth.world.known.add(state.txid)
+    const day = 86_400_000
+    r.world.now = NOW + day
+    state = await h.executor.advance(state, r.signal)
+    expect(state.phase).toBe('broadcast')
+    r.eth.world.known.clear()
+    r.world.now = NOW + day + REFUSAL_GRACE_MS
+    expect((await h.executor.advance(state, r.signal)).phase).toBe('broadcast')
+    const { isKnown } = r.eth.port
+    r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
+    r.world.now = NOW + 30 * day
+    expect((await h.executor.advance(state, r.signal)).phase).toBe('broadcast')
+    r.eth.port.isKnown = isKnown
+    expect((await h.executor.advance(state, r.signal)).phase).toBe('failed')
+  })
 })
