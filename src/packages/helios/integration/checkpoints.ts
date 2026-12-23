@@ -181,6 +181,8 @@ export interface Checkpoints {
   readonly silent?: () => readonly ToldSilence[]
   /** The computer is back online: the wait after a failed fetch ends, unless an attempt began moments ago. */
   readonly hurry?: () => void
+  /** The lead the last beacon servers' time gave for this computer's clock, 0 when the clock is right or nothing was measured. */
+  readonly clockLeadMs?: () => number
 }
 
 export function checkpointsOf ({ network, fetch, store, now, servers: serverChoice, test, heard, onLead }: CheckpointDeps): Checkpoints {
@@ -275,7 +277,8 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
   let askedOf: string | undefined
   const renewed = async (): Promise<FetchOutcome> => {
     const servers = serversOf?.() ?? SERVERS[network]
-    const asking = JSON.stringify([servers.consensusRpc, servers.checkpointBeaconApis])
+    // The execution servers count too: they are asked the time when the beacon servers alone cannot settle a clock days off (`otherClocks`).
+    const asking = JSON.stringify([servers.consensusRpc, servers.checkpointBeaconApis, servers.executionRpcs])
     if (askedOf !== undefined && askedOf !== asking) fetcher.reset()
     askedOf = asking
     return await fetcher.renew()
@@ -288,6 +291,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
     note,
     silent: () => lastSilent,
     hurry: () => { fetcher.hurry() },
+    clockLeadMs: () => leadMs(),
     reading: () => {
       forgetSetClock()
       const asking = serversOf?.() ?? SERVERS[network]

@@ -3,14 +3,17 @@
 // first beacon server serving its bootstrap, and the Helios package's page says where the checkpoint came from. A server
 // that refuses connections or limits how often a block root is asked does not stop it. When they disagree it is not used,
 // the page says why, and the servers are not asked again for a while. With the servers' time an hour ahead of this
-// computer's, the checkpoint is judged by theirs and a bug report says so. The servers are loopback fixtures the test build
+// computer's, the checkpoint is judged by theirs and a bug report says so. While no server answers, the page that could
+// not open asks again with nothing done, and Try again ends the wait at once. The servers are loopback fixtures the test build
 // lends the page (`orivonIntegration.testValue`), with the age the release's checkpoint is taken to be (30 days); the spec
 // reads what the page says of its checkpoint through the host seam's call of the page's `orivonHeliosCheckpoint`.
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { assertNoElectronSurvivors, launchElectron } from '../../../../test/support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../../../../test/support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../../../../test/support/e2e-helpers.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
@@ -47,6 +50,10 @@ interface Behaviour {
   readonly newestUnserved?: true
   /** One block-root request is answered, the rest refused with 429, as one public server does. */
   readonly limitsBlockRoots?: true
+  /** While it answers true, every request is answered 503. */
+  readonly down?: () => boolean
+  /** Requests are read and none is answered for this long after the server started, as on a network that says it is online and reaches nobody. */
+  readonly silentForMs?: number
 }
 
 /**
@@ -71,10 +78,16 @@ async function startBeacon (root: string, behaviour: Behaviour = {}): Promise<Be
     if (served) answers.set(`/eth/v1/beacon/light_client/bootstrap/${block}`, { version: 'fulu', data: { header: { beacon: { slot: String(slot) } } } })
   }
   let blockRoots = 0
+  const started = Date.now()
   const server = createServer((request, response) => {
     const url = request.url ?? ''
     seen.push(url)
     response.setHeader('date', new Date(Date.now() + aheadMs).toUTCString())
+    if (Date.now() - started < (behaviour.silentForMs ?? 0)) return
+    if (behaviour.down?.() === true) {
+      response.writeHead(503).end()
+      return
+    }
     if (behaviour.limitsBlockRoots === true && url.endsWith('/root') && ++blockRoots > 1) {
       response.writeHead(429, { 'content-type': 'application/json' }).end('{"message":"rate limited"}')
       return
@@ -89,11 +102,12 @@ async function startBeacon (root: string, behaviour: Behaviour = {}): Promise<Be
 
 const HELIOS_PRINCIPAL = integrationPrincipal('https://helios.orivon.eth', 'helios') as string
 
-async function launch (beacons: readonly Beacon[], checkpointServers: readonly Beacon[] = []): Promise<ElectronApplication> {
+async function launch (beacons: readonly Beacon[], checkpointServers: readonly Beacon[] = [], profile: { seedProfile?: (profile: string) => Promise<void>, reuseProfile?: string } = {}): Promise<ElectronApplication> {
   const lent = JSON.stringify({ beaconApis: beacons.map((b) => b.origin), checkpointRootApis: checkpointServers.map((b) => b.origin), shippedCheckpointAgeDays: 30 })
   return await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
+    ...profile,
     env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_VALUES: JSON.stringify({ [TEST_VALUE_NAME]: lent }) }
   })
 }
@@ -202,6 +216,100 @@ it('uses nothing when the servers disagree, says why, and does not ask them agai
     }
   })
 }, 120_000)
+
+/** Presses the error page's Try again in the tab that shows `url`; false when no such page is there. */
+async function pressTryAgain (app: ElectronApplication, url: string): Promise<boolean> {
+  return await app.evaluate(async ({ webContents }, shown) => {
+    const wc = webContents.getAllWebContents().find((c) => c.getURL() === shown)
+    if (wc === undefined || wc.isLoading()) return false
+    return await wc.executeJavaScript("const link = document.querySelector('a.retry'); link?.click(); link !== null", true) as boolean
+  }, url)
+}
+
+it('asks again by itself while no server answers, and at once when the person presses Try again', async () => {
+  await runPhase('checkpoint-fetch-asks-again', async (check) => {
+    let up = false
+    const a = await startBeacon(ROOT_A, { down: () => !up })
+    const b = await startBeacon(ROOT_A, { down: () => !up })
+    const attempts = (): number => a.seen.filter((url) => url === HEADER_PATH).length
+    let app: ElectronApplication | undefined
+    try {
+      app = await launch([a, b])
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
+      await waitForAddressBarStable(findChrome(app))
+      await openEthAddress(app, 'checkpoint-retry.eth')
+      const again = await waitFor(() => attempts() === 2, 60_000)
+      check(`with nothing done, the servers are asked a second time (${String(attempts())})`, again)
+      up = true
+      // Past the ten seconds in which asking for a page does not end the wait, and well within the thirty of the wait itself.
+      await delay(11_000)
+      expect(attempts()).toBe(2)
+      const pressed = await waitFor(async () => await pressTryAgain(app as ElectronApplication, 'https://checkpoint-retry.eth/'), 5_000)
+      check('the error page has Try again', pressed)
+      let reading: CheckpointReading | undefined
+      const fetched = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === true && reading.source === 'fetched' }, 10_000)
+      check(`Try again asks the servers at once, and the checkpoint is fetched (${JSON.stringify(reading)})`, fetched)
+      expect([again, pressed, fetched]).toEqual([true, true, true])
+    } finally {
+      if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      a.server.close()
+      b.server.close()
+    }
+  })
+}, 180_000)
+
+/** How long the late servers answer nothing, counted from their start. */
+const SILENT_MS = 40_000
+/** Past the silence, the wait after the failures met during it, and the page's own reload. */
+const FETCHED_WITHIN_MS = 150_000
+
+/** Opens a .eth name before the beacon servers can be reached, or restores a tab of it in a second run, and expects the checkpoint with no click. */
+async function fetchesOnceReachable (phase: string, restored: boolean): Promise<void> {
+  await runPhase(phase, async (check) => {
+    const beacons: Beacon[] = []
+    const start = async (): Promise<Beacon[]> => {
+      const made = [await startBeacon(ROOT_A, { silentForMs: SILENT_MS }), await startBeacon(ROOT_A, { silentForMs: SILENT_MS })]
+      beacons.push(...made)
+      return made
+    }
+    const continues = async (profile: string): Promise<void> => {
+      await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'startup.mode': 'continue' } }))
+    }
+    let app: ElectronApplication | undefined
+    try {
+      let profile: string | undefined
+      app = await launch(await start(), [], restored ? { seedProfile: continues } : {})
+      await waitFor(async () => app !== undefined && await shellWindowCount(app) === 2)
+      await waitForAddressBarStable(findChrome(app))
+      await openEthAddress(app, 'checkpoint-late.eth')
+      if (restored) {
+        // Only a tab whose page is there is kept for the next start.
+        const shown = await waitFor(async () => await (app as ElectronApplication).evaluate(({ webContents }) => webContents.getAllWebContents().some((c) => c.getURL() === 'https://checkpoint-late.eth/' && !c.isLoading())), 90_000)
+        check('the first run shows a page for the name', shown)
+        profile = profileDirOf(app) ?? ''
+        await closeElectron(app, { keepProfile: true })
+        app = undefined
+        // The servers fall silent again for the start that restores the tab.
+        app = await launch(await start(), [], { reuseProfile: profile })
+      }
+      let reading: CheckpointReading | undefined
+      const fetched = await waitFor(async () => { reading = await readingOf(app as ElectronApplication); return reading?.ok === true && reading.source === 'fetched' }, FETCHED_WITHIN_MS)
+      check(`the checkpoint is fetched with no click (${JSON.stringify(reading)})`, fetched)
+      expect(fetched).toBe(true)
+    } finally {
+      if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      for (const { server } of beacons) { server.closeAllConnections(); server.close() }
+    }
+  })
+}
+
+it('[app:eth-page-opens-by-itself] a .eth name opened before the checkpoint servers can be reached gets its checkpoint once they can', async () => {
+  await fetchesOnceReachable('checkpoint-fetch-late', false)
+}, 300_000)
+
+it('[app:eth-page-opens-by-itself] a .eth tab restored before the checkpoint servers can be reached gets its checkpoint once they can', async () => {
+  await fetchesOnceReachable('checkpoint-fetch-late-restored', true)
+}, 300_000)
 
 it('uses a checkpoint dated by the servers\' time when this computer\'s clock is an hour behind it, and a report says so', async () => {
   await runPhase('checkpoint-fetch-clock-behind', async (check) => {

@@ -4,6 +4,7 @@
 
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { EthTestSeam } from './test-seam.js'
+import type { NodeReads } from './node-signals.js'
 import type { PageNode, PortHolder } from './page-node.js'
 
 export interface LocalNodeEntry {
@@ -14,6 +15,8 @@ export interface LocalNodeEntry {
   readonly endpointRow?: string
   /** What a site's evidence calls the node when it names the endpoint it was read from. */
   readonly endpointName?: string
+  /** The network and the schemes the node reads, which a loading screen says while it starts (`node-signals.ts`). */
+  readonly reads?: NodeReads
   /** Reads the person's choice about the node again and says whether it flipped since it was last read here; the node's own controller decides what a flip does to the node. */
   readonly choiceFlipped?: () => boolean
 }
@@ -40,6 +43,9 @@ export const localNodeInputs: LocalNodeInputs = {
 
 /** Whether any node known now has a stand-in: all the load order asks of one. */
 export const localNodeStandsIn = (): boolean => [...known.values()].some((entry) => entry.node.standsIn())
+
+/** What the node of `name` reads, as the code that added it said. */
+export const localNodeReads = (name: string): NodeReads | undefined => known.get(name)?.reads
 
 /** Every node known now. */
 export const eachLocalNode = (): PageNode[] => [...known.values()].map((entry) => entry.node)

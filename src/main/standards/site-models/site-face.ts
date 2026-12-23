@@ -4,6 +4,7 @@
 import { fail } from '../../../broker/errors.js'
 import { parsePrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
+import { answeredByRow } from '../error-marks.js'
 import type { CodeProvider, ProviderContext, ProviderTable } from '../standard-router.js'
 import { listFor, rawIdOf } from './site-listing.js'
 import type { Listed, SiteScope } from './site-listing.js'
@@ -15,6 +16,9 @@ export const SOURCE_WAIT_MS = 5_000
 
 /** What stands for the list of a provider that did not give one in time. */
 const LATE = 'late'
+
+/** What stands for a request whose model the provider's own list does not hold. */
+const NOT_OFFERED = 'not-offered'
 
 export interface FaceDeps {
   /** The key the ids of unknown models are made from (`site-key.ts`). */
@@ -85,8 +89,8 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
     return listed.map(({ entry }) => ({ ...entry }))
   }
 
-  /** The request with the model named in the provider's own id, or undefined when this provider does not offer it. A request that names no model is the provider's to answer. */
-  async function translated (round: Round, provider: CodeProvider, args: readonly unknown[], context: ProviderContext): Promise<readonly unknown[] | undefined> {
+  /** The request with the model named in the provider's own id, `NOT_OFFERED` when its list does not hold it, or undefined when it gave no list. A request that names no model is the provider's to answer. */
+  async function translated (round: Round, provider: CodeProvider, args: readonly unknown[], context: ProviderContext): Promise<readonly unknown[] | typeof NOT_OFFERED | undefined> {
     const request = args[0] as { readonly model?: string }
     if (request.model === undefined) return args
     const entries = await rawList(round, provider, context)
@@ -96,11 +100,12 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
     const scope = await scopeOf(round).catch(() => undefined)
     if (scope === undefined) return undefined
     const own = rawIdOf(listFor(scope, [{ id: provider.id, entries }]).find(({ entry }) => entry.id === request.model), provider.id)
-    return own === undefined ? undefined : [{ ...request, model: own }, ...args.slice(1)]
+    return own === undefined ? NOT_OFFERED : [{ ...request, model: own }, ...args.slice(1)]
   }
 
   async function respond (round: Round, provider: CodeProvider, args: readonly unknown[], context: ProviderContext): Promise<unknown> {
     const routed = await translated(round, provider, args, context)
+    if (routed === NOT_OFFERED) throw answeredByRow(refusal())
     if (routed === undefined) throw refusal()
     return await provider.call(MODEL_CODE, 'respond', routed, context)
   }
@@ -114,6 +119,7 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
       ...provider.keys === undefined ? {} : { keys: provider.keys },
       ...provider.groups === undefined ? {} : { groups: provider.groups },
       ...provider.meterOverhead === undefined ? {} : { meterOverhead: provider.meterOverhead },
+      ...provider.belowSetAside === undefined ? {} : { belowSetAside: provider.belowSetAside },
       call: async (code, fn, args, context) => {
         if (fn === 'models') return await models(round, context)
         if (fn === 'respond') return await respond(round, provider, args, context)

@@ -32,8 +32,8 @@ export async function shownWords (page: Page): Promise<string> {
   return await page.locator('body').innerText()
 }
 
-/** The text of the report the person would send now, its plain words with it, looked at again until it states a measured clock (or for 30 s): a report is the browser as it stands when its page opens. */
-export async function reportStatingTheClock (app: ElectronApplication): Promise<string> {
+/** The text of the report the person would send now, its plain words with it, looked at again until it says `said` (or for `withinMs`): a report is the browser as it stands when its page opens. */
+export async function reportSaying (app: ElectronApplication, said: RegExp, withinMs = 30_000): Promise<string> {
   let text = ''
   await waitFor(async () => {
     const open = (): Page | undefined => app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed())
@@ -44,7 +44,12 @@ export async function reportStatingTheClock (app: ElectronApplication): Promise<
     await page.waitForSelector('#report-what')
     await waitFor(async () => { text = (await readReportPreview(page)).text; return text !== '' }, 10_000)
     text += await page.locator('#report-plain').textContent().catch(() => '') ?? ''
-    return /Clock: \d+ s (behind|ahead of)/.test(text)
-  }, 30_000)
+    return said.test(text)
+  }, withinMs)
   return text
+}
+
+/** `reportSaying` a measured clock that is off. */
+export async function reportStatingTheClock (app: ElectronApplication): Promise<string> {
+  return await reportSaying(app, /Clock: \d+ s (behind|ahead of)/)
 }

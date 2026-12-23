@@ -12,6 +12,7 @@ import type { SlotClaim } from '../resolution/slots.js'
 import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import { BEHIND_READ_BYTES, CallTurns, RowBusy } from './call-turns.js'
+import { askedWhileArriving } from './moving-call.js'
 import { ProtocolCallFailed } from './protocol-asker.js'
 import type { ProtocolAsker } from './protocol-asker.js'
 import { pageOriginOf, partitionOnRoute, partitionStoreKey } from './partition-key.js'
@@ -22,12 +23,14 @@ import type { MountAnswer } from './serve/protocol-answer.js'
 import { createProtocolSite } from './serve/protocol-site.js'
 import type { ProtocolRead, SiteBudget } from './serve/protocol-site.js'
 import { BufferBudget } from './serve/buffer-budget.js'
-import { callDeadlineMs } from './pace.js'
+import { callDeadlineMs, mountCeilingMs } from './pace.js'
 import { DIRECT_ROUTE } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
 
 /** What a mount and a read are waited on, written for a direct connection: a call on a route waits as long as the route's pace stretches them to (`callDeadlineMs`), and a direct one exactly this. */
 const MOUNT_DEADLINE_MS = 30_000
+/** A read no page step shows still asks for its lines, which say whether its bytes are arriving. */
+const NO_STEP: StepReport = () => {}
 const READ_DEADLINE_MS = 30_000
 
 export { NoIntegrationNow }
@@ -87,9 +90,10 @@ export interface SchemeAnswerer {
    * a site serves for its own pages. `route` is how the site's profile reaches the network (absent: directly): the row is told another key for the same
    * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly, and every call of the load names the tunnel, so main asks the row's
    * instance on it. `carrier`: how the calls that serve the site's content
-   * ask the tunnel the route leaves by, when it is one: the row's requests are carried by main, which the host's own fetches to that tunnel's latch do not see. Throws a `ResolutionError`.
+   * ask the tunnel the route leaves by, when it is one: the row's requests are carried by main, which the host's own fetches to that tunnel's latch do not see. `step`: the report of a loading
+   * step the caller has already listed, where `progress` is absent; the mount's lines are shown on it. Throws a `ResolutionError`.
    */
-  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute, via?: SchemeClaim, carrier?: CallCarrier) => Promise<MountedSite>
+  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute, via?: SchemeClaim, carrier?: CallCarrier, step?: StepReport) => Promise<MountedSite>
 }
 
 /** Whom a call is for, in the one spelling a metering key and a progress line may carry. */
@@ -188,7 +192,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       // A name that is asked only to find its spelling keeps nothing: it is counted in its page's space, and told a key no other call has.
       return await canonicalFor(claim, written, { space: partition === undefined ? SPELLINGS : partitionStoreKey(salt, partition), key: randomBytes(32).toString('base64url'), scope, route }, signal)
     },
-    async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via, carrier) {
+    async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via, carrier, step) {
       const claim = via ?? claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A mount with no partition keeps nothing: a key that is new every time lets the row file nothing under one it has seen. Two reads have none: the shell's own read of a site whose entry holds nothing it may serve, and a page's read of another site that no space was named for; main hands the row a throwaway space for either, and no sender is told of it.
@@ -209,7 +213,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       }
       const loading = openStep(progress, { stage: 'content', by: stepNameOf(claim), label: 'Loading the content' })
       try {
-        const mounted = async (): Promise<unknown> => await ask(claim, { fn: 'mount', name, partition: key }, load, party, mountMs(route), signal, loading?.report)
+        const mounted = async (): Promise<unknown> => await askedWhileArriving({ call: async (report) => await ask(claim, { fn: 'mount', name, partition: key }, load, party, mountMs(route), signal, report), callMs: mountMs(route), signal, report: loading?.report ?? step })
         const answer = mountOf(carrier === undefined ? await mounted() : await carrier(mounted))
         if ('problem' in answer) throw problemOf(claim, answer, name)
         // The mount a read names is the row's, and the row ends the mounts of a space the browser retires (a Delete of the site, a Clear), while this site stays cached here for a later load of the same address.
@@ -233,7 +237,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           partition,
           ...(signal === undefined ? {} : { signal }),
           read: async (call: ProtocolRead, readSignal, readReport, waits) => {
-            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: held, ...call }, load, party, readMs(route), readSignal, readReport, waits)
+            const read = async (): Promise<unknown> => await askedWhileArriving({ call: async (report) => await ask(claim, { fn: 'read', mountId: held, ...call }, load, party, readMs(route), readSignal, report, waits), callMs: readMs(route), signal: readSignal, report: readReport ?? NO_STEP, limitMs: mountCeilingMs(load.route !== 'direct') })
             const carried = async (): Promise<unknown> => carrier === undefined ? await read() : await carrier(read)
             const used = held
             try {

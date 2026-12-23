@@ -121,6 +121,8 @@ export interface InboundCall {
   readonly row?: CallRow
   /** The stamp of the site space the call serves, when it serves a site's own request: sent to the integration as `IntegrationCallContext.partition`, and with it only. */
   readonly partition?: string
+  /** A row above this one could not be asked (`IntegrationCallContext.passedOver`): sent to the integration with the call, and with it only. */
+  readonly passedOver?: true
   /** The id of the site the call serves (`IntegrationCallContext.siteId`), when it serves one: sent to the integration with the call, and with it only. */
   readonly siteId?: string
   /**

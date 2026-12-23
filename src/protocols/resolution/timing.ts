@@ -70,3 +70,31 @@ export function deadlineSignal (parent: AbortSignal, ms: number): { readonly sig
     dispose: () => { clearTimeout(timer); parent.removeEventListener('abort', onParent) }
   }
 }
+
+/** The limit of one row of a load. */
+export interface RowLimit {
+  readonly signal: AbortSignal
+  /** Aborts only when this limit passes, as `deadlineSignal`'s does. */
+  readonly timeout: AbortSignal
+  readonly dispose: () => void
+  /** Runs the row's work, so that what it hears of itself can move the limit. */
+  readonly run: <T>(work: () => Promise<T>) => Promise<T>
+  /** How long the row had when its limit passed, in ms. */
+  readonly tookMs: () => number
+}
+
+/** The time a walk has, asked as it goes: a load may be given more while its sources are working. */
+export interface WalkTime {
+  /** What is left of the whole load now. */
+  readonly leftMs: () => number
+  /** The limit of a row whose share is `ms`. */
+  readonly row: (parent: AbortSignal, ms: number) => RowLimit
+}
+
+/** A load that runs out at `deadlineAt` (epoch ms), with rows whose share never moves. */
+export function fixedWalkTime (deadlineAt: number): WalkTime {
+  return {
+    leftMs: () => deadlineAt - Date.now(),
+    row: (parent, ms) => ({ ...deadlineSignal(parent, ms), run: async (work) => await work(), tookMs: () => ms })
+  }
+}

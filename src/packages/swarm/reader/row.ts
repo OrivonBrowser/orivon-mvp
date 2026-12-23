@@ -22,6 +22,7 @@ import { SWARM_ENDPOINT, SWARM_SOURCE_NAME } from '../integration/declaration.js
 import { addressPointer, canonicalCid } from './address.js'
 import { KeptChunkMemory } from './kept-chunks.js'
 import type { KeptStore } from './kept-chunks.js'
+import type { StepReport } from '../../../protocols/resolution/progress.js'
 
 /** The mounts remembered at once: the bound the browser keeps on the ids it has been given. */
 export const MAX_MOUNTS = 2048
@@ -179,7 +180,7 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
       const from = Number(offset)
       const count = Number(length)
       const where = String(path)
-      const answered = await answerRead(held, where, String(query), from, count, context.signal)
+      const answered = await answerRead(held, where, String(query), from, count, context.signal, (line) => { context.progress(line) })
       // The look for a newer update runs after the mount, so any read may be the first to see it found: the browser mounts again for the next page load once one has said so.
       return held.site.hasNewer?.() === true ? { ...answered, newer: true } : answered
     },
@@ -195,12 +196,12 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
 }
 
 /** One read's answer, from the mount's site: the bytes, a bare 404 for a path the content does not hold, or the words of chunks that fail their address. */
-async function answerRead (held: Mounted, where: string, query: string, from: number, count: number, signal: AbortSignal): Promise<object> {
+async function answerRead (held: Mounted, where: string, query: string, from: number, count: number, signal: AbortSignal, report: StepReport): Promise<object> {
   const key = `${where}?${query}`
   const known = held.sizes.get(key)
   if (known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
   try {
-    const file = await held.site.open(where, { start: from, end: from + count - 1 }, signal, undefined, query)
+    const file = await held.site.open(where, { start: from, end: from + count - 1 }, signal, report, query)
     return await answerOf(file, from, count, held.sizes, key)
   } catch (error) {
     if (error instanceof ResolutionError && error.failure === 'unverifiable') return lied(error)

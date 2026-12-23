@@ -126,7 +126,9 @@ it('offers Report this problem only for a failure that may be Orivon\'s, and ope
     await form.waitForSelector('#report-what')
     const id = form.url().replace('orivon://report/problem/', '')
     expect(id).toMatch(/^[0-9a-f]{16}$/)
-    expect(await form.inputValue('#report-crash')).toBe(id)
+    // The list of problems is read after the form is drawn.
+    let chosen = ''
+    expect(await waitFor(async () => { chosen = await form.inputValue('#report-crash'); return chosen === id }), `chosen ${chosen}, asked ${id}`).toBe(true)
   } finally {
     await closeElectron(app)
   }

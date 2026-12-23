@@ -66,7 +66,7 @@ transaction is a second broadcast. A failure of the call answers an error that n
 JSPI, so while a call is pending the node serves nothing: its API, its network and its timers wait. Measured with
 the real node and a call held for two and for five seconds: a request to `/health` made one second into the hold was
 answered when the call ended, a chunk read that was in flight finished, and the peers did not fall (the count
-stayed at the node's 250 once it had warmed; before that it swings by tens from one second to the next, with a hold or
+stayed at the node's target once it had warmed; before that it swings by tens from one second to the next, with a hold or
 without). A call is therefore bounded: the import answers a reason after `CHAIN_CALL_TIMEOUT_MS`
 (20 seconds, *provisional*: the browser's light client answers every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 3 to 6 s, checked in pieces), main stops the call at the same moment, and an answer that comes later is dropped. A
 transaction is sent once and never retried by the host; after a timeout the reason says it may have been sent. The
@@ -140,7 +140,7 @@ none: no integration buys storage for the browser's own node, so a site publishe
 (pseudosettle) and, past that, with SWAP cheques from a chequebook; the node is started with `--no-auto-chequebook`, so it has
 none. A peer cuts the node off when its debt passes `LIGHT_DISCONNECT_LIMIT` (1,687,500 units) and gives back
 `LIGHT_REFRESH_RATE_PER_SEC` (450,000 units a second) of credit, and a chunk costs `(31 - proximity + 1) * 10,000` units
-(`crates/ant-retrieval/src/accounting.rs` 143, 150 and 677 to 678). With the closest of 250 peers at a proximity of about 10,
+(`crates/ant-retrieval/src/accounting.rs` 143, 150 and 677 to 678). With the closest of 100 peers at a proximity of about 10,
 a chunk costs about 220,000, so each peer takes about seven chunks before the credit must come back and about two a second after
 that: about 1,800 chunks (7 MB) go out at once, and a longer upload runs at about 500 chunks a second (2 MB a second) at best. That is *provisional*:
 it is read from the constants and not measured, because a measurement needs a funded wallet and a purchased batch. A
@@ -175,10 +175,10 @@ update ask the network where the feed ends, by taking the node's own idea of the
 /feeds/{owner}/{topic}`) only when update `hint - 1` is there and update `hint` is not, and otherwise by doubling and halving over
 `GET /chunks`, so a feed with a gap is never written past its end and an answer the node cannot give is no reason to guess.
 
-**It keeps 250 peers.** A Bee peer serves a light node a few chunks a second on credit, so the number of peers
-bounds how fast a file arrives, and `config.ts` asks for 250 where the node keeps 100 by itself. A start from a
-saved peer list reaches them in about two seconds; the mount that starts meanwhile waits two or three seconds longer for
-its first chunks, which the faster file more than repays. A first start finds its bootnodes over UDP DNS, which
+**It keeps 100 peers**, the node's own default, which `config.ts` pins. The WebAssembly node has one thread: asked
+for 250, it spends that thread on connections that peers reset, and a first visit fails or takes minutes. Asked for 40,
+small sites open a few seconds sooner and an 8.9 MB file takes more than twice as long, since a Bee peer serves a light
+node only a few chunks a second on credit. A first start finds its bootnodes over UDP DNS, which
 the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 servers at once
 (`@orivon/shim`'s WASI host) and its first peer arrives three to eight seconds
 after the start.

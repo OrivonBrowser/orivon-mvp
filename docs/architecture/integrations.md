@@ -419,9 +419,7 @@ integration takes, so each is an installed row of its package's origin, removabl
 | `https://nodes.orivon.eth#prices` (the prices node, one row for each code) | Network node (ordered), `ETH_PRICE_0_1` and `BTC_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY`; a Worker of the same site, declared with no server | as the Bitcoin node's |
 | `https://thorchain.orivon.eth#thornode` (the THORNode node, an added row of the package `orivon.thorchain`) | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1`; a hidden page of the site `thorchain.orivon.eth`, declared as an installed node declares itself, with `thornode.ninerealms.com` and `gateway.liquify.com` as its servers | its row in the registry and its record of what the person accepted, `browser-calls` among it, written at the first start as an Add of the same files writes them; removable, and off in a private window until the person allows it |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
-| `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
-| `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
-| `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
+| `https://uniswap.orivon.eth#swap`, `https://boltz.orivon.eth#swap` and `https://thorchain.orivon.eth#swap` (the swaps of the packages `orivon.uniswap`, `orivon.boltz` and `orivon.thorchain`) | Payment (additive), `payment` | each provides `FACILITATOR_0_2`; Uniswap uses the Ethereum codes, Boltz the Bitcoin codes and `BOLTZ_NET_0_1`, THORChain the Ethereum and Bitcoin codes and `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:socks5` | Tunnel (additive), `browser` | none | `network.route.kind`, which holds the key of the default tunnel and which Settings under Tunnels and Make default on a tunnel's row both write, through the settings store |
 | `builtin:load-owner`, `builtin:load-https` and `builtin:load-http`, the three sources of 'Load sites from' that are no integration's | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view and the migration of `web3.loadOrder`; every other source is a row of the integration that brings it |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
@@ -464,7 +462,7 @@ read their switch first ('Turned off in Settings' for a tunnel; a node's is its 
 while it has not caught up). A row that works on its own but uses a code that nothing which is on and works can
 answer needs setup for that code: ENS reads 'no Ethereum node' while Helios is off, and the Health view
 offers to find one for the code. A payment facilitator reads the same way for the node or service its
-executors ask through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin node' or 'no Boltz node'). The direct
+page asks through the router (Uniswap 'no Ethereum node', Boltz 'no Bitcoin node' or 'no Boltz node'). The direct
 transfer pays in the coin it is asked to pay, so it lists its Ether uses and its Bitcoin uses as two families and needs
 setup only when neither family is answered whole: a person who pays in Ether only, with the Bitcoin node off, sees it
 working. THORChain swaps between the two chains, so every swap has a side on each and it needs both. A use counts as
@@ -480,7 +478,7 @@ the build read for the site (`src/main/preinstalled/sites.ts`; the files are in 
 `src/packages/` into such a site (`src/packages/preinstalled.ts`; `src/main/preinstalled/README.md` says how a package becomes a packet). Either way the
 build writes the site's files to a folder of the packet store beside the main build, `out/main/packets/<store>/`, and embeds in the main build only that folder's
 name, bundle hash and what the build read of its checked manifest (namespaces, look, declarations, `package` block); a run reads the folder back and refuses the site when a file is missing or is not the one the build hashed, and reads nothing else of it at a start. Which sites a build carries is
-a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account, and the packet `boltz.orivon.eth`, which adds the Boltz node (`BOLTZ_NET_0_1`, row id `https://boltz.orivon.eth#boltz-node`). Nothing about a row says it came from here.
+a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account, and the packet `boltz.orivon.eth`, which adds the Boltz node (`BOLTZ_NET_0_1`, row id `https://boltz.orivon.eth#boltz-node`) and the Boltz swap. Nothing about a row says it came from here.
 
 - **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
   person's normal profile only. The runner reads the manifest and fetches the files from the packet store's folder through the loader's own path, so the
@@ -1242,7 +1240,7 @@ description, the homepage, the member of each integration and the Web3 Score of 
 every picture out and marks a card that has one with `hasPicture`; `packagePicture` answers the vetted `data:` URL of one package's picture, read from
 that package's origin alone, so the index draws every card at once and asks for a picture only when its card is in view. A package the browser carries as a packet is the rows of one origin, as an installed one is, and has no
 line in [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which describes only the rows core still holds
-(the components, the payment facilitators, Nym, Gnosis Chain's light client). The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
+(the components, the direct transfer and saved passwords, SQLite). The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
 (the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap,
 Default Extensions (the browser extensions a new profile starts with: uBlock Origin, declared as a site declares a carried extension and filed under the package by the file it was added from; the page of the package adds one back after the install question, and its GUI is the Extensions list), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
 proxy, the Orivon agent, Attila and every standard Orivon defines). The standards are one row each, made from the standard modules the build holds, so

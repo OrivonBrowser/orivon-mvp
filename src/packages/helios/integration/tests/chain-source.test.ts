@@ -173,6 +173,49 @@ describe('the source of one network in the page', () => {
     expect(started).toEqual([])
   })
 
+  it('ends the wait of a failed checkpoint fetch when the person asks for a page, at most once in ten seconds, and never for another read', async () => {
+    let asked = 0
+    const fetch = async (): Promise<Response> => { asked += 1; throw new TypeError('no beacon server answers') }
+    let clock = NOW + 30 * 24 * 60 * 60 * 1000
+    let person = false
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => clock, start: standIn().start, asked: async () => { const now = person; person = false; return now } })
+    const read = async (): Promise<unknown> => await source.provider.request({ method: 'eth_blockNumber' }).catch((error: unknown) => error)
+    await read()
+    const once = asked
+    expect(once).toBeGreaterThan(0)
+    clock += 5_000
+    person = true
+    await read()
+    expect(asked, 'within ten seconds of the attempt').toBe(once)
+    clock += 6_000
+    await read()
+    expect(asked, 'a read nobody asked for, past the first wait of ten seconds').toBeGreaterThan(once)
+    const twice = asked
+    clock += 15_000
+    await read()
+    expect(asked, 'a background read within the second wait').toBe(twice)
+    person = true
+    await read()
+    expect(asked, 'the person asked').toBeGreaterThan(twice)
+  })
+
+  it('asks again at once when the person names only an Ethereum server of their own, whose clock may settle what the beacon servers could not', async () => {
+    const { start } = standIn()
+    const asked: string[] = []
+    const fetch = async (url: string): Promise<Response> => { asked.push(url); throw new TypeError('no beacon server answers') }
+    const clock = (SHIPPED.timestamp + 365 * 24 * 3600) * 1000
+    let settings: ServerSettings = { choice: 'orivon', rpcs: '', beacon: '', pending: [] }
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => clock, start, servers: async () => effectiveServers(settings, ETHEREUM_ENDPOINTS) })
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    const before = asked.length
+    settings = { choice: 'custom', rpcs: 'https://rpc.example.com/key', beacon: '', pending: [] }
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(asked.length).toBeGreaterThan(before)
+    const after = asked.length
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(asked.length).toBe(after)
+  })
+
   it('starts a test network\'s client for its own network, from a fresh checkpoint asked of the beacon servers and the release\'s when they cannot be reached', async () => {
     const { start, started } = standIn()
     const source = createChainSource({ network: 'sepolia', fetch: never, store: storedCheckpoints(memory()), now: () => ((sepoliaShipped as { timestamp: number }).timestamp + 3600) * 1000, start })
@@ -320,6 +363,25 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
     expect(beacons.headers().sort()).toEqual(lent.map((server) => `${server}/eth/v1/beacon/headers/finalized`))
     expect(aged.checkpointReading()).toMatchObject({ ok: true, source: 'fetched', asked: lent })
     expect(servers.asked).toEqual([])
+  })
+
+  it('gives a light client started with a clock two days off the lead, from its first request', async () => {
+    const real = (SHIPPED.timestamp + 40 * DAY) * 1000
+    const local = real - 2 * DAY * 1000
+    vi.setSystemTime(local)
+    const standing = standIn()
+    const servers = beacon()
+    servers.serve(ROOT, real, 600)
+    // Every server tells the time, one that has nothing for the URL included.
+    const fetch = async (url: string): Promise<Response> => {
+      const answer = await servers.fetch(url).catch(() => new Response('', { status: 404 }))
+      answer.headers.set('date', new Date(real).toUTCString())
+      return answer
+    }
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => Date.now(), start: standing.start })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    expect(standing.started[0]?.config.checkpoint).toBe(ROOT)
+    expect(Math.abs((standing.started[0]?.config.clockLeadMs ?? 0) - 2 * DAY * 1000)).toBeLessThan(2000)
   })
 
   it('says why no checkpoint is usable when the servers a test build lends disagree', async () => {

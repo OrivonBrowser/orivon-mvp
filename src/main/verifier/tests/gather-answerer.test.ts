@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
+import { OVERDUE } from '../../../standards/call-context.js'
 import { createGatherAnswerer, MAX_BOUND_MOUNTS } from '../gather-answerer.js'
 import type { GatherSourceFacts } from '../gather-answerer.js'
 
@@ -63,6 +64,16 @@ describe('answering the verifier host about a source that runs as a page', () =>
     refusing = true
     expect(await answerer.answer(mount({ id: 3 }), 1)).toEqual({ ok: false, code: 'unavailable' })
     expect(reached).toBe(1)
+  })
+
+  it('aborts a call the host gave up on for its silence as overdue, and one nobody wants without a reason', async () => {
+    for (const [overdue, reason] of [[true, OVERDUE], [undefined, 'AbortError']] as const) {
+      const { answerer, seen } = harness(async () => await new Promise(() => {}))
+      void answerer.answer(mount(), 1)
+      answerer.cancel(1, overdue)
+      const aborted = seen[0]?.signal?.reason as unknown
+      expect(overdue === true ? aborted : (aborted as Error).name).toBe(reason)
+    }
   })
 
   it('refuses a row that is not an installed source, and asks nobody', async () => {

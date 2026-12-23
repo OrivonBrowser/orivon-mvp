@@ -1,13 +1,15 @@
 // A row a protocol brought to the load order: a name's record that names an address of the protocol's scheme becomes a call to the integration that declared the row,
 // with the record's own authority and no second look-up of the name.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { pointerChainVerdict } from '../../resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { ResolutionError, SourceHeld, SourceNotRunning } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
+import { watchMount } from '../mount-progress.js'
 import { NoIntegrationNow, createSchemeAnswerer } from '../scheme-answerer.js'
+import { ProtocolCallFailed } from '../protocol-asker.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
 import { NO_SCHEME_READS, createSchemeGatherer, schemeRow } from '../scheme-row.js'
 import type { SchemeReads } from '../scheme-row.js'
@@ -353,6 +355,42 @@ describe('the rows main hands the host', () => {
       const [row] = acceptedRowSources([{ ...SOURCE, words: bad }])
       expect(row?.row).toBe(SOURCE.row)
       expect(row?.words).toBeUndefined()
+    }
+  })
+})
+
+describe('a row\'s mount of an address a name\'s record names', () => {
+  it('shows the integration\'s lines on the step the walk listed, and makes the mount again while they arrive', async () => {
+    vi.useFakeTimers()
+    try {
+      const identity = `eip155:1:0x${'ab'.repeat(20)}@19000000`
+      let mounts = 0
+      const asker: ProtocolAsker = {
+        ask: async (ask: ProtocolAsk) => {
+          if (ask.call.fn === 'canonical') return { name: ask.call.name.split(':')[0], refusal: null }
+          if (++mounts === 2) return { mountId: 'm1', identity, problem: null, detail: null }
+          return await new Promise((_resolve, reject) => {
+            setTimeout(() => { ask.report?.('10 of 40 chunks') }, 17_000)
+            setTimeout(() => { reject(new ProtocolCallFailed('timeout', 'did not answer in time')) }, 30_000)
+          })
+        },
+        reply: () => {},
+        progress: () => {}
+      }
+      const answerer = createSchemeAnswerer({ asker, claimOf: () => undefined, salt: 'ab'.repeat(32), served: () => undefined })
+      const made: SchemeReads = {
+        canonical: async (scheme, written, signal, scope, partition, via) => await answerer.canonical(scheme, written, signal, scope, partition, via),
+        mount: async (scheme, name, partition, signal, progress, scope, via, report) => await answerer.mount(scheme, name, partition, signal, progress, scope, 'direct', via, undefined, report)
+      }
+      const shown: string[] = []
+      const mounted = watchMount({ received: () => {}, waiting: async (work) => await work }, async () => await createSchemeGatherer(SOURCE, () => made)
+        .mount('x.example', [record()], undefined, 'https://x.example', { report: (line) => { shown.push(line) } }))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect((await mounted).root).toEqual({ identity })
+      expect(mounts).toBe(2)
+      expect(shown).toContain('10 of 40 chunks')
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

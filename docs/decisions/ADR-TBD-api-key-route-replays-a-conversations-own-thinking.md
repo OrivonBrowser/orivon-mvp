@@ -18,7 +18,7 @@ steps does not plan again at every step without the reasoning it already did.
   the finished message of the model: its blocks in order, with the thinking, its signature, the words and the tool calls.
   A message that holds no thinking, or whose calls a caller would be handed cut short, is not kept: sending it as history
   loses nothing.
-- **Where, and for how long.** In the memory of the main process alone. It is never written to a file, never in a report
+- **Where, and for how long.** In the memory of the models integration's page alone. It is never written to a file, never in a report
   or a record of calls, and never returned: no item and no final value of `LLM_0_1` carries a signature, and
   `stream-mapping.ts` has no way to make one. It is bounded (provisional: 128 turns of a conversation, 256 KiB a turn,
   16 MiB and 256 conversations in all with the least recently used conversation going first, and a conversation not
@@ -66,7 +66,7 @@ it again. The owner asked that the agent think like a session does.
 ## Reasoning
 
 The model's own blocks are the only thing that carries its reasoning to the next step, and only the model that made them,
-for the call it was made in, can use them. Keeping them in the main process, under a key the caller cannot make, keeps
+for the call it was made in, can use them. Keeping them in the integration's page, under a key the caller cannot make, keeps
 the contract free of them and the caller from them. `drop_block` makes the choice safe where it is weakest, a history the
 caller edited, because the cost of a wrong guess becomes a block dropped and not a request refused. Reading the library's
 mark means a new model starts to be given its thinking back when the library that knows it is updated, with no list of
@@ -74,7 +74,7 @@ ids here.
 
 ## Consequences
 
-- The main process holds model output between calls: up to 16 MiB of it, for at most an hour after a conversation's last
+- The integration's page holds model output between calls: up to 16 MiB of it, for at most an hour after a conversation's last
   use, in memory. A bug report states counts of it and no content: for each way a call ended, the calls that gave thinking back and the turns
   they gave, and what is kept for a connection (conversations, turns, bytes), so a failed call can be told from one that carried thinking.
 - A caller is the principal the router names for the call. An integration that asks the model for several sites is one caller and keeps their

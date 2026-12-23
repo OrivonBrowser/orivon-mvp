@@ -83,7 +83,7 @@ export interface Rig {
 }
 
 /** The router over the face of `order`, with `sites` granted `respond` under a budget. */
-export function rig (order: CodeProvider[], over: { budget?: number, sites?: readonly string[] } = {}): Rig {
+export function rig (order: CodeProvider[], over: { budget?: number, sites?: readonly string[], setAside?: (id: string) => boolean } = {}): Rig {
   const meter = new MeterLedger({ storage: memoryMeter(), now: Date.now })
   const grants = new CodeGrantLedger({ storage: memoryGrants(), now: Date.now, onForget: (principal) => { meter.forget(principal) } })
   const registry = createOfficialRegistry()
@@ -97,7 +97,8 @@ export function rig (order: CodeProvider[], over: { budget?: number, sites?: rea
   }
   const inner: ProviderTable = { providersFor: (code) => code === MODEL ? built.order : [], coreFor: () => [] }
   const face = faceTable(inner, { key: async () => await Promise.resolve(KEY) })
-  const router = createStandardRouter({ registry: registry.asView(), providers: face, now: Date.now, budgets: () => use.budgets })
+  const outcomes = () => ({ asked: (id: string) => over.setAside?.(id) !== true, answered: () => {}, missed: () => {} })
+  const router = createStandardRouter({ registry: registry.asView(), providers: face, now: Date.now, budgets: () => use.budgets, outcomes })
   return Object.assign(built, { face, router })
 }
 

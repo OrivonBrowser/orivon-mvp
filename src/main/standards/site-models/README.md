@@ -38,10 +38,11 @@ shown it, and `SHOW_OWN_NAME_OF_UNKNOWN_MODELS` in `site-listing.ts` is the one 
 **A call follows the person's order, and a site picks nothing.** The router walks the providers it is given in the person's order. For a site each is a wrapper that translates the site's id into the
 provider's own and answers `unavailable` for a model the provider does not offer, so the walk goes on before the first item as it does for any provider. A site's request has no field that names a connection, and a model
 named in a connection's own id is not a model the site was offered, so it is `unavailable` too. A spent plan never moves a call to a connection that bills because the provider that holds the plan ends the walk with `limit`; nothing
-here weighs who pays.
+here weighs who pays. A provider that could not be asked has no say, so the router tells the providers below it (`IntegrationCallContext.passedOver`) and one that bills for each call may end it: a provider whose
+function ran, and one whose list does not hold the model named, are not that.
 
 **A provider that does not say in time which models it offers ends the call.** It may offer the model and be paid by a plan, and an installed provider does not say how it is paid, so a site's call that names a model ends with `limit`
-at a provider whose list has not come after `SOURCE_WAIT_MS`, and is not moved to a provider that may bill for it. One whose list fails is passed over: a provider with nothing connected fails so every time. The list a site is offered leaves both out.
+at a provider whose list has not come after `SOURCE_WAIT_MS`, and is not moved to a provider that may bill for it. One whose list fails is passed over, and the providers below it are told so: a provider with nothing connected fails so every time. The list a site is offered leaves both out.
 
 **Integrations the person installed and the built-in agent keep the providers' own ids.** They are the person's: an integration picks a connection by the id of its row and asks it for the models it lists, and the agent asks the first
 connection for its default. A site is neither, so only a caller that is not an integration and not the browser itself is given the face.

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
-import { topLevel } from '../../../standards/call-context.js'
+import { OVERDUE, topLevel } from '../../../standards/call-context.js'
 import type { ProviderOutcomes } from '../../../integrations/strikes.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
@@ -63,6 +63,26 @@ describe('what the router tells of each provider it asks', () => {
     await vi.advanceTimersByTimeAsync(5_001)
     expect(await settled).toBe('timeout')
     expect(seen).toEqual(['missed adapter'])
+  })
+
+  it('says a provider missed the deadline when the caller gave up on its silence before the deadline', async () => {
+    const { router, seen } = build([provider('silent', () => new Promise(() => {}))])
+    const caller = new AbortController()
+    const settled = code(router.forBroker.call(call(120_000), caller.signal))
+    await vi.advanceTimersByTimeAsync(32_000)
+    caller.abort(OVERDUE)
+    expect(await settled).toBe('timeout')
+    expect(seen).toEqual(['missed silent'])
+  })
+
+  it('says nothing of a provider whose caller left', async () => {
+    const { router, seen } = build([provider('slow', () => new Promise(() => {}))])
+    const caller = new AbortController()
+    const settled = code(router.forBroker.call(call(120_000), caller.signal))
+    await vi.advanceTimersByTimeAsync(32_000)
+    caller.abort()
+    expect(await settled).toBe('closed')
+    expect(seen).toEqual([])
   })
 
   it('says nothing of a provider that was unavailable, and asks the next', async () => {

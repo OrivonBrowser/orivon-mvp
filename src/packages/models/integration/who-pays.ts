@@ -12,12 +12,20 @@ export interface PaymentWalk {
   held: () => boolean
 }
 
-/** `paid` is the person's switch, read when a connection is considered, since they may change it while a call waits. */
-export function paymentWalk (paid: () => boolean): PaymentWalk {
+/**
+ * `paid` is the person's switch, read when a connection is considered, since they may change it while a call waits. `passedOver` says a row above this provider
+ * could not be asked (`IntegrationCallContext.passedOver`): it may be a plan, so a connection paid per request is held back as after a plan that missed.
+ */
+export function paymentWalk (paid: () => boolean, passedOver = false): PaymentWalk {
   let planMissed = false
+  let heldBack = false
   return {
-    passes: (connection) => !(planMissed && connection.billing === 'per-request' && !paid()),
+    passes: (connection) => {
+      if (connection.billing !== 'per-request' || paid() || !(planMissed || passedOver)) return true
+      heldBack = true
+      return false
+    },
     missed: (connection) => { if (connection.billing === 'subscription') planMissed = true },
-    held: () => planMissed && !paid()
+    held: () => (planMissed || heldBack) && !paid()
   }
 }

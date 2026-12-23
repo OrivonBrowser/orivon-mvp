@@ -173,7 +173,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGather
     async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<SwarmSite> {
       const record = swarmRecord(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
-      if (deps === undefined) throw new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened')
+      if (deps === undefined) throw Object.assign(new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened'), { lasting: true })
       const startedAt = Date.now()
       // Cleared when the mount is done: the mount's step ends with it, and the site that outlives it holds nothing of the load's progress.
       let report = hints?.report

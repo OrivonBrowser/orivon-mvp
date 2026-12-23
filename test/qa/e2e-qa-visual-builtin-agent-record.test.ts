@@ -103,12 +103,12 @@ for (const scheme of SCHEMES) {
         await toggleAgent(app)
         await reportedAgent(app, run.chrome)
         const report = reportPageOf(app) as Page
-        await waitFor(async () => (await previewText(report)).includes('"modelCalls"'), 30_000)
+        await waitFor(async () => (await previewText(report)).includes('"aiAgent"'), 30_000)
         await report.locator('#report-what').fill(DESCRIPTION)
         check('the box for the agent\'s last task is offered and off', await report.locator('#report-agent-task').isVisible() && !(await report.locator('#report-agent-task').isChecked()))
         await rest(report, '"aiAgent"')
         await state(check, app, `builtin-agent-report-section-${scheme}`, {
-          expected: 'The bug report scrolled so the unticked box "The AI agent\'s last task" and its hint are at the top, with "Show the whole report" open under it at the "aiAgent" block: switchOn true, inUse "agent", type "built-in", panelOpen false, lastEnd null and one model call (provider "ollama", model "llama3.2:latest", 1 call ended "end", 10 input and 4 output tokens). Nothing of either task\'s words is in the block.',
+          expected: 'The bug report scrolled so the unticked box "The AI agent\'s last task" and its hint are at the top, with "Show the whole report" open under it at the "aiAgent" block: switchOn true, inUse "agent", type "built-in", panelOpen false, lastEnd null. Nothing of either task\'s words is in the block.',
           action: 'Opened orivon://report after the task, typed a description, and scrolled the box for the agent\'s last task into view with the preview at the agent\'s section.',
           pointer: 'idle',
           ignore: [SETTINGS_TAB, await rectIn(app, report, '#report-size', 'orivon://report'), await rectIn(app, report, '#report-preview', 'orivon://report')]

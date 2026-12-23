@@ -17,7 +17,7 @@ import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
 import { isPageWords } from './page-words.js'
 import { chainNamesOf } from './chain-names.js'
-import { endedUnsent } from './error-marks.js'
+import { answeredByRow, endedUnsent, isAnsweredByRow } from './error-marks.js'
 import { failedSaying } from './failure-words.js'
 import { reportedWords, unsent, wasUnsent } from '../integration-host/channel-words.js'
 import { hostIdOf } from '../integration-host/host-pool.js'
@@ -160,6 +160,9 @@ function collapsed (registry: IntegrationProviderOptions['registry'], code: stri
   return saying === undefined ? unavailable('the integration could not answer') : failedSaying(saying)
 }
 
+/** `ending`, the error the asker is told, keeping the mark that the row itself answered when `cause` carries it (`answeredByRow`). */
+const keepingAnswer = <E extends Error>(cause: unknown, ending: E): E => isAnsweredByRow(cause) ? answeredByRow(ending) : ending
+
 /**
  * `stream` with every failure of a read told as `collapsed` says, whatever code the integration wore it in, and so is a step that breaks the
  * shape or the bytes the standard sets (`broken` says so, and strikes), which the router would end with `invalid` or `limit` and so end its walk.
@@ -177,7 +180,7 @@ function collapsedStream (stream: ProviderStream, failure: () => Error, broken: 
         next: async () => {
           let step: IteratorResult<unknown, unknown>
           // A refusal before the first item ends the router's walk as it does for a plain call; once an item has gone out no other provider can take over, so it is a failure like any other.
-          try { step = await inner.next() } catch (error) { throw !started && isDeclined(error) ? declinedCall() : !started && isLimited(error) ? limitedCall() : failure() }
+          try { step = await inner.next() } catch (error) { throw keepingAnswer(error, !started && isDeclined(error) ? declinedCall() : !started && isLimited(error) ? limitedCall() : failure()) }
           started = true
           if (over) return step
           if (broken(step)) throw failure()
@@ -285,7 +288,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
           ])
         })
         throwIfMoved()
-        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: ends === undefined ? context.signal : AbortSignal.any([context.signal, left.signal]), serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(siteId === undefined ? {} : { siteId }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
+        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: ends === undefined ? context.signal : AbortSignal.any([context.signal, left.signal]), serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(context.passedOver === undefined ? {} : { passedOver: context.passedOver }), ...(partition === undefined ? {} : { partition }), ...(siteId === undefined ? {} : { siteId }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)
         if (checker !== null) {
@@ -325,13 +328,13 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         const holdsId = siteId !== undefined && given !== undefined && given.includes(siteId)
         if (holdsId) options.strike(principal, `${fn} failed in words that hold the id of the site it served`)
         const saying = sayingOf(options.name, holdsId ? undefined : given)
-        if (isDeclined(error)) throw declinedCall(saying)
-        if (isLimited(error)) throw limitedCall(saying)
+        if (isDeclined(error)) throw keepingAnswer(error, declinedCall(saying))
+        if (isLimited(error)) throw keepingAnswer(error, limitedCall(saying))
         // A function that streams its result ends as its other failures do, whatever it threw before its first item: only a call that returns one value is told as the integration said.
-        if (isUnsentWrite(error) && checkerOf(options.registry, code, fn) === null) throw unsentCall(writes(options.registry, code, fn), saying)
+        if (isUnsentWrite(error) && checkerOf(options.registry, code, fn) === null) throw keepingAnswer(error, unsentCall(writes(options.registry, code, fn), saying))
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
         if (wasUnsent(error)) throw unavailable('the integration does not answer this function')
-        throw collapsed(options.registry, code, fn, saying)
+        throw keepingAnswer(error, collapsed(options.registry, code, fn, saying))
       } finally {
         if (!handedOver) ends?.()
       }
