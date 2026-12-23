@@ -99,11 +99,11 @@ Electron 44's utility processes have without a flag. No other route is needed. T
 compile in tens of milliseconds, because V8 compiles their functions lazily, and the process settles
 near 270 MB.
 
-**A store that cannot be opened is made again, or done without** ([`store-recovery.ts`](store-recovery.ts)). A power cut can leave a node's
-database cut short, and a full or read-only disk cannot take a new one; the node then ends before it listens, on every start. A kind that
+**A store that will not open is made again, or done without** ([`store-recovery.ts`](store-recovery.ts)). A power cut can leave a node's
+database cut short, a full or read-only disk takes no new one, and the node then ends before it listens, every start. A kind that
 names a `store` says how to tell that from the node's last lines, how to remove it and how to run with none: it is removed at once when
 damaged, and after two more tries (1 s, 3 s) when another program may only be holding it, and a node that still cannot use one keeps it
-in memory for that run. A store may also say before a run that it is unfit (the IPFS node's, with the disk nearly full). Damage met while the node runs is not handled here: the node answers the reads it touches with an error.
+in memory for that run. A store may also say it is unfit before a run (the IPFS node's, with the disk nearly full). Damage met while the node runs is not handled here: those reads fail.
 
 **A taken API port ends in a new port.** The port is chosen quietly when the host starts. If the node cannot
 bind it, the process says so (`failed`, stage `port`), main chooses another for the next start, and whoever
