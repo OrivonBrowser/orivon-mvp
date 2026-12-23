@@ -25,6 +25,7 @@ import type { ReaderWordAsker } from './reader-word-asker.js'
 import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
 import { waitForSlowConnects } from '../slow-connects.js'
+import { systemRoots } from '../system-roots.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const FIXTURES_ALLOWED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true

@@ -16,7 +16,7 @@ import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHe
 import type { ClockLead } from './clock.js'
 import { dispatcher } from './lane-dispatcher.js'
 import type { Lane } from './lane-dispatcher.js'
-import { certificateDates, wrongDateReason } from './cert-dates.js'
+import { UNTRUSTED_REASON, certificateDates, wrongDateReason } from './cert-dates.js'
 import { checkChain, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from '../../../../protocols/servers/endpoint-mask.js'
 import { ServerTroubles, withServerTroubles } from './server-troubles.js'
@@ -405,10 +405,12 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
       const wrongDate = dates.dateLooksWrong()
       // With no block there is no age to speak of, so no sentence about an old one stands.
       const said = noBlockGiven(error) ? NO_BLOCK_REASON : plain
-      const reason = wrongDate ? wrongDateReason() : said ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
+      // Servers signed by nobody trusted are why nothing answered too.
+      const untrusted = !wrongDate && dates.signerUntrusted()
+      const reason = wrongDate ? wrongDateReason() : untrusted ? UNTRUSTED_REASON : said ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
-      const theirs = !wrongDate && plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
-      const code = wrongDate ? 'wrong-date' as const : noOwnCheckpoint ? 'own-servers' as const : failureCode(error, measured, noneOfTheChain)
+      const theirs = !wrongDate && !untrusted && plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
+      const code = wrongDate ? 'wrong-date' as const : untrusted ? 'certificate-refused' as const : noOwnCheckpoint ? 'own-servers' as const : failureCode(error, measured, noneOfTheChain)
       setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code, ...(measured !== undefined && { clockLeadMs: measured }) })
       failedAt = performance.now()
       const timer = setTimeout(() => {

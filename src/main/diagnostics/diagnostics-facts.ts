@@ -292,6 +292,10 @@ export interface DiagnosticsFacts {
     readonly installedPins: PinCounts
     /** Which DNS the sessions' lookups ask now (`privacy/secure-dns-fallback.ts`): one of `DNS_ANSWERING`, never a server or a name. */
     readonly secureDnsAnswering: string
+    /** Since when the answer has come from there and how often Quad9 failed to answer meanwhile; null while nothing watches it. */
+    readonly secureDnsSince: { readonly forSeconds: number, readonly failedTries: number } | null
+    /** Certificate roots this computer's store adds to Orivon's list; null while they were not read. */
+    readonly extraRoots: number | null
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -351,7 +355,7 @@ export interface Diagnostics {
 }
 
 /** The words `browser.secureDnsAnswering` may hold; any other is stated as `other`. */
-const DNS_ANSWERING: readonly string[] = ['quad9', 'cloudflare', 'automatic', 'system', 'system-quad9-silent', 'unknown']
+const DNS_ANSWERING: readonly string[] = ['quad9', 'cloudflare', 'automatic', 'system', 'system-quad9-silent', 'system-translated-network', 'unknown']
 
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10

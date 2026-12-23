@@ -14,7 +14,7 @@ import type { ClockLead } from './light-client/clock.js'
 import { problemOf } from './light-client/rpc-failover.js'
 import { outcomeOf } from './light-client/server-tally.js'
 import type { ServerOutcome } from './light-client/server-tally.js'
-import { wrongDateReason } from './light-client/cert-dates.js'
+import { UNTRUSTED_REASON, wrongDateReason } from './light-client/cert-dates.js'
 import hoodiShipped from './hoodi-checkpoint.json'
 import mainnetShipped from './mainnet-checkpoint.json'
 import sepoliaShipped from './sepolia-checkpoint.json'
@@ -327,6 +327,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
       const fresh = outcome?.ok === true ? choose() : undefined
       if (fresh?.ok === true) return (startedFrom = fresh.checkpoint.root)
       if (fetcher.lastProblem() === 'wrong-date') throw new ResolutionError('unavailable', wrongDateReason(new Date(now())))
+      if (fetcher.lastProblem() === 'certificate-refused') throw new ResolutionError('unavailable', UNTRUSTED_REASON)
       const off = fetcher.lastProblem() === 'clock-off'
       throw new ResolutionError('unavailable', off ? "this computer's clock is too far off the servers' for a checkpoint to be dated: set the date and time in the system's settings" : choice.problem === 'clock-behind' ? "this computer's clock is behind the chain's checkpoint" : `no recent ${chain.name} checkpoint could be had`)
     }

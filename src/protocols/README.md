@@ -3,7 +3,7 @@
 **What lives here.** Everything that turns a name or address Chromium cannot load by itself into a
 page: `defineProtocol` ([`protocol.ts`](protocol.ts)), the one function every protocol registers
 through; [`address.ts`](address.ts), between the address a person reads (`ipfs://<cid>/x`) and the
-URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`registry.ts`](registry.ts), the
+URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`system-roots.ts`](system-roots.ts), the operating system's trusted roots for the connections Node makes; [`registry.ts`](registry.ts), the
 fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); no protocol of its own: each is an integration of a package ([`../packages/`](../packages/)), added as "Adding a protocol" says; the
 gateway scheduling the content-addressed readers share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process

@@ -17,6 +17,7 @@ export const OTHER_SITES = [
   { name: 'id.orivon.eth', title: /Orivon ID/i },
   { name: 'virgil.eth', title: /^(virgil\.eth)?$/, media: true },
   { name: 'swarm.eth', title: /Swarm/i },
+  { name: 'docs.swarm.eth', title: /Swarm/i },
   { name: 'evmnow.eth', title: /evm/i },
   { name: 'olivida.eth', title: /olivida/i }
 ]

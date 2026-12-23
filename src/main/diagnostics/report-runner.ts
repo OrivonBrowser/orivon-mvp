@@ -7,7 +7,7 @@ import type { WebContents } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { currentOzonePlatform, x11VulkanReading } from '../graphics/x11-vulkan-runner.js'
 import { isFoundHost } from '../route/tunnel-domains-subsystem.js'
-import { secureDnsAnswering } from '../privacy/install-privacy-net.js'
+import { secureDnsAnswering, secureDnsHistory } from '../privacy/install-privacy-net.js'
 import { ownFetch } from '../route/own-requests.js'
 import { startupRecord } from '../startup/startup-marks-runner.js'
 import { networkServiceRestart } from '../sessions/network-service-hold.js'
@@ -52,6 +52,7 @@ import type { TestKind } from './report-domain.js'
 import { SentStore } from './sent-reports.js'
 import { join } from 'node:path'
 import { deferUntilWebReady } from '../startup/web-ready.js'
+import { systemRoots } from '../../protocols/system-roots.js'
 
 function id32 (): string {
   return randomBytes(16).toString('hex')
@@ -176,7 +177,9 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       promptApi: promptApiReading(),
       systemSchemeApps: await schemeAppsReading(),
       installedPins: await readInstalledPinCounts(app.getPath('userData'), loader === undefined ? undefined : async (origin) => await loader.pinFor(origin)),
-      secureDnsAnswering: secureDnsAnswering()
+      secureDnsAnswering: secureDnsAnswering(),
+      secureDnsSince: secureDnsHistory() ?? null,
+      extraRoots: systemRoots.count()
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),
@@ -217,6 +220,10 @@ function runTest (services: ShellServices, kind: TestKind, page: WebContents): v
 }
 
 export function reportDomainFor (services: ShellServices, ctx: SubsystemContext): InternalDomain {
+  // A report never waits for the store: it is read ahead, off this thread.
+  systemRoots.count()
+  // A report never waits for the store: it is read ahead, off this thread.
+  systemRoots.count()
   const service = diagnostics()
   const sent = new SentStore(join(app.getPath('userData'), 'diagnostics'))
   return reportDomain({

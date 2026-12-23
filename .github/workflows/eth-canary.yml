@@ -241,7 +241,8 @@ jobs:
     name: network (${{ matrix.rows }})
     needs: network-build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # A long sleep is a row alone in its job, and takes that long.
+    timeout-minutes: ${{ contains(matrix.rows, 'sleep-5h') && 345 || contains(matrix.rows, 'sleep-40m') && 75 || 25 }}
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -265,7 +266,7 @@ jobs:
 
       - name: Install a virtual display, the network tools and Chromium's setuid sandbox helper
         run: |
-          sudo apt-get update && sudo apt-get install -y xvfb nftables ethtool
+          sudo apt-get update && sudo apt-get install -y xvfb nftables ethtool conntrack libnss3-tools
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 

@@ -211,7 +211,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           const decoy = held ? deps.closedPort?.current() : undefined
           const decoyAddresses = standIn !== undefined ? ['127.0.0.1'] : decision.addresses.filter((address) => reachesThisComputer([address]))
           if (held && (decoy === undefined || decoyAddresses.length === 0)) throw closedPortRefusal()
-          const dialAt = async (port: number, addresses: readonly string[]): Promise<DialedSocket> => standIn !== undefined ? await deps.dial(['127.0.0.1'], port, signal) : sourcePort === undefined ? await deps.dial(addresses, port, signal) : await deps.dial(addresses, port, signal, sourcePort)
+          const dialWith = deps.nodeWay?.applies(key) === true && !reachesThisComputer(decision.addresses) ? deps.nodeWay.dial : deps.dial
+          const dialAt = async (port: number, addresses: readonly string[]): Promise<DialedSocket> => standIn !== undefined ? await deps.dial(['127.0.0.1'], port, signal) : sourcePort === undefined ? await dialWith(addresses, port, signal) : await dialWith(addresses, port, signal, sourcePort)
           // A dial that fails answers in the words of every failed dial (`dialRefusal`): the address it tried is not for a page, which could not read it of a held port.
           try {
             dialed = await dialAt(decoy ?? standIn ?? opts.port, decoy === undefined ? decision.addresses : decoyAddresses)
