@@ -8,7 +8,6 @@ import type { AgentAsksReading, AgentModeReading } from './agent-summary.js'
 import { tunnelWord } from './tunnel-hook.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
-import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import type { RestartCounts } from '../sessions/network-service-restart.js'
 import type { CookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
 import type { MirrorStatus } from '../route/proxy-mirror/mirror-status.js'
@@ -199,17 +198,14 @@ export interface ExtensionReading {
   readonly enabled: boolean
 }
 
-export type AgentType = 'built-in' | 'installed'
-
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
   readonly inUse: string | null
-  /** Whether the agent in use is the one that comes with the browser or one the person installed; absent while none is in use. */
-  readonly type?: AgentType
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
-  readonly builtIn?: BuiltInAgentReading
+  /** How the saves of an agent's files as a folder ended, since the browser started. */
+  readonly exports?: { readonly saved: number, readonly cancelled: number, readonly refused: number, readonly failed: number }
   /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
   readonly asks?: AgentAsksReading
   /** The mode each AI agent installed is in (Manual, Edit automatically, Plan or Auto), by the id its declaration gives it. */

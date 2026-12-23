@@ -1,6 +1,6 @@
 // The built-in agent's hidden page, as the browser serves it from the files it ships: it opens the conversations of its own session,
 // answers its panel over a BroadcastChannel, and asks the person's AI model through `orivon.use` like any agent a site offers.
-import type { AgentMode, AgentPlanStep, CodeHandle } from '../../../contracts/index.js'
+import type { AgentMode, AgentPlanStep, CodeHandle, ReportFact } from '../../../contracts/index.js'
 import { MODEL_CODE } from './answer.js'
 import { createBuildClient } from './build/client.js'
 import { buildCountsOf } from './build/counts.js'
@@ -13,17 +13,17 @@ import type { CodeCounts } from './codes/counts.js'
 import { createAgentHost } from './host-core.js'
 import type { ModelHandle } from './host-core.js'
 import { CHANNEL, parsePanelMessage } from './protocol.js'
-import { LAST_TASK_PARTS, lastTaskCookie, lastTaskValues } from './last-task.js'
+import { factsOf, taskDetail } from './report.js'
 import { openConversationStore } from './store.js'
 import type { ConversationStore } from './store.js'
 import type { Usage } from './store.js'
-import { USAGE_COOKIE, usageValue } from './usage-cookie.js'
 import { openWorkspaceStore } from './workspace/store.js'
 import type { WorkspaceCounts } from './workspace/store.js'
 
 interface IntegrationSurface {
   use: (code: string | string[]) => Promise<unknown>
   /** Present only in the host of an AI agent. */
+  report?: (facts: Readonly<Record<string, ReportFact>>, detail?: string) => void
   agent?: { plan: (steps: readonly AgentPlanStep[]) => Promise<void>, mode?: () => Promise<AgentMode> }
 }
 
@@ -35,20 +35,20 @@ let workspaceCounts: WorkspaceCounts | undefined
 let codeCounts: CodeCounts | undefined
 let buildCounts: BuildCounts | undefined
 
-/** Tells the browser how much is kept, in a cookie of this session: counts only, which a bug report states. */
+let lastDetail: string | undefined
+
+/** Says to the browser what a bug report states of the agent: counts, and its last task for a person who ticks it. Each call replaces the one before. */
 function report (): void {
   if (kept === null) return
-  const usage = workspaceCounts === undefined ? kept : { ...kept, workspace: workspaceCounts, ...buildCounts === undefined ? {} : { builds: buildCounts }, ...(codeCounts === undefined ? {} : { codes: codeCounts }) }
-  document.cookie = `${USAGE_COOKIE}=${usageValue(usage)}; path=/; max-age=31536000; secure; samesite=strict`
+  const usage = { ...kept, ...(workspaceCounts === undefined ? {} : { workspace: workspaceCounts }), ...(buildCounts === undefined ? {} : { builds: buildCounts }), ...(codeCounts === undefined ? {} : { codes: codeCounts }) }
+  surface?.report?.(factsOf(usage), lastDetail)
 }
 
-/** Leaves the task that started last in cookies of this session, for the person who chooses to include it in a bug report; the browser reads them only then. */
+/** Keeps the task that started last in words, and says it with the counts. */
 async function reportTask (store: ConversationStore): Promise<void> {
-  const values = lastTaskValues(await store.latestTask())
-  for (let part = 0; part < LAST_TASK_PARTS; part++) {
-    const value = values[part]
-    document.cookie = `${lastTaskCookie(part)}=${value ?? ''}; path=/; max-age=${value === undefined ? '0' : '31536000'}; secure; samesite=strict`
-  }
+  const task = await store.latestTask()
+  lastDetail = task === null ? undefined : taskDetail(task)
+  report()
 }
 
 async function start (): Promise<void> {

@@ -51,7 +51,6 @@ import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
 import type { FunctionsOf } from './installed-host-spec.js'
-import { builtinAgentSpec, builtinHostSource } from '../builtin-agent/host-spec.js'
 import { answerEgressAsks, holdsNetKind } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import { netForHost, routerForHost } from './install-check-net.js'
@@ -309,8 +308,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit) ??
-          builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, warn),
+        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit),
         onTheFly: (principal) => onTheFlySpec(principal)
       })
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))]

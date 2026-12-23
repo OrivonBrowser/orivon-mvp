@@ -225,6 +225,7 @@ describe('installing the standards', () => {
   it('gives the AI agent of the registry the row of the ENS package for a .eth name as it gives any caller, and asks the verifier host for no name itself: an agent follows no offchain gateway at the Ethereum node', async () => {
     const { standards, verifier, integrations } = setup(undefined, undefined, true)
     expect(integrations.install(ensPacketRow()).ok).toBe(true)
+    expect(integrations.install(installed({ type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' }, 'ai-agent', 'https://agent.example')).ok).toBe(true)
     const agent = integrations.entries().find((row) => row.type === 'ai-agent')?.principal
     expect(agent).toMatch(/^integration:/)
     expect(standards.providers.providersFor('NAMES_0_1').map((provider) => provider.id)).toEqual([ENS_PACKET_PROVIDER])

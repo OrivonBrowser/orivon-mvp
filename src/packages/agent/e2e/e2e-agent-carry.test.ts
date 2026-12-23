@@ -11,8 +11,8 @@ import { build } from 'esbuild'
 import { _electron } from 'playwright'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { launchModelsWithNode } from '../../../../test/integrations/builtin-agent-codes-support.js'
-import { INDEX_SECOND, PROMPT, startWithFiles } from '../../../../test/integrations/builtin-agent-workspace-support.js'
+import { launchModelsWithNode } from './builtin-agent-codes-support.js'
+import { INDEX_SECOND, PROMPT, startWithFiles } from './builtin-agent-workspace-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { profileOf } from '../../../../test/web3/app-update-support.js'
@@ -40,10 +40,16 @@ async function mover (): Promise<string> {
       contents: `
         import { app, session } from 'electron'
         import { agentCarryFor, inPageOf } from './carry-lend.js'
-        import { readDatabases } from './carry-pages.js'
+        import { readDatabases, writeDatabases } from './carry-pages.js'
         import { partitionOfKind } from '../../../main/integration-host/host-partition.js'
         app.on('window-all-closed', () => {})
         const partition = (origin) => partitionOfKind('installed', origin, 'agent')
+        globalThis.seed = async (from, to) => {
+          const read = await inPageOf(session.fromPartition(partition(from)), from, '(' + readDatabases.toString() + ')()')
+          const written = await inPageOf(session.fromPartition(partition(to)), to, '(' + writeDatabases.toString() + ')(' + JSON.stringify(read.text) + ', [])')
+          await session.fromPartition(partition(from)).clearStorageData()
+          return written
+        }
         globalThis.dump = async (origin) => JSON.parse((await inPageOf(session.fromPartition(partition(origin)), origin, '(' + readDatabases.toString() + ')()')).text)
         globalThis.move = async (to) => { await agentCarryFor({ folder: app.getPath('userData'), isPrivate: false, to: { origin: to, declarationId: 'agent' } })() }
       `
@@ -84,7 +90,9 @@ it('the conversations, workspace and counts an earlier build kept are all at the
   }
   const main = await mover()
 
+  // What an earlier version kept stood at the address it had, so what this run's agent wrote is put there and taken from the new one.
   const before = await onProfile(main, async (app) => {
+    expect(await app.evaluate(async (_electron, [from, to]) => await (globalThis as unknown as { seed: (from: string, to: string) => Promise<string> }).seed(from as string, to as string), [NEW, OLD])).toBe('written')
     const old = await dump(app, OLD)
     expect(old.map((database) => database.name).sort()).toEqual(['orivon-agent', 'orivon-agent-codes', 'orivon-agent-workspace'])
     expect(JSON.stringify(old)).toContain(PROMPT)

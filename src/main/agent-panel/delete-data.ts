@@ -1,0 +1,24 @@
+// Deleting what an AI agent keeps. Its conversations live in the session of its host, so ending the host with the storage cleared takes them and
+// everything else that session holds; the person's answers about what it may use are theirs and stay. Tied to Electron through the host service.
+import type { Principal } from '../../broker/policy/principal.js'
+import type { SubsystemContext } from '../registry.js'
+import { closePanelsOf } from '../integration-host/panel-view.js'
+import { rowActionsOf } from '../integrations/row-actions.js'
+
+/** Closes the agent's panels and ends its host, clearing its session. A browser with no host service has nothing to delete. */
+export async function clearAgentData (ctx: Pick<SubsystemContext, 'integrationHost'>, principal: Principal, told: () => void): Promise<void> {
+  if (ctx.integrationHost === undefined) throw new Error('the host service is not running')
+  closePanelsOf(principal)
+  await ctx.integrationHost.end(principal)
+  told()
+}
+
+/** Gives every AI agent's row its Clear data button; `told` is told once the data is gone, so each window that shows the agent says so. Returns the removal. */
+export function registerAgentClear (ctx: SubsystemContext, told: () => void): () => void {
+  return rowActionsOf(ctx).register({
+    matches: (entry) => entry.type === 'ai-agent' && entry.principal !== undefined,
+    clear: async ({ principal }) => {
+      if (principal !== undefined) await clearAgentData(ctx, principal, told)
+    }
+  })
+}

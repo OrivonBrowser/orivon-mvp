@@ -1,20 +1,11 @@
-# `src/packages/agent/integration/`: the pages of the AI agent that comes with the browser
+# `src/packages/agent/integration/`: the pages of the AI agent
 
-**What lives here.** The source of the two pages of the built-in AI agent: a hidden page that keeps the conversations and asks the
-person's AI model, and the panel the person types in. The browser bundles each into one script, puts them in a bundle with a
-manifest that declares the agent like any site would, pins it when the browser is built, and serves it from the agent's own
-session (`../../../main/builtin-agent/`). The agent is a bundle that runs exactly as an installed agent's does: it asks for `LLM_0_1`
-and for the codes its declaration names through `orivon.use`, reaches only what the person allowed, and holds no privilege a third
-party's agent lacks. A message is a task: the loop of `pi-agent-core` runs in the hidden page, one `respond` request per step, over
-the tools the page is handed (the five of its workspace, [`workspace/`](workspace/), and the two that start a site and build it,
-[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, and a `plan` tool, [`codes/`](codes/)), with no step or token limit, and the person can stop it, pause it and add words to it. The mode the person put it in (Manual, Edit automatically, Plan or Auto) is read at
-the start of each request and told to the model, and the tools stay the same ([`modes.ts`](modes.ts)). The files it writes are its own to keep, and the person
-can look through them, roll them back and take them out as a folder. A build runs in one worker the page starts for that alone, with
-no more network than the page has.
+**What lives here.** The source of the two pages of the AI agent: a hidden page that keeps the conversations and asks the
+person's AI model, and a panel the person types in. Its packet (`../packet.ts`) builds them into the files of the site `agent.orivon.eth`, and the agent runs as any installed agent does.
 
 | File | Job |
 |---|---|
-| `declaration.ts` | The agent's declaration, its origin, its row id and the manifest the bundle carries. Read by the build and by the browser |
+| `declaration.ts` | The agent's declaration, its name and address, and the manifest its site carries. Read by the build and by the package's door |
 | `bounds.ts` | What is kept and how much: the caps in conversations and bytes, the title, which conversations go first, what a task record keeps of a long task, what a full conversation gives up of its task records, and the closed list of ways a failed task ended (`FAILURE_ENDS`: the code of the error, with `budget` for a `limit` the day's budget caused) |
 | `store.ts` | The conversations in the IndexedDB of the agent's session; the write and the deletes that keep the caps are one transaction |
 | `protocol.ts` | The messages the two pages send each other over a BroadcastChannel, and the parsers that read them |
@@ -37,8 +28,8 @@ no more network than the page has.
 | `pages.ts` | The two documents and the stylesheet |
 | `panel-words.ts` | What the empty conversation says the agent does, by the mode the hidden page last said (`mode`, sent with `ready` and when the panel asks): Manual's sentence as it was, the other three with the mode's name and the browser's own line for it (`MODE_WORDS`) |
 | `export-result.ts` | How a save as a folder ended, as the panel's bridge to the browser reports it, and the words the person is told |
-| `last-task.ts` | The most recent task in the form a person may put in a bug report (what they asked, the answer, how it ended, each step as tokens and calls by code, function and outcome, and how many requests ran in each mode), cut to `MAX_INCLUDED_TASK_BYTES`, and the cookies the hidden page leaves it in and the browser reads it from |
-| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks and the failed ones by how each ended, workspace, builds, calls of codes), and how they are written and read |
+| `last-task.ts` | The most recent task in the form a person may put in a bug report: what they asked, the answer, how it ended, each step as tokens and calls by code, function and outcome, cut to its byte bound |
+| `report.ts` | What the agent says to a bug report (`orivonIntegration.report`): its counts as facts, and its last task as the words a person may tick |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
 `fake-indexeddb`); `host.ts` and `panel.ts` are the only files that touch `window`, `document` or `BroadcastChannel`.

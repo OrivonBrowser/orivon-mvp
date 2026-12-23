@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { session, WebContentsView } from 'electron'
 import type { Session } from 'electron'
 import { hostPrincipal } from '../../../broker/policy/principal.js'
-import { RESERVED_HOST } from '../../../integrations/reserved-origin.js'
+import { EARLIER_AGENT_ORIGIN } from '../listing.js'
 import { noteProblem } from '../../../main/diagnostics/problem-hook.js'
 import { CARRY_AREA } from '../../../main/integration-host/carry-offer.js'
 import { lendHostOffer } from '../../../main/integration-host/host-offer-hook.js'
@@ -20,7 +20,7 @@ import type { ReadAnswer, WriteAnswer } from './carry-pages.js'
 export const AGENT_NOT_MOVED_WORDS = "The AI agent's conversations and files were left where they are, at the address it had before"
 
 /** The address the agent had, whose storage is moved. */
-const OLD_ORIGIN = `https://agent.${RESERVED_HOST}`
+const OLD_ORIGIN = EARLIER_AGENT_ORIGIN
 
 export interface AgentAddress {
   readonly origin: string

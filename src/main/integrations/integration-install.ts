@@ -1,5 +1,6 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
+import type { BuiltInCarried } from './built-in-carry.js'
 import type { ResolverRows } from './pending-rows.js'
 import type { Integration } from '../../contracts/index.js'
 import { createCarriedUpdates } from './carried-extensions.js'
@@ -71,6 +72,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly rowCarries?: readonly CarriedRow[]
   /** Whether a bundle hash is the one of a packet this build carries for the origin (`../preinstalled/listed.ts`). */
   readonly carriedPacket?: (origin: string, bundleHash: string) => boolean
+  /** The built-in rows of earlier versions that rows of the packets took over, with the principals the two run as (`built-in-carry.ts`). */
+  readonly builtInCarries?: readonly BuiltInCarried[]
   /** Settles, and never rejects, once the start's pass has added the packages the build carries; web pages wait for it. */
   readonly firstPass?: Promise<unknown>
   /**

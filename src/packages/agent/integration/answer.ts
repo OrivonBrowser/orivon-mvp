@@ -95,6 +95,19 @@ export async function readsPictures (model: ModelHandle): Promise<boolean> {
   }
 }
 
+/** Whether the browser says it has no model to answer with: a list that is read and is empty. A handle with no list, or a list that fails, says nothing. */
+export async function hasNoModel (model: ModelHandle): Promise<boolean> {
+  if (typeof model.models !== 'function') return false
+  try {
+    const listed = await model.models()
+    return Array.isArray(listed) && listed.length === 0
+  } catch {
+    return false
+  }
+}
+
+export const NO_MODEL_WORDS = 'No AI model is connected. Connect one in the AI models package, under Integrations on orivon://integrations.'
+
 /**
  * What the person is told when the model could not go on, by how the call ended (`FAILURE_ENDS`). The budget's sentence is only for `budget`: any other `limit` is
  * the browser holding calls back, which the agent cannot tell apart further, so its sentence is true of each of them.

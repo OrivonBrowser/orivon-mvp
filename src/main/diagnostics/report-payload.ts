@@ -2,7 +2,7 @@
 // what is sent is the same object. Every field is cut to the length the server accepts (a report never goes
 // over a limit and is refused for it), the person's home directory is replaced by `~` everywhere, and so is a key
 // in an Ethereum server's address the person typed in Settings (secret-scrub.ts), before a field is cut. The task the person includes is redacted
-// before `agentTaskText` cuts it, and again here once it is text. An address in a log line is cut to its scheme and the kind of its site
+// before an integration writes its detail, and again here once it is in the report. An address in a log line is cut to its scheme and the kind of its site
 // (address-redact.ts).
 import { redactAddresses } from './address-redact.js'
 import type { CrashRecord } from './crash-records.js'
@@ -66,8 +66,6 @@ export interface ReportChoices {
   readonly log: boolean
   readonly page: boolean
   readonly dump: boolean
-  /** Put the AI agent's last task in the description, marked as included by the person. Off until they tick it. */
-  readonly agentTask: boolean
   /** The integrations whose words the person ticked to add, by the number the form names each by. Off for each report until they tick. */
   readonly details?: readonly string[]
 }
@@ -87,8 +85,6 @@ export interface ReportSources {
   readonly log: readonly string[]
   /** The dump that belongs to the crash, if one does and it fits: its size, and a way to read it that is called only when the dump is to go. */
   readonly dump: { readonly bytes: number, readonly base64: () => string } | undefined
-  /** The text of the AI agent's last task (`agent-task-text.ts`), put in the report only when `choices.agentTask` is on. */
-  readonly agentTask?: string
   /** The words integrations would add, each put in the report only when `choices.details` names it. */
   readonly details?: readonly IntegrationDetail[]
   /** Whether a host is a name under a domain found for a proxy, whose domain a log line's address keeps (`address-redact.ts`). With none, no host is. */
@@ -142,28 +138,22 @@ export function fitDiagnostics (diagnostics: Diagnostics): Diagnostics {
 /** What a report may say of `value`: the home directory is `~`, and no noted key is left. */
 export const redacted = (value: string, home: string, ignoreCase: boolean): string => scrub(redactHome(value, home, ignoreCase))
 
-/** The task the person chose to include, through the same redaction as every other field; null when they did not choose it or there is none. */
-export function taskBlock (sources: Pick<ReportSources, 'choices' | 'agentTask' | 'home' | 'ignoreCase'>): string | null {
-  if (!sources.choices.agentTask || sources.agentTask === undefined) return null
-  return cut(redacted(sources.agentTask, sources.home, sources.ignoreCase), INCLUDED_LIMIT)
-}
-
 /** The most characters of the description that what the person included may take, so that their own words keep the rest. */
 const INCLUDED_LIMIT = LIMITS.description / 2
-const TASK_GAP = '\n\n'
+const BLOCK_GAP = '\n\n'
 
-/** The words of the integrations the person ticked, each between its marks, in the room the task left; by the number the form names each by. */
-export function detailBlocks (sources: Pick<ReportSources, 'choices' | 'agentTask' | 'details' | 'home' | 'ignoreCase'>): ReadonlyArray<{ readonly id: string, readonly text: string }> {
+/** The words of the integrations the person ticked, each between its marks; by the number the form names each by. */
+export function detailBlocks (sources: Pick<ReportSources, 'choices' | 'details' | 'home' | 'ignoreCase'>): ReadonlyArray<{ readonly id: string, readonly text: string }> {
   const ticked = new Set(sources.choices.details ?? [])
-  let room = INCLUDED_LIMIT - (taskBlock(sources)?.length ?? 0)
+  let room = INCLUDED_LIMIT
   const blocks: Array<{ id: string, text: string }> = []
   for (const each of sources.details ?? []) {
     if (!ticked.has(each.id)) continue
-    const limit = room - (blocks.length === 0 && room === INCLUDED_LIMIT ? 0 : TASK_GAP.length)
+    const limit = room - (blocks.length === 0 && room === INCLUDED_LIMIT ? 0 : BLOCK_GAP.length)
     if (limit <= 0) break
     const text = detailBlock(each.name, each.detail, (value) => redacted(value, sources.home, sources.ignoreCase), limit)
     blocks.push({ id: each.id, text })
-    room -= text.length + TASK_GAP.length
+    room -= text.length + BLOCK_GAP.length
   }
   return blocks
 }
@@ -171,9 +161,9 @@ export function detailBlocks (sources: Pick<ReportSources, 'choices' | 'agentTas
 /** The person's words, then what they included under its own marks: the words are cut before the included text is. */
 function descriptionOf (sources: ReportSources): string {
   const words = redacted(sources.choices.description.trim(), sources.home, sources.ignoreCase)
-  const included = [taskBlock(sources), ...detailBlocks(sources).map((each) => each.text)].filter((block) => block !== null).join(TASK_GAP)
+  const included = detailBlocks(sources).map((each) => each.text).join(BLOCK_GAP)
   if (included === '') return cut(words, LIMITS.description)
-  return words === '' ? included : `${cut(words, LIMITS.description - included.length - TASK_GAP.length)}${TASK_GAP}${included}`
+  return words === '' ? included : `${cut(words, LIMITS.description - included.length - BLOCK_GAP.length)}${BLOCK_GAP}${included}`
 }
 
 function crashOf (record: CrashRecord, home: string, ignoreCase: boolean): ReportCrash {

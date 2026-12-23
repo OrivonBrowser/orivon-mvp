@@ -21,7 +21,9 @@ import { loadRowEntryId } from '../../integrations/load-rows.js'
 import type { LegCarry } from '../payments/carried-legs.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import { carriedKeysOf } from '../settings/carried-settings.js'
-import { isPaymentCarry, isRowCarry } from '../shipped-bundle/packet.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import type { BuiltInCarried } from '../integrations/built-in-carry.js'
+import { isBuiltInCarry, isPaymentCarry, isRowCarry } from '../shipped-bundle/packet.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
 import { factsOf } from './facts.js'
@@ -251,7 +253,23 @@ export function rowCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_P
       // An address no site can have is refused where the packet is tried; it carries nothing.
       return []
     }
-  }), ...earlier]
+  }), ...earlier, ...builtInCarriesOf(packets).map(({ row, to }): CarriedRow => ({ from: row, entry: row, to, privateWindows: true }))]
+}
+
+/** The built-in rows of earlier versions that declarations of the build's packets took over (`BuiltInCarry`): the earlier row, the id the new row has, and the principals the two run as. */
+export function builtInCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_PACKETS): readonly (BuiltInCarried & { readonly row: string, readonly to: string })[] {
+  return packets.flatMap((packet) => {
+    try {
+      const origin = originOf(packet)
+      return (packet.carries ?? []).filter(isBuiltInCarry).flatMap(({ builtIn, earlierOrigin, declaration }) => {
+        const was = integrationPrincipal(earlierOrigin, declaration)
+        const now = integrationPrincipal(origin, declaration)
+        return was === null || now === null ? [] : [{ row: builtIn, to: `${origin}#${declaration}`, was, now }]
+      })
+    } catch {
+      return []
+    }
+  })
 }
 
 /** The payment services of earlier versions that declarations of the build's packets took over, each with the id the facilitator has now (`origin#declaration`). */

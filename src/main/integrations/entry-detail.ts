@@ -244,7 +244,7 @@ export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | '
   if (entry.type === 'payment') return PAYMENT_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
-  if (entry.builtIn && entry.type !== 'ai-agent') return `${BUILT_IN_WORDS} ${LATER}`
+  if (entry.builtIn) return `${BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
 }
 

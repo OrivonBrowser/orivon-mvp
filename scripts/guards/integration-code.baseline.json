@@ -1,6 +1,5 @@
 {
   "folders": [
-    "src/main/builtin-agent",
     "src/main/payments/executors",
     "src/payments/facilitators",
     "src/wallet/btc",

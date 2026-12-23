@@ -22,7 +22,7 @@ import type { InternalDomain } from '../pages/internal-ipc.js'
 import { memoryInputOf, memoryOf } from './process-memory.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { currentBareWorkers } from '../bare/bare-report.js'
-import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
+import { agentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, tlsListenerReadings } from './metered-readings.js'
@@ -116,7 +116,6 @@ async function readProcesses (): Promise<DiagnosticsFacts['processes']> {
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
   // Read beside the rest: the memory of every process takes the kernel a few milliseconds each.
   const processes = readProcesses()
-  await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()
@@ -236,7 +235,6 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
     logSource: (crash) => service?.logSourceOf(crash) ?? 'current',
     logLines: (source) => service?.logLinesFrom(source) ?? [],
     readDump: readDumpBase64,
-    agentTask: agentTaskReading,
     integrationDetails,
     isFoundHost,
     newReportId: id32,

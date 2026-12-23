@@ -242,11 +242,11 @@ export function defaultFor (entries: readonly IntegrationEntry[], type: Integrat
 /** What the id of the built-in row that sends a link scheme's links straight to the system's app starts with; `main/integrations/builtins/link-schemes.ts` spells the rest. */
 export const SYSTEM_LINK_ROW_PREFIX = 'builtin:system-'
 
-/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, an AI agent and the row that sends links to the system's app, and an installed row, a folder loaded for testing among them, does not, apart from a tunnel, which carries nothing until it is chosen; a payment never does). */
+/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account and the row that sends links to the system's app, and an installed row, a folder loaded for testing among them, does not, apart from a tunnel, which carries nothing until it is chosen; a payment never does). */
 export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
   if (entry.type === 'payment') return false
   const toSystem = entry.type === 'link-scheme' && entry.id.startsWith(SYSTEM_LINK_ROW_PREFIX)
-  return entry.privateWindows ?? (entry.type === 'tunnel' || (entry.builtIn && entry.type !== 'account' && entry.type !== 'ai-agent' && !toSystem))
+  return entry.privateWindows ?? (entry.type === 'tunnel' || (entry.builtIn && entry.type !== 'account' && !toSystem))
 }
 
 /**
