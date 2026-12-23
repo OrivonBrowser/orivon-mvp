@@ -43,8 +43,8 @@ describe('the built-in packages', () => {
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
     // EthFS is a package of its own that its packet makes: core's table holds no line for it, so it is no built-in card here.
-    expect(list.slice(0, 3).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.sqlite'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.nym', 'orivon.sqlite', 'orivon.components'])
+    expect(list.slice(0, 3).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.sqlite', 'orivon.components'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.wallet', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()
@@ -52,9 +52,10 @@ describe('the built-in packages', () => {
     }
   })
 
-  it('hold no IPFS or Swarm card of their own: the packages\' rows, protocols and cards are their packets\', and the table keeps no line for either', () => {
+  it('hold no IPFS, Swarm or Nym card of their own: the packages\' rows, protocols and cards are their packets\', and the table keeps no line for any', () => {
     expect(named(list, 'orivon.ipfs')).toBeUndefined()
     expect(named(list, 'orivon.swarm')).toBeUndefined()
+    expect(named(list, 'orivon.nym')).toBeUndefined()
   })
 
   it('hold no Ethereum card: the light client is a packet\'s row, and the web3:// row is the packet\'s own', () => {
@@ -115,7 +116,7 @@ describe('a package the build carries as a packet', () => {
     expect(ids.filter((id) => id.startsWith('builtin:')).length).toBeGreaterThan(0)
     // Members stand in the order of their types, a library after a node.
     expect(ids.indexOf(ids.find((id) => id.startsWith('builtin:')) ?? '')).toBeGreaterThan(ids.indexOf(`${NODES}#feed`))
-    expect(list.map((each) => each.name).indexOf('orivon.sqlite')).toBe(list.map((each) => each.name).indexOf('orivon.nym') + 1)
+    expect(list.map((each) => each.name).indexOf('orivon.sqlite')).toBe(list.map((each) => each.name).indexOf('orivon.wallet') + 1)
     expect(list.filter((each) => each.origin === NODES)).toHaveLength(1)
   })
 
