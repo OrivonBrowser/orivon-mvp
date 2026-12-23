@@ -34,6 +34,9 @@ export interface Listing {
 
 type Fixture = Awaited<ReturnType<typeof listFixtureSite>>
 
+/** `packet` listed as the build's own wallet is, whose first start may give it the person's keys, addresses and payments with nobody asked; any other packet that would be given them is not added. */
+export const asOwnWallet = <T extends Pick<Fixture, 'site'>>(packet: T): T => ({ ...packet, site: { ...packet.site, ownWallet: true } })
+
 /**
  * The listing a launch is given: the vendored `sites` and, added before the first web page and holding their `orivon.<folder>` names, the `packets` that stand in for the build's own (absent: the build's own
  * are added). Each of `swap` stands in for the build's packet of the same folder while the others are added as they are; it is read only where `packets` is absent.

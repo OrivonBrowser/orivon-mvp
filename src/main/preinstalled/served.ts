@@ -48,7 +48,7 @@ export function createServed (deps: ServedDeps): Served {
     if (listed.read === undefined) return undefined
     try {
       const files = await checkSnapshot(listed.site, await listed.read())
-      const parts = overFiles(deps.install, deps.userData, origin, files)
+      const parts = overFiles(deps.install, deps.userData, origin, files, true)
       const runner = createInstallRunner({ ...deps.install, ...parts, publisher: async () => ({ ok: true, publisher: listed.site.publisher }) }, deps.turns)
       return {
         offers: createCarriedOffers({ ...deps.install, loader: parts.loader }),

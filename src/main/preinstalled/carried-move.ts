@@ -103,7 +103,7 @@ async function moveTo (deps: CarriedMoveDeps, listed: ListedSite, origin: string
   const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, connectionOf: _connectionOf, siteExtensions: _siteExtensions, ...base } = deps.install
   const updates = createIntegrationUpdates({
     ...base,
-    ...overFiles(base, deps.userData, origin, files),
+    ...overFiles(base, deps.userData, origin, files, true),
     ...deps.vouched(listed, origin, files),
     ask: async (_caller, spec) => answerUpdate(spec),
     answered: (update, answers) => answeredFromRecord(update, answers, (principal) => base.integrations.grants.get(principal), base.use, base.standards),
