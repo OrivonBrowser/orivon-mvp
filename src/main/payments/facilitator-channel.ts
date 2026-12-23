@@ -82,7 +82,7 @@ const isTransferStep = (steps: unknown): boolean => Array.isArray(steps) && step
 
 /**
  * What identifies a quote: the facilitator, the fields `prepare` is handed back, and the contracts the quote named, so the amounts the person saw and the contracts the leg was
- * scored by are the ones prepared. A leg kept over a restart names no contracts.
+ * scored by are the ones prepared. A leg of calls that names none is one an earlier version kept.
  */
 export const legKey = (facilitator: string, leg: Pick<QuotedLeg, 'from' | 'to' | 'mechanism' | 'input' | 'output' | 'fee' | 'target' | 'contracts'>): string =>
   [facilitator, assetKey(leg.from), assetKey(leg.to), leg.mechanism, leg.input.toString(), leg.output.toString(), assetKey(leg.fee.asset), leg.fee.amount.toString(), leg.target ?? '', [...leg.contracts ?? []].sort().join(',')].join('|')
@@ -239,7 +239,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       const leg = read.shape !== 'transfer' ? answered : priced === undefined ? undefined : transferLeg(answered, priced)
       if (leg === undefined) return []
       deps.memory.remember(legKey(self.id, leg), memo, leg.expiresAt)
-      // A leg that no longer says which contracts it was quoted with is found by the rest. While a quote of it is remembered, one that names other contracts does not replace it.
+      // A leg an earlier version kept without the contracts it was quoted with is found by the rest. While a quote of it is remembered, one that names other contracts does not replace it.
       const { contracts: _named, ...unnamed } = leg
       const first = deps.memory.recall(legKey(self.id, unnamed))
       if (first === undefined || sameContracts(first.contracts, memo.contracts)) deps.memory.remember(legKey(self.id, unnamed), memo, leg.expiresAt)

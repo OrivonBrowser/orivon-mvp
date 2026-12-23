@@ -9,7 +9,7 @@ import { withLaterLegMargin } from '../../payments/fees.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
 import { judgeRoute } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
-import { paymentTypeOf } from '../../payments/types.js'
+import { paymentTypeOf, sameContracts } from '../../payments/types.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 
 export interface PrepareDeps {
@@ -17,6 +17,7 @@ export interface PrepareDeps {
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
   readonly now: () => number
+  readonly log?: (message: string) => void
 }
 
 export type Prepared =
@@ -65,23 +66,36 @@ export function standsAsPrepared (deps: PrepareDeps, payment: StoredPayment, ind
 const pastReserve = (shown: Leg, prepared: PreparedLeg): boolean =>
   prepared.networkFee !== undefined && shown.networkFee !== undefined && prepared.networkFee.amount > withLaterLegMargin(shown.networkFee.amount)
 
+/** Whether the leg is one an earlier version kept without the contracts its quote named: nothing says which ones it was scored by. */
+const keptUnnamed = (leg: Leg): boolean => leg.contracts === undefined && leg.target !== undefined && leg.mechanism !== 'transfer'
+
+/**
+ * Readies leg `index` for its signature. The person confirmed the leg at the score of the contracts its quote named, and this is the last look before a signature: a new quote is taken only when it
+ * names those, and one that names others leaves the leg as it is, with what the leg before it delivered in the person's wallet.
+ */
 export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, index: number, signal: AbortSignal): Promise<Prepared> {
   const stored = payment.legs[index]
   const delivered = payment.legs[index - 1]?.held?.delivered
   if (stored === undefined || delivered === undefined) return stop('check-failed')
   const facilitator = deps.facilitatorFor(stored.leg.facilitator, payment.payer)
   if (facilitator === undefined) return stop('no-executor')
-  const { leg } = stored
+  const unnamed = keptUnnamed(stored.leg)
+  const leg: Leg = unnamed ? { ...stored.leg, score: 'not-rated' } : stored.leg
   const prepare = async (quoted: Leg): Promise<Prepared> => broken(deps, payment, index, quoted) ? stop('rule-broken') : await prepareOnce(deps, facilitator, payment, index, quoted, BigInt(delivered), signal)
   let looked = leg.expiresAt <= deps.now() ? FORGOTTEN : await prepare(leg)
   if (looked === FORGOTTEN) {
     const request = { from: leg.from, to: leg.to, amount: leg.output }
     let answers: readonly unknown[]
     try { answers = await facilitator.quote(request, signal) } catch { return stop('quote-unavailable', true) }
-    const checked = answers.map((raw) => checkQuotedLeg(raw, request, facilitator, deps.now(), DEFAULT_LIMITS)).find((answer) => 'leg' in answer)
+    const quoted = answers.flatMap((raw) => { const checked = checkQuotedLeg(raw, request, facilitator, deps.now(), DEFAULT_LIMITS); return 'leg' in checked ? [checked.leg] : [] })
     // Nothing offered may pass, as a node that is not up yet at a launch does; an answer that is no quote of this leg does not.
-    if (checked === undefined || !('leg' in checked)) return stop('quote-unavailable', answers.length === 0)
-    looked = await prepare({ ...checked.leg, score: leg.score })
+    if (quoted.length === 0) return stop('quote-unavailable', answers.length === 0)
+    const fresh = unnamed ? quoted[0] : quoted.find((offer) => sameContracts(offer.contracts ?? [], leg.contracts ?? []))
+    if (fresh === undefined) {
+      deps.log?.(`[payments] payment ${payment.id}: step ${String(index + 1)} of ${String(payment.legs.length)} was not signed: its facilitator now names other contracts than the ones the step was scored by`)
+      return stop('quote-unavailable', true)
+    }
+    looked = await prepare({ ...fresh, score: leg.score })
   }
   // A facilitator whose price moved may answer the new amounts and nothing to sign: it is asked once more, at them.
   const signable = (answer: Prepared): boolean => !answer.ok || answer.prepared.deposit !== undefined || facilitator.holds?.(answer.leg, stored.destination) !== false

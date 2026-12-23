@@ -3,7 +3,7 @@
 // does not fit is an unreadable record that stays in the file as it was written, through every save, and is never acted on. Nothing here performs I/O.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isOwnSendRoot } from '../wallet/own-send-origin.js'
-import { readAsset, readDuration, readFee, readStoppers, readText } from '../../payments/check-quote.js'
+import { readAsset, readDuration, readFee, readNamed, readStoppers, readText } from '../../payments/check-quote.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
 import { RULE_KINDS } from '../../payments/rules.js'
@@ -125,6 +125,8 @@ function readLeg (value: unknown): Leg | undefined {
   const rate = value['rate']
   const protocol = value['protocol']
   const target = value['target']
+  const contracts = readNamed(value['contracts'])
+  if (contracts === null) return undefined
   if (rate !== undefined && readText(rate, 64) === undefined) return undefined
   if (protocol !== undefined && (readText(protocol, 64) === undefined || protocol === '')) return undefined
   if (target !== undefined && readText(target, 128) === undefined) return undefined
@@ -144,6 +146,7 @@ function readLeg (value: unknown): Leg | undefined {
     ifItFails,
     ...(protocol === undefined ? {} : { protocol: protocol as string }),
     ...(target === undefined ? {} : { target: target as string }),
+    ...(contracts === undefined ? {} : { contracts }),
     facilitator,
     provider,
     score: score as Leg['score'],
@@ -338,7 +341,7 @@ const feeJson = (fee: LegFee): unknown => ({ asset: fee.asset, amount: bigintTex
 
 /** A kept leg is written without `network`, which is the planner's pricing of the leg and which a payment past Pay is not read against; what it cost the person is kept, since the rules judge a later leg by it. */
 function legJson (leg: Leg): unknown {
-  return { ...leg, network: undefined, contracts: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: feeJson(leg.fee), ...(leg.networkFee === undefined ? {} : { networkFee: feeJson(leg.networkFee) }) }
+  return { ...leg, network: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: feeJson(leg.fee), ...(leg.networkFee === undefined ? {} : { networkFee: feeJson(leg.networkFee) }) }
 }
 
 /** A payment as the file holds it: amounts as decimal text, and no figure of the network's that was read before a signature. */
