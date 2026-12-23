@@ -69,10 +69,14 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
 - **Behind a proxy, the IPFS and Swarm nodes reach what the proxy lets through.** They connect through the proxy your system names, each
   connection the way its settings or its script say. A proxy that carries secure websites alone (port 443, as many company
   proxies do) leaves the IPFS node its lookup servers and the servers that hold a site, and no peers; the Swarm node
-  needs peers on other ports, so `bzz://` pages do not open there, nor on any other network that lets out only web traffic: the page says that no peer answered. A proxy that asks for a sign-in is not
-  signed in to: the node stops and its page says so. The nodes look names up by DNS-over-HTTPS at Cloudflare and Google and ask the proxy to
+  needs peers on other ports, so `bzz://` pages do not open there, nor on any other network that lets out only web traffic: the page says that no peer answered. The nodes look names up by DNS-over-HTTPS at Cloudflare and Google and ask the proxy to
   connect to the address, so a proxy that blocks those services, or any connection made by address, leaves the IPFS node with nobody to ask, and the
   page offers public gateways. For about two seconds after a proxy is turned on, a node keeps the connections it had; for a script that sends ordinary sites direct, for thirty at most.
+- **A proxy that asks for a sign-in is asked about at each start, and the nodes cannot give every kind.** Orivon keeps a proxy's username
+  and password in memory until it closes, and offers to save neither. The IPFS and Swarm nodes answer the kinds called Basic and Digest.
+  Behind a proxy that takes a Windows account (NTLM or Kerberos), the browser signs in, by itself on Windows, so names are proved and
+  websites open; the nodes cannot, so an IPFS page offers public gateways and a `bzz://` page does not open. With "Look up site
+  addresses in Orivon, not in your proxy" on, a proxy that asks for a sign-in does not work.
 - **The default secure DNS tells Quad9 the names you open.** Orivon looks site names up at Quad9
   over HTTPS, so the network you are on no longer sees them, and Quad9 does. When Quad9 cannot be
   reached the lookup goes to this computer's own DNS, so a network that blocks Quad9 still loads
