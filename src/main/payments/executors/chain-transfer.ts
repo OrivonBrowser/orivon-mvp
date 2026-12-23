@@ -69,12 +69,23 @@ async function mayBeDropped (deps: TransferDeps, state: LegState, signal: AbortS
   return last !== undefined && !isShown(last)
 }
 
-/** What a block that has the transaction makes of the leg. One whose nodes can prove it (a leg with a place) is judged only on an answer that is proved, or on a test network. */
+/**
+ * How many blocks must lie on a transaction that a node says is in a block, and that no node could check, for a transfer to be told as paid: two epochs of Ethereum, after which a block is
+ * final. *Provisional*.
+ */
+export const UNCHECKED_DEPTH = 64
+
+/**
+ * What a block that has the transaction makes of the leg. One whose nodes can prove it (a leg with a place) is judged only on an answer that is proved, or on a test network. A plain transfer that
+ * went through in a block too old for any node to check would otherwise hold its address for ever: it is paid once the block is `UNCHECKED_DEPTH` deep, and says that nobody checked it. A
+ * facilitator's leg never is, and neither is told failed on such a word: the person would pay again.
+ */
 function judged (deps: TransferDeps, state: LegState, seen: Seen): LegState {
-  if (hasPlace(state) && !seen.proven && deps.unproven?.(state) !== true) return state
+  const unchecked = hasPlace(state) && !seen.proven && deps.unproven?.(state) !== true
+  if (unchecked && !(state.move !== undefined && seen.state === 'mined' && (seen.buried ?? 0) >= UNCHECKED_DEPTH)) return state
   if (seen.state === 'failed') return failed(state, seen.failure ?? 'the transaction was mined and did not go through')
   // The block shows the signed amount reach the payee: it is what the next leg of a route may spend.
-  return { ...state, phase: 'done', delivered: state.expected.amount }
+  return { ...state, phase: 'done', delivered: state.expected.amount, ...(unchecked ? { unchecked: true as const } : {}) }
 }
 
 /**

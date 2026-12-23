@@ -8,7 +8,7 @@ import type { CryptoMoney } from '../crypto-money.js'
 export function ethMoneyOver (read: (fn: string, args: readonly unknown[]) => unknown, strike: (reason: string) => void = () => {}): CryptoMoney {
   // Asked with proof, the node answers `{ value, proven }`, as the router hands a Crypto one that checked its answer.
   const answers = new Proxy<Record<string, Answer>>({}, { get: (_target, fn) => (args: readonly unknown[]) => read(String(fn), args) })
-  const rules = moneyOver({ proves: true, missing: new Set(), of: {}, calls: [], answers })
+  const rules = moneyOver({ proves: true, unchecked: new Set(), missing: new Set(), of: {}, calls: [], answers })
   return createCryptoMoney({
     code: 'ETH_0_1',
     by: { id: 'fixture-crypto', name: 'Fixture coin' },

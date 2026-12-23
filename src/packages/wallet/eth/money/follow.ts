@@ -2,7 +2,8 @@
 // status 1, and for a token the Transfer of the move's amount to its payee), `failed` (mined and did not go through), `replaced` (the chain's count passed its
 // nonce and a node answered that it has no receipt), `known` (a node has it) or `none`. The light client answers a receipt it does not have with an error, never with
 // null, so a receipt that cannot be read says nothing and the transaction itself is asked for; only when that fails too is there no answer. `proven` says the node
-// checked the answer; the browser decides what it accepts unproven.
+// checked the answer; the browser decides what it accepts unproven. A receipt too old for any node to check comes with `have`, the blocks that lie on it, and `need`, only when
+// the count of the address was checked and has passed the nonce.
 import { recoverTransactionAddress } from 'viem'
 import type { OrivonUse, StandardCode } from '../../../../contracts/index.js'
 import { isTransferTo } from '../../../../wallet/eth/eth-token-calls.js'
@@ -14,12 +15,17 @@ import { moveOf } from './moves.js'
 import type { EthMove } from './moves.js'
 import { callOf, count, handleOf, record, unavailable } from './reads.js'
 
+/** How many blocks must lie on a transaction whose receipt no node checked for it to be leaned on: two epochs of the chain, after which a block is final. *Provisional*. */
+export const UNCHECKED_DEPTH = 64
+
 const RAW = /^(?:[0-9a-f]{2})+$/
 
 export interface LookAnswer {
   readonly state: 'none' | 'known' | 'mined' | 'failed' | 'replaced'
   readonly proven: boolean
   readonly block?: number
+  readonly have?: number
+  readonly need?: number
   readonly delivered?: string
   readonly words?: string
 }
@@ -88,14 +94,22 @@ export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, r
     return spent === undefined ? undefined : { yes: count(spent.value) > read.nonce, proven: spent.proven }
   }
 
+  const judged = async (found: Proved): Promise<LookAnswer> => {
+    const answer = judge(read.txid, found, move)
+    if (answer.state !== 'mined' || answer.proven || answer.block === undefined) return answer
+    const over = await passed()
+    const head = over?.yes === true && over.proven ? await provedRead(use, code, 'blockNumber', []).catch((): undefined => undefined) : undefined
+    return head?.proven === true ? { ...answer, have: Math.max(0, count(head.value) - answer.block), need: UNCHECKED_DEPTH } : answer
+  }
+
   const receipt = await receiptOf()
-  if (receipt !== undefined && receipt.value !== null) return judge(read.txid, receipt, move)
+  if (receipt !== undefined && receipt.value !== null) return await judged(receipt)
   if (receipt !== undefined && !shownOnly) {
     const over = await passed()
     if (over?.yes === true) {
       // The transaction may have been mined between the two reads.
       const again = await receiptOf() ?? unavailable()
-      return again.value === null ? { state: 'replaced', proven: over.proven } : judge(read.txid, again, move)
+      return again.value === null ? { state: 'replaced', proven: over.proven } : await judged(again)
     }
   }
   const known = await provedRead(use, code, 'getTransaction', [read.txid])

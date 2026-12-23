@@ -11,7 +11,7 @@ import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { channelRig, ETH_INPUT } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
-import { NOW, PAYEE } from './rig.js'
+import { NOW, PAYEE, receiptOf } from './rig.js'
 
 const failure = async (promise: Promise<unknown>): Promise<LegError> => {
   const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
@@ -150,5 +150,18 @@ describe('what the calls of an installed facilitator need of the chain', () => {
     expect((await h.executor.advance(state, r.signal)).phase).toBe('broadcast')
     r.eth.port.isKnown = isKnown
     expect((await h.executor.advance(state, r.signal)).phase).toBe('failed')
+  })
+  it('is never paid out, nor its deposit taken for made, on a receipt nobody checked, however many blocks lie on it', async () => {
+    const r = channelRig()
+    const h = await held(r)
+    const sent = await h.executor.advance(h.state, r.signal)
+    const receipt = receiptOf(sent.txid, 1)
+    r.eth.world.receipts.set(sent.txid, { receipt, verified: false })
+    r.eth.world.count = 6
+    Object.assign(r.eth.port, { head: receipt.blockNumber + 1_000 })
+    const after = await h.executor.advance(sent, r.signal)
+    expect(after.phase).toBe('broadcast')
+    expect(after).not.toHaveProperty('depositMined')
+    expect(after).not.toHaveProperty('unchecked')
   })
 })

@@ -40,6 +40,24 @@ describe('what became of a transaction', () => {
     expect(await look(world, id, raw)).toMatchObject({ state: 'mined', proven: false })
   })
 
+  it('says how many blocks lie on a receipt too old to be checked, only when the count of the address is checked and has passed the nonce', async () => {
+    const { raw, id } = await signed()
+    const old = (more: Parameters<typeof chain>[0] = {}, unchecked: readonly string[] = []): Chain => {
+      const world = unmined({ getTransactionReceipt: () => receipt(id), getTransactionCount: () => 6, blockNumber: () => 141, ...more })
+      for (const fn of ['getTransactionReceipt', ...unchecked]) world.unchecked.add(fn)
+      return world
+    }
+    const mined = { state: 'mined', proven: false, block: 77, delivered: (10n ** 17n).toString() }
+    for (const shownOnly of [null, true]) {
+      const seen = async (world: Chain): Promise<unknown> => await moneyOver(world)('look', 'ETH_0_1', id, raw, ether, shownOnly)
+      expect(await seen(old())).toEqual({ ...mined, have: 64, need: 64 })
+      expect(await seen(old({ blockNumber: () => 140 }))).toEqual({ ...mined, have: 63, need: 64 })
+      // A count nobody checked, one that has not passed the nonce, one that cannot be read, or a newest block nobody checked: the receipt stands alone.
+      for (const world of [old({}, ['getTransactionCount']), old({ getTransactionCount: () => 5 }), old({ getTransactionCount: () => { throw new Error('down') } }), old({}, ['blockNumber'])]) expect(await seen(world)).toEqual(mined)
+    }
+    expect(await look(old({ getTransactionReceipt: () => receipt(id, 0) }), id, raw)).toEqual({ state: 'failed', proven: false, block: 77, words: 'the transaction was mined and did not go through' })
+  })
+
   it('is failed on a status of 0, and no receipt of another transaction or without a status is read as its own', async () => {
     const { raw, id } = await signed()
     expect(await look(unmined({ getTransactionReceipt: () => receipt(id, 0) }), id, raw)).toMatchObject({ state: 'failed', words: 'the transaction was mined and did not go through' })

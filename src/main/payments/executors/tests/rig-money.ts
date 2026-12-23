@@ -47,6 +47,7 @@ async function ethereum (eth: EthPort, code: string, fn: string, args: readonly 
       const { value, ...call } = first as { readonly from: string, readonly to: string, readonly data?: Uint8Array, readonly value?: string }
       return await plain(eth.estimateGas({ ...call, ...(value === undefined ? {} : { value: BigInt(value) }) }, signal))
     }
+    case 'blockNumber': return await plain(Promise.resolve((eth as { readonly head?: number }).head ?? 1))
     case 'getTransactionReceipt': {
       const found = await eth.receipt(first as string, await chain(), signal)
       if (found === null) throw new Error(NO_RECEIPT_WORDS)
