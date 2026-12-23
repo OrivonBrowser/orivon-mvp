@@ -2,7 +2,7 @@
 // page and of the engine is handed in.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import type { EngineCall, ModelEngine } from '../engine-port.js'
-import { reportCondition } from './condition.js'
+import { reportCondition, reportLeftKeys } from './condition.js'
 import { createConnectionStore } from './connection-store.js'
 import { PLAN_KIND } from './connection.js'
 import type { ModelConnection } from './connection.js'
@@ -10,6 +10,7 @@ import { createKeyStore } from './key-store.js'
 import { createModelHealth } from './model-health.js'
 import type { PlanPort } from './plan-port.js'
 import { createProvider } from './provider.js'
+import { createRemovals } from './removals.js'
 import { factsOf } from './report.js'
 import type { Report } from './report.js'
 import { serveChannel } from './serve.js'
@@ -42,7 +43,8 @@ export function startModels (deps: HostDeps): void {
   const record = createUsageRecord({ kept, now })
   // A call is counted after it ends, which no listener of the store or the health hears of when nothing else changed.
   const usage: typeof record = { ...record, record: (connection, outcome, tokens) => { record.record(connection, outcome, tokens); changed() } }
-  const shared = { engine, store, keys, health, usage, fetchFor: deps.fetchFor, ...(plan === undefined ? {} : { plan }) }
+  const removals = createRemovals({ kept, keys, listed: (id) => store.get(id) !== undefined, ...(plan === undefined ? {} : { plan }) })
+  const shared = { engine, store, keys, removals, health, usage, fetchFor: deps.fetchFor, ...(plan === undefined ? {} : { plan }) }
   const service = createModelService({ ...shared, now, changed: () => { changed() } })
   const state = async (): ReturnType<typeof modelsState> => await modelsState(shared, service, service.signInState())
   const push = serveChannel(service, state, deps.channel)
@@ -56,6 +58,7 @@ export function startModels (deps: HostDeps): void {
       due = false
       const facts = { ...shared, connections: store.list() }
       reportCondition(facts, surface.condition)
+      reportLeftKeys(removals.count(), surface.condition)
       void (async () => {
         surface.report?.(factsOf(facts, await keys.persistent()))
         await push()
@@ -69,6 +72,7 @@ export function startModels (deps: HostDeps): void {
 
   const refresh = (): void => { void service.refreshDue().catch((error: unknown) => { console.warn('asking the services for their models failed', error) }) }
   refresh()
+  void removals.retry().then(changed)
   void plan?.warm(store.list().filter((connection) => connection.kind === PLAN_KIND).map((connection) => connection.id)).then(changed, () => undefined)
   setInterval(refresh, REFRESH_CHECK_MS)
   changed()

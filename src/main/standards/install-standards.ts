@@ -2,6 +2,7 @@
 // order, and makes `orivon.trust.websiteScore` one of their callers. Called once, from the main process, after the Web3
 // Score lookup exists.
 
+import { dropEarlierCallRecord } from './earlier-call-record.js'
 import type { WebsiteScore } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
@@ -92,6 +93,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, settings, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
+  dropEarlierCallRecord(profileFolder)
   const nameLookups = createNameLookupCounts()
   setNameLookupReader(nameLookups.read)
   // What an AI agent was shown, and the question asked when it composes an address of its own.
