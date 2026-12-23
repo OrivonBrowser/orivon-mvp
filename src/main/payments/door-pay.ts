@@ -38,9 +38,9 @@ const mayPayIn = (codes: readonly string[], code: string): boolean => codes.incl
 /** Whether every invoice among the texts of a way asks exactly `units` satoshis, and a Lightning payment is to one. */
 function invoicesAgree (code: string, ways: Readonly<Record<string, string>>, units: bigint): boolean {
   if (code === LIGHTNING.code && invoiceAmountOf(ways['to'] as string) === undefined) return false
-  return Object.entries(ways).every(([name, text]) => {
+  return Object.values(ways).every((text) => {
     const asked = invoiceAmountOf(text)
-    return asked === undefined ? name !== 'lightning' : asked === units * 1000n
+    return asked === undefined || asked === units * 1000n
   })
 }
 
