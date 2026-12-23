@@ -79,7 +79,7 @@ async function unlessAbandoned (waited: Promise<void>, abandoned: AbortSignal, l
   await new Promise<void>((resolve, reject) => {
     const give = (): void => { leave(); reject(gaveUp()) }
     abandoned.addEventListener('abort', give, { once: true })
-    void waited.then(() => { abandoned.removeEventListener('abort', give); resolve() })
+    void waited.then(() => { abandoned.removeEventListener('abort', give); resolve() }) // orivon:floating-ok -- a timer or a turn, neither rejects
   })
 }
 
