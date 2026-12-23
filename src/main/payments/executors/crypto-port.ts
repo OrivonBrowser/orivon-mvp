@@ -1,5 +1,5 @@
-// Any coin's side of the one sender, over the money of the Crypto that answers for it: the bytes go out through its `send`, and what became of them is its `look`. The Crypto says what the chain shows;
-// what the browser knows of its own sends stays here. The spender of the coins of a send is asked for no more often than `SPEND_READ_STEP_MS`, and never inside the grace of a send. A transaction this
+// Any coin's side of the one sender: the browser itself sends the bytes the person signed, and what became of them is the `look` of the Crypto that answers for the coin. No Crypto is ever handed bytes to
+// send. It says what the chain shows; what the browser knows of its own sends stays here. The spender of the coins of a send is asked for no more often than `SPEND_READ_STEP_MS`, and never inside the grace of a send. A transaction this
 // wallet signed that no node showed is never believed to have taken the coins of another, whatever the Crypto says. A Crypto that does not answer has said nothing.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import type { CryptoMoney, Looked } from '../../wallet/crypto-money.js'
@@ -10,8 +10,10 @@ import { signedInputs } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 
 export interface CryptoPortDeps {
+  /** The browser's own sending of the bytes a leg holds, once, to a node of its coin. `unsent` only when no node was asked. */
+  readonly send: ChainPort['send']
   /** The money of the Crypto that answers for the coin of a leg now, asked for the paying site; undefined while none does. */
-  readonly money: (state: LegState) => Pick<CryptoMoney, 'by' | 'send' | 'look' | 'place'> | undefined
+  readonly money: (state: LegState) => Pick<CryptoMoney, 'by' | 'look' | 'place'> | undefined
   readonly graces: Graces
   /** What this launch knows of its own transactions as the spenders of a coin. */
   readonly unresolved?: Pick<UnresolvedSends, 'spenderOf'>
@@ -50,10 +52,7 @@ export function createCryptoPort (deps: CryptoPortDeps): ChainPort {
     return { state: looked.state, proven, ...(looked.state === 'failed' && looked.words !== undefined ? { said: { by: by.name, words: looked.words } } : {}) }
   }
   return {
-    send: async (state, signal) => {
-      const money = signal.aborted ? undefined : deps.money(state)
-      return money === undefined ? 'unsent' : await money.send(state.signedHex)
-    },
+    send: async (state, signal) => signal.aborted ? 'unsent' : await deps.send(state, signal),
     async look (state) {
       const money = deps.money(state)
       if (money === undefined) return undefined

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AnsweredRead, HandedCall, SignedAs } from '../../../standards/call-context.js'
+import type { AnsweredRead, SignedAs } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
@@ -28,23 +28,11 @@ async function seen (providers: readonly CodeProvider[], proof?: 'with' | 'only'
   return reads
 }
 
-describe('what the browser is told of the calls of a chain and of a signature', () => {
+describe('what the browser is told of a signature', () => {
   const routerOver = (provider: CodeProvider): ReturnType<typeof createStandardRouter> => {
     const registry = createStandardRegistry([moduleJson() as StandardModule])
     return createStandardRouter({ registry: registry.asView(), providers: { providersFor: () => [provider], coreFor: () => [] }, now: Date.now })
   }
-
-  it('tells of a call before a provider has it, one that then fails included, and of none that no provider was asked', async () => {
-    const calls: HandedCall[] = []
-    const at = async (provider: CodeProvider, deadlineAt: number): Promise<void> => {
-      const call = { caller: PAGE, code: NET, fn: 'getBlockHeight', args: [], depth: 2, deadlineAt, handed: (each: HandedCall) => { calls.push(each) } }
-      await routerOver(provider).call(call as never, new AbortController().signal).catch(() => undefined)
-    }
-    await at(node('late', false), Date.now() - 1)
-    expect(calls).toEqual([])
-    await at(node('down', false, true), Date.now() + 10_000)
-    expect(calls).toEqual([{ code: NET, group: 'read' }])
-  })
 
   it('hands the name of a signature to the browser\'s own call alone, and to no call made inside it', async () => {
     const told: SignedAs[] = []

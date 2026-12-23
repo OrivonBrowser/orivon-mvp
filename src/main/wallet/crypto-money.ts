@@ -28,11 +28,8 @@ export interface NodeRead {
   readonly proven: boolean
 }
 
-/**
- * One call of the Crypto's host; `read` is told each read of a chain node the host made while answering it, and `sending` each call it made that is more than such a read, before a provider has
- * it: with none, the browser knows that nothing was handed to anybody.
- */
-export type MoneyCall = (fn: string, args: readonly unknown[], read?: (seen: AnsweredRead) => void, sending?: () => void) => Promise<unknown>
+/** One call of the Crypto's host; `read` is told each read of a chain node the host made while answering it. */
+export type MoneyCall = (fn: string, args: readonly unknown[], read?: (seen: AnsweredRead) => void) => Promise<unknown>
 
 /** `unavailable`: no answer. `failed`: an answer that is not one, or a request the browser cannot make. Neither says anything of the money. */
 export type Answer<T> = { readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: 'unavailable' | 'failed' }
@@ -94,11 +91,8 @@ export interface CryptoMoney {
   /** A `null` value is a coin with no numbered place. */
   readonly place: (operation: CryptoOperation, from: MoneySource) => Promise<Answer<Place | null>>
   readonly build: (move: Move, from: MoneySource, context: BuildContext) => Promise<Answer<Built>>
-  /**
-   * `unknown` also for a send that was not answered: the bytes may be in a pool. `unsent` is the browser's own word, whatever the Crypto said: no provider was handed anything but a read of the
-   * chain, so the bytes went nowhere.
-   */
-  readonly send: (raw: string) => Promise<'sent' | 'refused' | 'unknown' | 'unsent'>
+  /** `unknown` also for a send that was not answered: the bytes may be in a pool. */
+  readonly send: (raw: string) => Promise<'sent' | 'refused' | 'unknown'>
   /** `shownOnly`: only whether a node shows it is asked, and what else may have taken its place is not read; the answer is then never `replaced`. */
   readonly look: (id: string, raw: string, move: Move | null, shownOnly?: boolean) => Promise<Answer<Looked>>
 }
@@ -151,10 +145,10 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
   const malformed = (fn: string): typeof failed => struck(`answered ${fn} with a shape the standard does not allow`)
 
   /** The answer and the chain reads made for it, or undefined when the call was not answered. */
-  async function ask (fn: string, args: readonly unknown[], sending?: () => void): Promise<{ readonly reply: unknown, readonly reads: readonly NodeRead[] } | undefined> {
+  async function ask (fn: string, args: readonly unknown[]): Promise<{ readonly reply: unknown, readonly reads: readonly NodeRead[] } | undefined> {
     const reads: NodeRead[] = []
     try {
-      const reply = await deps.call(fn, args, ({ code: read, provider, proof, proven }) => { reads.push({ code: read, provider, proof, proven }) }, sending)
+      const reply = await deps.call(fn, args, ({ code: read, provider, proof, proven }) => { reads.push({ code: read, provider, proof, proven }) })
       return { reply, reads }
     } catch {
       return undefined
@@ -273,10 +267,8 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
     },
 
     async send (raw) {
-      if (raw.length > MAX_RULES_TEXT) return 'unsent'
-      let handed = false
-      const given = await ask('send', [code, raw], () => { handed = true })
-      if (!handed) return 'unsent'
+      if (raw.length > MAX_RULES_TEXT) return 'unknown'
+      const given = await ask('send', [code, raw])
       if (given === undefined) return 'unknown'
       if (given.reply === 'sent' || given.reply === 'refused' || given.reply === 'unknown') return given.reply
       malformed('send')

@@ -220,7 +220,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
         const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof)
-        context.handed?.({ code: found.moduleCode, group: found.group })
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, given, handed))
         })

@@ -43,7 +43,7 @@ const PLACED: LegState = { ...COINS, network: 'ethereum', chainId: 11_155_111, n
 type Look = Parameters<CryptoMoney['look']>
 interface Rig { readonly deps: TransferDeps, readonly looks: Look[], readonly clock: { now: number }, readonly says: { look: Answer<Looked>, sent: 'sent' | 'refused' | 'unknown' | 'unsent' }, readonly ledger: UnresolvedSends, readonly places: unknown[][] }
 
-function rig (over: Partial<Record<'money', CryptoMoney>> = {}): Rig {
+function rig (over: { readonly money?: CryptoMoney, readonly send?: CryptoPortDeps['send'] } = {}): Rig {
   const clock = { now: NOW }
   const graces = createGraces(() => clock.now, () => clock.now)
   const ledger = createUnresolvedSends(() => {})
@@ -52,11 +52,10 @@ function rig (over: Partial<Record<'money', CryptoMoney>> = {}): Rig {
   const says: Rig['says'] = { look: { ok: true, value: { state: 'none', proven: false } }, sent: 'sent' }
   const fake: ReturnType<CryptoPortDeps['money']> = over.money ?? {
     by: { id: 'c', name: 'Some Crypto' },
-    send: async () => says.sent,
     look: async (...asked) => { looks.push(asked); return says.look },
     place: async (...asked) => { places.push(asked); return { ok: true, value: { key: 'eip155:11155111', next: 9 } } }
   }
-  return { deps: { now: () => clock.now, graces, port: createCryptoPort({ money: () => fake, graces, unresolved: ledger }), places: createPlaceLedger(() => clock.now), unresolved: ledger }, looks, clock, says, ledger, places }
+  return { deps: { now: () => clock.now, graces, port: createCryptoPort({ send: over.send ?? (async () => says.sent), money: () => fake, graces, unresolved: ledger }), places: createPlaceLedger(() => clock.now), unresolved: ledger }, looks, clock, says, ledger, places }
 }
 const taken = (by?: string): Answer<Looked> => ({ ok: true, value: { state: 'replaced', proven: false, ...(by === undefined ? {} : { by }) } })
 const shownOnly = (looks: readonly Look[]): Array<boolean | undefined> => looks.map((each) => each[3])
@@ -124,7 +123,7 @@ describe('a Crypto that says nothing', () => {
   it('ends no leg, first send or later, for no Crypto at all as for one that is silent', async () => {
     for (const leg of [COINS, PLACED]) {
       const r = rig()
-      const gone = { ...r.deps, port: createCryptoPort({ money: () => undefined, graces: r.deps.graces }) }
+      const gone = { ...r.deps, port: createCryptoPort({ send: async () => 'unsent', money: () => undefined, graces: r.deps.graces }) }
       r.says.look = { ok: false, reason: 'failed' }
       r.says.sent = 'unknown'
       r.clock.now += 200 * REFUSAL_GRACE_MS * 10
@@ -146,14 +145,16 @@ describe('over the Bitcoin Crypto\'s own functions', () => {
   it('sends the bytes once, waits for a block, and ends a send only once six blocks hold a transaction the person signed', async () => {
     const w = btcWorld([funds])
     const rules = btcMoneyOver(w)
+    const asked: string[] = []
+    const bytes: string[] = []
     const real = createCryptoMoney({
       code: 'BTC_0_1', by: { id: 'c', name: 'Bitcoin' }, requires: BTC_REQUIRES, strike: (reason) => { throw new Error(reason) },
-      call: async (fn, args, _read, sending) => { if (fn === 'send') sending?.(); return await (rules[fn] as (...given: unknown[]) => Promise<unknown>)(...args) }
+      call: async (fn, args) => { asked.push(fn); return await (rules[fn] as (...given: unknown[]) => Promise<unknown>)(...args) }
     })
-    const r = rig({ money: real })
+    const r = rig({ money: real, send: async (state) => { bytes.push(state.signedHex); return 'sent' } })
     const sent = await advanceTransfer(r.deps, COINS, signal)
     expect(sent).toMatchObject({ phase: 'broadcast', broadcastAt: NOW })
-    expect(w.sent).toEqual([COINS.signedHex])
+    expect(bytes).toEqual([COINS.signedHex])
     r.clock.now += REFUSAL_GRACE_MS + 1
     w.confirmations.set(other.txid, { confirmations: 5, height: 1, raw: other.raw })
     w.outspends.set(outpoint(funds), { spent: true, txid: other.txid, height: 1, confirmations: 5 })
@@ -163,5 +164,8 @@ describe('over the Bitcoin Crypto\'s own functions', () => {
     expect(await advanceTransfer(r.deps, sent, signal, { resend: false })).toMatchObject({ phase: 'failed', ending: 'superseded' })
     w.confirmations.set(mine.txid, { confirmations: 1, height: 2, raw: mine.raw })
     expect(await advanceTransfer(r.deps, sent, signal)).toMatchObject({ phase: 'done', delivered: '50000' })
+    // The Crypto is asked what became of the bytes, and never to send them.
+    expect(new Set(asked)).toEqual(new Set(['look']))
+    expect(w.sent).toEqual([])
   })
 })
