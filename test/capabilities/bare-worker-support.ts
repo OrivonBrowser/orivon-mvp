@@ -188,8 +188,8 @@ export function allowListReadAt (userData: string): number | undefined {
   }
 }
 
-/** The bare-echo app published under an IPNS key to the fixture gateway, the key on the list or not, and opened as a first visit allows it. */
-export async function openIpnsApp (options: { listed: boolean }): Promise<IpnsApp> {
+/** The bare-echo app published under an IPNS key to the fixture gateway, the key on the list or not, and opened as a first visit allows it, in a private window when `privateWindow` says so. */
+export async function openIpnsApp (options: { listed: boolean, privateWindow?: true }): Promise<IpnsApp> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-bare-worker-'))
   const gateway = await startNamedGateway({ echo: await withDeclaredTree(appFiles()), other: { 'index.html': 'another site' } }, { ipnsKeys: ['echo', 'other'] })
   const key = gateway.keys['echo'] as string
@@ -200,7 +200,7 @@ export async function openIpnsApp (options: { listed: boolean }): Promise<IpnsAp
   const url = `${origin}/`
   const app = await launchElectron({
     appPath: '.',
-    args: [HERMETIC_RESOLVER],
+    args: [HERMETIC_RESOLVER, ...(options.privateWindow === true ? ['--orivon-private'] : [])],
     env: {
       ORIVON_TEST_ETH_FIXTURES: '{}',
       ...ipfsGatewayEnv(gateway),
