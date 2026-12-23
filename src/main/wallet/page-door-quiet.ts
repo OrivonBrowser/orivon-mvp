@@ -1,9 +1,12 @@
 // What the browser answers a page whose site holds nothing of a door's coin, from the door's own data (`quiet`), with the Crypto not asked: it learns nothing of the page, can tell it nothing, and
 // the page reads the same in a private window, where the Crypto may be kept out. A number a chain says is read by the browser for no site, as every window can.
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
-import type { PageDoor, PageDoorError, QuietRead, QuietValue } from '../../contracts/index.js'
+import type { PageDoor, PageDoorError, QuietAnswer, QuietRead } from '../../contracts/index.js'
 import type { PlainValue } from '../../wallet/crypto.js'
 import type { DoorEvent } from './page-door-events.js'
+
+/** An answer that holds the number the page names against the one the chain says. */
+type Naming = Extract<QuietAnswer, { readonly named: string }>
 
 export interface QuietReply {
   readonly reply: CompatReply
@@ -40,19 +43,21 @@ export async function quietAnswer (door: PageDoor, name: string, request: { read
     return { reply: { ok: true, result: answer.value }, ...(answer.told === undefined ? {} : { told: answer.told as PlainValue }) }
   }
   const { as } = answer.read
-  const claimed = 'named' in answer ? record(firstParameter(request.method, request.args))?.[answer.named] : undefined
-  if ('named' in answer && !isWritten(claimed, as)) return { reply: withheld(door, false) }
+  const naming = 'named' in answer ? answer as Naming : undefined
+  const claimed = naming === undefined ? undefined : record(firstParameter(request.method, request.args))?.[naming.named]
+  if (naming !== undefined && !isWritten(claimed, as)) return { reply: withheld(door, false) }
   let value: number
   try {
     value = await read(answer.read)
   } catch {
     return failed(door.absent)
   }
-  if ('named' in answer) return (typeof claimed === 'string' ? claimed.toLowerCase() : claimed) === written(value, as) ? { reply: { ok: true, result: answer.value } } : failed(answer.error)
-  return { reply: { ok: true, result: written(value, as) }, ...(answer.told === undefined ? {} : { told: { [answer.told]: value } }) }
+  if (naming !== undefined) return (typeof claimed === 'string' ? claimed.toLowerCase() : claimed) === written(value, as) ? { reply: { ok: true, result: naming.value } } : failed(naming.error)
+  const told = 'told' in answer ? answer.told : undefined
+  return { reply: { ok: true, result: written(value, as) }, ...(told === undefined ? {} : { told: { [told]: value } }) }
 }
 
-const same = (left: QuietValue | undefined, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
+const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
 
 /** What a listener of such a page is owed: once, that its site lost what it held, when the page was last told otherwise. */
 export function quietWatch (door: PageDoor, told: PlainValue): { readonly events: readonly DoorEvent[], readonly told: PlainValue | undefined } {

@@ -93,7 +93,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorError, PageDoorQuiet, QuietAnswer, QuietRead, QuietValue } from './crypto-integration.js'
+export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorError, PageDoorQuiet, QuietAnswer, QuietRead } from './crypto-integration.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 
 export type {

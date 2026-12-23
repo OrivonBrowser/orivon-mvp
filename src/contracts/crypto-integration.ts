@@ -60,22 +60,19 @@ export interface PageDoorQuiet {
   /** The end of a request of `asks` the Crypto refused before the person was asked anything; left out, `declined`. */
   readonly malformed?: PageDoorError
   /** What a listener hears once the site lost what it held, and what the page then counts as told, in the words the Crypto uses for it (the `state` of an answer). */
-  readonly left?: { readonly events: readonly { readonly name: string, readonly value: QuietValue }[], readonly told: Readonly<Record<string, QuietValue>> }
+  readonly left?: { readonly events: readonly { readonly name: string, readonly value: unknown }[], readonly told: Readonly<Record<string, unknown>> }
 }
 
-/** Plain JSON data, at most 4,096 characters of it. */
-export type QuietValue = null | boolean | number | string | readonly QuietValue[] | { readonly [name: string]: QuietValue }
-
 /**
- * A value (none, for a function that resolves with nothing), an error, or the number a chain says. With `named`, the page names a number of its own, written the same way, in that member of the
+ * A value (plain JSON data of at most 4,096 characters; none, for a function that resolves with nothing), an error, or the number a chain says. With `named`, the page names a number of its own, written the same way, in that member of the
  * request's first parameter, and reads `value` when it is the one the chain says and `error` when it is not. `told` is what the page counts as told, to measure a later event against: for a chain read,
  * the name the number goes under.
  */
 export type QuietAnswer =
-  | { readonly value?: QuietValue, readonly told?: Readonly<Record<string, QuietValue>> }
+  | { readonly value?: unknown, readonly told?: Readonly<Record<string, unknown>> }
   | { readonly error: PageDoorError }
   | { readonly read: QuietRead, readonly told?: string }
-  | { readonly read: QuietRead, readonly named: string, readonly value: QuietValue, readonly error: PageDoorError }
+  | { readonly read: QuietRead, readonly named: string, readonly value: unknown, readonly error: PageDoorError }
 
 /** A read of a chain that takes nothing and answers a whole number, made by the browser through the person's nodes, for no site. */
 export interface QuietRead {

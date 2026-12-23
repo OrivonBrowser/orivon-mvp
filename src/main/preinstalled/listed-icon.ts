@@ -3,7 +3,7 @@
 import type { Integration } from '../../contracts/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/asset.js'
 import { vetIcon } from '../integrations/icon-vetting.js'
-import { originOf } from './listed.js'
+import { originOf } from '../integrations/install-entry-points.js'
 import type { ListedSite } from './listed.js'
 import { checkSnapshot } from './snapshot.js'
 
