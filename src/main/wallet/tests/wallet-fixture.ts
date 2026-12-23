@@ -260,7 +260,10 @@ export async function walletFixture (options: FixtureOptions = {}) {
           netCalls.push({ code, fn })
           return code === 'BTC_NET_0_1' ? reply.btc(fn, args) : reply.eth(fn, args)
         })).clientFor,
-        placesFor: (code: string) => code === 'ETH_0_1' ? ethMoneyOver((fn, args) => reply.eth(fn, args)) : undefined
+        placesFor: (code: string) => code !== 'ETH_0_1' ? undefined : ethMoneyOver((fn, args) => {
+          netCalls.push({ code: 'ETH_NET_0_1', fn })
+          return reply.eth(fn, args)
+        })
       }),
       cryptoFor: (code, builtin, serving) => {
         const own = code === 'ETH_0_1'

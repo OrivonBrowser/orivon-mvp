@@ -3,8 +3,8 @@
 // on two networks are two assets and never one key. A token is found in the pinned table by symbol and chain: no contract
 // address a page supplied ever becomes an asset.
 
-import type { PinnedToken } from '../wallet/eth/tokens.js'
-import { MAINNET_CHAIN_ID, pinnedTokenBySymbol, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../wallet/eth/tokens.js'
+import { MAINNET_CHAIN_ID, pinnedTokenBySymbol, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../trust/payment-pins.js'
+import type { PinnedToken } from '../trust/payment-pins.js'
 import type { AssetRef, SupportedAsset } from './types.js'
 
 export const ETHEREUM_CODE = 'ETH_0_1'

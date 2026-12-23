@@ -154,3 +154,12 @@ now outlives the page that started it while another page of the app is open, and
 app's last page, never merely with the page that happened to start it. Everything else in this
 ADR's Decision and Consequences still holds: a child is still WebAssembly or JavaScript in a Web
 Worker, at the same broker allowance, never machine code.
+
+## Amendment (2026-12-22): a spawned program may be a WASIX program
+
+`spawn` runs a module that imports a shared memory on the shim's WASIX host: one kernel for each
+program the page starts, one Worker for each of its threads. It can start threads, `fork`, `exec`
+another program the app serves, pipe, signal, and open sockets and files through `orivon.net` and
+`orivon.fs` under the app's grants. The Decision holds: no operating-system process, and the host
+holds no authority of its own. The consequences above that say a spawned program has one thread, no
+sockets and no links are about WASI preview1 programs only.

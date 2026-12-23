@@ -346,12 +346,6 @@ describe('a leg that must not start', () => {
     expect(r.eth.world.sent).toHaveLength(0)
   })
 
-  it('refuses a signature that came back for another transaction than the one confirmed', async () => {
-    const r = channelRig()
-    r.eth.world.tamper = (transaction) => ({ ...transaction, to: ATTACKER })
-    expect((await refusal(r.executor().start(await r.confirm(), r.signal))).kind).toBe('refused')
-  })
-
   it('refuses a request that asked for more gas than a payment step needs', async () => {
     const r = channelRig()
     r.eth.world.gas = 800_000

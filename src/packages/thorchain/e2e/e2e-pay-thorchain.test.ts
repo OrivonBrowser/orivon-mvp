@@ -18,6 +18,7 @@ import { createSwapRow } from '../integration/swap-row.js'
 import type { ThornodeQuorum } from '../integration/thornode-quorum.js'
 import { createChannelExecutor } from '../../../main/payments/executors/facilitator-channel.js'
 import { rigMoney } from '../../../main/payments/executors/tests/rig-money.js'
+import { rigSign, rigSource } from '../../../main/payments/executors/tests/rig-signer.js'
 import { sendOver } from '../../../main/payments/executors/tests/send-over.js'
 import { confirmedLeg } from '../../../main/payments/executors/executor.js'
 import type { ConfirmedLeg, LegState, Payer } from '../../../main/payments/executors/executor.js'
@@ -120,7 +121,7 @@ function swapOver (node: ThornodeQuorum) {
     receiptsProvable: () => true,
     portsFor: () => ports,
     send: sendOver(() => ports),
-    money: rigMoney(() => ports),
+    money: rigMoney(() => ports), source: rigSource(() => ports), sign: rigSign(() => ports.sign),
     stepsOf: (id, leg, destination) => memory.steps(stepsKey(legKey(id, leg), destination)),
     statusOf: async (_id, _origin, transaction, _signal, keep) => await call('status', keep === undefined ? [transaction] : [transaction, keep], undefined)
   }, SWAP_ROW_ID)

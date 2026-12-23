@@ -1,23 +1,23 @@
 // The transaction of one move, every number chosen here and bounded: the nonce is the place the browser gave, the gas the node's estimate with a quarter more, the
 // fee the node's tip and twice its base fee, and the address must hold what it will pay at that fee. It answers a `signTransaction` call of ETH_0_1 for `prepare`, or
-// the words of why the move cannot be paid. `place` null is refused: an Ethereum transaction is signed at a number.
+// the words of why the move cannot be paid, with the reason the browser acts on; a network that cannot be read is an error. `place` null is refused: an Ethereum transaction is signed at a number.
 import { ETHER_TRANSFER_GAS, gasLimitOf, TOKEN_TRANSFER_GAS_LIMIT } from '../../../../payments/fees.js'
 import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
 import { encodeBalanceOf, encodeTransfer } from '../../../../wallet/eth/eth-token-calls.js'
 import { isPinnedContract } from '../../../../wallet/eth/tokens.js'
-import type { PlainValue } from '../../../../wallet/crypto.js'
+import type { MoneyRefusal, PlainValue } from '../../../../wallet/crypto.js'
 import { encodePlain } from '../../../../wallet/plain-wire.js'
 import { parseAddress } from '../../../../wallet/sign-payloads/eth-address.js'
 import type { ChainNodes } from '../chains.js'
 import { chainOf, Refusal } from '../crypto.js'
 import { moveOf } from './moves.js'
 import type { EthMove } from './moves.js'
-import { count, hexOf, paymentFees, quantity, record, WORDS, wordsOf } from './reads.js'
+import { count, hexOf, paymentFees, quantity, record, refusalOf, WORDS } from './reads.js'
 
 const MAX_TEXT = 262_144
 const MIN_CALL_GAS = 21_000n
 
-export type BuildAnswer = { readonly ok: true, readonly operation: string, readonly fee: string } | { readonly ok: false, readonly words: string }
+export type BuildAnswer = { readonly ok: true, readonly operation: string, readonly fee: string } | { readonly ok: false, readonly words: string, readonly reason: MoneyRefusal }
 
 const refuse = (words: string): never => { throw new Refusal('bad-arguments', words) }
 
@@ -57,23 +57,23 @@ export async function buildMove (nodes: (chainId?: number) => Promise<ChainNodes
   try {
     const move = moveOf(moveValue)
     const sender = record(from)?.['address']
-    if (typeof sender !== 'string' || parseAddress(sender) === null) return { ok: false, words: 'the paying address cannot be read' }
-    if (typeof place !== 'number' || !Number.isSafeInteger(place) || place < 0) return { ok: false, words: 'the payment has no place in line' }
+    if (typeof sender !== 'string' || parseAddress(sender) === null) return { ok: false, words: 'the paying address cannot be read', reason: 'other' }
+    if (typeof place !== 'number' || !Number.isSafeInteger(place) || place < 0) return { ok: false, words: 'the payment has no place in line', reason: 'other' }
     const made = transactionOf(move)
     const { net } = await nodes(move.kind === 'transfer' ? move.asset.chainId : undefined)
     const chainId = Number(await chainOf(net))
-    if (move.kind === 'transfer' && move.asset.chainId !== chainId) return { ok: false, words: WORDS.network }
+    if (move.kind === 'transfer' && move.asset.chainId !== chainId) return { ok: false, words: WORDS.network, reason: 'other' }
     const fees = await paymentFees(net)
     const estimate = BigInt(count(await net('estimateGas', [{ from: sender, to: made.to, ...(made.value === 0n ? {} : { value: hexOf(made.value) }), ...(made.data.length === 0 ? {} : { data: made.data }) }, 'latest'])))
-    if (estimate < made.floor || estimate > made.ceiling) return { ok: false, words: made.tooMuch }
+    if (estimate < made.floor || estimate > made.ceiling) return { ok: false, words: made.tooMuch, reason: 'other' }
     const gas = gasLimitOf(estimate, made.ceiling)
     const fee = gas * fees.maxFeePerGas
     const [coin, held] = await Promise.all([
       net('getBalance', [sender, 'latest']).then(quantity),
       made.token === undefined ? Promise.resolve(0n) : tokenBalance(net, made.token.contract, sender)
     ])
-    if (made.token !== undefined && held < made.token.amount) return { ok: false, words: WORDS.inputShort }
-    if (coin < made.value + fee) return { ok: false, words: WORDS.feeShort }
+    if (made.token !== undefined && held < made.token.amount) return { ok: false, words: WORDS.inputShort, reason: 'input-short' }
+    if (coin < made.value + fee) return { ok: false, words: WORDS.feeShort, reason: 'fee-short' }
     const transaction: Record<string, PlainValue> = {
       from: sender,
       to: made.to,
@@ -86,8 +86,8 @@ export async function buildMove (nodes: (chainId?: number) => Promise<ChainNodes
       chainId
     }
     const operation = encodePlain({ name: 'signTransaction', args: [transaction] }, MAX_TEXT)
-    return operation === null ? { ok: false, words: 'the transaction is too large to carry' } : { ok: true, operation, fee: fee.toString() }
+    return operation === null ? { ok: false, words: 'the transaction is too large to carry', reason: 'other' } : { ok: true, operation, fee: fee.toString() }
   } catch (error) {
-    return { ok: false, words: wordsOf(error) }
+    return refusalOf(error)
   }
 }

@@ -50,7 +50,7 @@ describe('the one sheet of a series', () => {
     expect(sheet?.spec.asker).toMatchObject({ kind: 'site', origin: SITE })
     const spec = sheet?.spec as ConfirmSpec
     expect(spec.verb).toBe('send 2 transactions, one after another')
-    expect(spec.confirmLabel).toBe('Send all')
+    expect(spec.confirmLabel).toBe('Sign and send')
     expect(spec.facts.headline).toBe('Send 2 transactions in a row')
     const body = bodyOf(spec)
     expect(body.title).toBe('Open a position')

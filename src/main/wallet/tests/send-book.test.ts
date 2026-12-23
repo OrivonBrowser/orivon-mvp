@@ -5,7 +5,7 @@ import { serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../../../wallet/account.js'
-import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { sendBookChange, sendBookPsbt } from '../../../../test/support/recorded-coin-bytes.js'
 import { isOwnSendRoot, ownSendPayer, ownSendRootOf, ownSendTokenOf } from '../own-send-origin.js'
 import { createSendBook as createBook, OWN_SEND_ORIGIN, paysEntry } from '../send-book.js'
 import type { PaidAsset, SendEntry } from '../send-book.js'
@@ -40,12 +40,11 @@ const ethRequest = (fields: Partial<TransactionSerializable> & { to: string }, o
 
 const outside = (fill: number): Uint8Array => hex.decode(`0014${fill.toString(16).padStart(2, '0').repeat(20)}`)
 const outsideAddress = (fill: number): string => encodeAddress(outside(fill), 'mainnet') ?? ''
-const change = ownScript(BIP84(0, 1), 'p2wpkh')
+const change = sendBookChange()
 const own = (script: Uint8Array): boolean => hex.encode(script) === hex.encode(change)
-const spend = { script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, path: BIP84(0), fingerprint: MASTER_FINGERPRINT, proof: true }
 const btcRequest = (outputs: readonly { script: Uint8Array, amount: bigint }[], over: Partial<SignRequest> = {}): SignRequest => ({
-  scheme: 'secp256k1-ecdsa', path: BIP84(0), payloadType: 'btc-psbt', context: { chain: 'bitcoin', network: 'mainnet' },
-  payload: buildPsbt([spend], outputs).bytes,
+  scheme: 'secp256k1-ecdsa', path: "m/84'/0'/0'/0/0", payloadType: 'btc-psbt', context: { chain: 'bitcoin', network: 'mainnet' },
+  payload: sendBookPsbt(outputs),
   ...over
 })
 

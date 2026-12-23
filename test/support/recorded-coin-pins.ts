@@ -10,3 +10,10 @@ export const PINNED_TOKENS = [
   { chainId: 1, contract: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', symbol: 'WETH', decimals: 18 },
   { chainId: 11155111, contract: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', symbol: 'USDC', decimals: 6 }
 ] as const
+
+/** The most parameters a decoded call lists, the most resources and bytes a sign-in holds, and the most of each of its parts that is drawn. */
+export const MAX_PARAM_ROWS = 12
+export const MAX_RESOURCES = 64
+export const MAX_MESSAGE_BYTES = 65_536
+export const SIGN_IN_BOUNDS = { site: 327_680, statement: 327_680, uri: 327_680, requestId: 327_680, resource: 327_680 } as const
+export const HASH_TYPE_REFUSAL_WORDS = 'An input to sign names a hash type this wallet does not sign. It signs SIGHASH_ALL, and Default or All for a Taproot input.'

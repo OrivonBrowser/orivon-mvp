@@ -60,5 +60,10 @@ not in the ledger's decline record. That record is advisory and is cleared whole
 update (`install-consent-ask.ts`, `update-outcomes.ts`), either of which would turn the program back on for a person who turned it
 off. A file that cannot be read, or holds anything this browser would not write, no longer says whom the person turned off, so every
 listed app counts as off until the person turns it on, its row says why, the report's state does too, and the file keeps that it
-happened; a file that is missing is a profile that turned nothing off; a private session keeps the record
-in memory only.
+happened; a file that is missing is a profile that turned nothing off; a private session keeps no
+file.
+
+**Why a private session has every listed app's program off.** The program is native code with the person's rights, so what it
+leaves on the computer is not in the folder a private session deletes, and a grant nobody gave in that window is the wrong
+default there. The profile's own list of turned-off apps is not carried over instead, since it names sites visited, which no
+private session is given (T47). The person turns an app on in the site's permissions, for that session.

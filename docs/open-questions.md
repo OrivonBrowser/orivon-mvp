@@ -1117,7 +1117,8 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 ### A315: The `node:sqlite` VFS assumes one connection per file **[AI-REC]**
 
 - **Question:** the VFS takes no lock and caches file size and existence, which is safe only while one
-  connection uses a file. Nothing refuses a second connection to the same file, in the same context or another.
+  connection uses a file. A second connection in the same thread is refused (`database is locked`); one from
+  another Worker or context of the app is not detected.
 - **Why it matters:** a second connection would read stale pages and could corrupt the database.
 - **Options:** refuse a second open of a file already open in any context of the app (rec.); a lock over
   `orivon.fs`; leave it to the app.

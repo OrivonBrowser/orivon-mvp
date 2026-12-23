@@ -1,0 +1,29 @@
+// The wallet of a rig as payments ask it: the paying source of each coin, and the Account's signature of what the Crypto built, named the way a Crypto's `finish` names it.
+import { secp256k1 } from '@noble/curves/secp256k1.js'
+import { BITCOIN_CODE } from '../../../../payments/assets.js'
+import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
+import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
+import { LegError } from '../executor.js'
+import type { SignOperation, SourceFor } from '../move-signer.js'
+import type { EthTransaction, PaymentPorts, SignPort } from '../ports.js'
+import { signedInputs } from '../unresolved-sends.js'
+import { BTC_KEY } from './rig-keys.js'
+
+/** The source a rig's wallet names: the address its ports give. The change address of a rig is the paying address itself, so `publicKey` is the key of both. */
+export const rigSource = (portsFor: (payer: string) => { readonly eth: Pick<PaymentPorts['eth'], 'address'>, readonly btc: Pick<PaymentPorts['btc'], 'address'> }, publicKey: Uint8Array = secp256k1.getPublicKey(BTC_KEY, true)): SourceFor => async (code, payer, signal) => {
+  const { eth, btc } = portsFor(payer.origin)
+  return code === BITCOIN_CODE
+    ? { path: 'm/84\'/0\'/0\'/0/0', scheme: 'ecdsa', address: await btc.address(payer, signal), receive: [], key: async () => publicKey }
+    : { path: 'm/44\'/60\'/0\'/0/0', scheme: 'ecdsa', address: await eth.address(payer, signal), receive: [], key: async () => null }
+}
+
+export function rigSign (signs: (payer: string) => Pick<SignPort, 'ethereum' | 'bitcoin'>): SignOperation {
+  return async (code, operation, payer, signal) => {
+    const [asked] = operation.args
+    const raw = code === BITCOIN_CODE ? await signs(payer.origin).bitcoin(asked as Uint8Array, payer, signal) : await signs(payer.origin).ethereum(asked as unknown as EthTransaction, payer, signal)
+    const txid = (code === BITCOIN_CODE ? readSignedBitcoinTransaction(raw) : readSignedTransaction(raw))?.txid
+    if (txid === undefined) throw new LegError('refused', 'the wallet could not finish the transaction')
+    const spends = code === BITCOIN_CODE ? signedInputs(raw) : undefined
+    return { raw, txid, ...(spends === undefined ? {} : { spends }) }
+  }
+}

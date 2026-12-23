@@ -18,3 +18,7 @@ export const compressedPublicKey = (privateKey: Uint8Array): Uint8Array => recal
 export const xOnlyPublicKey = (privateKey: Uint8Array): Uint8Array => recall('xOnlyPublicKey', [privateKey])
 export const ethPayload = (type: string, body: Uint8Array): Uint8Array => recall('ethPayload', [type, body])
 export const encodeAddress = (script: Uint8Array, network: string): string => recall('encodeAddress', [script, network])
+export const sendBookChange = (): Uint8Array => recall('sendBookChange', [])
+export const sendBookPsbt = (outputs: ReadonlyArray<{ readonly script: Uint8Array, readonly amount: bigint }>): Uint8Array => recall('sendBookPsbt', outputs.flatMap(({ script, amount }) => [script, amount]))
+export const digestSignature = (payloadType: string, payload: Uint8Array, key: Uint8Array): Uint8Array => recall('digestSignature', [payloadType, payload, key])
+export const nip44Seal = (key: Uint8Array, peer: Uint8Array, payload: Uint8Array): Uint8Array => recall('nip44Seal', [key, peer, payload])

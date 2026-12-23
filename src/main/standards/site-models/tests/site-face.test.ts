@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { failureError } from '../../../../standards/llm/failure-words.js'
 import { llmError } from '../../../../standards/llm/errors.js'
+import type { CodeProvider } from '../../standard-router.js'
 import { HELLO, MODEL, OTHER_SITE, SITE, SONNET_KNOWN, answers, failsAfterFirst, failsFirst, fake, model, modelsOf, respondOf, rig } from './face-support.js'
 
 const KEY_CONNECTION = 'model-aaaaaaaaaaaa'
@@ -77,6 +78,13 @@ describe('models, for a site', () => {
     expect(rigged.face.providersFor(MODEL)).toEqual(rigged.order)
     expect(rigged.face.providersFor(MODEL, SITE)).not.toEqual(rigged.order)
     expect(rigged.face.providersFor('NAMES_0_1', SITE)).toEqual([])
+  })
+
+  it('keeps what a provider says of holding a call to a tunnel, so a site in a tunnel\'s profile is still offered it', () => {
+    const holds: CodeProvider = { ...fake({ id: LOCAL, models: [model('local')] }), servesTunnel: true }
+    const { key } = pair()
+    const offered = rig([holds, key]).face.providersFor(MODEL, SITE)
+    expect(offered.map((provider) => provider.servesTunnel)).toEqual([true, undefined])
   })
 })
 

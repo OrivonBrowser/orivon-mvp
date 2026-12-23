@@ -1,7 +1,7 @@
 // What the confirmation sheet holds for a sign-in the page asked the wallet to sign, from the page's text to the rows the sheet draws: the wallet's
 // own provider, the decoder it names and the sheet's cleaning, with nothing in between left out.
 import { describe, expect, it } from 'vitest'
-import { MAX_RESOURCES, SIGN_IN_BOUNDS } from '../../../wallet/eth/eth-siwe.js'
+import { MAX_RESOURCES, SIGN_IN_BOUNDS } from '../../../../test/support/recorded-coin-pins.js'
 import { cleanConfirmSpec, MAX_ROW_VALUE, MAX_ROWS } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import { SITE, walletFixture } from './wallet-fixture.js'

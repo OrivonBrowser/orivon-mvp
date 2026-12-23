@@ -66,8 +66,12 @@ describe('looking at a payment', () => {
     expect((await look(unserved)).state).toBe('none')
   })
 
-  it('is not replaced by itself, when the node lists its spend and not yet the transaction', async () => {
-    expect((await look(taken(mine, 100))).state).not.toBe('replaced')
+  it('is not replaced by itself, when the node lists its spend and not yet the transaction: none, naming itself', async () => {
+    for (const confirmations of [0, 100]) {
+      const w = taken(mine, confirmations)
+      w.confirmations.delete(mine.txid)
+      expect(await look(w)).toEqual({ state: 'none', proven: false, by: mine.txid })
+    }
   })
 
   it('judges nothing from bytes that are not the payment asked about', async () => {

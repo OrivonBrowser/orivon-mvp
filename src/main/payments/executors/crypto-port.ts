@@ -24,6 +24,11 @@ export const followedStep = (step: PendingStep, payer: string): Followed => ({
 })
 
 export interface CryptoPort extends ChainPort {
+  /**
+   * What became of an earlier send, read once and now, what took its coins with it: a payment the person is making waits on the answer, so neither the grace of the send nor the time of the last
+   * read puts it off. What is believed of the answer is the same as for `look`, save that one a node says spent its own coin, and none lists, is `known`: the person must not pay again.
+   */
+  readonly fate: (sent: Followed, signal: AbortSignal) => Promise<Seen | undefined>
   readonly look: (sent: Followed, signal: AbortSignal) => Promise<Seen | undefined>
   readonly next: (sent: Followed, signal: AbortSignal) => Promise<number | undefined>
 }
@@ -84,21 +89,24 @@ export function createCryptoPort (deps: CryptoPortDeps): CryptoPort {
     // The Crypto's own words are kept under its name, beside the browser's.
     return { state: looked.state, proven, ...(looked.state === 'failed' && looked.words !== undefined ? { said: { by: by.name, words: looked.words } } : {}) }
   }
+  const lookAt = async (state: Followed, askSpender: boolean, signal: AbortSignal, spentItself?: Seen['state']): Promise<Seen | undefined> => {
+    const money = deps.money(codeOfLeg(state), state.payer, signal)
+    if (money === undefined) return undefined
+    // Counted when it is asked, not when it is answered: a node that keeps failing is asked no more often than one that answers.
+    if (askSpender) graces.spendReads.set(state.txid, graces.monotonic())
+    const answer = await money.look(state.txid, state.signedHex, state.move ?? null, !askSpender)
+    if (!answer.ok) return undefined
+    const { by } = answer.value
+    const seen = spentItself !== undefined && answer.value.state === 'none' && by === state.txid ? { state: spentItself, proven: false } : seenOf(state, money.by, answer.value)
+    // The time of that read is kept only while the send is waited on.
+    if (seen.state !== 'none') graces.spendReads.delete(state.txid)
+    return seen
+  }
   return {
     send: async (state, signal) => signal.aborted ? 'unsent' : await deps.send(state, signal),
-    async look (state, signal) {
-      const money = deps.money(codeOfLeg(state), state.payer, signal)
-      if (money === undefined) return undefined
-      const askSpender = mayAskSpender(state)
-      // Counted when it is asked, not when it is answered: a node that keeps failing is asked no more often than one that answers.
-      if (askSpender) graces.spendReads.set(state.txid, graces.monotonic())
-      const answer = await money.look(state.txid, state.signedHex, state.move ?? null, !askSpender)
-      if (!answer.ok) return undefined
-      const seen = seenOf(state, money.by, answer.value)
-      // The time of that read is kept only while the send is waited on.
-      if (seen.state !== 'none') graces.spendReads.delete(state.txid)
-      return seen
-    },
+    look: async (state, signal) => await lookAt(state, mayAskSpender(state), signal),
+    // No node lists it and one says it spent its own coin: it has arrived, as far as a payment about to be made is concerned.
+    fate: async (state, signal) => await lookAt(state, state.nonce === undefined, signal, 'known'),
     async next (state, signal) {
       const key = lineKeyOf(state)
       const money = key === undefined ? undefined : deps.money(codeOfLeg(state), state.payer, signal)

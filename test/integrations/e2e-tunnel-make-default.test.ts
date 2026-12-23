@@ -39,7 +39,7 @@ interface Seen {
   readonly offered: readonly string[]
 }
 
-it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, for a built-in row and an installed tunnel, and Settings sets what the rows show', async () => {
+it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, for the proxy row and an installed tunnel, and Settings sets what the rows show', async () => {
   const web = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>plain</title><body>plain</body>') })
   await new Promise<void>((resolve) => { web.listen(0, '127.0.0.1', resolve) })
   // A name no tunnel is asked for, resolved to this machine: the tunnel button needs a page that is not a loopback address.
@@ -93,6 +93,13 @@ it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, f
         await page.locator('.irow', { hasText: name }).first().locator('button', { hasText: MAKE }).click()
         return page
       }
+      /** Make default on Nym, which is an installed tunnel: asked about in the words Settings uses, then accepted. */
+      const pressNym = async (): Promise<void> => {
+        const page = await press(NYM)
+        const asked = await readQuestion(await openQuestion(app, page))
+        check('Make default on Nym asks what Orivon\'s own requests then depend on', asked.title === `Use ${NYM} as the default tunnel?` && asked.message.startsWith(`While all of Orivon's traffic goes through the default tunnel, Orivon's own requests depend on ${NYM}:`) && asked.buttons.join('|') === `Cancel|Use ${NYM}`, JSON.stringify(asked))
+        await answerQuestion(app, `Use ${NYM}`)
+      }
       const set = async (key: string, value: unknown): Promise<unknown> => {
         const settings = await openSettings(app, chrome, '/tunnels')
         return await settings.evaluate(async ([name, next]) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('settings', { type: 'set', key: name, value: next }), [key, value] as const)
@@ -116,13 +123,14 @@ it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, f
       check('at the start Nym is the Default tunnel, in Settings and on its row', start.settings === 'nym' && start.rows[NYM]?.chip === DEFAULT && start.rows[SOCKS5]?.chip === MAKE && start.rows[RELAY]?.chip === MAKE, JSON.stringify(start))
       check('a tunnel that is not the default says so, and the installed one is offered once it is added', start.rows[SOCKS5]?.health.includes('Not the one in use') === true && start.offered.length === 3, JSON.stringify(start))
 
-      // A built-in row: the setting is written, nothing is asked, and no proxy needs to be set first (Settings accepts that choice the same way).
+      // The person's own proxy row: the setting is written, nothing is asked, and no proxy needs to be set first (Settings accepts that choice the same way).
       await press(SOCKS5)
       await delay(2_500)
       const socks5 = await see()
       check('Make default on SOCKS5, with no proxy set, writes the setting and Settings shows it', isDefault(socks5, 'socks5', SOCKS5) && socks5.rows[NYM]?.chip === MAKE, JSON.stringify(socks5))
-      check('the row of the tunnel that is not the default no longer reads Default, and says it is not in use', socks5.rows[NYM]?.health.includes('Not the one in use') === true, JSON.stringify(socks5))
-      await press(NYM)
+      // Nym stays switched on, as every installed tunnel does, so it is still offered and its row does not read as unused.
+      check('the row of the tunnel that is not the default no longer reads Default, and stays on', socks5.rows[NYM]?.health.includes('Not the one in use') !== true && socks5.offered.length === 3, JSON.stringify(socks5))
+      await pressNym()
       await delay(2_500)
       const nym = await see()
       check('Make default on Nym writes the setting back', isDefault(nym, 'nym', NYM), JSON.stringify(nym))
@@ -143,8 +151,8 @@ it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, f
       const relayKey = String(relay.saved)
       check('accepting it makes the installed tunnel the Default tunnel in Settings and on its row, and the tunnel button offers it', /^t-[0-9a-f]{16}$/.test(relayKey) && isDefault(relay, relayKey, RELAY) && relay.rows[NYM]?.chip === MAKE && relay.offered.length === 3, JSON.stringify(relay))
 
-      // A built-in row while the installed tunnel is switched on: the setting goes back to Nym, and the installed tunnel stays offered, as Settings leaves it.
-      await press(NYM)
+      // Back to Nym while the other installed tunnel is switched on: it stays offered, as Settings leaves it.
+      await pressNym()
       await delay(2_500)
       const back = await see()
       check('Make default on Nym while the installed tunnel is on makes Nym the default and leaves the installed tunnel offered', isDefault(back, 'nym', NYM) && back.rows[RELAY]?.chip === MAKE && back.rows[RELAY]?.health.includes('Not the one in use') !== true && back.offered.length === 3, JSON.stringify(back))

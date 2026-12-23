@@ -17,8 +17,11 @@ export const ALL_BUT_ROOT_DOT_RESOLVER = `--host-resolver-rules=${[...'abcdefghi
 /** What a sealed integration host's session answers for every address: Orivon points it at a port nothing listens on (`confineHostSession`), so a page of a host carries nothing and leaks nothing. */
 export const SHUT = 'PROXY 127.0.0.1:9'
 
-/** Whether `kind`, the name a probe gives a session (`session of a page at <address>`), is the session of a package's host page, which is served at the package's own `<name>.orivon.eth`: a sealed host, shut as above. */
-export const isPackageHostPage = (kind: string): boolean => /^session of a page at https:\/\/[a-z0-9-]+\.orivon\.eth\//.test(kind)
+/**
+ * Whether `kind`, the name a probe gives a session (`session of a page at <address>`), is the session of a package's host page, served at the package's own `<name>.orivon.eth`,
+ * or of the page that holds the Workers of several hosts: sealed hosts, shut as above.
+ */
+export const isPackageHostPage = (kind: string): boolean => /^session of a page at https:\/\/([a-z0-9-]+\.orivon\.eth|shared\.integrations\.invalid)\//.test(kind)
 
 interface RawEvent { readonly type: number, readonly source?: { readonly id: number, readonly type?: number }, readonly params?: { readonly source_dependency?: { readonly id: number } } }
 interface RawNetLog { readonly constants: { readonly logEventTypes: Record<string, number>, readonly logSourceType?: Record<string, number> }, readonly events: readonly RawEvent[] }
