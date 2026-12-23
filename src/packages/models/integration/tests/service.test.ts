@@ -69,7 +69,7 @@ describe('removing a connection', () => {
 
     stuck = false
     const conditions: Array<[string, string | undefined]> = []
-    startModels({ surface: { ...errors, secrets: fakeSecrets(), provide: () => {}, condition: (name, words) => { conditions.push([name, words]) } } as unknown as Parameters<typeof startModels>[0]['surface'], engine: r.engine, kept: failing, fetchFor: () => async () => new Response('{}'), channel: { postMessage: () => {}, addEventListener: () => {} } })
+    startModels({ surface: { ...errors, secrets: fakeSecrets(), provide: () => {}, condition: (name: string, words?: string) => { conditions.push([name, words]) } } as unknown as Parameters<typeof startModels>[0]['surface'], engine: r.engine, kept: failing, fetchFor: () => async () => new Response('{}'), channel: { postMessage: () => {}, addEventListener: () => {} } })
     await vi.waitFor(() => { expect(kept.held.has(keyName(id))).toBe(false) })
     expect(createRemovals({ kept, keys: r.keys, listed: () => false }).count()).toBe(0)
     await vi.waitFor(() => { expect(conditions).toContainEqual(['keys-left', undefined]) })
@@ -104,7 +104,7 @@ describe('removing a connection', () => {
   it('forgets the thinking its models signed and the sign-in of a plan, and only that connection\'s', async () => {
     const forgotten: string[] = []
     const signIns: string[] = []
-    const r = rig({ plan: fakePlan({ forget: (id) => { signIns.push(id) } }) })
+    const r = rig({ plan: fakePlan({ forget: async (id) => { signIns.push(id) } }) })
     r.engine.forget = (id) => { forgotten.push(id) }
     const gone = await r.add()
     await r.local()
