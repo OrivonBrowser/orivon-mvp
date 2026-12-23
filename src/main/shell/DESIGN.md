@@ -72,3 +72,8 @@ the top frame before the page's first script and does not run in a frame, so the
 ([`../../shared/chrome-object.ts`](../../shared/chrome-object.ts)) in each frame as its document commits. Turning the preload
 on in frames instead would run every preload module in every frame (A400). Known limit: a frame's first inline script can run
 ahead of the message.
+
+**[`leave-page-prompt.ts`](leave-page-prompt.ts): closing a tab never asks.** `closeTab()`
+closes the webContents without running `beforeunload` (A231). A navigation does: Electron settles an unload from the
+`will-prevent-unload` event and cannot be told later, so the page is kept, the question is asked in the panel, and Leave
+lets the next attempt through. A navigation the page started is repeated by the person.

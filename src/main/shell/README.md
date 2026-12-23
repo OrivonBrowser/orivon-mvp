@@ -288,10 +288,7 @@ network-served apps both carry `partition: undefined`, and so does an app that r
 only thing that drops `window.opener` at all. This is also the one case `keepsOpenerSession`
 exempts: the opener link is exactly what must not survive here. The same cut applies when the popup stays on the origin it is in and its opener is a website's page of an app the shell now serves (`isWebsitePageOfApp`, the opener's view having no app-tab flag): that page shares the origin with the popup, so it would script a page that runs with the app's grants.
 
-**[`leave-page-prompt.ts`](leave-page-prompt.ts): closing a tab never asks.** `closeTab()`
-closes the webContents without running `beforeunload` (A231). A navigation does: Electron settles an unload from the
-`will-prevent-unload` event and cannot be told later, so the page is kept, the question is asked in the panel, and Leave
-lets the next attempt through. A navigation the page started is repeated by the person.
+**[`leave-page-prompt.ts`](leave-page-prompt.ts) (closing a tab never asks) and [`frame-chrome-object.ts`](frame-chrome-object.ts) (a frame's `chrome.loadTimes`, `csi` and `app`):** [`DESIGN.md`](DESIGN.md).
 
 **[`user-agent.ts`](user-agent.ts): the string, not the brand list.** `navigator.userAgentData`
 lists Chromium rather than Google Chrome, and Electron has no API to change it. Google's sign-in
@@ -301,7 +298,6 @@ headers: [`sign-in-identity-headers.ts`](sign-in-identity-headers.ts) rewrites t
 [`sign-in-identity-tab.ts`](sign-in-identity-tab.ts) swaps `navigator.userAgent`, and
 `../../preload/sign-in-identity.ts` deletes `navigator.userAgentData` at document start. The
 preload runs in a tab's main frame only, so a sign-in page in another site's iframe keeps it.
-[`frame-chrome-object.ts`](frame-chrome-object.ts) gives a page's frames the members Chromium has on `window.chrome` ([`DESIGN.md`](DESIGN.md)).
 
 **[`navigation-referrer.ts`](navigation-referrer.ts): a navigation moved to another session keeps its referrer, never more than Chromium sends.**
 `pre-partition.ts` cancels a page's link, form or script navigation that would commit in the wrong session and loads the address
