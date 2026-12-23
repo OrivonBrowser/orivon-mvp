@@ -18,7 +18,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-removes-only-empty-folders] [app:fs-utimes-sets-dates] [app:fs-holds-1024-open-files] what an app does with its own files', async () => {
+it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-removes-only-empty-folders] [app:fs-utimes-sets-dates] [app:fs-holds-1024-open-files] [app:fs-chmod-sets-permission-bits] what an app does with its own files', async () => {
   const { app, chrome } = await launchShell()
   try {
     await runPhase('the app files', async (check) => {
@@ -27,14 +27,15 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
       const out = await pageCall(server, view, async (ceiling: number) => {
         type Entry = { name: string, isFile: boolean, isDirectory: boolean }
         type Times = { atimeMs?: number, mtimeMs?: number }
-        interface Sync { readdir: (p: string, o?: { kinds: boolean }) => unknown[], stat: (p: string) => { isDirectory: boolean, mtimeMs: number }, mkdir: (p: string) => void, rmdir: (p: string) => void, utimes: (p: string, t: Times) => void }
+        interface Sync { readdir: (p: string, o?: { kinds: boolean }) => unknown[], stat: (p: string) => { isDirectory: boolean, mtimeMs: number, mode: number }, mkdir: (p: string) => void, rmdir: (p: string) => void, utimes: (p: string, t: Times) => void, chmod: (p: string, m: number) => void }
         const orivon = (window as unknown as { orivon: {
           fs: {
             writeFile: (p: string, d: Uint8Array) => Promise<void>
             mkdir: (p: string) => Promise<void>
             rm: (p: string, o?: { recursive: boolean }) => Promise<void>
             readdir: (p: string, o?: { kinds: boolean }) => Promise<unknown[]>
-            stat: (p: string) => Promise<{ isDirectory: boolean, mtimeMs: number }>
+            stat: (p: string) => Promise<{ isDirectory: boolean, mtimeMs: number, mode: number }>
+            chmod: (p: string, m: number) => Promise<void>
             rmdir: (p: string) => Promise<void>
             utimes: (p: string, t: Times) => Promise<void>
             open: (p: string, f: string) => Promise<{ close: () => Promise<void> }>
@@ -85,6 +86,11 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
         await fs.writeFile('file.txt', new Uint8Array([3, 4]))
         out['rewritten'] = (await fs.stat('file.txt')).mtimeMs > when
 
+        await fs.chmod('file.txt', 0o755)
+        sync.chmod('full', 0o750)
+        out['modes'] = [(await fs.stat('file.txt')).mode, sync.stat('full').mode]
+        out['badModes'] = [await failure(async () => { await fs.chmod('file.txt', 0o444) }), await failure(async () => { await fs.chmod('file.txt', 0o4755) }), await failure(async () => { sync.chmod('full', 0o600) })]
+
         // The call budget paces opens at 100 a second past a burst, so a refusal for the rate is waited out.
         const open: Array<{ close: () => Promise<void> }> = []
         let refusal = ''
@@ -110,6 +116,9 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
       check('[app:fs-readdir-says-kinds] readdir with kinds names each entry and what it is, on the asynchronous and synchronous calls', is('kinds', kinds) && is('syncKinds', kinds), show('kinds', 'syncKinds'))
       check('[app:fs-rmdir-removes-only-empty-folders] rmdir refuses a full folder, a file and a missing name, each by its errno, and removes an empty one', is('rmdir', ['exists/ENOTEMPTY', 'invalid/ENOTDIR', 'notFound/ENOENT', 'ok']) && is('afterRmdir', ['file.txt', 'full']), show('rmdir', 'afterRmdir'))
       check('[app:fs-utimes-sets-dates] stat answers the date utimes set, a later write moves it on, and a date before 1970 is refused', Math.abs((out['dated'] as number) - 1_234_567_890_000) < 1 && Math.abs((out['syncDated'] as number) - 1_234_567_890_000) < 1 && is('badDate', 'invalid') && is('rewritten', true), show('dated', 'syncDated', 'badDate', 'rewritten'))
+      // Windows has no permission bits to answer with: the refusals are the same there, the modes are not.
+      const modes = process.platform === 'win32' || is('modes', [0o755, 0o750])
+      check('[app:fs-chmod-sets-permission-bits] stat answers the mode chmod set, and a mode that takes the owner\'s access or sets a special bit is refused', modes && is('badModes', ['invalid', 'invalid', 'invalid']), show('modes', 'badModes'))
       check('[app:fs-holds-1024-open-files] an app holds 1,024 open files and the next is refused as limit', is('held', `limit after ${String(LIMITS.concurrentFileHandles)}`), show('held'))
     })
   } finally {
