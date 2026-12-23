@@ -6,7 +6,7 @@ const TAB = { id: 1 } as never
 function setup (overrides: Partial<DisplayPolicyDeps> = {}): { deps: DisplayPolicyDeps, policy: ReturnType<typeof createDisplayPolicy> } {
   const deps: DisplayPolicyDeps = {
     isApp: (origin) => origin === 'https://app.example' || origin === 'https://declined.example',
-    isAppOrigin: (origin) => origin === 'https://app.example',
+    declaresScreen: (origin) => origin === 'https://app.example' || origin === 'https://declined.example',
     blockedByDefault: () => false,
     storedBlock: () => false,
     noteBlocked: vi.fn(),
@@ -38,8 +38,8 @@ describe('the display policy', () => {
     expect(policy.mayAsk('https://a.example')).toBe(true)
   })
 
-  it('asks the app grant for a registered app, and never the website setting', async () => {
-    const { policy, deps } = setup({ blockedByDefault: () => true, appGrants: { held: vi.fn(() => true), request: vi.fn(async () => await Promise.resolve(false)) } })
+  it('asks the app grant for an app that declares the kind', async () => {
+    const { policy, deps } = setup({ appGrants: { held: vi.fn(() => true), request: vi.fn(async () => await Promise.resolve(false)) } })
     expect(await policy.decide(TAB, 'https://app.example')).toBe(false)
     expect(deps.appGrants.request).toHaveBeenCalledWith(TAB, 'https://app.example', 'media.screen')
     expect(policy.mayAsk('https://app.example')).toBe(true)
@@ -50,7 +50,7 @@ describe('the display policy', () => {
     expect(setup().policy.mayAsk('https://app.example')).toBe(false)
   })
 
-  describe('a registered origin that holds no grant and is not served from the cache', () => {
+  describe('an app that declares screen sharing and holds no grant', () => {
     const DECLINED = 'https://declined.example'
 
     it('is refused when the person blocked screen sharing by default or for the site, before the app branch, and the chip is told', async () => {
@@ -70,11 +70,18 @@ describe('the display policy', () => {
       expect(deps.appGrants.request).toHaveBeenCalledWith(TAB, DECLINED, 'media.screen')
     })
 
-    it('leaves an origin that holds grants to its grant, whatever the stored block says', async () => {
-      const { policy, deps } = setup({ storedBlock: () => true, blockedByDefault: () => true, appGrants: { held: vi.fn(() => true), request: vi.fn(async () => await Promise.resolve(true)) } })
+    it('keeps the person\'s block over a held grant', async () => {
+      const { policy, deps } = setup({ storedBlock: () => true, appGrants: { held: vi.fn(() => true), request: vi.fn(async () => await Promise.resolve(true)) } })
+      expect(policy.mayAsk('https://app.example')).toBe(false)
+      expect(await policy.decide(TAB, 'https://app.example')).toBe(false)
+      expect(deps.appGrants.request).not.toHaveBeenCalled()
+    })
+
+    it('shows an app that declares no screen sharing the picker, as a website', async () => {
+      const { policy, deps } = setup({ declaresScreen: () => false })
       expect(policy.mayAsk('https://app.example')).toBe(true)
       expect(await policy.decide(TAB, 'https://app.example')).toBe(true)
-      expect(deps.noteBlocked).not.toHaveBeenCalled()
+      expect(deps.appGrants.request).not.toHaveBeenCalled()
     })
   })
 })

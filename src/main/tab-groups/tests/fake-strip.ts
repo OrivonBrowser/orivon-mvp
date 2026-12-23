@@ -56,6 +56,7 @@ export function fakeStrip (ids: string[], options: { pinned?: string[], pairs?: 
       if (strip.active === id) strip.active = order[0] ?? null
       tabs.changed()
     }),
+    closeTabs: vi.fn((ids: readonly string[]) => { for (const id of ids) tabs.closeTab(id) }),
     moveTab: vi.fn((id: string, index: number) => {
       const partner = partnerOf(id)
       let moved: boolean

@@ -52,9 +52,9 @@ export interface RestartOffer {
 export interface WebGpuAskDeps<T extends NavigatingTab & object> {
   /** The engine's `request`: undefined when `contents` is not an ordinary tab. */
   request: SiteAsksEngine<T>['request']
-  /** The origin holds grants, so its permissions are its manifest's and no question asks for more. */
+  /** An origin holding grants: it is not asked, and only a block, its own or the default, refuses it. */
   isApp: (origin: string) => boolean
-  /** The person's default for WebGPU is Block: it refuses a site with no answer, and an origin that holds grants too. */
+  /** The person's default for WebGPU is Block. */
   blockedByDefault: () => boolean
   /** What the person already told the site: a site with an answer is not asked again. */
   stored: (origin: string) => SiteDecision | undefined
@@ -84,7 +84,10 @@ export function createWebGpuAsk<T extends NavigatingTab & object> (deps: WebGpuA
     // remember an answer against, and keeps what Chromium gave it. A site served over ipfs, ipns, bzz or an `.eth` name is shown
     // under that scheme but runs at an `https:` origin of its own, so it is asked here as any website is.
     if (origin === null) return frameOrigin !== OPAQUE_ORIGIN
-    if (deps.isApp(origin)) return !deps.blockedByDefault()
+    if (deps.isApp(origin)) {
+      const stored = deps.stored(origin)
+      return stored === 'allow' || (stored !== 'block' && !deps.blockedByDefault())
+    }
     const details = { isMainFrame: true, requestingUrl: origin }
     const plain: SiteRequest = { kinds: ['webgpu'], sysex: false }
     if (adapter) return await deps.request(plain, contents, details) ?? false

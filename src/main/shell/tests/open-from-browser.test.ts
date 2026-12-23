@@ -11,7 +11,7 @@ function fakeTabs (newTab = false, canGoForward = false): { tabs: BrowserTabs, c
     openLocalFile: vi.fn((url: string, active = true) => { calls.push(`file ${url} ${active}`); return Promise.resolve('local') }),
     openLocalFileNow: vi.fn((url: string, active = true) => { calls.push(`now ${url} ${active}`); return 'known' }),
     navigate: vi.fn((id: string, input: string) => { calls.push(`navigate ${id} ${input}`) }),
-    closeTab: vi.fn((id: string) => { calls.push(`close ${id}`) }),
+    closeTab: vi.fn((id: string) => { calls.push(`close ${id}`); return undefined }),
     getState: () => ({ tabs: [{ id: 't1', isNewTab: newTab, canGoBack: false, canGoForward }], activeTabId: 't1' }) as never,
     activeWebContents: () => undefined
   }

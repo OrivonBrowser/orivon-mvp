@@ -13,7 +13,7 @@ function setup (patterns: readonly string[] | null = ['vendor=2c97'], approve = 
   const forget = vi.fn()
   const gate = createHidGate({
     approvals: { has: () => false },
-    isApp: () => false,
+    declaresHid: () => false,
     appPatterns: () => undefined,
     siteBlocked: () => false,
     requestAsk: vi.fn(),

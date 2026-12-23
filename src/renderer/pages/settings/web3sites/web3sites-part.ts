@@ -2,6 +2,7 @@
 // goes through main, which checks the request; the list is fetched again after, so the page never shows a permission
 // main no longer has. A grant or revoke made elsewhere (the site-info popover, another Settings window, install)
 // arrives as `apps.changed` and reloads the same way.
+import type { SiteKind } from '../../../../main/site-settings/kinds.js'
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
@@ -361,6 +362,11 @@ export class Web3sitesPart implements SettingsPart {
   /** Takes the person to the Link schemes list of Integrations, where the app each kind of link opens in is chosen. */
   openLinkSchemes (): void {
     this.show('integrations', '/type/link-scheme')
+  }
+
+  async forgetAnswer (origin: string, kind: SiteKind): Promise<void> {
+    await this.bridge.request('apps', { type: 'forgetAnswer', origin, kind })
+    await this.fetch()
   }
 
   async forgetDevice (origin: string, key: string): Promise<void> {

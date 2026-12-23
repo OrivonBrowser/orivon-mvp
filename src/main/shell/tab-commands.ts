@@ -37,7 +37,7 @@ function closeAllBut (tabs: TabManager, id: string, ids: readonly string[]): voi
   if (ids.length === 0) return
   const active = tabs.getState().activeTabId
   if (active !== null && ids.includes(active)) tabs.activateTab(id)
-  for (const other of ids) tabs.closeTab(other)
+  tabs.closeTabs(ids)
 }
 
 /** What the tab menu's enabled states and labels read off the strip, for the tab `id`; undefined for a tab that is gone. */

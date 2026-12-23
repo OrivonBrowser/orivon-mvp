@@ -31,7 +31,7 @@ function fakeWindow (id: number, tabs: string[], active: string | null = tabs[0]
         getState: () => ({ tabs: fake.state.map((tab) => ({ id: tab.id, title: tab.title, url: `https://${tab.id}.example/`, displayUrl: `https://${tab.id}.example/`, favicon: null, isNewTab: false, pinned: false, audible: false, muted: false })), activeTabId: fake.active }),
         ids: () => fake.state.map((tab) => tab.id),
         activateTab: (tab: string) => { calls.push(`activate ${tab}`); fake.active = tab },
-        closeTab: (tab: string) => { calls.push(`close ${tab}`); fake.state = fake.state.filter((other) => other.id !== tab) },
+        closeTabAsked: (tab: string) => { calls.push(`close ${tab}`); fake.state = fake.state.filter((other) => other.id !== tab); return undefined },
         activeWebContents: () => ({ focus: () => { calls.push('focus page') } }),
         onStateChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
         findTabIdByWebContents: (wc: { tab: string }) => fake.state.find((tab) => tab.id === wc.tab)?.id ?? null
@@ -127,7 +127,7 @@ describe('requests', () => {
     const one = fakeWindow(1, ['a', 'b'], 'a')
     const { handler, close, lifecycle } = rig([one], one)
     handler.show?.(undefined)
-    one.shell.tabs.closeTab = ((tab: string) => {
+    one.shell.tabs.closeTabAsked = ((tab: string) => {
       one.calls.push(`close ${tab}`)
       one.state = one.state.filter((other) => other.id !== tab)
       one.active = 'b'

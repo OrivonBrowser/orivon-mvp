@@ -9,7 +9,7 @@ import { bindAppMediaGrants } from './bindings.js'
 import type { AppMediaKind } from './types.js'
 import { siteAsks } from '../sessions/site-asks.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
-import { isAppOrigin, isRegisteredAppOrigin } from '../site-settings/app-origin.js'
+import { declaresCapability } from '../site-settings/app-origin.js'
 import { createAppMediaAsker } from './app-media-asker.js'
 import { createAppMediaGrants } from './app-media-grants.js'
 
@@ -38,14 +38,14 @@ export const installMediaGrants: ShellInstaller = {
       }
     })
     bindAppMediaGrants(grants)
-    // Registered ahead of the per-site asker (shell-installers.ts keeps the order): the first answer wins, and that
-    // one refuses every app origin.
+    // Registered ahead of the per-site asker (shell-installers.ts keeps the order): the first answer wins, and a
+    // declared kind must be decided by its grant before that one asks its own question.
     siteAsks.add(createAppMediaAsker({
       isTab: (contents) => services.windows.findTab(contents) !== null,
       urlOf: (tab) => tab.getURL(),
-      isApp: (origin) => isRegisteredAppOrigin(ctx, origin),
-      // Site settings show a registered origin with no grant as a website and let the person store a block for it.
-      blocked: (origin, kind) => !isAppOrigin(ctx, origin) && (services.siteSettings.get(origin, SITE_KIND[kind]) === 'block' || services.settings.get(DEFAULT_KEY[kind]) === 'block'),
+      declares: (origin, kind) => declaresCapability(ctx, origin, kind),
+      blocked: (origin, kind) => services.siteSettings.get(origin, SITE_KIND[kind]) === 'block' || services.settings.get(DEFAULT_KEY[kind]) === 'block',
+      asWebsite: async (tab, details) => await (siteAsks.request(tab, 'media', details) ?? false),
       grants
     }))
   }

@@ -65,7 +65,7 @@ async function restoreServingFor (storage: LoaderStorage, pin: PinRecord, broker
  *
  * Each origin costs its pin and its manifest, not its files: the files are hashed before the origin's first answer of the run, or
  * sooner by `verifyDeferredTrees`. One origin's failure (a corrupted pin, an unreadable manifest) is logged and does not stop the
- * rest -- the same "one bad entry does not take down everything else" stance `runAfterReady` (main/subsystem-run.ts) takes for
+ * rest -- the same "one bad entry does not take down everything else" stance `runAfterReady` (main/subsystem-runs.ts) takes for
  * subsystems, applied here per app instead of per subsystem.
  *
  * The origins are served `width.width` at a time, more from `width.widenWhen`, in no order the apps may depend on: each has its own

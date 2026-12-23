@@ -168,6 +168,7 @@ export function fakeDirectoryBridgeResult (overrides: Partial<MainWorldDirectory
     readFile: async () => new Uint8Array([1, 2, 3]),
     writeFile: async () => {},
     open: async () => fakeFileBridgeResult(),
+    watch: async () => ({ id: 'w1', closed: new Promise<void>(() => {}), next: async () => ({ changes: [], done: true }), close: async () => {} }),
     close: async () => {},
     ...overrides
   }
@@ -187,6 +188,7 @@ export function fakeBridge (
   appClientId: () => Promise<string>
   integrationsInstalled: MainWorldBridge['integrationsInstalled']
   integrationsInstall: MainWorldBridge['integrationsInstall']
+  appSetProgress: (value: number | 'busy' | null) => Promise<void>, appOpenDevTools: () => Promise<boolean>
   fsReadFile: (path: string) => Promise<Uint8Array>, fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   fsSync: (op: string, args: unknown[]) => ResponseEnvelope<unknown>
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
@@ -222,6 +224,7 @@ export function fakeBridge (
   bareVersions: { readonly bare: string } | null
   bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
   barePaths: () => Promise<BarePaths>
+  netResolve: () => Promise<readonly never[]>
   netLocalAddresses: () => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
 } {
   return {
@@ -234,6 +237,8 @@ export function fakeBridge (
     appClientId: async () => 'ab'.repeat(32),
     integrationsInstalled: async () => [],
     integrationsInstall: async () => 'refused',
+    appSetProgress: async () => {},
+    appOpenDevTools: async () => false,
     fsReadFile: async () => new Uint8Array(),
     fsWriteFile: async () => {},
     fsSync,
@@ -280,6 +285,7 @@ export function fakeBridge (
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
     netLookup: async () => [],
+    netResolve: async () => [],
     netLocalAddresses: async () => [],
     // Present so this fake satisfies the bridge shape; main-world-socket-bare.test.ts drives orivon.bare.
     bareVersions: null,

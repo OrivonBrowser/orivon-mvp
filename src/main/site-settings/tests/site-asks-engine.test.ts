@@ -17,7 +17,7 @@ const CAMERA: SiteRequest = { kinds: ['camera'], sysex: false }
 const BOTH: SiteRequest = { kinds: ['camera', 'microphone'], sysex: false }
 const MAIN = { isMainFrame: true, requestingUrl: `${SITE}/room` }
 
-interface Options { answer?: SiteAnswer, defaults?: Partial<Record<SiteKind, 'ask' | 'block'>>, apps?: string[], showing?: boolean, isTab?: boolean }
+interface Options { answer?: SiteAnswer, defaults?: Partial<Record<SiteKind, 'ask' | 'block'>>, showing?: boolean, isTab?: boolean }
 
 function rig (options: Options = {}) {
   const store = new SiteSettingsStore(null)
@@ -28,7 +28,6 @@ function rig (options: Options = {}) {
     defaultFor: (kind) => options.defaults?.[kind] ?? 'ask',
     isTab: () => options.isTab ?? true,
     urlOf: (tab) => tab.getURL(),
-    isApp: (origin) => options.apps?.includes(origin) === true,
     showing: () => options.showing ?? true,
     ask,
     access
@@ -163,13 +162,6 @@ describe('request', () => {
     const { engine, tab } = rig({ isTab: false })
     expect(engine.request(CAMERA, tab, MAIN)).toBeUndefined()
     expect(rig().engine.request(CAMERA, null, MAIN)).toBeUndefined()
-  })
-
-  it('refuses a registered app\'s origin, even with a stored allow', async () => {
-    const { engine, store, ask, tab } = rig({ apps: [SITE] })
-    store.set(SITE, 'camera', 'allow')
-    expect(await engine.request(CAMERA, tab, MAIN)).toBe(false)
-    expect(ask).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -324,12 +316,11 @@ describe('check', () => {
     expect(engine.check('camera', tab, 'https://ads.example', { isMainFrame: false })).toBe(false)
   })
 
-  it('answers undefined for a non-tab, refuses an unknown media type, a registered app and a non-website', () => {
+  it('answers undefined for a non-tab, refuses an unknown media type and a non-website', () => {
     expect(rig({ isTab: false }).engine.check('camera', new FakeTab(), SITE, CHECK)).toBeUndefined()
     expect(rig().engine.check('camera', null, SITE, CHECK)).toBeUndefined()
-    const { engine, store, tab } = rig({ apps: [SITE] })
+    const { engine, store, tab } = rig()
     store.set(SITE, 'camera', 'allow')
-    expect(engine.check('camera', tab, SITE, CHECK)).toBe(false)
     expect(engine.check('unknown', tab, SITE, CHECK)).toBe(false)
     expect(engine.check('camera', tab, 'chrome-extension://abc', CHECK)).toBe(false)
   })
@@ -395,13 +386,12 @@ describe('query', () => {
   })
 
   it.each([
-    ['a registered app', SITE, [SITE]],
-    ['an extension page', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', []],
-    ['an opaque origin', 'null', []],
-    ['no origin', '', []],
-    ['another site than the tab shows', 'https://other.example', []]
-  ])('reads denied for %s: a request is refused there without a question', (_name, origin, apps) => {
-    const { engine, store, tab } = rig({ apps })
+    ['an extension page', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop'],
+    ['an opaque origin', 'null'],
+    ['no origin', ''],
+    ['another site than the tab shows', 'https://other.example']
+  ])('reads denied for %s: a request is refused there without a question', (_name, origin) => {
+    const { engine, store, tab } = rig()
     store.set(SITE, 'camera', 'allow')
     store.set('https://other.example', 'camera', 'allow')
     expect(engine.query('camera', tab, origin)).toBe('denied')

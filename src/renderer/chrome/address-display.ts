@@ -5,6 +5,7 @@ import { fileIcon, warningIcon } from '../pages/shared/icons.js'
 import { handleAddressCopy } from './address-copy.js'
 import { formatAddress } from './address-format.js'
 import { createAddressSelect } from './address-select.js'
+import { drawPageWindowAddress, pageWindowAddress } from './page-window-address.js'
 import type { ChromeContext, ChromeModule } from './context.js'
 import { must } from './context.js'
 
@@ -37,10 +38,23 @@ function markFor (tab: TabState): HTMLElement | undefined {
 export function createAddressDisplay (): ChromeModule {
   let display: HTMLElement | undefined
   let field: HTMLElement | undefined
+  const inPageWindow = (): boolean => document.documentElement.dataset['pageWindow'] === 'true'
+  /** Draws the address again for the room there is now. */
+  let refit: (() => void) | undefined
+
+  function renderPageWindow (tab: TabState, box: HTMLElement, shown: HTMLElement): void {
+    const host = h('span', { dir: 'ltr' })
+    const text = h('div', { className: 'address-popup-host' }, host)
+    shown.replaceChildren(...[markFor(tab), text].filter((node): node is HTMLElement => node !== undefined))
+    box.dataset['elided'] = 'true'
+    refit = () => { drawPageWindowAddress(text, pageWindowAddress(tab.displayUrl === '' ? 'about:blank' : tab.displayUrl), document.querySelector<HTMLElement>('#web3-mark')) }
+    refit()
+  }
 
   function render (state: ShellState, ctx: ChromeContext): void {
     if (display === undefined || field === undefined) return
     const tab = ctx.activeTab()
+    if (tab !== undefined && inPageWindow()) { renderPageWindow(tab, field, display); return }
     // An address a typed search is still loading is drawn in the dim tone, with a note: the page below it is the one the tab is leaving.
     const pending = tab?.addressPending === true
     display.dataset['pending'] = String(pending)
@@ -76,6 +90,8 @@ export function createAddressDisplay (): ChromeModule {
       box.append(display)
       field = box
       box.dataset['elided'] = 'false'
+      // The room changes with the window's width, and with the Web3 mark arriving or leaving.
+      if (inPageWindow()) new ResizeObserver(() => { refit?.() }).observe(box)
 
       // A press on the mark is a press on the bar: it has a tooltip, so it takes pointer events the text does not.
       display.addEventListener('mousedown', (event) => {

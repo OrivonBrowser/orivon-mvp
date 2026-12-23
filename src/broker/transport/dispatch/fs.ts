@@ -8,6 +8,9 @@
 // same way FailableTcpSocket is TcpSocket's.
 
 import { fail } from '../../errors.js'
+import { closeWatch, openWatch, readWatch } from './fs-watch.js'
+import type { WatchTransport } from './fs-watch.js'
+import type { ControlEvent } from '../relay/port-transport.js'
 import type { Broker } from '../../broker-contracts.js'
 import type { FailableDirectoryHandle, FailableFileHandle } from '../../handles/handle-contracts.js'
 import type { PortRegistry } from '../relay/port-registry.js'
@@ -18,7 +21,7 @@ import {
 } from '../ipc-validation.js'
 import {
   isFsDirOpenParams, isFsDirPathOptionalParams, isFsDirPathRequiredParams, isFsDirPathWithRecursiveParams,
-  isFsDirRenameParams, isFsDirWriteFileParams
+  isFsDirRenameParams, isFsDirWriteFileParams, isFsDirWatchParams, isFsWatchNextParams
 } from '../fs-dir-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 
@@ -65,6 +68,7 @@ export interface FsFileDescriptor extends FsHandleDescriptor {
 export interface FsTransport {
   readonly registry: PortRegistry<FailableFileHandle>
   readonly dirRegistry?: PortRegistry<FailableDirectoryHandle>
+  readonly watches?: WatchTransport
 }
 
 /**
@@ -124,7 +128,8 @@ export async function dispatchFs (
   method: FsControlMethod,
   payload: unknown,
   transport?: FsTransport,
-  abandoned?: AbortSignal
+  abandoned?: AbortSignal,
+  event?: ControlEvent
 ): Promise<unknown> {
   switch (method) {
     case 'fs.readFile': {
@@ -257,6 +262,7 @@ export async function dispatchFs (
       if (file !== undefined) { await file.close(); return undefined }
       const dir = transport?.dirRegistry?.get(origin, payload.id)
       if (dir !== undefined) await dir.close()
+      else closeWatch(transport?.watches, origin, payload.id)
       return undefined
     }
     case 'fs.dirReaddir': {
@@ -317,6 +323,14 @@ export async function dispatchFs (
       // `fs.open`'s own case above -- same abandoned-signal check, same reason.
       if (abandoned?.aborted === true) { await file.close(); return undefined }
       return registerFileHandle(transport, origin, file)
+    }
+    case 'fs.dirWatch': {
+      if (!isFsDirWatchParams(payload)) throw fail('invalid', 'fs.dirWatch requires { id: string, path?: string, recursive?: boolean }')
+      return await openWatch(transport?.watches, origin, requireDirectory(broker, transport, origin, payload.id), payload, event, abandoned)
+    }
+    case 'fs.watchNext': {
+      if (!isFsWatchNextParams(payload)) throw fail('invalid', 'fs.watchNext requires { id: string, end?: boolean }')
+      return await readWatch(transport?.watches, origin, payload)
     }
     default: {
       // Exhaustiveness check, same reasoning and shape as ../ipc.ts's own

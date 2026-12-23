@@ -64,6 +64,7 @@ import { withOriginQueue } from './install/origin-queue.js'
 import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
+import { quitHeld } from './shell/closing/quit-gate.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { configureVerifier, verifierCodePartition, verifierSiteId, hostedSiteIds, installedNodesChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierNameContentCid, verifierCanonical, codeRetirementsOf, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
@@ -182,7 +183,7 @@ async function flushStoresBeforeQuit (): Promise<void> {
 let storesFlushed = false
 let quitFlush: Promise<void> | undefined
 app.on('before-quit', (event) => {
-  if (storesFlushed) return
+  if (storesFlushed || quitHeld()) return
   event.preventDefault()
   quitFlush ??= flushStoresBeforeQuit().then(() => {
     storesFlushed = true

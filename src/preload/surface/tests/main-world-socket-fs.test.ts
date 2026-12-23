@@ -336,6 +336,7 @@ describe('orivon.fs.userSelected -- the folder shape', () => {
       readFile: async (path) => { seen.readFile = path; return new Uint8Array([7]) },
       writeFile: async (path, data) => { seen.writeFile = { path, data } },
       open: async () => fakeFileBridgeResult(),
+      watch: async () => ({ id: 'w1', closed: new Promise<void>(() => {}), next: async () => ({ changes: [], done: true }), close: async () => {} }),
       close: async () => { seen.close = true }
     })
     installOrivon(bridge, LIMITS, target)

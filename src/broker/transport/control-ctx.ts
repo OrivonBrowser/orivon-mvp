@@ -7,6 +7,7 @@ import type { CompatEvent, CompatReply } from './compat-validation.js'
 import type { DoorRequest, DoorWait } from './door-validation.js'
 import type { InstallHost } from './install-host.js'
 import type { PayCtx, PayGrant } from './pay-host.js'
+import type { TabSurfaceCtx } from './tab-surface.js'
 
 /**
  * What `app.requestGrant`'s own dialog needs to know about the calling tab
@@ -27,6 +28,8 @@ export interface RequestGrantCaller {
   readonly document?: unknown
   /** The calling tab's `WebContents`, opaque here: `../../main/consent/request-grant.js`'s `DialogCaller.contents`. */
   readonly contents?: () => unknown
+  /** Whether the calling frame is the tab's own top document. */
+  readonly topFrame?: () => boolean
 }
 
 /**
@@ -190,4 +193,4 @@ export interface BrowserReadsCtx {
 }
 
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & FetchCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx & BrowserReadsCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & FetchCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx & BrowserReadsCtx & TabSurfaceCtx

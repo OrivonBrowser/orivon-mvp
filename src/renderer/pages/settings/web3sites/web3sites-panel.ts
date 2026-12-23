@@ -1,6 +1,6 @@
 // The panel a Web3site row opens onto: a switch for everything it may do (the rows the key popup shows, so a
-// permission switched off stays here to be switched on), the files it was given, the devices it may use and the
-// kinds of link it opens (each a switch that is on, and switching it off takes it away, with a link to where the choice
+// permission switched off stays here to be switched on), the files it was given, the devices it may use, what the
+// person answered it for a website's permissions and the kinds of link it opens (each a switch that is on, and switching it off takes it away, with a link to where the choice
 // is made for every site), the tunnel it goes
 // through, and what it keeps. Text goes in as text: a site's name and the words for what it asked for come from
 // the site, and are never markup.
@@ -9,8 +9,9 @@ import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
+import { SITE_KIND_ICONS } from '../../shared/site-kind-icons.js'
 import { budgetItem } from '../../shared/budget-row.js'
-import { BUDGET_REFUSED, ID_ROW_WORDS, armedDeleteWords, asksAboutId, budgetKey, throughKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, idWords, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { BUDGET_REFUSED, ID_ROW_WORDS, answerWords, armedDeleteWords, asksAboutId, budgetKey, throughKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, idWords, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import { noExportWords, noImportWords } from './data-transfer-words.js'
 import { keptRecordsWords } from './kept-records-words.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
@@ -57,6 +58,7 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
     ...site.capabilityRows.map((row) => capabilityRow(site, row, part)),
     ...site.pickedPathRows.map((row) => switchRow(grantIcon(row.kind === 'directory' ? 'directory' : 'file'), row.message, { ...taken, warning: row.warning, focusKey: `${site.origin}|pick|${row.pickId}` }, () => { void part.revokePickedPath(site.origin, row.pickId) })),
     ...site.deviceRows.map((row) => switchRow(grantIcon('devices.hid'), `Can use ${row.label}.`, { ...taken, focusKey: `${site.origin}|device|${row.key}` }, () => { void part.forgetDevice(site.origin, row.key) })),
+    ...site.siteRows.map((row) => switchRow(SITE_KIND_ICONS[row.kind](), answerWords(row), { ...taken, focusKey: `${site.origin}|answer|${row.kind}` }, () => { void part.forgetAnswer(site.origin, row.kind) })),
     ...site.linkSchemes.map((scheme) => {
       const refused = part.linkRefused.get(`${site.origin}|${scheme}`)
       return switchRow(globeIcon(), `Opens ${scheme} links.`, { ...taken, focusKey: `${site.origin}|link|${scheme}`, ...(refused === undefined ? {} : { problem: refused }) }, () => { void part.forgetLink(site.origin, scheme) })

@@ -46,3 +46,18 @@ main thread used to wait. So it is for state the person can see and set again (w
 disk before something leaves this computer keep `writeFileAtomic`, which is durable when it returns.
 
 Windows keeps `writeFileAtomic` for all of them: a file whose version before is still open there may refuse to be replaced, which is not measured yet.
+
+## Watching a folder
+
+**Linux keeps one watch for each folder (`folder-watcher.ts`).** Node's own recursive `fs.watch` there opens a watch for
+every folder with no bound, and every program of the person shares one supply of inotify watches, so a large tree would
+take the person's editor's. Each watch is counted against `LIMITS.watchedFolders` and against a quarter of
+`/proc/sys/fs/inotify/max_user_watches` for all apps together. macOS and Windows watch a tree with one call.
+
+**A folder is watched through an open descriptor** (`/proc/self/fd/N/.`), opened without following a link and checked
+to be where the path says, so what is watched cannot be swapped for a link between the check and the watch. The `/.`
+also makes the system name the folder's own changes `.`, which no child can be; watched by path, they carry the
+folder's own name and look like a child of it.
+
+**What is not heard.** A folder above the watched one that is renamed or moved says nothing: the watch stays with the
+folder itself.

@@ -14,7 +14,7 @@ import type { RateLimiter } from './token-bucket.js'
  * drew on): no path to confine, no grant to consult, no new resource.
  */
 const HANDLE_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
-  'fs.read', 'fs.write', 'fs.fstat', 'fs.truncate', 'fs.sync', 'fs.close',
+  'fs.read', 'fs.write', 'fs.fstat', 'fs.truncate', 'fs.sync', 'fs.close', 'fs.watchNext',
   'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel', 'use.next', 'use.cancel',
   // The exit poll of a worker the origin holds: refused on the control budget, a busy page would hear of the exit late.
   'bare.awaitExit'
@@ -28,7 +28,7 @@ const HANDLE_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
 const PATH_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
   'fs.readFile', 'fs.writeFile', 'fs.mkdir', 'fs.readdir', 'fs.stat', 'fs.rm', 'fs.rename', 'fs.open',
   'fs.rmdir', 'fs.utimes', 'fs.chmod', 'fs.dirRmdir',
-  'fs.dirReaddir', 'fs.dirStat', 'fs.dirMkdir', 'fs.dirRm', 'fs.dirRename', 'fs.dirReadFile', 'fs.dirWriteFile', 'fs.dirOpen'
+  'fs.dirReaddir', 'fs.dirStat', 'fs.dirMkdir', 'fs.dirRm', 'fs.dirRename', 'fs.dirReadFile', 'fs.dirWriteFile', 'fs.dirOpen', 'fs.dirWatch'
 ])
 
 export interface ControlLimiter extends RateLimiter {

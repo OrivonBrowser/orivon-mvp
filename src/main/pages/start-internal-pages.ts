@@ -114,7 +114,7 @@ import { forgetMirroredSites } from '../route/cookie-mirror/mirror-forget.js'
 import { forgetNameLookups } from '../route/name-relay/lookup-forget.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
 import { madeSiteSessions } from '../route/site-routes.js'
-import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
+import { declaresCapability } from '../site-settings/app-origin.js'
 import { isWebOrigin } from '../site-settings/site-settings-controller.js'
 import { resetAllSiteSettings, sitesDomain } from '../site-settings/sites-domain.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
@@ -154,7 +154,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // An app's devices are listed under Settings, Web3sites; a website's are under Sites; the origin decides which (ADR-0068).
   // An app not opened this session is still an app: its record on disk says so.
   const deviceRows = createDeviceRows(services.hidDevices, (origin) =>
-    isWebOrigin(origin) && !isRegisteredAppOrigin(ctx, origin) && ctx.broker?.app.persistedAppsSync().some((app) => app.origin === origin) !== true)
+    isWebOrigin(origin) && !declaresCapability(ctx, origin, 'devices.hid') && ctx.broker?.app.persistedAppsSync().find((app) => app.origin === origin)?.grants['devices.hid'] === undefined)
   if (ctx.extensions === undefined) {
     throw new Error('startInternalPages requires ctx.extensions -- check extensionsSubsystem\'s position in subsystems.ts')
   }
@@ -357,6 +357,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       siteSessions: () => profilePartitionsToClear((profile) => routes.store.apart(profile).length > 0, madeSiteSessions()).map((partition) => session.fromPartition(partition)),
       // The allowed apps that run where websites run: their data is in the sessions above, under their origin, apart from the websites'.
       appOrigins: relayableOrigins,
+      forgetAppAnswers: async () => {
+        for (const origin of [...relayableOrigins(), ...(await permissions.list()).map((app) => app.origin)]) siteSettings.resetSite(origin)
+      },
       // Every CACHE-SERVED app has a partition registered, which holds what the app stored there: all of it for an app with its own
       // partition, and what an earlier run left for one that now runs in the websites' sessions.
       // A granted-without-install app has none, and calling session.fromPartition on it would only mint a fresh, never-used,
@@ -392,7 +395,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       deleteFile: async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
       clearShared: async () => { await session.fromPartition(LOCAL_FILES_PARTITION).clearData() }
     }),
-    apps: afterStartTail(appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), budgets: budgetSettings(() => ctx.broker, (code) => ctx.standards?.view.describe(code)?.title), throughBudgets: siteThroughSettings(ctx), changed: announceEntryChange })),
+    apps: afterStartTail(appsDomain({ permissions, answers: siteSettings, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), budgets: budgetSettings(() => ctx.broker, (code) => ctx.standards?.view.describe(code)?.title), throughBudgets: siteThroughSettings(ctx), changed: announceEntryChange })),
     web3siteData: afterStartTail(web3siteDataDomainFor(services, ctx, appSwitches)),
     route: afterStartTail(routeDomain({ ...tunnelFactsFor(ctx, services.settings), probe: probeSocks5, routeSwitch: routes.routeSwitch, endpoint: ctx.integrationHost === undefined ? undefined : async (principal) => await ctx.integrationHost!.tunnels.endpoint(principal as Principal), settingsUnreadable: () => services.settings.fileUnreadable(), heldToTunnel: () => ctx.privateTunnel !== null })),
     web3: web3Domain({

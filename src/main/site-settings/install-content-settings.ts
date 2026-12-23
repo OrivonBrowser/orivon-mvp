@@ -5,8 +5,9 @@
 // owner of each session a website runs in (never `session.webRequest`, which a
 // second registration would silently replace). The script and image handlers are on the
 // owner only while some rule can block that kind, and read the rule per request.
-import type { WebContents } from 'electron'
+import type { Session, WebContents } from 'electron'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
+import { forEachAppSession } from '../../loader/electron/serve.js'
 import { isAppOrigin } from './app-origin.js'
 import { handlerWhileNeeded } from '../sessions/handler-while-needed.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -35,7 +36,6 @@ export const installContentSettings: ShellInstaller = {
     const rules = createContentRules({
       store: siteSettings,
       defaultFor: (kind: ContentKind) => settings.get(`sites.${kind}`) === 'block' ? 'block' : 'allow',
-      // The same test the permission gate makes: an origin holding grants.
       isApp: (origin) => isAppOrigin(ctx, origin)
     })
 
@@ -64,8 +64,11 @@ export const installContentSettings: ShellInstaller = {
     const canBlock = (kind: 'javascript' | 'images'): boolean => settings.get(`sites.${kind}`) === 'block' || siteSettings.hasBlock(kind)
     const scriptBlockFailed = createCancelLog('[content-settings] a page\'s script block could not be judged against the site\'s rule, so its scripts were blocked')
     const imageFailed = createCancelLog('[content-settings] an image could not be judged against the site\'s rule, so it was cancelled')
-    // The shared session and each session of its own a website gets: a rule the person set for a site holds wherever the site runs.
-    forEachWebsiteSession((target) => {
+    // Every session a site's page runs in, an app served from its own included: a rule the person set for a site holds wherever it runs.
+    const covered = new WeakSet<Session>()
+    const cover = (target: Session): void => {
+      if (covered.has(target)) return
+      covered.add(target)
       const owner = webRequestOwnerFor(target)
       // The owner matches a handler by address alone, so each one checks the kind of request it is about.
       const wanted = [
@@ -100,7 +103,9 @@ export const installContentSettings: ShellInstaller = {
       syncHandlers()
       settings.onChange(syncHandlers)
       siteSettings.onChange(syncHandlers)
-    })
+    }
+    forEachWebsiteSession(cover)
+    forEachAppSession(cover)
 
     siteSound.bind((pageUrl, openerUrl) => rules.soundBlocked(pageUrl, openerUrl))
     const applySound = (): void => {

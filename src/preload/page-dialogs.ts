@@ -8,7 +8,7 @@
 // and the property's descriptor as the page expects them. Runs where a tab's
 // preload runs, which is the top frame.
 import { contextBridge, ipcRenderer } from 'electron'
-import { PAGE_DIALOG_CHANNEL } from '../main/channels.js'
+import { PAGE_DIALOG_CHANNEL, PAGE_PRINT_CHANNEL } from '../main/channels.js'
 
 /**
  * Chromium refuses a dialog to a document sandboxed without `allow-modals` before it tells the browser; a
@@ -31,8 +31,13 @@ function ask (message: string, defaultText: string): string | null {
   return typeof reply === 'string' ? reply : null
 }
 
+/** Whether main lets this page print. Only an explicit `false` refuses it: a view nobody answers for prints as before. */
+function mayPrint (): boolean {
+  try { return ipcRenderer.sendSync(PAGE_PRINT_CHANNEL) !== false } catch { return true }
+}
+
 /** Runs in the page's main world through contextBridge.executeInMainWorld, so it closes over nothing from this module. */
-function wrapPrompt (askMain: (message: string, defaultText: string) => string | null): void {
+function wrapPrompt (askMain: (message: string, defaultText: string) => string | null, askPrint: () => boolean): void {
   const text = (value: unknown): string => {
     try { return String(value) } catch { return '' }
   }
@@ -59,6 +64,11 @@ function wrapPrompt (askMain: (message: string, defaultText: string) => string |
     }
   }
   const page = window as unknown as Record<string, unknown>
+  const print = page.print
+  if (typeof print === 'function') {
+    // Electron raises no event before its print dialog, so a page held for a window is stopped here.
+    page.print = new Proxy(print, { apply: (target, self, args: unknown[]) => askPrint() ? call(target, self, args) as unknown : undefined })
+  }
   const native = page.prompt
   if (typeof native !== 'function') return
   page.prompt = new Proxy(native, {
@@ -72,7 +82,7 @@ export function installPageDialogs (): void {
   try {
     contextBridge.executeInMainWorld({
       func: wrapPrompt,
-      args: [(message: string, defaultText: string) => ask(message, defaultText)]
+      args: [(message: string, defaultText: string) => ask(message, defaultText), () => mayPrint()]
     })
   } catch (error) {
     console.error('[orivon] page prompt not wrapped', error)

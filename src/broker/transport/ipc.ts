@@ -97,6 +97,7 @@ async function dispatch (
     case 'app.requestSchemeHandler':
     case 'app.isSchemeHandler':
     case 'app.clientId':
+    case 'app.setProgress': case 'app.setBadge': case 'app.openDevTools':
       // The caller re-reads `event.sender` live, whenever the dialog calls it (./sender-caller.ts).
       return await dispatchApp(broker, origin, method, payload, requestGrantCtx, senderCaller(event, windowForSender), abandoned)
     case 'fs.readFile':
@@ -126,7 +127,8 @@ async function dispatch (
     case 'fs.dirReadFile':
     case 'fs.dirWriteFile':
     case 'fs.dirOpen':
-      return await dispatchFs(broker, origin, method, payload, fsTransport, abandoned)
+    case 'fs.dirWatch': case 'fs.watchNext':
+      return await dispatchFs(broker, origin, method, payload, fsTransport, abandoned, event)
     case 'id.publicKey':
     case 'id.sign':
       return await dispatchId(broker, origin, method, payload)
@@ -138,7 +140,7 @@ async function dispatch (
     case 'net.close':
     case 'net.setNoDelay':
     case 'net.setKeepAlive':
-    case 'net.lookup':
+    case 'net.lookup': case 'net.resolve':
     case 'net.localAddresses':
     case 'net.cancel':
       return await dispatchNet(broker, origin, method, payload, event, transport, cancelled)
@@ -199,7 +201,7 @@ function extensionCaller (event: ControlEvent, method: string, running: ((id: st
 
 /** The cancel handle of a request a page may withdraw later: a dial or a read whose head is pending (`net.cancel`) or a use call (`use.cancel`). */
 function beginPending (transport: PortTransport | undefined, frame: object, origin: string, envelope: RequestEnvelope<unknown>): PendingDial | undefined {
-  if (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure' || envelope.method === 'fetch.open') return transport?.dials.begin(frame, origin, envelope.id)
+  if (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure' || envelope.method === 'net.resolve' || envelope.method === 'fetch.open') return transport?.dials.begin(frame, origin, envelope.id)
   if (envelope.method === 'use.call' || envelope.method === 'use.stream') return transport?.uses.begin(frame, origin, envelope.id)
   return undefined
 }

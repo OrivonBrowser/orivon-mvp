@@ -73,7 +73,6 @@ the top frame before the page's first script and does not run in a frame, so the
 on in frames instead would run every preload module in every frame (A400). Known limit: a frame's first inline script can run
 ahead of the message.
 
-**[`leave-page-prompt.ts`](leave-page-prompt.ts): closing a tab never asks.** `closeTab()`
-closes the webContents without running `beforeunload` (A231). A navigation does: Electron settles an unload from the
-`will-prevent-unload` event and cannot be told later, so the page is kept, the question is asked in the panel, and Leave
-lets the next attempt through. A navigation the page started is repeated by the person.
+**[`leave-page-prompt.ts`](leave-page-prompt.ts): a navigation is repeated, a close is not.** Electron settles an unload
+from `will-prevent-unload` and cannot be told later, so a navigation is stopped and Leave lets the next attempt
+through. Closing asks first: [`closing/`](closing/README.md).

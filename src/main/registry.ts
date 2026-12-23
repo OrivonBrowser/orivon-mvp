@@ -24,6 +24,7 @@ import type { Loader, LoadResult } from '../loader/index.js'
 import type { GrantedWithoutInstall } from './install/grant-without-install.js'
 import type { DialogCaller } from './consent/request-grant.js'
 import type { SchemeHost } from '../broker/transport/ipc-validation.js'
+import type { TabSurfaceHost } from '../broker/transport/tab-surface.js'
 import type { CapabilityRequest } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
@@ -162,6 +163,8 @@ export interface SubsystemContext extends IntegrationsContext, CompatContext, Pa
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
    */
   readonly schemeHost: SchemeHost | undefined
+  /** What an app's `orivon.app.setProgress`, `openDevTools` and badge reach (`./tab-marks/`): published once the shell exists. */
+  readonly tabSurface: TabSurfaceHost | undefined
   /**
    * The network route each app can have (`./route/`): which apps are routed through the person's proxy, the front their
    * Chromium sessions use and the route the broker and the loader read. Published by `routeSubsystem`, which is
@@ -247,6 +250,7 @@ const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?
 
 const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
+const tabSurfaceSlot = createPublishedSlot<TabSurfaceHost>('tabSurface', 'a second one would keep marks the first never clears')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
 
@@ -325,6 +329,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get integrationInstall (): IntegrationInstall | undefined {
     return integrationInstallSlot.get(this)
+  }
+
+  get tabSurface (): TabSurfaceHost | undefined {
+    return tabSurfaceSlot.get(this)
   }
 
   get catalogue (): CatalogueService | undefined {
@@ -463,6 +471,11 @@ export function publishSchemeHost (ctx: SubsystemContext, schemeHost: SchemeHost
   schemeHostSlot.publish(ctx, schemeHost)
 }
 
+/** The one sanctioned way to set `ctx.tabSurface` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishTabSurface (ctx: SubsystemContext, tabSurface: TabSurfaceHost): void {
+  tabSurfaceSlot.publish(ctx, tabSurface)
+}
+
 /** The one sanctioned way to set `ctx.routes` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishRoutes (ctx: SubsystemContext, routes: RouteService): void {
   routesSlot.publish(ctx, routes)
@@ -484,5 +497,5 @@ export {
 export type { IntegrationsContext } from './registry-integrations.js'
 export { publishCompat, type CompatContext } from './registry-compat.js'
 
-export { criticalFailureMessage, runAfterReady, runAfterWindow, runBeforeQuit, runBeforeReady } from './subsystem-run.js'
-export type { HookTimed, Subsystem, SubsystemFailure } from './subsystem-run.js'
+export { criticalFailureMessage, runAfterReady, runAfterWindow, runBeforeQuit, runBeforeReady } from './subsystem-runs.js'
+export type { HookTimed, Subsystem, SubsystemFailure } from './subsystem-runs.js'

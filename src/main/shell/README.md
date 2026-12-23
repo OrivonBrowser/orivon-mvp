@@ -31,7 +31,7 @@ of joined tabs, `split-controller.ts` plans which views show where, `pane-host.t
 that order, `split-frame.ts` is the view behind two panes, and `split-drop.ts` says where a dragged tab
 would split the page. `intro-state.ts` and `intro-view.ts` are the welcome screen (`intro.json` also holds the version that last started on the profile, which What's new reads: `../info/`), and `new-tab-focus.ts` is where the keyboard goes after a new tab opens in front: the address bar, never the page (a window without the OS focus, or under the welcome screen, is left alone). The page takes the keyboard in that moment and a popup then open closes as a click away does, so the tunnel button's list, pressed then, waits for `TabManager.keyboard` (`KeyboardWaiters`) and opens once the keyboard has stopped moving. `shell-installers.ts` runs each feature directory's installer at start, `install-held-sources.ts` is the one call `index.ts` makes to hand the verifier the hold on a site whose broad grants were not confirmed for a server's files (the tabs showing it, the dialog caller of a tab, and the held code and account grants asked about again), and `sheet-backdrop.ts` paints the shell's surface colour behind a sheet over a tab with no background of its own. `tab-backing.ts` picks a view's pre-paint colour when a navigation starts, and `window-backing.ts` keeps the window behind the views in the shown tab's colour.
 `first-window.ts` decides what a cold start opens (the window's last place, the addresses on the command line, a kiosk's page) and `home.ts` is what Home opens.
-The rest answer what a page asks of its window: popups become tabs, HTML fullscreen, the
+The rest answer what a page asks of its window: popups (`page-window/`), fullscreen, the
 exclusive-access notices, the `beforeunload` Leave/Stay question, the external-link
 and notification questions the permission gate asks, `orvint://GUI/` links (`install-gui-links.ts`), the right-click menu for tabs and the
 chrome, and the plain Chrome User-Agent every page sees. `lock-navigation.ts` refuses every navigation
@@ -288,7 +288,7 @@ network-served apps both carry `partition: undefined`, and so does an app that r
 only thing that drops `window.opener` at all. This is also the one case `keepsOpenerSession`
 exempts: the opener link is exactly what must not survive here. The same cut applies when the popup stays on the origin it is in and its opener is a website's page of an app the shell now serves (`isWebsitePageOfApp`, the opener's view having no app-tab flag): that page shares the origin with the popup, so it would script a page that runs with the app's grants.
 
-**[`leave-page-prompt.ts`](leave-page-prompt.ts) (closing a tab never asks) and [`frame-chrome-object.ts`](frame-chrome-object.ts) (a frame's `chrome.loadTimes`, `csi` and `app`):** [`DESIGN.md`](DESIGN.md).
+**[`leave-page-prompt.ts`](leave-page-prompt.ts) (a navigation is repeated, a close is not: [`closing/`](closing/README.md)) and [`frame-chrome-object.ts`](frame-chrome-object.ts) (a frame's `chrome.loadTimes`, `csi` and `app`):** [`DESIGN.md`](DESIGN.md).
 
 **[`user-agent.ts`](user-agent.ts): the string, not the brand list.** `navigator.userAgentData`
 lists Chromium rather than Google Chrome, and Electron has no API to change it. Google's sign-in

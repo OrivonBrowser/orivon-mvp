@@ -26,6 +26,8 @@ import type {
   GrantId,
   Handle,
   LookupAddress,
+  DnsRecord,
+  ResolveOptions,
   Manifest,
   Pattern,
   SecureConnectOptions,
@@ -147,6 +149,8 @@ export interface Broker extends BrokerPresenceGrants {
      * Reads the ledger, never the manifest, so a declared kind nobody granted is false. Never throws.
      */
     heldSync(origin: string, capability: CapabilityKind): boolean
+    /** Does `origin`'s manifest declare `capability`, or does it hold it? Such a kind is the grant's to decide; any other is decided as for a website (ADR-0133). Synchronous and never throws. */
+    declaresSync(origin: string, capability: CapabilityKind): boolean
     /** The patterns `capability` is granted over to `origin` now, or undefined when it is not granted. Synchronous and never throws, like `heldSync`. */
     grantedPatternsSync(origin: string, capability: CapabilityKind): readonly Pattern[] | undefined
     /** Every origin the broker has an app loaded for this session. Synchronous
@@ -266,6 +270,8 @@ export interface Broker extends BrokerPresenceGrants {
     listenSecure(origin: string, opts: SecureListenOptions): Promise<FailableSecureTcpServer>
     /** `orivon.net.lookup` (d-0030) -- bounded by the origin's tcp.connect/https.connect/udp.send grants; see capability-api.ts's own OrivonNet.lookup doc for the full spec. */
     lookup(origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]>
+    /** `orivon.net.resolve` -- ./capabilities/net-resolve.ts; capability-api.ts's OrivonNet.resolve is the spec. */
+    resolve(origin: string, opts: ResolveOptions): Promise<readonly DnsRecord[]>
     /** `orivon.net.localAddresses`: needs a `tcp.listen.network` or `udp.bind.network` grant; see capability-api.ts. */
     localAddresses(origin: string): Promise<readonly LookupAddress[]>
   }

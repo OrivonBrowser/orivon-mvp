@@ -17,7 +17,7 @@ import type { TcpServerDescriptor, UdpSocketDescriptor } from './bind-bridge-res
 import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './main-world-bridges.js'
 import { buildSocketBridge } from './socket-bridge-result.js'
 import type { SocketControl, SocketDescriptor } from './socket-bridge-result.js'
-import type { BindScope, IpFamily, LookupAddress, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { BindScope, DnsRecord, DnsRecordType, IpFamily, LookupAddress, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 
 /** The one listener on PORT_CHANNEL, which ./fetch.ts shares for the ports of fetch bodies and ./bare.ts for a worker's four: a second would hold every port twice. */
 export const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
@@ -139,6 +139,11 @@ export async function netListenSecureBridge (opts: SecureListenOptions): Promise
  */
 export async function netLookupBridge (opts: { hostname: string }): Promise<readonly LookupAddress[]> {
   return await call('net.lookup', opts, TIMEOUT_MS.net)
+}
+
+/** `net.resolve`: plain data too, with `connect`'s way of abandoning the call. */
+export async function netResolveBridge (opts: { hostname: string, type: DnsRecordType }, onAbandon?: OnAbandon): Promise<readonly DnsRecord[]> {
+  return await call('net.resolve', opts, TIMEOUT_MS.net, onAbandon)
 }
 
 /** `net.localAddresses`: plain data, as `netLookupBridge`'s. */

@@ -13,7 +13,7 @@ function setup (options: { patterns?: readonly string[], approved?: string[], bl
   const requestAsk = vi.fn()
   const gate = createHidGate({
     approvals: { has: (origin, key) => approved.has(origin) && keys.has(key) },
-    isApp: (origin) => origin === APP,
+    declaresHid: (origin) => origin === APP,
     appPatterns: (origin) => origin === APP ? options.patterns : undefined,
     siteBlocked: () => options.blocked === true,
     requestAsk
@@ -95,6 +95,17 @@ describe('chooserDevices', () => {
   })
 })
 
+describe('the person\'s block', () => {
+  it('wins over an app\'s grant: no chooser, no approved device, and no question', () => {
+    const { gate, approve, requestAsk } = setup({ patterns: ['vendor=2c97'], approved: [APP], blocked: true })
+    approve(NANO)
+    expect(gate.mayUse(APP)).toBe(false)
+    expect(gate.chooserDevices(APP, [NANO])).toBeNull()
+    expect(gate.devicePermission(APP, NANO)).toBe(false)
+    expect(requestAsk).not.toHaveBeenCalled()
+  })
+})
+
 describe('an integration', () => {
   const LEDGER = 'integration:https://ledger.example#ledger'
   const REENUMERATED: HidDeviceInfo = { ...NANO, productId: 0x4015, name: 'Nano X (Ethereum)' }
@@ -104,7 +115,7 @@ describe('an integration', () => {
     const requestAsk = vi.fn()
     const gate = createHidGate({
       approvals: { has: () => true },
-      isApp: () => true,
+      declaresHid: () => true,
       appPatterns: () => ['vendor=2c97'],
       siteBlocked: () => false,
       requestAsk,
@@ -132,7 +143,7 @@ describe('an integration', () => {
   it('is handed nothing of what an origin of the same name approved, and the origin nothing of its own', () => {
     const { gate } = integrationGate({ patterns: ['vendor=2c97'], approved: [] })
     expect(gate.integrationDevicePermission(LEDGER, NANO)).toBe(false)
-    const siteApproved = createHidGate({ approvals: { has: () => true }, isApp: () => false, appPatterns: () => undefined, siteBlocked: () => false, requestAsk: vi.fn() })
+    const siteApproved = createHidGate({ approvals: { has: () => true }, declaresHid: () => false, appPatterns: () => undefined, siteBlocked: () => false, requestAsk: vi.fn() })
     expect(siteApproved.devicePermission('https://ledger.example', NANO)).toBe(true)
     expect(siteApproved.integrationDevicePermission(LEDGER, NANO)).toBe(false)
   })

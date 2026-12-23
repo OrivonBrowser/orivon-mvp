@@ -16,9 +16,10 @@
 // there is no JS output for an `interface` at all -- so nothing in this file
 // ever reaches the main world; only the installers' own compiled bodies do.
 
+import type { DnsRecord, DnsRecordType } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { MakeCodeStream, StreamSource } from './main-world-code-stream.js'
-import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
+import type { DirectoryEntry, FileStat, FolderChange, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
 import type { BareWorkerBridge } from '../ports/bare-worker.js'
 import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
@@ -90,6 +91,22 @@ export interface MainWorldDirectoryBridge {
   readFile: (path: string) => Promise<Uint8Array>
   writeFile: (path: string, data: Uint8Array) => Promise<void>
   open: (path: string, flags: string) => Promise<MainWorldFileBridge>
+  watch: (opts?: { path?: string, recursive?: boolean }) => Promise<MainWorldWatchBridge>
+  close: () => Promise<void>
+}
+
+/** One hand-over of a watch's changes; `done` ends it, `code` saying why when it did not end cleanly. */
+export interface WatchBatch {
+  readonly changes: readonly FolderChange[]
+  readonly done: boolean
+  readonly code?: OrivonErrorCode
+}
+
+/** A `FolderWatch` before the main world builds its `changes` stream over `next`. */
+export interface MainWorldWatchBridge {
+  readonly id: string
+  readonly closed: Promise<void>
+  next: () => Promise<WatchBatch>
   close: () => Promise<void>
 }
 
@@ -149,7 +166,8 @@ export interface MainWorldFetchBridge {
 }
 
 /** The folder handle a page holds: the bridge's calls, with `readdir` taking `DirectoryHandle`'s own options. */
-export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir'> {
+export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir' | 'watch'> {
+  watch: (opts?: { path?: string, recursive?: boolean }) => Promise<unknown>
   readdir: (path?: string, opts?: { kinds?: boolean }) => Promise<readonly string[] | readonly DirectoryEntry[]>
 }
 
@@ -272,6 +290,8 @@ export interface MainWorldBridge {
   integrationsInstalled: () => Promise<readonly InstalledPackage[]>
   /** `orivon.integrations.install`: how the sheet the browser drew ended, as one of four words. */
   integrationsInstall: (request: InstallRequest) => Promise<InstallOutcome>
+  appSetProgress: (value: number | 'busy' | null) => Promise<void>
+  appOpenDevTools: () => Promise<boolean>
   fsReadFile: (path: string) => Promise<Uint8Array>
   fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   /**
@@ -350,7 +370,9 @@ export interface MainWorldBridge {
   bareVersions: { readonly bare: string } | null
   bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
   barePaths: () => Promise<BarePaths>
-  /** `net.localAddresses` -- plain data, as `netLookup`. */
+  /** `net.resolve`, plain data too; `onAbandon` as `netConnect`'s. */
+  netResolve: (opts: { hostname: string, type: DnsRecordType }, onAbandon?: (listener: () => void) => void) => Promise<readonly DnsRecord[]>
+  /** `net.localAddresses`, plain data as `netLookup`. */
   netLocalAddresses: () => Promise<readonly LookupAddress[]>
 }
 

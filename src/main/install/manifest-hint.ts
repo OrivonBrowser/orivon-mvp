@@ -202,7 +202,7 @@ export function registerManifestHintIpc (
 /**
  * Registered in subsystems.ts AFTER both brokerIpcSubsystem and
  * loaderSubsystem (that file's own header: it reads ctx.broker AND
- * ctx.loader). Not critical -- subsystem-run.ts's own doc on Subsystem.critical:
+ * ctx.loader). Not critical -- subsystem-runs.ts's own doc on Subsystem.critical:
  * an unwired discovery trigger leaves the browser exactly as usable as
  * without it, never a capability enforcing nothing.
  */

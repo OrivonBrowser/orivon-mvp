@@ -5,7 +5,7 @@ import { createAppMediaAsker } from '../app-media-asker.js'
 
 const APP = 'https://app.example'
 
-interface Setup { held?: AppMediaKind[], allow?: AppMediaKind[], tabUrl?: string, isTab?: boolean, isApp?: (origin: string) => boolean, blocked?: (origin: string, kind: AppMediaKind) => boolean }
+interface Setup { held?: AppMediaKind[], allow?: AppMediaKind[], tabUrl?: string, isTab?: boolean, declares?: (origin: string, kind: AppMediaKind) => boolean, website?: boolean, blocked?: (origin: string, kind: AppMediaKind) => boolean }
 
 function setup (options: Setup = {}) {
   const held = new Set<AppMediaKind>(options.held ?? [])
@@ -18,17 +18,19 @@ function setup (options: Setup = {}) {
   })
   const grants: AppMediaGrants = { held: (_origin, kind) => held.has(kind), request }
   const tab = {} as WebContents
+  const asWebsite = vi.fn(async (_tab: WebContents, _details: unknown) => options.website ?? true)
   const asker = createAppMediaAsker({
     isTab: () => options.isTab ?? true,
     urlOf: () => options.tabUrl ?? `${APP}/index.html`,
-    isApp: options.isApp ?? ((origin) => origin === APP),
+    declares: options.declares ?? ((origin) => origin === APP),
+    asWebsite,
     blocked: options.blocked ?? (() => false),
     grants
   })
   const ask = (permission: string, details: object): Promise<boolean> | undefined => asker.request?.(tab, permission, { isMainFrame: true, securityOrigin: `${APP}/`, requestingUrl: `${APP}/index.html`, ...details })
   const check = (permission: string, details: object, origin = APP, contents: WebContents | null = tab): boolean | undefined =>
     asker.check?.(contents, permission, origin, { isMainFrame: true, securityOrigin: `${APP}/`, ...details })
-  return { ask, check, request, grants }
+  return { ask, check, request, grants, asWebsite, asker, tab }
 }
 
 describe('the app media asker: a request', () => {
@@ -69,7 +71,7 @@ describe('the app media asker: a request', () => {
   })
 
   it('answers undefined for a website, so the per-site asker decides', () => {
-    expect(setup({ tabUrl: 'https://site.example/', isApp: () => false }).ask('media', { mediaTypes: ['video'] })).toBeUndefined()
+    expect(setup({ tabUrl: 'https://site.example/', declares: () => false }).ask('media', { mediaTypes: ['video'] })).toBeUndefined()
   })
 
   it('answers undefined for a contents that is not an ordinary tab', () => {
@@ -91,7 +93,7 @@ describe('the app media asker: a request', () => {
   it('is false when the page left the app while the question was open', async () => {
     let url = `${APP}/index.html`
     const grants: AppMediaGrants = { held: () => true, request: async () => { url = 'https://elsewhere.example/'; return true } }
-    const asker = createAppMediaAsker({ isTab: () => true, urlOf: () => url, isApp: (origin) => origin === APP, blocked: () => false, grants })
+    const asker = createAppMediaAsker({ isTab: () => true, urlOf: () => url, declares: (origin) => origin === APP, asWebsite: async () => false, blocked: () => false, grants })
     expect(await asker.request?.({} as WebContents, 'media', { isMainFrame: true, securityOrigin: `${APP}/`, mediaTypes: ['video'] })).toBe(false)
   })
 })
@@ -109,12 +111,12 @@ describe('the app media asker: a check', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('answers undefined for a type that is not a device, so the site asker refuses it for an app', () => {
+  it('answers undefined for a type that is not a device, so the site asker refuses it', () => {
     expect(setup({ held: ['media.camera'] }).check('media', { mediaType: 'unknown' })).toBeUndefined()
   })
 
   it('answers undefined for a website, a non-tab and a permission that is not media', () => {
-    expect(setup({ isApp: () => false }).check('media', { mediaType: 'video' })).toBeUndefined()
+    expect(setup({ declares: () => false }).check('media', { mediaType: 'video' })).toBeUndefined()
     expect(setup().check('media', { mediaType: 'video' }, APP, null)).toBeUndefined()
     expect(setup({ isTab: false }).check('media', { mediaType: 'video' })).toBeUndefined()
     expect(setup().check('geolocation', {})).toBeUndefined()
@@ -132,16 +134,37 @@ describe('the app media asker: a check', () => {
   })
 })
 
-describe('the app media asker: the person\'s block on a registered origin that holds no grant', () => {
+describe('the app media asker: a kind the manifest does not declare', () => {
+  const cameraOnly = (origin: string, kind: AppMediaKind): boolean => origin === APP && kind === 'media.camera'
+
+  it('leaves the request and the check to the website asker', () => {
+    const { ask, check, request } = setup({ declares: cameraOnly })
+    expect(ask('media', { mediaTypes: ['audio'] })).toBeUndefined()
+    expect(check('media', { mediaType: 'audio' })).toBeUndefined()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('asks as for a website for that kind alone when a request names both, before the grant', async () => {
+    const both = setup({ declares: cameraOnly, held: ['media.camera'] })
+    expect(await both.ask('media', { mediaTypes: ['video', 'audio'] })).toBe(true)
+    expect(both.asWebsite.mock.calls.map((call) => (call[1] as { mediaTypes: string[] }).mediaTypes)).toEqual([['audio']])
+
+    const refused = setup({ declares: cameraOnly, website: false, allow: ['media.camera'] })
+    expect(await refused.ask('media', { mediaTypes: ['video', 'audio'] })).toBe(false)
+    expect(refused.request).not.toHaveBeenCalled()
+  })
+})
+
+describe('the app media asker: the person\'s block', () => {
   const blocksCamera = (_origin: string, kind: AppMediaKind): boolean => kind === 'media.camera'
 
-  it('refuses a request for a blocked kind before the grant is asked, and still asks for the kinds that are not blocked', async () => {
-    const { ask, request } = setup({ allow: ['media.camera', 'media.microphone'], blocked: blocksCamera })
+  it('refuses a request for a blocked kind before anything is asked, a held grant included', async () => {
+    const { ask, request, asWebsite } = setup({ held: ['media.camera'], allow: ['media.microphone'], blocked: blocksCamera })
     expect(await ask('media', { mediaTypes: ['video'] })).toBe(false)
     expect(await ask('media', { mediaTypes: ['audio', 'video'] })).toBe(false)
     expect(request).not.toHaveBeenCalled()
+    expect(asWebsite).not.toHaveBeenCalled()
     expect(await ask('media', { mediaTypes: ['audio'] })).toBe(true)
-    expect(request.mock.calls.map((call) => call[2])).toEqual(['media.microphone'])
   })
 
   it('refuses the synchronous check for a blocked kind even when a grant is held, and answers from the grant for the rest', () => {
@@ -149,10 +172,22 @@ describe('the app media asker: the person\'s block on a registered origin that h
     expect(check('media', { mediaType: 'video' })).toBe(false)
     expect(check('media', { mediaType: 'audio' })).toBe(true)
   })
+})
 
-  it('is asked with the origin the page runs on', async () => {
-    const blocked = vi.fn(() => true)
-    await setup({ blocked }).ask('media', { mediaTypes: ['video'] })
-    expect(blocked).toHaveBeenCalledWith(APP, 'media.camera')
+describe('the app media asker: a permissions query', () => {
+  const query = (options: Setup, name: string): string | undefined => {
+    const { asker, tab } = setup(options)
+    return asker.query?.(tab, name, APP)
+  }
+
+  it('reads granted for a held kind, prompt for a declared one not held, and denied under a block', () => {
+    expect(query({ held: ['media.camera'] }, 'camera')).toBe('granted')
+    expect(query({}, 'microphone')).toBe('prompt')
+    expect(query({ held: ['media.camera'], blocked: () => true }, 'camera')).toBe('denied')
+  })
+
+  it('leaves an undeclared kind and another name to the website asker', () => {
+    expect(query({ declares: () => false }, 'camera')).toBeUndefined()
+    expect(query({}, 'geolocation')).toBeUndefined()
   })
 })

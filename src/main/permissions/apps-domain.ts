@@ -14,6 +14,7 @@ import { isKnownTunnel } from '../route/tunnel-keys.js'
 import { isOffered } from './tunnel-views.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
+import type { SiteSettingsController } from '../site-settings/site-settings-controller.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { budgetChangeOf, throughChangeOf } from '../standards/budget-rows.js'
 import type { BudgetSettings, ThroughSettings } from '../standards/budget-rows.js'
@@ -66,6 +67,8 @@ export interface AppsDeps {
   readonly userDataPath: string
   /** The USB devices the person approved for each app (ADR-0068). */
   readonly devices: Pick<DeviceRows, 'rows' | 'forget'>
+  /** What the person answered each app for a website's permissions (ADR-0133): listed on its card, beside its own. */
+  readonly answers?: Pick<SiteSettingsController, 'rowsFor' | 'set'>
   /** The kinds of link each app was chosen to open (d-0596). */
   readonly links: Pick<SchemeChoices, 'schemesOf' | 'get' | 'forget'>
   readonly identity: () => Promise<'keychain' | 'session-only' | 'not-started'>
@@ -140,7 +143,7 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
           const pinnedOnly = (await deps.pinnedOrigins()).filter((origin) => !known.has(origin))
           const kept = await Promise.all(pinnedOnly.map(async (origin) => ({ origin, appName: (await deps.keptName(origin)) ?? origin })))
           const apps = [...listed, ...[...idle, ...kept].map(({ origin, appName }) => ({ origin, appName, rows: [], pickedPathRows: [] }))]
-          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, ...await shownFor(deps, app.origin), capabilityRows: await deps.switches.rowsFor(app.origin), ...(deps.budgets === undefined ? {} : { budgets: deps.budgets.rowsFor(app.origin) }), ...(deps.throughBudgets === undefined ? {} : { throughBudgets: deps.throughBudgets.rowsFor(app.origin) }), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), route: routeOf(deps.routes, app.origin), storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
+          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, ...await shownFor(deps, app.origin), capabilityRows: await deps.switches.rowsFor(app.origin), ...(deps.budgets === undefined ? {} : { budgets: deps.budgets.rowsFor(app.origin) }), ...(deps.throughBudgets === undefined ? {} : { throughBudgets: deps.throughBudgets.rowsFor(app.origin) }), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), siteRows: deps.answers?.rowsFor(app.origin).filter((row) => row.value !== 'default').map(({ kind, label, value }) => ({ kind, label, value })) ?? [], route: routeOf(deps.routes, app.origin), storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
           return { apps: withStorage, identity: await deps.identity() }
         }
         case 'setCapability': {
@@ -163,6 +166,11 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
           const origin = originOf(request.origin)
           if (origin === null || typeof request.key !== 'string' || request.key === '') return { ok: false }
           return { ok: deps.devices.forget(origin, request.key) }
+        }
+        case 'forgetAnswer': {
+          const origin = originOf(request.origin)
+          if (origin === null) return { ok: false }
+          return { ok: deps.answers?.set(origin, request.kind, 'default') === true }
         }
         case 'forgetLink': {
           const origin = originOf(request.origin)

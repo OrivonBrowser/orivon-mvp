@@ -33,13 +33,13 @@ export class DevToolsService implements DevToolsGate {
   private readonly confirmed = new Set<string>()
   /** Apps whose question is open now: a second request for one does not stack another question on it. */
   private readonly asking = new Set<string>()
-  private readonly open = new Set<WebContents>()
+  private readonly opened = new Set<WebContents>()
 
   constructor (private readonly settings: Pick<SettingsStore, 'get' | 'onChange'>, private readonly deps: DevToolsDeps) {
     // Turning them off takes effect on the tools already open, not only on the next.
     settings.onChange(({ key }) => {
       if (key !== 'developer.tools' || this.settings.get('developer.tools')) return
-      for (const contents of [...this.open]) this.closeFor(contents)
+      for (const contents of [...this.opened]) this.closeFor(contents)
     })
   }
 
@@ -65,6 +65,13 @@ export class DevToolsService implements DevToolsGate {
     showConsolePanel(contents)
   }
 
+  /** Opens them on `contents` if they are not open, never closes them: true when they are open afterwards. */
+  async open (contents: WebContents): Promise<boolean> {
+    if (contents.isDestroyed() || !await this.permitted(contents)) return false
+    if (!contents.isDevToolsOpened()) this.show(contents)
+    return true
+  }
+
   async inspect (contents: WebContents, x: number, y: number): Promise<void> {
     if (contents.isDestroyed() || !await this.permitted(contents)) return
     if (!contents.isDevToolsOpened()) this.show(contents)
@@ -73,7 +80,7 @@ export class DevToolsService implements DevToolsGate {
 
   closeFor (contents: WebContents | undefined): void {
     if (contents === undefined) return
-    this.open.delete(contents)
+    this.opened.delete(contents)
     if (!contents.isDestroyed() && contents.isDevToolsOpened()) contents.closeDevTools()
   }
 
@@ -105,9 +112,9 @@ export class DevToolsService implements DevToolsGate {
     const dock = this.settings.get('developer.dock')
     contents.openDevTools({ mode: openingMode(dock) })
     if (dock === 'right') moveToRight(contents)
-    this.open.add(contents)
+    this.opened.add(contents)
     // A tab torn down with its tools open may no longer be able to name this page.
-    const forget = (): void => { this.open.delete(contents) }
+    const forget = (): void => { this.opened.delete(contents) }
     contents.once('destroyed', forget)
     // Each open adds a listener for the page's whole life, so closing the tools takes it away again.
     contents.once('devtools-closed', () => { forget(); contents.removeListener('destroyed', forget) })
