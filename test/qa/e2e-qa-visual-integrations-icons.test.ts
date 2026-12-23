@@ -23,7 +23,7 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** The rows of the index: Nodes to Unpacked, then Health. */
-const ROWS = 21
+const ROWS = 20
 
 /** Tall enough for most rows of the index to stand in the pane at once; the second state scrolls to the rest. */
 const TALL = { width: 1280, height: 900 }
@@ -99,7 +99,7 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { document.querySelector('.pwo-types')?.scrollIntoView({ block: 'start' }) })
         await page.mouse.move(690, 8)
         await state(check, app, `integrations-icons-narrow-tiles-${scheme}`, {
-          expected: 'The same page at 700 by 600, scrolled so that the heading "INTEGRATION TYPES" with "19 types" at its right end is at the top of the page, the Settings strip scrolled out above it. The types are one column of full-width tiles: Nodes (a network glyph in a small square, a count in a round badge, a chevron at the right end, and under a dashed line the marks of THORChain, Boltz, Nodes, Helios and IPFS and a "+2 more" chip, each with a short name in small type below), then Name resolution (an at sign, a count of 3, the ENS mark and the orange square mark of a second resolver) and Loading (a list glyph, no count, and five marks: the round Orivon mark, IPFS, Swarm, Ethereum and a second round Orivon mark, each with a short name below), the top of the next tile cut by the window foot. Every glyph has one size and the accent ink colour of its tile. No tile is lit as if the pointer were on it, and nothing but the tile\'s own marks overflows or is cut.',
+          expected: 'The same page at 700 by 600, scrolled so that the heading "INTEGRATION TYPES" with "18 types" at its right end is at the top of the page, the Settings strip scrolled out above it. The types are one column of full-width tiles: Nodes (a network glyph in a small square, a count in a round badge, a chevron at the right end, and under a dashed line the marks of THORChain, Boltz, Nodes, Helios and IPFS and a "+2 more" chip, each with a short name in small type below), then Name resolution (an at sign, a count of 3, the ENS mark and the orange square mark of a second resolver) and Loading (a list glyph, no count, and five marks: the round Orivon mark, IPFS, Swarm, Ethereum and a second round Orivon mark, each with a short name below), the top of the next tile cut by the window foot. Every glyph has one size and the accent ink colour of its tile. No tile is lit as if the pointer were on it, and nothing but the tile\'s own marks overflows or is cut.',
           action: 'Scrolled the narrow page of orivon://settings/integrations to the heading of its types.'
         })
       })

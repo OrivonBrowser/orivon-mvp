@@ -161,7 +161,7 @@ for (const scheme of SCHEMES) {
         await settings.waitForSelector('#row-route-kind select')
         const label = `${LONG_TUNNEL_NAME} · from ${TUNNEL_FROM}`
         const choices = await settings.locator('#row-route-kind option').allTextContents()
-        check('the choice lists the person\'s proxy, the build\'s Nym tunnel and the installed tunnel named with its site', choices.length === 3 && choices.includes('Your own SOCKS5 address') && choices.includes(label) && choices.some((choice) => choice.startsWith('Nym')), choices.join('|'))
+        check('the choice lists the person\'s proxy, the Nym tunnel and the installed tunnel named with its site', choices.length === 3 && choices.includes('Your own SOCKS5 address') && choices.includes(label) && choices.some((choice) => choice.startsWith('Nym')), choices.join('|'))
         check('the saved choice shows it selected', await settings.locator('#row-route-kind select').inputValue() === 'integration')
         check('its row does not run past the page', await settings.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await prepareWindow(app)
@@ -193,7 +193,7 @@ for (const scheme of SCHEMES) {
         await visit(app, chrome, `${underName(served).origin}/`)
         const popup = await openTunnelPopup(app, chrome)
         const rowsOf = async (): Promise<string> => (await popup.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['tunnel'] ?? ''}`))).join('|')
-        check('three tunnels, the installed one last, named with the site it came from', await rowsOf() === 'nym|socks5|integration' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`)
+        check('three tunnels, the person\'s proxy first and then the installed ones in the order they were added, each named with the site it came from', await rowsOf() === 'socks5|integration|nym' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`, await rowsOf())
         check('the popup does not scroll sideways', await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-tunnels-integration-${scheme}`, {
@@ -204,7 +204,7 @@ for (const scheme of SCHEMES) {
 
         await popup.click('#tunnel-tab-browser')
         await popup.waitForSelector('.tunnel-row[data-tunnel="integration"]')
-        check('the Browser-wide panel lists the same three tunnels, the installed one last', await rowsOf() === 'nym|socks5|integration')
+        check('the Browser-wide panel lists the same three tunnels in the same order', await rowsOf() === 'socks5|integration|nym', await rowsOf())
         await popup.click('#tunnel-switch-integration')
         await popup.waitForSelector('#tunnel-prompt-installed')
         check('turning the installed tunnel on browser-wide asks first, naming it', (await popup.locator('#tunnel-prompt-installed').textContent())?.includes(LONG_TUNNEL_NAME) === true)
