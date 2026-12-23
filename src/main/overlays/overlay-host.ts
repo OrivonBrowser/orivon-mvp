@@ -238,7 +238,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
   /** Puts an open overlay's view in the window, counts it as on screen and gives it the keyboard when it takes it. */
   function joinWindow (slot: Slot, view: OverlayViewHandle): void {
     slot.attachWhenReady = false
-    cancelStuck(slot)
+    cancel(slot, 'stuckTimer')
     try {
       view.attach(deps.contentView)
       restack()
@@ -250,14 +250,9 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     }
   }
 
-  function cancelStuck (slot: Slot): void {
-    if (slot.stuckTimer !== null) clearTimeout(slot.stuckTimer)
-    slot.stuckTimer = null
-  }
-
   /** Gives a show whose page draws nothing for `STUCK_MS` a new view, once. The overlay stays open: closing it would answer a question nobody saw. */
   function watchStuck (slot: Slot): void {
-    cancelStuck(slot)
+    cancel(slot, 'stuckTimer')
     slot.stuckTimer = setTimeout(() => {
       slot.stuckTimer = null
       if (disposed || !slot.open || !slot.attachWhenReady) return
@@ -277,7 +272,12 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
   /** A dead renderer is not a destroyed webContents, so `ensureView` would keep handing it out: close the slot and drop the view, and the next show or prewarm builds a fresh one. */
   function discardView (slot: Slot): void {
     closeSlot(slot, 'request')
-    cancelIdle(slot)
+    cancel(slot, 'idleTimer')
+    dropView(slot)
+  }
+
+  /** Ends a slot's page. A closed view kept for the next show is still a hidden child of the window: it is taken out before its renderer goes. */
+  function dropView (slot: Slot): void {
     if (!disposed && slot.view !== null && !slot.view.isDestroyed()) slot.view.detach(deps.contentView)
     slot.view?.destroy()
     slot.view = null
@@ -288,27 +288,18 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     slot.queued = []
   }
 
-  function cancelIdle (slot: Slot): void {
-    if (slot.idleTimer === null) return
-    clearTimeout(slot.idleTimer)
-    slot.idleTimer = null
+  function cancel (slot: Slot, timer: 'idleTimer' | 'stuckTimer'): void {
+    clearTimeout(slot[timer] ?? undefined)
+    slot[timer] = null
   }
 
   /** Starts the countdown that gives a closed view's renderer back; any show or prewarm in between starts it over. */
   function armIdle (slot: Slot): void {
-    cancelIdle(slot)
+    cancel(slot, 'idleTimer')
     if (slot.def.keep === 'resident' || disposed || slot.open || slot.view === null) return
     slot.idleTimer = setTimeout(() => {
       slot.idleTimer = null
-      if (disposed || slot.open) return
-      // A closed warm view is still a hidden child of the window: take it out before its renderer goes.
-      if (slot.view !== null && !slot.view.isDestroyed()) slot.view.detach(deps.contentView)
-      slot.view?.destroy()
-      slot.view = null
-      slot.pageReady = false
-      slot.awaitingReply = false
-      slot.pending = null
-      slot.queued = []
+      if (!disposed && !slot.open) dropView(slot)
     }, slot.def.keep === 'fresh' ? AHEAD_MS : IDLE_DESTROY_MS)
     slot.idleTimer.unref()
   }
@@ -323,7 +314,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     const neverJoined = slot.attachWhenReady
     slot.attachWhenReady = false
     slot.result = null
-    cancelStuck(slot)
+    cancel(slot, 'stuckTimer')
     const view = slot.view
     if (view !== null && !view.isDestroyed()) {
       if (!disposed && !neverJoined) {
@@ -379,7 +370,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
   function show (name: string, anchor?: OverlayAnchor, payload?: unknown): void {
     const slot = slots.get(name)
     if (slot === undefined || disposed) return
-    cancelIdle(slot)
+    cancel(slot, 'idleTimer')
     // Read before a replaced popup closes: focus inside it belongs to whatever that popup itself was going to give it back to.
     const chromeView = deps.context().window.chrome as Partial<WebContentsView> | undefined
     const focused = focusedContents([...openSlots().map((other) => other.view ?? undefined), chromeView?.webContents, deps.activeContents()])
@@ -500,7 +491,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       for (const slot of slots.values()) {
         try { slot.handler?.disposed?.() } catch (error) { console.error('[overlay] disposed hook failed', error) }
       }
-      for (const slot of slots.values()) { cancelIdle(slot); cancelStuck(slot); slot.view?.destroy(); slot.view = null }
+      for (const slot of slots.values()) { cancel(slot, 'idleTimer'); cancel(slot, 'stuckTimer'); slot.view?.destroy(); slot.view = null }
     }
   }
 }

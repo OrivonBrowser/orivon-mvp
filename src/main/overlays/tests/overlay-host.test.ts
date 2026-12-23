@@ -100,10 +100,8 @@ describe('createOverlayHost: laziness', () => {
 
   it('prewarm builds an overlay\'s view once, and shows nothing', () => {
     const { host } = setup([def('w', { keep: 'warm' }), def('f')])
-    host.prewarm('w'); host.prewarm('w'); host.prewarm('f'); host.prewarm('f')
-    expect(views).toHaveLength(2)
-    expect(host.isOpen('w')).toBe(false)
-    expect(views.flatMap((view) => view.log)).toEqual([])
+    for (const name of ['w', 'w', 'f', 'f']) host.prewarm(name)
+    expect([host.isOpen('w'), ...views.map((view) => view.log)]).toEqual([false, [], []])
   })
 
   it('ignores an unknown name', () => {

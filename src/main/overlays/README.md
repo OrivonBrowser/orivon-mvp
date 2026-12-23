@@ -130,13 +130,12 @@ The permissions and site-info popovers stay on that file.
 
 **The host builds nothing until asked.** Every window would otherwise carry a hidden renderer
 process nobody may open. `show` and `prewarm` build a view; a `fresh` overlay is destroyed on
-close and a `warm` one keeps its view, and its last reported height, for the next show, but
-destroys it after a minute closed (a view built ahead and never shown goes the same way, after ten seconds for a
-`fresh` one). A `resident` one
+close and a `warm` one keeps its view, and its height, for the next show, but
+destroys it after a minute closed (a view built ahead and never shown goes too, after ten seconds if `fresh`). A `resident` one
 keeps its view for the life of the window: the address bar's suggestions are typed into the moment
 they open and never wait for a renderer to start.
 
-**An overlay is on screen once its page has drawn the show, never before**: [`DESIGN.md`](DESIGN.md) says how, and what a page that draws nothing gets.
+**An overlay is on screen once its page has drawn the show** ([`DESIGN.md`](DESIGN.md)).
 
 **A page asks for its first show, and is told the rest.** The page calls `ready` once mounted and
 the reply carries the show result that was waiting, so nothing is sent to a page that has no
