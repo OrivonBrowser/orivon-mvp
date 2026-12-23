@@ -120,16 +120,20 @@ function checkTime (run: Pick<Run, 'deps' | 'leg' | 'signal'>): void {
 }
 
 /**
- * Signs one step at the sequence's turn of the ledger. A signature made after the quote ended is used for nothing. The steps ahead of a later one were sent, so a fee it cannot be signed at is waited
- * out, `LATER_STEP_TRIES` times and while the quote lasts, before the leg ends for it.
+ * Signs one step at the sequence's turn of the ledger. A signature made after the quote ended is used for nothing. The steps ahead of a later one were sent, so the leg cannot be begun again: a fee
+ * it cannot be signed at, and a read that goes unanswered before the Account is asked, are waited out, `LATER_STEP_TRIES` times and while the quote lasts, before the leg ends for it. A
+ * signature that was asked for is never asked for again.
  */
 async function signStep (run: Run, turn: Turn, step: PlannedStep): Promise<SignedTransaction & { readonly place: number }> {
   const inTime = (): void => { if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made') }
+  let asked = false
+  const signer: MoveSignerDeps = { ...run.signer, sign: async (...given) => { asked = true; return await run.signer.sign(...given) } }
   for (let tries = 0; ; tries += 1) {
     try {
-      return await signInLine(run.signer, { ...step, code: run.leg.from.code, source: run.source, payer: run.payer, inTime }, run.line, turn, run.signal)
+      return await signInLine(signer, { ...step, code: run.leg.from.code, source: run.source, payer: run.payer, inTime }, run.line, turn, run.signal)
     } catch (error) {
-      if (step.most === undefined || !isFeeRefusal(error) || tries === LATER_STEP_TRIES) throw error
+      const unread = !asked && error instanceof LegError && error.kind === 'unavailable'
+      if (step.most === undefined || !(isFeeRefusal(error) || unread) || tries === LATER_STEP_TRIES) throw error
       await (run.deps.sleep ?? wait)(POLL_MS * 2 ** tries, run.signal)
       if (run.signal.aborted || run.deps.now() >= run.leg.expiresAt - MIN_LEFT_MS) throw error
     }
