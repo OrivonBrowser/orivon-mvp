@@ -4,16 +4,14 @@
 // apart. Everything a beacon server says is signed by the sync committee and checked by Helios, so
 // the server that answers changes whether there is an answer, never whether it is believed.
 //
-// No request is hedged: the first sync is large, and a slow line must not carry it twice at once. A server is passed over only
-// when it has failed or has gone silent, before its headers or part way through its body.
+// A request is hedged only while the server asked has sent nothing at all: the first sync is large, and a slow line must not
+// carry it twice at once. Once a server has begun to answer it is passed over only when it fails or goes silent part way.
 
 import type { WebFetch } from '../egress.js'
 import { correctedNow } from './clock.js'
 import { failover } from './rpc-failover.js'
-import type { Answered, CoolingNote } from './rpc-failover.js'
-
-/** The longest a timer can be set for, so the hedge never fires. */
-const NEVER_MS = 2 ** 31 - 1
+import type { Answered, CoolingNote, FailoverOptions } from './rpc-failover.js'
+import { BEACON_HEDGE_MS } from '../pace.js'
 
 /** How long the second pass waits out a silence, in times the first: a line slow enough to fail every server once gets longer. */
 const PATIENCE = 3
@@ -65,10 +63,10 @@ function replaces (previous: Answered, next: Answered): boolean {
  * A fetch for Helios's one configured beacon server, which it knows as `name`: each request's path is asked of `servers` in turn.
  * When all of them fail the best answer is returned, so Helios reports that error, or takes the newest of the old finality
  * updates. A 404 is returned only when no server answered anything else, since it says of a bootstrap that no server asked
- * holds it. `silenceMs` is how long a server may send nothing before it is given up on. `note` hears how each server's
- * request ended, `undefined` for a good answer.
+ * holds it. `silenceMs` is how long a server may send nothing before it is given up on, and `hedgeAfterMs` before the next is
+ * asked too. `note` hears how each server's request ended, `undefined` for a good answer.
  */
-export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote, note: (server: string, problem: string | undefined) => void = () => {}): WebFetch {
+export function failoverBeacon (servers: readonly string[], name: string, fetch: WebFetch, silenceMs: number, cooled?: CoolingNote, note: (server: string, problem: string | undefined) => void = () => {}, options: FailoverOptions & { readonly hedgeAfterMs?: number } = {}): WebFetch {
   return failover(servers, fetch, {
     addressOf: (server, url) => `${server.replace(/\/$/, '')}${url.slice(name.length)}`,
     // A server with no other beside it is taken at its word, however old.
@@ -77,5 +75,5 @@ export function failoverBeacon (servers: readonly string[], name: string, fetch:
     replaces,
     waitsOutRateLimits: true,
     nobody: 'no beacon server answered'
-  }, note, { hedgeAfterMs: NEVER_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled)
+  }, note, { hedgeAfterMs: options.hedgeAfterMs ?? BEACON_HEDGE_MS, attemptTimeoutMs: silenceMs, againAttemptTimeoutMs: silenceMs * PATIENCE }, cooled, options)
 }

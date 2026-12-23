@@ -194,3 +194,82 @@ describe('failoverBeacon, a body that stops arriving', () => {
     expect(lightClientPace(paceOn(DIRECT_ROUTE)).beaconSilenceMs).toBeLessThan(paceOn(DIRECT_ROUTE).mountTimeoutMs / 4)
   })
 })
+
+describe('failoverBeacon, a server that has sent nothing', () => {
+  const HEDGE_MS = 100
+  const BOUND_MS = 3_000
+  const after = (ms: number): Answer => async (init) => await new Promise<Response>((resolve, reject) => {
+    const timer = setTimeout(() => { resolve(new Response(JSON.stringify({ data: ms }))) }, ms)
+    init?.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(init.signal?.reason) }, { once: true })
+  })
+  const hedged = (fetch: (url: string, init?: RequestInit) => Promise<Response>, options: Parameters<typeof failoverBeacon>[6] = {}, heard?: Array<[string, string | undefined]>): ((url: string, init?: RequestInit) => Promise<Response>) =>
+    failoverBeacon([A, B], NAME, fetch, BOUND_MS, undefined, (server, problem) => { heard?.push([server, problem]) }, { hedgeAfterMs: HEDGE_MS, ...options })
+  const get = async (beacon: (url: string, init?: RequestInit) => Promise<Response>, path = PATH): Promise<unknown> => await (await beacon(`${NAME}${path}`, { method: 'GET' })).json()
+
+  it('asks the next one after the hedge\'s time, not the silence\'s, and asks it first from then on', async () => {
+    const s = servers({ [atA]: silent, [atB]: json() })
+    const heard: Array<[string, string | undefined]> = []
+    const beacon = hedged(s.fetch, {}, heard)
+    const began = Date.now()
+    await get(beacon)
+    expect(Date.now() - began).toBeLessThan(BOUND_MS)
+    await get(beacon)
+    expect(s.asked).toEqual([atA, atB, atB])
+    expect(heard).toContainEqual([A, 'did not answer in time'])
+  })
+
+  it('hedges nobody while the server asked answers before the hedge\'s time', async () => {
+    const s = servers({ [atA]: json(), [atB]: json() })
+    const beacon = hedged(s.fetch)
+    await get(beacon)
+    await get(beacon)
+    expect(s.asked).toEqual([atA, atA])
+  })
+
+  it('sends one hedge at a time to a server, however many requests wait', async () => {
+    let atOnce = 0
+    let most = 0
+    const slow: Answer = async (init) => {
+      most = Math.max(most, ++atOnce)
+      try { return await after(150)(init) } finally { atOnce-- }
+    }
+    const s = servers({ [atA]: silent, [atB]: slow })
+    const beacon = hedged(s.fetch)
+    await Promise.all([get(beacon), get(beacon), get(beacon)])
+    expect(most).toBe(1)
+  })
+
+  it('asks one that answered an error ahead of one listed before it that was silent, when both are set aside', async () => {
+    const C = 'https://c.beacon'
+    const atC = `${C}${PATH}`
+    let answering = true
+    const s = servers({ [atA]: silent, [atB]: json(503), [atC]: async () => answering ? json()() : json(404)() })
+    const beacon = failoverBeacon([A, B, C], NAME, s.fetch, BOUND_MS, undefined, undefined, { hedgeAfterMs: HEDGE_MS })
+    await get(beacon)
+    answering = false
+    s.asked.length = 0
+    await beacon(`${NAME}${PATH}`, { signal: AbortSignal.timeout(500) }).catch(() => {})
+    expect(s.asked.slice(0, 2)).toEqual([atC, atB])
+  })
+
+  it('gives an old finality update at the hedge\'s time when the other server was silent, and asks nobody twice', async () => {
+    const path = '/eth/v1/beacon/light_client/finality_update'
+    const updateA = `${A}${path}`
+    const updateB = `https://b.beacon/prefix${path}`
+    const old = { data: { signature_slot: '1', finality_branch: [] } }
+    const s = servers({ [atA]: silent, [updateA]: silent, [atB]: json(), [updateB]: json(200, old) })
+    const beacon = hedged(s.fetch)
+    await get(beacon)
+    s.asked.length = 0
+    const began = Date.now()
+    expect(await get(beacon, path)).toEqual(old)
+    expect(Date.now() - began).toBeLessThan(BOUND_MS)
+    expect(s.asked).toEqual([updateB, updateA])
+  })
+
+  it('asks a server held back after the others', async () => {
+    const s = servers({ [atA]: json(), [atB]: json() })
+    await get(hedged(s.fetch, { heldBack: (server) => server === A }))
+    expect(s.asked).toEqual([atB])
+  })
+})

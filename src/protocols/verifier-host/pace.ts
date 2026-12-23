@@ -20,6 +20,8 @@ export interface Pace {
   readonly rpcAttemptTimeoutMs: number
   /** How long a beacon server may send nothing before the light client asks the next (`light-client/beacon-failover.ts`). */
   readonly beaconSilenceMs: number
+  /** How long a beacon server may send nothing at all before the light client asks the next too. */
+  readonly beaconHedgeMs: number
 }
 
 /** What the light client takes of a pace. */
@@ -32,6 +34,8 @@ export interface LightClientPace {
   readonly rpcAttemptTimeoutMs: number
   /** How long a beacon server may send nothing before the next is asked. */
   readonly beaconSilenceMs: number
+  /** How long a beacon server may send nothing at all before the next is asked too. */
+  readonly beaconHedgeMs: number
 }
 
 /**
@@ -47,6 +51,11 @@ export const RPC_HEDGE_MS = 1_000
 export const RPC_ATTEMPT_TIMEOUT_MS = 10_000
 /** How long a beacon server may send nothing, before its headers or in its body, before it may be given up on. */
 export const BEACON_SILENCE_MS = 5_000
+/**
+ * How long a beacon server may send nothing at all before the next is asked beside it. Past what a healthy server takes to
+ * begin on a new connection with round trips of 600 ms, so that it stays rare.
+ */
+export const BEACON_HEDGE_MS = 2_000
 /** How long the endpoints are left alone between a pass that found no usable answer and the one more pass that follows it: a load-balanced server may answer the same request from another backend, and a rate limit has a moment to ease. The same on every route, since it waits for no network. */
 export const RPC_AGAIN_MS = 300
 
@@ -67,7 +76,8 @@ export function paceOn (route: RoutePace): Pace {
     rpcHedgeMs: route.wait(RPC_HEDGE_MS),
     rpcAttemptTimeoutMs: route.wait(RPC_ATTEMPT_TIMEOUT_MS),
     // The first sync may be what brings a tunnel up.
-    beaconSilenceMs: route.firstWait(BEACON_SILENCE_MS)
+    beaconSilenceMs: route.firstWait(BEACON_SILENCE_MS),
+    beaconHedgeMs: route.firstWait(BEACON_HEDGE_MS)
   }
 }
 
@@ -83,7 +93,7 @@ export function routeFor (tunnelled: boolean): RoutePace {
 }
 
 export function lightClientPace (pace: Pace): LightClientPace {
-  return { syncWaitMs: pace.syncWaitMs, startAfterMs: pace.lightClientStartAfterMs, rpcHedgeMs: pace.rpcHedgeMs, rpcAttemptTimeoutMs: pace.rpcAttemptTimeoutMs, beaconSilenceMs: pace.beaconSilenceMs }
+  return { syncWaitMs: pace.syncWaitMs, startAfterMs: pace.lightClientStartAfterMs, rpcHedgeMs: pace.rpcHedgeMs, rpcAttemptTimeoutMs: pace.rpcAttemptTimeoutMs, beaconSilenceMs: pace.beaconSilenceMs, beaconHedgeMs: pace.beaconHedgeMs }
 }
 
 /** What a light client given no pace takes: the direct connection's, starting at once. */

@@ -1,7 +1,7 @@
 // Helios takes one execution RPC and one beacon server; this gives it several
 // of each. A request that fails, or answers with no usable answer, is sent to
-// the next endpoint; an execution request that is slow is hedged by the next,
-// and an endpoint that hangs is given up on when another is left to ask or
+// the next endpoint; a request that is slow is hedged by the next (a beacon
+// request only while nothing at all has come back), and an endpoint that hangs is given up on when another is left to ask or
 // every other has ended. When every endpoint has failed, and one of them in a
 // way it may not repeat a moment later, the endpoints are asked once more. An
 // endpoint that failed is asked after the others until its cooldown ends.
@@ -44,6 +44,10 @@ export interface ServerKind {
    * Present when the attempt time bounds each silence (before the headers, then between pieces of the body) and not the whole answer,
    * so that a large answer on a slow line is never dropped and fetched again. An endpoint given up on for a silence is then asked
    * last at once, for `asideMs`: a network that stops every body part way must cost one wait, not one for each request of a start.
+   *
+   * These answers are large and these servers limited, so a hedge is held to more: none while the endpoint asked has begun to
+   * answer, to one that says it is asked too often, or to one already hedging another request; and once an endpoint begins a
+   * good answer the others still silent are dropped.
    */
   readonly silence?: { readonly asideMs: number }
   /** Whether `next` takes the place of `previous` as the answer returned when every endpoint fails; the later one always does when absent. */
@@ -170,14 +174,24 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
   return failover(endpoints, fetch, EXECUTION, note, timing, cooled)
 }
 
+/** What a caller may say beyond the list. */
+export interface FailoverOptions {
+  /** An endpoint to ask after the others however long ago it last failed: one found unreachable before this process began. */
+  readonly heldBack?: (endpoint: string) => boolean
+  /** Hears a hedge: `leader` had sent nothing for the hedge's delay, so `next` is asked too. */
+  readonly hedged?: (leader: string, next: string) => void
+}
+
 /** What `failoverRpc` describes, over any kind of server. */
-export function failover (endpoints: readonly string[], fetch: WebFetch, kind: ServerKind, note: (endpoint: string, problem: string | undefined) => void, timing: FailoverTiming, cooled?: CoolingNote): WebFetch {
+export function failover (endpoints: readonly string[], fetch: WebFetch, kind: ServerKind, note: (endpoint: string, problem: string | undefined) => void, timing: FailoverTiming, cooled?: CoolingNote, options: FailoverOptions = {}): WebFetch {
   const now = (): number => Date.now()
   const health = new Map(endpoints.map((endpoint) => [endpoint, new GatewayHealth(now)]))
   const record = (endpoint: string, outcome: GatewayOutcome, why = COOLING_WHY[outcome.kind]): void => {
     const own = health.get(endpoint)!
     const wasCooling = own.cooling()
     own.note(outcome)
+    if (outcome.kind === 'ok') silences.delete(endpoint)
+    if (outcome.kind === 'rate-limited') limitedUntil.set(endpoint, own.readyAt())
     if (!wasCooling && own.cooling() && why !== undefined) cooled?.(endpoint, why, own.readyAt() - now())
   }
 
@@ -189,6 +203,11 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
   }
 
   const turns = new Turns()
+  /** Silences in a row, by endpoint: of those set aside, the one with fewer is asked first. */
+  const silences = new Map<string, number>()
+  const limitedUntil = new Map<string, number>()
+  /** Endpoints a hedge is out to, for any request: one at a time. */
+  const hedging = new Set<string>()
 
   return async (url, init) => {
     const callerSignal = init?.signal ?? new AbortController().signal
@@ -203,6 +222,25 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     const limited = new Map<string, number | undefined>()
     const limitKey = (endpoint: string): string => limitedAs(kind.addressOf(endpoint, url))
     const failed = (reason: string): AttemptOutcome<Response> => ({ kind: 'failed', retryable: false, reason })
+    /** The endpoint the pass is about to ask as a hedge. */
+    let hedge: string | undefined
+    /** This request's attempts under way, oldest first. */
+    const flying = new Map<string, { begun: boolean, readonly outrun: () => void, readonly drop: () => void }>()
+    const mayHedge = (leader: string, next: string): boolean => {
+      if (flying.get(leader)?.begun === true || hedging.has(next) || (limitedUntil.get(next) ?? 0) > now() || turns.busy(limitKey(next))) return false
+      hedge = next
+      hedging.add(next)
+      options.hedged?.(leader, next)
+      return true
+    }
+    /** An endpoint began a good answer: the others that have sent nothing are not waited for, those asked before it as silent. */
+    const dropSilent = (winner: string): void => {
+      let older = true
+      for (const [endpoint, other] of flying) {
+        if (endpoint === winner) older = false
+        else if (!other.begun) (older ? other.outrun : other.drop)()
+      }
+    }
 
     const attempt = async (endpoint: string, signal: AbortSignal, inTurn = false): Promise<AttemptOutcome<Response>> => {
       // A request made while others wait out this endpoint's limit comes after them, not between their tries.
@@ -213,30 +251,41 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
           return failed('the request was cancelled')
         }
       }
+      const asHedge = hedge === endpoint
+      if (asHedge) hedge = undefined
       limited.delete(endpoint)
       started++
       running++
       const askedAt = now()
       let headersArrived = false
       const timeout = new AbortController()
+      const dropped = new AbortController()
+      const self = { begun: false, outrun: () => { timeout.abort(new Outrun('another endpoint answered first')) }, drop: () => { dropped.abort() } }
+      flying.set(endpoint, self)
+      // With a good answer in hand, one that was silent last time gets only the hedge's time to better it.
+      const wait = kind.silence !== undefined && last?.answer.ok === true && silences.has(endpoint) ? Math.min(attemptTimeoutMs, timing.hedgeAfterMs) : attemptTimeoutMs
       let timer: ReturnType<typeof setTimeout>
       // Giving up pays when another endpoint can take its place, and when this is the one attempt still running of a pass of several, which cannot end while it waits. The others may end after its time is up, so it looks again until it ends itself.
       const giveUpIfItPays = (): void => {
         // A try made in turn holds everyone behind it, so it is given up on though nobody is left to take its place.
-        if (inTurn || started < order.length || (order.length > 1 && running === 1)) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
+        // Where a silence is bounded, two endpoints asked at once could otherwise wait on each other for ever.
+        if (inTurn || started < order.length || (order.length > 1 && (running === 1 || kind.silence !== undefined))) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
         else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
       }
-      timer = setTimeout(giveUpIfItPays, attemptTimeoutMs)
+      timer = setTimeout(giveUpIfItPays, wait)
       const heard = kind.silence === undefined
         ? undefined
         : (): void => {
             clearTimeout(timer)
             timer = setTimeout(giveUpIfItPays, attemptTimeoutMs)
           }
-      const attemptSignal = AbortSignal.any([signal, timeout.signal])
+      const attemptSignal = AbortSignal.any([signal, timeout.signal, dropped.signal])
       const noAnswer = (): AttemptOutcome<Response> => {
         if (kind.silence === undefined) record(endpoint, { kind: 'timeout' })
-        else setAside(endpoint, kind.silence.asideMs, NO_ANSWER)
+        else {
+          silences.set(endpoint, (silences.get(endpoint) ?? 0) + 1)
+          setAside(endpoint, kind.silence.asideMs, NO_ANSWER)
+        }
         note(endpoint, NO_ANSWER)
         return failed(NO_ANSWER)
       }
@@ -253,6 +302,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
           throw error
         }
         headersArrived = true
+        self.begun = true
+        if (kind.silence !== undefined && response.ok) dropSilent(endpoint)
         heard?.()
         // The body is read under the same signal: a server that sends its headers and stalls is as hung as one that sends nothing.
         attemptSignal.throwIfAborted()
@@ -279,7 +330,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         }
         // Cancelled because another endpoint answered while this one, asked first, had said nothing: slow, and worth saying. One that had begun to answer, or that an earlier one outran, is no problem.
         if (signal.reason instanceof Outrun && !headersArrived) return noAnswer()
-        if (signal.aborted) return failed('another endpoint answered first')
+        if (signal.aborted || dropped.signal.aborted) return failed('another endpoint answered first')
         lastError = error
         const problem = problemOf(error)
         if (problem === NO_ANSWER) return noAnswer()
@@ -289,15 +340,22 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
       } finally {
         clearTimeout(timer)
         running--
+        flying.delete(endpoint)
+        if (asHedge) hedging.delete(endpoint)
       }
     }
 
     const pass = async (): Promise<PassResult<Response>> => {
       // An endpoint with requests waiting out its limit goes after one that is only cooling: asking it means joining that line.
-      const rank = (endpoint: string): number => kind.waitsOutRateLimits === true && turns.busy(limitKey(endpoint)) ? 2 : health.get(endpoint)!.cooling() ? 1 : 0
+      // Of those set aside, the one that failed most softly is first: one asked too often before a silent one, and that by how often in a row.
+      const rank = (endpoint: string): number => {
+        if (kind.waitsOutRateLimits === true && turns.busy(limitKey(endpoint))) return Number.MAX_SAFE_INTEGER
+        if (options.heldBack?.(endpoint) === true) return Number.MAX_SAFE_INTEGER - 1
+        return health.get(endpoint)!.cooling() ? 1 + (silences.get(endpoint) ?? 0) : 0
+      }
       order = [...endpoints].sort((a, b) => rank(a) - rank(b))
       started = 0
-      return await racePass(order, attempt, timing.hedgeAfterMs, callerSignal)
+      return await racePass(order, attempt, timing.hedgeAfterMs, callerSignal, undefined, kind.silence === undefined ? undefined : mayHedge)
     }
 
     /** Asks the limited endpoints again, after a pause each time, until one answers something else or the wait is up. */
@@ -323,7 +381,9 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     // The one condition under which an endpoint is sent the same request again, safe because nothing asks this fetch for more than reads of the chain. A request that must be sent once would have to be ruled out here, and kept from the hedge.
     // Where a server is limited, it is waited out below instead: a second pass would ask it again at once, and a silent one beside it would hold that wait back.
     const waits = (): boolean => kind.waitsOutRateLimits === true && limited.size > 0
-    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !waits()
+    // A beacon server's old finality update is still an answer: asking everyone once more would hold it back for a silent one.
+    const answered = kind.silence !== undefined && last?.answer.ok === true
+    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !waits() && !answered
     if (again) {
       await sleepOrAbort(timing.againAfterMs ?? RPC_AGAIN_MS, callerSignal)
       callerSignal.throwIfAborted()

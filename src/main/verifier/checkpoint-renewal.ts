@@ -277,11 +277,14 @@ export class CheckpointRenewal {
     const consensus = this.consensusRpc()
     // Only the person's own server can be local; a test build's stand-in beacon servers are asked as they always were.
     const local = testBeaconApis() === undefined && this.deps.consensus?.().local === true ? consensus : undefined
+    // Of Orivon's own server only: a person's is alone, and there is nothing to ask ahead of it.
+    const remembered = testBeaconApis() === undefined && this.deps.consensus?.().url === DEFAULT_ENDPOINTS.consensusRpc
     const started = Date.now()
     const outcome = await fetchAgreedCheckpoint(async (url, heard) => await this.counted(url, beaconJson(url, local, heard)), this.servers(), consensus, Math.floor(Date.now() / 1000), {
       rootOnly: this.rootServers(),
       bootstrapFallbacks: this.bootstrapFallbacks(),
       unserved: this.unserved,
+      laggards: new Set(remembered && this.deps.store().beaconSilent(consensus) ? [consensus] : []),
       otherClocks: async (beacons) => {
         const { urls, local: onThisNetwork } = this.deps.clockServers?.() ?? { urls: [], local: [] }
         const asked = new Set(beacons.map((url) => new URL(url).origin))
@@ -299,6 +302,10 @@ export class CheckpointRenewal {
       if (outcome.problem === 'clock-off' || outcome.problem === 'wrong-date') this.offAt = Date.now() - performance.now()
       if (outcome.problem === 'clock-off') console.log(`[verifier] no checkpoint: this computer's clock is ${String(Math.round((outcome.leadMs ?? 0) / 1000))} s behind the beacon servers' (negative: ahead), more than is made up for`)
       return outcome
+    }
+    if (remembered) {
+      if (outcome.checkpoint.servers.includes(consensus)) this.deps.store().saveBeaconSilent(consensus, false)
+      else if (outcome.silent?.some(({ server, problem }) => server === consensus && problem === 'unreachable') === true) this.deps.store().saveBeaconSilent(consensus, true)
     }
     try {
       const { root, timestamp, servers } = outcome.checkpoint

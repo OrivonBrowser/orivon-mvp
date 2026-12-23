@@ -52,6 +52,9 @@ function serve (root: string, slot = EPOCH_FIRST, head = EPOCH_FIRST + 31): void
 const OWN = 'https://beacon.example.com'
 const LOCAL_OWN = 'http://127.0.0.1:5052'
 
+/** What the renewal was told to keep of a beacon server found unreachable. */
+const silentKept: Array<[string, boolean]> = []
+
 interface Harness { renewal: CheckpointRenewal, saved: Array<{ root: string, replacing: ReadonlySet<string> }>, restarts: () => number, host: { running: boolean }, stored: { value: StoredCheckpoint | undefined } }
 
 function harness (saveThrows = false, onSave: () => void = () => {}, consensus?: () => { url: string, local: boolean, fallbacks?: readonly string[] }): Harness {
@@ -60,6 +63,8 @@ function harness (saveThrows = false, onSave: () => void = () => {}, consensus?:
   const host = { running: true }
   const restart = vi.fn()
   const store = {
+    beaconSilent: () => false,
+    saveBeaconSilent: (server: string, silent: boolean) => { silentKept.push([server, silent]) },
     checkpoint: () => stored.value,
     saveFetchedCheckpoint: (checkpoint: { root: string, timestamp: number }, servers: readonly string[], _now: number, unserved: ReadonlySet<string>) => {
       if (saveThrows) throw new Error('read-only profile')
@@ -384,6 +389,32 @@ describe('CheckpointRenewal', () => {
         void renewal.start()
         await settle()
         expect(saved.map((s) => s.root)).toEqual([FRESH])
+      })
+    })
+
+    describe('a consensus server found unreachable', () => {
+      it('is remembered when it gave nothing while the others agreed, and forgotten once it agrees', async () => {
+        const [, BACKUP] = [CONSENSUS, DEFAULT_ENDPOINTS.consensusFallbackRpcs[0]!]
+        const [ROOTS] = DEFAULT_ENDPOINTS.checkpointRootApis
+        const { renewal } = harness(false, () => {}, () => ({ url: CONSENSUS!, local: false, fallbacks: [BACKUP] }))
+        serve(FRESH)
+        answers.set(`${ROOTS!}/eth/v1/beacon/blocks/${String(EPOCH_FIRST)}/root`, { data: { root: FRESH } })
+        answers.set(`${CONSENSUS!}/eth/v1/beacon/headers/finalized`, new Error('no answer'))
+        answers.set(`${CONSENSUS!}/eth/v1/beacon/headers/${String(EPOCH_FIRST)}`, new Error('no answer'))
+        answers.set(`${BACKUP}/eth/v1/beacon/light_client/bootstrap/${FRESH}`, { data: { header: { beacon: { slot: String(EPOCH_FIRST) } } } })
+        silentKept.length = 0
+        renewal.chooseForStart()
+        renewal.recoverUnserved()
+        await settle()
+        expect(silentKept).toEqual([[CONSENSUS, true]])
+
+        serve(FRESH)
+        silentKept.length = 0
+        const again = harness(false, () => {}, () => ({ url: CONSENSUS!, local: false }))
+        again.renewal.chooseForStart()
+        again.renewal.recoverUnserved()
+        await settle()
+        expect(silentKept).toEqual([[CONSENSUS, false]])
       })
     })
 

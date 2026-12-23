@@ -218,7 +218,7 @@ async function hostConfig (): Promise<HostConfig> {
   hostThroughTunnel = front !== undefined
   const stored = verifierStore()
   const swarmChunks = stored.swarmChunks()
-  const lightClient = await lightClientConfig({ switchedOff: lightClientSwitchedOff(), renewing, renewal, servers: ethServers.forHost() })
+  const lightClient = await lightClientConfig({ switchedOff: lightClientSwitchedOff(), renewing, renewal, servers: ethServers.forHost(), beaconSilent: (server) => stored.beaconSilent(server) })
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   return {
     port: loopbackPort(),
@@ -438,7 +438,7 @@ export const verifierSubsystem: Subsystem = {
           if (value.state === 'failed' && value.bootstrapMissing === true) renewal.recoverUnserved()
           changed()
         },
-        ethServers: (counts) => { ethReport.servers(counts) },
+        ethServers: (counts) => { ethReport.servers(counts) }, beaconReach: (silent) => { verifierStore().saveBeaconSilent(ethServers.current().consensusRpc, silent) },
         ethPage: (load) => { ethReport.page(load) },
         checkpoint: (root, timestamp) => {
           try {

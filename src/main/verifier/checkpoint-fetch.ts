@@ -8,6 +8,7 @@
 
 import { clockLead, judgeClock, MAX_LEAD_MS } from '../../protocols/verifier-host/light-client/clock.js'
 import type { ClockLead, ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
+import { BEACON_HEDGE_MS } from '../../protocols/verifier-host/pace.js'
 import { isCertificateDateError, isUntrustedCertificateError } from '../../protocols/verifier-host/light-client/cert-dates.js'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
 import { FINALIZED_HEADER_PATH, MalformedAnswer, NotFoundAnswer, blockRootPath, bootstrapPath, collect, headerPath, patient, readBlockRoot, readHeader, silence } from './checkpoint-answers.js'
@@ -53,6 +54,8 @@ export interface FetchOptions {
   readonly bootstrapFallbacks?: readonly string[]
   /** Roots the consensus server was found to have no bootstrap for: none is taken, the walk goes on past it. */
   readonly unserved?: ReadonlySet<string>
+  /** Servers found unreachable lately: asked as the others are, but not waited for once enough have answered, and asked last for a bootstrap. */
+  readonly laggards?: ReadonlySet<string>
   readonly deadlineMs?: number
   /** Told how far the clock is behind the servers' (negative when ahead) each time their headers agree on it. */
   readonly onLead?: (lead: ClockLead) => void
@@ -163,7 +166,7 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
     } catch (error) {
       return silence(server, error)
     }
-  }, (answers) => [...answers.values()].some((a) => typeof a === 'object' && 'root' in a))
+  }, (answers) => [...answers.values()].some((a) => typeof a === 'object' && 'root' in a), options.laggards)
   for (const server of full) {
     const answer = heads.get(server)
     if (answer === undefined) silent.set(server, { server, problem: 'unreachable', detail: 'no answer while the others gave theirs' })
@@ -183,7 +186,7 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
   let nowSeconds: number | undefined
   let pastCap: number | undefined
   const refusedByDate = (problem: 'future' | 'too-old'): FetchOutcome => pastCap === undefined ? failed(problem) : failed('clock-off', { leadMs: pastCap })
-  const laggards = new Set(silent.keys())
+  const laggards = new Set([...silent.keys(), ...(options.laggards ?? [])])
   const newestEpochStart = head - head % SLOTS_PER_EPOCH
 
   for (let back = 0; back < MAX_EPOCHS_BACK && !expired(); back++) {
@@ -248,7 +251,9 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
     }
     if (openOnly([...answers.values()].map((a) => typeof a === 'object' && 'root' in a ? a.finalized : undefined))) return failed('not-finalized')
     if (unserved.has(root)) continue
-    const served = await servesBootstrap(ask, [...new Set([consensusRpc, ...(options.bootstrapFallbacks ?? [])])], root, slot)
+    // A server that has just said nothing is asked last: asked first, it is waited on for its whole time.
+    const bootstraps = [...new Set([consensusRpc, ...(options.bootstrapFallbacks ?? [])])].sort((a, b) => Number(laggards.has(a) || silent.has(a)) - Number(laggards.has(b) || silent.has(b)))
+    const served = await servesBootstrap(ask, bootstraps, root, slot)
     if (served === 'none') continue
     if (served !== 'served') { silent.set(served.server, served); return failed(served.problem) }
     const timestamp = slotTimestamp(slot)
@@ -260,25 +265,60 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
 }
 
 /**
- * Whether one of `servers` serves the light client's bootstrap for `root` from `slot`. `none`: one answered that it does
- * not (a 404, or another slot). Otherwise, why the last of them said nothing.
+ * Whether one of `servers` serves the light client's bootstrap for `root` from `slot`: the next is asked when one gives no
+ * such answer, or has given none for `BEACON_HEDGE_MS`. `none`: one answered that it does not (a 404, or another slot).
+ * Otherwise, why the last of them said nothing.
  */
 async function servesBootstrap (ask: (server: string, path: string) => Promise<unknown>, servers: readonly string[], root: string, slot: number): Promise<'served' | 'none' | SilentServer> {
   let refused = false
   let last: SilentServer | undefined
-  for (const server of servers) {
+  const asked = async (server: string): Promise<boolean> => {
     try {
       const body = await ask(server, bootstrapPath(root)) as { data?: { header?: { beacon?: { slot?: unknown } } } } | null
       const served = body?.data?.header?.beacon?.slot
       if (typeof served !== 'string' || !/^\d{1,12}$/.test(served)) last = silence(server, new MalformedAnswer('a bootstrap with no slot'))
-      else if (Number(served) === slot) return 'served'
+      else if (Number(served) === slot) return true
       else refused = true
     } catch (error) {
       if (error instanceof NotFoundAnswer) refused = true
       else last = silence(server, error)
     }
+    return false
   }
+  if (await firstHedged(servers, asked, BEACON_HEDGE_MS)) return 'served'
   return refused || last === undefined ? 'none' : last
+}
+
+/** Whether `ask` says yes of one of `servers`, asked in order: the next when the one before says no, or has said nothing for `hedgeMs`. `ask` never rejects. */
+async function firstHedged (servers: readonly string[], ask: (server: string) => Promise<boolean>, hedgeMs: number): Promise<boolean> {
+  return await new Promise((resolve) => {
+    let next = 0
+    let waiting = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let done = false
+    const finish = (served: boolean): void => {
+      done = true
+      clearTimeout(timer)
+      resolve(served)
+    }
+    const start = (): void => {
+      clearTimeout(timer)
+      const server = servers[next++]
+      if (server === undefined) return
+      waiting++
+      // orivon:floating-ok -- `ask` never rejects
+      void ask(server).then((served) => {
+        waiting--
+        if (done) return
+        if (served) finish(true)
+        else if (next < servers.length) start()
+        else if (waiting === 0) finish(false)
+      })
+      if (next < servers.length) timer = setTimeout(start, hedgeMs)
+    }
+    if (servers.length === 0) finish(false)
+    else start()
+  })
 }
 
 /** The wait after each failure in a row, the last one repeated. */

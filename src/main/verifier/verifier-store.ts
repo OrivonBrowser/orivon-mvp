@@ -1,12 +1,12 @@
 // What the verifier keeps in the profile between runs: the salt the IPFS
 // node's partition keys are made with, the newest
-// checkpoint the light client verified, the highest IPNS sequence seen per
+// checkpoint the light client verified, a beacon server found unreachable lately, the highest IPNS sequence seen per
 // key, the highest Swarm feed index seen per feed, and the address scheme each
 // `.eth` name's content was last found under. A missing or corrupt
 // file reads as empty, never as an error.
 
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
@@ -18,6 +18,9 @@ import { FUTURE_TOLERANCE_SECONDS, parseCheckpoint, parseStoredCheckpoint } from
 import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
 
 export { DECIMAL } from './floor-file.js'
+
+/** How long a beacon server found unreachable is held back: past it, one start pays for finding it so again. */
+export const SILENT_BEACON_MS = 60 * 60_000
 
 /** Kept at once; the least recently touched dropped first. Any page can
  * make the host resolve any number of `.eth`/IPNS names, so this rollback
@@ -73,6 +76,7 @@ function readJson (path: string): unknown {
 export class VerifierStore {
   private readonly checkpointPath: string
   private readonly saltPath: string
+  private readonly silentPath: string
   private readonly dir: string
   private readonly sequences: FloorFile
   private readonly feeds: FloorFile
@@ -86,10 +90,31 @@ export class VerifierStore {
   constructor (dir: string) {
     this.checkpointPath = join(dir, 'checkpoint.json')
     this.saltPath = join(dir, 'ipfs-node-partition-salt.json')
+    this.silentPath = join(dir, 'silent-beacon.json')
     this.dir = dir
     this.sequences = new FloorFile(dir, join(dir, 'ipns-sequences.json'), isIpnsKey, MAX_IPNS_KEYS, 'IPNS sequences')
     this.feeds = new FloorFile(dir, join(dir, 'swarm-feed-indexes.json'), isFeedKey, MAX_FEEDS, 'Swarm feed indexes')
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SERVED_SCHEME)
+  }
+
+  /** Whether `server` was found unreachable within the last `SILENT_BEACON_MS`. A time after now (a clock set back) counts as none. */
+  beaconSilent (server: string, now = Date.now()): boolean {
+    const kept = readJson(this.silentPath) as { server?: unknown, at?: unknown } | null | undefined
+    return kept?.server === server && typeof kept.at === 'number' && now >= kept.at && now - kept.at < SILENT_BEACON_MS
+  }
+
+  /** Remembers that `server` could not be reached, or forgets it. Only a server's address and the time are kept, and a profile that cannot be written to is no error. */
+  saveBeaconSilent (server: string, silent: boolean, now = Date.now()): void {
+    try {
+      if (silent) {
+        mkdirSync(this.dir, { recursive: true })
+        writeFileAtomic(this.silentPath, JSON.stringify({ server, at: now }))
+      } else if ((readJson(this.silentPath) as { server?: unknown } | null | undefined)?.server === server) {
+        rmSync(this.silentPath, { force: true })
+      }
+    } catch (error) {
+      console.error('[verifier] could not keep what was learned of a beacon server:', error)
+    }
   }
 
   checkpoint (): StoredCheckpoint | undefined {
