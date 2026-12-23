@@ -69,7 +69,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - On a network with only IPv6 and NAT64 (some mobile operators and offices), websites with no IPv6 address and most
   `.eth` sites now open: the default Secure DNS uses the network's own DNS there, and the IPFS and Swarm nodes reach
   IPv4 peers through the translator.
-- **A `.eth` page keeps its files on a slow or interrupted line**: the IPFS node no longer puts every server aside for ten minutes after one lost connection, cuts off a file that is still arriving, fetches one twice, or gives a file up because the first directory it asked named only hosts it cannot reach.
+- **A `.eth` page keeps its files on a slow or interrupted line**: the IPFS node no longer puts every server aside for ten minutes after one lost connection, cuts off a file that is still arriving, fetches one twice, or gives a file up because the first directory it asked named only hosts it cannot reach; it reaches hosts over IPv4 where the computer has no IPv6, and goes on at once when a host says it does not have a file.
 - **`.eth` sites open where an antivirus or a company proxy inspects HTTPS**: Orivon's own connections and its IPFS node trust the roots this computer trusts. Where the computer trusts nobody who signed the certificate, Settings and the error page say a program answers in the servers' place.
 - **A fast download over UDP loses fewer datagrams**: Orivon asks the system for a queue of up to 4 MB in front of each app
   socket, where it kept the system's own (64 KB on Windows, about 200 KB on Linux). Many Linux systems allow about 400 KB.
