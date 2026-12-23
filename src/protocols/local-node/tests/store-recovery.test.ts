@@ -57,6 +57,13 @@ describe('runOverStore', () => {
     expect(last.code).toBe(1)
   })
 
+  it('runs without a store it cannot remove, with no further run over it', async () => {
+    const stuck: NodeStore = { ...store, remove: async () => { throw new Error('EACCES') } }
+    const runs: Array<readonly string[]> = []
+    await runOverStore({ args: ['node', 'db'], store: { ...stuck, remove: async () => { await stuck.remove('') } }, run: async (args) => { runs.push(args); return runs.length === 1 ? failed('damaged') : { code: 0, lines: [] } }, prepare: async () => {}, stopped: () => false, wait: async () => {}, log: () => {} })
+    expect(runs).toEqual([['node', 'db'], ['node', 'memory']])
+  })
+
   it('runs no more once the node is stopped', async () => {
     let runs = 0
     await runOverStore({ args: [], store: { ...store, remove: async () => {} }, run: async () => { runs += 1; return failed('damaged') }, prepare: async () => {}, stopped: () => runs > 0, wait: async () => {}, log: () => {} })

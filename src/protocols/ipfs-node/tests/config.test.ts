@@ -93,6 +93,12 @@ describe('the database, when the node cannot open it', () => {
     expect(await DATABASE_STORE.unfit(join(directory, 'nothing'))).toBeUndefined()
   })
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('does without the database at once in a folder that takes no new file', async () => {
+    await chmod(directory, 0o500)
+    expect(await DATABASE_STORE.unfit(directory)).toContain('takes no new file')
+    await chmod(directory, 0o700)
+  })
+
   it.skipIf(process.platform === 'win32')('is made writable again when it was left read-only', async () => {
     await writeFile(join(directory, DATABASE_FILE), 'blocks')
     await chmod(join(directory, DATABASE_FILE), 0o400)

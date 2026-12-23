@@ -47,6 +47,9 @@ export async function runOverStore (deps: RunOverStore): Promise<RunEnd> {
         await deps.store.remove()
       } catch (error) {
         deps.log(`the node's store could not be removed: ${error instanceof Error ? error.message : String(error)}`)
+        // What cannot be removed cannot be made again: there is nothing to run it over.
+        without = true
+        args = deps.store.withoutStore(args)
       }
     } else if (!without) {
       without = true

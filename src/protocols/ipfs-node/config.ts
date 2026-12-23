@@ -2,7 +2,7 @@
 // person's routing choice. It keeps one SQLite database (with its journal)
 // in the data directory, which is all it writes.
 
-import { chmod, mkdir, rm, statfs } from 'node:fs/promises'
+import { chmod, mkdir, rm, statfs, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
@@ -27,6 +27,15 @@ const DAMAGED = /database disk image is malformed|file is not a database/
 export const DATABASE_STORE = {
   /** Why the database is not to be used for this run, or undefined. A disk that cannot be read about is taken to have room. */
   async unfit (dataDir: string): Promise<string | undefined> {
+    // Asked first: over a folder that takes no file the node only learns it from SQLite's lock, after seconds of waiting each run.
+    const probe = join(dataDir, '.write')
+    try {
+      await writeFile(probe, '')
+      await rm(probe, { force: true })
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException
+      if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS' || code === 'ENOSPC') return `its folder takes no new file (${code})`
+    }
     const free = await statfs(dataDir).then(({ bavail, bsize }) => bavail * bsize, () => undefined)
     return free !== undefined && free < LOW_DISK_BYTES ? `the disk is full or nearly so (${String(Math.round(free / 1048576))} MB free)` : undefined
   },
