@@ -107,6 +107,10 @@ describe('a call answered by the person\'s Claude Code', () => {
   it('holds a call for a model it lists that the program then refuses, and lets it go on when the person allows paying', async () => {
     expect((await thrown(rig().call(ask('script:no-model', { model: 'haiku' })))).code).toBe('limit')
     expect(await thrown(rig({}, { paid: true }).call(ask('script:no-model', { model: 'haiku' })))).toMatchObject({ code: 'unavailable', platformCode: 'model-unavailable' })
+    // The host that tests a package at its install starts no program: the vector for an unknown id reads `unavailable` there.
+    const none = rig()
+    none.fake.refuse({ code: 'unavailable' })
+    expect(await thrown(none.call(ask('script:plain', { model: 'no-such-model-0' })))).toMatchObject({ code: 'unavailable', platformCode: 'model-unavailable' })
   })
 
   it('ends a call whose first item does not come itself, before the browser would count it against the package, and leaves no program running', async () => {

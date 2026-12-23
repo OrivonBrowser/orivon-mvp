@@ -200,8 +200,8 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
       }
       const list = await whileWanted(models())
       const chosen = runsFrom(list, request.model, deps.settings.model())
-      // A program that never gave a list has said of no model that it does not offer it.
-      offered = chosen !== undefined || list.source !== 'detected'
+      // A program that never gave a list has said of no model that it does not offer it. Where none can be started at all, as in the host that tests a package at its install, an id nobody knows is just unknown.
+      offered = chosen !== undefined || (list.source !== 'detected' && !(last?.ok === false && last.code === 'not-started'))
       if (chosen === undefined) throw failureError('model-unavailable')
       // A program that cannot be used says so before a session is started for it.
       if (last?.ok !== true) throw failureError(kindOfCheck(last?.code ?? 'not-started'))
