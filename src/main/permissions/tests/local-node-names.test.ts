@@ -41,13 +41,6 @@ describe('whether a network node runs, which the setting for the nodes decides t
     expect(networkNodeRuns(seeded(installed(node('close', ['ALPHA_0_1']), 'ALPHA_0_1')), none)).toBe(true)
   })
 
-  it('is so for a built-in node that runs a bundle, though no node declares it runs here', () => {
-    const hosted = { origin: 'https://chain.browser.invalid', declaration: node('chain', ['ALPHA_0_1'], 'unsaid'), declarationHash: 'a'.repeat(64) }
-    const rows = seeded(builtIn('chain', 'network-node', 'ALPHA_0_1', { hosted }))
-    expect(networkNodeRuns(rows, none)).toBe(true)
-    expect(localNodeNames(rows, none, titleOf)).toEqual([])
-  })
-
   it('is not so with no row, with rows of another type, for a row that runs no host, for a node Orivon turned off, or for a node that is off', () => {
     expect(networkNodeRuns([], none)).toBe(false)
     expect(networkNodeRuns(seeded(installed({ type: 'crypto', id: 'coin', name: 'Coin', codes: ['ALPHA_0_1'] } as Integration, 'ALPHA_0_1')), none)).toBe(false)

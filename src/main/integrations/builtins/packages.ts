@@ -18,7 +18,7 @@ export interface BuiltinPackage {
   readonly title: string
   /** What the card says in one line; none for a package of one row, whose own page says what it does. */
   readonly summary?: string
-  /** The origin the package's rows that are only a declaration are served as (`NewBuiltIn.hosted`) and its own files are said to come from, under the name the browser reserves for its own integrations. */
+  /** The origin the package's rows that are only a declaration are served as and its own files are said to come from, under the name the browser reserves for its own integrations. */
   readonly origin?: string
   /** The id of the bundled mark the card shows; absent for a package whose row names none. */
   readonly mark?: string

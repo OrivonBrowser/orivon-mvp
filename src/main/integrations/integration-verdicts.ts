@@ -64,8 +64,8 @@ export function identityOfDeclared (declaration: Integration, declarationHash: s
 
 /**
  * What a row is filed under, from its record and declaration; undefined when nothing names it to a provider. Code the browser has no bundle of is
- * the browser's own and is filed under its row. Any row that runs a bundle is filed under that bundle as an installed one is: the bundle its install
- * pinned, or for a shipped one the bundle its build pinned, so one set of files has one identity however it came, and a new release's files start unjudged.
+ * the browser's own and is filed under its row. Any row that runs a bundle is filed under the bundle its install pinned, so one set of files has
+ * one identity however it came, and new files start unjudged.
  */
 export function identityOfEntry (entry: IntegrationEntry, grantOf: (principal: Principal) => IntegrationGrant | undefined): IntegrationIdentity | undefined {
   // A placeholder gathers nothing and a widget runs as its site: neither is an integration's code to judge.
@@ -76,9 +76,7 @@ export function identityOfEntry (entry: IntegrationEntry, grantOf: (principal: P
   const codeless = entry.declaration !== undefined && effectiveHosting(entry.declaration) === 'data' && entry.declaration.hash === undefined
   // A row that is its declaration alone has no files to pin and no grant to hold (a shipped Web3 Score provider): it is filed under its declaration, as an installed copy is.
   const declared = codeless && entry.declaration !== undefined && entry.declarationHash !== undefined ? { type: entry.type, declarationId: entry.declaration.id, declarationHash: entry.declarationHash, bundleHash: undefined } : undefined
-  const pinned = entry.bundleHash !== undefined && entry.declaration !== undefined
-    ? { type: entry.type, declarationId: entry.declaration.id, declarationHash: entry.declarationHash, bundleHash: entry.bundleHash }
-    : grant ?? declared
+  const pinned = grant ?? declared
   if (pinned === undefined) return undefined
   return identityOfInstalled({ type: pinned.type, declarationId: pinned.declarationId, declarationHash: pinned.declarationHash, bundleHash: pinned.bundleHash, fileHash: entry.declaration?.hash, codeless })
 }
