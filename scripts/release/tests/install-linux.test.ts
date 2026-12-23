@@ -440,6 +440,31 @@ describe.skipIf(!onUnix)('scripts/release/install-linux.sh', () => {
     expect(install([withImage('v0.0.11-rc.1'), { ...withImage('v0.0.10'), prerelease: false }, { ...withImage('v0.0.9'), prerelease: false }])).toBe('# 0.0.10')
   })
 
+  describe('a system that lacks a library the program links', () => {
+    const lddSaying = (text: string): void => {
+      writeFileSync(join(toolDir, 'ldd'), `#!/bin/sh\nprintf '%s\\n' ${text}\n`)
+      chmodSync(join(toolDir, 'ldd'), 0o755)
+    }
+
+    it('names each one and what to install, and does not start a program that cannot start', async () => {
+      publish([withImage('v0.0.8')])
+      lddSaying("'\tlibnss3.so => not found' '\tlibgbm.so.1 => not found' '\tlibc.so.6 => /lib/libc.so.6 (0x1)'")
+      const { status, out } = run()
+      expect(status).toBe(0)
+      expect(out).toContain('libgbm.so.1 libnss3.so')
+      expect(out).toContain('apt install')
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(existsSync(started)).toBe(false)
+    })
+
+    it('says nothing of it where everything is there', async () => {
+      publish([withImage('v0.0.8')])
+      lddSaying("'\tlibc.so.6 => /lib/libc.so.6 (0x1)'")
+      expect(run().out).not.toContain('lacks')
+      await waitForFile(started)
+    })
+  })
+
   describe('the app id and the options', () => {
     it.each(['A', 'a', 'has-dash', 'x'.repeat(25), 'UPPER', 'two words', '../x'])('refuses the app id %s', (id) => {
       publish([withImage('v0.0.8')])

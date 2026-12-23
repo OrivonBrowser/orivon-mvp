@@ -10,9 +10,9 @@
 // trusted because the preload is well-behaved -- not the payload, and not
 // the envelope carrying it.
 
-import type { BindScope, Pattern, RequestEnvelope } from '../../contracts/index.js'
+import type { BindScope, IpFamily, Pattern, RequestEnvelope } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
-import { isBindScope } from '../policy/bind-scope.js'
+import { isBindScope, isIpFamily } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
 import { NO_BUDGET } from '../../main/channels.js'
 import { mayCarryNoBudget } from './control-methods.js'
@@ -26,7 +26,10 @@ export interface FsReadFileParams { readonly path: string }
 export interface FsWriteFileParams { readonly path: string, readonly data: Uint8Array }
 /** Shared shape for fs.mkdir and fs.rm -- both take just a path and an optional recursive flag. */
 export interface FsPathWithRecursiveParams { readonly path: string, readonly recursive?: boolean }
-export interface FsReaddirParams { readonly path: string }
+export interface FsReaddirParams { readonly path: string, readonly kinds?: boolean }
+/** The dates are shape-checked here; their range is the broker's (`capabilities/fs-entries.ts`). */
+export interface FsUtimesParams { readonly path: string, readonly atimeMs?: number, readonly mtimeMs?: number }
+export interface FsChmodParams { readonly path: string, readonly mode: number }
 export interface FsStatParams { readonly path: string }
 export interface FsRenameParams { readonly from: string, readonly to: string }
 export interface FsOpenParams { readonly path: string, readonly flags: string }
@@ -45,21 +48,6 @@ export interface FsHandleReadParams { readonly id: string, readonly position: nu
 export interface FsHandleWriteParams { readonly id: string, readonly position: number, readonly data: Uint8Array }
 export interface FsHandleTruncateParams { readonly id: string, readonly length: number }
 
-/**
- * `DirectoryHandle`'s own eight-method wire payloads (A195), each carrying
- * the picked folder's handle `id` alongside whatever `path` its
- * `contracts/handles.ts` signature already takes. `path` is OPTIONAL only on
- * `fs.dirReaddir`/`fs.dirStat` -- `DirectoryHandle.readdir`/`stat` omitting
- * it targets the root itself (that interface's own doc comment); every other
- * member requires one, matching its signature exactly.
- */
-export interface FsDirPathOptionalParams { readonly id: string, readonly path?: string }
-export interface FsDirPathRequiredParams { readonly id: string, readonly path: string }
-/** Shared by fs.dirMkdir and fs.dirRm -- both take a path and an optional recursive flag, mirroring FsPathWithRecursiveParams one layer up. */
-export interface FsDirPathWithRecursiveParams { readonly id: string, readonly path: string, readonly recursive?: boolean }
-export interface FsDirRenameParams { readonly id: string, readonly from: string, readonly to: string }
-export interface FsDirWriteFileParams { readonly id: string, readonly path: string, readonly data: Uint8Array }
-export interface FsDirOpenParams { readonly id: string, readonly path: string, readonly flags: string }
 export interface IdPublicKeyParams { readonly curve: string }
 export interface IdSignParams { readonly curve: string, readonly payload: Uint8Array }
 /** `secrets.available` takes no payload of its own -- the origin alone decides the answer. */
@@ -82,7 +70,7 @@ export interface NetConnectParams { readonly host: string, readonly port: number
 export interface RouterPortParams { readonly port: number }
 /**
  * Shared by net.udpBind and net.listen -- both take `{ port }` and an optional
- * `scope` (ADR-0034), and
+ * `scope` (ADR-0034) and `family`, and
  * `isNetUdpBindParams` below validates either call's payload
  * (code-guidelines.md Rule 3: same shape, same reason).
  *
@@ -90,7 +78,7 @@ export interface RouterPortParams { readonly port: number }
  * file where zero is not a shape error. policy/bind.ts decides what it is
  * allowed to resolve to; this only checks it is an integer in range.
  */
-export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope }
+export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily }
 export interface NetCloseParams { readonly id: string }
 /** `net.cancel` (ADR-0071): the id of the page's own pending `net.connect` or `net.connectSecure` request, not a handle id. */
 export interface NetCancelParams { readonly requestId: string }
@@ -120,11 +108,11 @@ export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams
 
 export function isNetUdpBindParams (payload: unknown): payload is NetUdpBindParams {
   if (typeof payload !== 'object' || payload === null) return false
-  const { port, scope } = payload as { port?: unknown, scope?: unknown }
+  const { port, scope, family } = payload as { port?: unknown, scope?: unknown, family?: unknown }
   // `scope` is exactly 'local', 'network' or absent (an explicit `undefined`
   // is absent: it is what a caller that omitted it looks like after a
   // structured clone). Anything else is a shape error, never a default.
-  if (scope !== undefined && !isBindScope(scope)) return false
+  if ((scope !== undefined && !isBindScope(scope)) || (family !== undefined && !isIpFamily(family))) return false
   return typeof port === 'number' && Number.isInteger(port) && port >= 0 && port <= 65535
 }
 
@@ -154,6 +142,19 @@ export function isFsPathWithRecursiveParams (payload: unknown): payload is FsPat
 export function isFsReaddirParams (payload: unknown): payload is FsReaddirParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { path?: unknown }).path === 'string'
+}
+
+export function isFsChmodParams (payload: unknown): payload is FsChmodParams {
+  if (typeof payload !== 'object' || payload === null) return false
+  const { path, mode } = payload as { path?: unknown, mode?: unknown }
+  return typeof path === 'string' && typeof mode === 'number'
+}
+
+export function isFsUtimesParams (payload: unknown): payload is FsUtimesParams {
+  if (typeof payload !== 'object' || payload === null) return false
+  const { path, atimeMs, mtimeMs } = payload as { path?: unknown, atimeMs?: unknown, mtimeMs?: unknown }
+  return typeof path === 'string' &&
+    (atimeMs === undefined || typeof atimeMs === 'number') && (mtimeMs === undefined || typeof mtimeMs === 'number')
 }
 
 export function isFsStatParams (payload: unknown): payload is FsStatParams {
@@ -212,49 +213,6 @@ export function isFsHandleTruncateParams (payload: unknown): payload is FsHandle
   if (typeof payload !== 'object' || payload === null) return false
   const { id, length } = payload as { id?: unknown, length?: unknown }
   return typeof id === 'string' && typeof length === 'number' && Number.isSafeInteger(length) && length >= 0
-}
-
-/** Shared by fs.dirReaddir and fs.dirStat -- `path` optional, matching `DirectoryHandle.readdir`/`stat` (contracts/handles.ts). */
-export function isFsDirPathOptionalParams (payload: unknown): payload is FsDirPathOptionalParams {
-  if (typeof payload !== 'object' || payload === null) return false
-  const { id, path } = payload as { id?: unknown, path?: unknown }
-  return typeof id === 'string' && (path === undefined || typeof path === 'string')
-}
-
-/** fs.dirReadFile -- `path` required, unlike the optional-path pair above. */
-export function isFsDirPathRequiredParams (payload: unknown): payload is FsDirPathRequiredParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { id?: unknown }).id === 'string' &&
-    typeof (payload as { path?: unknown }).path === 'string'
-}
-
-/** Shared by fs.dirMkdir and fs.dirRm, `recursive` optional -- FsPathWithRecursiveParams's own reasoning, one layer down. */
-export function isFsDirPathWithRecursiveParams (payload: unknown): payload is FsDirPathWithRecursiveParams {
-  if (typeof payload !== 'object' || payload === null) return false
-  const { id, path, recursive } = payload as { id?: unknown, path?: unknown, recursive?: unknown }
-  return typeof id === 'string' && typeof path === 'string' &&
-    (recursive === undefined || typeof recursive === 'boolean')
-}
-
-export function isFsDirRenameParams (payload: unknown): payload is FsDirRenameParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { id?: unknown }).id === 'string' &&
-    typeof (payload as { from?: unknown }).from === 'string' &&
-    typeof (payload as { to?: unknown }).to === 'string'
-}
-
-export function isFsDirWriteFileParams (payload: unknown): payload is FsDirWriteFileParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { id?: unknown }).id === 'string' &&
-    typeof (payload as { path?: unknown }).path === 'string' &&
-    (payload as { data?: unknown }).data instanceof Uint8Array
-}
-
-export function isFsDirOpenParams (payload: unknown): payload is FsDirOpenParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { id?: unknown }).id === 'string' &&
-    typeof (payload as { path?: unknown }).path === 'string' &&
-    typeof (payload as { flags?: unknown }).flags === 'string'
 }
 
 export function isIdPublicKeyParams (payload: unknown): payload is IdPublicKeyParams {

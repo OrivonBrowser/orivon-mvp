@@ -1,7 +1,7 @@
 // Shared fixtures for main-world-fetch.test.ts and main-world-fetch-gc.test.ts: a read the test feeds by hand, and a page that calls `orivon.fetch` over it.
 // Not *.test.ts, so vitest does not collect it as a suite.
 
-import { installWithStreams, LIMITS, asPage, fakeBridge, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
+import { installOrivon, LIMITS, asPage, fakeBridge, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
 import type { MainWorldBridge, MainWorldFetchBridge, MainWorldFetchHead } from '../main-world-bridges.js'
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
 
@@ -32,7 +32,7 @@ export function fakeRead (head: Partial<MainWorldFetchHead> = {}): { bridge: Mai
 
 export function pageWith (open: Open): { fetch: PageFetch, target: Record<PropertyKey, unknown> } {
   const target: Record<PropertyKey, unknown> = {}
-  installWithStreams({ ...fakeBridge(fakeSocketBridgeResult()), fetchOpen: open }, LIMITS, target)
+  installOrivon({ ...fakeBridge(fakeSocketBridgeResult()), fetchOpen: open }, LIMITS, target)
   const orivon = asPage(target.orivon) as { fetch: PageFetch }
   return { fetch: orivon.fetch, target }
 }

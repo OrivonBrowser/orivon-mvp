@@ -59,7 +59,7 @@ it('[app:page-sync-fs-writes-land] the page makes synchronous path-based fs call
 
       check('the page ran the case without throwing', results.error === undefined, detail)
       check('the synchronous twin reached the page\'s main world', results.twinReachesPage === true, detail)
-      check('it has the seven path-based members and no open', JSON.stringify(results.twinMembers) === JSON.stringify(['mkdir', 'readFile', 'readdir', 'rename', 'rm', 'stat', 'writeFile']), detail)
+      check('it has the ten path-based members and no open', JSON.stringify(results.twinMembers) === JSON.stringify(['chmod', 'mkdir', 'readFile', 'readdir', 'rename', 'rm', 'rmdir', 'stat', 'utimes', 'writeFile']), detail)
       check('statSync sees the file writeFileSync made', results.ops?.['stat'] === 5, detail)
       check('readdirSync lists what mkdirSync, writeFileSync and copyFileSync made', JSON.stringify(results.ops?.['readdir']) === JSON.stringify(['b', 'copy.txt']), detail)
       check('copyFileSync and renameSync moved the bytes', results.ops?.['read'] === 'hello', detail)

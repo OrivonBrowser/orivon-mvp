@@ -204,7 +204,7 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   // Inbound, this device only.
   'tcp.listen.local': monitorIcon,
   'udp.bind.local': monitorIcon,
-  // Inbound, the network (and the internet if forwarded).
+  // Inbound, the network (and the internet if the router lets it in).
   'tcp.listen.network': radioTowerIcon,
   'tcp.router': radioTowerIcon,
   'udp.bind.network': radioTowerIcon,

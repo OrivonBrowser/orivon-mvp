@@ -1,4 +1,4 @@
-// What a socket's `net.connect` reply and its delivered port become in the isolated world: the closures `main-world-streams.ts`'s
+// What a socket's `net.connect` reply and its delivered port become in the isolated world: the closures `main-world-sockets.ts`'s
 // `buildSocket` turns into a TcpSocket. Shared by a page's `orivon.net` (./net.ts) and a sealed integration host's
 // `orivonIntegration.net` (../integration-host-net.ts), which differ only in the channel the three control operations travel on.
 import { createSocketPort } from '../ports/socket.js'

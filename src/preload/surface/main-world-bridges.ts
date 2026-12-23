@@ -9,17 +9,16 @@
 // carried this whole shape inline, which is most of what pushed that file to
 // Rule 2's 500-line ceiling.
 //
-// SAFE DESPITE installOrivon's OWN SERIALISED-FUNCTION CONSTRAINT (that
-// file's own header: every helper `installOrivon` needs must be declared
-// INSIDE its body, because `Function.prototype.toString()` only captures its
+// SAFE DESPITE THE INSTALLERS' SERIALISED-FUNCTION CONSTRAINT (every helper
+// an installer needs is declared inside its body or taken from the slot, because `Function.prototype.toString()` only captures its
 // compiled JS, not anything it imports). None of that applies here:
 // TypeScript erases every interface below entirely before compilation --
 // there is no JS output for an `interface` at all -- so nothing in this file
-// ever reaches the main world; only installOrivon's own compiled body does.
+// ever reaches the main world; only the installers' own compiled bodies do.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { StreamSource } from './main-world-code-stream.js'
-import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
+import type { MakeCodeStream, StreamSource } from './main-world-code-stream.js'
+import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
 import type { BareWorkerBridge } from '../ports/bare-worker.js'
 import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
@@ -82,7 +81,8 @@ export interface MainWorldWebContextBridge {
  */
 export interface MainWorldDirectoryBridge {
   readonly id: string
-  readdir: (path?: string) => Promise<readonly string[]>
+  readdir: (path?: string, kinds?: boolean) => Promise<readonly string[] | readonly DirectoryEntry[]>
+  rmdir: (path: string) => Promise<void>
   stat: (path?: string) => Promise<FileStat>
   mkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   rm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
@@ -146,6 +146,11 @@ export interface MainWorldFetchBridge {
   readonly reportConsumed: (bytesConsumed: number) => void
   /** Gives the body up: closes its port, which stops the browser's pump and ends the read. Never throws. */
   readonly cancel: () => void
+}
+
+/** The folder handle a page holds: the bridge's calls, with `readdir` taking `DirectoryHandle`'s own options. */
+export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir'> {
+  readdir: (path?: string, opts?: { kinds?: boolean }) => Promise<readonly string[] | readonly DirectoryEntry[]>
 }
 
 export interface OrivonLimits {
@@ -212,7 +217,7 @@ export interface MainWorldServerBridge {
   readonly localPort: number
   readonly onConnection: (cb: (socket: MainWorldSocketBridge) => void) => void
   readonly onReadEnd: (cb: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => void
-  /** One unit of accept demand -- called ONLY from ./main-world-streams.ts's own buildServer `pull()`; see that file's header and open-questions.md A185. */
+  /** One unit of accept demand -- called ONLY from ./main-world-sockets.ts's buildServer `pull()`; see that file's header and open-questions.md A185. */
   readonly reportAccepted: () => void
   readonly closed: Promise<void>
   readonly close: () => Promise<void>
@@ -286,7 +291,10 @@ export interface MainWorldBridge {
   // wrapping needed, exactly like fsReadFile/fsWriteFile above, so these
   // four are plain proxied closures too.
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
-  fsReaddir: (path: string) => Promise<readonly string[]>
+  fsReaddir: (path: string, kinds?: boolean) => Promise<readonly string[] | readonly DirectoryEntry[]>
+  fsRmdir: (path: string) => Promise<void>
+  fsUtimes: (path: string, atimeMs?: number, mtimeMs?: number) => Promise<void>
+  fsChmod: (path: string, mode: number) => Promise<void>
   fsStat: (path: string) => Promise<FileStat>
   fsRm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsRename: (from: string, to: string) => Promise<void>
@@ -294,7 +302,7 @@ export interface MainWorldBridge {
    * Resolves to a `MainWorldFileBridge` -- itself a plain object of MORE
    * proxied closures (read/write/stat/truncate/sync/close), each its own
    * round trip. Needs no main-world stream wrapping, same reasoning as
-   * fsMkdir/fsReaddir/etc. above; `./main-world-socket.ts`'s own `buildFile`
+   * fsMkdir/fsReaddir/etc. above; `./main-world-files.ts`'s `buildFile`
    * still wraps each nested closure in `callRevived`, because EVERY one of
    * them crosses back into the isolated world independently and could reject.
    */
@@ -314,12 +322,13 @@ export interface MainWorldBridge {
   /** `orivon.trust.mark`: what an `<orivon-mark of>` draws for `of`, as plain data. */
   trustMark: (of: string) => Promise<MarkResult>
   /** ADR-0019 -- resolves a `MainWorldWebContextBridge`, `fsOpen`'s own shape of counterpart (a plain object of MORE proxied closures, no native stream). `./main-world-socket.ts`'s own `buildWebContext` wraps it the same way `buildFile` wraps `fsOpen`'s. Takes `origin` folded into `opts`, unlike the public `openContext(origin, options?)` two-argument shape `installOrivon` builds, which merges them back in before calling this. */
+  /** ADR-0019 -- resolves a `MainWorldWebContextBridge`, `fsOpen`'s own shape of counterpart (a plain object of MORE proxied closures, no native stream). `./main-world-files.ts`'s `buildWebContext` wraps it the same way `buildFile` wraps `fsOpen`'s. Takes `origin` folded into `opts`, unlike the public `openContext(origin, options?)` two-argument shape `installOrivon` builds, which merges them back in before calling this. */
   webOpenContext: (opts: { origin: string, width?: number, height?: number }) => Promise<MainWorldWebContextBridge>
   /** ADR-0039 -- plain request/reply, `idPublicKey`'s own shape: no main-world wrapping needed. */
   webSetEmbedScript: (source: string) => Promise<void>
   /** `onAbandon` registers the page's cancel for the pending call (ADR-0071): the page's `AbortSignal` itself cannot cross this bridge. */
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
-  /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-streams.ts`'s own `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
+  /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-sockets.ts`'s `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
@@ -345,10 +354,90 @@ export interface MainWorldBridge {
   netLocalAddresses: () => Promise<readonly LookupAddress[]>
 }
 
-/** The four `CallSite.prototype` methods `./main-world-socket.ts`'s `mapFrames` needs, saved once at install rather than read live (that file's README.md Design notes) -- moved here for the same Rule 2 reason as everything else in this file: an `interface` produces no JS. */
+/** The four `CallSite.prototype` methods `./main-world-attribution.ts`'s `mapFrames` needs, saved once at install rather than read live (that file's README.md Design notes) -- moved here for the same Rule 2 reason as everything else in this file: an `interface` produces no JS. */
 export interface CallSiteMethods {
   getFileName?: NodeJS.CallSite['getFileName'] | undefined
   getScriptNameOrSourceURL?: NodeJS.CallSite['getScriptNameOrSourceURL'] | undefined
   isEval?: NodeJS.CallSite['isEval'] | undefined
   getEvalOrigin?: NodeJS.CallSite['getEvalOrigin'] | undefined
+}
+
+/** A stack frame as the attribution reads it. */
+export interface SurfaceFrame { fileName?: string, scriptNameOrSourceURL?: string, evalOrigin?: string }
+
+/** The read half of a port `creditedReadable` turns into a stream: a socket's, or the body of an `orivon.fetch` read. */
+export interface CreditedReadPort {
+  readonly onData: (cb: (chunk: Uint8Array) => void) => void
+  readonly onReadEnd: (cb: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => void
+  /** Bytes the stream's consumer has taken, so the sender may send that many more. */
+  readonly reportConsumed: (bytesConsumed: number) => void
+}
+
+export interface CreditedReadHooks {
+  /** Runs after the stream is errored by an abrupt end of the read, with the error it was errored with. */
+  readonly onError?: (error: Error) => void
+  /** Runs when the stream's consumer cancels it. */
+  readonly onCancel?: () => void
+  /** Runs once, when the stream reaches its end however it got there: the read ended, the consumer cancelled, or `close` or `fail` was called. */
+  readonly onSettled?: () => void
+}
+
+export interface CreditedRead {
+  readonly readable: ReadableStream<Uint8Array>
+  /** Closes the stream for a close the page asked for; a stream already over stays as it is. */
+  readonly close: () => void
+  /** Errors the stream with `error`; a stream already over stays as it is. */
+  readonly fail: (error: Error) => void
+}
+
+export type CreditedReadable = (port: CreditedReadPort, limits: Pick<OrivonLimits, 'readWindowBytes'>, hooks?: CreditedReadHooks) => CreditedRead
+
+/** Where a fetch body's chunks, its end and a failure are delivered. Once the read's window is full the page's stream is its only strong holder. */
+export interface FetchSink { data?: (chunk: Uint8Array) => void, end?: (code: OrivonErrorCode | undefined, platformCode?: string) => void, fail?: (error: Error) => void }
+/** How the isolated world's callbacks reach a `FetchSink`: strongly while the read wants more bytes, through a `WeakRef` alone once its window is full. */
+export interface FetchCell { ref: WeakRef<FetchSink> | undefined, strong: FetchSink | undefined }
+export interface FetchLink { port: CreditedReadPort, sink: FetchSink, cell: FetchCell, release: () => void }
+
+/** Reads and writes of plain data that run no getter, setter or prototype of the page's (./main-world-values.ts). */
+export interface SurfaceValues {
+  readonly ownProperty: (value: object, key: PropertyKey) => PropertyDescriptor | undefined
+  readonly field: (value: unknown, key: PropertyKey) => unknown
+  readonly setItem: (list: unknown[], index: number, value: unknown) => void
+  readonly setField: (to: object, key: string, value: unknown) => void
+  readonly listed: (names: unknown, name: string) => boolean
+  readonly isArray: (value: unknown) => value is unknown[]
+  readonly freeze: <T>(value: T) => Readonly<T>
+  readonly charCodeAt: (text: string, index: number) => number
+  readonly ownKeys: (value: object) => Array<string | symbol>
+}
+
+/** What the installers hand each other in the main world, in the slot ./main-world-errors.ts makes and installOrivon removes. */
+export interface SurfaceBuilders {
+  toOrivonError: (code: OrivonErrorCode, options?: { message?: string, platformCode?: string }) => Error & { code: OrivonErrorCode, platformCode?: string }
+  /** The real `Error` a bridge rejection stands for, or what was thrown when it is not one of ours. */
+  revived: (error: unknown) => unknown
+  callRevived: <T>(promise: Promise<T>) => Promise<T>
+  pageClosed: (closed: Promise<void>) => Promise<void>
+  /** A `ReadableStream` over `port`'s read half with the window `limits.readWindowBytes`, the one both a socket and an `orivon.fetch` body are built from. */
+  creditedReadable: CreditedReadable
+  buildSocket: (s: MainWorldSocketBridge) => unknown
+  buildServer: (s: MainWorldServerBridge) => unknown
+  buildUdpSocket: (u: MainWorldUdpBridge) => UdpSocket
+  buildFile: (f: MainWorldFileBridge) => MainWorldFile
+  buildDirectory: (d: MainWorldDirectoryBridge) => MainWorldDirectory
+  buildWebContext: (w: MainWorldWebContextBridge) => MainWorldWebContextBridge
+  captureCaller: (exclude: (...args: never[]) => unknown) => { tampered: boolean, frames: SurfaceFrame[] }
+  callerIsRefused: (frames: readonly SurfaceFrame[]) => boolean
+  guarded: <F extends (...args: never[]) => unknown>(fn: F, sync?: boolean) => F
+  values: SurfaceValues
+  makeCodeStream: MakeCodeStream
+  makeUse: (bridge: Pick<MainWorldBridge, 'useRequest' | 'useCall' | 'useStream'>) => (codes: unknown, options: unknown) => Promise<unknown>
+  makeRequestIdentity: (bridge: Pick<MainWorldBridge, 'useRequest' | 'useCall'>) => (opts: unknown) => Promise<object | null>
+  payRequestCopy: (request: unknown) => PaymentRequest
+  buildPayment: (p: MainWorldPayBridge) => object
+  buildBareWorker: (w: MainWorldBareWorkerBridge) => unknown
+  linkBody: (opened: MainWorldFetchBridge, windowBytes: number, giveUp: () => void) => FetchLink
+  abortOf: (cell: FetchCell, cancel: () => void, closed: () => Error) => () => void
+  /** Absent in the child host, whose `orivon.fetch` rejects `unavailable`. */
+  makeFetch?: (open: MainWorldBridge['fetchOpen']) => (input: unknown, init?: unknown) => Promise<unknown>
 }

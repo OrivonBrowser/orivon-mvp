@@ -23,7 +23,7 @@ export interface WireDatagram {
   readonly address: string
   readonly port: number
   readonly family: 'IPv4' | 'IPv6'
-  /** Outbound only. Passed on as the app gave it: the broker judges it. */
+  /** On a datagram going out: `Datagram.ttl`. */
   readonly ttl?: number
 }
 

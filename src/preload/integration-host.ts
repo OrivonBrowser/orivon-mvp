@@ -27,9 +27,10 @@ import { createSocketBridge } from './ports/socket-bridge.js'
 import type { IpcRendererLike } from './ports/socket-bridge.js'
 import { wrapPort } from './ports/socket.js'
 import { installHostApi } from './integration-host-world.js'
-import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
-import { installStreamBuilders } from './surface/main-world-streams.js'
-import { installUdpSockets } from './surface/main-world-udp.js'
+import { installSurfaceCodeStream } from './surface/main-world-code-stream.js'
+import { installSurfaceErrors } from './surface/main-world-errors.js'
+import { installSurfaceSockets } from './surface/main-world-sockets.js'
+import { installSurfaceUdp } from './surface/main-world-udp.js'
 
 // A component's document, whatever its launch says, is given no page surface.
 if (inDeclaredDocument() && !process.argv.some((argument) => argument.startsWith(INTEGRATION_HOST_COMPONENT_ARGUMENT))) {
@@ -40,18 +41,19 @@ if (inDeclaredDocument() && !process.argv.some((argument) => argument.startsWith
   const runtime = createHostRuntime(declaredProvides(process.argv, INTEGRATION_HOST_PROVIDES_ARGUMENT), tunnelPorts === undefined ? undefined : (post) => createHostTunnel({ post, waitForPort: tunnelPorts.waitForPort, datagrams: process.argv.includes(INTEGRATION_HOST_TUNNEL_DATAGRAMS_ARGUMENT) }), process.argv.includes(INTEGRATION_HOST_AGENT_ARGUMENT))
   openHost(runtime, () => {
     const net = process.argv.includes(INTEGRATION_HOST_NET_ARGUMENT)
+    const limits = { readWindowBytes: LIMITS.readWindowBytes, writeWindowBytes: LIMITS.writeWindowBytes, inboundDatagramWindow: LIMITS.inboundDatagramWindow, outboundDatagramWindow: LIMITS.outboundDatagramWindow }
+    // One synchronous stretch before any script of the page: the first makes the slot the others fill, and installHostApi removes it.
+    contextBridge.executeInMainWorld({ func: installSurfaceErrors, args: [limits] })
     if (net) {
-      const limits = { readWindowBytes: LIMITS.readWindowBytes, writeWindowBytes: LIMITS.writeWindowBytes, inboundDatagramWindow: LIMITS.inboundDatagramWindow, outboundDatagramWindow: LIMITS.outboundDatagramWindow }
-      contextBridge.executeInMainWorld({ func: installUdpSockets, args: [limits] })
-      contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
-      contextBridge.executeInMainWorld({ func: installHostNet, args: [createHostNetBridge(runtime.tunnel), limits] })
+      for (const func of [installSurfaceSockets, installSurfaceUdp]) contextBridge.executeInMainWorld({ func, args: [limits] })
+      contextBridge.executeInMainWorld({ func: installHostNet, args: [createHostNetBridge(runtime.tunnel)] })
     }
-    // Immediately before installHostApi, in the same synchronous turn: it takes the builder, and `secrets`, off the window.
+    // installHostApi takes `secrets` off the window, as it does the slot.
     contextBridge.executeInMainWorld({ func: installHostSecrets, args: [createHostSecretsBridge()] })
     if (process.argv.includes(INTEGRATION_HOST_NATIVE_ARGUMENT)) contextBridge.executeInMainWorld({ func: installHostNative, args: [createHostNativeBridge()] })
     const testValues = testValuesOf(process.env, declaredEntry(process.argv, INTEGRATION_HOST_PACKAGE_ARGUMENT))
     if (testValues !== undefined) contextBridge.executeInMainWorld({ func: installHostTestValue, args: [testValues] })
-    contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
+    contextBridge.executeInMainWorld({ func: installSurfaceCodeStream, args: [limits] })
     contextBridge.executeInMainWorld({ func: installHostApi, args: [runtime.bridge] })
     if (net) exposeHostRoutedNetwork()
   })

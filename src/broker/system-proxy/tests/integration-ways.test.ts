@@ -290,6 +290,49 @@ describe('a listener while a proxy may apply', () => {
   })
 })
 
+describe('what an integration behind a proxy is not given: each would tell or use a way round it', () => {
+  const FAMILIES = ['ipv4', 'ipv6', 'both'] as const
+
+  it('is a socket of any IP version: a datagram socket is the stand-in, and a listener the network reaches is refused', async () => {
+    const bind = vi.fn()
+    const listen = vi.fn()
+    const w = await world(via(http(1)), { deps: { bind, listen } })
+    for (const family of FAMILIES) {
+      for (const scope of ['local', 'network'] as const) {
+        const socket = await w.broker.net.udpBind(NODE, { port: 0, scope, family })
+        for (const address of [PEER, '2001:4860:4860::8888']) {
+          expect(await socket.send({ data: new Uint8Array(20), address, port: 4001, family: 'IPv4' })).toEqual({ sent: false, code: 'denied' })
+        }
+        await socket.close()
+      }
+      expect((await failure(w.broker.net.listen(NODE, { port: 30_001, scope: 'network', family }))).code).toBe('denied')
+    }
+    expect(bind).not.toHaveBeenCalled()
+    expect(listen).not.toHaveBeenCalled()
+  })
+
+  it('is a packet with its own lifetime: the question it carries is refused, and not asked over DNS-over-HTTPS', async () => {
+    const ask = vi.fn(async () => undefined)
+    const w = await world(via(http(1)), { names: { lookup: async () => [], ask } })
+    const socket = await w.broker.net.udpBind(NODE, { port: 0, scope: 'network' })
+    const question = { data: new Uint8Array(20), address: '1.1.1.1', port: 53, family: 'IPv4' as const }
+    expect(await socket.send({ ...question, ttl: 3 })).toEqual({ sent: false, code: 'denied' })
+    expect(ask).not.toHaveBeenCalled()
+    expect(await socket.send(question)).toEqual({ sent: true })
+  })
+
+  it('is this computer\'s addresses, which it is told where the system has no proxy, and not where the system cannot tell', async () => {
+    const interfaces = vi.fn(() => ({ eth0: [{ address: '192.168.1.20', family: 'IPv4', internal: false, mac: 'a4:00:11:22:33:44', netmask: '255.255.255.0' }] }))
+    const w = await world(via(http(1)), { deps: { interfaces } })
+    expect(await w.broker.net.localAddresses(NODE)).toEqual([])
+    w.applies = async () => { throw new Error('the system does not say') }
+    expect(await w.broker.net.localAddresses(NODE)).toEqual([])
+    expect(interfaces).not.toHaveBeenCalled()
+    w.applies = false
+    expect(await w.broker.net.localAddresses(NODE)).toEqual([{ address: '192.168.1.20', family: 'IPv4' }])
+  })
+})
+
 describe('what is said of an integration', () => {
   it('is that it goes through the proxy, once, and nothing once the proxy moved', async () => {
     const echo = await startEcho()

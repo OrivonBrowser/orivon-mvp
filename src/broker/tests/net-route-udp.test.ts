@@ -80,6 +80,35 @@ describe('udp.send for a routed app', () => {
     expect(deps.proxyConfigured).not.toHaveBeenCalled()
   })
 
+  it('sends nothing that waited for the route to open once `udp.send` was withdrawn', async () => {
+    const udp = fakeUdp()
+    let open: (() => void) | undefined
+    const { route } = recordedRoute({ udp: async () => { await new Promise<void>((resolve) => { open = resolve }); return udp } })
+    const broker = routedBroker(route, { ...noLocalNetwork(), bind: async () => okUdpSocket() })
+    const socket = await boundSocket(broker)
+    const grant = await broker.grant(APP, 'udp.send', SEND)
+    const waiting = [1, 2].map(async (byte) => await socket.send(datagramTo('peer.example', 6881, [byte])))
+    await vi.waitFor(() => { expect(open).toBeDefined() })
+
+    await broker.revoke(APP, grant.id)
+    open?.()
+
+    expect(await Promise.all(waiting)).toEqual([{ sent: false, code: 'denied' }, { sent: false, code: 'denied' }])
+    expect(udp.sent).toEqual([])
+  })
+
+  it('refuses a datagram with its own ttl, which a route cannot carry, and sends one to this machine', async () => {
+    const udp = fakeUdp()
+    const { route, udpOpened } = recordedRoute({ udp })
+    const rawSend = vi.fn(async () => ({ sent: true } as const))
+    const socket = await boundSocket(routedBroker(route, { ...noLocalNetwork(), bind: async () => okUdpSocket({ send: rawSend }) }))
+
+    await expect(socket.send({ ...datagramTo('peer.example', 6881), ttl: 3 })).resolves.toEqual({ sent: false, code: 'denied' })
+    expect(udpOpened.count).toBe(0)
+    await expect(socket.send({ ...datagramTo('127.0.0.1', 5000), ttl: 3 })).resolves.toEqual({ sent: true })
+    expect(rawSend).toHaveBeenCalledWith(expect.objectContaining({ ttl: 3 }))
+  })
+
   it('keeps one channel for every datagram through a route as the browser hands it out, wrapped so that it refuses some names', async () => {
     const udp = fakeUdp()
     const { route, udpOpened } = recordedRoute({ udp })

@@ -161,7 +161,7 @@ describe('a request made with proof, in the main world', () => {
   it('refuses a function that streams its result `invalid` for a call that asked for proof, with nothing sent', async () => {
     let streamed = 0
     const target: { orivonIntegration?: unknown } = {}
-    ;(target as Record<symbol, unknown>)[Symbol.for('orivon.code-stream')] = (source: { next: () => Promise<unknown> }, revive: (error: unknown) => Error) => ({ read: async () => await source.next().catch((error: unknown) => { throw revive(error) }) })
+    ;(target as Record<symbol, unknown>)[Symbol.for('orivon.surface-builders')] = { makeCodeStream: (source: { next: () => Promise<unknown> }, revive: (error: unknown) => Error) => ({ read: async () => await source.next().catch((error: unknown) => { throw revive(error) }) }) }
     serialised({ provide: () => {}, onForget: () => {}, condition: () => {}, report: () => {}, use: async (codes) => await Promise.resolve(codes.map((code) => ({ code, functions: ['chainId', 'watch'], streams: ['watch'] }))), callCode: async () => await Promise.resolve(1), callStream: () => { streamed += 1; return { next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} } }, progress: () => {} }, target)
     const handle = await (target.orivonIntegration as Api).use(CODE, { proof: 'only' })
     await expect(handle.watch().read()).rejects.toMatchObject({ code: 'invalid' })

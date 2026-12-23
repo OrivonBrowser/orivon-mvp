@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // orivon.app.clientId and orivon.integrations.installed's own installOrivon wiring, a sibling of ./main-world-socket-trust.test.ts for
 // the same reason: ./main-world-socket.test.ts has no room.
@@ -11,7 +11,7 @@ interface OrivonBrowserReads {
 
 function install (bridge: ReturnType<typeof fakeBridge>): OrivonBrowserReads {
   const target: Record<string, unknown> = {}
-  installWithStreams(bridge, LIMITS, target)
+  installOrivon(bridge, LIMITS, target)
   return asPage(target.orivon) as unknown as OrivonBrowserReads
 }
 

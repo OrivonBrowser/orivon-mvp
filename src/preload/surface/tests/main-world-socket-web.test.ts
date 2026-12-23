@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MainWorldWebContextBridge } from '../main-world-bridges.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeWebContextBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeWebContextBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // web.openContext's own installOrivon wiring (ADR-0019), split into its own
 // sibling file rather than grown onto ./main-world-socket.test.ts (540/800
@@ -22,7 +22,7 @@ interface OrivonWebSurface {
 
 function install (bridge: ReturnType<typeof fakeBridge>): OrivonWebSurface {
   const target: Record<string, unknown> = {}
-  installWithStreams(bridge, LIMITS, target)
+  installOrivon(bridge, LIMITS, target)
   return (asPage(target.orivon) as { web: OrivonWebSurface['web'] }) as unknown as OrivonWebSurface
 }
 

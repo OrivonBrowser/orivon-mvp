@@ -57,7 +57,8 @@ function fakeDir (overrides: Partial<FailableDirectoryHandle> = {}): FailableDir
     close: vi.fn(async () => {}),
     fail: vi.fn(),
     onUnlink: vi.fn(),
-    readdir: vi.fn(async () => ['a.txt']),
+    readdir: vi.fn(async () => ['a.txt']) as unknown as FailableDirectoryHandle['readdir'],
+    rmdir: vi.fn(async () => {}),
     stat: vi.fn(async () => ({ size: 0, isFile: false, isDirectory: true, mtimeMs: 0 })),
     mkdir: vi.fn(async () => {}),
     rm: vi.fn(async () => {}),
@@ -147,7 +148,7 @@ describe('fs.userSelected -- the folder shape, registers the returned handle', (
 
 describe('DirectoryHandle -- each of the nine members reaches a page', () => {
   it('fs.dirReaddir forwards the optional path and resolves the entry list', async () => {
-    const dir = fakeDir({ readdir: vi.fn(async () => ['a.txt', 'b.txt']) })
+    const dir = fakeDir({ readdir: vi.fn(async () => ['a.txt', 'b.txt']) as unknown as FailableDirectoryHandle['readdir'] })
     const transport = fsTransport()
     transport.dirRegistry?.register(APP, 'dir-1', dir)
 

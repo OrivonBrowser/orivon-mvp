@@ -7,7 +7,7 @@ import type { BareControlMethod } from './bare-params.js'
 /**
  * The wired control operations. Anything else is 'invalid'.
  *
- * The `fs.dir*` eight (A195) are `DirectoryHandle`'s own method set
+ * The `fs.dir*` nine (A195) are `DirectoryHandle`'s own method set
  * (`contracts/handles.ts`) reaching CONTROL_CHANNEL -- one case per member,
  * each carrying the picked folder's handle `id` the same way `fs.read`/
  * `fs.write`/... already carry a file's. `fs.dirOpen` is the one that does
@@ -19,11 +19,11 @@ import type { BareControlMethod } from './bare-params.js'
  */
 export type ControlMethod =
   | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.clientId' | 'fs.readFile' | 'fs.writeFile'
-  | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename'
+  | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes' | 'fs.chmod'
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
   | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
-  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen'
+  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
   | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.localAddresses' | 'net.cancel'
@@ -55,13 +55,13 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' || method === 'app.clientId' ||
     method === 'fs.readFile' || method === 'fs.writeFile' ||
     method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
-    method === 'fs.rm' || method === 'fs.rename' ||
+    method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' || method === 'fs.chmod' ||
     method === 'fs.open' || method === 'fs.read' || method === 'fs.write' ||
     method === 'fs.fstat' || method === 'fs.truncate' || method === 'fs.sync' || method === 'fs.close' ||
     method === 'fs.userSelected' ||
     method === 'fs.dirReaddir' || method === 'fs.dirStat' || method === 'fs.dirMkdir' ||
     method === 'fs.dirRm' || method === 'fs.dirRename' || method === 'fs.dirReadFile' ||
-    method === 'fs.dirWriteFile' || method === 'fs.dirOpen' ||
+    method === 'fs.dirWriteFile' || method === 'fs.dirOpen' || method === 'fs.dirRmdir' ||
     method === 'id.publicKey' || method === 'id.sign' ||
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||

@@ -17,6 +17,8 @@ once and hands the same object to both; it also lists each TLS listener with a r
 decline-tracking surface (A145) `createBroker` returns directly, split out here as `id.ts` is: no
 state of its own, only `GrantLedger` and `canonical`. UDP sends: [`DESIGN.md`](DESIGN.md).
 
+Why some of it has its shape: [`DESIGN.md`](DESIGN.md).
+
 **Breaking an app.** What a working app relies on is a row of
 [`test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md), proven by an end-to-end spec, so a
 change here that breaks one fails a test that names it. A new or changed capability needs its rows and specs
@@ -68,13 +70,19 @@ pattern names, and a pattern that names a host never vouches for a private one; 
 
 `listen`, `listenSecure` (one `openListener` serves both: they differ in which adapter opens the listener and in what a connection carries, its handshake) and `udpBind` take an optional `scope` (`ADR-0034`); omitted is `'local'`. A `'local'`
 call is authorised by a live `.local` grant, or by a live `.network` grant, since `network`
-covers `local`, and binds `127.0.0.1` only. A `'network'` call needs the `.network` grant and
+covers `local`, and binds loopback only. A `'network'` call needs the `.network` grant and
 binds every interface, and a `.local` grant never reaches it. When both grants are live and the
 scope is `'local'`, `net-bind-grant.ts` takes the first whose ports cover the port, `.local`
 first: the handle is tied to that grant, so revoking it closes the socket, and `port: 0` lands
-inside that grant's ranges alone, never the union. The interface is chosen by the adapter from
-`scope` (`../policy/bind-scope.ts`), and only `'network'` widens. The listener registry records
-both scopes, because `web.embed`'s local pattern is served from a loopback listener.
+inside that grant's ranges alone, never the union, less the ports another principal holds in either
+IP version (the system would let `::1` and `127.0.0.1` have two holders). The adapter chooses the interface from
+`scope` and `family` (`../policy/bind-scope.ts`), and only `'network'` widens; the app names no
+address. The listener registry records every listener; `web.embed`'s local pattern reads those that
+hold `127.0.0.1`, which an IPv6-only one does not.
+
+`net-local-addresses.ts` answers `localAddresses` for an origin holding a `.network` bind grant,
+and with nothing where such a bind would be refused (a route, a system proxy) or while a tab sends the
+origin through a tunnel.
 
 A connection the listener accepts while the origin is at its socket allowance is destroyed, and the
 same pending read waits for the next one, so a full allowance never stops the listener from
@@ -95,7 +103,7 @@ re-check only handle ownership (T11c), as `net.connect` does. A chunk that excee
 because a dropped file byte is corruption; positional `write()` and `writable()` share one
 counter. A page's `readable()`/`writable()` are not these streams: no port carries a file's bytes,
 so the page builds both from positional `read` and `write`
-(`../../preload/surface/main-world-socket.ts`). The premature-close escapes `writable()` guards
+(`../../preload/surface/main-world-files.ts`). The premature-close escapes `writable()` guards
 against: `../adapters/node-fs-adapter.ts`.
 
 ### `fs.ts`: the quota counts what the files occupy
@@ -113,15 +121,6 @@ the count (`ensureMeasured`), so nothing is persisted and nothing drifts across 
   bytes on disk after they are given back, bounded by `LIMITS.concurrentFileHandles` and ending
   when the handles close.
 - Files picked with `fs.userSelected` charge the same count but are outside the measurement.
-
-### `web.ts`: why a timed-out `evaluate` makes `closed` reject
-
-[`ADR-0019`](../../../docs/decisions/ADR-0019-an-app-may-run-code-at-an-origin-the-user-named.md)
-names two `closed` outcomes: reject `'revoked'`, resolve on an idle close. A timed-out
-`evaluate` is the broker killing a script that overran its budget, so `closed` rejects
-`'timeout'`, the code `evaluate` itself rejects with. Resolving would file the one signal that a
-script needs to be faster under routine recycling. A caller's shorter `timeoutMs` closes the
-context the same way.
 
 ### An integration's sockets take the one connect path, and end with their route
 

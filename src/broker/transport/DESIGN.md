@@ -70,3 +70,30 @@ written by whoever is on the way to it, and with the script the address a paymen
 same line again, so a payment main builds for a page is held to it too. The gate reads one more thing the transport cannot: whether the files of a page under an `https:`
 name came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record), from the browser's own trust for that tab, read as the call arrives and again once the question is
 answered, either read marking the sheet. The payment also belongs to the document that made the call: a commit of another document in the tab (a reload included) before the call has its id ends it `closed` with no sheet, a payment already begun reads `denied`, and a sheet that is open is withdrawn. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.
+
+## Pricing file calls
+
+**Calls on a held handle have a budget of their own**, because a database that writes one `fs.write` a record (nedb, as FreeTube uses it) spent the whole control bucket in one load,
+after which its own writes and any `net.connect` answered `'limit'`.
+
+**A call whose size is not in its name is priced after it** ([`weighed-calls.ts`](weighed-calls.ts)). A listing and a
+whole-file read or write cost more main-thread time the larger the thing is, and only the broker knows the size. Each
+runs two at a time per origin, and the next one waits until the last one's price has passed, so no page can start
+many large ones before the first is paid for. The wait is five seconds at most, whatever the size, so that one very large file
+does not fail every listing and read behind it. Removing a tree is not priced: an entry is removed once.
+
+**A picked folder's calls have a line of their own.** A call keeps its turn until it settles, also after its caller
+stopped waiting, so reads on a network drive that no longer answers never give theirs back: such a drive stops its own
+line, the picked folders', and that stays. The app's own files keep theirs. What waits is counted in bytes over both,
+so an app that has 512 MiB of writes waiting for such a drive is refused a write to its own files until they give up.
+
+**What waits is bounded in number and in bytes**, because a waiting write keeps its bytes in the browser's process, and
+a call whose caller has stopped waiting leaves the line at once.
+
+**A file open that waited longer than its page lived is refused.** An origin's handles are closed once, when its last
+page goes, and nothing would close one opened after that. Every other paced call still runs, so what a page wrote just
+before it closed is kept.
+
+**The synchronous channel draws on the path budget without waiting**, because the renderer is blocked until it is
+answered and waiting would block the main thread too. It may spend into debt past what the waiting calls owe, so a
+burst of asynchronous calls does not make every `readFileSync` fail; past that it is refused `limit`.

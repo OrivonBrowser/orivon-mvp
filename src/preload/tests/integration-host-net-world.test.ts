@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { installHostNet } from '../integration-host-net-world.js'
 import type { HostNetBridge } from '../integration-host-net.js'
+import { surfaceBuilders } from '../surface/tests/main-world-socket.test-helpers.js'
 
-const STREAMS = Symbol.for('orivon.stream-builders')
+const STREAMS = Symbol.for('orivon.surface-builders')
 const INTEGRATION_NET = Symbol.for('orivon.integration-net')
 const INTERNAL_NET = Symbol.for('orivon.internal-net')
-const LIMITS = { readWindowBytes: 1, writeWindowBytes: 1, inboundDatagramWindow: 1, outboundDatagramWindow: 1 }
 
 interface Net {
   connect: (opts?: unknown) => Promise<unknown>
@@ -43,13 +43,14 @@ function fakeBridge (): Writable<HostNetBridge> & { connects: unknown[][], secur
 function stand (bridge: HostNetBridge = fakeBridge()): { target: Record<symbol, unknown>, net: Net, internal: Net & { callerIsPage: () => boolean }, built: unknown[] } {
   const built: unknown[] = []
   const target: Record<symbol, unknown> = {
-    [STREAMS]: vi.fn(() => ({
+    [STREAMS]: {
+      ...surfaceBuilders(),
       buildSocket: (descriptor: unknown) => { built.push(descriptor); return { socket: descriptor } },
       buildServer: (descriptor: unknown) => { built.push(descriptor); return { server: descriptor } },
       buildUdpSocket: (descriptor: unknown) => { built.push(descriptor); return { udp: descriptor } }
-    }))
+    }
   }
-  serialised(bridge, LIMITS, target)
+  serialised(bridge, target)
   return { target, net: target[INTEGRATION_NET] as Net, internal: target[INTERNAL_NET] as Net & { callerIsPage: () => boolean }, built }
 }
 
@@ -64,14 +65,14 @@ describe('the network standing in an egress host\'s main world', () => {
     expect(built).toEqual([{ id: 'handle-1' }])
   })
 
-  it('leaves two frozen slots that cannot be enumerated, and takes the stream builders away', () => {
+  it('leaves two frozen slots that cannot be enumerated, and leaves the builders for the surface to take away', () => {
     const { target, net, internal } = stand()
 
     expect(Object.isFrozen(net)).toBe(true)
     expect(Object.keys(net).sort()).toEqual(['connect', 'connectSecure', 'listen', 'listenSecure', 'lookup', 'udpBind'])
     expect(Object.isFrozen(internal)).toBe(true)
     expect(Object.getOwnPropertySymbols(target)).toEqual(expect.arrayContaining([INTEGRATION_NET, INTERNAL_NET]))
-    expect(Object.getOwnPropertySymbols(target)).not.toContain(STREAMS)
+    expect(Object.getOwnPropertySymbols(target)).toContain(STREAMS)
     expect(Object.keys(target)).toEqual([])
   })
 
@@ -80,7 +81,7 @@ describe('the network standing in an egress host\'s main world', () => {
   })
 
   it('stands nothing, and says so, when the stream builders were not left', () => {
-    expect(() => { serialised(fakeBridge(), LIMITS, {}) }).toThrow(/stream builders/)
+    expect(() => { serialised(fakeBridge(), {}) }).toThrow(/socket builders/)
   })
 
   it('builds a listener and a datagram socket as a page\'s are, and hands the bridge the options as given', async () => {

@@ -118,7 +118,7 @@ export function describeGrantRequest (
  * P2P app (a torrent client, say) declares both for the SAME reason, one
  * port range doing peer connections over TCP and DHT/exchange over UDP, and
  * rendering them as two separately-warned rows says the same underlying
- * fact ("other computers on the network, or the internet if forwarded, can
+ * fact ("other computers on the network, or the internet if the router lets it in, can
  * reach this device") twice in different words. Only called when a single
  * request names BOTH.
  *
@@ -135,7 +135,7 @@ function describeInboundAccess (listenPatterns: readonly Pattern[], bindPatterns
   return {
     warning: true,
     message: `${WARNING_MARK}Accepts connections and data from other computers ${portsText}`,
-    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this site, not only computers it contacted first. It can also see the addresses of this computer on its networks.'
+    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if your router lets it in -- can connect to or send data to this site, not only computers it contacted first. It can also see the addresses of this computer on its networks.'
   }
 }
 

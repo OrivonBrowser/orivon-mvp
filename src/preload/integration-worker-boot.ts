@@ -1,6 +1,7 @@
 // What a Worker that hosts an integration does before the integration's script runs, over a scope handed in (so it runs under vitest). In one turn: the
 // runtime of a page host (`integration-host-surface.ts`) takes the channel, `self.orivonIntegration` is stood as a page's `window.orivonIntegration` is,
 // what the platform would let the script reach is taken off the scope, and the script runs. No Electron, directly or through an import.
+import { LIMITS } from '../contracts/index.js'
 import { createHostConsoleLimit } from '../main/integration-host/host-console.js'
 import { SHARED_TEXT_LIMIT } from '../main/integration-host/shared-wire.js'
 import type { WorkerSays } from '../main/integration-host/shared-wire.js'
@@ -11,7 +12,8 @@ import type { ChannelEnd } from './integration-host-surface.js'
 import { installHostTestValue } from './integration-host-test-value.js'
 import { installHostApi } from './integration-host-world.js'
 import { toOrivonError } from './orivon-error.js'
-import { installCodeStreamBuilder } from './surface/main-world-code-stream.js'
+import { installSurfaceCodeStream } from './surface/main-world-code-stream.js'
+import { installSurfaceErrors } from './surface/main-world-errors.js'
 
 /** What the page sends a Worker once, with its channel. */
 export interface WorkerStart {
@@ -87,7 +89,7 @@ function run (scope: WorkerScope, start: WorkerStart, port: ChannelEnd): void {
     runtime.accept(port)
     installHostSecrets(NO_SECRETS, scope)
     if (start.testValue !== undefined) installHostTestValue(start.testValue, scope)
-    installCodeStreamBuilder(scope)
+    for (const install of [installSurfaceErrors, installSurfaceCodeStream]) install(LIMITS, scope)
     installHostApi(runtime.bridge, scope as { orivonIntegration?: unknown })
     const left = [...BARRED_GLOBALS.filter((name) => !take(scope, name)), ...BARRED_NAVIGATOR.filter((name) => !take(scope.navigator, name)).map((name) => `navigator.${name}`)]
     if (left.length > 0) {

@@ -4,7 +4,7 @@
 // in this world, because the bridge copies an Error without its own properties and an AbortSignal without its prototype.
 import type { ProofAsk } from '../integrations/host-protocol.js'
 import type { HostBridge } from './integration-host-surface.js'
-import type { MakeCodeStream } from './surface/main-world-code-stream.js'
+import type { SurfaceBuilders } from './surface/main-world-bridges.js'
 
 export function installHostApi (bridge: HostBridge, target: { orivonIntegration?: unknown } = typeof window === 'undefined' ? {} : window as unknown as { orivonIntegration?: unknown }, callsOnly = false): void {
   /** A real `Error` carrying the code, as the page would have thrown it. */
@@ -167,10 +167,10 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return list
   }
 
-  // The builder of a `CodeStream`, left on `target` by `installCodeStreamBuilder` in the same synchronous preload turn, and taken here at once.
-  const codeStreamKey = Symbol.for('orivon.code-stream')
-  const makeCodeStream = Reflect.getOwnPropertyDescriptor(target, codeStreamKey)?.value as MakeCodeStream | undefined
-  Reflect.deleteProperty(target, codeStreamKey)
+  // The builder of a `CodeStream`, left in the shared slot (surface/main-world-install.ts) in the same synchronous preload turn. The slot is removed here, as its last reader.
+  const buildersKey = Symbol.for('orivon.surface-builders')
+  const makeCodeStream = (Reflect.getOwnPropertyDescriptor(target, buildersKey)?.value as Partial<SurfaceBuilders> | undefined)?.makeCodeStream
+  Reflect.deleteProperty(target, buildersKey)
   /** A function that streams its result gives its `CodeStream` at once; a call that cannot even start fails the stream, as a failure to open it does. */
   const startStream = (code: string, name: string, args: unknown[], serving: number | undefined): unknown => {
     if (makeCodeStream === undefined) throw revive({ code: 'denied', message: 'the stream builder is unavailable in this document' })

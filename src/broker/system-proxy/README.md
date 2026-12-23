@@ -24,8 +24,9 @@ An app, a site and an extension are not here: behind a proxy their sockets are r
 | Reaches an address that is not public | Outside a proxy or not at all: a proxy would reach it on its own network. This computer itself is reached directly and never asked about |
 | Connects over TLS | The handshake and the name's certificate are the broker's. The proxy is given the address, but for a name the grant writes out itself |
 | Connects over TLS to a name its grant writes out itself, the certificate checked for that name | The proxy is given the name, as a browser gives it one: many a company's proxy opens nothing to an address, or blocks DNS-over-HTTPS. *Provisional*: [the decision](../../../docs/decisions/ADR-TBD-a-systems-proxy-is-given-by-name-a-server-the-integrations-grant-writes-out.md). Never for a name only a wildcard covers, a single label or a local network's name, or a handshake with a root or a server name of the integration's own: a name the integration may choose could be one of the proxy's own network |
-| Sends a datagram | None leaves. A DNS question its grant covers is answered over DNS-over-HTTPS; the rest is `denied` |
-| Listens | On loopback, yes. Where the network could reach it, `denied` |
+| Sends a datagram | None leaves, whatever IP version the socket was asked for (`family`). A DNS question its grant covers is answered over DNS-over-HTTPS; the rest is `denied`, and so is a question that asks for a lifetime of its own (`ttl`), which a proxy carries none of |
+| Listens | On loopback, yes, in either IP version. Where the network could reach it, `denied` in each |
+| Asks for this computer's addresses | None is told |
 | Is there when the proxy comes, goes or moves | Its connections, datagram sockets and network listeners end, those being opened too; what is on loopback stays |
 
 **The password** never leaves this folder but in the `CONNECT` to the proxy it was given for. An integration's page is told `unreachable`,

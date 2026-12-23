@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { installCodeStreamBuilder } from '../surface/main-world-code-stream.js'
+import { installSurfaceCodeStream } from '../surface/main-world-code-stream.js'
+import { installSurfaceErrors } from '../surface/main-world-errors.js'
+import { LIMITS } from '../../contracts/index.js'
 import { installHostApi } from '../integration-host-world.js'
 import type { HostBridge, HostDispatch, HostPull } from '../integration-host-surface.js'
 
@@ -32,7 +34,7 @@ function stand (extra: Partial<HostBridge> = {}): { api: Api, provided: Provided
     ...extra
   }
   const target: { orivonIntegration?: unknown } = {}
-  installCodeStreamBuilder(target)
+  for (const install of [installSurfaceErrors, installSurfaceCodeStream]) install(LIMITS, target)
   installHostApi(bridge, target)
   return { api: target.orivonIntegration as Api, provided, streamed, bridge }
 }

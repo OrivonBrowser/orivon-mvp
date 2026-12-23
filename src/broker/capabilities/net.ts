@@ -417,7 +417,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   }
 
   /** `orivon.net.localAddresses` -- ./net-local-addresses.ts, sharing this file's state. */
-  const localAddresses = createLocalAddresses({ deps, handleTable, ledger, canonical })
+  const localAddresses = createLocalAddresses({ deps, ledger, canonical, ways })
 
   return { connect, connectSecure, udpBind, listen, listenSecure, lookup, localAddresses }
 }

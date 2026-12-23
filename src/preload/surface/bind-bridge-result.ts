@@ -1,4 +1,4 @@
-// What a listener's and a datagram socket's replies and delivered ports become in the isolated world: the closures `main-world-streams.ts`'s
+// What a listener's and a datagram socket's replies and delivered ports become in the isolated world: the closures `main-world-sockets.ts`'s
 // `buildServer` and `buildUdpSocket` turn into a TcpServer and a UdpSocket. Shared by a page's `orivon.net` (./net.ts) and a sealed
 // integration host's `orivonIntegration.net` (../integration-host-net.ts), which differ only in the channel `net.close` and the bind
 // requests travel on, as ./socket-bridge-result.ts is shared for a connected socket.
@@ -25,14 +25,13 @@ export interface TcpServerDescriptor {
 }
 
 /**
- * What `net.udpBind` and `net.listen` send: the app's argument, without a `scope` key it left undefined, so the broker's own default
- * applies to an omitted one. Whatever else the app passed, including something that is not an object at all, is forwarded as it is: the
+ * What `net.udpBind` and `net.listen` send: the app's argument, without a `scope` or `family` key it left undefined, so the broker's own
+ * default applies to an omitted one. Whatever else the app passed, including something that is not an object at all, is forwarded as it is: the
  * broker refuses a bad argument or a scope that is neither 'local' nor 'network' as 'invalid'.
  */
 export function bindPayload (opts: unknown): unknown {
-  if (typeof opts !== 'object' || opts === null || !('scope' in opts) || opts.scope !== undefined) return opts
-  const { scope: _omitted, ...rest } = opts
-  return rest
+  if (typeof opts !== 'object' || opts === null) return opts
+  return Object.fromEntries(Object.entries(opts).filter(([key, value]) => (key !== 'scope' && key !== 'family') || value !== undefined))
 }
 
 /** `descriptor`'s datagram socket over its delivered `port`, with `control` carrying its close. */

@@ -112,6 +112,15 @@ describe('agent.mode in the main world', () => {
 })
 
 describe('the surface standing in the main world', () => {
+  it('removes the slot the installers before it shared, so no script of the page finds a builder', () => {
+    const slot = Symbol.for('orivon.surface-builders')
+    const target: Record<symbol, unknown> & { orivonIntegration?: unknown } = {}
+    Reflect.defineProperty(target, slot, { value: {}, configurable: true, enumerable: false })
+    serialised(fakeBridge(), target)
+    expect(Reflect.getOwnPropertyDescriptor(target, slot)).toBeUndefined()
+    expect(target.orivonIntegration).toBeDefined()
+  })
+
   it('is version 0 with provide, use and unavailable and nothing else, frozen, and cannot be replaced', () => {
     const { target, api } = stand()
     expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'report', 'unavailable', 'unsent', 'use', 'version'])

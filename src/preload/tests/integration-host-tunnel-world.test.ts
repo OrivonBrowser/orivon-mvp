@@ -3,9 +3,10 @@ import { installHostNet } from '../integration-host-net-world.js'
 import type { HostNetBridge } from '../integration-host-net.js'
 import type { TunnelRun } from '../integration-host-tunnel.js'
 import { installHostApi } from '../integration-host-world.js'
+import { surfaceBuilders } from '../surface/tests/main-world-socket.test-helpers.js'
 import type { HostBridge } from '../integration-host-surface.js'
 
-const STREAMS = Symbol.for('orivon.stream-builders')
+const STREAMS = Symbol.for('orivon.surface-builders')
 const TUNNEL = Symbol.for('orivon.integration-tunnel')
 const LIMITS = { readWindowBytes: 1, writeWindowBytes: 1, inboundDatagramWindow: 1, outboundDatagramWindow: 1 }
 const TARGET = { host: 'example.test', port: 443, isolation: 'f'.repeat(32) }
@@ -62,8 +63,8 @@ function bridgeWith (registered: TunnelRun[], refusal?: unknown): HostNetBridge 
 }
 
 function stand (bridge: HostNetBridge, tcp: unknown = fakeTcp().tcp): { target: Record<symbol, unknown>, provideTunnel: ((open: unknown, datagrams?: unknown) => void) | undefined } {
-  const target: Record<symbol, unknown> = { [STREAMS]: vi.fn(() => ({ buildSocket: () => tcp })) }
-  installNet(bridge, LIMITS, target)
+  const target: Record<symbol, unknown> = { [STREAMS]: { ...surfaceBuilders(), buildSocket: () => tcp } }
+  installNet(bridge, target)
   return { target, provideTunnel: target[TUNNEL] as ((open: unknown, datagrams?: unknown) => void) | undefined }
 }
 

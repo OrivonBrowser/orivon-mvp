@@ -3,7 +3,7 @@
 // subsystem, as ./secure-dial-contracts.ts was, and re-exported from there.
 // No runtime code.
 
-import type { AcceptedHandshake, BindScope, SecureListenOptions } from '../contracts/index.js'
+import type { AcceptedHandshake, BindScope, IpFamily, SecureListenOptions } from '../contracts/index.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket } from './handles/handle-contracts.js'
 import type { PortRange, TakenPort } from './policy/bind.js'
 import type { DialedSocket } from './broker-contracts.js'
@@ -13,7 +13,7 @@ import type { DialedSocket } from './broker-contracts.js'
  * (./transport/secure-listen-params.ts). Key material: it is read once, to build the listener's TLS context, and is
  * never logged, reported or kept (security-model.md T11d).
  */
-export type SecureListenTls = Omit<SecureListenOptions, 'port' | 'scope'>
+export type SecureListenTls = Omit<SecureListenOptions, 'port' | 'scope' | 'family'>
 
 /** An accepted connection whose handshake has completed: the plaintext `DialedSocket` plus what the handshake established. */
 export interface AcceptedSecureDialed extends DialedSocket, AcceptedHandshake {}
@@ -54,7 +54,7 @@ export interface ListenedSecureServer {
  * `taken` names the ports it treats as taken, as `Listen`'s does, and is asked once the credentials have loaded. (../adapters/tls-listen-adapter.ts.)
  */
 export type ListenSecure = (
-  ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, tls: SecureListenTls, taken?: TakenPort
+  ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, tls: SecureListenTls, taken?: TakenPort, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined
 ) => Promise<ListenedSecureServer>
 
 /** `listenSecure`'s handle: `listen`'s `FailableTcpServer` whose connections carry the handshake facts their page-side `AcceptedSecureSocket` has. */

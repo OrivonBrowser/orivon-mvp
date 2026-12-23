@@ -5,7 +5,7 @@
 // holds none.
 
 import { LIMITS } from '../../contracts/index.js'
-import type { BindScope, Datagram, Grant } from '../../contracts/index.js'
+import type { BindScope, Datagram, Grant, IpFamily } from '../../contracts/index.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { FailableUdpSocket } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
@@ -17,7 +17,7 @@ import { checkConnect } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
+import { bindGrantFor, familyArgument, heldPortRefusal, landedOnTaken, requestedFamily, requestedScope, takenPorts } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
@@ -42,9 +42,16 @@ export interface UdpBindOptions {
 
 const DENIED: SendOutcome = { sent: false, code: 'denied' }
 
+/** Of the checked literals, one the socket can reach: IPv6 only for an IPv6 socket, else IPv4 first (a `localhost` answer holds one of each). */
+function reachable (addresses: readonly string[], family: IpFamily): string | undefined {
+  return addresses.find((one) => one.includes(':') === (family === 'ipv6')) ?? addresses[0]
+}
+
 /** What one bound socket's sends go through. */
 interface SendingSocket {
   readonly rawSend: BoundUdpSocket['send']
+  /** What the app asked the socket to be, which picks the address of a destination that has several. */
+  readonly family: IpFamily
   /** Set when the socket was bound with a route in force. */
   readonly routing: RoutedUdpBinding | undefined
   /** Set when it holds no socket of this computer (`authorisedSend`, AN INTEGRATION BEHIND THE SYSTEM'S PROXY). */
@@ -52,7 +59,7 @@ interface SendingSocket {
   readonly decisions: SendDecisions
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets, ways }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets, ways }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<FailableUdpSocket> {
   /**
    * Authorises ONE outbound datagram, then sends it.
    *
@@ -96,16 +103,18 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       const { routing } = socket
       if (socket.unbound) {
         const address = live === undefined ? canonicalAddress(datagram.address) : null
-        if (address === null) return DENIED
+        // The proxy carries no packet's own lifetime either, so one that asks for it is refused rather than answered without.
+        if (address === null || datagram.ttl !== undefined) return DENIED
         const covered = await checkConnect(grant.patterns, address, datagram.port, NO_RESOLVER, ledger.parsedPatternsFor(grant))
         return covered.allowed ? await socket.rawSend({ ...datagram, address }) : DENIED
       }
 
       const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
       if (!direct) {
-        if (routing === undefined || live === undefined) return DENIED
+        // A route carries no packet's own lifetime, so one that asks for it is refused rather than sent without.
+        if (routing === undefined || live === undefined || datagram.ttl !== undefined) return DENIED
         const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port)
-        return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data) : DENIED
+        return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data, () => ledger.currentGrant(key, 'udp.send') === grant) : DENIED
       }
 
       const decided = await decideDirect(grant, live !== undefined, datagram)
@@ -129,29 +138,29 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
    * Hands one datagram to the bound socket. Every one that goes through no route leaves this computer from here, remembered or decided
    * just now, so what has to be looked at as it goes is looked at in one place, with nothing awaited after it.
    *
-   * It goes to the FIRST checked literal, not the address the app named. checkConnect
+   * It goes to a checked literal the socket can reach (`reachable`), not the address the app named. checkConnect
    * requires EVERY answer to pass, so any of them is safe to use, and
    * sending to the name a second time would be a second resolution that
    * could answer differently from the one just checked (policy/connect.ts's
    * header -- the same T12 rule dial() follows).
    */
-  async function leave (key: string, { rawSend }: SendingSocket, datagram: Datagram, { addresses }: AllowedSend): Promise<SendOutcome> {
+  async function leave (key: string, { rawSend, family }: SendingSocket, datagram: Datagram, { addresses }: AllowedSend): Promise<SendOutcome> {
     // The loopback listeners Orivon runs, the ports another integration's declaration holds and a port another route's host holds are no destination of a datagram a loopback grant covers, as they are none of
     // a connection (./net.ts). Only an address the grant covers is judged, so a caller whose grant does not reach it is told what it is told of any address. The datagram is dropped, and what the sender is
     // told is what a datagram to a closed port tells it, on the address it names: an empty datagram is sent from this same socket to the port the broker keeps closed
-    // (`CreateBrokerOptions.closedPort`) on the first address that reaches this computer, so the system gives its own answer for that address family (a send to `::1` from this IPv4 socket is
+    // (`CreateBrokerOptions.closedPort`) on the first address that reaches this computer, so the system gives its own answer for that address family (a send to `::1` from an IPv4 socket is
     // refused, one to a closed `127.0.0.1` port is `sent`, one to `0.0.0.0` follows the system) and its own time. The payload never leaves, and the held port is never sent anything. With no such
     // port picked it is reported `sent`, as a datagram to a port nothing listens on is on most addresses.
     // Judged and sent in one run with nothing awaited between them, so no socket registers between the check and the call that sends (a routed socket's loopback datagram goes straight to the bound socket's send).
     if ((reachesThisComputer(addresses) && deps.loopbackGate?.(datagram.port) === false) || reachesOwnLoopbackPort(addresses, datagram.port, deps.ownLoopbackPort?.forDatagram ?? deps.ownLoopbackPort, key)) {
       const decoy = deps.closedPort?.current()
-      const local = addresses.find((address) => reachesThisComputer([address]))
+      const local = reachable(addresses.filter((address) => reachesThisComputer([address])), family)
       if (decoy === undefined || local === undefined) return { sent: true }
       // The size the adapter refuses, refused for a held port as for a closed one.
       if (datagram.data.byteLength > LIMITS.maxDatagramBytes) return { sent: false, code: 'invalid' }
       return await rawSend({ ...datagram, data: new Uint8Array(0), address: local, port: decoy })
     }
-    const [address] = addresses
+    const address = reachable(addresses, family)
     if (address === undefined) return DENIED
     return await rawSend(address === datagram.address ? datagram : { ...datagram, address })
   }
@@ -240,6 +249,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // The scope picks which grants may authorise the call and which interface
     // `deps.bind` opens (./net-bind-grant.ts).
     const scope = requestedScope(opts.scope, 'net.udpBind')
+    const family = requestedFamily(opts.family, 'net.udpBind')
     // Read once per bind. A route gives no address others can reach, so a
     // routed app binds loopback only.
     const route = deps.routeFor?.(key)
@@ -268,7 +278,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         // Before the bind, as a listener's (./net-listen.ts): an origin at its allowance opens no socket it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
         const bindWith = deps.nodeWay?.applies(key) === true ? deps.nodeWay.bind : deps.bind
-        bound = unbound && own !== undefined ? own.datagrams(key, ranges) : await bindWith(ranges, signal, scope, taken)
+        bound = unbound && own !== undefined ? own.datagrams(key, ranges) : await bindWith(ranges, signal, scope, taken, ...familyArgument(family, (port) => sockets.ownIpv4(key, port)))
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -317,7 +327,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         ...(stillRouted === undefined ? {} : { stillRouted })
       })
       // A stand-in holds no port, so none is recorded as held.
-      if (!unbound) forget = sockets.add(key, bound.localPort)
+      if (!unbound) forget = sockets.add(key, bound.localPort, undefined, { family, scope })
       if (own !== undefined && since !== undefined) own.keep({ closed: entry.closed, end: () => { handleTable.fail(key, entry.id, 'unreachable') } }, since)
 
       // BUILT FIELD BY FIELD, NOT SPREAD, unlike `connect`'s socketFields.
@@ -330,7 +340,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         localAddress: socket.localAddress,
         localPort: socket.localPort,
         get droppedInbound () { return socket.droppedInbound },
-        send: createSender(key, { rawSend: socket.send, routing, unbound }),
+        send: createSender(key, { rawSend: socket.send, family, routing, unbound }),
         id: entry.id,
         closed: entry.closed,
         close: async (): Promise<void> => { await handleTable.release(key, entry.id) },
