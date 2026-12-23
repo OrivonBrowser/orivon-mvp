@@ -145,9 +145,14 @@ it('[app:names-record-page-opens-from-its-package-page] shows the node of an ENS
 it('[app:names-record-page-opens-from-its-package-page] draws the sheet of a change on ENSv2 in the form its resolver takes, and Not now leaves the name as it was', async () => {
   const taken = chain.settersTaken.length
   const { sheet, said } = await changing('garden.eth', FOREIGN, 'reject')
+  expect(sheet.payloadRows.join('\n')).toContain('Name: garden.eth')
+  expect(sheet.payloadRows.join('\n')).toContain(`Now: ${OLD_ADDRESS} (not verified)`)
+  expect(sheet.saidChips).toContain('Not published here for this site: make sure you control it')
+  expect(sheet.saidChips).toContain('The code of this contract was not checked')
   expect(sheet.payloadRows.join('\n')).toContain(`New: ${FOREIGN}`)
   expect(sheet.payloadRows.join('\n')).toMatch(/Fee: up to .* ETH/)
   expect(said).toBe('You did not confirm the change: nothing was signed or sent.')
   expect(chain.settersTaken).toHaveLength(taken)
-  expect(chain.contenthashOf('garden.eth')).toBe('0x')
+  // A name with no record of its own serves the resolver's default, which is what it pointed at before.
+  expect(chain.contenthashOf('garden.eth')).toBe(OLD_HEX)
 }, QA_TEST_TIMEOUT_MS)
