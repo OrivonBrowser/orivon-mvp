@@ -14,6 +14,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `fetch-release-package.mjs` | Downloads a published release's package for the system it runs on (the deb, the Windows installer, the dmg of the Mac's architecture), checks its SHA-256 against the digest GitHub reports and prints the path. `release.yml` runs it to time a baseline release (section Other systems) |
 | `live-session.mjs` | Starts `.github/workflows/live-session.yml` and drives Orivon on one runner step by step from a terminal (section Live sessions) |
 | `eth-canary.mjs` | Runs the live `.eth` spec once per setting a computer can have (clock, time zone, language, profile path) and writes the table of what opened; `eth-canary-packaged.mjs` opens one `.eth` site in an installed package over Chromium's DevTools port; `eth-canary-sites.mjs` is the list of sites (section The eth canary) |
+| `eth-canary-profile.mjs` | Opens a `.eth` site over each state a profile can be left in: an older release's, weeks old, damaged, on a full or read-only disk, held, or in use |
 | `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost) and on a weak computer, each in a network namespace of its own, and writes the table (section The eth canary); `eth-canary-probe.mjs` shows from inside that a row's blocks took, `eth-canary-ipv6.mjs` makes the network with only IPv6, `eth-canary-weak.mjs` the weak computer |
 | `eth-canary-network-table.mjs` | The words of that table |
 | `eth-canary-sleep.mjs` | The bad-network rows where the computer sleeps and wakes |
@@ -21,6 +22,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `eth-canary-system-proxy.mjs` | The setting where Windows' or macOS's own proxy is a program on the computer |
 | `eth-canary-network-rules.mjs` | What a network row does to the network, and whether it took |
 | `eth-canary-ports.mjs` | The rows of a network that lets out only DNS and the web's two ports |
+| `eth-canary-cap.mjs` | The rows of a national network that freezes long answers, alone and with names and servers blocked too; `eth-canary-ranges.json` holds the hosting networks' address ranges |
 | `eth-canary-inspect.mjs` | A program that inspects HTTPS with a root of its own, for the network rows; `eth-canary-probe.mjs` checks from inside a row's namespace that the network is as asked |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
@@ -189,7 +191,7 @@ note says how long it waited. Those rows are the last ones, so nothing else star
 
 The `system-proxy` setting (`eth-canary-system-proxy.mjs`) sets Windows' or macOS's manual proxy to a program on the
 computer, the network left open; it fails if that proxy is asked for a `.eth` name, or for none of
-the servers Orivon asks.
+the servers Orivon asks. `system-proxy-sign-in` is the same with a proxy that wants a username and password.
 
 The clock, time zone, language and proxy rows change the computer, so they run only on a GitHub runner. Anywhere else the
 script runs the rest and says which it left out:
@@ -199,7 +201,8 @@ node scripts/build/build-e2e.mjs
 node scripts/ci/eth-canary.mjs --settings default,profile-non-ascii,profile-long
 ```
 
-The `registry-tools-off` settings (Windows runners) put the policy that blocks `reg.exe` in place for their row.
+The `registry-tools-off` settings (Windows runners) put the policy that blocks `reg.exe` in place for their row, and `proxy-leftover`
+the values a proxy program leaves when it stops badly.
 
 To run some bad-network rows alone, give their ids as the workflow's `rows` input (`all` for every row the
 nightly run has; an `onDemand` row runs only when named; the other jobs are then skipped), and `repeat` to run each several times on different runners, for a before and after:
@@ -223,6 +226,14 @@ Quad9 as the browser starts, which its note names.
 
 An `only-web-ports` row (`eth-canary-ports.mjs`) lets out DNS and TCP 80 and 443 alone, as a hotel or office
 firewall does: everything else is dropped, UDP to 443 too, and in the `-reject` row TCP is answered with a reset.
+
+A `cap-16k-` row (`eth-canary-cap.mjs`) lets every connection to some hosting networks begin and freezes it once 16 kB
+have come in, as some national networks do: Cloudflare's ranges, those and Hetzner's, OVH's and DigitalOcean's, or
+every connection. The ranges are in `eth-canary-ranges.json` with the day they were read; a range a network took since
+is not capped. Before the load a long answer from those networks must be cut, and the table counts the connections that
+froze by the servers Orivon asks (some share an address, and are named together). `strict-dns-first` drops every
+DNS-over-HTTPS server, answers some names wrongly and resets the first beacon server and the first IPFS lookup
+service; `strict-all` is that and the freezing together.
 
 An `ipv6` row's namespace has no IPv4 route; one dummy adapter holds 172.17.0.1, as a container bridge does. Its DNS server (unbound) answers every name with an address
 inside `64:ff9b::/96`, and a translator outside (tayga) carries the connections on. A runner has no IPv6 of its own, so

@@ -82,4 +82,11 @@ describe('lightClientConfig', () => {
     expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: later('clock-off'), servers: orivon })).lightClientOffRetryAt).toBeUndefined()
     expect((await lightClientConfig({ switchedOff: true, renewing: undefined, renewal: later(), servers: orivon })).lightClientOffRetryAt).toBeUndefined()
   })
+
+  it('says that the network cuts answers short, and which server was found to be cut', async () => {
+    const cut = { chooseForStart: () => ({ ok: false as const, problem: 'clock-behind' as const }), problem: () => 'cut-short' as const, clockLeadMs: () => undefined }
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: cut, servers: orivon })).lightClientOffCut).toBe(true)
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(ok), servers: orivon, beaconCut: () => true })).lightClient?.consensusCut).toBe(true)
+    expect((await lightClientConfig({ switchedOff: false, renewing: undefined, renewal: renewal(ok), servers: orivon, beaconCut: () => false })).lightClient?.consensusCut).toBeUndefined()
+  })
 })

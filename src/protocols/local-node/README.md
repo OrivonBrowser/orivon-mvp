@@ -4,7 +4,7 @@
 transpiled by jco) and everything it is handed, for every kind of node. A node serves an HTTP API on a
 loopback port; the protocol that uses it reads from that endpoint and verifies what it reads, so nothing
 here is trusted for content. [`entry.ts`](entry.ts) is the one process entry and [`kinds.ts`](kinds.ts)
-finds the kind a start message names; [`service.ts`](service.ts) is the work, [`component.ts`](component.ts)
+finds the kind a start message names; [`service.ts`](service.ts) is the work ([`store-recovery.ts`](store-recovery.ts) what it does for a store that cannot be opened), [`component.ts`](component.ts)
 loads jco's output from a directory (it reads each file through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net.ts`](node-net.ts) and [`node-fs.ts`](node-fs.ts) are the only
 network and files the component reaches ([`node-dns.ts`](node-dns.ts) is how `node-net.ts` finds a name's addresses; `name-certificate.ts` checks the system resolver's answers ([`DESIGN.md`](DESIGN.md)); [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel; [`node-proxy.ts`](node-proxy.ts), [`way-source.ts`](way-source.ts) and [`dns-datagrams.ts`](dns-datagrams.ts) that of a node on a computer whose settings carry a proxy), and [`protocol.ts`](protocol.ts) is what main and this process say to
 each other. The main process's side (starting on demand, the pinned-file check, the idle stop, the backoff and
@@ -24,6 +24,7 @@ interface NodeKind extends NodeIdentity {
   arguments: (config: LocalNodeConfig) => string[] // argv of the component, the program name first
   prepare: (dataDir: string, apiPort: number) => Promise<void> // the config files it reads from its data directory, for this run's port
   watchReadiness: (deps: ReadinessDeps) => Readiness // posts `listening` and `ready`; sees every log line
+  store?: NodeStore // a cache it can lose: how to tell it cannot be opened, remove it, and run without one
 }
 ```
 
@@ -77,7 +78,7 @@ node to connect anywhere it can name. The rules, each proved by a test in `tests
 | limits | 300 sockets the node opens (TCP and UDP), 128 connections accepted on its listeners (counted apart, so Orivon's reads of the API never take a peer's place), 4 listeners, 64 answers per lookup, 64 files | `limit`; a connection accepted past its limit is closed at once |
 
 **With a proxy in the system's settings, a node asks main about each connection** and makes it that way (`proxied: true` in the start
-config, [`node-proxy.ts`](node-proxy.ts)); the rules above do not change: [`DESIGN.md`](DESIGN.md).
+config, [`node-proxy.ts`](node-proxy.ts); [`node-sign-in.ts`](node-sign-in.ts) signs in where that proxy asks); the rules above do not change: [`DESIGN.md`](DESIGN.md).
 
 **With the whole browser on the tunnel, a node runs through it, or does not run** (`routed: true`,
 [`node-route.ts`](node-route.ts)): [`DESIGN.md`](DESIGN.md).
@@ -97,6 +98,12 @@ already inside the profile.
 Electron 44's utility processes have without a flag. No other route is needed. The core modules
 compile in tens of milliseconds, because V8 compiles their functions lazily, and the process settles
 near 270 MB.
+
+**A store that will not open is made again, or done without** ([`store-recovery.ts`](store-recovery.ts)). A power cut can leave a node's
+database cut short, a full or read-only disk takes no new one, and the node then ends before it listens, every start. A kind that
+names a `store` says how to tell that from the node's last lines, how to remove it and how to run with none: it is removed at once when
+damaged, and after two more tries (1 s, 3 s) when another program may only be holding it, and a node that still cannot use one keeps it
+in memory for that run. A store may also say it is unfit before a run (the IPFS node's, with the disk nearly full). Damage met while the node runs is not handled here: those reads fail.
 
 **A taken API port ends in a new port.** The port is chosen quietly when the host starts. If the node cannot
 bind it, the process says so (`failed`, stage `port`), main chooses another for the next start, and whoever

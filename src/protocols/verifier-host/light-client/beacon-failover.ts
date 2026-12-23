@@ -20,6 +20,12 @@ const PATIENCE = 3
 /** How long a server that went silent is asked after the others. */
 const SILENT_ASIDE_MS = 60_000
 
+/** How long a server that stopped part way through an answer is asked only for the short ones. */
+export const CUT_FOR_MS = 60 * 60_000
+
+/** The answers of a few kilobytes. Every other one (a bootstrap, an update, a block) is over the 16 kB some networks let a connection bring in. */
+const SHORT_ANSWER = /\/light_client\/(?:finality|optimistic)_update$/
+
 /** What is said of a finality update older than `FINALITY_FRESH_MS`. */
 export const OLD_FINALITY = 'answered an old finality update'
 
@@ -62,6 +68,7 @@ export function failoverBeacon (servers: readonly string[], name: string, fetch:
     // A server with no other beside it is taken at its word, however old.
     problem: (response, text) => beaconProblem(response, text, servers.length > 1),
     silence: { asideMs: SILENT_ASIDE_MS },
+    cuts: { short: (url) => SHORT_ANSWER.test(url), forMs: CUT_FOR_MS },
     replaces,
     settled: ({ status, text }) => status >= 200 && status < 300 && servers.length > 1 && (signedAge(text) ?? Number.POSITIVE_INFINITY) <= MAX_HEAD_AGE_MS,
     served: async (url, { status, text }, answered) => {

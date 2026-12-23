@@ -9,7 +9,7 @@ import { refusingProxiedNames } from './verifier-name-guard.js'
 
 const CANCEL: AnswerChallenge = (_info, callback) => { callback() }
 
-/** A proxy's challenge goes to `answer`, which cancels it when left out: the system's proxy is not one Orivon signs in to. The one challenge worth answering is the name relay's listener's, which the system's sessions use while it is active. */
+/** A proxy's challenge goes to `answer`, which cancels it when left out. Those worth answering are the name relay's listener's, which the system's sessions use while it is active, and the system's own proxy's. */
 export function createDirectFetch (net: Pick<Net, 'request'>, systemSession: Session, answer: AnswerChallenge = CANCEL): (url: string, init?: RequestInit) => Promise<Response> {
   return refusingProxiedNames(systemSession, createRequestFetch({ net, session: systemSession, answer }))
 }

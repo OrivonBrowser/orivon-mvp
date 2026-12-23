@@ -20,6 +20,10 @@ export interface ServeRoutes {
   readonly direct: RoutePace
   /** The pace of a tunnel's websites: asked at each read, since a tunnel's is made when its first website is. */
   readonly tunnel: (route: TunnelRoute) => RoutePace
+  /** Whether the system's proxy, which carries what goes direct, asks for a sign-in nobody has given. */
+  readonly proxyAsks?: () => boolean
+  /** Whether the network that carries what goes direct lets no longer answer of an Ethereum server through. */
+  readonly cutShort?: () => boolean
 }
 
 export function paceOf (route: FetchRoute, routes: ServeRoutes): RoutePace {

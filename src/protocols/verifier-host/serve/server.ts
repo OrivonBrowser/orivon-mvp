@@ -19,7 +19,7 @@ import { parseRange } from '../../../loader/serve/range.js'
 import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, FAILURE_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
-import { ERROR_PAGE_CSP, reloadSeconds, renderErrorPage } from './error-pages.js'
+import { ERROR_PAGE_CSP, reloadSeconds, renderCutShortPage, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
 import type { GatewayOffer } from './error-pages.js'
 import { CONSENT_PATH, GatewayConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
@@ -119,7 +119,7 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
  * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that
  * carries it says that root has no such path, where one without it may say the name has no content.
  */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: GatewayOffer, again?: () => number | undefined): void {
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: GatewayOffer, again?: () => number | undefined, proxyAsks = false, cutShort = false): void {
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
   const plain = error instanceof ResolutionError ? error.plain : undefined
   const detail = plain?.page ?? (error instanceof Error ? error.message : String(error))
@@ -130,8 +130,10 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   // times (`again`); one that offers gateways only when time ran out, not when the node answered that it cannot serve it.
   const content = servedRoot !== undefined || failedLoadingContent(error)
   const passes = content && failure === 'unavailable' && !(error instanceof ResolutionError && error.lasting === true) && (offer === undefined || timedOutLoadingContent(error))
-  const reloadAfter = retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
-  const { status, html } = renderErrorPage(failure, shown, detail, offer, reloadAfter, error instanceof SiteFileError)
+  const asks = proxyAsks ? renderProxyAsksPage(failure, shown) : undefined
+  const reloadAfter = asks !== undefined ? undefined : retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
+  const cut = cutShort ? renderCutShortPage(failure, shown, detail, reloadAfter) : undefined
+  const { status, html } = asks ?? cut ?? renderErrorPage(failure, shown, detail, offer, reloadAfter, error instanceof SiteFileError)
   const headers: Record<string, string> = {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
@@ -416,7 +418,9 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       // Revalidated every time: a name can point elsewhere tomorrow, and the root CID says whether it has.
       'cache-control': 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
-      etag
+      etag,
+      // A site's own 404 page still says which root has no such path, as `sendError` does: see `loader/fetch/manifest-at-root.ts`.
+      ...(file.status === 404 ? { [CONTENT_ROOT_HEADER]: root } : {})
     }
     const range = file.listing === true || file.status !== undefined ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {
@@ -447,7 +451,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
   } catch (error) {
     loaded(error, root !== undefined)
     if (res.headersSent) res.destroy()
-    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined)
+    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, routeOf(req) === 'direct' && routes.proxyAsks?.() === true, routeOf(req) === 'direct' && routes.cutShort?.() === true)
   }
 }
 

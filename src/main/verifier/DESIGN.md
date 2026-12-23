@@ -22,7 +22,9 @@ reloaded by both; neither count restarts the other while one host stands. Only a
 **A beacon server that sends nothing is not waited out.** The bootstrap a checkpoint must have is asked of the next
 server when the first has sent nothing for 2 s, and last of one that already gave no head. A first server found
 unreachable while another answered is remembered for an hour (`verifier-store.ts`), by the renewal and by the light
-client: it is then not waited for once the others have answered, and the light client asks it after them.
+client: the renewal then asks it last for a bootstrap, and the light client asks it after the others. The renewal still
+waits the short time for what it says about a slot: it may be back, and its contradiction refuses the checkpoint
+([`ADR-0121`](../../../docs/decisions/ADR-0121-a-run-time-checkpoint-needs-two-of-three-servers-to-name-it-and-none-to-say-otherwise.md)).
 
 ## Settings that apply at once
 
@@ -37,3 +39,15 @@ repeats), and one that may run again is asked for as usual, with no refusal reme
 process id and when it was forked), which `../networks/` matches to Electron's metrics. The verifier host counts what it reads from
 each node (`node-traffic.ts` in `protocols/verifier-host/`) and posts it at most once a second while the node is read; main keeps
 the last figures and folds a host's bytes into the session's total when the host sleeps (`nodeTraffic`).
+
+## A question over a tab that waits
+
+**Which tabs wait is known here, because a question may be asked only over one.** A page of the verifier's asks the network for nothing
+itself: the shell fetches the checkpoint, the host reads the chain and the files, a node dials. When one of them meets a proxy that asks
+for a sign-in, the sheet goes over a tab that waits ([`waiting-pages.ts`](waiting-pages.ts)): one that asked for such a page and still
+loads, or was left at the page that says it could not be checked now (502 and 503, the failures that may pass). A tab that shows
+anything else waits for nothing, and a sheet over it is withdrawn. [`retry-now.ts`](retry-now.ts) is what the answer sets going, as the
+network coming back does: the checkpoint, the light client and the nodes at once, then those tabs' reload. It also keeps the host told
+that a proxy still asks, which its pages say in place of "syncing", with no reload of their own: each would fail as the last did, and
+the person's press on the button, a load of the page, is what allows the next question. A node is given an answer only for a proxy this
+process sent it through (`local-node-controller.ts`). Why: [`ADR-0128`](../../../docs/decisions/ADR-0128-a-proxy-that-asks-for-a-sign-in-is-answered-once-by-the-person-and-the-answer-goes-to-that-proxy-alone.md), security-model T95.

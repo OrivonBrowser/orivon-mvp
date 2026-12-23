@@ -13,7 +13,7 @@ const NOW: EthNow = {
   ipfsNode: { source: 'node', state: 'off' },
   nodeDns: { ipfs: null, swarm: null }
 }
-const counts = (place: number, answered: number) => ({ role: 'execution' as const, place, answered, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0 })
+const counts = (place: number, answered: number) => ({ role: 'execution' as const, place, answered, cut: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0 })
 
 describe('EthReport', () => {
   it('keeps the failures, the first sync and the lead across the host sleeping', () => {
@@ -37,7 +37,7 @@ describe('EthReport', () => {
     report.hostStarting()
     report.servers([counts(1, 4)])
     report.checkpointServer(2, 'silent')
-    expect(report.reading(NOW).servers).toEqual([counts(1, 7), { role: 'checkpoint', place: 2, answered: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }])
+    expect(report.reading(NOW).servers).toEqual([counts(1, 7), { role: 'checkpoint', place: 2, answered: 0, cut: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }])
   })
 
   it('counts page loads and keeps the last failure', () => {

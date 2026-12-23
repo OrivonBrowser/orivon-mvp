@@ -3,6 +3,7 @@
 // relay was asked for (a documentation address no test reaches) to the local port that stands in for it. Not *.test.ts, so
 // vitest does not collect it as a suite.
 
+import { createHash, randomBytes } from 'node:crypto'
 import { connect as netConnect, createServer, isIP } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { createServer as createTlsServer } from 'node:tls'
@@ -80,6 +81,8 @@ export interface ConnectProxyOptions {
   readonly status?: number
   /** Written in the same segment as the 200 answer, as a server that speaks first would. */
   readonly firstBytes?: string
+  /** The `Proxy-Authenticate` lines a CONNECT that is not signed in is answered 407 with; undefined lets it through, and `silence` leaves the request with no answer. Read for each request, so a test can change what it takes. */
+  readonly wants?: (authorization: string | undefined, authority: string) => readonly string[] | 'silence' | undefined
   /** Accepts the connection and never answers. */
   readonly silent?: boolean
   /** Closes the connection after reading the request. */
@@ -95,6 +98,36 @@ export interface ConnectProxy extends Started {
   readonly seen: SeenConnect[]
   /** Every request whose line or `Host` named something but an IP literal: `closeAll` fails the test that left one. */
   readonly namesSeen: string[]
+  /** What clients sent inside their tunnels, which reaches the far side and not the proxy. */
+  readonly tunnelled: string[]
+}
+
+/** What `wants` answers for a proxy that takes one Basic login. */
+export function basicProxy (username: string, password: string, realm = 'corp'): NonNullable<ConnectProxyOptions['wants']> {
+  const good = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`
+  return (authorization) => authorization === good ? undefined : [`Basic realm="${realm}"`]
+}
+
+/** A Digest proxy (RFC 7616, `qop=auth`) that checks each answer by itself, with a nonce of its own for every challenge and `stale` for one it no longer takes. */
+export function digestProxy (username: string, password: string, { algorithm = 'MD5', realm = 'corp', uses = Infinity }: { algorithm?: string, realm?: string, uses?: number } = {}): NonNullable<ConnectProxyOptions['wants']> {
+  const live = new Map<string, number>()
+  const hash = (text: string): string => createHash(algorithm.toLowerCase().startsWith('sha-256') ? 'sha256' : 'md5').update(text).digest('hex')
+  return (authorization, authority) => {
+    const nonce = randomBytes(8).toString('hex')
+    const challenge = (stale: boolean): string[] => { live.set(nonce, 0); return [`Digest realm="${realm}", nonce="${nonce}", qop="auth", algorithm=${algorithm}, opaque="op,aque"${stale ? ', stale=true' : ''}`] }
+    const fields = new Map([...(authorization ?? '').matchAll(/(\w+)=(?:"([^"]*)"|([^\s,]+))/g)].map(([, name = '', quoted, plain]) => [name, quoted ?? plain ?? '']))
+    if (!authorization?.startsWith('Digest ')) return challenge(false)
+    const used = live.get(fields.get('nonce') ?? '')
+    if (used === undefined || used >= uses) return challenge(true)
+    const count = Number.parseInt(fields.get('nc') ?? '', 16)
+    let secret = hash(`${username}:${realm}:${password}`)
+    if (algorithm.toLowerCase().endsWith('-sess')) secret = hash(`${secret}:${fields.get('nonce') ?? ''}:${fields.get('cnonce') ?? ''}`)
+    const expected = hash([secret, fields.get('nonce'), fields.get('nc'), fields.get('cnonce'), 'auth', hash(`CONNECT:${authority}`)].join(':'))
+    const right = fields.get('response') === expected && fields.get('uri') === authority && fields.get('username') === username && fields.get('opaque') === 'op,aque' && count > used
+    if (!right) return challenge(false)
+    live.set(fields.get('nonce') ?? '', count)
+    return undefined
+  }
 }
 
 /** The host of `host:port` or `[v6]:port`. */
@@ -105,6 +138,7 @@ function hostOf (authority: string): string {
 export async function startConnectProxy (options: ConnectProxyOptions = {}): Promise<ConnectProxy> {
   const seen: SeenConnect[] = []
   const namesSeen: string[] = []
+  const tunnelled: string[] = []
   const serve = (socket: Socket): void => {
     socket.on('error', () => {})
     let buffered = Buffer.alloc(0)
@@ -123,6 +157,9 @@ export async function startConnectProxy (options: ConnectProxyOptions = {}): Pro
       if (options.silent === true) return
       if (options.hangUp === true) { socket.destroy(); return }
       if (options.garbage === true) { socket.end('this is not http\r\n\r\n'); return }
+      const wants = options.wants?.(headers['proxy-authorization'], target)
+      if (wants === 'silence') return
+      if (wants !== undefined) { socket.end(`HTTP/1.1 407 Proxy Authentication Required\r\n${wants.map((line) => `Proxy-Authenticate: ${line}\r\n`).join('')}Content-Length: 6\r\n\r\ndenied`); return }
       const local = options.targets?.[target]
       const status = options.status ?? (local === undefined ? 502 : 200)
       if (status < 200 || status >= 300) { socket.end(`HTTP/1.1 ${String(status)} Refused\r\nContent-Length: 0\r\n\r\n`); return }
@@ -132,6 +169,7 @@ export async function startConnectProxy (options: ConnectProxyOptions = {}): Pro
       socket.on('close', () => upstream.destroy())
       upstream.once('connect', () => {
         socket.write(`HTTP/1.1 200 Connection established\r\n\r\n${options.firstBytes ?? ''}`)
+        socket.on('data', (sent: Buffer) => { tunnelled.push(sent.toString('latin1')) })
         if (early.length > 0) upstream.write(early)
         socket.pipe(upstream)
         upstream.pipe(socket)
@@ -143,7 +181,7 @@ export async function startConnectProxy (options: ConnectProxyOptions = {}): Pro
     ? createServer(serve)
     : createTlsServer({ key: options.tls.key, cert: options.tls.cert }, serve)
   const port = await listening(server)
-  const proxy = { port, seen, namesSeen }
+  const proxy = { port, seen, namesSeen, tunnelled }
   watched.push(proxy)
   return proxy
 }

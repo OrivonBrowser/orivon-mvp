@@ -69,7 +69,7 @@ describe('macOS\'s proxy settings', () => {
   })
 
   it('copy the manual part when discovery is on beside it, which the check against Chromium\'s own answer then judges', () => {
-    expect(parseMacosSettings(printed.DISCOVERY_AND_MANUAL)).toEqual({ kind: 'manual', proxyRules: 'http=127.0.0.1:18080;https=127.0.0.1:18080', exceptions: DEFAULT_EXCEPTIONS })
+    expect(parseMacosSettings(printed.DISCOVERY_AND_MANUAL)).toEqual({ kind: 'manual', proxyRules: 'http=127.0.0.1:18080;https=127.0.0.1:18080', exceptions: DEFAULT_EXCEPTIONS, detect: true })
   })
 
   it('put <local> first, and only when the settings leave out simple host names', () => {

@@ -6,7 +6,8 @@
 
 import { readFileSync, mkdirSync } from 'node:fs'
 import { mkdir, open, rename } from 'node:fs/promises'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { whileHeldAsync, writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { readKeptJson } from './kept-json.js'
 
 /** A decimal, up to 20 digits (past uint64's own ceiling): an IPNS sequence's own shape, shared with the boundary check on messages the host posts (`host-messages.ts`). */
 export const DECIMAL = /^\d{1,20}$/
@@ -15,14 +16,6 @@ export const DECIMAL = /^\d{1,20}$/
  * page can trigger by the thousand must cost one write for the whole burst,
  * not one fsync each. */
 const FLUSH_DEBOUNCE_MS = 2_000
-
-function readJson (path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
-    return undefined
-  }
-}
 
 /** What a value is, and whether `next` may take the place of `current`. */
 export interface ValueRule {
@@ -118,8 +111,13 @@ export class FloorFile {
   flushSync (): void {
     if (this.flushTimer !== undefined) { clearTimeout(this.flushTimer); this.flushTimer = undefined }
     if (this.floors === undefined) return
-    mkdirSync(this.dir, { recursive: true })
-    writeFileAtomic(this.path, JSON.stringify(Object.fromEntries(this.floors)))
+    try {
+      mkdirSync(this.dir, { recursive: true })
+      writeFileAtomic(this.path, JSON.stringify(Object.fromEntries(this.floors)))
+    } catch (error) {
+      // At quit, on a full or read-only profile: what was learned this run is lost, and the quit goes on.
+      console.error(`[verifier] failed to save ${this.what}:`, error)
+    }
   }
 
   private loaded (): Map<string, string> {
@@ -128,7 +126,7 @@ export class FloorFile {
   }
 
   private fromDisk (): Record<string, string> {
-    const stored = readJson(this.path)
+    const stored = readKeptJson(this.path)
     if (typeof stored !== 'object' || stored === null) return {}
     return Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, string] => this.isKey(entry[0]) && typeof entry[1] === 'string' && this.rule.valid(entry[1])))
   }
@@ -161,6 +159,6 @@ export class FloorFile {
     } finally {
       await handle.close()
     }
-    await rename(tmp, this.path)
+    await whileHeldAsync(async () => { await rename(tmp, this.path) })
   }
 }

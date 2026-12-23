@@ -66,7 +66,9 @@ export interface RouteFrontOptions {
 }
 
 const USERNAME = 'orivon'
-const PROXY_AUTHENTICATE = 'Basic realm="orivon-route"'
+/** The realm a front names in its challenge, which is Orivon's to answer and never the person's. */
+export const FRONT_REALM = 'orivon-route'
+const PROXY_AUTHENTICATE = `Basic realm="${FRONT_REALM}"`
 /** Hop-by-hop headers and the credentials of this hop: none reaches the target. */
 const NOT_FORWARDED = new Set(['proxy-authorization', 'proxy-connection', 'proxy-authenticate', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade'])
 

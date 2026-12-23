@@ -410,7 +410,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       for (const slot of openSlots()) if (slot.def.closeOn.tabSwitch) closeSlot(slot, 'tab-switch')
       for (const panel of adopted) panel.close()
     },
-    navigated: () => { for (const slot of openSlots()) if (slot.def.closeOn.navigation) closeSlot(slot, 'navigation') },
+    navigated: () => { for (const slot of openSlots()) if (slot.def.closeOn.navigation && slot.handler?.staysOnNavigation?.() !== true) closeSlot(slot, 'navigation') },
     relayout () {
       for (const slot of openSlots()) {
         if (slot.def.closeOn.layout) closeSlot(slot, 'layout')

@@ -62,6 +62,7 @@ const LOAD_CODES = ['invalid-name', 'not-found', 'unsupported', 'not-synced', 'u
 const NODE_REASONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^IPFS is read from public gateways/, 'switched-off'],
   [/^a test build/, 'test-build'],
+  [/^your system's proxy asks for a sign-in of a kind/, 'proxy-sign-in-kind'],
   [/^your system's proxy asks for a sign-in/, 'proxy-sign-in'],
   [/goes through the tunnel/, 'tunnel'],
   [/is missing from/, 'files-missing'],
@@ -158,7 +159,7 @@ export function ethNamesWords (eth: EthNames): string[] {
     `Checkpoint: ${from}${checkpoint.problem === null ? '' : `; unusable: ${checkpoint.problem}`}${checkpoint.fetchProblem === null ? '' : `; the last fetch failed: ${checkpoint.fetchProblem}`}.`,
     clockWords(eth.clock),
     ...(own.length === 0 ? [] : [`The person uses their own ${own.join(' and ')} servers; those are not counted.`]),
-    ...eth.servers.map((s) => `${ROLE_WORDS[s.role]} ${String(s.place)}: answered ${String(s.answered)}, refused ${String(s.refused)}, silent ${String(s.silent)}, name not found ${String(s.nameNotFound)}, unreachable ${String(s.unreachable)}.`),
+    ...eth.servers.map((s) => `${ROLE_WORDS[s.role]} ${String(s.place)}: answered ${String(s.answered)}, stopped part way ${String(s.cut)}, refused ${String(s.refused)}, silent ${String(s.silent)}, name not found ${String(s.nameNotFound)}, unreachable ${String(s.unreachable)}.`),
     `Secure DNS: set to ${secureDns.setting}; answering now: ${ANSWERING_WORDS[secureDns.answering] ?? secureDns.answering}${secureDns.forSeconds === null ? '' : `, for ${String(secureDns.forSeconds)} s`}${secureDns.failedTries === null || secureDns.failedTries === 0 ? '' : ` after ${String(secureDns.failedTries)} failed ${secureDns.failedTries === 1 ? 'try' : 'tries'}`}.`,
     lookupWords('IPFS', eth.nodeDns.ipfs),
     lookupWords('Swarm', eth.nodeDns.swarm),

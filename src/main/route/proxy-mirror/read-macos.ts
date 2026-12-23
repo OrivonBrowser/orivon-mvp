@@ -94,5 +94,5 @@ export function parseMacosSettings (output: string): SystemSettings {
   }
   if (rules.length === 0) return { kind: discovering ? 'detect' : 'none' }
   const listed = dictionary.exceptions.map((entry) => entry.trim()).filter((entry) => entry !== '')
-  return { kind: 'manual', proxyRules: rules.join(';'), exceptions: on('ExcludeSimpleHostnames') ? ['<local>', ...listed] : listed }
+  return { kind: 'manual', proxyRules: rules.join(';'), exceptions: on('ExcludeSimpleHostnames') ? ['<local>', ...listed] : listed, ...(discovering ? { detect: true } : {}) }
 }

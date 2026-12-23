@@ -10,16 +10,18 @@ import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
 import { GUEST_DATA_DIR } from './kind.js'
 import type { Fetcher, NodeKind, Readiness } from './kind.js'
 import { PinMismatch, loadComponent } from './component.js'
-import type { LoaderSeams } from './component.js'
+import type { LoadedComponent, LoaderSeams } from './component.js'
 import { createConfinedFs } from './node-fs.js'
 import { createNodeNet } from './node-net.js'
 import { REAL } from './node-net.js'
 import type { NodeNetDeps } from './node-net.js'
 import { createNodeLookup } from './node-dns.js'
+import { runOverStore } from './store-recovery.js'
 import { certifiesName } from './name-certificate.js'
 import { createRoutedNetDeps } from './node-route.js'
 import { createProxiedNetDeps } from './node-proxy.js'
 import type { WaySource } from './way-source.js'
+import type { SignInSource } from './node-sign-in.js'
 import { bindThroughNat64, throughNat64 } from './node-nat64.js'
 import { bindUdp } from '../../broker/adapters/udp-adapter.js'
 import type { RouteSource } from './node-route.js'
@@ -36,6 +38,8 @@ export interface NodeServiceDeps {
   readonly route?: RouteSource
   /** Which way the system sends each connection, for a node started with `proxied`: the process asks main (way-source.ts). Such a node with no way to ask has no network. */
   readonly ways?: WaySource
+  /** The person's answers to a proxy that wants a sign-in: the process asks main (node-sign-in.ts). */
+  readonly signIn?: SignInSource
   /** The fetch behind the node's DNS-over-HTTPS lookups, which only ever reaches `config.dohEndpoints`; the process's own `fetch` by default. */
   readonly dohFetch?: WebFetch
   /** The system's trusted roots that Node's list lacks, for a kind with an `extraRootsFile`. */
@@ -45,6 +49,8 @@ export interface NodeServiceDeps {
   /** Every log line the node writes, as it writes it. */
   readonly onLog?: (line: string) => void
   readonly pollEveryMs?: number
+  /** Waits between runs of a node whose store could not be used; a test replaces it. */
+  readonly wait?: (ms: number) => Promise<void>
   /** Test seams of the component loader. */
   readonly loader?: LoaderSeams
 }
@@ -101,33 +107,49 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
     deps.onLog?.(line)
   }
   let portTaken = false
-  let imports: ReturnType<typeof componentImports>
+  /** The component with its own files, network and streams: one for each run. */
+  const load = async (args: readonly string[]): Promise<LoadedComponent> => {
+    let imports: ReturnType<typeof componentImports>
+    try {
+      imports = componentImports({
+        fs: await createConfinedFs(config.dataDir),
+        net: createNodeNet(config.apiPort, deps.net ?? netFor(config, deps, deps.onLog), { apiPortTaken: () => { portTaken = true }, ...(config.routed === true ? {} : { noPeerReached: () => { post({ type: 'no-peer-reached' }) } }) }),
+        preopens: { [GUEST_DATA_DIR]: '/orivon/app' },
+        args: [...args],
+        env: {},
+        stdin: new InputStream(async () => new Uint8Array(0)),
+        stdout: lineSink(onLine),
+        stderr: lineSink(onLine)
+      })
+      const clockLead = deps.clockLead
+      if (clockLead !== undefined) imports['wasi:clocks/wall-clock'] = movedWallClock(imports['wasi:clocks/wall-clock'] as unknown as WallClock, clockLead)
+    } catch (error) {
+      post({ type: 'failed', stage: 'start', message: `could not set up the node's files and network: ${describe(error)}` })
+      throw error
+    }
+    try {
+      return await loadComponent(config.componentDir, config.componentName, config.files, imports, deps.loader)
+    } catch (error) {
+      post({ type: 'failed', stage: error instanceof PinMismatch ? 'artifact' : 'compile', message: describe(error) })
+      throw error
+    }
+  }
+  let args: readonly string[]
   try {
-    imports = componentImports({
-      fs: await createConfinedFs(config.dataDir),
-      net: createNodeNet(config.apiPort, deps.net ?? netFor(config, deps, deps.onLog), { apiPortTaken: () => { portTaken = true }, ...(config.routed === true ? {} : { noPeerReached: () => { post({ type: 'no-peer-reached' }) } }) }),
-      preopens: { [GUEST_DATA_DIR]: '/orivon/app' },
-      args: kind.arguments(config),
-      env: {},
-      stdin: new InputStream(async () => new Uint8Array(0)),
-      stdout: lineSink(onLine),
-      stderr: lineSink(onLine)
-    })
-    const clockLead = deps.clockLead
-    if (clockLead !== undefined) imports['wasi:clocks/wall-clock'] = movedWallClock(imports['wasi:clocks/wall-clock'] as unknown as WallClock, clockLead)
+    args = kind.arguments(config)
+    const unfit = await kind.store?.unfit?.(config.dataDir)
+    if (kind.store !== undefined && unfit !== undefined) {
+      console.warn(`[${kind.name}] ${unfit}; keeping its store in memory for this run`)
+      args = kind.store.withoutStore(args)
+    }
   } catch (error) {
     post({ type: 'failed', stage: 'start', message: `could not set up the node's files and network: ${describe(error)}` })
     throw error
   }
-  let loaded
-  try {
-    loaded = await loadComponent(config.componentDir, config.componentName, config.files, imports, deps.loader)
-  } catch (error) {
-    post({ type: 'failed', stage: error instanceof PinMismatch ? 'artifact' : 'compile', message: describe(error) })
-    throw error
-  }
+  let first: LoadedComponent | undefined = await load(args)
 
-  deps.onLog?.(`compiled the component in ${String(Math.round(loaded.compileMs))} ms`)
+  const compileMs = first.compileMs
+  deps.onLog?.(`compiled the component in ${String(Math.round(compileMs))} ms`)
   let stopped = false
   readiness = kind.watchReadiness({
     base: `http://127.0.0.1:${String(config.apiPort)}`,
@@ -136,9 +158,24 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
     everyMs: deps.pollEveryMs ?? 1_000
   })
 
-  const finished = loaded.run().then(
-    (code) => {
-      if (!stopped) post(runEnded(portTaken, config.apiPort, `the node stopped with exit code ${String(code)}${tail.length > 0 ? `: ${tail.slice(-3).join(' | ')}` : ''}`))
+  const store = kind.store
+  const finished = runOverStore({
+    args,
+    store: store === undefined ? undefined : { ...store, remove: async () => { await store.remove(config.dataDir) } },
+    run: async (withArgs) => {
+      const loaded = first ?? await load(withArgs)
+      first = undefined
+      tail.length = 0
+      return { code: await loaded.run(), lines: [...tail] }
+    },
+    prepare: async () => { await kind.prepare(config.dataDir, config.apiPort) },
+    stopped: () => stopped,
+    wait: deps.wait ?? (async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) }),
+    // Written to the browser's log, so a report says what happened to the node.
+    log: (line) => { console.warn(`[${kind.name}] ${line}`) }
+  }).then(
+    ({ code, lines }) => {
+      if (!stopped) post(runEnded(portTaken, config.apiPort, `the node stopped with exit code ${String(code)}${lines.length > 0 ? `: ${lines.slice(-3).join(' | ')}` : ''}`))
       return code
     },
     (error: unknown) => {
@@ -149,7 +186,7 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
 
   return {
     finished,
-    compileMs: loaded.compileMs,
+    compileMs,
     stop: () => {
       stopped = true
       readiness?.stop()
@@ -182,7 +219,7 @@ function netFor (config: LocalNodeConfig, deps: NodeServiceDeps, trace: ((line: 
   const report = (reading: NodeDnsReading): void => { deps.post({ type: 'dns', reading }) }
   if (config.proxied === true) {
     if (deps.ways === undefined) throw new Error('the system has a proxy, and this process has no way to ask which way it sends a connection')
-    const proxied = createProxiedNetDeps(deps.ways.ask, config.dohEndpoints ?? [], { log, report, onSignIn: () => { deps.post({ type: 'proxy-sign-in' }) }, ...(trace === undefined ? {} : { trace }) })
+    const proxied = createProxiedNetDeps(deps.ways.ask, config.dohEndpoints ?? [], { log, report, ...(deps.signIn === undefined ? {} : { signIn: deps.signIn }), onSignIn: (unsupported) => { deps.post({ type: 'proxy-sign-in', ...(unsupported ? { unsupported } : {}) }) }, ...(trace === undefined ? {} : { trace }) })
     deps.ways.onReset(proxied.reset)
     return proxied.deps
   }

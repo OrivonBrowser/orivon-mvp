@@ -16,13 +16,15 @@ export interface LightClientConfigDeps {
   readonly servers: EthServers
   /** Whether a server was found unreachable lately (`VerifierStore.beaconSilent`). */
   readonly beaconSilent?: (server: string) => boolean
+  /** Whether a server was found lately to stop part way through a long answer (`VerifierStore.beaconCut`). */
+  readonly beaconCut?: (server: string) => boolean
 }
 
 /** Why there is no light client with no usable checkpoint, and when one is asked for again: what a host is started with, and what a running one is told. */
-export function noCheckpoint (choice: Extract<CheckpointChoice, { ok: false }>, renewal: Omit<LightClientConfigDeps['renewal'], 'chooseForStart'>, servers: EthServers): { readonly reason: string, readonly retryAt: number | undefined } {
+export function noCheckpoint (choice: Extract<CheckpointChoice, { ok: false }>, renewal: Omit<LightClientConfigDeps['renewal'], 'chooseForStart'>, servers: EthServers): { readonly reason: string, readonly retryAt: number | undefined, readonly cutShort?: true } {
   // A checkpoint is fetched again later, but a clock further off than is made up for does not set itself right.
   const retryAt = renewal.problem() === 'clock-off' ? undefined : renewal.retryAt?.()
-  return { reason: `the Ethereum light client cannot start: ${checkpointProblem(choice, renewal.problem(), servers.own.consensus, renewal.clockLeadMs(), renewal.silent?.())}`, retryAt }
+  return { reason: `the Ethereum light client cannot start: ${checkpointProblem(choice, renewal.problem(), servers.own.consensus, renewal.clockLeadMs(), renewal.silent?.())}`, retryAt, ...(renewal.problem() === 'cut-short' && { cutShort: true as const }) }
 }
 
 /** Tells a running host, started with no checkpoint, that there is none still; nothing once there is one. */
@@ -31,7 +33,7 @@ export function tellNoCheckpoint (host: { readonly send: (notice: LightClientOff
   if (!choice.ok) host.send({ type: 'light-client-off', ...noCheckpoint(choice, renewal, servers) })
 }
 
-export async function lightClientConfig (deps: LightClientConfigDeps): Promise<Pick<HostConfig, 'lightClient' | 'lightClientOff' | 'lightClientOffRetryAt'>> {
+export async function lightClientConfig (deps: LightClientConfigDeps): Promise<Pick<HostConfig, 'lightClient' | 'lightClientOff' | 'lightClientOffRetryAt' | 'lightClientOffCut'>> {
   if (deps.switchedOff) return { lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off, so no .eth or .og name can be verified' }
   const { servers } = deps
   // The one line the log gets about the person's servers each time the host starts; the address is masked.
@@ -40,8 +42,8 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
   await deps.renewing
   const choice = deps.renewal.chooseForStart()
   if (!choice.ok) {
-    const { reason, retryAt } = noCheckpoint(choice, deps.renewal, servers)
-    return { lightClient: undefined, lightClientOff: reason, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }) }
+    const { reason, retryAt, cutShort } = noCheckpoint(choice, deps.renewal, servers)
+    return { lightClient: undefined, lightClientOff: reason, ...(retryAt !== undefined && { lightClientOffRetryAt: retryAt }), ...(cutShort === true && { lightClientOffCut: true as const }) }
   }
   // A lead main has measured is the host's from the start, so a clock set wrong does not cost its first poll.
   const lead = deps.renewal.clockLeadMs()
@@ -52,6 +54,7 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
       consensusRpc: servers.consensusRpc,
       ...(servers.consensusFallbackRpcs.length > 0 && { consensusFallbackRpcs: servers.consensusFallbackRpcs }),
       ...(servers.consensusFallbackRpcs.length > 0 && deps.beaconSilent?.(servers.consensusRpc) === true && { consensusSilent: true as const }),
+      ...(servers.consensusFallbackRpcs.length > 0 && deps.beaconCut?.(servers.consensusRpc) === true && { consensusCut: true as const }),
       checkpoint: choice.checkpoint.root,
       ...(servers.localEndpoints.length > 0 && { localEndpoints: servers.localEndpoints }),
       ...(servers.own.execution || servers.own.consensus ? { ownServers: servers.own } : {})

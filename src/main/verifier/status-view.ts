@@ -96,7 +96,7 @@ function age (seconds: number): string {
 
 const SOURCE_WORDS = { release: 'shipped with this release', 'this-install': 'last verified on this computer', fetched: 'fetched from beacon servers' } as const
 
-const SILENCE_WORDS = { unreachable: 'did not answer', 'rate-limited': 'asked to be asked less often', malformed: 'gave an answer that could not be read' } as const
+const SILENCE_WORDS = { unreachable: 'did not answer', 'rate-limited': 'asked to be asked less often', malformed: 'gave an answer that could not be read', 'cut-short': 'stopped part way through a longer answer' } as const
 
 const silences = (silent: readonly ToldSilence[]): string => silent.map(({ name, problem }) => `${name} ${SILENCE_WORDS[problem]}`).join(', ')
 
@@ -116,6 +116,7 @@ function fetchFailure (problem: FetchProblem, ownBeacon: boolean, leadMs?: numbe
     case 'clock-off': return `this computer's clock is ${leadMs === undefined ? 'far from the beacon servers\'' : `about ${clockOff(leadMs, 'the beacon')}`}, more than Orivon makes up for; set it in the system's date and time settings`
     case 'wrong-date': return wrongDateReason()
     case 'certificate-refused': return UNTRUSTED_REASON
+    case 'cut-short': return naming('this network stops longer answers part way, so nothing gives the light client its start', silent)
     case 'too-few-servers': return 'fewer than two beacon servers are set'
     case 'no-bootstrap': return `${beaconServer(ownBeacon)} would not start the light client from any recent finalized block`
   }

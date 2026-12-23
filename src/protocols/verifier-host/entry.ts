@@ -83,6 +83,7 @@ function main (): void {
         resolveForCheck: relayed.resolve,
         post,
         startLightClient: startHeliosLightClient,
+        oneConnection: createOutsideFetch(createDirectFetch({ keepAlive: false }), resolveHost),
         fixturesAllowed: FIXTURES_ALLOWED,
         directFetch: createDirectFetch(),
         ccipFetch: createDirectFetch({ allowPost: true, allowRedirect: true }),
@@ -111,6 +112,10 @@ function main (): void {
     }
     if (message.type === 'network-back') {
       host?.then((running) => { running.networkBack() }, () => {})
+      return
+    }
+    if (message.type === 'proxy-asks') {
+      host?.then((running) => { running.proxyAsks(message.asks) }, () => {})
       return
     }
     if (message.type === 'light-client-off') {

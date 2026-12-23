@@ -14,6 +14,7 @@ import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFile
 import { userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
+import { capRows, frozenEntries, frozenSaid, namesOf } from './eth-canary-cap.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
 import { blockAges, nameOf, table, verdict } from './eth-canary-network-table.mjs'
 import { startInspector } from './eth-canary-inspect.mjs'
@@ -52,11 +53,12 @@ const CHECKPOINTS = [BEACON_1, BEACON_2, 'mainnet-checkpoint-sync.stakely.io']
  * when the page asks for its first file, `filtered` what a provider's own DNS answers some names with (eth-canary-filter.mjs),
  * `inspect` a program that inspects HTTPS with a root of its own, installed or not (eth-canary-inspect.mjs),
  * `known` why a row is expected to fail today, `limit` a weaker computer and its use measured (eth-canary-weak.mjs),
- * `ipv6` a network with only IPv6 (eth-canary-ipv6.mjs). `onDemand` rows measure, and run only when asked for.
+ * `ipv6` a network with only IPv6 (eth-canary-ipv6.mjs), `cap` whose connections freeze after 16 kB (eth-canary-cap.mjs).
+ * `onDemand` rows measure, and run only when asked for.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
  *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number, webPortsOnly?: 'drop' | 'reject' }, gone?: number, filtered?: Record<string, string | null>, inspect?: 'trusted' | 'untrusted', known?: string,
  *   limit?: { cpu?: number, memoryMb?: number, swapMb?: number, diskMBs?: number }, ipv6?: boolean,
- *   proxy?: { system: string, direct?: boolean, connectPorts?: number[], auth?: boolean },
+ *   cap?: string[] | 'all', proxy?: { system: string, direct?: boolean, connectPorts?: number[], auth?: boolean },
  *   sleep?: { forS: number, duringLoad?: boolean, lateS?: number, awake?: boolean }, onDemand?: boolean }>}
  */
 export const ROWS = [
@@ -109,6 +111,9 @@ export const ROWS = [
 
   // Only DNS and the web's two ports are let out.
   ...WEB_PORTS_ROWS,
+
+  // A national network that freezes long answers, and one that also blocks names and servers.
+  ...capRows({ drop: DOH_HOSTS, ips: DOH_IPS }),
 
   // The system has a proxy.
   ...PROXY_ROWS,
@@ -278,17 +283,18 @@ async function runRow (row, out) {
     const asked = ['src/main/verifier/endpoints.ts', 'src/protocols/ipfs-node/config.ts'].map((file) => readFileSync(file, 'utf8'))
     const known = [...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST]
     setUp(resolver, row.ipv6 === true ? await dualStack(known, resolver) : undefined)
-    sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver, webPortsOnly: block.webPortsOnly, proxy: row.proxy }) })
+    sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver, webPortsOnly: block.webPortsOnly, proxy: row.proxy, cap: row.cap }) })
     if (row.filtered !== undefined) stopFilter = await startFilter({ names: row.filtered, upstream: resolver, listen: OUTER_IP, link: OUTER, resolvConf: `/etc/netns/${NS}/resolv.conf`, sudo, sh })
     if (row.netem !== undefined) slowDown(row.netem)
     if (row.inspect !== undefined) inspector = await startInspector({ listen: OUTER_IP, link: OUTER, trusted: row.inspect === 'trusted', sudo, sh })
     mkdirSync(folder, { recursive: true })
     if (row.proxy !== undefined) proxy = await startRowProxy({ row, folder, sudo, sh })
-    const reached = row.proxy !== undefined ? probeInside({ proxy: row.proxy, control: CONTROL_HOST }, proxy.assignments) : probeInside({ drop, reject, udp: block.udp === true, webPortsOnly: block.webPortsOnly, filtered: row.filtered, ipv6: row.ipv6, root: inspector?.certificate, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
+    const reached = row.proxy !== undefined ? probeInside({ proxy: row.proxy, control: CONTROL_HOST }, proxy.assignments) : probeInside({ drop, reject, udp: block.udp === true, webPortsOnly: block.webPortsOnly, filtered: row.filtered, ipv6: row.ipv6, root: inspector?.certificate, cap: row.cap, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
     outcome.probe = reached
     outcome.notApplied = notApplied(row, reached)
     if (outcome.notApplied !== undefined) return outcome
     proxy?.reset()
+    if (row.cap !== undefined) sudo(['nft', 'flush', 'set', 'inet', TABLE, 'frozen'])
     if (row.clockSeconds !== undefined) {
       // Stopping a time service takes seconds, so the time to set is read after it.
       for (const [file, args] of clockCommands('linux', 0).slice(0, -1)) sh([file, ...args])
@@ -355,6 +361,7 @@ async function runRow (row, out) {
     }
     if (block.liftAfterS !== undefined && (outcome.dropped ?? dropped()) === 0) outcome.notApplied = 'no packet met the outage'
     if (row.clockSeconds !== undefined) outcome.clockOffByMs.push(offBy())
+    if (row.cap !== undefined) outcome.frozen = frozenSaid(frozenEntries(sudo(['nft', '-j', 'list', 'set', 'inet', TABLE, 'frozen'])), await namesOf(known))
     if (trace !== undefined) outcome.deadDials = deadDials(readFileSync(trace, 'utf8'))
     if (proxy !== undefined) {
       const { unasked, ...said } = await proxy.end(known)

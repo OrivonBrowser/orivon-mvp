@@ -6,6 +6,7 @@ import { BEACON_SILENCE_MS, DIRECT_LIGHT_CLIENT_PACE, lightClientPace, paceOn } 
 import { DIRECT_ROUTE } from '../../../route-pace.js'
 import { failoverBeacon } from '../beacon-failover.js'
 import { correctedNow, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { CUT_SHORT } from '../rpc-failover.js'
 import { FINALITY_FRESH_MS, MAX_HEAD_AGE_MS } from '../older-head.js'
 
 const NAME = 'https://direct-consensus.orivon.invalid'
@@ -214,6 +215,72 @@ describe('failoverBeacon, a body that stops arriving', () => {
     expect(stops.requests()).toBe(1)
     expect(whole.requests()).toBe(4)
     expect(cooled).toEqual([stops.url])
+  })
+
+  describe('and the requests after it', () => {
+    const FINALITY = '/eth/v1/beacon/light_client/finality_update'
+    const BLOCK = '/eth/v2/beacon/blocks/9'
+    /** A's long answers stop part way; what else is asked goes to `B` through `answerB`. */
+    const network = (answerB: () => Response = () => new Response('{"data":"b"}')): { fetch: (url: string, init?: RequestInit) => Promise<Response>, asked: string[] } => {
+      const asked: string[] = []
+      return {
+        asked,
+        fetch: async (url) => {
+          asked.push(new URL(url).hostname[0]! + (url.endsWith(FINALITY) ? ' short' : ' long'))
+          if (!url.startsWith(A)) return answerB()
+          return url.endsWith(FINALITY) ? new Response('{"data":"a"}') : new Response(new ReadableStream({ start: (controller) => { controller.enqueue(new TextEncoder().encode('{"da')) } }))
+        }
+      }
+    }
+    const beacon = (n: ReturnType<typeof network>, options: Parameters<typeof failoverBeacon>[7] = {}, heard?: Array<string | undefined>): ((path: string) => Promise<Response>) => {
+      const through = failoverBeacon([A, B], NAME, n.fetch, SILENCE_MS, undefined, (server, problem) => { if (server === A) heard?.push(problem) }, undefined, options)
+      return async (path) => await through(`${NAME}${path}`, { method: 'GET' })
+    }
+
+    it('ask it only for the short ones, each on a connection of its own', async () => {
+      const n = network()
+      const alone: string[] = []
+      const heard: Array<string | undefined> = []
+      const get = beacon(n, { oneConnection: async (url) => { alone.push(url); return new Response('{"data":"a"}') } }, heard)
+      await get(PATH)
+      expect(heard).toEqual([CUT_SHORT])
+      await get(BLOCK)
+      expect(await (await get(FINALITY)).json()).toEqual({ data: 'a' })
+      expect(n.asked).toEqual(['a long', 'b long', 'b long'])
+      expect(alone).toEqual([`${A}${FINALITY}`])
+    })
+
+    it('wait out a limit of the other server rather than ask it', async () => {
+      let limits = 1
+      const n = network(() => limits-- > 0 ? new Response('{}', { status: 429, headers: { 'retry-after': '0' } }) : new Response('{"data":"b"}'))
+      expect((await beacon(n, { cutBefore: [A] })(BLOCK)).status).toBe(200)
+      expect(n.asked).toEqual(['b long', 'b long'])
+    })
+
+    it('ask it for a long one when every other server has failed', async () => {
+      const n = network(() => new Response('{}', { status: 404 }))
+      expect((await beacon(n, { cutBefore: [A] })(BLOCK)).status).toBe(404)
+      expect(n.asked.slice(0, 2)).toEqual(['b long', 'a long'])
+    })
+
+    it('give up on the only server left to ask when it stops as well', async () => {
+      const n = network(() => new Response(new ReadableStream({ start: (controller) => { controller.enqueue(new TextEncoder().encode('{"da')) } })))
+      await expect(beacon(n, { cutBefore: [A] })(BLOCK)).rejects.toThrow('no beacon server answered')
+    })
+
+    it('ask every server when all of them were cut', async () => {
+      const n = network()
+      expect((await beacon(n, { cutBefore: [A, B] })(BLOCK)).status).toBe(200)
+      expect(n.asked).toEqual(['a long', 'b long'])
+    })
+
+    it('say which server gave a long answer whole', async () => {
+      const whole: string[] = []
+      const get = beacon(network(), { arrivedWhole: (server) => { whole.push(server) } })
+      await get(FINALITY)
+      await get(BLOCK)
+      expect(whole).toEqual([B])
+    })
   })
 
   it('is given a silence far shorter than a .eth load waits, on a direct connection', () => {

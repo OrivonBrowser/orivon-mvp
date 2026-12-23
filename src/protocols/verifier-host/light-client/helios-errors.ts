@@ -52,6 +52,9 @@ export function noBlockGiven (error: unknown): boolean {
   return seconds !== undefined && Date.now() / 1000 - seconds < BEACON_GENESIS_S
 }
 
+/** What Settings and a .eth error page say when every beacon server's longer answers stopped part way. */
+export const CUT_SHORT_REASON = 'no beacon server\'s longer answers arrive whole on this network, though short ones do, so the light client has nothing to start from: it cuts connections short'
+
 /** What Settings and a .eth error page say when the light client was given no block. */
 export const NO_BLOCK_REASON = 'no beacon server gave a block of the chain, so the light client has none to start from'
 
@@ -88,7 +91,7 @@ export function olderHeadReason (minutes: number): string {
 }
 
 /** Why the light client failed to start, as one of these words: what a bug report says in place of Helios's text. */
-export const LIGHT_CLIENT_FAILURES = ['clock-behind', 'clock-ahead', 'wrong-date', 'certificate-refused', 'server-behind', 'no-block', 'wrong-chain', 'own-servers', 'bootstrap-missing', 'bootstrap-unfetched', 'sync-timeout', 'proof-failed', 'other'] as const
+export const LIGHT_CLIENT_FAILURES = ['clock-behind', 'clock-ahead', 'wrong-date', 'certificate-refused', 'server-behind', 'no-block', 'wrong-chain', 'own-servers', 'bootstrap-missing', 'bootstrap-unfetched', 'cut-short', 'sync-timeout', 'proof-failed', 'other'] as const
 export type LightClientFailure = typeof LIGHT_CLIENT_FAILURES[number]
 
 /** `measuredLeadMs`: how far the servers said this computer's clock is behind theirs, when they were asked and could say. */

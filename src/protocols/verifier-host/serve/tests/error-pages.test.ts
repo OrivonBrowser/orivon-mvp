@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reloadSeconds, renderErrorPage } from '../error-pages.js'
+import { CUT_SHORT_PAGE, reloadSeconds, renderCutShortPage, renderErrorPage, renderProxyAsksPage } from '../error-pages.js'
 
 describe('the error page', () => {
   it('offers the gateways with the link it was given, and says what they would see and that nothing was sent', () => {
@@ -40,5 +40,36 @@ describe('an error page for a failure that passes by itself', () => {
     expect(reloadSeconds(0)).toBe(3)
     expect(reloadSeconds(3_000)).toBe(4)
     expect(reloadSeconds(299_500)).toBe(301)
+  })
+})
+
+describe('the page while a proxy asks for a sign-in nobody gave', () => {
+  it.each(['not-synced', 'unavailable'] as const)('says so for %s, with a button to be asked again and no reload of its own', (failure) => {
+    const page = renderProxyAsksPage(failure, 'https://a.eth/<x>')
+    expect(page?.status).toBe(renderErrorPage(failure, 'x', 'd').status)
+    expect(page?.html).toContain('<h1>Your proxy asks for a sign-in</h1>')
+    expect(page?.html).toContain('<a class="retry" id="sign-in-to-proxy" href="">Sign in to the proxy</a>')
+    expect(page?.html).toContain('https://a.eth/&#60;x&#62;')
+    expect(page?.html).not.toMatch(/refresh|<script|Load through public gateways/)
+  })
+
+  it.each(['not-found', 'unverifiable', 'invalid-name', 'unsupported'] as const)('is not shown for %s, which a sign-in would not change', (failure) => {
+    expect(renderProxyAsksPage(failure, 'x')).toBeUndefined()
+  })
+})
+
+describe('the page of a network that cuts every long answer', () => {
+  it('says so, and what gets past it, for a failure another network would change', () => {
+    for (const failure of ['not-synced', 'unavailable'] as const) {
+      const page = renderCutShortPage(failure, 'https://a.eth/<x>', 'why & what', 61)
+      expect(page?.html).toContain(CUT_SHORT_PAGE.title)
+      expect(page?.html).toContain('A VPN or a tunnel')
+      expect(page?.html).toContain('content="61"')
+      expect(page?.html).toContain('a.eth/&#60;x&#62;')
+      expect(page?.html).toContain('why &#38; what')
+      expect(page?.html).not.toContain('in a moment')
+    }
+    expect(renderCutShortPage('unverifiable', 'x', 'y')).toBeUndefined()
+    expect(renderCutShortPage('not-found', 'x', 'y')).toBeUndefined()
   })
 })

@@ -3,7 +3,7 @@
 **What lives here.** `light-client.ts` (Helios, behind one EIP-1193 provider), `helios-errors.ts`,
 `beacon-failover.ts` (the same for the beacon servers: what counts as an answer, and how long one may be silent), `rpc-failover.ts` (asking execution RPCs in turn per request, hedging a slow one, giving up on one that hangs, asking one that failed last, and keeping why each one failed), `rate-limited.ts` (waiting for a beacon server that says it is asked too often), `server-reads.ts` (a provider that sends `eth_getLogs` and `eth_getTransactionByHash` to the same servers through that failover, for the history Helios cannot prove), `server-tally.ts` (how often each server answered, refused, stayed silent or could not be found, by its place in the list, which a bug report states), `older-head.ts` (the newest block while only a fallback beacon server answers),
 `clock.ts` (a computer whose clock
-is behind or ahead of the chain), and five files about the servers' addresses: `lane-names.ts` (the names Helios is given and the
+is behind or ahead of the chain), and six files about the servers and their addresses: `lane-dispatcher.ts` (the one global `fetch` Helios sees, handing each request to the lane it names), `lane-names.ts` (the names Helios is given and the
 words it says back), `lane-fetch.ts` (which fetch carries a request to which server), `endpoint-mask.ts` (an address shown masked)
 and `chain-check.ts` (a server that is not Ethereum mainnet), and `server-address.ts` (what an address the person types may be, and why one is
 refused: pure code, which the settings store and the Settings page apply before the host ever sees an address, and which holds

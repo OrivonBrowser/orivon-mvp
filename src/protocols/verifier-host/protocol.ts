@@ -31,6 +31,8 @@ export interface LightClientConfig {
   readonly consensusFallbackRpcs?: readonly string[]
   /** `consensusRpc` was found unreachable lately: it is asked after the others until it answers the request that tries it again. */
   readonly consensusSilent?: true
+  /** `consensusRpc` was found lately to stop part way through a long answer: only what is short is asked of it. */
+  readonly consensusCut?: true
   /** A finalized beacon block root, chosen by the shell. */
   readonly checkpoint: string
   /**
@@ -198,6 +200,10 @@ export interface HostConfig {
    * request is handed to the shell.
    */
   readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
+  /** With no light client: no checkpoint could be fetched because this network stops every longer answer part way. */
+  readonly lightClientOffCut?: true
+  /** The system's proxy asks for a sign-in nobody has given, as of this start; `proxy-asks` says when that changes. */
+  readonly proxyAsks?: true
 }
 
 export type LightClientState =
@@ -240,7 +246,7 @@ export interface HostReplies {
 }
 
 /** A host started with no light client has none still: the reason its names' pages give from here on, and when the shell asks again (`HostConfig.lightClientOffRetryAt`). */
-export interface LightClientOffNotice { readonly type: 'light-client-off', readonly reason: string, readonly retryAt: number | undefined }
+export interface LightClientOffNotice { readonly type: 'light-client-off', readonly reason: string, readonly retryAt: number | undefined, readonly cutShort?: true }
 
 export type ToHost =
   | { readonly type: 'start', readonly config: HostConfig }
@@ -250,6 +256,8 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The computer is back online: a light client that failed tries again now. */
   | { readonly type: 'network-back' }
+  /** The system's proxy asks for a sign-in nobody has given, which a page that fails meanwhile says; or no longer does. */
+  | { readonly type: 'proxy-asks', readonly asks: boolean }
   | LightClientOffNotice
   | ShellServes
   | RelayToHost
@@ -271,8 +279,8 @@ export type FromHost =
   | { readonly type: 'status', readonly status: LightClientState }
   /** How each Ethereum server the light client asks has answered since this host started: counts by place in the list, for a bug report. */
   | { readonly type: 'eth-servers', readonly servers: readonly ServerCounts[] }
-  /** The first beacon server gave nothing while another answered (`silent`), or has answered again. */
-  | { readonly type: 'beacon-reach', readonly silent: boolean }
+  /** The first beacon server gave nothing while another answered (`silent`), or has answered again; `cut`: it stopped part way through a long answer that another gave whole. */
+  | { readonly type: 'beacon-reach', readonly silent: boolean, readonly cut?: true }
   | EthPageLoad
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
