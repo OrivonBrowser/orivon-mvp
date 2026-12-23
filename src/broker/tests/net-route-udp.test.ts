@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
 import { APP, baseDeps, okListenedServer, okUdpSocket } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
+import { withoutIntegrationNames, withoutNames } from '../../main/route/integration-names.js'
 import { datagramTo, fakeUdp, recordedRoute, registerAndGrant, routedBroker } from './net-route.test-helpers.js'
 import type { Datagram } from '../../contracts/index.js'
 import type { BoundUdpSocket } from '../broker-contracts.js'
@@ -45,6 +46,21 @@ describe('udp.send for a routed app', () => {
     expect(udpOpened.count).toBe(0)
   })
 
+  it('sends one to this machine where each read of the route gives another object, as a wrapped one does', async () => {
+    let reads = 0
+    const { route } = recordedRoute({ udp: fakeUdp() })
+    const routeFor = () => {
+      // A send that never settles on a route would hold this thread for good, the test's own time limit included.
+      if (++reads > 1_000) throw new Error('the route is read without end')
+      return { ...route }
+    }
+    const rawSend = vi.fn(async () => ({ sent: true } as const))
+    const socket = await boundSocket(createBroker(baseDeps({ ...noLocalNetwork(), routeFor, bind: async () => okUdpSocket({ send: rawSend }) })))
+
+    await expect(socket.send(datagramTo('127.0.0.1', 5000))).resolves.toEqual({ sent: true })
+    expect(rawSend).toHaveBeenCalledTimes(1)
+  })
+
   it('sends anything else through the route, by the name the app gave, with no local resolve', async () => {
     const udp = fakeUdp()
     const { route, udpOpened } = recordedRoute({ udp })
@@ -74,6 +90,19 @@ describe('udp.send for a routed app', () => {
     expect(udpOpened.count).toBe(0)
     await expect(socket.send({ ...datagramTo('127.0.0.1', 5000), ttl: 3 })).resolves.toEqual({ sent: true })
     expect(rawSend).toHaveBeenCalledWith(expect.objectContaining({ ttl: 3 }))
+  })
+
+  it('keeps one channel for every datagram through a route as the browser hands it out, wrapped so that it refuses some names', async () => {
+    const udp = fakeUdp()
+    const { route, udpOpened } = recordedRoute({ udp })
+    const routeFor = withoutNames(withoutIntegrationNames((key) => key === APP ? route : undefined), () => false)
+    const socket = await boundSocket(createBroker(baseDeps({ ...noLocalNetwork(), routeFor, bind: async () => okUdpSocket() })))
+
+    for (const byte of [1, 2, 3]) expect(await socket.send(datagramTo('93.184.216.34', 4000, [byte]))).toEqual({ sent: true })
+
+    expect(udp.sent.map(({ data }) => data[0])).toEqual([1, 2, 3])
+    expect(udpOpened.count).toBe(1)
+    expect(udp.close).not.toHaveBeenCalled()
   })
 
   it('refuses a destination the grant does not cover, and a private literal under a wildcard', async () => {

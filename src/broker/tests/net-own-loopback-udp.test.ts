@@ -118,6 +118,18 @@ describe('orivon.net.udpBind keeps apps off Orivon\'s own loopback ports', () =>
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('reads them for a peer whose decision is remembered too: the payload never reaches a port held since, and the port kept closed gets the empty datagram', async () => {
+    const held = new Set<number>()
+    const send = vi.fn(async (_sent: Datagram) => ({ sent: true as const }))
+    const proxyConfigured = Object.assign(async () => false, { known: () => false })
+    const broker = await brokerWith({ proxyConfigured, bind: async () => okUdpSocket({ send }), ownLoopbackPort: (port) => held.has(port), closedPort: { current: () => KEPT, taken: vi.fn() } })
+    const socket = await broker.net.udpBind(APP, { port: 0, scope: 'local' })
+    for (let i = 0; i < 3; i += 1) await socket.send(datagram({ port: OWN_PORT }))
+    held.add(OWN_PORT)
+    expect(await socket.send(datagram({ port: OWN_PORT }))).toEqual({ sent: true })
+    expect(send.mock.calls.map(([sent]) => [sent.port, sent.data.byteLength])).toEqual([[OWN_PORT, 1], [OWN_PORT, 1], [OWN_PORT, 1], [KEPT, 0]])
+  })
+
   it('refuses to bind a port that is held for another principal, and binds the port it is asked for when the check says it is its own', async () => {
     const bind = vi.fn(async () => okUdpSocket())
     const broker = await brokerWith({ bind: skippingTaken.bind(bind), ownLoopbackPort: (port, caller) => port === OWN_PORT && caller !== APP })

@@ -1,8 +1,11 @@
 # `src/shared/`: helpers needed on both sides of a trust boundary
 
-**Empty by design.** It exists so that Rule 3 of
-[`code-guidelines.md`](../../docs/development/code-guidelines.md) has a legal answer, not
-because anything needs to live here yet.
+**One file, and small by design.** It exists so that Rule 3 of
+[`code-guidelines.md`](../../docs/development/code-guidelines.md) has a legal answer.
+
+| File | Why both sides need it |
+|---|---|
+| [`datagram-batch.ts`](datagram-batch.ts) | The format in which several UDP datagrams cross between the broker and a page's preload as one message: its types for both, its two functions for the broker. The page's own end is in [`../preload/surface/main-world-udp.ts`](../preload/surface/main-world-udp.ts), which is serialised into the page and can import nothing |
 
 **What lives here.** Pure, dependency-free helpers that **more than one stream genuinely needs**
 and that no single stream can own: byte and string utilities, encoding primitives, small
@@ -51,8 +54,8 @@ later. Extract when the *reason* is shared.
 
 ## Known candidates
 
-**None.** Every duplicate found in the tree so far sat inside a single directory and belongs
+**No other.** Every duplicate found in the tree so far sat inside a single directory and belongs
 there: `concat`/`encodeField`, for instance, both live in
 [`policy/bytes.ts`](../broker/policy/bytes.ts), because both callers are in `src/broker/policy/`.
-Nothing in the current tree crosses the `src/broker/` <-> `src/preload/` boundary this directory
+Nothing else in the current tree crosses the `src/broker/` <-> `src/preload/` boundary this directory
 exists to serve.

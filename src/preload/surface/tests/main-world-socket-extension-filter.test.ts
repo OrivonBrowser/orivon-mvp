@@ -233,7 +233,7 @@ describe('installOrivon: real caller attribution', () => {
     const switchedOff = sources.filter((name) => /installOrivon\([\s\S]*?,\s*target,\s*false\)/.test(read(name)))
     expect(switchedOff).toEqual(['child-host.ts'])
     // The serialised main-world call hands installOrivon its bridge and limits and nothing else.
-    expect(read('surface/orivon.ts')).toMatch(/func: installOrivon,\s*args: \[bridge, \{[^}]*\}\]/)
+    expect(read('surface/orivon.ts')).toMatch(/func: installOrivon,\s*args: \[bridge, limits\] \}\)/)
   })
 
   it('fs.readFileSync (the one synchronous method) throws synchronously on refusal, never a rejection', () => {

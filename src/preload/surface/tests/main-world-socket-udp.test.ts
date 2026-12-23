@@ -7,7 +7,10 @@
 import { describe, expect, it } from 'vitest'
 import type { MainWorldDatagram } from '../main-world-bridges.js'
 import type { SendRefusal } from '../../../contracts/handles.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, tick, installWithStreams } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+
+/** What a page writes and reads in one turn is told as it ends. */
+const turn = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
 
 describe('installOrivon -- net.udpBind', () => {
   function bindTarget (udp = fakeUdpBridgeResult()): {
@@ -70,6 +73,7 @@ describe('installOrivon -- net.udpBind', () => {
     const writer = (socket.writable as WritableStream<MainWorldDatagram>).getWriter()
 
     await writer.write({ data: new Uint8Array([9]), address: '93.184.216.34', port: 6881, family: 'IPv4' })
+    await turn()
 
     expect(udp.sent).toEqual([{ data: new Uint8Array([9]), address: '93.184.216.34', port: 6881, family: 'IPv4' }])
     writer.releaseLock()
@@ -82,7 +86,7 @@ describe('installOrivon -- net.udpBind', () => {
 
     udp.emit({ data: new Uint8Array(12), address: 'a', port: 1, family: 'IPv4' })
     await reader.read()
-    await tick()
+    await turn()
 
     expect(udp.consumed).toContainEqual({ datagrams: 1, bytes: 12 })
     reader.releaseLock()

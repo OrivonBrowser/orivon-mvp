@@ -4,6 +4,7 @@ import { installOrivon } from './main-world-socket.js'
 import { installCodeStreamBuilder } from './main-world-code-stream.js'
 import { installFetchBuilder } from './main-world-fetch.js'
 import { installStreamBuilders } from './main-world-streams.js'
+import { installUdpSockets } from './main-world-udp.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
 import { barePathsBridge, bareRunBridge, readBareVersions } from './bare.js'
@@ -430,20 +431,20 @@ export function exposeOrivon (): void {
 
   const bridge = buildOrivonBridge()
   try {
+    const limits = {
+      readWindowBytes: LIMITS.readWindowBytes,
+      writeWindowBytes: LIMITS.writeWindowBytes,
+      inboundDatagramWindow: LIMITS.inboundDatagramWindow,
+      outboundDatagramWindow: LIMITS.outboundDatagramWindow
+    }
     // Immediately before installOrivon, in the same synchronous turn: they leave the stream builders, the code-stream builder and the
-    // fetch builder on the window, and installOrivon takes them off it (README.md's Design notes).
+    // fetch builder on the window, and installOrivon takes them off it (README.md's Design notes). The UDP builder goes first, for
+    // the stream builders to take.
+    contextBridge.executeInMainWorld({ func: installUdpSockets, args: [limits] })
     contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
     contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
     contextBridge.executeInMainWorld({ func: installFetchBuilder, args: [] })
-    contextBridge.executeInMainWorld({
-      func: installOrivon,
-      args: [bridge, {
-        readWindowBytes: LIMITS.readWindowBytes,
-        writeWindowBytes: LIMITS.writeWindowBytes,
-        inboundDatagramWindow: LIMITS.inboundDatagramWindow,
-        outboundDatagramWindow: LIMITS.outboundDatagramWindow
-      }]
-    })
+    contextBridge.executeInMainWorld({ func: installOrivon, args: [bridge, limits] })
   } catch (error) {
     console.error('[orivon] executeInMainWorld failed; falling back without net', error)
     exposeFallback()

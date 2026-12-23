@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isCreditMessage, isSendMessage, isWriteAbortMessage, isWriteEndMessage, isWriteMessage, parseRendererToBrokerMessage
+  isCreditMessage, isSendMessage, isWriteAbortMessage, isWriteEndMessage, isWriteMessage, parseRendererToBrokerMessage, parseSendMany
 } from '../port-messages.js'
+import { packDatagrams } from '../../../../shared/datagram-batch.js'
 import { LIMITS } from '../../../../contracts/index.js'
 
 const HANDLE = 'handle-1'
@@ -108,5 +109,36 @@ describe('isSendMessage -- ttl', () => {
 
   it.each([0, 256, 1.5, '5', null])('rejects %s', (ttl) => {
     expect(isSendMessage({ ...message, ttl })).toBe(false)
+  })
+})
+
+describe('parseSendMany', () => {
+  const datagrams = [{ data: new Uint8Array(1), address: '127.0.0.1', port: 9 }, { data: new Uint8Array(2), address: '127.0.0.1', port: 9, ttl: 5 }]
+  const message = { kind: 'send-many', handleId: HANDLE, ...packDatagrams(datagrams) }
+  const viewOfMore = (data: Uint8Array): Uint8Array => {
+    const all = new Uint8Array(1 << 20)
+    all.set(data)
+    return all.subarray(0, data.byteLength)
+  }
+
+  it('gives the datagrams of a batch for this handle', () => {
+    expect(parseSendMany(message, HANDLE)).toEqual(datagrams)
+  })
+
+  it('gives the longest datagram there is, to the longest name', () => {
+    const longest = [{ data: new Uint8Array(65507), address: 'a'.repeat(253), port: 9 }]
+    expect(parseSendMany({ ...message, ...packDatagrams(longest) }, HANDLE)).toEqual(longest)
+  })
+
+  it.each<[string, unknown]>([
+    ['null', null],
+    ['another handle', { ...message, handleId: 'another' }],
+    ['another kind', { ...message, kind: 'send' }],
+    ['one longer than a datagram can be', { ...message, ...packDatagrams([{ data: new Uint8Array(65508), address: '127.0.0.1', port: 9 }]) }],
+    ['more bytes than the longest datagram, which one that waits would hold for all', { ...message, ...packDatagrams(Array.from({ length: 2 }, () => ({ data: new Uint8Array(40_000), address: '127.0.0.1', port: 9 }))) }],
+    ['a view of more bytes than that, all of which came', { ...message, data: viewOfMore(message.data) }],
+    ['an address longer than any, which each refusal would say again', { ...message, ...packDatagrams([{ data: new Uint8Array(1), address: 'a'.repeat(254), port: 9 }]) }]
+  ])('gives nothing for %s', (_name, value) => {
+    expect(parseSendMany(value, HANDLE)).toBeUndefined()
   })
 })

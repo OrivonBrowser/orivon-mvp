@@ -97,7 +97,11 @@ export type {
  * rather than go around it with Node's own sockets. Never rejects: an
  * implementation that cannot tell answers true (./transport/proxy-probe.ts).
  */
-export type ProxyProbe = (url: string) => Promise<boolean>
+export interface ProxyProbe {
+  (url: string): Promise<boolean>
+  /** The answer the call would give from what it holds now, or `undefined` when it would have to ask. */
+  readonly known?: (url: string) => boolean | undefined
+}
 
 /**
  * The broker's own surface, distinct from `Orivon` (src/contracts/

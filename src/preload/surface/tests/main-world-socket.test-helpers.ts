@@ -4,11 +4,13 @@
 // out whole, since it is the one concern in that file with no TCP-socket
 // dependency). Not *.test.ts, so vitest does not collect it as its own suite.
 
+import { packDatagrams, unpackDatagrams } from '../../../shared/datagram-batch.js'
 import vm from 'node:vm'
 import { installCodeStreamBuilder } from '../main-world-code-stream.js'
 import { installFetchBuilder } from '../main-world-fetch.js'
 import { installOrivon } from '../main-world-socket.js'
 import { installStreamBuilders } from '../main-world-streams.js'
+import { installUdpSockets } from '../main-world-udp.js'
 import type {
   MainWorldBareWorkerBridge, MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
@@ -19,8 +21,9 @@ import type { BarePaths, SecureListenOptions } from '../../../contracts/index.js
 import type { FileStat, SendRefusal } from '../../../contracts/handles.js'
 import type { ResponseEnvelope } from '../../../contracts/ipc.js'
 
-/** What `exposeOrivon` does in one preload turn: the stream builders, the code-stream builder and the fetch builder onto `target`, then `installOrivon` over them. */
+/** What `exposeOrivon` does in one preload turn: the UDP builder, the stream builders, the code-stream builder and the fetch builder onto `target`, then `installOrivon` over them. */
 export function installWithStreams (bridge: Parameters<typeof installOrivon>[0], limits: Parameters<typeof installOrivon>[1], target: { orivon?: unknown }, attributeCallers = true): void {
+  installUdpSockets(limits, target)
   installStreamBuilders(target)
   installCodeStreamBuilder(target)
   installFetchBuilder(target)
@@ -305,42 +308,60 @@ export function fakeBridge (
   }
 }
 
-/** A MainWorldUdpBridge double whose callbacks the test drives by hand. */
+/** A MainWorldUdpBridge double whose callbacks the test drives by hand. `sent` is every datagram however it was sent; `batches` how many went together. */
 export function fakeUdpBridgeResult (): MainWorldUdpBridge & {
   emit: (datagram: MainWorldDatagram) => void
   emitDropped: (inbound: number, outbound: number) => void
   emitRefusal: (refusal: SendRefusal) => void
   emitEnd: (code?: OrivonErrorCode) => void
   emitFatal: (code: OrivonErrorCode) => void
+  /** Several at once, packed as the broker packs them. */
+  emitMany: (datagrams: readonly MainWorldDatagram[]) => void
+  emitSettled: (count: number) => void
   readonly sent: MainWorldDatagram[]
+  readonly batches: number[]
   readonly consumed: Array<{ datagrams: number, bytes: number }>
 } {
   let onDatagram: (d: MainWorldDatagram) => void = () => {}
+  let onDatagrams: (data: Uint8Array, peers: readonly string[]) => void = () => {}
+  let onSettled: (count: number) => void = () => {}
   let onDropped: (i: number, o: number) => void = () => {}
   let onRefusal: (r: SendRefusal) => void = () => {}
   let onReadEnd: (code: OrivonErrorCode | undefined) => void = () => {}
   let onFatal: (code: OrivonErrorCode) => void = () => {}
   const sent: MainWorldDatagram[] = []
+  const batches: number[] = []
   const consumed: Array<{ datagrams: number, bytes: number }> = []
   return {
     id: 'u1',
     localAddress: '0.0.0.0',
     localPort: 6881,
     onDatagram: (cb) => { onDatagram = cb },
+    onDatagrams: (cb) => { onDatagrams = cb },
+    onSettled: (cb) => { onSettled = cb },
     onReadEnd: (cb) => { onReadEnd = cb },
     onDropped: (cb) => { onDropped = cb },
     onRefusal: (cb) => { onRefusal = cb },
     onFatal: (cb) => { onFatal = cb },
     reportConsumed: (datagrams, bytes) => { consumed.push({ datagrams, bytes }) },
     send: async (datagram) => { sent.push(datagram) },
+    sendMany: (data, peers, count) => {
+      const datagrams = unpackDatagrams({ data, peers }) ?? []
+      if (datagrams.length !== count) throw new Error(`a batch of ${datagrams.length} said it had ${count}`)
+      batches.push(count)
+      sent.push(...datagrams.map((datagram) => ({ ...datagram, data: datagram.data.slice(), family: datagram.address.includes(':') ? 'IPv6' as const : 'IPv4' as const })))
+    },
     closed: new Promise<void>(() => {}),
     close: async () => {},
     emit: (datagram) => { onDatagram(datagram) },
+    emitMany: (datagrams) => { const { data, peers } = packDatagrams(datagrams); onDatagrams(data, peers) },
+    emitSettled: (count) => { onSettled(count) },
     emitDropped: (inbound, outbound) => { onDropped(inbound, outbound) },
     emitRefusal: (refusal) => { onRefusal(refusal) },
     emitEnd: (code) => { onReadEnd(code) },
     emitFatal: (code) => { onFatal(code) },
     sent,
+    batches,
     consumed
   }
 }

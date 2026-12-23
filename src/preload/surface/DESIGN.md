@@ -69,3 +69,23 @@ code. Dropping every frame so named would protect little: code still reaches the
 an `await`), through inline code of another document of the same origin (an iframe, a popup) and through an address the page moved to and back from with `history.replaceState`. It would
 also break every caller that is inline alone: a single-file dApp, an `ethereum.on` listener written inline. So the filter stays one rule, a loaded script's address or an extension's, and
 the route is an accepted risk (T52, `ADR-TBD-a-site-that-holds-a-code-grant-is-served-no-script-policy`).
+
+**[`main-world-udp.ts`](main-world-udp.ts)'s `installUdpSockets` is a one-shot slot builder too, and the stream builders are who takes it.** It runs
+just before `installStreamBuilders` in the three places that install one (`orivon.ts`, `../child-host.ts` and `../integration-host.ts`), leaves its
+builder at `Symbol.for('orivon.internal-udp')`, and `installStreamBuilders` reads that own value and deletes it in the same synchronous turn, so a
+page, a child and an integration have one UDP socket and nobody else sees the slot. Without the builder `udpBind` rejects `denied` before the
+browser is asked for a socket.
+
+**A UDP socket's writes and reads cross the bridge in batches.** Each crossing of `contextBridge` copies its arguments one
+by one, and a message to the broker follows, so `gatherSends` packs what the page writes in one go and `unpackInto` takes
+apart what comes. "In one go" is `onceQuiet`: 16 microtasks with nothing further, since a stream hands over a chunk every few,
+and all of it within the turn, so nothing waits for a timer. `write` copies the bytes at once, so the page may use its
+buffer again when it is answered, and an arriving datagram gets a buffer of its own, so the page may keep or transfer it.
+The outbound window is counted here (`onSettled` gives room back) and enforced by the broker. A datagram the format cannot
+say (a port, a TTL or a length out of range) goes alone, for the broker to refuse by its own rules.
+
+**Refusals have no credit window.** `buildUdpSocket`'s outbound `refusals` stream has no such credit window -- a refusal
+is reported the instant the broker makes it, and `droppedOutbound` counts every one regardless,
+so a full `refusals` queue drops a new refusal rather than growing without bound (A87);
+`droppedInbound`/`droppedOutbound` are getters, not values copied once, because they move for
+the socket's whole life and `Object.freeze` prevents redefining them, not reading them live.

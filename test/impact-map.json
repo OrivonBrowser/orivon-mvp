@@ -238,6 +238,7 @@
     { "prefix": "scripts/qa/smoke*", "run": [] },
     { "prefix": "scripts/release/smoke*", "run": [] },
     { "prefix": "scripts/qa/perf-probe.mjs", "run": [] },
+    { "prefix": "scripts/qa/udp-speed*", "run": [] },
     { "prefix": "scripts/qa/first-start-probe.mjs", "run": [] },
     { "prefix": "scripts/qa/startup-profile-summary.mjs", "run": [] },
     { "prefix": "scripts/qa/start-budget.mjs", "run": ["window"] },

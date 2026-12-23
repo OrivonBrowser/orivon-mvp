@@ -4,11 +4,6 @@
 //
 //   ORIVON_BARE_BUILD=<build checkout> ORIVON_BARE_WASM=<build checkout>/dist/bare.wasm npx vitest run \
 //     --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-bare-worker.test.ts
-import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ConsoleMessage, ElectronApplication, Page } from 'playwright'
@@ -16,6 +11,7 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../support/e2e-helpers.js'
 import { bundleForApp, serveApp, type ExtraGrant } from '../node-runtime/pinned-app.js'
+import { siteFiles } from './bare-worker/site-files.js'
 import type { Manifest } from '../../src/contracts/index.js'
 
 const BUILD = process.env['ORIVON_BARE_BUILD']
@@ -43,27 +39,6 @@ function manifestFor (id: string, isolated: boolean, udp: boolean): Manifest {
       fs: { quotaBytes: 64 * 1024 * 1024 },
       ...(udp ? { net: { udp: { bind: { local: PORTS }, send: PORTS.map((port) => `127.0.0.1:${port}`) } } } : {})
     }
-  }
-}
-
-/** The `bare/` folder a site ships: the program, one bundle of the worker, and worker.json naming both. */
-function siteFiles (build: string, wasm: string): Record<string, Uint8Array> {
-  const dir = mkdtempSync(join(tmpdir(), 'orivon-bare-'))
-  try {
-    execFileSync('node', [join(build, 'tests/lay-modules.mjs'), dir, 'bare-fs', 'udx-native', 'rocksdb-native', 'b4a'], { stdio: 'pipe' })
-    copyFileSync(fileURLToPath(new URL('./bare-worker/worker.js', import.meta.url)), join(dir, 'worker.js'))
-    execFileSync('node', [join(build, 'src/.bundler/node_modules/cmake-bare-bundle/bundle.js'), join(dir, 'worker.js'), join(dir, 'worker.bundle'), join(build, 'bare/addons.json'), 'wasix-wasm32', '0', '0'], { cwd: dir, stdio: 'pipe' })
-    const program = readFileSync(wasm)
-    const bundle = readFileSync(join(dir, 'worker.bundle'))
-    const sha256 = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex')
-    const worker = { format: 1, program: { path: 'bare.wasm', sha256: sha256(program) }, entries: { 'workers/main.js': { path: 'workers/main.js.bundle', sha256: sha256(bundle) } }, bare: '1.40.2' }
-    return {
-      '/bare/worker.json': new TextEncoder().encode(JSON.stringify(worker)),
-      '/bare/bare.wasm': program,
-      '/bare/workers/main.js.bundle': bundle
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
   }
 }
 
@@ -151,7 +126,7 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
   }
 
   beforeAll(async () => {
-    files = siteFiles(BUILD as string, WASM as string)
+    files = siteFiles(BUILD as string, WASM as string, fileURLToPath(new URL('./bare-worker/worker.js', import.meta.url)))
     app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
     view = await open(ORIGIN, manifestFor('main', true, true), udpGrants)
   }, 240_000)

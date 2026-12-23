@@ -3,6 +3,7 @@ import { createDatagramRelay } from '../datagram.js'
 import { createPortRegistry } from '../port-registry.js'
 import type { RegisteredSocket } from '../port-transport.js'
 import { fakePort, fakeUdpSocket, tick } from '../../tests/ipc.test-helpers.js'
+import { packDatagrams } from '../../../../shared/datagram-batch.js'
 import type { Datagram } from '../../../../contracts/index.js'
 
 // The wiring that owns one UDP socket's port. transport/relay/tests/socket.test.ts's
@@ -12,6 +13,11 @@ import type { Datagram } from '../../../../contracts/index.js'
 // a UDP socket has no write queue to drop.
 
 const APP = 'https://app.example'
+
+/** What one turn gathers is sent as the turn ends. The pump reads after this is asked, so it is the end of the next. */
+const endOfTurn = async (): Promise<void> => {
+  for (let turn = 0; turn < 2; turn += 1) await new Promise((resolve) => { setImmediate(resolve) })
+}
 
 function pendingSource (): { readable: ReadableStream<Datagram>, push: (d: Datagram) => void } {
   let controller!: ReadableStreamDefaultController<Datagram>
@@ -159,11 +165,32 @@ describe('createDatagramRelay -- routing messages off the port', () => {
   it('forwards an inbound datagram to the port', async () => {
     const { port, push } = relayHarness()
     push(datagram())
-    await tick()
+    await endOfTurn()
 
     expect(port.sent).toContainEqual(expect.objectContaining({
       kind: 'datagram', handleId: 'handle-udp-1', address: '93.184.216.34', port: 6881
     }))
+  })
+
+  it('sends each datagram of a batch, and answers for the batch', async () => {
+    const send = vi.fn(async () => ({ sent: true as const }))
+    const { port } = relayHarness(send)
+    const datagrams = [1, 2, 3].map((byte) => ({ data: new Uint8Array([byte]), address: '93.184.216.34', port: 6881 }))
+    port.emit({ kind: 'send-many', handleId: 'handle-udp-1', ...packDatagrams(datagrams) })
+    await endOfTurn()
+
+    expect(send.mock.calls.map(([sent]: unknown[]) => (sent as Datagram).data[0])).toEqual([1, 2, 3])
+    expect(port.sent).toEqual([{ kind: 'send-ack', handleId: 'handle-udp-1', datagramsAccepted: 3 }])
+  })
+
+  it('does nothing for a batch that is not whole', async () => {
+    const send = vi.fn(async () => ({ sent: true as const }))
+    const { port } = relayHarness(send)
+    const { data, peers } = packDatagrams([datagram(), datagram()])
+    port.emit({ kind: 'send-many', handleId: 'handle-udp-1', data: data.subarray(0, data.length - 1), peers })
+    await endOfTurn()
+    expect(send).not.toHaveBeenCalled()
+    expect(port.sent).toEqual([])
   })
 
   it('does not forward a datagram that was already queued when the socket was unlinked', async () => {
@@ -174,7 +201,7 @@ describe('createDatagramRelay -- routing messages off the port', () => {
     const { port, push, fake } = relayHarness()
     push(datagram())
     fake.unlink('revoked')
-    await tick()
+    await endOfTurn()
 
     expect(port.sent.filter((m) => (m as { kind?: string }).kind === 'datagram')).toHaveLength(0)
   })

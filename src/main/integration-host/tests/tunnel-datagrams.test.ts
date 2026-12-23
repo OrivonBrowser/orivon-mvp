@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTunnelBridge } from '../tunnel-bridge.js'
+import { packDatagrams } from '../../../shared/datagram-batch.js'
 import { settle, tunnelRig } from './tunnel-fakes.js'
 
 const ISOLATION = '0123456789abcdef0123456789abcdef'
@@ -41,10 +42,33 @@ describe('a datagram channel through a tunnel', () => {
     const rig = rigWith()
     const { channel, ports, received, handleId } = await open(rig)
     await channel.sendTo('dns.example', 53, new Uint8Array([1, 2]))
-    await settle()
-    expect(received).toEqual([{ kind: 'datagram', handleId, data: new Uint8Array([1, 2]), address: 'dns.example', port: 53, family: 'IPv4', dropped: 0 }])
+    // The relay sends what one turn of the loop brought at the end of that turn.
+    await vi.waitFor(() => {
+      expect(received).toEqual([{ kind: 'datagram', handleId, data: new Uint8Array([1, 2]), address: 'dns.example', port: 53, family: 'IPv4', dropped: 0 }])
+    })
     ports.postFromHost({ kind: 'send', handleId, data: new Uint8Array([3]), address: 'dns.example', port: 53 })
     await expect(channel.recv(1_000)).resolves.toEqual({ data: new Uint8Array([3]), host: 'dns.example', port: 53 })
+  })
+
+  it('takes the datagrams a document sends as one batch, each with its far end and bytes of its own', async () => {
+    const rig = rigWith()
+    const { channel, ports, handleId } = await open(rig)
+    ports.postFromHost({
+      kind: 'send-many', handleId, ...packDatagrams([
+        { data: new Uint8Array([1, 2]), address: 'dns.example', port: 53 }, { data: new Uint8Array([3]), address: '2001:db8::1', port: 7 }
+      ])
+    })
+    const first = await channel.recv(1_000)
+    expect(first).toEqual({ data: new Uint8Array([1, 2]), host: 'dns.example', port: 53 })
+    expect(first.data.buffer.byteLength).toBe(2)
+    await expect(channel.recv(1_000)).resolves.toEqual({ data: new Uint8Array([3]), host: '2001:db8::1', port: 7 })
+  })
+
+  it('ends at a batch that is not whole', async () => {
+    const rig = rigWith()
+    const { channel, ports, handleId } = await open(rig)
+    ports.postFromHost({ kind: 'send-many', handleId, data: new Uint8Array([0, 9, 0, 53, 0, 0, 1]), peers: ['dns.example'] })
+    await expect(channel.recv(1_000)).rejects.toThrow('closed')
   })
 
   it('ends at a frame a datagram channel may not send', async () => {

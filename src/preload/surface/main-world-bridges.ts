@@ -185,6 +185,8 @@ export interface MainWorldUdpBridge {
   readonly localAddress: string
   readonly localPort: number
   readonly onDatagram: (cb: (datagram: MainWorldDatagram) => void) => void
+  /** Several inbound datagrams in one buffer (../../shared/datagram-batch.ts). */
+  readonly onDatagrams: (cb: (data: Uint8Array, peers: readonly string[]) => void) => void
   readonly onReadEnd: (cb: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => void
   readonly onDropped: (cb: (inbound: number, outbound: number) => void) => void
   /** Fires once per refused outbound datagram (A87), feeding buildUdpSocket's `refusals` stream. */
@@ -192,6 +194,9 @@ export interface MainWorldUdpBridge {
   readonly onFatal: (cb: (code: OrivonErrorCode) => void) => void
   readonly reportConsumed: (datagrams: number, bytes: number) => void
   readonly send: (datagram: MainWorldDatagram) => Promise<void>
+  /** `count` outbound datagrams in one buffer, within the window `onSettled` gives back. */
+  readonly sendMany: (data: Uint8Array, peers: readonly string[], count: number) => void
+  readonly onSettled: (cb: (count: number) => void) => void
   readonly closed: Promise<void>
   readonly close: () => Promise<void>
 }

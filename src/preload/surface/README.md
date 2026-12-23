@@ -4,9 +4,10 @@
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback), `control-call.ts` (`call` on `CONTROL_CHANNEL` and the timeout machinery; `callOn` on any channel, used by an integration host), `net.ts`, `fetch.ts` (`orivon.fetch`'s head and the read half of its body's port), `socket-bridge-result.ts` and `bind-bridge-result.ts` (the socket, listener and datagram descriptors as closures, shared with an integration host),
 `web.ts`, `use.ts` and `pay.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
-serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page, the `IdentityHandle` of `id.requestIdentity`, and `creditedReadable`, the read stream a socket and a fetch body share.
+serialised into the main world: it builds the socket and server streams `main-world-socket.ts` hands the page, the `IdentityHandle` of `id.requestIdentity`, and `creditedReadable`, the read stream a socket and a fetch body share.
 `main-world-code-stream.ts` is the fourth: it builds the `CodeStream` a handle gives for a function that streams its result, over the closures `use.ts`'s `useStreamBridge` bridged.
 `main-world-fetch.ts` is the fifth: it builds the page's `Response` over `fetch.ts`'s closures ([`DESIGN.md`](DESIGN.md)).
+`main-world-udp.ts` is the sixth: it builds the page's `UdpSocket`, which the stream builders hand on ([`DESIGN.md`](DESIGN.md)).
 `webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
@@ -134,11 +135,7 @@ already equals `highWaterMark` minus the queue's current size, so the delta sinc
 `pull()` is what the app has genuinely drained -- recoverable without duplicating what the
 platform already tracks. `desiredSize` is `null` once the controller is no longer readable;
 falling back to crediting `0` (never the whole window) means bytes that may be unread are never
-credited. `buildUdpSocket`'s outbound `refusals` stream has no such credit window -- a refusal
-is reported the instant the broker makes it, and `droppedOutbound` counts every one regardless,
-so a full `refusals` queue drops a new refusal rather than growing without bound (A87);
-`droppedInbound`/`droppedOutbound` are getters, not values copied once, because they move for
-the socket's whole life and `Object.freeze` prevents redefining them, not reading them live.
+credited. What a UDP socket does beside is in [`DESIGN.md`](DESIGN.md).
 
 **Refusing extension code at `window.orivon`.** `main-world-socket.ts`'s
 `installOrivon` wraps every page-callable leaf (`guarded`) so a call first attributes its caller
