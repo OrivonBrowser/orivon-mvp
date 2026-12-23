@@ -32,9 +32,11 @@ always as a warning.
 
 Two peers of one app in one home, a laptop and a desktop, try each other's private address first. That path was closed to
 them: `*:*` is public only, on purpose (`security-model.md` T12), and a manifest can name single private addresses, which
-nobody knows when the manifest is written. Measured with a Hyperswarm app and a peer behind the same public address: with
-`udp.send: ["*:*"]` the two did not connect in 5 runs of 5, and with the machine's addresses named they connected every
-time. The only other route is a router that sends a datagram for its own public address back inside, which many do not.
+nobody knows when the manifest is written. Measured with two Hyperswarm apps, each beside a peer behind the same public
+address: a small one did not connect in 7 runs of 7 with `udp.send: ["*:*"]` and connected in 5 of 5 with this grant; a
+larger one joined in 8 tries of 10 with public addresses only and in 10 of 10 with its own address named. The library pings
+the peer's private address first and, when that is refused, often gives up without trying the public one. That second path
+needs a router that sends a datagram for its own public address back inside, which many do not.
 Reaching a private address nobody wrote down is the first of the missing primitives in
 `docs/planning/compatibility/table-3k-protocol-stacks.md`.
 

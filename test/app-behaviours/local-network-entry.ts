@@ -38,17 +38,22 @@ async function ask (address: string, port: number, text: string): Promise<Reply 
 interface RawSocket { writable: WritableStream<unknown>, refusals: ReadableStream<Refusal> }
 let raw: Promise<{ write: (datagram: unknown) => Promise<void>, refusals: ReadableStreamDefaultReader<Refusal> }> | undefined
 
-/** What the broker says of one send to each target, in order: every one of them must be refused, or this waits for ever. */
+let waiting: Promise<ReadableStreamReadResult<Refusal>> | undefined
+
+/** What the broker says of one send to each target, in order: the refusal, or `not refused` when none came. */
 async function refusals (targets: ReadonlyArray<readonly [string, number]>): Promise<Refusal[]> {
   raw ??= (globalThis as unknown as { orivon: { net: { udpBind: (o: { port: number, scope: string }) => Promise<RawSocket> } } }).orivon.net
     .udpBind({ port: 0, scope: 'network' })
     .then((socket) => { const writer = socket.writable.getWriter(); return { write: async (datagram) => { await writer.write(datagram) }, refusals: socket.refusals.getReader() } })
   const socket = await raw
   const seen: Refusal[] = []
+  // A read that outlived its send is kept for the next one, so no refusal is read twice or lost.
   for (const [address, port] of targets) {
     await socket.write({ data: new TextEncoder().encode('nobody should read this'), address, port, family: address.includes(':') ? 'IPv6' : 'IPv4' })
-    const { value } = await socket.refusals.read()
-    if (value !== undefined) seen.push(value)
+    waiting ??= socket.refusals.read()
+    const answer = await Promise.race([waiting, new Promise<undefined>((resolve) => { setTimeout(() => { resolve(undefined) }, REPLY_MS) })])
+    if (answer !== undefined) waiting = undefined
+    seen.push(answer?.value ?? { address, port, code: 'not refused' })
   }
   return seen
 }
