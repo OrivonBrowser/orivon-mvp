@@ -1,10 +1,10 @@
 // The checks that stand between a later leg and its signature. When the runner reaches leg 2 or 3 the quote may be hours old, so the leg
-// takes its input from what the earlier leg delivered and never from the quote, is quoted again when its quote ran out, is prepared
+// takes its input from what the earlier leg delivered and never from the quote, is quoted again when its quote ran out or was forgotten, is prepared
 // with the destination (the first time a facilitator learns it), is held to what the payee is owed, and is judged against the rules the person has now.
 import { checkQuotedLeg } from '../../payments/check-quote.js'
 import { DEFAULT_LIMITS } from '../../payments/compose.js'
 import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
-import { changesOnPrepare, legAsPrepared, PayeeRefused } from '../../payments/facilitator.js'
+import { changesOnPrepare, legAsPrepared, PayeeRefused, QuoteForgotten } from '../../payments/facilitator.js'
 import { withLaterLegMargin } from '../../payments/fees.js'
 import { depositFeeOf } from '../../payments/network-fee.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
@@ -26,6 +26,9 @@ export type Prepared =
   | { readonly ok: false, readonly reason: StopReason, readonly retry: boolean }
 
 const stop = (reason: StopReason, retry = false): Prepared => ({ ok: false, reason, retry })
+
+/** The quote of the leg ran out, or a relaunch forgot it and it no longer stands as it was. The legs before have moved the funds, so the leg is quoted again at once. */
+const FORGOTTEN = stop('quote-unavailable', true)
 
 function routeOf (payment: StoredPayment, index: number, leg: Leg): Route | undefined {
   const legs = payment.legs.map((stored, at) => at === index ? leg : stored.leg)
@@ -73,17 +76,18 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
   if (stored === undefined || delivered === undefined) return stop('check-failed')
   const facilitator = deps.facilitatorFor(stored.leg.facilitator, payment.payer)
   if (facilitator === undefined) return stop('no-executor')
-  let leg = stored.leg
-  if (leg.expiresAt <= deps.now()) {
+  const { leg } = stored
+  const prepare = async (quoted: Leg): Promise<Prepared> => broken(deps, payment, index, quoted) ? stop('rule-broken') : await prepareOnce(deps, facilitator, payment, index, quoted, BigInt(delivered), signal)
+  let looked = leg.expiresAt <= deps.now() ? FORGOTTEN : await prepare(leg)
+  if (looked === FORGOTTEN) {
     const request = { from: leg.from, to: leg.to, amount: leg.output }
     let answers: readonly unknown[]
     try { answers = await facilitator.quote(request, signal) } catch { return stop('quote-unavailable', true) }
     const checked = answers.map((raw) => checkQuotedLeg(raw, request, facilitator, deps.now(), DEFAULT_LIMITS)).find((answer) => 'leg' in answer)
-    if (checked === undefined || !('leg' in checked)) return stop('quote-unavailable')
-    leg = { ...checked.leg, score: leg.score }
+    // Nothing offered may pass, as a node that is not up yet at a launch does; an answer that is no quote of this leg does not.
+    if (checked === undefined || !('leg' in checked)) return stop('quote-unavailable', answers.length === 0)
+    looked = await prepare({ ...checked.leg, score: leg.score })
   }
-  if (broken(deps, payment, index, leg)) return stop('rule-broken')
-  const looked = await prepareOnce(deps, facilitator, payment, index, leg, BigInt(delivered), signal)
   // A facilitator whose price moved may answer the new amounts and nothing to sign: it is asked once more, at them.
   const signable = (answer: Prepared): boolean => !answer.ok || answer.prepared.deposit !== undefined || facilitator.holds?.(answer.leg, stored.destination) !== false
   if (!looked.ok || signable(looked)) return looked
@@ -100,7 +104,8 @@ async function prepareOnce (deps: PrepareDeps, facilitator: Facilitator, payment
     prepared = await facilitator.prepare(leg, { destination: stored.destination, ...(stored.refund === undefined ? {} : { refund: { kind: 'address' as const, address: stored.refund } }) }, signal)
   } catch (error) {
     // A refusal of the payee is the facilitator's answer to the address itself: another look cannot change it, so it ends the leg rather than being retried as a service that did not answer.
-    return error instanceof PayeeRefused ? stop('check-failed') : stop('quote-unavailable', true)
+    if (error instanceof PayeeRefused) return stop('check-failed')
+    return error instanceof QuoteForgotten ? FORGOTTEN : stop('quote-unavailable', true)
   }
   if (pastReserve(stored.leg, prepared)) return stop('quote-unavailable', true)
   // A price that moved, or a facilitator that answers low, never lowers what the payee is paid: the last leg owes the output the person

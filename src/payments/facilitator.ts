@@ -16,6 +16,14 @@ export class PayeeRefused extends Error {
 }
 
 /**
+ * What `prepare` throws when the facilitator holds no quote of the leg as it is: a relaunch forgets every quote, and the price or the network fee has moved since. The leg can
+ * only go on from a new quote.
+ */
+export class QuoteForgotten extends Error {
+  override readonly name = 'QuoteForgotten'
+}
+
+/**
  * What the route planner asks of a facilitator. `quote` takes the pair and the amount and
  * nothing else, so it serves ranking and every render of the sheet without telling the
  * facilitator who pays or who is paid.

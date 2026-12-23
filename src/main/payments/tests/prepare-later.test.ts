@@ -3,7 +3,7 @@ import type { Facilitator } from '../../../payments/facilitator.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
 import type { Leg } from '../../../payments/types.js'
-import { PayeeRefused } from '../../../payments/facilitator.js'
+import { PayeeRefused, QuoteForgotten } from '../../../payments/facilitator.js'
 import { prepareLater, stopOfWaitingLeg } from '../prepare-later.js'
 import type { PrepareDeps } from '../prepare-later.js'
 import { fakeFacilitator, heldOf, legOf, NOW, OWN, PAYEE, paymentOf, storedLeg } from './payments-fixture.js'
@@ -52,6 +52,22 @@ describe('a later leg, when its turn comes', () => {
     expect(await prepareLater(depsOf(fakeFacilitator({ quote: async () => { throw new Error('down') } })), expired, 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
     expect(await prepareLater(depsOf(fakeFacilitator({ quote: async () => [{ nonsense: true }] as never })), expired, 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: false })
     expect(await prepareLater(depsOf(fakeFacilitator({ prepare: async () => { throw new Error('down') } })), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
+  })
+
+  it('is quoted again at once when the facilitator forgot its quote and offers it at another fee now, and is judged by the rules at that fee', async () => {
+    const forgot = (): ReturnType<typeof fakeFacilitator> => fakeFacilitator({ prepare: async (leg, details) => { if (leg.fee.amount !== 10n) throw new QuoteForgotten('gone'); return { input: leg.input, output: leg.output, fee: leg.fee, target: details.destination } } })
+    const kept = afterOne('25000000', legOf(true, 'fake', { fee: { asset: { code: 'ETH_0_1', asset: 'ETH' }, amount: 7n }, score: 80 }))
+    const facilitator = forgot()
+    expect(await prepareLater(depsOf(facilitator), kept, 1, signal)).toMatchObject({ ok: true, leg: { score: 80, fee: { amount: 10n } } })
+    expect(facilitator.quotes).toHaveLength(1)
+    const rules: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'max-fee', amount: 8n, unit: 'USD' } as never] }
+    expect(await prepareLater(depsOf(forgot(), rules), kept, 1, signal)).toMatchObject({ ok: false, reason: 'rule-broken' })
+    expect(await prepareLater(depsOf(fakeFacilitator({ prepare: async () => { throw new QuoteForgotten('gone') } })), kept, 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
+  })
+
+  it('is retried when nothing is offered for it now, forgotten or run out', async () => {
+    const nothing = (): Facilitator => fakeFacilitator({ quote: async () => [], prepare: async () => { throw new QuoteForgotten('gone') } })
+    for (const later of [legOf(true), legOf(true, 'fake', { expiresAt: NOW })]) expect(await prepareLater(depsOf(nothing()), afterOne('25000000', later), 1, signal)).toEqual({ ok: false, reason: 'quote-unavailable', retry: true })
   })
 
   it('ends a leg an installed facilitator refused, with no retry', async () => {
