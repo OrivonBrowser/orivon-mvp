@@ -143,7 +143,7 @@ export function toldOf (over: ToldOptions = {}): { readonly told: unknown, reado
   const contract = over.contract ?? describing(held)
   const hash = over.namedHash ?? nameCallHashOf(contract)
   const providers = (over.providers ?? ((each) => [confirming(FIRST, each)]))(hash).map((each) => ({ ...each, ...(each.functions === undefined ? {} : { functions: JSON.stringify(each.functions) }) }))
-  const declared = over.undeclared === true ? [] : [{ by: 'Demo names', answers: over.answers ?? true, hash, contract: JSON.stringify(contract), siblings: [] }]
+  const declared = over.undeclared === true ? [] : [{ by: 'Demo names', id: 'demo.names', answers: over.answers ?? true, hash, contract: JSON.stringify(contract), siblings: [] }]
   return { told: { providers, declared, ...(over.published === undefined ? {} : { published: over.published }) }, hash }
 }
 

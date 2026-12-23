@@ -44,7 +44,7 @@ describe('a step of a series to a contract a name system declared', () => {
     expect(rowOf(steps[1]?.facts.rows ?? [], 'Holder now')).toBe(HELD_BY)
     expect(described(steps[1])).toEqual({ label: 'Described by', value: `Demo names, checked by ${FIRST}`, payload: true })
     expect(steps[1]?.facts.chips).toEqual([{ kind: 'caution', text: 'This name already belongs to another address', quoted: true }])
-    expect(nameCallLines(fixture)).toEqual([line('claim-name read, code proven')])
+    expect(nameCallLines(fixture)).toEqual([line('claim-name read, code proven, by demo')])
     const without = await sheetOf(await bare(), [transfer(), claim()])
     const todays = bodyOf(without).steps
     expect(todays[1]?.facts.headline).toMatch(UNKNOWN)
@@ -67,7 +67,7 @@ describe('a step of a series to a contract a name system declared', () => {
     expect(described(steps[2])).toBeUndefined()
     expect((steps[1]?.facts.rows ?? []).length).toBeLessThanOrEqual(MAX_STEP_ROWS)
     expect(bodyOf(cleanConfirmSpec(spec)).steps[1]?.facts.rows.map((row) => row.label)).toContain('Described by')
-    expect(nameCallLines(fixture).sort()).toEqual([line('claim-name read, code proven'), line('set-record read, code proven')])
+    expect(nameCallLines(fixture).sort()).toEqual([line('claim-name read, code proven, by demo'), line('set-record read, code proven, by demo')])
   })
 
   it('asks who answers for the caller that asked for the series', async () => {
@@ -97,7 +97,7 @@ describe('a step of a series that is read as any call, and what the log says', (
     const body = bodyOf(await sheetOf(fixture, [claim('alice', { value: '0x16345785d8a0000' }), claim('bob')]))
     expect(body.steps[0]?.facts.headline).toMatch(UNKNOWN)
     expect(body.steps[1]?.facts.headline).toBe('Register bob.demo')
-    expect(nameCallLines(fixture).sort()).toEqual([line('claim-name read, code proven'), line('not read: value-sent')])
+    expect(nameCallLines(fixture).sort()).toEqual([line('claim-name read, code proven, by demo'), line('not read: value-sent')])
   })
 
   it('does not read a step to a contract no declaration names, and says nothing of it', async () => {

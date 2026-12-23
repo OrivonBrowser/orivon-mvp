@@ -26,6 +26,14 @@ describe('what the browser told the Crypto', () => {
     expect(told.declared).toHaveLength(16)
   })
 
+  it('keeps the id a declaration wrote only when it is one, so no name or address reaches the log in its place', () => {
+    const contract = describing(held)
+    const entry = { by: 'A', answers: true, hash: nameCallHashOf(contract), contract: JSON.stringify(contract), siblings: [] }
+    const idOf = (id: unknown): string | undefined => readToldInput({ declared: [{ ...entry, id }] }).declared[0]?.id
+    expect(idOf('orivon.ens')).toBe('orivon.ens')
+    for (const odd of ['Demo names', 'a\nb', 'x'.repeat(129), 7]) expect(idOf(odd), JSON.stringify(odd)).toBeUndefined()
+  })
+
   it('takes a declaration only for the chains the Crypto reads and a namespace in lower-case ASCII', () => {
     for (const over of [{ chainId: 10 }, { namespace: '*' }, { namespace: '.d\u00e9mo' }]) {
       const contract = describing(held, over)

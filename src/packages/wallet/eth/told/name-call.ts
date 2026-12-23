@@ -231,7 +231,7 @@ export async function readNameSystemCall (call: ChainCall, input: NameCallInput)
     { label: DESCRIBED_BY, value: `${shortName(integration, PROVIDER_NAME_CHARS)}, checked by ${providers.join(', ')}` },
     ...(fn.shape === 'set-record' ? [{ label: OTHER_RECORDS_LABEL, value: MAYBE_INHERITED_WORDS }] : [])
   ]
-  return { reading, rows, changed: false, names: changes, line: `${LOG_TAG} ${fn.shape} read, code ${chain.code}`, ...(landing === undefined ? {} : { landing }) }
+  return { reading, rows, changed: false, names: changes, line: `${LOG_TAG} ${fn.shape} read, code ${chain.code}${declared.id === undefined ? '' : `, by ${declared.id}`}`, ...(landing === undefined ? {} : { landing }) }
 }
 
 /** The facts of a contract's changed code: the unknown call's, with the danger that says the code that was checked is not the code the call would run. */

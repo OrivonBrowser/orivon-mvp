@@ -33,7 +33,7 @@ describe('the reading of a call to a contract a name system declared', () => {
     expect(rowOf(reading, 'Holder now')).toBe(HELD_BY)
     expect(rowOf(reading, 'Described by')).toBe(`Demo names, checked by ${FIRST}`)
     expect(reading.facts.chips).toEqual([{ kind: 'caution', text: 'This name already belongs to another address' }])
-    expect(reading.note).toBe('[wallet] name call claim-name read, code proven')
+    expect(reading.note).toBe('[wallet] name call claim-name read, code proven, by demo.names')
     expect(reading.names).toEqual(['alice.demo'])
     expect(asked.filter((read) => read.fn === 'call').map((read) => (read.args[0] as { to: string }).to)).toEqual([REGISTRY])
     expect(asked.every((read) => read.proof === 'with' && read.code === 'ETH_NET_0_1_READONLY')).toBe(true)
@@ -53,7 +53,7 @@ describe('the reading of a call to a contract a name system declared', () => {
     const { reading } = await sheetOf(claimData('alice'), { proven: false, holder: HELD_BY })
     expect(reading.facts.headline).toBe('Register alice.demo')
     expect(rowOf(reading, 'Holder now')).toBe(`${HELD_BY} (not verified)`)
-    expect(reading.note).toBe('[wallet] name call claim-name read, code unproven')
+    expect(reading.note).toBe('[wallet] name call claim-name read, code unproven, by demo.names')
   })
 
   it('keeps the risk the first reading had, whatever the declaration says', async () => {

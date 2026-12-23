@@ -14,6 +14,8 @@ const MAX_CONFIRMS = 64
 const MAX_SIBLINGS = 64
 const MAX_PUBLISHED = 256
 const MAX_TEXT = 262_144
+/** The shape of a declaration's id: what a log line may name. */
+const ID = /^[A-Za-z0-9._-]{1,128}$/
 const SAYS: ReadonlySet<string> = new Set(['judged', 'not-judged', 'no-answer', 'asking'])
 
 export interface ToldProvider {
@@ -28,6 +30,8 @@ export interface ToldProvider {
 export interface ToldDeclared {
   /** The integration's name. */
   readonly by: string
+  /** The id its declaration wrote, which the log names it by; absent when what was handed over is not an id. */
+  readonly id?: string
   /** Whether the router asks this integration to answer for the namespace of the contract. */
   readonly answers: boolean
   /** What a provider lists to confirm the entry, checked against the entry itself. */
@@ -78,7 +82,8 @@ function declaredOf (value: unknown): ToldDeclared | undefined {
   if (!isRecord(entry) || typeof entry['namespace'] !== 'string') return undefined
   const contract = entry as unknown as NameCallContract
   if (!checkNameCallContract(contract, [contract.namespace], [], CHAIN_READ_CODES.map((each) => each.chainId)).ok || nameCallHashOf(contract) !== value['hash']) return undefined
-  return { by: value['by'], answers: value['answers'] === true, hash: value['hash'], entry: contract, siblings: strings(value['siblings'], MAX_SIBLINGS) }
+  const id = typeof value['id'] === 'string' && ID.test(value['id']) ? value['id'] : undefined
+  return { by: value['by'], ...(id === undefined ? {} : { id }), answers: value['answers'] === true, hash: value['hash'], entry: contract, siblings: strings(value['siblings'], MAX_SIBLINGS) }
 }
 
 /** `value` read as `Told`; anything else, and nothing at all, reads as nothing said. */

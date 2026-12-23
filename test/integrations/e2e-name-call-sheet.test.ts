@@ -146,7 +146,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
   expect(claim.saidChips).toEqual(['This name already belongs to another address'])
   expect(claim.readBy, 'the installed Crypto reads a declared call as it reads any other, and the sheet names it').toContain(`Read by ${ethereumCryptoName()} (as it names itself)`)
   expect(claim.chips, 'no word of the reading is drawn as the browser\'s own').toEqual([])
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven`])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven, by demo`])
   const asked = rpc.calls.filter((call) => call.method === 'eth_call' && String((call.params[0] as { to?: string }).to).toLowerCase() === REGISTRY)
   expect(asked.map((call) => String((call.params[0] as { data?: string }).data))).toEqual([`0x${HOLDER_SELECTOR}${labelOf('alice').slice(2)}`])
 
@@ -156,7 +156,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
   expect(rowOf(record, 'Now')).toBe('"https://old.example" (not verified)')
   expect(rowOf(record, 'New')).toBe('"https://new.example"')
   expect(rowOf(record, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven`, `${WORDS_FROM} set-record read, code proven`])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven, by demo`, `${WORDS_FROM} set-record read, code proven, by demo`])
 
   const plain = await sheetOf('declared-unlisted', UNLISTED, claimData('alice'))
   expect(plain.headline).toMatch(UNKNOWN)
@@ -208,7 +208,7 @@ it('[app:eth-0-1-sign-warns-when-a-declared-contract-changed-since-its-check] re
   expect(shifted.saidChips).toEqual([CHANGED])
   expect(rowOf(shifted, 'Described by')).toBeUndefined()
   expect([shifted.risk, shifted.confirm]).toEqual([healthy.risk, healthy.confirm])
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven`, `${WORDS_FROM} not read: implementation-changed`])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name read, code proven, by proxied`, `${WORDS_FROM} not read: implementation-changed`])
   const slots = rpc.calls.filter((call) => call.method === 'eth_getStorageAt' && String(call.params[0]).toLowerCase() === SHIFTED)
   expect(slots.length).toBeGreaterThan(0)
 }, QA_TEST_TIMEOUT_MS * 2)
@@ -234,7 +234,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] says on the sheet of a call th
   expect(rowOf(foreign, 'New')).toBe(`ipns://${FOREIGN_KEY}`)
   expect(rowOf(foreign, 'Published here')).toBeUndefined()
   expect(foreign.saidChips).toEqual(['Not published here for this site: make sure you control it'])
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record read, code proven`, `${WORDS_FROM} set-record read, code proven`])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record read, code proven, by demo`, `${WORDS_FROM} set-record read, code proven, by demo`])
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:eth-0-1-sign-draws-the-cautious-words-for-a-names-other-records] draws the cautious words for the other records of a name that a site\'s call changes, in the box of the Crypto that read the call', async () => {
@@ -253,5 +253,5 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call-by-its-namehash] draws the hash
   expect(rowOf(sheet, 'New')).toBe(`ipns://${FOREIGN_KEY}`)
   expect(rowOf(sheet, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
   expect(sheet.saidChips).toContain('The browser cannot tell which name this changes')
-  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record read, code proven`])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record read, code proven, by demo`])
 }, QA_TEST_TIMEOUT_MS * 2)
