@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DATABASE_FILE, KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, keyedStartOf, nodeArguments, prepareDataDir, publishListenPort, publishPlanOf, routingModeOf } from '../config.js'
+import { DATABASE_FILE, KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, keyedStartOf, nodeArguments, prepareDataDir, publishListenPort, publishPlanOf, routingModeOf, storelessArguments } from '../config.js'
 import { featureOptions, publishPortOptions, routingOptions } from '../protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../relay.js'
 
@@ -37,6 +37,16 @@ describe('nodeArguments', () => {
     ])
     expect(nodeArguments({ apiPort: 24_242, options: routingOptions(false) })).toEqual([
       'ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--routing-mode', 'light-dht', '--db', '/data/blocks.db', '--trace-filter', 'warn'
+    ])
+  })
+
+  it('asks a node that has no store to keep nothing: no database, no keys, no publishing and no pins, with the same lookups', () => {
+    const options = { ...routingOptions(true), ...featureOptions(['add', 'pin', 'publish', 'sealed-keys', 'punch']), ...publishPortOptions(50_000) }
+    expect(nodeArguments({ apiPort: 24_242, options })).toEqual(expect.arrayContaining(['--publish', '--db', '--pin-cap-bytes', '--keys-in-memory']))
+    expect(storelessArguments({ apiPort: 24_242, options })).toEqual([
+      'ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--routing-mode', 'auto',
+      '--delegated-router', 'https://delegated-ipfs.dev/routing/v1,https://cid.contact/routing/v1',
+      '--trace-filter', 'warn'
     ])
   })
 

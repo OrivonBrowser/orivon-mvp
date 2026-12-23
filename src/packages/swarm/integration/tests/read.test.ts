@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { SWARM_WAKE_REFERENCE } from '../declaration.js'
 import { MAX_READ_BYTES, createFeedGet, createGet, pathRefusal } from '../read.js'
 
@@ -102,5 +103,20 @@ describe('feedGet of the node page', () => {
     const mount = feed(1)
     await expect(feedGetWith(mount)(context, 'ab'.repeat(32), '../x')).rejects.toMatchObject({ kind: 'refusal' })
     expect(mount).not.toHaveBeenCalled()
+  })
+})
+
+describe('a read while the node reaches none of its peers', () => {
+  const WHY = 'None of its peers answered, as on a network that lets out only web traffic.'
+  const failing = (error: Error, standstill?: string) => createGet({ ensure: async () => undefined, touch: () => {}, reader: { gatherer: { id: 'swarm', supports: () => true, mount: async () => { throw error } } as never }, refusal, limit, unavailable, standstill: () => standstill })
+
+  it('is told that, in place of the chunk nobody answered for', async () => {
+    const nobody = new ResolutionError('unavailable', 'no source answered for a chunk')
+    await expect(failing(nobody, WHY)(context, 'ab'.repeat(32))).rejects.toMatchObject({ kind: 'unavailable', message: WHY })
+    await expect(failing(nobody)(context, 'ab'.repeat(32))).rejects.toMatchObject({ kind: 'unavailable', message: 'no source answered for a chunk' })
+  })
+
+  it('keeps its own word for content that failed its check, whatever the peers do', async () => {
+    await expect(failing(new ResolutionError('unverifiable', 'a chunk does not match its address'), WHY)(context, 'ab'.repeat(32))).rejects.toMatchObject({ kind: 'unavailable', message: 'a chunk does not match its address' })
   })
 })

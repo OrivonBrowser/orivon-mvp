@@ -13,7 +13,7 @@ import { standInMapper } from '../network/stand-in-mapper.js'
 import type { HostRouter } from '../network/router-ports.js'
 import { ethTestSeam } from '../verifier/test-seam.js'
 
-/** One mapper, for one port: the person's router, or the suite's stand-in in a test build. `follows` says whether the host follows a tunnel, which asks no router. */
+/** One mapper, for one port: the person's router, or the suite's stand-in in a test build. `follows` says whether the host's connections leave by a tunnel or a proxy, which asks no router. */
 export const routerMapper = (follows: () => boolean): PortMapper => ethTestSeam() !== undefined ? standInMapper(() => ethTestSeam()?.routerMapping) : createPortMapper({ tunnel: follows })
 
 export interface HostRouterOptions {
@@ -26,16 +26,24 @@ export interface HostRouterOptions {
   readonly route?: TunnelKind
   /** Whether the integration is a tunnel (`HostSpec.tunnel`): its host asks no router either. */
   readonly tunnel?: boolean
+  /** The proxy the system sets. While it may carry what the host sends no router is asked: a port open to the internet at this computer's own address is what the proxy keeps from being seen (T20). */
+  readonly proxy?: {
+    readonly applies: () => boolean
+    readonly onMoved: (listener: () => void) => () => void
+    /** The proxy came, went or moved after the host asked for a port: what its page was told of the router no longer holds, and the host is to start again. */
+    readonly startAgain: () => void
+  }
   readonly log: (line: string) => void
   readonly makeMapper?: () => PortMapper
 }
 
 /** The router of one host, kept level with the ledger. `closeAll` lets go of every port and stops listening to the ledger. */
 export function createRouterOfHost (options: HostRouterOptions): Pick<HostRouter, 'open' | 'close' | 'closeAll'> {
-  const { principal, broker, log } = options
+  const { principal, broker, log, proxy } = options
+  let asked = false
   const router = createHostRouter({
     patterns: async () => (await broker().app.grants(principal)).find((grant) => grant.capability === 'tcp.router')?.patterns,
-    makeMapper: options.makeMapper ?? (() => routerMapper(() => options.route !== undefined || options.tunnel === true)),
+    makeMapper: options.makeMapper ?? (() => routerMapper(() => options.route !== undefined || options.tunnel === true || proxy?.applies() === true)),
     runs: options.runs,
     log
   })
@@ -49,9 +57,10 @@ export function createRouterOfHost (options: HostRouterOptions): Pick<HostRouter
     // No broker to listen to: a port the ledger stops covering is then let go of at the host's end alone.
     log(`[integration-host] a host's router ports cannot follow the grants: ${String(error)}`)
   }
+  const stopFollowing = proxy?.onMoved(() => { if (asked) proxy.startAgain() })
   return {
-    open: router.open,
+    open: async (port) => { asked = true; return await router.open(port) },
     close: router.close,
-    closeAll: async () => { unsubscribe?.(); unsubscribe = undefined; await router.closeAll() }
+    closeAll: async () => { unsubscribe?.(); unsubscribe = undefined; stopFollowing?.(); await router.closeAll() }
   }
 }

@@ -115,7 +115,8 @@ export type FromNode =
 /** What main knows about a node. */
 export type LocalNodeState =
   | { readonly state: 'off', readonly reason?: string }
-  | { readonly state: 'starting', readonly peers?: number }
+  /** `reason`: what seems to keep it from getting further. */
+  | { readonly state: 'starting', readonly peers?: number, readonly reason?: string }
   | { readonly state: 'ready', readonly peers: number }
   | { readonly state: 'failed', readonly reason: string }
 

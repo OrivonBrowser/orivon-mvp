@@ -16,6 +16,10 @@ export const MAX_ANSWERS = 64
 /** The one port a datagram may be sent to: a node asks a public resolver for its bootnodes' records. */
 export const DNS_PORT = 53
 export const REFUSAL_QUEUE = 16
+/** How long after its first dial of a peer a node that reached none says so: before a page that waits for it gives up, and long enough for a slow line. */
+export const NO_PEER_AFTER_MS = 10_000
+/** The ports of the web and of DNS: a connection there is a server's, not a peer's. */
+const SERVER_PORTS: ReadonlySet<number> = new Set([53, 80, 443])
 
 export interface NetLimits {
   readonly sockets: number
@@ -109,6 +113,28 @@ export function limitNet (net: SocketNet, limits: NetLimits = NODE_NET_LIMITS): 
     listen: async (options) => admitting(await counted(listeners, async () => await net.listen(options)), accepted),
     udpBind: async (options) => await counted(sockets, async () => await net.udpBind(options)),
     lookup: async (options) => (await net.lookup(options)).slice(0, limits.answers)
+  }
+}
+
+/**
+ * `net`, telling `said` true once when two peers at least were dialled and none opened `NO_PEER_AFTER_MS` after the first, as on a network or behind a proxy that lets out only the web, and
+ * false when one opens after that. No cause is claimed: a network with no connection at all looks the same from here.
+ */
+export function watchPeers (net: SocketNet, said: (noneReached: boolean) => void): SocketNet {
+  let tries = 0
+  let reached = false
+  let told = false
+  return {
+    ...net,
+    connect: async (options) => {
+      if (SERVER_PORTS.has(options.port)) return await net.connect(options)
+      tries += 1
+      if (tries === 1) setTimeout(() => { if (!reached && tries > 1) { told = true; said(true) } }, NO_PEER_AFTER_MS)
+      const socket = await net.connect(options)
+      reached = true
+      if (told) { told = false; said(false) }
+      return socket
+    }
   }
 }
 

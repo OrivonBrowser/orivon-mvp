@@ -27,6 +27,9 @@ import type { PageNet } from './page-net.js'
 /** What the node keeps only for this run: its key in plain form, and the identity of a run whose key cannot be kept. They are never written to the page's storage. */
 export const keptInStorage = (path: string): boolean => !(PLAIN_KEY_FILES as readonly string[]).includes(path) && path !== SESSION_DIR && !path.startsWith(`${SESSION_DIR}/`)
 
+/** What a node that reached none of its peers says while it goes on trying; it fits what a page is told of a failed read. */
+export const NO_PEER_REASON = 'None of its peers answered, as on a network that lets out only web traffic.'
+
 export interface SwarmNodePageDeps {
   readonly net: PageNet
   readonly files: PageFiles
@@ -93,7 +96,7 @@ export async function startSwarmNode (deps: SwarmNodePageDeps): Promise<RunningS
   }
 
   const chain = createNodeChain(deps.call, deps.wallet)
-  const sockets = swarmNodeNet(deps.net)
+  const sockets = swarmNodeNet(deps.net, undefined, (noneReached) => { tell({ state: 'starting', ...(noneReached ? { reason: NO_PEER_REASON } : {}) }) })
   let loaded
   try {
     const config = await deps.files.fs.open(CONFIG_FILE, 'w')

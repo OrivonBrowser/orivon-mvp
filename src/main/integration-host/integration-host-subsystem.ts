@@ -64,6 +64,8 @@ import { createTunnelBridge } from './tunnel-bridge.js'
 import type { TunnelBridge } from './tunnel-bridge.js'
 import { createTunnelConditions } from './tunnel-conditions.js'
 import { nodesMayServeTunnelSites, onNodeServingChanged } from '../verifier/node-route.js'
+import { systemProxyAppliesNow } from '../route/system-proxy.js'
+import { onSystemProxyMoved, systemProxyKnown } from '../route/system-ways.js'
 import { createAnswerRefusalLine } from './answer-refusal-line.js'
 import { createLoopbackRule, createRouteInstances, hostNetOptions } from './route-instances.js'
 import { routeNet } from './route-net.js'
@@ -101,6 +103,9 @@ export interface IntegrationHost extends HostPool {
   /** One removal of the integration is over, because its row is gone or the removal was refused. */
   allowStarts: (principal: Principal) => void
 }
+
+/** Whether the system may send a connection through a proxy, for a reader that cannot wait: unknown counts as one, and so do settings that send some addresses through it. */
+const systemProxyMayApply = (): boolean => systemProxyKnown() || systemProxyAppliesNow()
 
 export function createIntegrationHostSubsystem (): Subsystem {
   let pool: HostPool | undefined
@@ -174,6 +179,11 @@ export function createIntegrationHostSubsystem (): Subsystem {
        */
       const runsNow = (principal: string): boolean => integrationRuns(integrations.entries(), principal as Principal, agentsOn())
       integrations.onChange(endUnheld)
+      /** A host that asked for a port on the person's router leaves, and starts again when it runs in the background, so that it asks again under the system's proxy as it is now. */
+      const startAgain = (principal: Principal): void => {
+        const again = async (): Promise<void> => { await pool?.sleep(principal); await manager?.applyBackground(principal) }
+        again().catch((error: unknown) => { warn(`[integration-host] starting a host again after the system's proxy moved failed: ${String(error)}`) })
+      }
       /** Whether a tunnel host carries open connections: putting it to sleep would reset them, so neither the pool nor the lifetime does. */
       const carriesConnections = (principal: Principal, route?: TunnelKind): boolean => {
         const adapter = made.adapterOf(principal, route)
@@ -223,7 +233,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), router: routerForHost(spec.kind, () => routers.track(createRouterOfHost({ principal: spec.principal, broker: liveBroker, runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), ...(spec.route === undefined ? {} : { route: spec.route }), tunnel: spec.tunnel, log: warn }))), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}), ...(spec.kind === 'install-check' ? {} : { askConnect: askConnect.forHost(spec.principal) }) })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), router: routerForHost(spec.kind, () => routers.track(createRouterOfHost({ principal: spec.principal, broker: liveBroker, runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), ...(spec.route === undefined ? {} : { route: spec.route }), tunnel: spec.tunnel, proxy: { applies: systemProxyMayApply, onMoved: onSystemProxyMoved, startAgain: () => { startAgain(spec.principal) } }, log: warn }))), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}), ...(spec.kind === 'install-check' ? {} : { askConnect: askConnect.forHost(spec.principal) }) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }

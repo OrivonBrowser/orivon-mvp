@@ -4,7 +4,11 @@ import { instantiateFrom, tourFixture } from '@orivon/shim/wasi-p2/tests/support
 import { hasJspi, jspiWebAssembly } from '@orivon/shim/wasi/tests/support/jspi.js'
 import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import type { FromNode, PinnedFile } from '../../../../protocols/local-node/protocol.js'
-import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY } from '../config.js'
+import type { Instantiate } from '@orivon/shim/wasi-p2/run.js'
+import { DATABASE_FILE, KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY } from '../config.js'
+import { featureOptions } from '../protocol.js'
+import { SET_ASIDE_FILE } from '../store-recovery.js'
+import type { StoreUse } from '../store-recovery.js'
 import { packedReader } from '../packed.js'
 import type { PackedSource } from '../packed.js'
 import { startPageNode } from '../start.js'
@@ -78,5 +82,76 @@ describe('starting the node in the page', () => {
     node.stop()
     await node.finished
     expect(posted).toEqual([])
+  })
+})
+
+describe('a node whose store cannot be opened', () => {
+  const MALFORMED = 'Error: sqlite: database disk image is malformed\n'
+  const LOCKED = 'Error: sqlite: database is locked\n'
+  /** The end of a run that found nothing wrong, which nobody asked for here. */
+  const ENDED = { type: 'failed', stage: 'run', message: 'the node stopped with exit code 0' }
+
+  /** A component that ends each run with the next of `says` on its error stream and exit code 1, or ends with 0 once there is none; what each run was given. */
+  function failing (says: string[]): { loader: { instantiate: () => Promise<Instantiate> }, args: string[][] } {
+    const args: string[][] = []
+    const instantiate: Instantiate = async (_core, imports) => {
+      const wasi = imports as unknown as { 'wasi:cli/environment': { getArguments: () => string[] }, 'wasi:cli/stderr': { getStderr: () => { blockingWriteAndFlush: (bytes: Uint8Array) => Promise<void> } } }
+      return {
+        'wasi:cli/run@0.2.0': {
+          run: async function run () {
+            args.push(wasi['wasi:cli/environment'].getArguments())
+            const said = says.shift()
+            if (said === undefined) return
+            await wasi['wasi:cli/stderr'].getStderr().blockingWriteAndFlush(new TextEncoder().encode(said))
+            throw Object.assign(new Error('the component ended'), { payload: undefined })
+          }
+        }
+      }
+    }
+    return { loader: { instantiate: async () => instantiate }, args }
+  }
+
+  async function run (says: string[]): Promise<{ posted: FromNode[], uses: StoreUse[], warned: string[], args: string[][], files: string[], closes: number, waits: number[] }> {
+    const { post, backend, posted } = rig()
+    const { pins, source } = carried()
+    backend.files.set(DATABASE_FILE, new TextEncoder().encode('not a database'))
+    const { loader, args } = failing(says)
+    const uses: StoreUse[] = []
+    const warned: string[] = []
+    const waits: number[] = []
+    let closes = 0
+    const node = await startPageNode({ apiPort: 24_451, options: featureOptions(['add', 'pin']) }, {
+      fs: createPageFs(backend), net: NO_NET, read: packedReader(pins, source), post, loader,
+      closeOpen: async () => { closes += 1 }, onStore: (use) => { uses.push(use) }, warn: (line) => { warned.push(line) }, wait: async (ms) => { waits.push(ms) }
+    })
+    await node.finished
+    return { posted, uses, warned, args, files: [...backend.files.keys()], closes, waits }
+  }
+
+  it('sets a damaged one aside and serves over a new one, with no failure said of it', async () => {
+    const { posted, uses, warned, args, files, closes } = await run([MALFORMED])
+    expect(uses).toEqual(['kept', 'new'])
+    expect(posted, 'only the end of the run that served').toEqual([ENDED])
+    expect(warned).toEqual([expect.stringContaining('damaged')])
+    expect(files).toEqual([SET_ASIDE_FILE])
+    expect(closes, 'what the ended run left open is closed before the file is moved').toBeGreaterThan(0)
+    expect(args[1]).toEqual(args[0])
+    expect(args[0]).toContain('--db')
+  })
+
+  it('serves with none when it goes on being held, and asks the node to keep nothing then', async () => {
+    const { posted, uses, args, files, waits } = await run([LOCKED, LOCKED, LOCKED])
+    expect(uses).toEqual(['kept', 'kept', 'kept', 'none'])
+    expect(waits).toEqual([1000, 3000])
+    expect(posted).toEqual([ENDED])
+    expect(files, 'the store stays as it was').toEqual([DATABASE_FILE])
+    expect(args[3]).not.toContain('--db')
+    expect(args[3]).not.toContain('--pin-cap-bytes')
+  })
+
+  it('says a failure that is not the store\'s, once', async () => {
+    const { posted, uses } = await run(['Error: something else\n'])
+    expect(uses).toEqual(['kept'])
+    expect(posted).toEqual([expect.objectContaining({ type: 'failed', stage: 'run' })])
   })
 })
