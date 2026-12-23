@@ -276,7 +276,7 @@ async function runRow (row, out) {
     const block = row.block ?? {}
     const drop = [...new Set([...await addressesOf(block.drop ?? []), ...(block.ips ?? [])])]
     const reject = await addressesOf(block.reject ?? [])
-    const asked = ['src/main/verifier/endpoints.ts', 'src/protocols/ipfs-node/config.ts'].map((file) => readFileSync(file, 'utf8'))
+    const asked = ['src/main/verifier/endpoints.ts', 'src/packages/ipfs/node/config.ts'].map((file) => readFileSync(file, 'utf8'))
     const known = [...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST]
     setUp(resolver, row.ipv6 === true ? await dualStack(known, resolver) : undefined)
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver, webPortsOnly: block.webPortsOnly, proxy: row.proxy }) })
