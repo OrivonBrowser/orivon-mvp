@@ -12,7 +12,7 @@ import { FeeNotCovered, LegError } from '../executor.js'
 import { readDeclaredLegs } from '../../../../payments/declared-legs.js'
 import { channelRig, quoteFor, DAI_INPUT, ETH_INPUT, OUTPUT } from './channel-rig.js'
 import type { Rig } from './rig.js'
-import { ask, BTC_ADDRESS, BTC_PAYEE, FEES, NOW, PAYEE, rig } from './rig.js'
+import { ask, BTC_PAYEE, coinOf, FEES, NOW, PAYEE, rig } from './rig.js'
 
 const SUPPORTED = directSupportedAssets(false)
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -38,7 +38,7 @@ async function offered (r: Rig, holdings: readonly Holding[], plan: PaymentAsk):
 
 /** The sats the Bitcoin world holds, as the planner and the executor are each given them. */
 function holdSats (r: Rig, coins: readonly number[]): Holding {
-  r.btc.world.coins = coins.map((value, index) => ({ txid: `${String(index + 1).padStart(2, '0')}`.repeat(32), index: 0, sats: value, address: BTC_ADDRESS }))
+  r.btc.world.coins = coins.map((value, index) => coinOf(r.btc.world, index + 1, value))
   return { asset: BITCOIN_ASSET, balance: BigInt(coins.reduce((sum, value) => sum + value, 0)), coins: { sats: coins, kind: 'p2wpkh' } }
 }
 
@@ -55,7 +55,6 @@ describe('Bitcoin: the planner and the executor agree on the fee', () => {
   ])('%s', async (_name, held, covers) => {
     const r = rig()
     r.btc.world.rate = 10
-    r.btc.world.payTo = () => TAPROOT_SCRIPT
     const holding = holdSats(r, [Number(held)])
     expect(await offered(r, [holding], bitcoinAsk)).toBe(covers)
     const leg = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), TAPROOT_PAYEE)
@@ -78,7 +77,6 @@ describe('Bitcoin: the planner and the executor agree on the fee', () => {
         for (let held = 50_000; held <= 54_000; held += 37) {
           const r = rig()
           r.btc.world.rate = rate
-          if (payee === TAPROOT_PAYEE) r.btc.world.payTo = () => TAPROOT_SCRIPT
           const holding = holdSats(r, [held])
           if (!await offered(r, [holding], bitcoinAsk)) continue
           const leg = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), payee)

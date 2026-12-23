@@ -13,11 +13,11 @@ import type { LegState } from './executor.js'
 import type { BtcPort, Coin } from './ports.js'
 import { spendVerdict } from './spend-verdict.js'
 
-/** Why a payment is refused while an earlier send from the same coins is unresolved and those coins cannot pay it. */
-export const UNRESOLVED_REFUSAL = 'this payment was not made: an earlier payment from this address was sent and the network has not shown it, so it may still arrive, and the coins it spends cannot also pay this one'
+/** Why a payment is refused while an earlier send from the same address may still be mined and the payment cannot be built against its coins: they cannot also pay it, or are no longer listed. */
+export const UNRESOLVED_REFUSAL = 'this payment was not made: an earlier payment from this address was sent and nothing proves what became of it, so it may still arrive, and this one could be mined beside it. Dismiss the earlier payment to pay again, knowing that both could then be mined'
 
 /** Why a payment is refused when what the wallet built does not spend a coin of every unresolved send it was bound to. */
-export const NOT_REPLACING_REFUSAL = 'this payment was not made: the wallet would have paid it from other coins than an earlier payment that the network has not shown, and both could then be mined'
+export const NOT_REPLACING_REFUSAL = 'this payment was not sent: it would have been paid from other coins than an earlier payment that the network has not shown, and both could then be mined'
 
 /** Why a payment is refused when a node shows an earlier send whose coins are no longer listed: that payment is going on, and these coins are not free to pay again. */
 export const ARRIVED_REFUSAL = 'an earlier payment from this address has now been shown by the network, so this payment was not made: the earlier one is going on, and its coins are not free to pay again'
@@ -25,11 +25,12 @@ export const ARRIVED_REFUSAL = 'an earlier payment from this address has now bee
 /** Why a payment is refused when an earlier send's coins are no longer listed and nothing says what became of it. */
 export const UNREADABLE_REFUSAL = 'an earlier payment from this address was sent, its coins are no longer listed, and nothing proves what became of it, so this payment was not made: it could be mined beside the earlier one. Dismiss the earlier payment to pay again, knowing that both could then be mined'
 
-/** A send the ledger holds: the coins it spends, as `<txid>:<index>`, and the address it was paid from. */
+/** A send the ledger holds: the coins it spends, as `<txid>:<index>`, the address it was paid from, and its leg as it was when it was first held, which what became of it is read by. */
 export interface HeldSend {
   readonly txid: string
   readonly from: string
   readonly outpoints: readonly string[]
+  readonly leg: LegState
 }
 
 /**
@@ -104,7 +105,7 @@ export function createUnresolvedSends (log: (message: string) => void = (message
         if (held.delete(state.txid)) letGo(state.txid, letGoWords(state))
         return
       }
-      if (!held.has(state.txid) && outpoints.length > 0) held.set(state.txid, { txid: state.txid, from: state.from, outpoints })
+      if (!held.has(state.txid) && outpoints.length > 0) held.set(state.txid, { txid: state.txid, from: state.from, outpoints, leg: state })
     },
     forget (txid, why) {
       const signed = own.get(txid)

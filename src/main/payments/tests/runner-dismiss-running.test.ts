@@ -74,10 +74,10 @@ describe('a Bitcoin send dismissed while its driver waits on a node', () => {
     const ledger = createUnresolvedSends()
     const executor = r.executor(ledger)
     const first = fundedCoin(1)
-    const other = coinOf(r.btc.world, 2, 1_000_000)
+    const other = coinOf(r.btc.world, 2, 2_000_000)
     r.btc.world.coins = [first]
     // The first send is taken and never shown; the second step's read of the node is the one that is slow.
-    const node = slowConfirmations(r.btc.port, (calls) => calls === 2)
+    const node = slowConfirmations(r.btc.port, () => ledger.sends().length === 1)
     const dir = dirOf()
     const runner = runnerOver(executor, TRANSFER_ID, dir)
     const confirmed = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE)

@@ -25,18 +25,24 @@ export const SUPERSEDED_CONFIRMATIONS = 6
 const TXID = /^[0-9a-f]{64}$/
 const RAW = /^(?:[0-9a-f]{2})+$/
 
-/** Whether another transaction, proven the person's and deep enough, took a coin of `raw`, and its id. A coin that cannot be read proves nothing. */
-async function replacedBy (node: BtcNode, id: string, raw: Uint8Array): Promise<string | undefined> {
+/**
+ * The transaction a node says took a coin of `raw`: another one, proven the person's and deep enough, else `id` itself when a node says this very payment spent one, which needs no
+ * proof since it only says the payment arrived. A coin that cannot be read proves nothing.
+ */
+async function spentBy (node: BtcNode, id: string, raw: Uint8Array): Promise<string | undefined> {
   const spends = readSpendingTransaction(raw)
   if (spends === null || spends.txid !== id) return undefined
+  let itself: string | undefined
   for (const input of spends.inputs) {
     const found = await node.outspend(input.txid, input.index).catch((): null => null)
-    if (found === null || !found.spent || found.txid === id || found.confirmations < SUPERSEDED_CONFIRMATIONS) continue
+    if (found === null || !found.spent) continue
+    if (found.txid === id) { itself = id; continue }
+    if (found.confirmations < SUPERSEDED_CONFIRMATIONS) continue
     const bytesOf = async (txid: string): Promise<Uint8Array | null> => (await node.transaction(txid))?.raw ?? null
     const spender = await bytesOf(found.txid).catch((): null => null)
     if (spender !== null && await spenderSigns(spender, found.txid, input, bytesOf)) return found.txid
   }
-  return undefined
+  return itself
 }
 
 /** `shownOnly` asks only whether a node shows the payment: what spends its coins is not read, and `none` then says nothing of them. */
@@ -56,6 +62,6 @@ export async function btcLook (node: BtcNode, id: string, raw: string, move: unk
       ...(mined && sent?.kind === 'transfer' ? { delivered: sent.amount.toString() } : {})
     }
   }
-  const by = shownOnly ? undefined : await replacedBy(node, id, hex.decode(raw))
-  return by === undefined ? { state: 'none', proven: false } : { state: 'replaced', proven: false, by }
+  const by = shownOnly ? undefined : await spentBy(node, id, hex.decode(raw))
+  return by === undefined ? { state: 'none', proven: false } : { state: by === id ? 'none' : 'replaced', proven: false, by }
 }

@@ -15,7 +15,7 @@ export const SESSION_STORAGE_READ_CHANNEL = 'orivon-session-storage:read'
 export const SESSION_STORAGE_REPORT_CHANNEL = 'orivon-session-storage:report'
 /** The top frame to main, synchronously, as its document starts: the entries held for it, or null. */
 export const SESSION_STORAGE_TAKE_CHANNEL = 'orivon-session-storage:take'
-/** An argument of a view built to receive a snapshot: only such a view's preload asks, so no other document pays a synchronous call. */
+/** An argument of a view built to receive a snapshot: only such a view's preload asks, so no other document pays for it. */
 export const SESSION_STORAGE_CARRY_FLAG = '--orivon-session-storage-carry'
 
 /** How long a swap waits for the page being left to answer, before it goes on without its storage. *Provisional*: a page answers in a few milliseconds when its script thread is free. */

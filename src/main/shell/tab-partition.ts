@@ -11,7 +11,6 @@ import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import { ensureSiteSession, sitePartitionForTab } from '../route/site-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { storageMayCross } from './session-storage-snapshot.js'
-import { doorsStale } from './page-doors-arg.js'
 
 /** The `additionalArguments` flag marking a registered app's tab. Spelled
  * again in preload/routed/fetch.ts rather than imported, for the reason
@@ -173,7 +172,7 @@ export function appTabArgsFor (target: string, broker: Broker | undefined): stri
  * `partitionChanged` -- a rejected navigation must not read as a flag change either. */
 export function appTabFlagChanged (target: string, view: WebContentsView, broker: Broker | undefined): boolean {
   if (originFromUrl(target) === null) return false
-  return (appTabArgsFor(target, broker) !== undefined) !== appTabViews.has(view) || doorsStale(view)
+  return (appTabArgsFor(target, broker) !== undefined) !== appTabViews.has(view)
 }
 
 /** Whether `target` needs the app-tab flag and `view` was built without it: the half of `appTabFlagChanged` whose first

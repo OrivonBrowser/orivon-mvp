@@ -9,13 +9,14 @@ import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../../wallet/b
 import { decodePlain } from '../../../../../wallet/plain-wire.js'
 import { signBtcPayload } from '../../../../../wallet/sign-payloads/btc.js'
 import { signer } from '../../../../../wallet/btc/tests/answer-fixtures.js'
-import { BIP84, ownAddress, ownScript } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, BIP86, funding, ownAddress, ownScript, publicKeyAt } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { SCHNORR_SCHEME } from '../../../../../wallet/btc/btc-paths.js'
 import { PAYMENTS_PRINCIPAL } from '../../../../../broker/policy/principal.js'
 import { createSignedBytes } from '../../../../../main/wallet/signed-bytes.js'
 import { createBtcRules } from '../../provider.js'
 import { HELD_SHORT_WORDS, NOT_COVERED_WORDS, UNLISTED_WORDS } from '../build.js'
 import { CHANGE_ADDRESS, coin, FROM, keys, money, outpoint, PAIR, PAYEE, world } from './rig.js'
-import type { World } from './rig.js'
+import type { Coin, World } from './rig.js'
 
 const AMOUNT = 250_000
 const transfer = (amount = AMOUNT, to = PAYEE) => ({ kind: 'transfer', asset: 'BTC', to, amount: String(amount) })
@@ -99,14 +100,14 @@ describe('what a payment costs before it is built', () => {
     expect((await cost(w, [transfer(), { kind: 'deposit', to: PAYEE, amount: '1000', feeRate: '20' }])).fee).toBe('6200')
   })
 
-  it.each([[501, /above what Orivon pays/], [null, /could not be read/], [0, /could not be read/]])('is refused at a rate of %s', async (rate, words) => {
+  it.each([[501, 'fee-too-high', /above what Orivon pays/], [null, 'fee-unreadable', /could not be read/], [0, 'fee-unreadable', /could not be read/]])('is refused at a rate of %s', async (rate, reason, words) => {
     const w = world()
     w.fast = rate
-    expect((await cost(w, [transfer()])).words).toMatch(words)
+    expect(await cost(w, [transfer()])).toMatchObject({ ok: false, reason, words: expect.stringMatching(words) as string })
   })
 
   it('is refused for a deposit that asks a rate above the bound, and for a move Bitcoin does not make', async () => {
-    expect((await cost(world(), [{ kind: 'deposit', to: PAYEE, amount: '1000', feeRate: '501' }])).words).toMatch(/facilitator/)
+    expect(await cost(world(), [{ kind: 'deposit', to: PAYEE, amount: '1000', feeRate: '501' }])).toMatchObject({ reason: 'fee-too-high', words: expect.stringMatching(/facilitator/) as string })
     expect((await cost(world(), [{ kind: 'call', to: PAYEE, data: '0x00' }])).ok).toBe(false)
     expect((await cost(world(), [{ ...transfer(), asset: 'ETH' }])).ok).toBe(false)
   })
@@ -138,7 +139,7 @@ describe('the payment that is built', () => {
   it('spends the coins of the other receive addresses whose keys it is handed, and no coin still in the pool', async () => {
     const other = coin(300_000, 3)
     const w = world([coin(400_000, 0, 0, null), other])
-    expect((await build(w)).words).toBe(NOT_COVERED_WORDS)
+    expect(await build(w)).toEqual({ ok: false, words: NOT_COVERED_WORDS, reason: 'fee-short' })
     expect(made(await build(w, transfer(), [], [...PAIR, ...keys(BIP84(3))])).inputs).toEqual([outpoint(other)])
   })
 
@@ -170,15 +171,31 @@ describe('the payment that is built', () => {
     expect(reply.words.length).toBeLessThanOrEqual(160)
   })
 
-  it.each([[501, /above what Orivon pays/], [null, /could not be read/]])('is not built at a rate of %s', async (rate, words) => {
+  it.each([[501, 'fee-too-high', /above what Orivon pays/], [null, 'fee-unreadable', /could not be read/]])('is not built at a rate of %s', async (rate, reason, words) => {
     const w = world([coin(1_000_000)])
     w.fast = rate
-    expect((await build(w)).words).toMatch(words)
+    expect(await build(w)).toMatchObject({ ok: false, reason, words: expect.stringMatching(words) as string })
   })
 
   it('is not built over keys that are not those of the paying address', async () => {
     const reply = await money(world([coin(1_000_000)]))['build']!('BTC_0_1', transfer(), { ...FROM, address: PAYEE }, null, [], PAIR)
     expect(reply.ok).toBe(false)
+  })
+
+  it('is not built when a node understates a coin, which would hide a fee above what the sheet shows', async () => {
+    const funds = coin(1_000_000)
+    const w = world([{ ...funds, sats: 500_000 }])
+    expect((await build(w)).words).toMatch(/fee of the payment cannot be known/)
+  })
+
+  it('never spends a coin at an address of the other kind, though its key is handed over', async () => {
+    const path = BIP86(0)
+    const funded = funding([{ script: ownScript(path, 'p2tr'), amount: 900_000n }], 901)
+    const taproot: Coin = { txid: funded.txid, index: 0, sats: 900_000, address: ownAddress(path, 'p2tr'), raw: funded.raw, height: 800_000 }
+    const given = [...PAIR, { scheme: SCHNORR_SCHEME, path, publicKey: publicKeyAt(path) }]
+    expect(await build(world([coin(100_000), taproot]), transfer(), [], given)).toMatchObject({ ok: false, reason: 'fee-short' })
+    const segwit = coin(400_000)
+    expect(made(await build(world([segwit, taproot]), transfer(), [], given)).inputs).toEqual([outpoint(segwit)])
   })
 
   it('is not built when the transaction a coin is in cannot prove its amount', async () => {
@@ -225,14 +242,14 @@ describe('a payment built while a send may still be mined', () => {
     const held = coin(100)
     const w = world([held, coin(AMOUNT + 1_500)])
     expect(made(await build(w)).inputs).not.toContain(outpoint(held))
-    expect((await build(w, transfer(), [outpoint(held)])).words).toBe(HELD_SHORT_WORDS)
+    expect(await build(w, transfer(), [outpoint(held)])).toEqual({ ok: false, words: HELD_SHORT_WORDS, reason: 'held' })
   })
 
   it('is refused, and nothing is built from other coins, when a coin of a send is no longer listed or is still in the pool', async () => {
     const gone = coin(300_000)
-    expect((await build(world([coin(900_000)]), transfer(), [outpoint(gone)])).words).toBe(UNLISTED_WORDS)
+    expect(await build(world([coin(900_000)]), transfer(), [outpoint(gone)])).toEqual({ ok: false, words: UNLISTED_WORDS, reason: 'held' })
     const pooled = coin(300_000, 0, 0, null)
-    expect((await build(world([pooled, coin(900_000)]), transfer(), [outpoint(pooled)])).words).toBe(UNLISTED_WORDS)
+    expect((await build(world([pooled, coin(900_000)]), transfer(), [outpoint(pooled)])).reason).toBe('held')
   })
 
   it('is refused when what it is told cannot be read, never passed over', async () => {

@@ -8,15 +8,12 @@ import type { Integration, PageDoor, StandardCode } from '../../contracts/index.
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readPageDoors } from '../../loader/manifest/crypto-members.js'
-import type { DrawnDoor } from '../shell/page-doors-arg.js'
+import type { DrawnDoor } from '../shell/page-doors-list.js'
 import { INTEGRATIONS_DIR, PAGE_DOORS_FILE } from '../integrations/stored-file.js'
 
-/**
- * The most doors one process offers, and the most bytes they are written in together, pictures counted: the list is an argument of every tab's process, a third longer there, and Windows takes
- * 32,767 characters for a whole command line. Past it no tab would start, the page a Crypto is removed on among them.
- */
+/** The most doors one process offers, and the most characters their pictures hold together: every page of a tab is handed the list before its first script, so its size is a cost of each load. */
 const MAX_DOORS = 8
-const MAX_DRAWN_BYTES = 12_000
+const MAX_ICON_CHARS = 16_384
 const MAX_FILE_CHARS = 262_144
 const IMAGE_URL = /^data:image\/(?:png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/=]+$/
 const CODE = /^[A-Z][A-Z0-9_]{0,95}$/
@@ -40,7 +37,7 @@ export function checkedDoor (value: unknown, codes: readonly StandardCode[]): Pa
 
 const isCodes = (value: unknown): value is StandardCode[] => Array.isArray(value) && value.length > 0 && value.length <= 16 && value.every((code) => typeof code === 'string' && CODE.test(code))
 
-const iconOf = (value: unknown): string => typeof value === 'string' && value.length <= MAX_DRAWN_BYTES && IMAGE_URL.test(value) ? value : ''
+const iconOf = (value: unknown): string => typeof value === 'string' && value.length <= MAX_ICON_CHARS && IMAGE_URL.test(value) ? value : ''
 
 /** A plain coin, for a door whose Crypto declares no picture or one that may not be drawn: a page that lists providers is always given a picture (EIP-6963). */
 const PLAIN_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PGNpcmNsZSBjeD0iNDgiIGN5PSI0OCIgcj0iNDAiIGZpbGw9IiM4YThmOTgiLz48Y2lyY2xlIGN4PSI0OCIgY3k9IjQ4IiByPSIyOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjQiLz48L3N2Zz4='
@@ -62,19 +59,15 @@ export function drawnDoor ({ door, icon }: HeldDoor): DrawnDoor {
   }
 }
 
-const fits = (doors: readonly HeldDoor[]): boolean => doors.length <= MAX_DOORS && Buffer.byteLength(JSON.stringify(doors.map(drawnDoor))) <= MAX_DRAWN_BYTES
-
-/** `doors` without a second door of one name, and with no more than the list may carry: a picture is given up before a door is. */
+/** `doors` without a second door of one name, and with no more than the list may carry: a picture past the bound is left out, never its door. */
 function bounded (doors: readonly HeldDoor[]): HeldDoor[] {
-  let kept: HeldDoor[] = []
+  const kept: HeldDoor[] = []
+  let pictures = 0
   for (const held of doors) {
-    const next = [...kept, { ...held, icon: '' }]
-    if (!kept.some((each) => each.door.name === held.door.name) && fits(next)) kept = next
-  }
-  for (const [at, { door }] of kept.entries()) {
-    const icon = doors.find((each) => each.door.name === door.name)?.icon ?? ''
-    const next = kept.map((each, index) => index === at ? { ...each, icon } : each)
-    if (fits(next)) kept = next
+    if (kept.length >= MAX_DOORS || kept.some((each) => each.door.name === held.door.name)) continue
+    const icon = pictures + held.icon.length <= MAX_ICON_CHARS ? held.icon : ''
+    pictures += icon.length
+    kept.push({ ...held, icon })
   }
   return kept
 }

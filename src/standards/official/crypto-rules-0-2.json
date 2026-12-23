@@ -1921,6 +1921,17 @@
             "kind": "string",
             "maxLength": 96
           },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "fee-short",
+              "input-short",
+              "fee-unreadable",
+              "fee-too-high",
+              "held",
+              "other"
+            ]
+          },
           "words": {
             "kind": "string",
             "maxLength": 160
@@ -1929,6 +1940,7 @@
         "optional": [
           "fee",
           "reserve",
+          "reason",
           "words"
         ]
       },
@@ -2190,6 +2202,17 @@
             "kind": "string",
             "maxLength": 96
           },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "fee-short",
+              "input-short",
+              "fee-unreadable",
+              "fee-too-high",
+              "held",
+              "other"
+            ]
+          },
           "words": {
             "kind": "string",
             "maxLength": 160
@@ -2200,6 +2223,7 @@
           "keys",
           "operation",
           "fee",
+          "reason",
           "words"
         ]
       },
@@ -2359,7 +2383,7 @@
     }
   },
   "behaviour": {
-    "text": "addressFromKey answers the address of a public key as the coin spells it, or null when the key cannot be encoded; the browser also asks its second opinion on the same key and refuses an answer that differs. prepare says what one call of the coin is (operation is the call as JSON: its name and its arguments): a request an Account is to sign, with carry, any text the Crypto wants handed back to finish; an answer; more keys it needs; a text to encrypt or decrypt; several operations confirmed once; or a series the browser keeps. read answers the facts the person is shown of a request: a headline, rows of a label and a value, and cautions, as plain bounded text; the browser draws them under the name and the level of the Crypto that read them, as quoted words and never as its own, and it adds its own lines about the request beside them. read is handed keys as finish is, the public keys the browser asked the Account for the request: a coin whose facts depend on which keys are the person's reads them there and never from the request's own claims. The scheme and the path of the request are the ones the browser sent in from, and the payload type is one the coin allows. finish is handed the signature the Account answered and keys, the public keys the browser asked the Account for the request; it answers bad-signature when the signature is not the Account's signature of the request by the key it is held to, and otherwise the result of the call as JSON, built from the signature and the carry. about says which site asks and told what score providers and name systems say; both are other parties' words. readMany reads the requests of a series in chunks. codeId names the same code at another address, landed whether the chain shows what a signed name call set, and page answers one step of what a page asked under a name the declaration lists; its error, rows and target are JSON text. recipient, holdings, cost, place, build and look read, build and follow payments; the browser itself sends what the Account signed, through the nodes the declaration names in sends. A group given in part is no implementation of it. A private key never reaches it. An answer that is not exactly what the declaration allows is dropped and counted against the Crypto. Only the browser's wallet may call any of it.",
+    "text": "addressFromKey answers the address of a public key as the coin spells it, or null when the key cannot be encoded; the browser also asks its second opinion on the same key and refuses an answer that differs. prepare says what one call of the coin is (operation is the call as JSON: its name and its arguments): a request an Account is to sign, with carry, any text the Crypto wants handed back to finish; an answer; more keys it needs; a text to encrypt or decrypt; several operations confirmed once; or a series the browser keeps. read answers the facts the person is shown of a request: a headline, rows of a label and a value, and cautions, as plain bounded text; the browser draws them under the name and the level of the Crypto that read them, as quoted words and never as its own, and it adds its own lines about the request beside them. read is handed keys as finish is, the public keys the browser asked the Account for the request: a coin whose facts depend on which keys are the person's reads them there and never from the request's own claims. The scheme and the path of the request are the ones the browser sent in from, and the payload type is one the coin allows. finish is handed the signature the Account answered and keys, the public keys the browser asked the Account for the request; it answers bad-signature when the signature is not the Account's signature of the request by the key it is held to, and otherwise the result of the call as JSON, built from the signature and the carry. about says which site asks and told what score providers and name systems say; both are other parties' words. readMany reads the requests of a series in chunks. codeId names the same code at another address, landed whether the chain shows what a signed name call set, and page answers one step of what a page asked under a name the declaration lists; its error, rows and target are JSON text. recipient, holdings, cost, place, build and look read, build and follow payments; the browser itself sends what the Account signed, through the nodes the declaration names in sends. A group given in part is no implementation of it. A private key never reaches it. An answer that is not exactly what the declaration allows is dropped and counted against the Crypto. cost and build answer reason beside the words of a refusal: fee-short when the paying address does not hold the payment and its fee, input-short when it lacks the asset the payment pays, fee-unreadable and fee-too-high of the network's fee, held when a coin in spent keeps the payment from being made, and other; a network that could not be read is a call that fails, never a refusal. look answers by beside none only when no node shows the payment and one says that this very transaction spent a coin of it: by is then the id asked about, never another. Only the browser's wallet may call any of it.",
     "vectors": [
       {
         "fn": "addressFromKey",
