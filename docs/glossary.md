@@ -216,8 +216,7 @@ names it. Grammar: `NAME_MAJOR_MINOR`, an optional `_PROFILE`, an optional `@def
 `orivon.use`).
 
 **Boundary module** (Standard boundary module): the small JSON document that says what one standard code means: its
-functions and their types, the groups a person grants together with a plain-words line and a risk, a decoder that
-explains a payload, and the test vectors a correct implementation passes. The core reads and enforces it; an
+functions and their types, the groups a person grants together with a plain-words line and a risk, and the test vectors a correct implementation passes. The core reads and enforces it; an
 integration implements it (`standard-boundary-module.md`).
 
 **Code profile**: a standard code with fewer functions, written as a last segment: `BTC_NET_0_1_READONLY` is
@@ -238,8 +237,11 @@ with a conversation key it computes inside itself; it gives out a public key and
 *Web3 Accounts* identity system above (`src/wallet/README.md`).
 
 **Crypto**: the integration type that implements one crypto code (`ETH_0_1`) and holds no key. Exactly one is active per
-code. It says which keys it needs, turns a public key into an address, and turns a site's call into a request for an
-Account.
+code. It says which keys it needs, turns a public key into an address, says what a site's call is and what the person
+reads of it, and whether the Account's answer is the signature; the browser keeps the sheet, the press and the sending.
+
+**Page door**: a name such as `window.ethereum` that a Crypto declares as data and the browser draws in a page. Each
+request is answered by the Crypto one step at a time, and each step runs under the page's own grants.
 
 **Address list**: the integration type that turns an Account and a Crypto into addresses by index, and holds no key. A
 derivation list is a path template with one `{i}`; a fixed list names addresses and is for viewing only. A code keeps one

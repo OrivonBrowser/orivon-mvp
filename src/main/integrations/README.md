@@ -429,24 +429,19 @@ never replaced by a page's change unless the person answers a question main asks
 written).
 
 A file that cannot be used as a whole is never gone on from empty, except when its bytes are no JSON at all. A file of another version or shape, past the size
-or writing a member twice is copied beside itself (the shared copier's `<name>.corrupt`; the payments file and the swaps file as `<name>.unreadable-<time>`, one copy of the same bytes however many starts find it) and left where it is: the
-store is blocked, begins nothing and writes nothing, a payments file and a swaps file say so in the Payments view with a button that sets the file aside, and a
-refund that needs the swaps file waits (`waiting-swaps-file`) and signs nothing. Setting a file aside is the person's explicit choice: the popover asks for two
+or writing a member twice is copied beside itself (the shared copier's `<name>.corrupt`; the payments file as `<name>.unreadable-<time>`, one copy of the same bytes however many starts find it) and left where it is: the
+store is blocked, begins nothing and writes nothing, and a payments file says so in the Payments view with a button that sets the file aside. Setting a file aside is the person's explicit choice: the popover asks for two
 presses (main arms the button, ignores a press within half a second of the first, and disarms it after ten seconds or on a click away), a private window
 cannot do it (its list offers no button), a press half made is dropped when the person leaves the list, and the rules page asks a question whose button takes two
-presses. The file then moves to its copy (or takes the place of an identical one), the store starts empty, the Payments view lists the swaps file's copies and names the payments file's copy in the run that set it aside, the rules page lists the rules file's copies,
-and the refund index counter is on disk the moment the file is set aside or goes away, starting past every index the file named and a long way past when no
-counter in it could be read, or when the file was never read (a skipped index costs nothing). At start the counter also goes past every index a swaps copy beside the
-file names (a copy past the size read or half written is passed over), so a swaps file deleted, or renamed to a name that starts with the copy prefix, while Orivon was closed gives no index out twice; a copy that cannot be read (a lock held by a scan or a sync client) is tried again before each index is handed out and counts as a file never seen until it reads (also when it is gone by then), so the counter goes a long way past once for each such copy, not at every index and not at a later start while the copy stays unreadable (its name is kept in `boltz-swaps.json.skipped`); a report note, `swaps-copy-unreadable`, says so once a run. No
+presses. The file then moves to its copy (or takes the place of an identical one), the store starts empty, the Payments view names the payments file's copy in the run that set it aside, and the rules page lists the rules file's copies. No
 build reads a `.unreadable-` or `.corrupt` copy where it stands, so no sentence promises that a version can: the copy can be mended by hand, or put back under the
-file's name while Orivon is closed, after the file there now is has been renamed to a name no file there has yet, so that both are kept (the swaps file's new name starts with
-`boltz-swaps.json.unreadable-`, so that it is listed as a copy, named on a payment that needs it and read for its indexes; the payments file's has no listing). A file blocked and neither readable nor copyable stays blocked for the run, also once mended (`isStoredFileBlocked`). A
+file's name while Orivon is closed, after the file there now is has been renamed to a name no file there has yet, so that both are kept (the payments file's has no listing). A file blocked and neither readable nor copyable stays blocked for the run, also once mended (`isStoredFileBlocked`). A
 file blocked says so once in a report note, `blocked` while it stays and `set-aside` after the person's choice (area payments, file `rules.json`). Bytes that are no JSON at all are copied and the
-copy is read back before the store goes on with none (report notes `swaps-set-aside`, `in-progress-set-aside`, `rules-set-aside`); if the copy cannot be
-made, the file is left as it is. A file that can be neither read nor copied is left as it is, blocks writes, and says so; the swaps file is read again once a
-minute. A refund that waits on a swaps file it cannot read is not parked. A refund whose swap is not in a file that reads waits and names the copy of the file
-when one is kept, and otherwise is shown as a swap this build cannot find, with nothing to ask again; a leg already broadcast or confirming whose swap record went
-with a set-aside file is told as that, and names the copy. A refund key index a swap spent is never handed out again, whatever the file says.
+copy is read back before the store goes on with none (report notes `in-progress-set-aside`, `rules-set-aside`); if the copy cannot be
+made, the file is left as it is. A file that can be neither read nor copied is left as it is, blocks writes, and says so. The swaps an earlier version made are read
+once by the Boltz package from the file they were kept in (`src/packages/boltz/main/earlier-legs.ts`), which is read and never written.
+
+
 
 A rule that is not read is not off. The rules store adds one opaque rule (kind `unread`) after the rules of a payment type that keeps one it cannot read or a
 member of that type that holds no list, and to every type while the rules file is blocked (a file of another version or shape, past the size, writing a member
@@ -457,7 +452,7 @@ holds. A later leg of a payment that did not set it aside ends as `rule-broken`.
 a type it cannot read, and offers to set a blocked file aside.
 
 Each store notes how many records it keeps (code `kept-records`), and the Payments view names the records of the payments file by place and by the start of the
-id they say they have, and a swap whose refund cannot run. Known limit, of this build: the person cannot remove a kept swap record or a kept rule from the
+id they say they have. Known limit, of this build: the person cannot remove a kept swap record or a kept rule from the
 app, and removing a kept payment deletes it for every version; the files can be mended by hand.
 
 **A kept row of `installed.json` is set aside behind the same service methods.** `RegistryStore.keptSites`, `keptNamingFor` and `heldBesides` read the

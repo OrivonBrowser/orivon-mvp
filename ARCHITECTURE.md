@@ -89,9 +89,9 @@ website holds, in the one grant ledger, and an integration says whether its answ
 ([`ADR-TBD`](docs/decisions/ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md)). What
 core keeps is the machinery between them: the registry, the standards, the code router, the broker, the
 integration host, the name router and the load walk, the Wallet System's generic layers, trust and the Web3
-Score, and the pages that draw what integrations declare. AI models, Claude Code, tunnels and swap services are packages. What core still holds of a service, each planned
-to leave, is the direct transfer's row, facilitator and executors, the AI agent's built-in row, and the chains'
-payload codecs and decoders of the Wallet System;
+Score, and the pages that draw what integrations declare. AI models, Claude Code, tunnels and swap services are packages. Of a coin, core
+reads nothing: the installed Crypto says what a request is and whether an answer is the signature, and the browser sends the bytes the person signed. What core still holds of a service, each planned
+to leave, is the AI agent's built-in row and the coin codecs in `src/wallet/`, which only an integration's code is to import;
 the ADR lists them, with the files that keep a service's name until the step that moves them, and the service code
 no step names yet.
 

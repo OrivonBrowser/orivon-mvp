@@ -17,9 +17,9 @@ The wallet is three layers, each an integration type that plugs into the one reg
   a list of summaries, its descriptors, **a public key and never a private one**, and removal.
 - **Crypto** implements one crypto code and holds no key. It names the keys it needs (`requires`: scheme, capabilities,
   a key list of its coin's own subtree, and a chain or network when it has one), turns a public key into an address, and
-  turns a site's call into a request for the Account (`prepare` returns `{ request, carry }` and no other field) and the
-  signature back into an answer (`finish`). The facts a person confirms are decoded from `request.payload` by the code's
-  own decoder, never taken from the Crypto.
+  turns a site's call into a request for the Account (`prepare`) and the
+  signature back into an answer (`finish`). The facts a person confirms are the Crypto's reading (`read`) of the bytes the Account is handed
+  ([ADR-TBD](ADR-TBD-the-installed-crypto-reads-and-checks-a-request-and-core-does-not.md)).
 - **Address list** turns an Account and a Crypto into addresses by index and holds no key. A *derivation* list is a path
   template with one `{i}`; a *fixed* list names addresses and is for viewing only.
 

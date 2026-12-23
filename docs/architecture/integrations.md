@@ -1161,11 +1161,24 @@ How each is hosted, and what a page or a component is handed, is in [`integratio
 
 None of them needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
 
+## A Crypto's page names, assets and sends
+
+A `crypto` declaration says more than its codes (`src/contracts/crypto-integration.ts`), all of it data the browser reads:
+
+- `page`: the names pages find its coin under, such as `window.ethereum`, with their functions, events, failures and announcement. The browser draws them, no code of the
+  Crypto runs in a page, and each request is answered by the Crypto's `page` function one step at a time, under the page's own grants. A name is one the coin's file
+  lists or `CoinProviders.Coin`; `quiet` is what the browser answers a site that holds nothing of the coin.
+- `assets`: what can be held and paid, which the send form, the popover and the payments read.
+- `sends`: the node code, function and form that take a signed transaction. The browser sends there the bytes the person signed; no Crypto may use a code that can send.
+
+The Crypto's `read` says what the person is shown on a sheet and its `finish` whether the Account's answer is the signature. What one for `CRYPTO_RULES_0_2` must do:
+[`crypto-rules-0-2.md`](../../src/standards/official/crypto-rules-0-2.md).
+
 ## The panel
 
 An account or a payment integration often has something to show while a person confirms an
 operation: the steps on a hardware device, its options, a QR code. `panel` names that page. The
-browser draws the frame (who asks, the Web3 Score), the facts it decoded from the payload itself,
+browser draws the frame (who asks, the Web3 Score), the facts of the request as the installed Crypto read it,
 and the Reject and Confirm buttons; the panel fills the space between. It is sandboxed at the
 integration's own origin, it can reject, and it cannot confirm.
 
