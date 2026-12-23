@@ -4,6 +4,8 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const PORT = 3128
 /** Hosts Orivon itself asks to open a `.eth` name: a system asks its proxy for much of its own. */
@@ -16,10 +18,12 @@ const services = (command) => ['sudo', ['sh', '-c', `networksetup -listallnetwor
 /** The commands that set the system's manual proxy to 127.0.0.1, and those that take it away again. */
 export function systemProxyCommands (platform) {
   if (platform === 'win32') {
+    // Windows keeps a second copy of the setting under `Connections`, which clearing the values leaves standing: a
+    // later load would read a proxy that is gone. So that key is saved first and put back.
+    const saved = join(tmpdir(), 'eth-canary-connections.reg')
     return {
-      set: [reg('ProxyServer', 'REG_SZ', `127.0.0.1:${PORT}`), reg('ProxyEnable', 'REG_DWORD', '1')],
-      // Switched off and no more: with `ProxyServer` gone as well, Orivon reads the copy Windows keeps of the old setting.
-      restore: [reg('ProxyEnable', 'REG_DWORD', '0')]
+      set: [['reg', ['export', `${KEY}\\Connections`, saved, '/y']], reg('ProxyServer', 'REG_SZ', `127.0.0.1:${PORT}`), reg('ProxyEnable', 'REG_DWORD', '1')],
+      restore: [reg('ProxyEnable', 'REG_DWORD', '0'), ['reg', ['delete', KEY, '/v', 'ProxyServer', '/f']], ['reg', ['import', saved]]]
     }
   }
   if (platform === 'darwin') {
