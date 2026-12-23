@@ -138,9 +138,9 @@ function refused (deps: WalletProvidersDeps, call: Call, asked: Extract<Asked, {
 }
 
 /** Refuses a kind of answer the function's section does not allow, and counts it against the Crypto. */
-function allowed (call: Call, section: 'account' | 'write'): void {
-  if (call.section === section) return
-  call.crypto.strike('answered a call with a signature or a record its function never asks for')
+function allowed (call: Call, ...sections: ReadonlyArray<'account' | 'addresses' | 'write'>): void {
+  if (sections.some((section) => call.section === section)) return
+  call.crypto.strike('answered a call with something its function never gives')
   unavailable()
 }
 
@@ -264,7 +264,11 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
       return result
     }
     placed?.unsigned()
-    if (asked.kind === 'answer') return asked.value
+    if (asked.kind === 'answer') {
+      // A function that uses a key gives its caller what `finish` made of the Account's answer, after a sheet and a press, and nothing else.
+      allowed(call, 'addresses', 'write')
+      return asked.value
+    }
     if (asked.kind === 'record') return await kept(deps, call, asked)
     // Neither is a signature the wallet page's own send could be matched to.
     if (isOwnSend(parties)) throw fail('denied', 'this call is not allowed')
