@@ -67,6 +67,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly packageNames: PackageNames
   /** The declarations of the integrations the build's list of packets adds, as the build embedded them: what the build carries, which a registry may hold no row of (a private window keeps out what the person did not allow there). */
   readonly listedDeclarations?: readonly Integration[]
+  /** The picture one of those is drawn with once it is installed, read from the files the build carries. */
+  readonly listedIcon?: (declaration: Integration) => Promise<string | undefined>
   /** The rows of the packets in that list that took over from rows an earlier build kept in the load order, for what the person kept of those to be carried to them once. */
   readonly rowCarries?: readonly CarriedRow[]
   /** Whether a bundle hash is the one of a packet this build carries for the origin (`../preinstalled/listed.ts`). */

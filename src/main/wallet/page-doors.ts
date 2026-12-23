@@ -8,11 +8,15 @@ import type { Integration, PageDoor, StandardCode } from '../../contracts/index.
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readPageDoors } from '../../loader/manifest/crypto-members.js'
+import type { DrawnDoor } from '../shell/page-doors-arg.js'
 import { INTEGRATIONS_DIR, PAGE_DOORS_FILE } from '../integrations/stored-file.js'
 
-/** The most doors one process offers, and the longest the icons of all of them may be together: the list travels to each page's process on its command line. */
+/**
+ * The most doors one process offers, and the most bytes they are written in together, pictures counted: the list is an argument of every tab's process, a third longer there, and Windows takes
+ * 32,767 characters for a whole command line. Past it no tab would start, the page a Crypto is removed on among them.
+ */
 const MAX_DOORS = 8
-const MAX_ICON_CHARS = 16_384
+const MAX_DRAWN_BYTES = 12_000
 const MAX_FILE_CHARS = 262_144
 const IMAGE_URL = /^data:image\/(?:png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon|svg\+xml);base64,[A-Za-z0-9+/=]+$/
 const CODE = /^[A-Z][A-Z0-9_]{0,95}$/
@@ -36,19 +40,41 @@ export function checkedDoor (value: unknown, codes: readonly StandardCode[]): Pa
 
 const isCodes = (value: unknown): value is StandardCode[] => Array.isArray(value) && value.length > 0 && value.length <= 16 && value.every((code) => typeof code === 'string' && CODE.test(code))
 
-const iconOf = (value: unknown): string => typeof value === 'string' && value.length <= MAX_ICON_CHARS && IMAGE_URL.test(value) ? value : ''
+const iconOf = (value: unknown): string => typeof value === 'string' && value.length <= MAX_DRAWN_BYTES && IMAGE_URL.test(value) ? value : ''
 
-/** `doors` without a second door of one name, and with no more icon text than the list may carry. */
+/** A plain coin, for a door whose Crypto declares no picture or one that may not be drawn: a page that lists providers is always given a picture (EIP-6963). */
+const PLAIN_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PGNpcmNsZSBjeD0iNDgiIGN5PSI0OCIgcj0iNDAiIGZpbGw9IiM4YThmOTgiLz48Y2lyY2xlIGN4PSI0OCIgY3k9IjQ4IiByPSIyOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjQiLz48L3N2Zz4='
+
+/** What a preload draws of a door, member by member, so nothing else of the declaration reaches a page's process. */
+export function drawnDoor ({ door, icon }: HeldDoor): DrawnDoor {
+  const { name, title, methods, constants, events, failure, announce, declined, absent } = door
+  return {
+    name,
+    title,
+    icon: icon === '' ? PLAIN_ICON : icon,
+    methods,
+    ...(constants === undefined ? {} : { constants }),
+    ...(events === undefined ? {} : { events }),
+    failure,
+    ...(announce === undefined ? {} : { announce }),
+    declined: { code: declined.code },
+    absent: { code: absent.code }
+  }
+}
+
+const fits = (doors: readonly HeldDoor[]): boolean => doors.length <= MAX_DOORS && Buffer.byteLength(JSON.stringify(doors.map(drawnDoor))) <= MAX_DRAWN_BYTES
+
+/** `doors` without a second door of one name, and with no more than the list may carry: a picture is given up before a door is. */
 function bounded (doors: readonly HeldDoor[]): HeldDoor[] {
-  const taken = new Set<string>()
-  const kept: HeldDoor[] = []
-  let icons = 0
+  let kept: HeldDoor[] = []
   for (const held of doors) {
-    if (taken.has(held.door.name) || kept.length >= MAX_DOORS) continue
-    taken.add(held.door.name)
-    const icon = icons + held.icon.length <= MAX_ICON_CHARS ? held.icon : ''
-    icons += icon.length
-    kept.push({ ...held, icon })
+    const next = [...kept, { ...held, icon: '' }]
+    if (!kept.some((each) => each.door.name === held.door.name) && fits(next)) kept = next
+  }
+  for (const [at, { door }] of kept.entries()) {
+    const icon = doors.find((each) => each.door.name === door.name)?.icon ?? ''
+    const next = kept.map((each, index) => index === at ? { ...each, icon } : each)
+    if (fits(next)) kept = next
   }
   return kept
 }
@@ -78,13 +104,13 @@ export function declaredDoors (entries: readonly IntegrationEntry[], iconFor: (i
   return bounded(found)
 }
 
-/** The doors of the Cryptos among `declarations`: what a profile that holds them all would offer. */
-function doorsOfDeclarations (declarations: readonly Integration[]): HeldDoor[] {
+/** The doors of the Cryptos among `declarations`, with the pictures read of them: what a profile that holds them all would offer. */
+function doorsOfDeclarations (declarations: readonly Integration[], pictures: ReadonlyMap<string, string>): HeldDoor[] {
   return bounded(declarations.flatMap((each): HeldDoor[] => {
     if (each.type !== 'crypto' || !isCodes(each.codes)) return []
     return (each.page ?? []).flatMap((page): HeldDoor[] => {
       const door = checkedDoor(page, each.codes)
-      return door === undefined ? [] : [{ door, icon: '', codes: each.codes }]
+      return door === undefined ? [] : [{ door, icon: iconOf(pictures.get(each.id)), codes: each.codes }]
     })
   }))
 }
@@ -115,6 +141,8 @@ export interface DoorBookDeps {
   readonly entries: () => readonly IntegrationEntry[]
   /** The declarations of the packages this build carries, which a private session with no profile behind it offers the doors of: a first normal window would hold them. */
   readonly carried?: () => readonly Integration[]
+  /** Reads the picture a declaration of those packages is drawn with once it is installed; undefined while the install has not started. */
+  readonly carriedIcons?: () => ((declaration: Integration) => Promise<string | undefined>) | undefined
   /** The vetted pictures of rows, by row id (`../integrations/installed-icons.ts`); absent, doors carry none. */
   readonly icons?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
 }
@@ -129,7 +157,26 @@ export interface DoorBook {
 export function createDoorBook (deps: DoorBookDeps): DoorBook {
   const given = readDoorFile(deps.userData)
   if (deps.isPrivate) {
-    return { doors: () => given ?? doorsOfDeclarations(deps.carried?.() ?? []), refresh: async () => {} }
+    if (given !== undefined) return { doors: () => given, refresh: async () => {} }
+    const pictures = new Map<string, string>()
+    let reading = false
+    /** Reads the pictures once, when the install is there to read them: like a first normal window's, they arrive after the first page. */
+    function readPictures (declarations: readonly Integration[]): void {
+      const iconFor = deps.carriedIcons?.()
+      if (reading || iconFor === undefined) return
+      reading = true
+      for (const each of declarations.filter((one) => one.type === 'crypto' && one.page !== undefined)) {
+        iconFor(each).then((url) => { if (url !== undefined) pictures.set(each.id, url) }).catch((error: unknown) => { console.warn(`[wallet] the picture of ${each.id} could not be read:`, error) })
+      }
+    }
+    return {
+      doors: () => {
+        const declarations = deps.carried?.() ?? []
+        readPictures(declarations)
+        return doorsOfDeclarations(declarations, pictures)
+      },
+      refresh: async () => {}
+    }
   }
   // Pictures kept from the last run draw the first page before the files are read again.
   const icons = new Map<string, string>()

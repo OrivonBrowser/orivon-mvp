@@ -10,7 +10,7 @@ const DOOR: PageDoor = {
   asks: ['eth_requestAccounts'], declined: { code: 4001, message: 'The request was declined' }, absent: { code: 'absent', message: 'No account' }
 }
 const ASSET: CoinAsset = { code: 'ETH_0_1', asset: 'USDC@sepolia', title: 'USD Coin', decimals: 6, test: true, coinType: 60 }
-const CRYPTO: CryptoIntegration = { type: 'crypto', id: 'coin', name: 'Coin', codes: ['ETH_0_1'], page: [DOOR], assets: [ASSET] }
+const CRYPTO: CryptoIntegration = { type: 'crypto', id: 'coin', name: 'Orivon Coin', codes: ['ETH_0_1'], page: [DOOR], assets: [ASSET] }
 
 const parse = (entry: unknown): ReturnType<typeof parseManifest> => parseManifest(JSON.stringify({
   orivonApiVersion: 0, id: 'app.test', name: 'Test', version: '1.0.0', entry: 'index.html', capabilities: {}, integrations: [entry]
@@ -46,7 +46,9 @@ describe('manifest.integrations: a Crypto names its doors and its assets', () =>
     ['a constant that is also a method', door({ constants: { request: 1 } })],
     ['a constant that is an object', door({ constants: { a: {} } })],
     ['no method', door({ methods: [] })],
-    ['33 methods', door({ methods: Array.from({ length: 33 }, (_, at) => `m${String(at)}`) })],
+    ['a title that is another name than the Crypto\'s', door({ title: 'MetaMask' })],
+    ['a title that is part of a word of the Crypto\'s name', door({ title: 'Oriv' })],
+    ['17 methods', door({ methods: Array.from({ length: 17 }, (_, at) => `m${String(at)}`) })],
     ['another way to fail', door({ failure: 'silent' })],
     ['a code that is a fraction', door({ declined: { code: 1.5, message: 'no' } })],
     ['an rdns that is one word', door({ announce: { event: 'a', asks: 'b', rdns: 'orivon' } })],
@@ -85,6 +87,7 @@ describe('manifest.integrations: a Crypto names its doors and its assets', () =>
       ['a read with a value and no name', { answers: { a: { read, value: 1 } } }],
       ['a named number with no error', { answers: { a: { read, named: 'chainId', value: null } } }],
       ['an event the door has not', { left: { events: [{ name: 'other', value: 1 }], told: {} } }],
+      ['more than 16,384 characters of it', { answers: Object.fromEntries(Array.from({ length: 5 }, (_, at) => [`r${String(at)}`, { value: 'x'.repeat(4_000) }])) }],
       ['words that are not there', { malformed: { code: 1 } }]
     ])('is refused with %s', (_label, given) => {
       expect(parse(door({ quiet: given })).ok).toBe(false)

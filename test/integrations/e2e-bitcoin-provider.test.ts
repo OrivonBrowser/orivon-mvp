@@ -78,13 +78,13 @@ async function dapp (): Promise<Dapp> {
 }
 
 const BOTH = { purposes: ['payment', 'ordinals'] }
-it('[app:bitcoin-provider-announces-orivon] lists Orivon in window.btc_providers before the first script runs, with a provider the library finds by its id', async () => {
+it('[app:bitcoin-provider-announces-orivon] lists the Crypto that declares the door in window.btc_providers before the first script runs, with a provider the library finds by its id', async () => {
   const { view } = await dapp()
 
   const first = await view.evaluate(() => (window as unknown as { __first: unknown }).__first)
   expect(first).toEqual({
     listed: true, writable: true, configurable: true,
-    entry: { id: 'OrivonProviders.BitcoinProvider', name: 'Orivon', icon: expect.stringMatching(/^data:image\//), frozen: true },
+    entry: { id: 'OrivonProviders.BitcoinProvider', name: 'Test Bitcoin', icon: expect.stringMatching(/^data:image\//), frozen: true },
     methods: ['request', 'addListener']
   })
   expect(await noNativeDialogs(app)).toEqual([])

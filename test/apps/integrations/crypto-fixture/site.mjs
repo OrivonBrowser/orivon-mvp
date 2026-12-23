@@ -16,7 +16,7 @@ export function testCryptoFiles () {
 /** The door `TestProviders.CoinProvider` of `files/crypto.js`: the one name of its own a page finds this Crypto under, whose requests walk into what the browser holds a Crypto's `page` to. */
 export const TEST_DOOR = Object.freeze({
   name: 'TestProviders.CoinProvider',
-  title: 'Test coin',
+  title: TEST_CRYPTO.name,
   methods: ['request'],
   failure: 'throws',
   asks: ['connect', 'sign'],

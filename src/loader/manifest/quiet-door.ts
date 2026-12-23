@@ -8,6 +8,8 @@ import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 const MAX_ANSWERS = 64
 const MAX_LEFT_EVENTS = 8
 const MAX_VALUE_CHARS = 4_096
+/** The whole member: the doors of a profile are kept in one file, which a private window reads (`main/wallet/page-doors.ts`). */
+const MAX_QUIET_CHARS = 16_384
 const MAX_DEPTH = 8
 /** The name of a request: a method inside `request`, or a function of the door by its dotted name. */
 const REQUEST = /^[A-Za-z0-9_$][A-Za-z0-9_$.:-]{0,63}$/
@@ -114,6 +116,7 @@ export function readQuiet (door: Fields, path: string, beside: QuietBeside): Fie
   if (value === undefined) return undefined
   const at = `${path}.quiet`
   const quiet = objectWith(value, at, ['answers', 'unknown', 'malformed', 'left'])
+  if (JSON.stringify(quiet).length > MAX_QUIET_CHARS) reject(`${at} must be at most ${String(MAX_QUIET_CHARS)} characters`)
   return compact({
     answers: readAnswers(quiet, at, beside),
     unknown: present(quiet, 'unknown') === undefined ? undefined : beside.error(quiet, at, 'unknown'),

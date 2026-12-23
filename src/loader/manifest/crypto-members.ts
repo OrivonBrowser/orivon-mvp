@@ -8,7 +8,7 @@ import { readQuiet } from './quiet-door.js'
 import { windowListsOf, windowNamesOf } from '../../standards/coins/index.js'
 
 const MAX_DOORS = 4
-const MAX_METHODS = 32
+const MAX_METHODS = 16
 const MAX_CONSTANTS = 16
 const MAX_EVENTS = 16
 const MAX_ASKS = 32
@@ -116,7 +116,13 @@ function checkMembers (names: readonly string[], at: string): void {
   }
 }
 
-function readPageDoor (value: unknown, path: string, codes: readonly string[]): Fields {
+/** `title` as the name of the declaration, or the words it begins with: what a page lists the coin as is a name the person read when they added it. Not asked of a door read back without its declaration. */
+function checkTitle (title: string, at: string, name: unknown): string {
+  if (typeof name === 'string' && name !== title && !name.startsWith(`${title} `)) reject(`${at} must be the name of the integration or the words it begins with, got ${describeValue(title)}`)
+  return title
+}
+
+function readPageDoor (value: unknown, path: string, codes: readonly string[], owner: unknown): Fields {
   const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'accountless', 'declined', 'absent', 'quiet'])
   const { accountless } = door
   if (accountless !== undefined && accountless !== true) reject(`${path}.accountless must be true when it is there`)
@@ -131,7 +137,7 @@ function readPageDoor (value: unknown, path: string, codes: readonly string[]): 
   if (failure !== 'throws' && failure !== 'json-rpc') reject(`${path}.failure must be "throws" or "json-rpc", got ${describeValue(failure)}`)
   return compact({
     name,
-    title: requiredText(door, path, 'title', MAX_TITLE),
+    title: checkTitle(requiredText(door, path, 'title', MAX_TITLE), `${path}.title`, owner),
     methods,
     constants,
     events,
@@ -147,7 +153,7 @@ function readPageDoor (value: unknown, path: string, codes: readonly string[]): 
 
 /** The doors of a Crypto of `codes`, which say the names it may take. */
 export function readPageDoors (raw: Fields, path: string, codes: readonly string[]): readonly Fields[] | undefined {
-  const doors = arrayOf(raw, path, 'page', MAX_DOORS)?.map((value, index) => readPageDoor(value, `${path}.page[${String(index)}]`, codes))
+  const doors = arrayOf(raw, path, 'page', MAX_DOORS)?.map((value, index) => readPageDoor(value, `${path}.page[${String(index)}]`, codes, present(raw, 'name')))
   const names = (doors ?? []).map((door) => door['name'])
   if (new Set(names).size !== names.length) reject(`${path}.page takes the same name twice`)
   return doors

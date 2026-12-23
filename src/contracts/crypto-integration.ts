@@ -20,9 +20,9 @@ export interface PageDoor {
    * name is refused at install. A name the page's window already has is not taken.
    */
   readonly name: string
-  /** What pages list it as: `Orivon`. Its picture is the declaration's icon. */
+  /** What pages list it as: the declaration's name, or the words it begins with. Its picture is the declaration's icon. */
   readonly title: string
-  /** Functions, by dotted name; each returns a promise. `object.encrypt` makes the object `object`. At most 32. */
+  /** Functions, by dotted name; each returns a promise. `object.encrypt` makes the object `object`. At most 16. */
   readonly methods: readonly string[]
   /** Functions that answer the same plain value at once (`isConnected`: true). At most 16. */
   readonly constants?: Readonly<Record<string, string | number | boolean>>
@@ -47,7 +47,7 @@ export interface PageDoor {
   readonly absent: PageDoorError
   /**
    * What the browser itself answers a page whose site holds nothing of the declaration's coins. The Crypto is not asked, so it learns nothing of such a page and can tell it nothing, and the page
-   * reads the same in a window where no Crypto answers the door.
+   * reads the same in a window where no Crypto answers the door. At most 16,384 characters written as JSON.
    */
   readonly quiet?: PageDoorQuiet
 }

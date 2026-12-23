@@ -2,9 +2,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, mkdirSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createDoorBook, declaredDoors, holderOf, readDoorFile } from '../page-doors.js'
+import { checkedDoor, createDoorBook, declaredDoors, holderOf, readDoorFile } from '../page-doors.js'
+import { pageDoorsArg, providePageDoors } from '../../shell/page-doors-arg.js'
+import { drawnDoor } from '../page-doors.js'
 import { FIXTURE_DOOR, row } from './page-door-support.js'
-import type { Integration } from '../../../contracts/index.js'
+import type { Integration, PageDoor } from '../../../contracts/index.js'
 
 const ICON = 'data:image/png;base64,AAAA'
 let userData: string
@@ -33,6 +35,49 @@ describe('the doors of the active Cryptos', () => {
   })
 })
 
+describe('what every tab\'s process is started with', () => {
+  const many = (count: number, of: (at: string) => string): string[] => Array.from({ length: count }, (_, at) => of(String(at).padStart(2, '0')))
+  /** A door at every limit of the manifest reader, in letters of three bytes where it takes any. */
+  const largest = (at: number): PageDoor => ({
+    ...FIXTURE_DOOR,
+    name: `L${String(at).padEnd(31, 'a')}Providers.${'A'.repeat(64)}`,
+    title: '\u6c34'.repeat(60),
+    methods: many(16, (n) => `m${n}${'a'.repeat(61)}.${'b'.repeat(64)}`),
+    constants: Object.fromEntries(many(16, (n) => `c${n}${'a'.repeat(61)}.${'b'.repeat(64)}`).map((name) => [name, '\u6c34'.repeat(200)])),
+    events: many(16, (n) => `e${n}${'a'.repeat(61)}`),
+    announce: { event: `${'a'.repeat(32)}:announceProvider`, asks: `${'a'.repeat(32)}:requestProvider`, rdns: many(4, (n) => `${n}${'a'.repeat(60)}`).join('.') },
+    quiet: { left: { events: [{ name: `e00${'a'.repeat(61)}`, value: 1 }], told: {} } }
+  })
+  const crypto = (code: string, doors: readonly PageDoor[]) => row(FIXTURE_DOOR, { id: code, principal: code, key: code, declaration: { type: 'crypto', id: 'coin', codes: [code], page: doors } })
+  const argument = (rows: ReturnType<typeof row>[], icon: string | undefined): string => {
+    providePageDoors(() => declaredDoors(rows, () => icon).map(drawnDoor))
+    try { return pageDoorsArg() ?? '' } finally { providePageDoors(undefined) }
+  }
+  const PICTURE = `data:image/png;base64,${'A'.repeat(9_000)}`
+
+  it('stays under 20,000 characters for the largest doors the manifest reader takes, so a page\'s process always starts', () => {
+    const doors = [0, 1, 2, 3].map(largest)
+    // The reader takes them as they are, so nothing but the bound keeps them short.
+    for (const door of doors) expect(checkedDoor(door, ['COIN_0_1'] as never)).toBeDefined()
+    for (const icon of [undefined, PICTURE]) {
+      const text = argument([crypto('COIN_0_1', doors), crypto('OTHER_0_1', doors.map(({ constants: _constants, ...door }, at) => ({ ...door, name: `M${String(at)}Providers.A` })))], icon)
+      expect(text.length).toBeGreaterThan(1_000)
+      expect(text.length).toBeLessThan(20_000)
+    }
+  })
+
+  it('gives up pictures before it gives up a door', () => {
+    const four = ['A', 'B', 'C', 'D'].map((at) => ({ ...FIXTURE_DOOR, name: `CoinProviders.${at}` }))
+    const found = declaredDoors([crypto('COIN_0_1', four)], () => PICTURE)
+    expect(found.map((held) => held.door.name)).toEqual(four.map((door) => door.name))
+    expect(found.map((held) => held.icon !== '')).toEqual([true, false, false, false])
+  })
+
+  it('holds nothing of a door that a page is not drawn', () => {
+    expect(Object.keys(drawnDoor({ door: { ...FIXTURE_DOOR, accountless: true }, icon: '', codes: ['COIN_0_1'] as never })).sort()).toEqual(['absent', 'constants', 'declined', 'events', 'failure', 'icon', 'methods', 'name', 'title'])
+  })
+})
+
 describe('the file of a profile', () => {
   it('holds only doors the manifest reader would take', () => {
     stored([{ door: FIXTURE_DOOR, icon: ICON, codes: ['COIN_0_1'] }, { door: { ...FIXTURE_DOOR, name: '__proto__' }, codes: ['COIN_0_1'] }, { door: { name: 'x' }, codes: ['COIN_0_1'] }, { door: FIXTURE_DOOR, codes: 'COIN_0_1' }, null])
@@ -55,6 +100,14 @@ describe('the file of a profile', () => {
     const names = (isPrivate: boolean): string[] => createDoorBook({ userData, isPrivate, entries: () => isPrivate ? [] : [row()], carried: () => carried }).doors().map((each) => each.door.name)
     expect(names(true)).toEqual([FIXTURE_DOOR.name])
     expect(names(true)).toEqual(names(false))
+  })
+
+  it('gives those doors the pictures the packages carry, as an install draws them, once they are read', async () => {
+    const declaration = row().declaration as Integration
+    const book = createDoorBook({ userData, isPrivate: true, entries: () => [], carried: () => [declaration], carriedIcons: () => async (each) => each === declaration ? ICON : undefined })
+    expect(book.doors().map((held) => held.icon)).toEqual([''])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(book.doors().map((held) => held.icon)).toEqual([ICON])
   })
 
   it('is written by a normal session with the pictures, and not before there is a door', async () => {
