@@ -1,4 +1,4 @@
-// test:changed reads test/web3/e2e-eth-live.test.ts
+// test:changed reads src/packages/helios/e2e/e2e-eth-live.test.ts
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ROWS, chosenRows, groupsOf } from '../eth-canary-network.mjs'
@@ -16,7 +16,7 @@ describe('the sleep rows', () => {
   })
 
   it('fall asleep at the line the spec writes', () => {
-    const spec = readFileSync('test/web3/e2e-eth-live.test.ts', 'utf8')
+    const spec = readFileSync('src/packages/helios/e2e/e2e-eth-live.test.ts', 'utf8')
     expect(spec).toContain('ready to sleep')
     expect(fallsAsleep({ forS: 1 }, '[eth live] ready to sleep')).toBe(true)
     expect(fallsAsleep({ forS: 1 }, '[eth live] vitalik.eth: the page\'s files are being asked for')).toBe(false)
