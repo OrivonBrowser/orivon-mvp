@@ -183,7 +183,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   }, async (text, firstAnswered) => { await olderHead.served(text, firstAnswered) }, {
     hedgeAfterMs: pace.beaconHedgeMs,
     heldBack: reach.heldBack,
-    hedged: (leader, next) => { console.log(`[verifier] a beacon server (${maskEndpoint(leader)}) has sent nothing for ${String(pace.beaconHedgeMs / 1000)} s; ${maskEndpoint(next)} is asked too`) }
+    hedged: (leader, next) => { console.error(`[verifier] a beacon server (${maskEndpoint(leader)}) has sent nothing for ${String(pace.beaconHedgeMs / 1000)} s; ${maskEndpoint(next)} is asked too`) }
   })
   const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
