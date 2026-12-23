@@ -25,6 +25,8 @@ export interface LightClientConfig {
   readonly consensusFallbackRpcs?: readonly string[]
   /** `consensusRpc` was found unreachable lately: it is asked after the others until it answers the request that tries it again. */
   readonly consensusSilent?: true
+  /** `consensusRpc` was found lately to stop part way through a long answer: only what is short is asked of it. */
+  readonly consensusCut?: true
   /** A finalized beacon block root, chosen by the shell. */
   readonly checkpoint: string
   /** The chain the servers and the checkpoint are of (`chain-params.ts`: an Ethereum network, or `gnosis`). Absent: mainnet. */
@@ -62,8 +64,8 @@ export type LightClientReport =
   | { readonly type: 'server', readonly problem: string | undefined }
   /** How each server this client asks has answered since it started: counts by place in the list, for a bug report. */
   | { readonly type: 'eth-servers', readonly servers: readonly ServerCounts[] }
-  /** The first beacon server gave nothing while another answered (`silent`), or has answered again. */
-  | { readonly type: 'beacon-reach', readonly silent: boolean }
+  /** The first beacon server gave nothing while another answered (`silent`), or has answered again; `cut`: it stopped part way through a long answer that another gave whole. */
+  | { readonly type: 'beacon-reach', readonly silent: boolean, readonly cut?: true }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */

@@ -64,11 +64,11 @@ function followable (name: string): boolean {
   return name !== '' && name !== '.' && name !== '..' && !name.includes('/') && !name.includes('\0')
 }
 
-function row (entry: ListedEntry): string {
+function row (entry: ListedEntry, base: string): string {
   const slash = entry.kind === 'folder' ? '/' : ''
   const text = escapeHtml(visible(entry.name)) + slash
   const href = followable(entry.name) ? encodeURIComponent(entry.name) : undefined
-  const name = href !== undefined && href.length <= MAX_HREF_CHARS ? `<a href="${escapeHtml(href)}${slash}">${text}</a>` : text
+  const name = href !== undefined && href.length <= MAX_HREF_CHARS ? `<a href="${escapeHtml(base + href)}${slash}">${text}</a>` : text
   const kind = entry.kind === 'unknown' ? 'file or folder' : entry.kind
   const size = entry.kind === 'folder' ? '' : `${entry.exact ? '' : '~'}${formatSize(entry.size)}`
   return `<tr class="row"><td class="name">${name}</td><td class="kind">${kind}</td><td class="size">${size}</td></tr>`
@@ -83,14 +83,20 @@ export function sortEntries (entries: readonly ListedEntry[]): ListedEntry[] {
   return [...entries].sort((a, b) => (Number(b.kind === 'folder') - Number(a.kind === 'folder')) || compareNames(a.name, b.name))
 }
 
-export function renderDirectoryPage (listing: DirectoryListing): Uint8Array {
+/** The folder's own address, percent-encoded. */
+const folderAddress = (segments: readonly string[]): string => `/${segments.map((s) => `${encodeURIComponent(s)}/`).join('')}`
+
+/** `absolute`: links name the folder's own address, for a listing answered at another one. */
+export function renderDirectoryPage (listing: DirectoryListing, absolute = false): Uint8Array {
+  const base = absolute ? folderAddress(listing.segments) : ''
+  const up = absolute ? folderAddress(listing.segments.slice(0, -1)) : '../'
   const path = `/${listing.segments.map((s) => `${s}/`).join('')}`
   const title = `Index of ${visible(path)}`
-  const parent = listing.segments.length === 0 ? '' : '<tr class="up"><td class="name"><a href="../">../</a></td><td class="kind">folder</td><td class="size"></td></tr>'
+  const parent = listing.segments.length === 0 ? '' : `<tr class="up"><td class="name"><a href="${escapeHtml(up)}">../</a></td><td class="kind">folder</td><td class="size"></td></tr>`
   const sorted = sortEntries(listing.entries)
   let rows = ''
   let rendered = 0
-  while (rendered < sorted.length && rows.length <= PAGE_CHARS) rows += row(sorted[rendered++] as ListedEntry)
+  while (rendered < sorted.length && rows.length <= PAGE_CHARS) rows += row(sorted[rendered++] as ListedEntry, base)
   const hidden = sorted.length - rendered
   const approximate = listing.entries.some((e) => e.kind !== 'folder' && !e.exact)
   const empty = listing.entries.length === 0 && listing.incomplete !== true ? '<p>This folder is empty.</p>' : ''

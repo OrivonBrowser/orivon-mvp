@@ -26,7 +26,7 @@ describe('ServerTally', () => {
     expect(tally.note('execution', 2, 'answered')).toBe(false)
     expect(tally.note('execution', 2, 'silent')).toBe(true)
     expect(tally.note('execution', 0, 'silent')).toBe(false)
-    expect(tally.snapshot()).toEqual([{ role: 'execution', place: 2, answered: 2, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }])
+    expect(tally.snapshot()).toEqual([{ role: 'execution', place: 2, answered: 2, cut: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }])
   })
 })
 

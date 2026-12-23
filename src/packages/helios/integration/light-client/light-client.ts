@@ -20,7 +20,7 @@ import { UNTRUSTED_REASON, certificateDates, wrongDateReason } from './cert-date
 import { checkChain, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from '../../../../protocols/servers/endpoint-mask.js'
 import { ServerTroubles, withServerTroubles } from './server-troubles.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, NO_BLOCK_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, noBlockGiven, outOfSync, serverBehindReason, syncWords } from './helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, CUT_SHORT_REASON, NO_BLOCK_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, noBlockGiven, outOfSync, serverBehindReason, syncWords } from './helios-errors.js'
 import { laneNames, publicText } from './lane-names.js'
 import type { ClientLane } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from './pace.js'
@@ -92,7 +92,7 @@ export type CheckpointRenewal = () => Promise<string | undefined>
  * `renewal`, for a client whose servers bootstrap only a checkpoint finalized minutes ago (a test network's), is asked for the checkpoint
  * at each start and each retry, so a retry begins from one the servers still hold; without it the config's checkpoint is used every time.
  */
-export function startHeliosLightClient (config: LightClientConfig, plainFetch: WebFetch, report: (message: LightClientReport) => void, route: 'direct' | ClientLane = 'direct', pace: LightClientPace = DIRECT_LIGHT_CLIENT_PACE, renewal?: CheckpointRenewal, factory?: ClientFactory): LightClient {
+export function startHeliosLightClient (config: LightClientConfig, plainFetch: WebFetch, report: (message: LightClientReport) => void, route: 'direct' | ClientLane = 'direct', pace: LightClientPace = DIRECT_LIGHT_CLIENT_PACE, renewal?: CheckpointRenewal, factory?: ClientFactory, oneConnection?: WebFetch): LightClient {
   if (!BLOCK_ROOT_PATTERN.test(config.checkpoint)) throw new Error(`not a checkpoint: ${config.checkpoint}`)
   const primary = config.executionRpcs[0]
   if (primary === undefined) throw new Error('no execution RPC configured')
@@ -148,7 +148,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const noteBeacon = (server: string, problem: string | undefined): void => {
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
   }
-  const { viaConsensus, reach } = reachingBeacon({ servers: beacons, name: names.consensus, fetch, pace, config, report, network, note: noteBeacon })
+  const { viaConsensus, reach } = reachingBeacon({ servers: beacons, name: names.consensus, fetch, pace, config, report, network, note: noteBeacon, oneConnection, allCut: () => { settle() } })
   const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
@@ -401,13 +401,13 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
       // A certificate refused for its dates is why nothing answered, whatever Helios made of it.
       const wrongDate = dates.dateLooksWrong()
       // With no block there is no age to speak of, so no sentence about an old one stands.
-      const said = noBlockGiven(error) ? NO_BLOCK_REASON : plain
+      const said = reach.allCut() ? CUT_SHORT_REASON : noBlockGiven(error) ? NO_BLOCK_REASON : plain
       // Servers signed by nobody trusted are why nothing answered too.
       const untrusted = !wrongDate && dates.signerUntrusted()
       const reason = wrongDate ? wrongDateReason() : untrusted ? UNTRUSTED_REASON : said ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
       const theirs = !wrongDate && !untrusted && plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
-      const code = wrongDate ? 'wrong-date' as const : untrusted ? 'certificate-refused' as const : noOwnCheckpoint ? 'own-servers' as const : failureCode(error, measured, noneOfTheChain)
+      const code = wrongDate ? 'wrong-date' as const : untrusted ? 'certificate-refused' as const : noOwnCheckpoint ? 'own-servers' as const : reach.allCut() ? 'cut-short' as const : failureCode(error, measured, noneOfTheChain)
       setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code, ...(measured !== undefined && { clockLeadMs: measured }) })
       failedAt = performance.now()
       const timer = setTimeout(() => {
@@ -421,6 +421,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   }
   /** Makes the scheduled attempt now: for a read, when the last one ended more than `RETRY_GAP_MS` ago, and at once when `atOnce`. */
   const retryNow = (atOnce = false): void => {
+    if (atOnce) reach.networkBack()
     if (stopped || next === undefined || (!atOnce && performance.now() - failedAt < RETRY_GAP_MS)) return
     const { attempt, timer } = next
     clearTimeout(timer)
@@ -464,7 +465,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
         if (stopped) throw new ResolutionError('unavailable', 'the light client has stopped')
         begin()
         retryNow()
-        if (state.state === 'starting' || state.state === 'syncing') {
+        if ((state.state === 'starting' || state.state === 'syncing') && !reach.allCut()) {
           args.report?.(syncWords(state.state))
           let wake: () => void = () => {}
           const settled = new Promise<void>((resolve) => { wake = resolve })
@@ -474,7 +475,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
         }
         const client = helios
         const now = state
-        if (client === undefined || now.state !== 'synced') throw new ResolutionError('not-synced', notSyncedReason(now))
+        if (client === undefined || now.state !== 'synced') throw new ResolutionError('not-synced', reach.allCut() ? CUT_SHORT_REASON : notSyncedReason(now))
         if (args.method === SEND_METHOD) return await broadcast.send((args.params as readonly [Hex])[0])
         // One list of logs from the servers, with no check: the host decides what to ask the client from it (`../log-reads.ts`). `viaExecution` is read now, since it is replaced when the servers in use change.
         if (args.method === ASK_LOGS_METHOD) return await askServersForLogs(lane.viaExecution, names.execution, (args.params as readonly [unknown])[0], args.signal)

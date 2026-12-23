@@ -54,6 +54,8 @@ export const SETTINGS = [
   // The policy "Prevent access to registry editing tools" of company and school computers, under which reg.exe refuses: 1 is its ordinary form, 2 its silent one.
   { id: 'registry-tools-off', registryToolsOff: 1 },
   { id: 'registry-tools-off-silent', registryToolsOff: 2 },
+  // What a proxy or VPN program leaves when it stops badly: switched off and its server removed, the connection blob still saying a proxy.
+  { id: 'proxy-leftover', proxyLeftover: true },
   // The system's own manual proxy, a program on this computer, on an open network.
   { id: 'system-proxy', proxy: true },
   // The same, asking for a username and password, which the spec gives where the person would be asked.
@@ -79,6 +81,17 @@ const POLICY_KEY = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policie
 export const registryToolsOffCommands = (value) => [powershell(`New-Item -Path '${POLICY_KEY}' -Force | Out-Null; Set-ItemProperty -Path '${POLICY_KEY}' -Name DisableRegistryTools -Type DWord -Value ${String(value)}`)]
 /** By PowerShell: the policy keeps reg.exe from taking itself away. */
 export const registryToolsOnCommands = () => [powershell(`Remove-ItemProperty -Path '${POLICY_KEY}' -Name DisableRegistryTools -ErrorAction SilentlyContinue; exit 0`)]
+
+const INTERNET_KEY = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
+const SAVED_SETTINGS = "(Join-Path $env:RUNNER_TEMP 'eth-canary-internet-settings.reg')"
+/** A blob of the flags direct and proxy, with a server, as Internet Options writes it. */
+export function leftoverBlob (server = '127.0.0.1:3128') {
+  const word = (value) => { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(value); return bytes }
+  const text = (value) => Buffer.concat([word(value.length), Buffer.from(value, 'latin1')])
+  return Buffer.concat([word(0x46), word(2), word(3), text(server), text(''), text(''), Buffer.alloc(32)])
+}
+export const proxyLeftoverCommands = () => [powershell(`reg.exe export '${INTERNET_KEY.replace('HKCU:', 'HKCU')}' ${SAVED_SETTINGS} /y | Out-Null; Set-ItemProperty -Path '${INTERNET_KEY}' -Name ProxyEnable -Type DWord -Value 0; Remove-ItemProperty -Path '${INTERNET_KEY}' -Name ProxyServer -ErrorAction SilentlyContinue; Set-ItemProperty -Path '${INTERNET_KEY}' -Name AutoDetect -Type DWord -Value 0; Set-ItemProperty -Path '${INTERNET_KEY}\\Connections' -Name DefaultConnectionSettings -Type Binary -Value ([byte[]](${[...leftoverBlob()].join(',')}))`)]
+export const proxyLeftoverRestoreCommands = () => [powershell(`$saved = ${SAVED_SETTINGS}; if (Test-Path $saved) { Remove-ItemProperty -Path '${INTERNET_KEY}' -Name AutoDetect -ErrorAction SilentlyContinue; cmd /c reg import $saved '2>&1' | Out-Null; Remove-Item $saved }; exit 0`)]
 
 /** What `reg query` of a key every user has comes to now: the proof that the setting took. */
 export function regQueryExit () {
@@ -166,7 +179,7 @@ export function settingSeen (setting, seen) {
 }
 
 /** Whether the setting changes the computer itself, which only a throwaway runner may. */
-export const changesSystem = (setting) => setting.clockSeconds !== undefined || setting.zone !== undefined || setting.language !== undefined || setting.registryToolsOff !== undefined || setting.proxy === true
+export const changesSystem = (setting) => setting.clockSeconds !== undefined || setting.zone !== undefined || setting.language !== undefined || setting.registryToolsOff !== undefined || setting.proxy === true || setting.proxyLeftover === true
 
 /** The share of time the processors were busy between two readings of os.cpus(). */
 export function busyShare (before, after) {
@@ -250,6 +263,7 @@ export const clockHeld = (offByMs) => offByMs.every((ms) => Math.abs(ms) < CLOCK
 /** @param {{ calm: boolean }} owed set when an earlier row's restore jumped the clock forward and nothing has waited since */
 function runSetting (setting, out, platform, onRunner, trueNow, owed) {
   const row = { id: setting.id, ...(setting.known === undefined ? {} : { known: setting.known }) }
+  if (setting.proxyLeftover === true && platform !== 'win32') return { ...row, skipped: 'a Windows setting' }
   if (setting.proxy === true && platform === 'linux') return { ...row, skipped: 'the network rows have Linux\'s proxies' }
   if (setting.registryToolsOff !== undefined && platform !== 'win32') return { ...row, skipped: 'a Windows policy' }
   if (changesSystem(setting) && !onRunner) return { ...row, skipped: 'changes the computer, so it runs only on a GitHub runner' }
@@ -269,6 +283,10 @@ function runSetting (setting, out, platform, onRunner, trueNow, owed) {
       row.regExit = regQueryExit()
       console.log(`[eth-canary] ${setting.id}: reg query of the Internet Settings key exits ${String(row.regExit)}`)
       if (row.regExit === 0) throw new Error('reg.exe still reads under the policy, so the row tests nothing')
+    }
+    if (setting.proxyLeftover === true) {
+      undo.push(...proxyLeftoverRestoreCommands())
+      run(proxyLeftoverCommands())
     }
     if (setting.proxy === true) {
       const { set, restore: unset } = systemProxyCommands(platform)
@@ -389,7 +407,7 @@ if (isInvokedDirectly(import.meta.url)) {
       console.error('[eth-canary] --restore changes the computer, so it runs only on a GitHub runner')
       process.exit(2)
     }
-    restore([...(process.platform === 'win32' ? registryToolsOnCommands() : []), ...clockRestoreCommands(process.platform), ...zoneCommands(process.platform, UTC), ...languageRestoreCommands(process.platform), ...systemProxyCommands(process.platform).restore])
+    restore([...(process.platform === 'win32' ? [...registryToolsOnCommands(), ...proxyLeftoverRestoreCommands()] : []), ...clockRestoreCommands(process.platform), ...zoneCommands(process.platform, UTC), ...languageRestoreCommands(process.platform), ...systemProxyCommands(process.platform).restore])
     process.exit(0)
   }
   // Not under qa-artifacts/latest/, which every vitest run empties: only the last setting's evidence would be left.

@@ -7,6 +7,7 @@ import { Resolver, lookup } from 'node:dns/promises'
 import { readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
+import { probeCap } from './eth-canary-cap.mjs'
 import { CLOSED_PORT } from './eth-canary-ports.mjs'
 
 /** A server no row blocks. */
@@ -47,7 +48,7 @@ function inspected (root) {
 }
 
 /** Run inside the namespace: what can be reached from there. */
-export async function probe ({ drop, reject, udp, webPortsOnly, filtered, ipv6, root, resolver, timeoutMs }) {
+export async function probe ({ drop, reject, udp, webPortsOnly, filtered, ipv6, root, cap, resolver, timeoutMs }) {
   const blocked = await Promise.all([...drop.map((address) => ({ address })), ...reject.map((address) => ({ address, refused: true }))]
     .map(async (entry) => ({ ...entry, got: await dial(entry.address, 443, timeoutMs) })))
   const started = performance.now()
@@ -61,6 +62,7 @@ export async function probe ({ drop, reject, udp, webPortsOnly, filtered, ipv6, 
   }
   if (filtered) extra.filtered = await lookup(Object.keys(filtered)[0], { family: 4 }).then((found) => found.address, (error) => error.code)
   if (root !== undefined) extra.inspected = await inspected(root)
+  if (cap !== undefined) extra.capped = await probeCap(cap)
   return { blocked, control, controlMs, ...extra }
 }
 
