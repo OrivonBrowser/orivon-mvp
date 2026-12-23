@@ -49,6 +49,8 @@ export interface ServeRoutes {
   readonly tunnel: (route: TunnelRoute) => RoutePace
   /** The route of each port the server listens on; none for a server with the one road, the direct (`routeOf`). */
   readonly listeners?: ListenerRoutes
+  /** Whether the system's proxy, which carries what goes direct, asks for a sign-in nobody has given. */
+  readonly proxyAsks?: () => boolean
 }
 
 export function paceOf (route: FetchRoute, routes: ServeRoutes): RoutePace {

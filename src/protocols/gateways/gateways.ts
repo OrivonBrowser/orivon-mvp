@@ -150,9 +150,13 @@ export class GatewayPool {
    * a resource nobody holds because of when it was asked.
    */
   forgedAbout (resource: string): boolean {
+    return this.forgersOf(resource).length > 0
+  }
+
+  /** The gateways `forgedAbout` speaks of. */
+  forgersOf (resource: string): readonly string[] {
     const now = this.clock()
-    for (const until of this.forged.get(resource)?.values() ?? []) if (until > now) return true
-    return false
+    return [...this.forged.get(resource) ?? []].filter(([, until]) => until > now).map(([gateway]) => gateway)
   }
 
   /**

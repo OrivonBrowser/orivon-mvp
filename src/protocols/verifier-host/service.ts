@@ -117,6 +117,8 @@ export interface RunningHost {
   answer: (request: HostRequest, cancelled?: AbortSignal) => Promise<HostReplies[HostRequest['kind']]>
   /** Main cleared what it kept of where each name's content lives, or replaced it: the pages spell names by these from the next one. */
   nameSchemes: (schemes: Readonly<Record<string, string>>) => void
+  /** Whether the system's proxy asks for a sign-in nobody has given: a page that fails meanwhile says so. */
+  proxyAsks: (asks: boolean) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
   loadOrder: (order: readonly LoadRow[]) => void
   /** The rows of the groups of name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
@@ -288,7 +290,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
   const listeners = new ListenerRoutes()
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
+  let proxyAsks = config.proxyAsks === true
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners, proxyAsks: () => proxyAsks }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
   server.once('close', () => { shell.dispose() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -368,6 +371,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     routePorts,
     fingerprint: certificate.fingerprint,
     answer,
+    proxyAsks: (asks) => { proxyAsks = asks },
     nameSchemes: (schemes) => {
       learned.clear()
       for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)

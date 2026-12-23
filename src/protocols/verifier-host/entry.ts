@@ -18,6 +18,7 @@ import { createLocalRpcFetch } from './local-rpc-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
 import type { FromHost, ToHost } from './protocol.js'
 import { RequestsInFlight, errorText } from './requests-in-flight.js'
+import { addressesBehindProxy } from './proxied-addresses.js'
 import { createRelayedAddresses } from './relayed-addresses.js'
 import type { RelayedAddresses } from './relayed-addresses.js'
 import { createReaderWordAsker } from './reader-word-asker.js'
@@ -58,7 +59,10 @@ function main (): void {
         ? async (name: string): Promise<readonly string[]> => (await net.resolveHost(name)).endpoints.map((endpoint) => endpoint.address)
         : async (): Promise<readonly string[]> => { throw new Error('a name is resolved at the far end of the tunnel, not on this computer') }
       const { resolveHost } = guardHostResolvers(paths, { own })
-      relayed = createRelayedAddresses({ post, own: resolveHost })
+      // Behind a proxy this computer may have no DNS for public names, so the check of a CCIP-Read gateway asks DNS-over-HTTPS too, through that proxy. The guard is around
+      // both: a name the host may not look up is refused before either is asked.
+      const forCheck = front !== undefined || message.config.ccipDirect ? own : addressesBehindProxy(own, message.config.dnsOverHttps, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }))
+      relayed = createRelayedAddresses({ post, own: guardHostResolvers(paths, { own: forCheck }).resolveHost })
       readers = createReaderWordAsker({ post })
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
@@ -137,6 +141,10 @@ function main (): void {
     }
     if (message.type === 'call-progress') {
       host?.then((running) => { running.callProgress(message) }, () => {})
+      return
+    }
+    if (message.type === 'proxy-asks') {
+      host?.then((running) => { running.proxyAsks(message.asks) }, () => {})
       return
     }
     if (message.type === 'cancel') {

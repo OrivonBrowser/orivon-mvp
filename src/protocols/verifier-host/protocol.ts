@@ -199,6 +199,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * request is handed to the shell.
    */
   readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
+  /** The system's proxy asks for a sign-in nobody has given, as of this start; `proxy-asks` says when that changes. */
+  readonly proxyAsks?: true
 }
 
 /**
@@ -322,6 +324,8 @@ export type ToHost =
   | { readonly type: 'cancel', readonly id: number }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  /** The system's proxy asks for a sign-in nobody has given, which a page that fails meanwhile says; or no longer does. */
+  | { readonly type: 'proxy-asks', readonly asks: boolean }
   /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
   | { readonly type: 'name-schemes', readonly schemes: Readonly<Record<string, string>> }
   | NameResolversMessage
