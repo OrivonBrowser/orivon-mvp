@@ -18,7 +18,7 @@ import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.t
 import type { Socks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { READER_HOST, ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../../../../test/support/ipfs-gateway-names.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../../../../test/app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../../../../test/support/stand-in-tunnel.js'
 import { FRESH_LOAD_ORDER } from '../../../../test/support/load-order-support.js'
 import { GATEWAYS_ROW_ID, NODE_ROW_ID } from '../integration/tests/ipfs-rows.test-helpers.js'
 import { encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
@@ -50,7 +50,6 @@ let viaProxy: Awaited<ReturnType<typeof startFixtureGateway>>
 let decoyPort: string
 let nymLog: string
 let nymConfig: string
-let moduleDir: string
 let launchedApp: ElectronApplication | undefined
 let chrome: Page
 /** The shell a test started. */
@@ -73,12 +72,10 @@ async function startPages (): Promise<number> {
   return (pages.address() as AddressInfo).port
 }
 
+const cleanups: Array<() => Promise<void> | void> = []
+
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-tab-tunnel-reads-e2e-'))
-  moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   decoy = await startNamedGateway({})
   viaNym = await startNamedGateway({ nym: VIA_NYM })
   viaProxy = await startNamedGateway({ proxy: VIA_PROXY })
@@ -108,10 +105,10 @@ beforeAll(async () => {
 /** Starts the shell on a fresh profile whose gateways row is `gatewaysOn` (On: the person said yes to the gateways; otherwise on Ask, as a fresh profile has it), closing the one a test before it left. */
 async function launchApp (gatewaysOn: boolean): Promise<ElectronApplication> {
   await launchedApp?.close().catch(() => {})
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
   const launched = await launchShell({
     env: {
-      ORIVON_TEST_NYM_MODULE: moduleDir,
-      ORIVON_TEST_NYM_FAKE: nymConfig,
+      ...(await standInTunnel(nymConfig, { cleanups })).env,
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
       ...ipfsGatewayEnv(decoy),
       ORIVON_TEST_DOH: `http://${GATEWAY}:${decoyPort}/dns-query`

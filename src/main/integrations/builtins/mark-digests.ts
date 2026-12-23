@@ -1,4 +1,4 @@
-// The SHA-256 of each mark the build bundles (`src/renderer/assets/integrations/`, and the tunnel list's Nym logo), taken as
+// The SHA-256 of each mark the build bundles (`src/renderer/assets/integrations/`), taken as
 // `digestOf` takes it, so an installed integration whose icon is one of them can be told from its own. A mark added to either
 // folder fails the bundled-marks test in `../tests/icon-vetting.test.ts` until its line is here.
 export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
@@ -11,7 +11,6 @@ export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
   'ipfs.svg': '6399e35156bf0b9316fcfb5c6ea5ca5aa6750459ef0ab888d273ab4303c3c230',
   'ledger.png': 'a4c7192fe7f26e2b5f6bcc70c6c7b11be596e3193d036b48a9adfa267f5b3bda',
   'nostr.png': 'b18ed8899e5d28ee2335fa8160c34897ad2e1c42e0e24f38abd1dda7e2384602',
-  'nym.png': '715b71c7fa0beea874ffd688396d4d989a749a3190d3c5f897cfe68719b75a12',
   'ollama.png': '988904c5d27109fc03a7b42fdf94d364767912cf8e2edf4954260eac558dd5e2',
   'openai.png': '975fd5525e27197a742ec071c27d534103e61753d4fff794511f949f19236727',
   'openrouter.png': '23ce7846a43d7bdfe0f5d05811c3aea47709a29f872e20afa6df1d21ecdc82a7',

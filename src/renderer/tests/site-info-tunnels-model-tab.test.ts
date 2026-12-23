@@ -36,8 +36,8 @@ describe('the tunnels page of a tab', () => {
   })
 
   it('lights the tunnel the tab chose and says what it is doing for the tab, in the words of a tab', () => {
-    const model = tunnelListModel(tab({ via: 'nym', following: false, tabChoice: 'nym' }, { route: 'ok', nym: { state: 'off' } }), noView)
-    expect(row(model, 'nym')).toMatchObject({ on: true, state: { text: 'This tab\'s traffic goes through Nym.', down: false } })
+    const model = tunnelListModel(tab({ via: 'nym', following: false, tabChoice: 'nym' }, { route: 'ok' }), noView)
+    expect(row(model, 'nym')).toMatchObject({ on: true, state: { text: 'This tab\'s traffic goes through your tunnel.', down: false } })
     expect(row(model, 'socks5')).toMatchObject({ on: false })
   })
 
@@ -202,13 +202,13 @@ describe('the tunnels page of a tab showing a website', () => {
   })
 
   it('names the website, not the tab, in the line of a tunnel the website has but the tab did not choose', () => {
-    const live = { route: 'ok', nym: { state: 'off' } } as const
+    const live = { route: 'ok' } as const
     const own = tunnelListModel(site({ via: 'nym', following: false, always: { on: true, available: true } }, live), noView)
-    expect(row(own, 'nym')?.state.text).toBe('This site\'s traffic goes through Nym.')
+    expect(row(own, 'nym')?.state.text).toBe('This site\'s traffic goes through your tunnel.')
     const chosen = tunnelListModel(site({ via: 'nym', following: false, tabChoice: 'nym', always: { on: true, available: true } }, live), noView)
-    expect(row(chosen, 'nym')?.state.text, 'a tab that chose speaks for its sites').toBe('This tab\'s traffic goes through Nym.')
+    expect(row(chosen, 'nym')?.state.text, 'a tab that chose speaks for its sites').toBe('This tab\'s traffic goes through your tunnel.')
     const following = tunnelListModel(site({ via: 'nym', following: true }, { ...live, everywhere: true }), noView)
-    expect(row(following, 'nym')?.state.text).toBe('This tab\'s traffic goes through Nym.')
+    expect(row(following, 'nym')?.state.text).toBe('This tab\'s traffic goes through your tunnel.')
   })
 
   it('says what a tab\'s choice means for every site it opens, whether or not this one keeps it', () => {

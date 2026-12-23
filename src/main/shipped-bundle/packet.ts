@@ -96,10 +96,25 @@ export interface PaymentCarry {
   readonly beside?: string
   /** One stored leg as this build reads it, `wait` when it cannot be told yet (the file cannot be read): the leg then stays as it is written and is tried at the next start. */
   readonly leg: (leg: Record<string, unknown>, beside: string | undefined) => Record<string, unknown> | 'wait'
+  /**
+   * Of a carry that writes what a signed record says of its chain and its place under other names: the `network`, `chainId` and `nonce` such a record says, undefined when it does
+   * not say them whole. The browser keeps the carried leg only when they are the stored ones, every other member of the record is as it was, and a `move` in place of `expected`
+   * moves the leg's asset to the same address for the same amount.
+   */
+  readonly earlier?: (held: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>> | undefined
 }
 
-export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry | PaymentCarry
+/**
+ * A setting an earlier build kept that the package's own door reads and acts on (`main/index.ts`), rather than a row or a page taking it: the
+ * settings file keeps it until the door drops it. Core names no key: this is where a packet does.
+ */
+export interface DoorCarry {
+  readonly keeps: string
+}
 
+export type PacketCarry = RowCarry | FileCarry | SecretCarry | SettingCarry | TunnelCarry | PaymentCarry | DoorCarry
+
+export const isDoorCarry = (carry: PacketCarry): carry is DoorCarry => 'keeps' in carry
 export const isPaymentCarry = (carry: PacketCarry): carry is PaymentCarry => 'payment' in carry
 export const isRowCarry = (carry: PacketCarry): carry is RowCarry => 'from' in carry
 export const isFileCarry = (carry: PacketCarry): carry is FileCarry => 'file' in carry

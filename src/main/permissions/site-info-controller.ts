@@ -18,7 +18,6 @@ import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteUpdate } from './site-in
 import type { ScoreLevel } from '../../trust/website-level.js'
 import { proxyUsers, tunnelFor, viewSources } from './site-info-tunnel.js'
 import { isOffered, tunnelViews } from './tunnel-views.js'
-import { UNLISTED_BUILD_KEY } from '../route/route-state.js'
 import { rowSourcesOf } from '../verifier/scheme-claims.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { NO_TABS } from './site-info-tab.js'
@@ -134,15 +133,15 @@ export interface SiteInfoController {
   setTabTunnel: (tabId: string, kind: SiteTunnelKind | null, shownOrigin?: string) => Promise<boolean>
   /** "Always use for this site": saves what the tab's panel shows as the website's own entry (`on`), or takes the entry away with the tab keeping what it does. False when it could not be done, or `shownOrigin` is not the website the tab shows now. */
   setSiteAlways: (tabId: string, on: boolean, shownOrigin: string) => Promise<boolean>
-  /** Sends a website or an installed app through the tunnel `kind`, or through none (null): false when it could not be done (no address for that tunnel, Nym switched off, this computer, or the choice could not be kept). */
+  /** Sends a website or an installed app through the tunnel `kind`, or through none (null): false when it could not be done (no address for that tunnel, the tunnel is off, this computer, or the choice could not be kept). */
   setTunnel: (origin: string, kind: SiteTunnelKind | null) => Promise<boolean>
-  /** Sends the whole browser through the tunnel `kind`, or takes it off its tunnel (null): false when it could not be done (no address for that tunnel, Nym switched off, no installed tunnel active, the settings cannot be read, a window held to Nym). */
+  /** Sends the whole browser through the tunnel `kind`, or takes it off its tunnel (null): false when it could not be done (no address for that tunnel, the tunnel is off or gone, the settings cannot be read, a window held to a tunnel). */
   setBrowserTunnel: (kind: SiteTunnelKind | null) => boolean
-  /** Whether the network nodes follow the tunnel too: false when it could not be done (the settings cannot be read, a window held to Nym). */
+  /** Whether the network nodes follow the tunnel too: false when it could not be done (the settings cannot be read, a window held to a tunnel). */
   setNodesTunnel: (on: boolean) => boolean
-  /** Saves the address of the person's proxy from the menu: refused in a window held to Nym, invalid when it is not host:port. */
+  /** Saves the address of the person's proxy from the menu: refused in a window held to a tunnel, invalid when it is not host:port. */
   setProxyAddress: (text: string) => 'ok' | 'invalid' | 'refused'
-  /** Whether a tunnel answers, as Settings' Test asks it; null in a window held to Nym, which never tests the person's own proxy. */
+  /** Whether a tunnel answers, as Settings' Test asks it; null in a window held to a tunnel, which never tests the person's own proxy. */
   testTunnel: (kind: SiteTunnelKind) => Promise<ProxyTestReply | TunnelTestReply | null>
   /** The groups of standard codes `origin` holds, one row each, never folded: what the wallet, the limits and the switches read. Empty for an origin that holds none or is no origin. */
   usesFor: (origin: string) => readonly CodeUseRow[]
@@ -223,12 +222,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const tunnel = tunnelOf(info.origin)
     // What the build's own tunnel is doing is asked only for an origin whose route is on and leaves through it.
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
-    const nym = routedKind === UNLISTED_BUILD_KEY ? ctx.routes?.nym.state() : undefined
     const kind = ctx.routes === undefined ? undefined : routedKind ?? ctx.routes.defaultKind()
     const uses = usesFor(info.origin)
     const wallet = await walletRowsFor(info.origin, formatOriginForDisplay(info.origin), uses)
     // The wallet and the limits read a row for every group; the page draws the rows that say the same thing as one.
-    return { ...info, uses: foldUseRows(uses), ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, pinned() !== undefined), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(pinned() === undefined ? {} : { tunnelHeld: pinned() as SiteTunnelKind }), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
+    return { ...info, uses: foldUseRows(uses), ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, pinned() !== undefined), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(pinned() === undefined ? {} : { tunnelHeld: pinned() as SiteTunnelKind }), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }) }
   }
 
   const pinned = (): SiteTunnelKind | undefined => ctx.privateTunnel ?? undefined // the tunnel a private window is held to
@@ -281,7 +279,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const temporary = isTemporaryRouteSession(session)
     if (!temporary && sessionKind === info.tunnel.via) return info
     const tunnel: SiteTunnel = { ...info.tunnel, via: sessionKind, following: false, fixed: temporary ? 'temporary' : 'opened', notices: {} }
-    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, pinned() !== undefined), ...(sessionKind === UNLISTED_BUILD_KEY ? { nym: routes.nym.state() } : {}) }
+    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, pinned() !== undefined) }
   }
 
   const budgets = siteUseBudgets(ctx)

@@ -227,17 +227,16 @@ export default defineConfig({
       __ORIVON_RELEASE_NOTES__: JSON.stringify(bundledReleaseNotes())
     },
     build: {
-      // Five entries: the process start (small, so a second start of an open profile exits early),
-      // the browser it loads once it is the process that stays (index), and the verifier host, the
-      // Nym tunnel host and the decoder host it forks as utility processes (src/protocols/verifier-host/,
-      // src/protocols/nym-tunnel/, src/main/standards/decoder-host/).
+      // Four entries: the process start (small, so a second start of an open profile exits early),
+      // the browser it loads once it is the process that stays (index), and the verifier host and
+      // the decoder host it forks as utility processes (src/protocols/verifier-host/,
+      // src/main/standards/decoder-host/).
       // Keys are the output names in out/main/, which src/main/verifier/ forks by name.
       rollupOptions: {
         input: {
           start: resolve(root, 'src/main/start.ts'),
           index: resolve(root, 'src/main/index.ts'),
           'verifier-host': resolve(root, 'src/protocols/verifier-host/entry.ts'),
-          'nym-tunnel-host': resolve(root, 'src/protocols/nym-tunnel/entry.ts'),
           'decoder-host': resolve(root, 'src/main/standards/decoder-host/entry.ts')
         }
       },
@@ -245,7 +244,7 @@ export default defineConfig({
       // external (docs/development/packaging.md section Bundled dependencies).
       externalizeDeps: false,
       // undici asks for `node:sqlite` only when its SQLite cache store is made: left a `require` call there, the
-      // Nym tunnel host and the local node host do not load SQLite at start. (Its `node:zlib` and
+      // local node host does not load SQLite at start. (Its `node:zlib` and
       // `node:worker_threads` are loaded at start wherever they are required.)
       commonjsOptions: { ignore: ['node:sqlite'] }
     }

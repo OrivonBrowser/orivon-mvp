@@ -17,8 +17,6 @@ export interface HostForkSpec {
   readonly linesPerMinute?: number
   /** The host's whole output is wanted (its `LOG` switch is on): nothing is left out or collapsed for the log's sake. */
   readonly unlimited?: boolean
-  /** For a host whose process also runs a library that prints what it likes: only a line that begins with `prefix` is written, and the rest is counted as coming from this (`the Nym library`). `unlimited` writes it all. */
-  readonly onlyTagged?: string
   /** The host's `net` requests meet a proxy's 401 or 407 in main, as the application's `login` event with no web contents, and not in the host: for a host whose requests go through a front of Orivon's, whose secret must not enter it. */
   readonly respondToAuthRequestsFromMainProcess?: boolean
   /** Told of each process the function it returns starts, for whoever needs its pid and its end. */
@@ -34,8 +32,7 @@ export function hostForker (spec: HostForkSpec): () => UtilityProcess {
     prefix: spec.prefix,
     // Looked up at each line: the log is captured by replacing the console's methods, after this is made.
     write: (level, text) => { console[level](text) },
-    linesPerMinute: spec.unlimited === true ? undefined : spec.linesPerMinute ?? HOST_LINES_PER_MINUTE,
-    onlyTagged: spec.unlimited === true ? undefined : spec.onlyTagged
+    linesPerMinute: spec.unlimited === true ? undefined : spec.linesPerMinute ?? HOST_LINES_PER_MINUTE
   })
   let quitWatched = false
   return () => {

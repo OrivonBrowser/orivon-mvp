@@ -17,7 +17,7 @@ export interface SiteRoutes {
    * a session that is not tunnelled, or goes through the other tunnel, for an address that has a tunnel gives no.
    */
   readonly sentLikeItsOwn?: (partition: string | undefined, origin: string) => boolean
-  /** The tunnel this window is held to (a private window held to Nym), when it is: a tab's choice other than it is not honoured. */
+  /** The tunnel this window is held to (a private window held to a tunnel), when it is: a tab's choice other than it is not honoured. */
   readonly heldTo?: TunnelKind
   /** Records that the website at `origin` has storage in `profile` that stays until the person removes it: a website a tab's tunnel choice put there has no entry to say so. */
   readonly keepApart?: (origin: string, profile: Profile) => void

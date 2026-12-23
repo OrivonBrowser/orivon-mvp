@@ -50,8 +50,7 @@ describe('the popup with an installed tunnel', () => {
     const nodes = vi.fn(() => true)
     const env: NetworksEnv = {
       nodes: { list: () => [], use: nodes, onChange: () => () => {} },
-      settings: { get: (key) => key === 'network.route.kind' ? 't-1' : false, set: () => ({ ok: true }) as never, onChange: () => () => {} },
-      nym: { state: () => ({ state: 'off' }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, onChange: () => () => {} },
+      settings: { get: (key) => key === 'network.route.kind' ? 't-1' : false, onChange: () => () => {} },
       installedTunnels: { list: () => [tunnel], use },
       integrations: { list: () => [{ id: tunnel.row as string, name: 'Tor', typeWords: 'tunnel', health: FAILING }], onChange: () => () => {} },
       nodesThroughTunnel: () => false,
@@ -67,14 +66,9 @@ describe('the popup with an installed tunnel', () => {
     expect(nodes).not.toHaveBeenCalled()
   })
 
-  it('names an installed default on the card of the build\'s own tunnel, never the person\'s proxy', () => {
-    const view = source(tor({ isDefault: true })).popup.view()
-    expect(view.cards.at(-1)?.note).toContain('your tunnel is Tor, the tunnel you installed')
-  })
-
   it('says a failing tunnel on its own card alone', () => {
     const view = source(tor({ state: 'failing', reason: 'it stopped' })).popup.view()
-    expect(view.cards.map((card) => card.id)).toEqual(['t-1', 'nym'])
+    expect(view.cards.map((card) => card.id)).toEqual(['t-1'])
     expect(view.integrations).toEqual([])
     expect(view.dot).toBe('red')
   })

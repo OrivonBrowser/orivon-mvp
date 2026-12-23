@@ -39,10 +39,10 @@ describe('the tunnel a private window is held to', () => {
     expect(tunnelNameOf(dir, 't-0123456789abcdef')).toBeNull()
   })
 
-  it('is never the person\'s own address, and the built-in tunnel needs no row', () => {
+  it('is never the person\'s own address, and the build\'s own tunnel is held by its row, as any other', () => {
     install(row('on'))
     expect(holdsTunnel(dir, SOCKS5_KEY)).toBe(false)
-    expect(holdsTunnel(dir, defaultTunnelOfBuild())).toBe(true)
+    expect(holdsTunnel(dir, defaultTunnelOfBuild()), 'no row of it: a window is not held to what it has not').toBe(false)
   })
 
   it('is the default tunnel, or the first installed one when the default is the person\'s own address', () => {

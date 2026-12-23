@@ -74,7 +74,7 @@ export function * tabsWithChoice (windows: Pick<WindowRegistry, 'all'>): Generat
 
 /** How many tabs carry each choice: counts only, for a report, never an address or an origin. */
 export function tabChoiceCounts (windows: Pick<WindowRegistry, 'all'>): Readonly<Record<TabTunnelChoice, number>> {
-  const counts: Record<TabTunnelChoice, number> = { nym: 0, socks5: 0, direct: 0, integration: 0 }
+  const counts: Record<TabTunnelChoice, number> = { socks5: 0, direct: 0, integration: 0 }
   for (const tab of tabsWithChoice(windows)) if (tab.choice !== undefined) counts[tab.choice] = (counts[tab.choice] ?? 0) + 1
   return counts
 }

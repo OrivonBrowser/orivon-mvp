@@ -394,7 +394,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     apps: afterStartTail(appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), budgets: budgetSettings(() => ctx.broker, (code) => ctx.standards?.view.describe(code)?.title), throughBudgets: siteThroughSettings(ctx), changed: announceEntryChange })),
     web3siteData: afterStartTail(web3siteDataDomainFor(services, ctx, appSwitches)),
-    route: afterStartTail(routeDomain({ ...tunnelFactsFor(ctx, services.settings), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, endpoint: ctx.integrationHost === undefined ? undefined : async (principal) => await ctx.integrationHost!.tunnels.endpoint(principal as Principal), settingsUnreadable: () => services.settings.fileUnreadable(), heldToTunnel: () => ctx.privateTunnel !== null })),
+    route: afterStartTail(routeDomain({ ...tunnelFactsFor(ctx, services.settings), probe: probeSocks5, routeSwitch: routes.routeSwitch, endpoint: ctx.integrationHost === undefined ? undefined : async (principal) => await ctx.integrationHost!.tunnels.endpoint(principal as Principal), settingsUnreadable: () => services.settings.fileUnreadable(), heldToTunnel: () => ctx.privateTunnel !== null })),
     web3: web3Domain({
       loadOrder: () => loadOrderFacts(integrations.entries(), integrations.revocationOf),
       view: verifierView
@@ -437,10 +437,6 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
   for (const listen of [(listener: () => void) => routes.onActiveTunnelChange(listener), (listener: () => void) => health?.onChange(listener)]) listen(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })
   services.settings.onChange((change) => { if (change.key === 'network.route.proxy' || change.key === 'network.route.kind') services.internalPages.publish('apps.changed', undefined, ['settings']) })
-  routes.nym.onChange(() => {
-    services.internalPages.publish('nym.changed', { nym: routes.nym.state() }, ['settings'])
-    services.internalPages.publish('apps.changed', undefined, ['settings'])
-  })
   services.searchEngines.onChange(() => { services.internalPages.publish('searchEngines.changed', undefined, ['settings']) })
   // A release found by the background look reaches an open Settings too, not only the one its own Check now found.
   services.browserUpdate.onChange((offer) => { services.internalPages.publish('updates.changed', answerOfOffer(offer), ['settings']) })

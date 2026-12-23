@@ -22,6 +22,11 @@ describe('the command of a session', () => {
     for (const never of ['--mcp-config', '--model', '--effort', '--system-prompt', '--dangerously-skip-permissions', '--add-dir', '--continue', '--resume', '--settings', '--bare']) expect(session).not.toContain(never)
   })
 
+  it('never names a flag that would change who pays or what the program reads, in any of its commands', () => {
+    const every = Object.values(PROGRAM.commands).flat()
+    for (const flag of ['--bare', '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions', '--settings', '--add-dir', '--plugin-dir', '--resume', '--continue', '--append-system-prompt', '--api-key']) expect(every).not.toContain(flag)
+  })
+
   it('has two commands besides, which ask its version and its login and nothing else', () => {
     expect(Object.keys(PROGRAM.commands).sort()).toEqual(['login', 'session', 'version'])
     expect(PROGRAM.commands['version']).toEqual(['--version'])
@@ -38,6 +43,18 @@ describe('the environment and the places of the program', () => {
     expect(PROGRAM.file).toBe('claude')
     for (const place of PROGRAM.places ?? []) expect(place).toMatch(/^(\/|~\/)/)
     for (const word of ['/etc/claude-code/', '/Library/Application Support/ClaudeCode/', '/Library/Managed Preferences/', 'C:/Program Files/ClaudeCode/', 'HKLM\\', 'HKCU\\']) expect((PROGRAM.refuseWhile ?? []).some((path) => path.startsWith(word)), word).toBe(true)
+  })
+})
+
+describe('the managed policies that refuse the program', () => {
+  it('are every file, folder and registry key the program documents', () => {
+    for (const place of [
+      '/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-mcp.json', '/etc/claude-code/managed-settings.d',
+      '/Library/Application Support/ClaudeCode/managed-settings.json', '/Library/Application Support/ClaudeCode/managed-mcp.json',
+      '/Library/Application Support/ClaudeCode/managed-settings.d', '/Library/Managed Preferences/com.anthropic.claudecode.plist', '/Library/Managed Preferences/{user}/com.anthropic.claudecode.plist',
+      'C:/Program Files/ClaudeCode/managed-settings.json', 'C:/Program Files/ClaudeCode/managed-mcp.json', 'C:/Program Files/ClaudeCode/managed-settings.d',
+      'HKLM\\SOFTWARE\\Policies\\ClaudeCode', 'HKCU\\SOFTWARE\\Policies\\ClaudeCode'
+    ]) expect(PROGRAM.refuseWhile, place).toContain(place)
   })
 })
 

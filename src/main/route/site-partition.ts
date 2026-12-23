@@ -1,6 +1,6 @@
 // The sessions a website can run in besides the default one, named from the website's own tunnel entry. Pure.
 //
-// A website whose entry is a tunnel runs in that tunnel's profile (Nym's, the person's proxy's, or the third-party tunnel's) and one with an `off`
+// A website whose entry is a tunnel runs in that tunnel's profile (an installed tunnel's or the person's proxy's) and one with an `off`
 // entry in the direct profile: one session each, shared by every website that has that entry, so the person's extensions
 // load once in each and not once per site. All are kept across restarts (`persist:`). An origin that may not be written to disk (plain http) gets the same
 // profile in a session with no `persist:` prefix, which Electron keeps in memory only.

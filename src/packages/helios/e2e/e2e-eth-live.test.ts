@@ -17,6 +17,7 @@ import type { ErrorPage } from '../../../protocols/verifier-host/serve/error-pag
 import { launchElectron, mainOutput } from '../../../../test/support/launch-electron.mjs'
 import { activeTabInfo, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
+import { REAL_IPFS_NODE } from '../../../../test/support/launch-env.mjs'
 import { reportStatingTheClock } from './helios-page-support.js'
 
 const LIVE = process.env['ORIVON_ETH_LIVE'] === '1'
@@ -72,8 +73,8 @@ async function launch (): Promise<ElectronApplication> {
   if (PROFILE_PARENT !== undefined) await mkdir(PROFILE_PARENT, { recursive: true })
   const app = await launchElectron({
     appPath: '.',
-    // Every value but `off` leaves the product's default in place.
-    env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_SECURE_DNS: 'on', ORIVON_DEFAULT_PROFILE: 'on' },
+    // Every value but `off` leaves the product's default in place. The answers are off because they stand a fixture in for the public gateways, which no real site opens through.
+    env: { ...REAL_IPFS_NODE, ORIVON_TEST_PROVIDER_ANSWERS: 'off', ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_SECURE_DNS: 'on', ORIVON_DEFAULT_PROFILE: 'on' },
     ...(LANG === undefined ? {} : { args: [`--lang=${LANG}`] }),
     ...(PROFILE_PARENT === undefined ? {} : { profileParent: PROFILE_PARENT })
   })

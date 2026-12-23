@@ -19,6 +19,7 @@ accounts. What this package holds is what an installed Account, Crypto or Addres
 | `links/` | The links row: the `bitcoin:` reader (`bip321.ts`, `bech32.ts`), what a link asks as a payment request and every sentence the person is told (`plan.ts`), the answer in the module's shape (`row.ts`) and the Worker's script (`host.ts`, answering `LINK_PAYMENT_0_1`) | No: plain TypeScript for a Chromium Worker |
 | `transfer/` | The direct transfer as a `payment` declaration (`declaration.ts`: `transfer:X>X` for every asset the Cryptos hold, hosted as a Worker), `transfer-row.ts` its `FACILITATOR_0_2` functions and `host.ts` the Worker's script. It says which transfer is offered; the browser states the fee and sends it. The manifest does not list it | No: plain TypeScript for a Chromium Worker |
 | `main/index.ts` | The door: `WALLET_PACKET`, the listing core's list of packets takes | No |
+| `main/earlier-legs.ts`, `main/held-names.ts` | The carry of the direct transfers an earlier version ran in core to the `transfer` declaration, and the names a carried record takes; a packet that declares it lists it | No |
 | `tests/` | The no-privilege test, the import-graph test over the page scripts, the packet's assembly | Plain vitest |
 
 **How a phrase rests.** The host makes a random data key, seals only that key through `orivonIntegration.secrets` (the browser's main process sees the key, never the phrase) and seals the phrase under it with AES-GCM

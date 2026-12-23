@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { askRouteOfSession } from '../ask-route.js'
 import { createRouteController } from '../route-controller.js'
 import type { RouteControllerDeps, RouteSession } from '../route-controller.js'
-import { createRouteHub, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN } from '../route-hub.js'
+import { createRouteHub, PROXY_PROFILE_ORIGIN, profileOrigin } from '../route-hub.js'
 import type { RouteHub } from '../route-hub.js'
 import { RouteStore } from '../route-store.js'
+
+const NYM_PROFILE_ORIGIN = profileOrigin('nym')
 
 const APP = 'https://app.example'
 const SITE = 'https://site.example'

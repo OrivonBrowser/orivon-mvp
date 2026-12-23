@@ -2,8 +2,9 @@
 // behind a stand-in for `native`; the real one is never started.
 import { afterEach, describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
+import { DEFAULT_OUTPUT_TOKENS } from '../../../standards/llm/model-types.js'
 import type { ModelItem, ModelMessage, ModelRequest } from '../../../standards/llm/model-types.js'
-import { MAX_SESSIONS, USAGE_PROBE_MS } from '../integration/limits.js'
+import { MAX_SESSIONS, STREAM_BYTES_PER_TOKEN, USAGE_PROBE_MS } from '../integration/limits.js'
 import { CHECK_WORDS } from '../integration/login.js'
 import { createClaudeProvider } from '../integration/provider.js'
 import { factsOf } from '../integration/report.js'
@@ -212,7 +213,8 @@ describe('a program that cannot be used', () => {
     ['is too old', { version: '2.1.100' }, 'too-old', 'connection'],
     ['is signed out', { auth: { loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' } }, 'not-signed-in', 'auth'],
     ['is signed in with an API key', { auth: { loggedIn: true, authMethod: 'api_key', apiProvider: 'firstParty' } }, 'api-key-login', 'auth'],
-    ['is a team plan', { auth: { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'team' } }, 'organisation-plan', 'auth']
+    ['is a team plan', { auth: { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'team' } }, 'organisation-plan', 'auth'],
+    ['answers nothing readable about its login', { auth: 'noise' }, 'login-unreadable', 'connection']
   ])('is not started when it %s', async (_name, config, code, kind) => {
     const r = rig(config, { paid: true })
     const error = await thrown(r.call(ask('script:plain')))
@@ -395,5 +397,20 @@ describe('the model and effort a call runs with', () => {
     r.settings.setEffort('high')
     await r.call(ask('script:plain'))
     expect(r.fake.records().find((record) => record['settings'] !== undefined)?.['settings']).toEqual({ model: 'sonnet' })
+  })
+})
+
+describe('what a call is bounded to and what is kept of it', () => {
+  it('cuts an answer of a request that names no limit at the standard\'s default output, and not below it', async () => {
+    const under = (DEFAULT_OUTPUT_TOKENS * STREAM_BYTES_PER_TOKEN) / 10
+    expect((await rig().call(ask(`script:long:${Math.floor(under) - 20}`))).final.stopReason).toBe('end')
+    expect((await rig().call(ask(`script:long:${Math.ceil(under) + 20}`))).final.stopReason).toBe('length')
+  })
+
+  it('keeps no account, path or word of a call in the package\'s storage', async () => {
+    const r = rig()
+    await r.call(ask('script:plain', { conversationId: 'my-conversation' }))
+    expect([...r.stored.keys()].filter((key) => !['model', 'effort', 'paid'].includes(key))).toEqual([])
+    expect([...r.stored.values()].join()).not.toMatch(/person@|org|\/|Hello|my-conversation|site-a/)
   })
 })

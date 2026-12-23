@@ -11,27 +11,11 @@ import { rowsOfClaim } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from './site-info.js'
 import type { TunnelView } from '../route/tunnel-view.js'
-import { offReason, tunnelViews } from './tunnel-views.js'
-import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
-import { UNLISTED_BUILD_KEY } from '../route/route-state.js'
+import { tunnelViews } from './tunnel-views.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { Routes, TunnelViewSources } from './tunnel-views.js'
 
 export type { Routes } from './tunnel-views.js'
-
-/** The build's own tunnel, while no installed row answers to its key. */
-export function buildView (routes: Pick<Routes, 'nym'>): TunnelView {
-  const nym = routes.nym.state()
-  const name = 'Nym'
-  const base = { key: UNLISTED_BUILD_KEY, name, connections: 0 }
-  switch (nym.state) {
-    case 'unavailable': return { ...base, state: nym.reason === NYM_SWITCHED_OFF ? 'off' : 'failing', reason: nym.reason === NYM_SWITCHED_OFF ? offReason(name) : nym.reason }
-    case 'failed': return { ...base, state: 'failing', reason: nym.reason }
-    case 'connecting': return { ...base, state: 'connecting' }
-    case 'ready': return { ...base, state: 'ready' }
-    default: return { ...base, state: 'idle' }
-  }
-}
 
 /** The sources of the views of this process, or undefined while routes are not running. */
 export function viewSources (ctx: Pick<SubsystemContext, 'routes' | 'integrations' | 'integrationHost' | 'privateTunnel'>): TunnelViewSources | undefined {
@@ -39,7 +23,6 @@ export function viewSources (ctx: Pick<SubsystemContext, 'routes' | 'integration
   if (routes === undefined) return undefined
   return {
     routes,
-    build: () => buildView(routes),
     ...(integrations === undefined ? {} : { entries: () => integrations.entries() }),
     conditionOf: (principal) => ctx.integrationHost?.tunnelHealth.conditionOf(principal),
     ...(ctx.privateTunnel === null || ctx.privateTunnel === undefined ? {} : { held: ctx.privateTunnel })

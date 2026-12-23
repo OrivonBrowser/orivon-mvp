@@ -334,44 +334,10 @@ describe('what is written when the app quits', () => {
   })
 })
 
-describe('a host whose process also runs a library that prints what it likes', () => {
-  const nym = { prefix: '[nym-tunnel]', onlyTagged: 'the Nym library', linesPerMinute: HOST_LINES_PER_MINUTE }
-
-  it('writes only the lines that begin with its tag, and counts the rest as coming from the library', () => {
-    const { child, written, timers } = harness(nym)
-    child.stderr.emit('data', bytes('[tcp] connecting to a.example:443\n[nym-tunnel] a SOCKS5 connection failed: refused\n[fetch] done\n'))
-    expect(written).toEqual([['warn', '[nym-tunnel] a SOCKS5 connection failed: refused']])
-    expect(timers.map(({ ms }) => ms)).toEqual([60_000])
-    timers[0]?.callback()
-    expect(written.at(-1)).toEqual(['warn', '[nym-tunnel] 2 lines from the Nym library were left out in the last minute'])
-  })
-
-  it('says "line" and "was" for the one line it left out', () => {
-    const { log, child, written } = harness(nym)
-    child.stderr.emit('data', bytes('[fetch] done\n'))
-    log.flush()
-    expect(texts(written)).toEqual(['[nym-tunnel] 1 line from the Nym library was left out in the last minute'])
-  })
-
-  it('counts a stack under an untagged line with that line, and says nothing in a minute with nothing left out', () => {
-    const { log, child, written } = harness(nym)
-    child.stdout.emit('data', bytes('Error: odd\n    at a\n    at b\n'))
-    log.flush()
-    expect(texts(written)).toEqual(['[nym-tunnel] 3 lines from the Nym library were left out in the last minute'])
-    child.stdout.emit('data', bytes('[nym-tunnel] listening\n'))
-    log.flush()
-    expect(texts(written)).toHaveLength(2)
-  })
-
-  it('leaves the tagged lines to the allowance and the repeats like any host\'s', () => {
-    const { child, written } = harness({ ...nym, linesPerMinute: 3 })
-    child.stderr.emit('data', bytes('[nym-tunnel] a\n[nym-tunnel] a\nlibrary noise\n[nym-tunnel] a\n[nym-tunnel] b\n[nym-tunnel] c\n'))
-    expect(texts(written)).toEqual(['[nym-tunnel] a', '[nym-tunnel] the line above repeated 2 times', '[nym-tunnel] b', '[nym-tunnel] more than 3 lines this minute: the rest are counted, and the last 5 are written when the minute ends'])
-  })
-
+describe('a host\'s tag', () => {
   it('puts its tag on every line when it is not asked to leave the others out', () => {
-    const { child, written } = harness({ prefix: '[nym-tunnel]' })
+    const { child, written } = harness({ prefix: '[host-tunnel]' })
     child.stderr.emit('data', bytes('[tcp] connecting\n'))
-    expect(written).toEqual([['warn', '[nym-tunnel] [tcp] connecting']])
+    expect(written).toEqual([['warn', '[host-tunnel] [tcp] connecting']])
   })
 })

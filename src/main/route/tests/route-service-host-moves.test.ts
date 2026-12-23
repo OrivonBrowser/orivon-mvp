@@ -4,7 +4,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRouteService } from '../route-service.js'
 import type { ProxySettings } from '../route-service.js'
-import type { NymSubsystem } from '../nym-subsystem.js'
 import { RouteStore } from '../route-store.js'
 import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged } from '../system-proxy.js'
 
@@ -12,7 +11,6 @@ const NODE_HOST = 'integration:https://nodes.example#btc'
 const NOT_A_NODE = 'integration:https://nodes.example#shop'
 const SITE = 'https://nodes.example'
 
-const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 1, secret: 's' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
 const never = new AbortController().signal
 const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
 
@@ -38,7 +36,7 @@ function world (options: { readonly nodes?: boolean, readonly proxied?: boolean 
     onChange: (listener) => { settings.add(listener); return () => { settings.delete(listener) } }
   }
   const routes = createRouteService({
-    store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: options.nodes ?? true, nym: FAKE_NYM,
+    store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: options.nodes ?? true, 
     integrationBroker: () => ({ revokeIntegrations: async () => {} }),
     nodeHost: (principal) => principal === NODE_HOST,
     onSystemProxyChange: (listener) => { proxy.add(listener); return () => { proxy.delete(listener) } },
@@ -293,7 +291,7 @@ describe('a proxy set on the computer while a network node\'s host holds sockets
   it('ends them within the one change the proxy mirror saw: the answer is asked again and the hosts and their sockets end, with no read of the answer in between', async () => {
     const ended: Array<(principal: string) => boolean> = []
     const routes = createRouteService({
-      store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: false, nym: FAKE_NYM,
+      store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: false, 
       integrationBroker: () => ({ revokeIntegrations: async (match) => { if (match !== undefined) ended.push(match) } }),
       nodeHost: (principal) => principal === NODE_HOST,
       systemProxyApplies: () => systemProxyAppliesNow(),

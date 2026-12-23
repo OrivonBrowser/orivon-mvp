@@ -9,7 +9,6 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import type { PacketListing, TunnelCarry } from '../shipped-bundle/packet.js'
-import { UNLISTED_BUILD_KEY } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 
 /** The person's own SOCKS5 address. */
@@ -24,9 +23,6 @@ interface BuildTunnel {
   readonly active: boolean
 }
 
-/** Stands for the list until it carries the built-in tunnel. */
-const FALLBACK: BuildTunnel = { key: UNLISTED_BUILD_KEY, session: 'tunnel-profile', active: true }
-
 const isTunnelCarry = (carry: object): carry is TunnelCarry => 'tunnel' in carry && 'session' in carry
 
 function originOfListing (listing: PacketListing): string | null {
@@ -34,12 +30,11 @@ function originOfListing (listing: PacketListing): string | null {
 }
 
 function listed (): readonly BuildTunnel[] {
-  const found = PREINSTALLED_PACKETS.flatMap((listing) => (listing.carries ?? []).filter(isTunnelCarry).map((carry): BuildTunnel => {
+  return PREINSTALLED_PACKETS.flatMap((listing) => (listing.carries ?? []).filter(isTunnelCarry).map((carry): BuildTunnel => {
     const origin = originOfListing(listing)
     const principal = origin === null ? null : integrationPrincipal(origin, carry.to)
     return { key: carry.tunnel, session: carry.session, active: listing.starts?.[carry.to]?.active === true, ...(principal === null ? {} : { principal }) }
   }))
-  return found.length === 0 ? [FALLBACK] : found
 }
 
 let built: readonly BuildTunnel[] | undefined
@@ -76,6 +71,9 @@ export function ownKeyOf (principal: Principal): TunnelKind {
   return buildTunnels().find((tunnel) => tunnel.principal === principal)?.key ?? `t-${digest(principal)}`
 }
 
+/** Whether the build's list carries `principal` over under a key of its own: such a tunnel never stands for the shared installed key, which names one a person added. */
+export const isBuildTunnel = (principal: Principal): boolean => buildTunnels().some((tunnel) => tunnel.principal === principal)
+
 /** The tunnel integration `key` stands for, when one is known by it. Undefined for the person's own address and for a key nobody answers to. */
 export function principalOfKey (key: TunnelKind): Principal | undefined {
   if (key === SOCKS5_KEY) return undefined
@@ -104,7 +102,12 @@ export function keyOfSessionName (name: string): TunnelKind | undefined {
 /** The tunnel a new profile starts on: the one the build's list adds as active. */
 export function defaultTunnelOfBuild (): TunnelKind {
   const tunnels = buildTunnels()
-  return (tunnels.find((tunnel) => tunnel.active) ?? tunnels[0] ?? FALLBACK).key
+  return (tunnels.find((tunnel) => tunnel.active) ?? tunnels[0])?.key ?? SOCKS5_KEY
+}
+
+/** The key of the tunnel whose websites an earlier build kept in `tunnel-profile`, whose storage is told apart from the proxy's. */
+export function earlierTunnelKey (): TunnelKind {
+  return keyOfSessionName('tunnel-profile') ?? defaultTunnelOfBuild()
 }
 
 /** Every tunnel there is or has been: the build's, the person's own address, the installed ones and those the routes name. What a clear must reach. */

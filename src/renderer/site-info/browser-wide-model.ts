@@ -92,7 +92,7 @@ export function browserListModel (info: SiteInfo, view: TunnelView): TunnelListM
   if (browser === undefined) return { rows: [], notes: [], empty: null, always: null, nodes: null, prompt: null }
   const held = info.tunnelHeld
   const fixed = held !== undefined || browser.unreadable
-  const rows = tunnelRows({ via: browser.via, blocked: browser.blocked, proxy: browser.proxy, fixed, inUse: inUseLine(browser.route, browser.nym, 'browser'), tunnels: browser.tunnels, ...(held === undefined ? {} : { held }) }, view)
+  const rows = tunnelRows({ via: browser.via, blocked: browser.blocked, proxy: browser.proxy, fixed, inUse: inUseLine(browser.route, 'browser'), tunnels: browser.tunnels, ...(held === undefined ? {} : { held }) }, view)
   const notes: TunnelLine[] = [
     ...(held === undefined ? [] : [{ text: heldLine(held, browser.tunnels), down: false }]),
     ...(browser.unreadable ? [{ text: UNREADABLE_HINT, down: true }] : [])

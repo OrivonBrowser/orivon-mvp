@@ -1,6 +1,6 @@
 // The mark of a built-in integration beside its name, or the letter tile when it names none or the build bundles none.
 // The ids are the ones main sends (each built-in row names its own in `NewBuiltIn.icon`); each file is in `assets/integrations/`, whose
-// README says where it came from, except Nym's, which the tunnel list already bundles.
+// README says where it came from.
 import { h } from './dom.js'
 import { letterTile } from './letter-tile.js'
 
@@ -15,7 +15,6 @@ export const SERVICE_MARKS: Readonly<Record<string, string>> = {
   ipfs: new URL('../../assets/integrations/ipfs.svg', import.meta.url).href,
   ledger: new URL('../../assets/integrations/ledger.png', import.meta.url).href,
   nostr: new URL('../../assets/integrations/nostr.png', import.meta.url).href,
-  nym: new URL('../../assets/tunnels/nym.png', import.meta.url).href,
   ollama: new URL('../../assets/integrations/ollama.png', import.meta.url).href,
   openai: new URL('../../assets/integrations/openai.png', import.meta.url).href,
   openrouter: new URL('../../assets/integrations/openrouter.png', import.meta.url).href,

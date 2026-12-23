@@ -1,5 +1,6 @@
 // The hidden page of the package: it answers `LLM_0_1` with the person's Claude Code, serves the package's page and states the facts of a bug report.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
+import { carryChoices } from './carry.js'
 import { serveChannel } from './channel.js'
 import { MODEL_CODE } from './declaration.js'
 import { SWEEP_MS } from './limits.js'
@@ -18,4 +19,7 @@ const provider = createClaudeProvider({ native, settings, host: surface, now: Da
 push = serveChannel(provider, settings)
 surface.provide(MODEL_CODE, provider.implementation)
 surface.report(factsOf(provider, settings))
+void carryChoices({ fetch: async (input, init) => await window.fetch(input, init), settings, sleep: async (ms) => await new Promise((resolve) => { setTimeout(resolve, ms) }) }).then((outcome) => {
+  if (outcome === 'imported') { push?.(); surface.report(factsOf(provider, settings)) }
+})
 setInterval(() => { void provider.manager.sweep().catch(() => undefined) }, SWEEP_MS)

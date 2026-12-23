@@ -8,7 +8,6 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { endHostsOnMove } from '../../integration-host/host-moves.js'
 import type { IntegrationChannel } from '../../integration-host/channel.js'
 import { TUNNEL_HOLDS } from '../../integration-host/tunnel-holds.js'
-import type { NymSubsystem } from '../../route/nym-subsystem.js'
 import { createRouteService } from '../../route/route-service.js'
 import { RouteStore } from '../../route/route-store.js'
 import type { SubsystemContext } from '../../registry.js'
@@ -17,7 +16,6 @@ import { createIntegrationProvider } from '../integration-provider.js'
 
 const SITE = 'https://egress.example'
 const HOST = integrationPrincipal(SITE, 'egress') ?? ('' as Principal)
-const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 1, secret: 's' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
 const never = new AbortController().signal
 const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
 
@@ -31,10 +29,11 @@ function world (entry: 'nym' | 'none' = 'nym', options: { readonly asleep?: true
   const store = new RouteStore(null)
   if (entry === 'nym') store.setEntry(SITE, 'nym')
   const routes = createRouteService({
-    store, savedProxy: '127.0.0.1:9050', savedKind: 'nym', savedEverywhere: false, nym: FAKE_NYM,
+    store, savedProxy: '127.0.0.1:9050', savedKind: 'nym', savedEverywhere: false,
     integrationBroker: () => ({ revokeIntegrations: async () => {} }),
     electron: { isApp: () => false, broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
   })
+  routes.followThirdPartyTunnels({ on: () => [{ key: 'nym', principal: 'integration:https://nym.example#nym', name: 'Nym' }], endpoint: async () => ({ port: 1, secret: 's' }), onChange: () => () => {} })
   const slept: string[] = []
   const restarted: string[] = []
   const calls: Array<{ readonly end: (error: Error) => void }> = []

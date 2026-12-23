@@ -3,12 +3,13 @@
 // place a package is named by an import outside `src/packages/`: core reads `PREINSTALLED_PACKETS` and names no package itself. The same file starts the carry of what an earlier version kept as settings
 // for a package (`lendEarlierSettings`), so core names no package for that either.
 // The build turns each package folder into the site's files beside the main build (`scripts/build/bundles/preinstalled-sites-bundle.ts`), and the first
-// start of a profile adds the integrations they declare (`src/main/preinstalled/run.ts`), in the order listed here: a package whose integrations score or judge the others goes last, so no
+// start of a profile adds the integrations they declare, all but those that run a program, which the person adds from the package's page (`src/main/preinstalled/run.ts`), in the order listed here: a package whose integrations score or judge the others goes last, so no
 // install waits on asking one. A package's name under `orivon.` is held only by the origin of its listing's address.
 import type { FixtureNodeKind } from '../main/standards/fixture-node.js'
 import type { PacketListing } from '../main/shipped-bundle/packet.js'
 import { ATTILA_PACKET } from './attila/main/index.js'
 import { BOLTZ_PACKET } from './boltz/main/index.js'
+import { CLAUDE_CODE_PACKET } from './claude-code/main/index.js'
 import { ENS_PACKET } from './ens/main/index.js'
 import { ETHFS_PACKET } from './ethfs/main/index.js'
 import { EXTENSIONS_PACKET } from './extensions/main/index.js'
@@ -19,6 +20,8 @@ import { lendModelCarry } from './models/main/index.js'
 import type { LendModelCarry } from './models/main/index.js'
 import { IPFS_PACKET } from './ipfs/listing.js'
 import { NODES_PACKET } from './nodes/main/index.js'
+import { NYM_PACKET, carryNym, installNymPackage } from './nym/main/index.js'
+import type { NymInputs } from './nym/main/index.js'
 import { OG_PACKET } from './og/main/index.js'
 import { SEARCH_PACKET } from './search/main/index.js'
 import { SWARM_PACKET } from './swarm/listing.js'
@@ -37,12 +40,14 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   ETHFS_PACKET,
   WEB3_PACKET,
   MODELS_PACKET,
+  CLAUDE_CODE_PACKET,
   THORCHAIN_PACKET,
   UNISWAP_PACKET,
   ENS_PACKET,
   OG_PACKET,
   SEARCH_PACKET,
   EXTENSIONS_PACKET,
+  NYM_PACKET,
   ATTILA_PACKET
 ]
 
@@ -50,7 +55,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
 export const FIXTURE_NODE_KINDS: readonly FixtureNodeKind[] = [HELIOS_FIXTURE_NODE]
 
 /** What an earlier version kept as settings for a service that now runs as a package: each package's door says what it takes. */
-export type CarryInputs = HeliosInputs & LendModelCarry
+export type CarryInputs = HeliosInputs & LendModelCarry & NymInputs
 
 /**
  * Lends each package's page what an earlier version kept as settings for it. Called once, before the standards install and so before anything can start a host: a host that started before
@@ -59,10 +64,12 @@ export type CarryInputs = HeliosInputs & LendModelCarry
  */
 export function lendEarlierSettings (inputs: CarryInputs): () => void {
   lendHeliosSettings(inputs)
+  installNymPackage(inputs)
   // A private session keeps and moves nothing.
   if (!inputs.isPrivate) lendModelCarry(inputs)
   return () => {
     noteHeliosServers(inputs)
     carryHeliosSwitch(inputs)
+    carryNym(inputs)
   }
 }

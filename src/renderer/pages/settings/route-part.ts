@@ -8,7 +8,7 @@ import type { SettingsPart } from './settings-parts.js'
 
 export type Tunnel = TunnelDescription
 
-/** A test's answer: a proxy's greeting, the built-in tunnel's own, or whether an installed tunnel carried a connection. */
+/** A test's answer: a proxy's greeting, or whether an installed tunnel carried a connection. */
 export type TunnelTestResult = ProxyTestResult | { readonly tunnel: true, readonly ok: boolean }
 
 const STATES = ['idle', 'connecting', 'ready', 'failing', 'off', 'missing', 'no-address'] as const
@@ -156,7 +156,7 @@ export class RoutePart implements SettingsPart {
 
   /** The test is answered to the press that asked; the list and the tunnels change as main pushes. A push that leaves what the page shows as it was (a health tick) draws nothing, so a row the person is using is not drawn again under them. */
   handle (topic: string, _payload?: unknown): boolean {
-    if (topic !== 'route.changed' && topic !== 'nym.changed') return false
+    if (topic !== 'route.changed') return false
     void this.load(true)
     return true
   }

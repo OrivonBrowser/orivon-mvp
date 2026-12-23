@@ -18,8 +18,8 @@ the reason, when it cannot have it. A mock that runs in the spec's own process, 
 **What it depends on.** The `docker` command and Docker's daemon; `viem` for a spec that signs. Nothing from `src/`. A mock that runs in the spec's own process needs only `node:http`.
 
 **What it must never do.** Reach anything but `127.0.0.1` and, once, the image registry on the first pull. The container publishes
-its port on loopback only. A devnet is for the specs of `test/integrations/` (the impact map runs only them for a change here), and
-a spec outside that folder that wants one adds its area to the rule in `test/impact-map.json` first.
+its port on loopback only. A devnet is for the specs of `test/integrations/` and of the payment packages (the impact map runs only those for a change
+here), and a spec outside them that wants one adds its area to the rule in `test/impact-map.json` first.
 
 ## Running a spec that uses one
 
@@ -35,8 +35,14 @@ Pull it once beforehand (`docker pull`), so the spec's clock is not spent on a d
 
 ## Payments on local chains
 
-[`e2e-pay-boltz-regtest.test.ts`](../../integrations/e2e-pay-boltz-regtest.test.ts) runs a Lightning payment against Boltz's own regtest when `ORIVON_BOLTZ_REGTEST_IMAGE` names an image that serves its API. No
-public image known to this repository does. No devnet spec runs the Uniswap or THORChain swap of its package.
+The specs of each payment service live in its package. [`e2e-pay-boltz-regtest.test.ts`](../../../src/packages/boltz/e2e/e2e-pay-boltz-regtest.test.ts) proves the refund height on a
+real Bitcoin chain, and, when `ORIVON_BOLTZ_REGTEST_IMAGE` names an image that serves Boltz's API (no public image known to this repository does), a swap made by Boltz's own
+regtest. The route specs carry a payment through the planner, the runner and the package's own swap, hosted as the browser hosts it
+([`../pay-channel-support.ts`](../pay-channel-support.ts)): Bitcoin into a Lightning invoice through a model of Boltz
+([boltz](../../../src/packages/boltz/e2e/e2e-pay-boltz-route-devnets.test.ts)), Bitcoin into Ether through the THORNode mock
+([thorchain](../../../src/packages/thorchain/e2e/e2e-pay-thorchain-route-devnets.test.ts)), and, on a fork of Ethereum mainnet named by `ORIVON_DEVNET_FORK_RPC`, Ether into
+USDC ([uniswap](../../../src/packages/uniswap/e2e/e2e-pay-uniswap-route-devnets.test.ts), with the swap alone in
+[`e2e-pay-uniswap-fork.test.ts`](../../../src/packages/uniswap/e2e/e2e-pay-uniswap-fork.test.ts)).
 
 ## Rules for a new devnet
 

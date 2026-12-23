@@ -14,12 +14,12 @@ export const TOKEN_TRANSFER_GAS_ESTIMATE = 70_000n
 export const TOKEN_TRANSFER_GAS_LIMIT = 150_000n
 /** The most gas each transaction of an installed facilitator's leg may be given, whatever the node estimates or its quote states (*provisional*). */
 export const STEP_GAS_LIMIT = 700_000n
-/** The most gas a Uniswap router call and each allowance before it may be given, whatever the node estimates (*provisional*). */
+/** The most gas a swap's router call and each allowance before it may be given, whatever the node estimates (*provisional*). */
 export const SWAP_GAS_LIMIT = 700_000n
 export const APPROVAL_GAS_LIMIT = 150_000n
-/** The most gas a deposit of Ether to THORChain's router may be given, whatever the node estimates. */
+/** The most gas a deposit of Ether to a swap's router may be given, whatever the node estimates. */
 export const DEPOSIT_GAS_LIMIT = 250_000n
-/** What a token deposit to THORChain's router is given: the allowance it needs does not exist yet when the deposit would be estimated. */
+/** What a token deposit to a swap's router is given: the allowance it needs does not exist yet when the deposit would be estimated. */
 export const TOKEN_DEPOSIT_GAS = 250_000n
 /** What the allowance that comes before a token deposit is given. */
 export const APPROVAL_GAS = 70_000n
@@ -28,7 +28,7 @@ export const BITCOIN_TRANSFER_VBYTES = 200n
 
 /**
  * How much dearer than the fee read at plan a leg after the first is reserved, in percent (*provisional*). The legs before it take from a minute (a transfer) to an hour (a
- * THORChain swap, up to 2 hours at worst), and the leg's fee is read again at its turn, after the earlier legs have moved the funds, so a refusal for the fee there strands them.
+ * swap held by a network, up to 2 hours at worst), and the leg's fee is read again at its turn, after the earlier legs have moved the funds, so a refusal for the fee there strands them.
  * An Ether fee cap is already twice the base fee, so a rise of half again is a base fee up by half: about four full blocks in a row, and more than the swing of an ordinary hour; a
  * Bitcoin rate that rises by half in an hour is a busy one. Above the margin the leg waits for the person to add to the address or for the fee to fall, and is not ended. The
  * first leg is reserved at the fee as read: it is refused before anything has moved, and it is read again within the minute after Pay. A season of real fees would settle the figure.

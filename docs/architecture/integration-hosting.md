@@ -121,8 +121,9 @@ member's pinned files under `/m/<key>/`, where the key is random and the files a
 `404`. The document and every Worker carry `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'`. The page runs
 no script of anybody's; its preload starts and ends Workers on main's word, answers each word once it is done, and passes on whether
 each Worker came up, why it failed and the warnings it wrote, bounded as a page host's console is. A page that leaves a word unanswered
-for ten seconds is ended whole, so an integration that was switched off is known to have stopped, and a stuck page is never taken for a
-fault of the member it was asked to start. The session is in memory until the browser quits; no script of a member reaches its storage.
+for thirty seconds is ended whole, so an integration that was switched off is known to have stopped, and a stuck page is never taken for a
+fault of the member it was asked to start. A member counts as up once its script has run, as a page host does once its document has
+loaded: only then does the time it has to provide its codes begin. The session is in memory until the browser quits; no script of a member reaches its storage.
 
 **Inside the Worker.** Before the script runs, the bootstrap takes the host's channel, stands `self.orivonIntegration` and takes off
 the global scope and its prototypes the network (`fetch`, `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport`,
