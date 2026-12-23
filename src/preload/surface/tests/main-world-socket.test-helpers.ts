@@ -5,6 +5,8 @@
 // dependency). Not *.test.ts, so vitest does not collect it as its own suite.
 
 import vm from 'node:vm'
+import { installOrivon as installLast } from '../main-world-socket.js'
+import { SURFACE_BUILDERS } from '../main-world-install.js'
 import type {
   MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
@@ -333,4 +335,18 @@ export function fakeServerBridgeResult (): MainWorldServerBridge & {
 
 export async function tick (times = 5): Promise<void> {
   for (let i = 0; i < times; i++) await Promise.resolve()
+}
+
+/** The installers as a preload runs them: the builders, then the one that builds `orivon`. */
+export function installOrivon (...[bridge, limits, target = {}, attributeCallers]: Parameters<typeof installLast>): void {
+  for (const install of SURFACE_BUILDERS) install(limits, target, attributeCallers)
+  installLast(bridge, limits, target, attributeCallers)
+}
+
+/** A function expression that does what installOrivon above does from the installers' own source text, for a realm that shares nothing with this one. */
+export function installerSource (): string {
+  return `function (bridge, limits, target, attributeCallers) {
+    for (const install of [${SURFACE_BUILDERS.map((install) => install.toString()).join(', ')}]) install(limits, target, attributeCallers)
+    ;(${installLast.toString()})(bridge, limits, target, attributeCallers)
+  }`
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
 import type { MainWorldWebContextBridge } from '../main-world-bridges.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeWebContextBridgeResult } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeWebContextBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // web.openContext's own installOrivon wiring (ADR-0019), split into its own
 // sibling file rather than grown onto ./main-world-socket.test.ts (540/800
