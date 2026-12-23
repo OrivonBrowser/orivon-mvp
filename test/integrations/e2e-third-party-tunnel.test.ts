@@ -258,7 +258,7 @@ it('[third-party-tunnel] Settings > Tunnels lists the installed tunnel as the de
   const settings = await openSettings(app, chrome, 'tunnels')
   await settings.waitForSelector('#row-route-kind select')
   const label = `${NAME} \u00b7 from ${FROM}`
-  expect(await settings.locator('#row-route-kind option').allTextContents(), 'the default first, then the proxy, then the installed one, each installed one with the site it came from').toEqual([NYM_LABEL, 'Your own SOCKS5 address', label])
+  expect(await settings.locator('#row-route-kind option').allTextContents(), 'in the person\'s order, the newest on top, each installed one with the site it came from').toEqual([label, NYM_LABEL, 'Your own SOCKS5 address'])
 
   await settings.selectOption('#row-route-kind select', 'integration')
   await settings.waitForSelector('#row-route-kind .route-confirm')
@@ -286,7 +286,7 @@ it('[third-party-tunnel] the site-info tunnel page lists the installed tunnel be
   const plainUrl = urlOf(PLAIN, plain.port)
   await open(plainUrl, 'plain-direct')
   const popover = await openTunnelPage()
-  expect(await popover.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['tunnel'])), 'the proxy, then the installed tunnels in the order they were added').toEqual(['socks5', 'nym', 'integration'])
+  expect(await popover.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['tunnel'])), 'the installed tunnels on top, the newest first, above the proxy').toEqual(['integration', 'nym', 'socks5'])
   expect(await popover.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent()).toBe(NAME)
   expect(await popover.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent(), 'with the site it came from under its name').toBe(`from ${FROM}`)
   expect(await popover.locator('#tunnel-switch-integration').getAttribute('aria-checked')).toBe('false')
@@ -380,12 +380,12 @@ it('[third-party-tunnel] removing the tunnel stops what picked it, with its pick
 it('[third-party-tunnel] after the removal Settings and the site-info page offer only Nym and the proxy', async () => {
   const settings = await openSettings(app, chrome, 'tunnels')
   await settings.waitForSelector('#row-route-kind select')
-  expect(await settings.locator('#row-route-kind option').allTextContents(), 'the installed tunnel stays only as the removed one the default still names').toEqual(['A tunnel that was removed', 'Your own SOCKS5 address', NYM_LABEL])
+  expect(await settings.locator('#row-route-kind option').allTextContents(), 'the installed tunnel stays only as the removed one the default still names').toEqual([NYM_LABEL, 'Your own SOCKS5 address', 'A tunnel that was removed'])
   await settings.close()
 
   const popover = await openTunnelPage()
   // The tab still goes through the tunnel that is gone, so its row stays, says nothing is sent, and offers no test.
-  expect(await popover.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['tunnel']))).toEqual(['socks5', 'nym', 'integration'])
+  expect(await popover.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['tunnel']))).toEqual(['nym', 'socks5', 'integration'])
   const goneRow = popover.locator('.tunnel-row[data-tunnel="integration"]')
   expect(await goneRow.textContent()).toContain('is not available, so nothing is sent through it')
   expect(await goneRow.locator('button', { hasText: 'Test' }).count()).toBe(0)

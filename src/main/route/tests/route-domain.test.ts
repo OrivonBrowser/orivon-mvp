@@ -89,7 +89,7 @@ describe('routeDomain', () => {
 
   it('says which tunnels there are', async () => {
     const answer = await domain('', async () => ({ ok: true, authentication: 'none' }), {}, TOR_KEY).handle({ type: 'status' }, CALLER)
-    expect((answer as TunnelsView).tunnels.map((tunnel) => [tunnel.name, tunnel.state, tunnel.isDefault])).toEqual([['Tor', 'idle', true], ['Your own SOCKS5 address', 'no-address', false]])
+    expect((answer as TunnelsView).tunnels.map((tunnel) => [tunnel.name, tunnel.state, tunnel.isDefault])).toEqual([['Your own SOCKS5 address', 'no-address', false], ['Tor', 'idle', true]])
   })
 
   it('says when the settings file could not be read and the whole browser was put on the tunnel for that', async () => {
@@ -151,7 +151,7 @@ describe('the tunnels as the pages draw them', () => {
   it('lists a default or a site\'s tunnel that has no row as missing, under no name of the person\'s', () => {
     const tunnels = describeTunnels(facts({ kind: () => 't-ffffffffffffffff', referenced: () => ['t-ffffffffffffffff', 't-eeeeeeeeeeeeeeee'] }))
     expect(tunnels.filter((tunnel) => tunnel.state === 'missing').map((tunnel) => [tunnel.key, tunnel.name, tunnel.isDefault, tunnel.row])).toEqual([['t-ffffffffffffffff', GONE_NAME, true, undefined], ['t-eeeeeeeeeeeeeeee', GONE_NAME, false, undefined]])
-    expect(tunnels[0]?.isDefault, 'the default comes first').toBe(true)
+    expect(tunnels.slice(0, 2).map((tunnel) => tunnel.state), 'what has no row comes after every row').not.toContain('missing')
   })
 
   it('takes a tunnel\'s test as carried only when its server opened a connection, and closes it', async () => {

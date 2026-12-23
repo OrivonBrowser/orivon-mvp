@@ -120,7 +120,7 @@ it('[tunnel-folder-words] a folder loaded for testing shows the words its code t
       const relayRow = settings.locator('.tunnel-row', { hasText: NAME })
       check('(2) Settings > Tunnels names the tunnel and the same words', await waitFor(async () => (await relayRow.locator('p.problem').textContent().catch(() => null)) === `Failing: ${THROWN}`, 30_000))
       const offers = await relayRow.locator('.tunnel-row-actions button', { hasText: 'Make default' }).count()
-      check(`(2) and that it is listed and not the default tunnel (${String(offers)})`, offers === 1 && await relayRow.locator('.tunnel-default').count() === 0)
+      check(`(2) and that it is listed, not the default tunnel, with no button to make it one (${String(offers)})`, offers === 0 && await relayRow.locator('.tunnel-default').count() === 0)
       await shoot(settings, 'settings-tunnels-failing')
       const thrown = logged().filter((line) => line.includes('the code said'))
       check(`(2) the log has the same words, once for each connection (${String(thrown.length)})`, thrown.length === 3 && thrown.every((line) => line.endsWith(`failed (unreachable): ${THROWN}`)))

@@ -4,9 +4,10 @@ import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { move, setState } from '../../../integrations/registry-edit.js'
+import { move, setState, updateDeclaration } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import { SOCKS5_ID } from '../builtins/tunnels.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { builtIn, installed, profile } from './support.js'
@@ -61,5 +62,16 @@ describe('the order of the tunnels', () => {
     expect(entriesOf(open(folder).entries(), 'tunnel', 'browser').map((row) => `${row.name}:${row.state}`)).toEqual(['alpha:on', 'Own:on'])
     withState('ask')
     expect(order(open(folder))).toEqual(['Own'])
+  })
+})
+
+describe('an update of an installed tunnel', () => {
+  it('leaves its row where the person had it', () => {
+    const service = open()
+    service.install(installed(tunnel('alpha'), 'browser'))
+    service.install(installed(tunnel('beta'), 'browser', 'https://other.example'))
+    const next = { ...tunnel('alpha'), name: 'alpha two' }
+    expect(service.change((rows) => updateDeclaration(rows, 'https://site.example#alpha', { declaration: next, declarationHash: declarationHashOf(next), origin: 'https://site.example', installedAt: 3 })).ok).toBe(true)
+    expect(order(service)).toEqual(['beta', 'alpha two', 'Own'])
   })
 })
