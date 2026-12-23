@@ -181,7 +181,7 @@ it('orivon://report states a site\'s use through the relay against its figure, w
   await page.waitForSelector('#report-what')
   let metered: Array<Record<string, unknown>> = []
   expect(await waitFor(async () => {
-    const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { browser?: { metered?: Array<Record<string, unknown>> } } | null }
+    const report = JSON.parse((await page.locator('#report-preview').textContent()) || '{}') as { diagnostics?: { browser?: { metered?: Array<Record<string, unknown>> } } | null }
     metered = report.diagnostics?.browser?.metered ?? []
     return metered.some((reading) => reading['kind'] === 'site-through-integration' && reading['figure'] === 'unasked')
   })).toBe(true)

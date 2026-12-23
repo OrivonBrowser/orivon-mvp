@@ -1,5 +1,5 @@
 // orivon://settings/integrations on Nodes, as the browser ships it: the list of codes at the left stands under the heading of each kind,
-// Price nodes, Network nodes, Chain nodes and Other nodes, in that order, each code under the kind its standard module names, and a node of
+// Price nodes, Network nodes, Chain nodes, AI models and Other nodes, in that order, each code under the kind its standard module names, and a node of
 // the browser's own under each. The code the address names is the one drawn at the right, with what it serves and its providers; a press on
 // another moves the address, and Back returns to the one before.
 //
@@ -15,7 +15,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const NODES = '/type/network-node'
-const KINDS = ['Price nodes', 'Network nodes', 'Chain nodes', 'Other nodes']
+const KINDS = ['Price nodes', 'Network nodes', 'Chain nodes', 'AI models', 'Other nodes']
 
 /** The list of codes in the order drawn: each kind's heading, and under it each code as "what it is called \u00b7 the code". */
 const runs = async (page: Page): Promise<Array<{ kind: string, codes: string[] }>> =>
@@ -28,7 +28,7 @@ const runs = async (page: Page): Promise<Array<{ kind: string, codes: string[] }
     return found
   })
 
-it('heads the built-in codes by their kind, in the order Price, Network, Chain, Other, each with a node of the browser\'s own under it', async () => {
+it('heads the built-in codes by their kind, in the order Price, Network, Chain, AI models, Other, each with a node of the browser\'s own under it', async () => {
   const { app, chrome } = await launchShell()
   try {
     const page = await openIntegrations(app, chrome, NODES)
