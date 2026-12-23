@@ -18,7 +18,7 @@ const open: BoundUdpSocket[] = []
 afterEach(async () => { for (const socket of open.splice(0)) await socket.destroy('closed') })
 
 async function bind (port: number, reuse = false): Promise<BoundUdpSocket> {
-  const socket = await bindUdp([{ lo: port, hi: port + (reuse ? 0 : 40) }], new AbortController().signal, 'network', 'ipv4', undefined, reuse)
+  const socket = await bindUdp([{ lo: port, hi: port + (reuse ? 0 : 40) }], new AbortController().signal, 'network', 'ipv4', undefined, undefined, reuse)
   open.push(socket)
   return socket
 }
