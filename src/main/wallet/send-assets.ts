@@ -1,28 +1,25 @@
-// The assets the wallet's send form offers: those a direct transfer can move, each with the coin type a name is paid on (ENSIP-9,
-// ENSIP-11) so that the form knows, before it asks anything, which account of a name it would pay.
-import { directSupportedAssets, readDirectAsset } from '../../payments/assets.js'
+// The assets the wallet's send form offers: what the installed Cryptos declare (`assets`), of those a direct transfer can move. The declaration says the title, the decimals and the coin type a
+// name is paid on, so the form knows, before it asks anything, which account of a name it would pay. A Crypto that is removed or off takes its rows with it.
+import type { CoinAsset } from '../../contracts/index.js'
+import { readDirectAsset } from '../../payments/assets.js'
 import type { DirectAsset } from '../../payments/assets.js'
 import type { AssetRef } from '../../payments/types.js'
-import { coinTypeOfChain } from '../../protocols/resolution/coin-types.js'
-
-/** Bitcoin is paid on coin type 0 because the payment gate takes a main network Bitcoin address only, so a name's testnet coin is never asked. */
-const BITCOIN_COIN_TYPE = 0
-
-export type SendChain = 'Ethereum' | 'Sepolia' | 'Bitcoin'
 
 export interface SendAsset {
-  /** What the asset is to a direct transfer: the chain's own coin, a pinned token, or Bitcoin. It decides which addresses the asset takes. */
+  /** What the asset is to a direct transfer: the chain's own coin, a pinned token, or a coin of its own. */
   readonly kind: DirectAsset['kind']
   /** The ref the payment planner and the payment gate read. */
   readonly ref: AssetRef
-  /** The ref's asset text: `ETH`, `USDC`, `BTC`, `ETH@sepolia`. */
+  /** The ref's asset text, as the Crypto lists it. */
   readonly id: string
+  /** The asset text without the network an `@` names. */
   readonly unit: string
   readonly decimals: number
-  /** What the form's list shows: `ETH · Ethereum`, `ETH · Sepolia (test)`, `BTC · Bitcoin`. */
+  /** What the form's list shows: the unit, the declared title, and `(test)` for an asset of a test network. */
   readonly label: string
-  readonly chain: SendChain
-  /** The EVM chain the asset lives on (1, 11155111), or undefined for Bitcoin. A contract the wallet pins is judged on this chain. */
+  /** The declared title: the name the sentences of the form give the coin's network. */
+  readonly chain: string
+  /** The EVM chain the asset lives on, or undefined for a coin that is on none. A contract the wallet pins is judged on this chain. */
   readonly chainId: number | undefined
   /** The coin type a name is looked up on for this asset, or undefined for an asset a name cannot be paid in: it then takes an address only. */
   readonly coinType: number | undefined
@@ -30,24 +27,26 @@ export interface SendAsset {
   readonly contract?: string
 }
 
-function entryOf (ref: AssetRef, decimals: number): SendAsset | undefined {
+function entryOf (declared: CoinAsset): SendAsset | undefined {
+  const ref = { code: declared.code, asset: declared.asset }
   const direct = readDirectAsset(ref)
   if (direct === undefined) return undefined
-  if (direct.kind === 'bitcoin') {
-    return { kind: 'bitcoin', ref, id: ref.asset, unit: 'BTC', decimals, label: 'BTC · Bitcoin', chain: 'Bitcoin', chainId: undefined, coinType: BITCOIN_COIN_TYPE }
+  const unit = declared.asset.split('@')[0] as string
+  const named = {
+    kind: direct.kind,
+    ref,
+    id: declared.asset,
+    unit,
+    decimals: declared.decimals,
+    label: `${unit} · ${declared.title}${declared.test === true ? ' (test)' : ''}`,
+    chain: declared.title,
+    chainId: 'chainId' in direct ? direct.chainId : undefined,
+    coinType: declared.coinType
   }
-  const chain: SendChain = direct.test ? 'Sepolia' : 'Ethereum'
-  const unit = direct.kind === 'token' ? direct.token.symbol : 'ETH'
-  const named = { kind: direct.kind, ref, id: ref.asset, unit, decimals, label: `${unit} · ${chain}${direct.test ? ' (test)' : ''}`, chain, chainId: direct.chainId, coinType: coinTypeOfChain(direct.chainId) }
   return direct.kind === 'token' ? { ...named, contract: direct.token.contract } : named
 }
 
-/** The assets of a direct transfer, in the order the payments list them: the coins and pinned tokens of mainnet, then Sepolia's while test networks are on, then Bitcoin. */
-export function sendAssets (testNetworks: boolean): SendAsset[] {
-  const out: SendAsset[] = []
-  for (const supported of directSupportedAssets(testNetworks)) {
-    const entry = entryOf(supported.asset, supported.decimals)
-    if (entry !== undefined) out.push(entry)
-  }
-  return out
+/** The declared assets the form can send, in the order they are listed: those of a test network only while test networks are on. */
+export function sendAssets (declared: readonly CoinAsset[], testNetworks: boolean): SendAsset[] {
+  return declared.flatMap((asset) => (asset.test === true && !testNetworks ? [] : entryOf(asset) ?? []))
 }

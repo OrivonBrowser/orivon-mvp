@@ -2,6 +2,7 @@
 // send made from such an answer. A request is data from a
 // document, so every field is checked, and the page is trusted with no account: it names a text and an asset, and an answer is what main read. Pure over the services it is
 // handed (`wallet-domain-runner.ts` builds them); `wallet-domain.ts` refuses every request in a private window before any of this runs.
+import type { CoinAsset } from '../../contracts/index.js'
 import type { InternalCaller } from '../pages/internal-ipc.js'
 import { sendAssets } from './send-assets.js'
 import type { SendAsset } from './send-assets.js'
@@ -18,6 +19,8 @@ export interface FromLine {
 }
 
 export interface SendHost {
+  /** What the installed Cryptos declare can be held and paid, read at each request. */
+  readonly assets: () => readonly CoinAsset[]
   /** Whether the person has Ethereum test networks on, which decides the assets offered. Read at each request. */
   readonly testNetworks: () => boolean
   /** The chain id the browser's Ethereum answers on now, or null when it cannot be read; the form offers the Ethereum assets on that chain alone. Read at each request. */
@@ -50,16 +53,16 @@ export interface SendRequest {
 
 export const SEND_REQUESTS: ReadonlySet<string> = new Set(['send.context', 'send.lookup', 'send.begin', 'send.status'])
 
-/** The coins whose payment line the form shows: the two a direct transfer pays from. */
-const FROM_CODES = ['ETH_0_1', 'BTC_0_1'] as const
 /** Longer than any name or address: text past this is no recipient and is not read. */
 const MAX_TEXT = 512
 
 const invalid = (): { readonly ok: false, readonly reason: SendRefusal } => ({ ok: false, reason: 'invalid-request' })
 
 /** What the page draws of an asset: never the ref the payments read, which stays here. */
-function assetRow (asset: SendAsset): { readonly id: string, readonly unit: string, readonly decimals: number, readonly label: string, readonly chain: string, readonly names: boolean } {
-  return { id: asset.id, unit: asset.unit, decimals: asset.decimals, label: asset.label, chain: asset.chain, names: asset.coinType !== undefined }
+function assetRow (asset: SendAsset, offered: readonly SendAsset[]): { readonly id: string, readonly unit: string, readonly decimals: number, readonly label: string, readonly chain: string, readonly names: boolean, readonly code: string, readonly coin: string } {
+  // What the sentence of a coin no Account can send calls it: the coin's title when it lists one asset, else the asset's unit.
+  const coin = offered.filter((each) => each.ref.code === asset.ref.code).length === 1 ? asset.chain : asset.unit
+  return { id: asset.id, unit: asset.unit, decimals: asset.decimals, label: asset.label, chain: asset.chain, names: asset.coinType !== undefined, code: asset.ref.code, coin }
 }
 
 /** What the page is told of a held answer; the coin and the page that holds it stay in main. */
@@ -72,12 +75,12 @@ export function sendRequests (host: SendHost): (request: SendRequest, caller: In
   const sends = createSendBegin(host)
 
   /**
-   * The assets the form offers now: Bitcoin's, and Ethereum's on the chain the browser's Ethereum is on, the only chain a direct transfer plans a route on (it plans none for an asset on
-   * another chain). None of Ethereum's while the chain cannot be read. A request in an asset not offered is refused as one the form does not know.
+   * The assets the form offers now: those of a coin on no EVM chain, and those on the chain the browser's Ethereum is on, the only chain a direct transfer plans a route on (it plans none for
+   * an asset on another chain). No EVM asset while the chain cannot be read. A request in an asset not offered is refused as one the form does not know.
    */
   async function offered (): Promise<SendAsset[]> {
     const chain = await host.ethereumChain().catch((): null => null)
-    return sendAssets(host.testNetworks()).filter((asset) => asset.kind === 'bitcoin' || asset.chainId === chain)
+    return sendAssets(host.assets(), host.testNetworks()).filter((asset) => asset.chainId === undefined || asset.chainId === chain)
   }
 
   /** The page's own holds are forgotten with it, hooked at its first request. */
@@ -88,10 +91,11 @@ export function sendRequests (host: SendHost): (request: SendRequest, caller: In
   }
 
   async function context (): Promise<unknown> {
-    const lines = await Promise.all(FROM_CODES.map(async (code) => [code, await host.from(code)] as const))
+    const assets = await offered()
+    const lines = await Promise.all([...new Set(assets.map((asset) => asset.ref.code))].map(async (code) => [code, await host.from(code)] as const))
     const from: Record<string, FromLine> = {}
     for (const [code, line] of lines) if (line !== undefined) from[code] = line
-    return { isPrivate: false, assets: (await offered()).map(assetRow), from }
+    return { isPrivate: false, assets: assets.map((asset) => assetRow(asset, assets)), from }
   }
 
   async function lookup (request: SendRequest, caller: InternalCaller): Promise<unknown> {
@@ -100,7 +104,7 @@ export function sendRequests (host: SendHost): (request: SendRequest, caller: In
     const asset = (await offered()).find((candidate) => candidate.id === id)
     if (asset === undefined) return invalid()
     const outcome = await host.lookups.lookup(caller.contents, text, asset)
-    return 'refused' in outcome ? { refused: outcome.refused } : answerRow(outcome.held)
+    return 'refused' in outcome ? { refused: outcome.refused, ...(outcome.words === undefined ? {} : { words: outcome.words }) } : answerRow(outcome.held)
   }
 
   /** Starts the send of an amount to what lookup `id` holds. Refused `stale` for a lookup that is unknown, expired, another page's or another coin's. */

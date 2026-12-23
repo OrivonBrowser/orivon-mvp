@@ -54,6 +54,22 @@ function cryptosOf (entries: () => readonly IntegrationEntry[], extra: Partial<I
 }
 
 describe('the installed Cryptos the wallet reads', () => {
+  describe('what can be held and paid', () => {
+    const assets = [{ code: 'NOSTR_0_1' as const, asset: 'ZAP', title: 'Zaps', decimals: 0 }, { code: 'ETH_0_1' as const, asset: 'ETH', title: 'Ethereum', decimals: 18 }]
+    const listing = (): readonly IntegrationEntry[] => replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+      .map((row) => row.id === NOSTR_ROW ? { ...row, declaration: { ...(row.declaration as object), type: 'crypto', assets } as never } : row)
+
+    it('is what the active installed Crypto declares for its code, and nothing of a code it is not the Crypto of', () => {
+      expect(cryptosOf(listing).cryptos.assets()).toEqual([assets[0]])
+    })
+
+    it('has no rows once the Crypto is revoked, keeps failing or is removed', () => {
+      expect(cryptosOf(listing, { revocationOf: () => 'turned off' }).cryptos.assets()).toEqual([])
+      expect(cryptosOf(listing, { skipped: () => true }).cryptos.assets()).toEqual([])
+      expect(cryptosOf(() => registry()).cryptos.assets()).toEqual([])
+    })
+  })
+
   describe('which Crypto answers', () => {
     it('is the build\'s while the installed one is idle, and the installed one once it is active', () => {
       const idle = registry(installed(nostr, 'NOSTR_0_1'))

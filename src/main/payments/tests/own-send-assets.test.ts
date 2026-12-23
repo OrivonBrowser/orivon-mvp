@@ -7,7 +7,6 @@ import { directSupportedAssets } from '../../../payments/assets.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import { hold } from '../../../payments/tests/fixtures.js'
 import type { PaymentAsk } from '../../../payments/types.js'
-import { sendAssets } from '../../wallet/send-assets.js'
 import type { SendAsset } from '../../wallet/send-assets.js'
 import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
 import { sendRequests } from '../../wallet/wallet-send-domain.js'
@@ -22,6 +21,7 @@ import { createPayRequests } from '../pay-request.js'
 import type { PaymentSheetResult } from '../pay-sheet.js'
 import { planRoutes } from '../payment-plan.js'
 import type { PlanServices } from '../payment-plan.js'
+import { offeredAssets, DECLARED } from '../../wallet/tests/send-asset-rows.js'
 
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 const BTC_TO = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
@@ -94,6 +94,7 @@ function planning (chain: number | null): PlanServices {
 function form (chain: number | null) {
   const door = createOwnSends({ requests: {} as never, now: () => NOW, stillOn: () => true, log: () => {}, ethereumChain: chainReadOf(reads(chain)) })
   const handle = sendRequests({
+    assets: () => DECLARED,
     testNetworks: () => true,
     ethereumChain: async () => await door.ethereumChain(),
     from: async () => undefined,
@@ -108,13 +109,13 @@ function form (chain: number | null) {
     ask: async (command: Record<string, unknown>): Promise<any> => await handle(command, caller),
     offered: async (): Promise<SendAsset[]> => {
       const { assets } = await handle({ type: 'send.context' }, caller) as { assets: Array<{ id: string }> }
-      return sendAssets(true).filter((asset) => assets.some((offered) => offered.id === asset.id))
+      return offeredAssets(true).filter((asset) => assets.some((offered) => offered.id === asset.id))
     }
   }
 }
 
 describe('every asset of the send form', () => {
-  const assets = sendAssets(true)
+  const assets = offeredAssets(true)
 
   it('lists the five tokens and coins of mainnet, the two of Sepolia and Bitcoin when test networks are on', () => {
     expect(assets.map((each) => each.id)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'ETH@sepolia', 'USDC@sepolia', 'BTC'])

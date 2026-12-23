@@ -4,7 +4,7 @@
 // failing, is handed back to the built-in beside it for the wallet exactly as the registry's table hands it back for a site. Every
 // read is of the registry at the time of use, so an install, a Replace and a private window change it with no event of their own.
 import { fail } from '../../broker/errors.js'
-import type { StandardCode } from '../../contracts/index.js'
+import type { CoinAsset, StandardCode } from '../../contracts/index.js'
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { pinOfList } from '../../wallet/address-list.js'
@@ -76,6 +76,8 @@ export interface InstalledCryptos {
   readonly clientFor: (code: StandardCode, serving: ProviderContext) => CryptoClient | undefined
   /** The money of the active installed Crypto of the code, asked inside the call `serving` serves, or on the wallet's own behalf without one; undefined with none. */
   readonly moneyFor: (code: StandardCode, serving?: ProviderContext) => CryptoMoney | undefined
+  /** What can be held and paid with the coins of the active installed Cryptos, as their declarations list it, in the order of the codes. */
+  readonly assets: () => readonly CoinAsset[]
   /** The name of the installed Crypto that answers `code` now, or undefined when none is active. */
   readonly nameOf: (code: StandardCode) => string | undefined
   /** The same of a row that may not be the active one yet, asked on the wallet's own behalf. */
@@ -260,6 +262,14 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
         requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'],
         call: async (fn, args, read) => await call(fn, args, serving, read),
         strike: (reason) => { deps.strike(principal, reason) }
+      })
+    },
+    assets () {
+      const entries = effective(deps.entries())
+      return Object.keys(CRYPTO_REQUIRES).flatMap((code) => {
+        const row = activeFor(entries, 'crypto', code)
+        if (row === undefined || row.builtIn || !usable(row) || row.declaration?.type !== 'crypto') return []
+        return (row.declaration.assets ?? []).filter((asset) => asset.code === code)
       })
     },
     nameOf (code) {

@@ -17,6 +17,7 @@ import { createSendLookups, RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HE
 import { createSendStats } from '../send-stats.js'
 import { walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
+import { DECLARED, judgeRecipient } from './send-asset-rows.js'
 
 
 const ACCOUNT = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
@@ -50,7 +51,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   }
   const callInternal = (async () => { state.asked += 1; return await Promise.resolve(state.answer) }) as unknown as StandardRouter['callInternal']
   const stats = createSendStats()
-  const lookups = createSendLookups({ callInternal, now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
+  const lookups = createSendLookups({ callInternal, recipient: judgeRecipient, now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
   const book: SendBook = createSendBook()
   const held: SendEntry[] = []
   const realHold = book.hold.bind(book)
@@ -75,6 +76,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
      ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
     
     send: {
+      assets: () => DECLARED,
       testNetworks: () => state.testNetworks,
       ethereumChain: async () => await Promise.resolve(state.chain),
       from: async () => await Promise.resolve(undefined),

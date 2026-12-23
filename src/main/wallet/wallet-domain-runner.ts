@@ -14,6 +14,7 @@ import { accountKeyPinsOf } from './account-key-pins.js'
 import { seatedSendBook } from './send-book-seat.js'
 import { ownSends } from './send-door.js'
 import { fromLineOf } from './send-from.js'
+import { installedCryptosOf } from './installed-cryptos.js'
 import { createSendLookups } from './send-lookups.js'
 import { createSendStats } from './send-stats.js'
 import { walletDomain } from './wallet-domain.js'
@@ -54,10 +55,12 @@ function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'sett
       if (standards === undefined) throw fail('unavailable', 'the standards have not started')
       return await standards.router.callInternal(...call)
     },
+    recipient: async (asset, text) => await installedCryptosOf(ctx).moneyFor(asset.ref.code)?.recipient(asset.id, text) ?? { ok: false, reason: 'unavailable' },
     now: Date.now,
     counts: stats
   })
   return {
+    assets: () => ctx.standards === undefined || ctx.integrations === undefined ? [] : installedCryptosOf(ctx).assets(),
     testNetworks: () => services.settings.get('developer.ethTestnets'),
     ethereumChain: async () => await ownSends()?.ethereumChain() ?? null,
     from: async (code) => {
