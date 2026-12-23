@@ -20,7 +20,7 @@ import { btcWorld, ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
 import { rigSign, rigSource } from './rig-signer.js'
 import { rigMoney } from './rig-money.js'
 import { sendOver } from './send-over.js'
-import type { PaymentPorts } from '../ports.js'
+import type { RigPorts as PaymentPorts } from './rig-nodes.js'
 
 export const CONTRACT = '0x5555555555555555555555555555555555555555'
 export const ATTACKER = '0x6666666666666666666666666666666666666666'

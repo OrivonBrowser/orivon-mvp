@@ -106,6 +106,19 @@ describe('the money of the Ethereum Crypto', () => {
   const proven: NodeRead = { code: 'ETH_NET_0_1', provider: 'n1', proof: true, proven: true }
   const source = [{ path: ETH_FROM.path, address: ETH_FROM.address }]
 
+  it('says beside an unproven look that some of its reads were proven only when the router saw one, whatever the Crypto says', async () => {
+    const of = async (reads: readonly NodeRead[], more: object = {}): Promise<unknown> => {
+      const money = client('ETH_0_1', async (_fn, _args, told) => { for (const read of reads) told?.({ ...read, depth: 2 }); return { state: 'mined', proven: false, have: 70, need: 64, ...more } }, [])
+      const seen = await money.look('0xab', '02', null)
+      return seen.ok ? seen.value.partlyProven : seen.reason
+    }
+    expect(await of([proven, { ...proven, proven: false }])).toBe(true)
+    expect(await of([{ ...proven, proven: false }])).toBeUndefined()
+    expect(await of([{ ...proven, proof: false }])).toBeUndefined()
+    expect(await of([])).toBeUndefined()
+    expect(await of([], { partlyProven: true })).not.toBe(true)
+  })
+
   it('labels a holding proven only when the router saw every proof-asked read proven', async () => {
     const of = async (reads: readonly NodeRead[]) => {
       const held = await ethereum(reads).holdings(source, ['ETH'])

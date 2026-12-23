@@ -16,18 +16,19 @@ import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHe
 import type { ClockLead } from './clock.js'
 import { dispatcher } from './lane-dispatcher.js'
 import type { Lane } from './lane-dispatcher.js'
-import { certificateDates, wrongDateReason } from './cert-dates.js'
+import { UNTRUSTED_REASON, certificateDates, wrongDateReason } from './cert-dates.js'
 import { checkChain, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from '../../../../protocols/servers/endpoint-mask.js'
 import { ServerTroubles, withServerTroubles } from './server-troubles.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, outOfSync, serverBehindReason, syncWords } from './helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, NO_BLOCK_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, noBlockGiven, outOfSync, serverBehindReason, syncWords } from './helios-errors.js'
 import { laneNames, publicText } from './lane-names.js'
 import type { ClientLane } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from './pace.js'
 import type { LightClientPace } from './pace.js'
-import { OLD_FINALITY, failoverBeacon } from './beacon-failover.js'
+import { OLD_FINALITY } from './beacon-failover.js'
 import { pinnedReads } from './pinned-reads.js'
 import { failoverRpc } from './rpc-failover.js'
+import { reachingBeacon } from './beacon-reach.js'
 import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD, askServersForFeeHistory, askServersForLogs } from './server-ask.js'
 import { SEND_METHOD, createSingleSend } from './single-send.js'
 import { serverReads } from './server-reads.js'
@@ -139,10 +140,6 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     console.error(`[verifier] an execution server (${maskEndpoint(endpoint)}) ${why}${others}`)
   }
   const beacons = [config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])]
-  const noteBeaconCooling = (server: string, why: string, forMs: number): void => {
-    const others = beacons.length > 1 ? `; the others are asked first for ${String(Math.ceil(forMs / 1000))} s` : ''
-    console.error(`[verifier] a beacon server (${maskEndpoint(server)}) ${why}${others}`)
-  }
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
   /** What the servers said of a block by its hash, kept for the next call that needs it (`pinned-reads.ts`). */
   const pinned = pinnedReads()
@@ -151,7 +148,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const noteBeacon = (server: string, problem: string | undefined): void => {
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
   }
-  const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, noteBeacon, network)
+  const { viaConsensus, reach } = reachingBeacon({ servers: beacons, name: names.consensus, fetch, pace, config, report, network, note: noteBeacon })
   const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
@@ -403,10 +400,14 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
       const trouble = ownTrouble()
       // A certificate refused for its dates is why nothing answered, whatever Helios made of it.
       const wrongDate = dates.dateLooksWrong()
-      const reason = wrongDate ? wrongDateReason() : plain ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
+      // With no block there is no age to speak of, so no sentence about an old one stands.
+      const said = noBlockGiven(error) ? NO_BLOCK_REASON : plain
+      // Servers signed by nobody trusted are why nothing answered too.
+      const untrusted = !wrongDate && dates.signerUntrusted()
+      const reason = wrongDate ? wrongDateReason() : untrusted ? UNTRUSTED_REASON : said ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
-      const theirs = !wrongDate && plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
-      const code = wrongDate ? 'wrong-date' as const : noOwnCheckpoint ? 'own-servers' as const : failureCode(error, measured, noneOfTheChain)
+      const theirs = !wrongDate && !untrusted && plain === undefined && (noneOfTheChain || noOwnCheckpoint || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
+      const code = wrongDate ? 'wrong-date' as const : untrusted ? 'certificate-refused' as const : noOwnCheckpoint ? 'own-servers' as const : failureCode(error, measured, noneOfTheChain)
       setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code, ...(measured !== undefined && { clockLeadMs: measured }) })
       failedAt = performance.now()
       const timer = setTimeout(() => {
@@ -430,6 +431,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const begin = (): void => {
     if (begun || stopped) return
     begun = true
+    reach.tryAgain(fetch) // orivon:floating-ok -- it catches its own failure
     void run(0)
   }
   if (pace.startAfterMs <= 0) begin()

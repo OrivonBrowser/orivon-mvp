@@ -14,7 +14,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import { failedSaying } from '../standards/failure-words.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishingBy } from './answer-finish.js'
-import { isOwnSend, originOf } from './asking-place.js'
+import { isOwnSend, originOf, rootOf } from './asking-place.js'
 import { CRYPTO_REQUIRES, ETH_SERIES_WALLET_PROVIDER_ID, walletProviderIdOf } from './builtins.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
 import type { NetReads } from './net-reads.js'
@@ -305,7 +305,7 @@ async function placeFor (deps: WalletProvidersDeps, call: Call, session: Session
   if (serving === undefined) return { placed: undefined }
   const from = { ...session.source, address: session.text, ...(session.address.format === undefined ? {} : { format: session.address.format }) }
   try {
-    return { placed: await takePlace(placingOf(deps), { session, context, line: async () => await lineFrom(serving, () => deps.cryptos?.placesFor?.(code as StandardCode), operation, from) }) }
+    return { placed: await takePlace(placingOf(deps), { session, context, line: async () => await lineFrom(serving, (signal) => deps.cryptos?.placesFor?.(code as StandardCode, { onBehalfOf: rootOf(parties), signal }), operation, from) }) }
   } catch (error) {
     if (!(error instanceof Unplaceable)) throw error
     return { placed: undefined, unplaceable: error }

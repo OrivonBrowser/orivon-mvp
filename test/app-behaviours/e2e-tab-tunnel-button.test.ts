@@ -131,7 +131,7 @@ it('[app:tab-tunnel-button-first-address-leaves-through-the-chosen-tunnel] a tun
     expect(await attribute(chrome, 'aria-label')).toBe('Tunnels. Sites you open in this tab go through Nym')
     expect(await waitFor(async () => (await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')) === 'true')).toBe(true)
     expect(await notesOf(popover)).toContain('Sites in this tab go through Nym until the tab closes, with their sign-ins kept apart.')
-    expect(await stateOf(popover, 'nym')).toContain('This tab\'s traffic goes through Nym')
+    expect(await stateOf(popover, 'nym')).toContain('This tab\'s traffic goes through your tunnel.')
     await closeList(app, chrome)
     await shoot(app, chrome, chrome, 'tab-tunnel-button-new-tab-on')
 

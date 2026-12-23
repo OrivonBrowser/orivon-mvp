@@ -155,6 +155,8 @@ export interface LegState {
   readonly intentAt?: number
   /** Set when a send that was given up as one that may still arrive (`may-arrive`) was shown by a node afterwards: the site was told the payment failed, and the leg goes on to be paid. Its coins stay held until it is `done`. */
   readonly arrivedLate?: true
+  /** Set on a transfer that is `done` on a node's word alone: its block is too old for any node to check, and the person is told so. */
+  readonly unchecked?: true
   /** What the leg delivered to its destination once `done`, in base units of its `to` asset: what a later leg is quoted against, never the quote. */
   readonly delivered?: string
   /** How far the network's confirmations are, for the line "waiting for 2 of 3 confirmations". */

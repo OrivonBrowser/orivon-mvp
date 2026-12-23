@@ -5,10 +5,11 @@
 // wallet signs only a spend that pays an address it proves is the person's (`wallet/btc/swap-refund-call.ts`).
 
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { BITCOIN_CODE } from '../../../payments/assets.js'
+import { settledAt } from '../../../standards/coins/index.js'
 import { holdsLegKey } from '../leg-key.js'
 import { codeOfLeg } from '../leg-names.js'
 import type { SendSigned } from './chain-port.js'
-import { BITCOIN_CONFIRMATIONS } from './coins-transfer.js'
 import type { LegState, Payer } from './executor.js'
 import { LegError, RefundAccountError, refuse } from './executor.js'
 import type { PaymentPorts, PortsFor } from './ports.js'
@@ -105,7 +106,7 @@ export function createLaterStep (deps: LaterStepDeps): (state: LegState, payer: 
     // The node may hold the bytes already and refuse them: whether it shows them is what decides.
     await deps.send({ code: codeOfLeg(state), raw: step.hex, payer: state.payer }, signal)
     const seen = await btc.confirmations(step.txid, signal).catch(() => undefined)
-    const mined = typeof seen === 'number' && seen >= BITCOIN_CONFIRMATIONS
+    const mined = typeof seen === 'number' && settledAt(BITCOIN_CODE, seen)
     if (mined && step.ends === 'returned') return { ...state, phase: 'refunded' }
     // Bytes no node shows may have lost to another spend of the same coins. A mined step that was to pay out says nothing of what the payee got: the wallet signs only a spend to
     // the person's own address, so the leg ends by what the facilitator says and what is proved of it, as any payout does.

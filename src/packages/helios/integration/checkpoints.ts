@@ -14,7 +14,7 @@ import type { ClockLead } from './light-client/clock.js'
 import { problemOf } from './light-client/rpc-failover.js'
 import { outcomeOf } from './light-client/server-tally.js'
 import type { ServerOutcome } from './light-client/server-tally.js'
-import { wrongDateReason } from './light-client/cert-dates.js'
+import { UNTRUSTED_REASON, wrongDateReason } from './light-client/cert-dates.js'
 import hoodiShipped from './hoodi-checkpoint.json'
 import mainnetShipped from './mainnet-checkpoint.json'
 import sepoliaShipped from './sepolia-checkpoint.json'
@@ -48,16 +48,43 @@ const SHIPPED: Readonly<Record<EthereumNetwork, Checkpoint>> = {
   hoodi: parseCheckpoint(hoodiShipped) as Checkpoint
 }
 
-/** Where the newest checkpoint a network's client reported is kept. */
+/** How long a beacon server found unreachable is held back: past it, one start pays for finding it so again. */
+export const SILENT_BEACON_MS = 60 * 60_000
+const SILENT_BEACON_KEY = 'silent-beacon'
+
+/** Where the newest checkpoint a network's client reported is kept, and what was lately found of a beacon server. */
 export interface CheckpointStore {
   readonly read: (network: EthereumNetwork) => StoredCheckpoint | undefined
   readonly write: (network: EthereumNetwork, checkpoint: StoredCheckpoint) => void
+  /** Whether `server` was found unreachable within the last `SILENT_BEACON_MS`. A time after now (a clock set back) counts as none. */
+  readonly beaconSilent: (server: string, now?: number) => boolean
+  /** Remembers that `server` could not be reached, or forgets it. Only a server's address and the time are kept, and a storage that refuses is no error. */
+  readonly saveBeaconSilent: (server: string, silent: boolean, now?: number) => void
 }
 
 const keyOf = (network: EthereumNetwork): string => `checkpoint-${network}`
 
 export function storedCheckpoints (storage: Pick<Storage, 'getItem' | 'setItem'>): CheckpointStore {
+  const silent = (): { server?: unknown, at?: unknown } | null => {
+    try {
+      return JSON.parse(storage.getItem(SILENT_BEACON_KEY) ?? 'null') as { server?: unknown, at?: unknown } | null
+    } catch {
+      return null
+    }
+  }
   return {
+    beaconSilent: (server, now = Date.now()) => {
+      const kept = silent()
+      return kept?.server === server && typeof kept.at === 'number' && now >= kept.at && now - kept.at < SILENT_BEACON_MS
+    },
+    saveBeaconSilent: (server, isSilent, now = Date.now()) => {
+      try {
+        if (isSilent) storage.setItem(SILENT_BEACON_KEY, JSON.stringify({ server, at: now }))
+        else if (silent()?.server === server) storage.setItem(SILENT_BEACON_KEY, 'null')
+      } catch {
+        // A full or refused storage only costs the next start the wait.
+      }
+    },
     read: (network) => {
       try {
         const text = storage.getItem(keyOf(network))
@@ -223,10 +250,13 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
     const sole = 'sole' in servers && servers.sole === true
     const rootOnly = servers.checkpointRootApis ?? []
     const listed = [...servers.checkpointBeaconApis, ...rootOnly]
+    // Of Orivon's own consensus server only: a person's is alone, and there is nothing to ask ahead of it.
+    const remembered = network === 'mainnet' && standIn?.beaconApis === undefined && servers.consensusRpc === SERVERS.mainnet.consensusRpc
     const found = await fetchAgreedCheckpoint(countedCheckpointGet(get, listed, heard), servers.checkpointBeaconApis, servers.consensusRpc, Math.floor(now() / 1000), {
       chain,
       unserved,
       rootOnly,
+      laggards: new Set(remembered && store.beaconSilent(servers.consensusRpc) ? [servers.consensusRpc] : []),
       bootstrapFallbacks: servers.consensusFallbackRpcs ?? [],
       // The light client's other servers, asked the time when a lead past a day needs a third operator.
       otherClocks: async (beacons) => {
@@ -244,6 +274,10 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
     if (!found.ok) {
       if (found.problem === 'clock-off' || found.problem === 'wrong-date') offAt = stood()
       return { problem: found.problem }
+    }
+    if (remembered) {
+      if (found.checkpoint.servers.includes(servers.consensusRpc)) store.saveBeaconSilent(servers.consensusRpc, false)
+      else if (found.silent?.some(({ server, problem }) => server === servers.consensusRpc && problem === 'unreachable') === true) store.saveBeaconSilent(servers.consensusRpc, true)
     }
     // A server of the person's may hold a key in its address, so it is never kept.
     const fetchedFrom = sole ? [] : found.checkpoint.servers
@@ -327,6 +361,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
       const fresh = outcome?.ok === true ? choose() : undefined
       if (fresh?.ok === true) return (startedFrom = fresh.checkpoint.root)
       if (fetcher.lastProblem() === 'wrong-date') throw new ResolutionError('unavailable', wrongDateReason(new Date(now())))
+      if (fetcher.lastProblem() === 'certificate-refused') throw new ResolutionError('unavailable', UNTRUSTED_REASON)
       const off = fetcher.lastProblem() === 'clock-off'
       throw new ResolutionError('unavailable', off ? "this computer's clock is too far off the servers' for a checkpoint to be dated: set the date and time in the system's settings" : choice.problem === 'clock-behind' ? "this computer's clock is behind the chain's checkpoint" : `no recent ${chain.name} checkpoint could be had`)
     }

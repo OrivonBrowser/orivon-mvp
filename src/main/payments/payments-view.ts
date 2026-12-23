@@ -76,6 +76,9 @@ export const isLate = (stored: StoredLeg): boolean => stored.held?.arrivedLate =
 /** Whether the leg is such a send that has been paid: only its record tells the person, since the site was already told. */
 export const isLatePaid = (stored: StoredLeg): boolean => isLate(stored) && stored.state === 'done'
 
+/** Whether the leg was paid on the word of a node that nobody could check: its record tells the person so. */
+export const isUncheckedPaid = (stored: StoredLeg): boolean => stored.held?.unchecked === true && stored.state === 'done'
+
 /** Whether the leg is a Bitcoin send that was tried and that no node shows yet: its coins are held against a new payment, and the person may let it go. */
 export const isTriedSend = (stored: StoredLeg): boolean => stored.state === 'broadcast' && stored.held?.network === 'bitcoin' && (stored.held.phase === 'signed' || stored.held.phase === 'broadcast') && (stored.held.broadcastAt !== undefined || stored.held.intentAt !== undefined)
 
@@ -295,6 +298,9 @@ function lateWords (stored: StoredLeg): { readonly now: string, readonly ifItSto
   return { now: 'Now: the network now shows this payment, which the site was told had failed. It is going on and it is this payment: until it is done, a new payment from this address spends the same coins, and is refused when they cannot pay it.', ifItStops: ifItStopsWords(stored) }
 }
 
+/** What the panel says of a payment that was paid on a node's word alone. */
+const UNCHECKED_WORDS = { now: 'Done: a node says this payment is in a block and went through. Orivon could not check it, because the block is too old.', ifItStops: 'Nothing more is due. Dismiss this note when you no longer need it.' } as const
+
 export interface ViewContext {
   /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
   readonly parked: ReadonlyMap<string, ParkReason>
@@ -374,10 +380,10 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   if (letGo !== undefined) return { id: payment.id, title, status: 'active', legs, now: LET_GO_WORDS, ifItStops: LET_GO_STOPS(letGo), actions: [] }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')
-  const dismissable = finished && (refunded || payment.legs.some(isLatePaid))
+  const dismissable = finished && (refunded || payment.legs.some((stored) => isLatePaid(stored) || isUncheckedPaid(stored)))
   // A late-paid leg is told of whichever leg it is; while the payment goes on it is the current leg that is spoken of.
   const lateLeg = finished ? payment.legs.find(isLate) : isLate(current) ? current : undefined
-  const late = lateLeg === undefined ? undefined : lateWords(lateLeg)
+  const late = lateLeg !== undefined ? lateWords(lateLeg) : finished && payment.legs.some(isUncheckedPaid) ? UNCHECKED_WORDS : undefined
   const tried = !parked && isTriedSend(current)
   const away = finished ? undefined : context.away?.get(payment.id)
   const risks = [tried ? SEND_DISMISS_RISK : dismissable && heldSteps(payment, context.holds).length > 0 ? SURE_WORDS : undefined, (tried || dismissable) && holdsKeptKey(payment) ? KEPT_DISMISS_RISK : undefined].filter((words) => words !== undefined).join(' ')

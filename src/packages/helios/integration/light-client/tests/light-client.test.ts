@@ -3,7 +3,7 @@ import type { LightClientReport, LightClientConfig } from '../protocol.js'
 import { REFRESH_RETRY_MS, SYNC_WAIT_MS, startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../protocol.js'
 import { heliosClockLead, resetHeliosClock } from '../clock.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, serverBehindReason } from '../helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, NO_BLOCK_REASON, serverBehindReason } from '../helios-errors.js'
 
 // startHeliosLightClient dynamically imports '@a16z/helios' (its own file
 // header explains why: the light client's own module-scope side effects,
@@ -161,7 +161,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     let finish: () => void = () => {}
     helios.waitSynced = async () => await new Promise<void>((resolve) => { finish = resolve })
     vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
-    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 40_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000 })
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 40_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000, beaconHedgeMs: 2_000 })
     await vi.advanceTimersByTimeAsync(10)
     let answer: string | undefined
     void client.provider.request({ method: 'eth_chainId' }).then(() => { answer = 'answered' }, (error: unknown) => { answer = `failed: ${(error as Error).message}` })
@@ -202,7 +202,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
   it('with a start delay, waits to sync until a request needs it or the delay is over, whichever comes first', async () => {
     const helios = fakeHelios()
     vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
-    const later = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000 })
+    const later = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000, beaconHedgeMs: 2_000 })
     await vi.advanceTimersByTimeAsync(59_000)
     expect(createHeliosProvider).not.toHaveBeenCalled()
     expect(later.status().state).toBe('starting')
@@ -211,7 +211,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     await synced(later)
 
     vi.mocked(createHeliosProvider).mockClear()
-    const asked = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000 })
+    const asked = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 5_000, beaconHedgeMs: 2_000 })
     await vi.advanceTimersByTimeAsync(1_000)
     expect(createHeliosProvider).not.toHaveBeenCalled()
     const answered = asked.provider.request({ method: 'eth_chainId' })
@@ -546,6 +546,16 @@ describe('startHeliosLightClient -- a computer whose clock is ahead of the chain
     expect(createHeliosProvider).toHaveBeenCalledTimes(1)
     expect(client.status()).toMatchObject({ state: 'failed', reason: serverBehindReason(109) })
     expect(heliosClockLead()).toBe(0)
+  })
+
+  it.each([['agree the clock is right', serversAhead(0)], ['cannot be asked', (async () => { throw new Error('no route') }) as never]])('says no server gave a block, not how old one is, when Helios counts the age from 1970 and the servers %s', async (_, servers) => {
+    const helios = fakeHelios()
+    helios.behavior.head = () => { throw new Error(`Error: out of sync: ${String(Math.floor(Date.now() / 1000))} seconds behind`) }
+    vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+    const client = startHeliosLightClient(TWO_RPCS, servers, () => {})
+    await failed(client)
+
+    expect(client.status()).toMatchObject({ state: 'failed', reason: NO_BLOCK_REASON, code: 'no-block' })
   })
 
   it('does not start again at once more than one time when the lead was not enough', async () => {

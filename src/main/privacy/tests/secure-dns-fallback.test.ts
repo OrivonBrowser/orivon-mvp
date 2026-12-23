@@ -1,5 +1,6 @@
+import { stat } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createQuad9Fallback, probeWithin, QUAD9_CHECK_MS, QUAD9_PROBE_TIMEOUT_MS } from '../secure-dns-fallback.js'
+import { ONLINE_POLL_MS, createQuad9Fallback, probeWithin, QUAD9_CHECK_MS, QUAD9_PATIENT_TIMEOUT_MS, QUAD9_PROBE_TIMEOUT_MS, QUAD9_RETRY_MS } from '../secure-dns-fallback.js'
 import type { Quad9FallbackDeps } from '../secure-dns-fallback.js'
 import { secureDnsOptions } from '../secure-dns.js'
 
@@ -7,13 +8,23 @@ const SECURE = secureDnsOptions('quad9', 'linux')
 const FALLBACK = secureDnsOptions('quad9Fallback', 'linux')
 
 /** A fake machine: `answers` is whether Quad9 answers now, `ticks` the registered timers, `calls` what was done in order. */
-function harness (initial: { answers: boolean, online?: boolean }) {
-  const state = { answers: initial.answers, online: initial.online ?? true }
+function harness (initial: { answers: boolean, online?: boolean, translated?: boolean }) {
+  const state = { answers: initial.answers, online: initial.online ?? true, translated: initial.translated ?? false }
   const calls: string[] = []
   const logs: string[] = []
   const ticks: Array<{ task: () => void, ms: number, cancelled: boolean }> = []
+  const waiting: Array<{ task: () => void, at: number, cancelled: boolean }> = []
+  let clock = 0
   const deps: { -readonly [K in keyof Quad9FallbackDeps]: Quad9FallbackDeps[K] } = {
-    configure: (options) => { calls.push(options.secureDnsMode === 'secure' ? 'secure' : 'fallback') },
+    ask: async () => { calls.push('ask'); return state.answers },
+    translated: async () => state.translated,
+    now: () => clock,
+    after: (task, ms) => {
+      const timer = { task, at: clock + ms, cancelled: false }
+      waiting.push(timer)
+      return () => { timer.cancelled = true }
+    },
+    configure: (options) => { calls.push(options.secureDnsMode === 'secure' ? 'secure' : options.secureDnsMode === 'off' ? 'system' : 'fallback') },
     probe: async () => { calls.push('probe'); return state.answers },
     clearCaches: async () => { calls.push('clear') },
     online: () => state.online,
@@ -26,10 +37,61 @@ function harness (initial: { answers: boolean, online?: boolean }) {
   }
   const settle = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await Promise.resolve() }
   const fire = async (ms: number): Promise<void> => { for (const tick of ticks) if (tick.ms === ms && !tick.cancelled) tick.task(); await settle() }
-  return { state, calls, logs, ticks, deps, settle, fire }
+  /** Lets `ms` pass, running each one-shot timer as it falls due. */
+  const pass = async (ms: number): Promise<void> => {
+    const until = clock + ms
+    await settle()
+    for (;;) {
+      const due = waiting.filter((timer) => !timer.cancelled && timer.at <= until).sort((a, b) => a.at - b.at)[0]
+      if (due === undefined) break
+      due.cancelled = true
+      clock = due.at
+      due.task()
+      await settle()
+    }
+    clock = until
+  }
+  return { state, calls, logs, ticks, deps, settle, fire, pass }
 }
 
 describe('createQuad9Fallback', () => {
+  it('leaves this computer\'s DNS to answer on a network that translates IPv4, and asks Quad9 nothing more there', async () => {
+    const h = harness({ answers: true, translated: true })
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.settle()
+    await h.fire(QUAD9_CHECK_MS)
+    await h.fire(ONLINE_POLL_MS)
+    expect(h.calls).toEqual(['secure', 'clear', 'probe', 'system', 'clear'])
+    expect(guard.mode()).toBe('translated')
+    expect(h.logs).toHaveLength(1)
+  })
+
+  it('takes up the translating network\'s rule when the computer moves to it, and Quad9 again when it leaves', async () => {
+    const h = harness({ answers: true })
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.settle()
+    h.state.translated = true
+    await h.fire(ONLINE_POLL_MS)
+    expect(guard.mode()).toBe('translated')
+    h.state.translated = false
+    await h.fire(ONLINE_POLL_MS)
+    expect(guard.mode()).toBe('secure')
+    expect(h.calls).toEqual(['secure', 'clear', 'probe', 'system', 'clear', 'secure', 'clear', 'probe'])
+  })
+
+  it('says since when it has answered as it does, and how many checks failed', async () => {
+    const h = harness({ answers: false })
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.pass(0)
+    expect(guard.history()).toEqual({ since: 0, failedTries: 2 })
+    h.state.answers = true
+    await h.pass(QUAD9_RETRY_MS[1] ?? 0)
+    expect(guard.history()).toEqual({ since: QUAD9_RETRY_MS[1], failedTries: 0 })
+  })
+
   it('starts in secure mode with Quad9, and stays there while Quad9 answers', async () => {
     const h = harness({ answers: true })
     createQuad9Fallback(h.deps).start()
@@ -55,27 +117,54 @@ describe('createQuad9Fallback', () => {
     expect(h.calls).toEqual(['secure', 'clear', 'fallback'])
   })
 
-  it('returns to secure mode and drops the cached answers when Quad9 answers again, on the periodic check', async () => {
+  it('ends the fallback at once when Quad9 answers late, at 4 s', async () => {
+    const h = harness({ answers: false })
+    const patience: number[] = []
+    h.deps.ask = async (timeoutMs) => { patience.push(timeoutMs); h.calls.push('ask'); return timeoutMs >= 4000 }
+    h.deps.probe = async (timeoutMs) => { h.calls.push('probe'); return timeoutMs >= 4000 }
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.pass(0)
+    expect(h.calls).toEqual(['secure', 'clear', 'probe', 'fallback', 'ask', 'secure', 'probe', 'clear'])
+    expect(patience).toEqual([QUAD9_PATIENT_TIMEOUT_MS])
+    expect(guard.mode()).toBe('secure')
+  })
+
+  it('asks a blocked Quad9 five times in the first five minutes, and never sets the resolver to wait on it again', async () => {
     const h = harness({ answers: false })
     createQuad9Fallback(h.deps).start()
-    await h.settle()
+    await h.pass(5 * 60_000)
+    expect(h.calls.filter((call) => call === 'ask')).toHaveLength(5)
+    expect(h.calls.filter((call) => call === 'secure')).toHaveLength(1)
+    expect(h.calls.filter((call) => call === 'probe')).toHaveLength(1)
+    expect(h.logs).toHaveLength(1)
+    await h.pass(QUAD9_CHECK_MS)
+    expect(h.calls.filter((call) => call === 'ask')).toHaveLength(6)
+  })
+
+  it('returns to secure mode within seconds when Quad9 is back after 10 s', async () => {
+    const h = harness({ answers: false })
+    const guard = createQuad9Fallback(h.deps)
+    guard.start()
+    await h.pass(QUAD9_RETRY_MS[1] ?? 0)
     h.calls.length = 0
     h.logs.length = 0
     h.state.answers = true
-    await h.fire(QUAD9_CHECK_MS)
-    expect(h.calls).toEqual(['secure', 'probe', 'clear'])
+    await h.pass(QUAD9_RETRY_MS[2] ?? 0)
+    expect(h.calls).toEqual(['ask', 'secure', 'probe', 'clear'])
     expect(h.logs).toHaveLength(1)
+    expect(guard.mode()).toBe('secure')
   })
 
-  it('tries secure mode out for the check and goes back, with no further line, while Quad9 still does not answer', async () => {
+  it('goes back to the fallback when Quad9 answers directly and not through the resolver, and waits longer', async () => {
     const h = harness({ answers: false })
+    h.deps.ask = async () => { h.calls.push('ask'); return true }
     createQuad9Fallback(h.deps).start()
-    await h.settle()
+    await h.pass(0)
+    expect(h.calls).toEqual(['secure', 'clear', 'probe', 'fallback', 'ask', 'secure', 'probe', 'fallback'])
     h.calls.length = 0
-    h.logs.length = 0
-    await h.fire(QUAD9_CHECK_MS)
-    expect(h.calls).toEqual(['secure', 'probe', 'fallback'])
-    expect(h.logs).toEqual([])
+    await h.pass((QUAD9_RETRY_MS[1] ?? 0) - 1)
+    expect(h.calls).toEqual([])
   })
 
   it('goes back to the fallback when a periodic check in secure mode fails', async () => {
@@ -99,7 +188,7 @@ describe('createQuad9Fallback', () => {
     h.state.online = true
     h.state.answers = true
     await h.fire(10_000)
-    expect(h.calls).toEqual(['secure', 'probe', 'clear'])
+    expect(h.calls).toEqual(['ask', 'secure', 'probe', 'clear'])
     h.calls.length = 0
     await h.fire(10_000)
     expect(h.calls, 'already online').toEqual([])
@@ -125,6 +214,8 @@ describe('createQuad9Fallback', () => {
     await h.settle()
     expect(h.calls).toEqual(['secure', 'clear', 'probe'])
     expect(h.ticks.every((tick) => tick.cancelled)).toBe(true)
+    await h.pass(QUAD9_CHECK_MS)
+    expect(h.calls).not.toContain('ask')
   })
 })
 
@@ -147,5 +238,16 @@ describe('probeWithin', () => {
     const outcome = probeWithin(async () => await new Promise<never>(() => {}), 'example.com', 3000)
     await vi.advanceTimersByTimeAsync(3000)
     expect(await outcome).toBe(false)
+  })
+})
+
+describe('probeWithin, while the event loop is held up', () => {
+  it('takes an answer that was there in time although the wait ran out before it could be read', async () => {
+    // The answer arrives as I/O does, which a late timer runs ahead of.
+    const resolveHost = async (): Promise<{ endpoints: unknown[] }> => await new Promise((resolve) => { stat('.', () => { resolve({ endpoints: [{}] }) }) })
+    const outcome = probeWithin(resolveHost, 'example.com', 20)
+    const until = Date.now() + 300
+    while (Date.now() < until) { /* the start's own work */ }
+    expect(await outcome).toBe(true)
   })
 })

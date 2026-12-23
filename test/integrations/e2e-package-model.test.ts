@@ -76,11 +76,11 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
       check(`the card holds both integrations, in the order of the types (${JSON.stringify(members)})`,
         members.length === 2 && members.map((member) => member.type).sort().join() === 'protocol,search' && members.every((member, at) => at === 0 || typeOrder(members[at - 1]?.type ?? '') <= typeOrder(member.type)))
       check('every member names the registry id of an integration the site added', members.every((member) => member.entry?.startsWith(`${ORIGIN_A}#`) === true) && rowIds(userData).length === 2)
-      // The packages the browser carries stand under the reserved name, whether the card is core's own (`builtIn`) or the package's packet that is installed with the browser: they head the shelf, and the site added here comes after the last of them.
+      // The packages the browser carries stand under the reserved name, whether the card is core's own (`builtIn`) or the package's packet that is installed with the browser: they head the shelf, and the site added here comes after the last of them. Only a package the build lists and nobody has added yet, which holds nothing, closes the shelf behind the added ones.
       const carried = (card: Card): boolean => card.name.startsWith(RESERVED_PACKAGE_PREFIX)
       const firstInstalled = listed.packages.findIndex((card) => !carried(card))
       check(`the browser's own packages are listed too, before the installed ones (${listed.packages.map((card) => card.name).join(', ')})`,
-        firstInstalled > 0 && listed.packages.slice(firstInstalled).every((card) => !carried(card)) && listed.packages.findIndex((card) => card.origin === ORIGIN_A) >= firstInstalled)
+        firstInstalled > 0 && listed.packages.slice(firstInstalled).every((card, at, rest) => !carried(card) || (card.members.length === 0 && rest.slice(at).every((next) => carried(next) && next.members.length === 0))) && listed.packages.findIndex((card) => card.origin === ORIGIN_A) >= firstInstalled)
       const marked = (mark: Mark | undefined): boolean => mark !== undefined && (mark.level === null ? typeof mark.why === 'string' : mark.level >= 1 && mark.level <= 4 && typeof mark.by === 'string')
       check(`every member carries the mark its own row wears: a level of 1 to 4 with the provider that gave it, or none with why (${JSON.stringify(members.map((member) => member.levelMark))})`, members.every((member) => marked(member.levelMark)))
       const worn = shelf[0]?.levelMark

@@ -9,7 +9,7 @@ import { NOT_YET_WORDS, SEND_REFUSAL_WORDS, logRefusalWords } from '../../../mai
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
 
 /** The functions the light client cannot prove for history older than it follows, which the execution servers answer to a caller that asked for proof, marked unproven. */
-export const UNPROVEN_HISTORY: ReadonlySet<string> = new Set(['getLogs', 'getTransaction'])
+export const UNPROVEN_HISTORY: ReadonlySet<string> = new Set(['getLogs', 'getTransaction', 'getTransactionReceipt'])
 
 type Args = readonly unknown[]
 

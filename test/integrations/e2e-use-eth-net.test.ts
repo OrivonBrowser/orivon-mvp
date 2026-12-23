@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { ACCOUNT, ANSWER, BALANCE, BLOCK_HASH, CODE as CONTRACT_BYTECODE, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, SLOT_ZERO, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { ACCOUNT, ANSWER, BALANCE, BLOCK_HASH, CODE as CONTRACT_BYTECODE, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, SLOT_ZERO, startEthRpcFixture, SEND_MINED, hashOfRaw } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -75,7 +75,7 @@ it('[app:eth-net-readonly-allowlist] the read profile answers the reads of the m
     { fn: 'request', args: [{ method: 'eth_sendRawTransaction', params: ['0x00'] }] },
     { fn: 'getBlock', args: ['latest'] },
     { fn: 'getTransaction', args: [BLOCK_HASH] },
-    { fn: 'getTransactionReceipt', args: [BLOCK_HASH] },
+    { fn: 'getTransactionReceipt', args: [hashOfRaw(SEND_MINED)] },
     { fn: 'getLogs', args: [{ fromBlock: '0x0', toBlock: 'latest' }] },
     { fn: 'getProof', args: [ACCOUNT, []] },
     { fn: 'estimateGas', args: [{ to: CONTRACT }] },

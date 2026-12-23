@@ -11,7 +11,6 @@ import { readDirectAsset } from '../../../payments/assets.js'
 import { decodeBolt11 } from '../../../payments/bolt11.js'
 import type { PreparedLeg } from '../../../payments/facilitator.js'
 import { readSteps } from '../../../payments/facilitator-steps.js'
-import type { SignStep } from '../../../payments/facilitator-steps.js'
 import { STEP_GAS_LIMIT } from '../../../payments/fees.js'
 import type { AssetRef, Leg } from '../../../payments/types.js'
 import { sameAsset } from '../../../payments/types.js'
@@ -34,6 +33,8 @@ import { transferNames } from '../leg-names.js'
 import type { PaymentPorts } from './ports.js'
 import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
 import { createGraces, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, reportSent, sendRecorded, undelivered } from './executor.js'
+import { callOf, isFeeRefusal, LATER_STEP_TRIES, plannedSteps } from './planned-steps.js'
+import type { PlannedStep } from './planned-steps.js'
 import { adoptStep, holdLeg, keyOfLeg, holdStep, releaseHold, settleHold, stepHeld, unholdStep } from './place-holds.js'
 import type { PlaceLedger } from './place-ledger.js'
 import { createPlaceLedger } from './place-ledger.js'
@@ -120,26 +121,31 @@ function checkTime (run: Pick<Run, 'deps' | 'leg' | 'signal'>): void {
   if (run.deps.now() >= run.leg.expiresAt - MIN_LEFT_MS) refuse('the quote has ended; ask for the payment again')
 }
 
-/** A step as a move of its coin: at most `cap` gas, the most its quote stated for this signature. */
-const callOf = (step: SignStep, cap: bigint): Move => ({ kind: 'call', to: step.to, data: `0x${bytesToHex(step.data)}`, value: step.value.toString(), gas: cap.toString() })
-
-/** Signs one step at the sequence's turn of the ledger. A signature made after the quote ended is used for nothing. */
-const signStep = async (run: Run, turn: Turn, step: SignStep, cap: bigint): Promise<SignedTransaction & { readonly place: number }> => await signInLine(run.signer, {
-  code: run.leg.from.code,
-  move: callOf(step, cap),
-  source: run.source,
-  payer: run.payer,
-  inTime: () => { if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made') }
-}, run.line, turn, run.signal)
+/**
+ * Signs one step at the sequence's turn of the ledger. A signature made after the quote ended is used for nothing. The steps ahead of a later one were sent, so a fee it cannot be signed at is waited
+ * out, `LATER_STEP_TRIES` times and while the quote lasts, before the leg ends for it.
+ */
+async function signStep (run: Run, turn: Turn, step: PlannedStep): Promise<SignedTransaction & { readonly place: number }> {
+  const inTime = (): void => { if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made') }
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return await signInLine(run.signer, { ...step, code: run.leg.from.code, source: run.source, payer: run.payer, inTime }, run.line, turn, run.signal)
+    } catch (error) {
+      if (step.most === undefined || !isFeeRefusal(error) || tries === LATER_STEP_TRIES) throw error
+      await (run.deps.sleep ?? wait)(POLL_MS * 2 ** tries, run.signal)
+      if (run.signal.aborted || run.deps.now() >= run.leg.expiresAt - MIN_LEFT_MS) throw error
+    }
+  }
+}
 
 /**
  * A transaction the next one depends on: signed, sent once and waited for until a verified receipt shows it went through. From its send it holds the address, and it
  * goes on holding it when the quote ends before a block has it: the leg ends, its record keeps the transaction, and a payment from the address waits until the chain
  * shows it gone.
  */
-async function sendAndWait (run: Run, turn: Turn, step: SignStep, cap: bigint): Promise<void> {
+async function sendAndWait (run: Run, turn: Turn, step: PlannedStep): Promise<void> {
   checkTime(run)
-  const signed = await signStep(run, turn, step, cap)
+  const signed = await signStep(run, turn, step)
   const pending: PendingStep = { chainId: run.line.chainId, from: run.source.address, nonce: signed.place, txid: signed.txid, sentAt: run.deps.now(), signedHex: bytesToHex(signed.raw) }
   const unsent = (why: string, kind: 'unavailable' | 'refused' = 'unavailable'): never => {
     unholdStep(run.nonces, pending)
@@ -347,8 +353,10 @@ async function begin (deps: ChannelExecutorDeps, port: CryptoPort, signer: MoveS
   const moved = read.steps.reduce((sum, step) => sum + step.value, 0n)
   const caps = read.steps.map((_, at) => memo.gas?.[at] === undefined ? STEP_GAS_LIMIT : BigInt(memo.gas[at]))
   // Every step is signed at up to its cap, and the last cannot be simulated before the ones ahead of it are mined: the Ether must cover all of them before the first is sent.
-  const { reserve: feeCap } = await costOf(moneyOf(deps.money, code, payer, signal), read.steps.map((step, at) => callOf(step, caps[at] as bigint)), source)
-  const last = read.steps[read.steps.length - 1] as SignStep
+  const moves = read.steps.map((step, at) => callOf(step, caps[at] as bigint))
+  const { reserve: feeCap } = await costOf(moneyOf(deps.money, code, payer, signal), moves, source)
+  const steps = plannedSteps(moves, caps, feeCap)
+  const last = steps[steps.length - 1] as PlannedStep
   // The steps are one turn of the ledger: a payment held unsent cannot be put between them. The quote's time and the balance a payment that went before may
   // have spent are read at the turn, after any wait for an earlier payment from the address.
   const signed = await nonces.exclusive(line.key, async (floor) => {
@@ -357,9 +365,9 @@ async function begin (deps: ChannelExecutorDeps, port: CryptoPort, signer: MoveS
     if (asset.kind === 'token' && held < leg.input) return refuseFee('input')
     if (asset.kind === 'token' ? coin < feeCap : coin < moved + feeCap) return refuseFee()
     const turn: Turn = { floor }
-    for (const [at, step] of read.steps.slice(0, -1).entries()) await sendAndWait(run, turn, step, caps[at] as bigint)
+    for (const step of steps.slice(0, -1)) await sendAndWait(run, turn, step)
     checkTime(run)
-    const final = await signStep(run, turn, last, caps[caps.length - 1] as bigint)
+    const final = await signStep(run, turn, last)
     // Held from the signature to a block, still inside the turn: no payment is let in between.
     holdLeg(nonces, { chainId: asset.chainId, from, nonce: final.place, signedAt: deps.now(), txid: final.txid }, deps.now())
     return final

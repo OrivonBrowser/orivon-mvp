@@ -187,6 +187,23 @@ describe('a send the site was told had failed, shown by a node afterwards', () =
     expect(run.file().payments).toEqual([])
   })
 
+  it('keeps the record of one paid on a node\'s word that nobody could check, says so, and lets the person dismiss it', async () => {
+    const going = paymentWith(bitcoinHeld({ phase: 'confirming' }))
+    const run = launch([{ ...going, legs: going.legs.map(({ stop: _stop, ...leg }) => ({ ...leg, state: 'confirming' as const })) }], { advance: (state) => ({ ...paid(state), unchecked: true }) })
+    run.runner.resume()
+    await run.runner.settled()
+    const [item] = run.runner.view().items
+    expect(item).toMatchObject({ status: 'done', actions: ['dismiss'] })
+    expect(item?.now).toBe('Done: a node says this payment is in a block and went through. Orivon could not check it, because the block is too old.')
+    expect(run.logs.join('\n')).toMatch(/was paid by the word of a node/)
+    const next = launch(run.file().payments as unknown as Parameters<typeof launch>[0], { advance: (state) => state })
+    next.runner.resume()
+    await next.runner.settled()
+    expect(next.runner.view().items[0]).toMatchObject({ status: 'done', now: item?.now })
+    expect(run.runner.dismiss(ID)).toBe(true)
+    expect(run.file().payments).toEqual([])
+  })
+
   it('says, while it is confirming, that it is going on and that the site was told it failed', async () => {
     const stopper: { stop?: () => void } = {}
     const run = launch([paymentWith(unresolvedHeld())], { watch: late, advance: (state) => state }, { delay: async () => { stopper.stop?.() } })

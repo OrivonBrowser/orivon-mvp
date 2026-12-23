@@ -3,65 +3,9 @@ import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } f
 import { BACKOFF_STEPS_MS, CheckpointFetcher, FIRST_BACKOFF_MS, HURRY_FLOOR_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, RateLimited, SLOTS_PER_EPOCH, fetchAgreedCheckpoint } from '../checkpoint-fetch.js'
 import { GRACE_MS, readHeader } from '../checkpoint-answers.js'
 import type { BeaconGet, FetchOutcome } from '../checkpoint-fetch.js'
-
-const A = 'https://a.example'
-const B = 'https://b.example'
-const ROOT = '0x' + 'a'.repeat(64)
-const OTHER = '0x' + 'b'.repeat(64)
-const SLOT = 15_400_000
-const NOW = slotTimestamp(SLOT) + 3600
-
-function header (root = ROOT, slot: number | string = SLOT, extra: Record<string, unknown> = {}): unknown {
-  return { execution_optimistic: false, finalized: true, data: { root, canonical: true, header: { message: { slot: String(slot) } } }, ...extra }
-}
-
-/** What a server answers about a slot's block root: a root, `'none'` for a slot with no block (a 404), or an Error to throw. */
-type RootAnswers = (server: string, slot: number) => string | 'none' | Error
-/** What the consensus server answers to a bootstrap request for a root: the slot of its header, `'missing'` for a 404, or an Error to throw. */
-type BootstrapAnswers = (root: string) => number | 'missing' | Error
-
-interface World { readonly roots?: RootAnswers, readonly bootstraps?: BootstrapAnswers, readonly seen?: string[] }
-
-/** The newest epoch's first slot holds ROOT, and the bootstrap of ROOT is served from that slot. */
-const SERVED: Required<Pick<World, 'roots' | 'bootstraps'>> = {
-  roots: (_server, slot) => slot === SLOT ? ROOT : 'none',
-  bootstraps: (root) => root === ROOT ? SLOT : 'missing'
-}
-
-/** Each server answers with what the table holds for its finalized header: a body, or an Error to throw. Block roots and bootstraps come from `world`. */
-function servers (table: Record<string, unknown>, world: World = SERVED): (url: string) => Promise<unknown> {
-  const { roots = SERVED.roots, bootstraps = SERVED.bootstraps } = world
-  return async (url) => {
-    world.seen?.push(url)
-    const server = Object.keys(table).find((s) => url.startsWith(s))
-    if (server === undefined) throw new Error(`unexpected ${url}`)
-    const path = url.slice(server.length)
-    const [, last = ''] = /\/([^/]+)$/.exec(path) ?? []
-    const answer = path === '/eth/v1/beacon/headers/finalized'
-      ? table[server]
-      : path.includes('/headers/')
-        ? headerAnswer(roots(server, Number(last)), Number(last))
-        : path.endsWith('/root') ? rootAnswer(roots(server, Number(path.split('/')[5]))) : bootstrapAnswer(bootstraps(last))
-    if (answer instanceof Error) throw answer
-    return answer
-  }
-}
-
-function headerAnswer (answer: string | Error, slot: number): unknown {
-  if (answer === 'none') return new NotFoundAnswer('404')
-  return answer instanceof Error ? answer : header(answer, slot)
-}
-
-/** As a checkpoint server writes it: no `0x`. */
-function rootAnswer (answer: string | Error): unknown {
-  if (answer === 'none') return new NotFoundAnswer('404')
-  return answer instanceof Error ? answer : { data: { root: answer.replace(/^0x/, '') } }
-}
-
-function bootstrapAnswer (answer: number | 'missing' | Error): unknown {
-  if (answer === 'missing') return new NotFoundAnswer('404')
-  return answer instanceof Error ? answer : { version: 'fulu', data: { header: { beacon: { slot: String(answer) } } } }
-}
+import { BEACON_HEDGE_MS } from '../light-client/pace.js'
+import { A, B, NOW, OTHER, ROOT, SERVED, SLOT, header, servers } from './beacon-servers.js'
+import type { BootstrapAnswers, RootAnswers, World } from './beacon-servers.js'
 
 describe('readHeader', () => {
   it('reads the root and slot of a finalized header', () => {
@@ -391,6 +335,49 @@ describe('the finalized flag of the one server that stands alone', () => {
   })
 })
 
+describe('fetchAgreedCheckpoint with a consensus server that sends nothing', () => {
+  const C = 'https://c.example'
+  const never = async (): Promise<never> => await new Promise<never>(() => {})
+  const bootstrapsAsked = (seen: readonly string[]): string[] => seen.filter((url) => url.includes('/bootstrap/')).map((url) => new URL(url).origin)
+  const agreeing = (seen: string[]): BeaconGet => servers({ [A]: header(), [B]: header(), [C]: header() }, { ...SERVED, seen })
+
+  it('asks it last for a bootstrap when it gave no head', async () => {
+    vi.useFakeTimers()
+    try {
+      const seen: string[] = []
+      const answers = agreeing(seen)
+      const outcome = fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B] })
+      await vi.advanceTimersByTimeAsync(GRACE_MS)
+      expect(await outcome).toMatchObject({ ok: true })
+      expect(bootstrapsAsked(seen)).toEqual([B])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits for none of a server it was told was unreachable, once the others have answered', async () => {
+    const seen: string[] = []
+    const answers = agreeing(seen)
+    const outcome = await fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B], laggards: new Set([A]) })
+    expect(outcome).toMatchObject({ ok: true })
+    expect(bootstrapsAsked(seen)).toEqual([B])
+  })
+
+  it('asks the next for the bootstrap beside one that has sent nothing for the hedge\'s time', async () => {
+    vi.useFakeTimers()
+    try {
+      const seen: string[] = []
+      const answers = agreeing(seen)
+      const outcome = fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) && url.includes('/bootstrap/') ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B] })
+      await vi.advanceTimersByTimeAsync(BEACON_HEDGE_MS)
+      expect(await outcome).toMatchObject({ ok: true })
+      expect(bootstrapsAsked(seen)).toEqual([B])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('CheckpointFetcher', () => {
   const success: FetchOutcome = { ok: true, checkpoint: { root: ROOT, slot: SLOT, timestamp: slotTimestamp(SLOT), servers: [A, B] } }
   const failure: FetchOutcome = { ok: false, problem: 'disagree' }
@@ -620,6 +607,11 @@ describe('fetchAgreedCheckpoint with a clock days off', () => {
   it('says the date is wrong when both servers are refused for their certificates\' dates', async () => {
     const get: BeaconGet = async () => { throw new Error('net::ERR_CERT_DATE_INVALID') }
     await expect(fetchAgreedCheckpoint(get, [ONE, TWO], ONE, REAL_NOW)).resolves.toMatchObject({ ok: false, problem: 'wrong-date' })
+  })
+
+  it('says a program answers in the servers\' place when both are refused as signed by nobody trusted', async () => {
+    const get: BeaconGet = async () => { throw new Error('net::ERR_CERT_AUTHORITY_INVALID') }
+    await expect(fetchAgreedCheckpoint(get, [ONE, TWO], ONE, REAL_NOW)).resolves.toMatchObject({ ok: false, problem: 'certificate-refused' })
   })
 
   it('needs no other server when the checkpoint servers are three operators themselves', async () => {

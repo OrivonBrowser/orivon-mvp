@@ -69,6 +69,8 @@ export interface InstallContext {
   readonly codeGrants?: ExtensionCodeGrants
   /** The row each installed extension has in the registry of integrations: added with the install, switched with the extension, removed with it. Unset, none is kept. */
   readonly entries?: ExtensionEntries
+  /** Told of an extension about to be loaded, before the registry holds it: its folder is known from here on. */
+  readonly loading?: (entry: InstalledExtension) => void
 }
 
 export type InstallOutcome =
@@ -321,10 +323,10 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (enabled) {
     // Handed to the declarativeNetRequest service BEFORE loadExtension: the
     // registry write below only lands after the load resolves, so its own
-    // 'extension-loaded' listener would otherwise find no entry (a fresh
-    // install) or the previous one (an update). extensions-dnr.ts has the
-    // full account.
+    // 'extension-loaded' listener would otherwise find no entry (a fresh install)
+    // or the previous one (an update). extensions-dnr.ts has the full account.
     registerPendingDnrInstall(entry)
+    ctx.loading?.(entry)
     // Parked before the load because the extension's worker starts during it and asks once.
     registerPendingInstalled(id, replaced === undefined ? { reason: 'install' } : { reason: 'update', previousVersion: replaced.version })
 

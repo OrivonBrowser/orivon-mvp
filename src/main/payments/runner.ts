@@ -154,6 +154,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     slow.delete(payment.id)
     const after = recordAfterEnd(payment, isPaid(payment), silent.delete(payment.id))
     if (after === 'late') log(`[payments] payment ${payment.id} was paid after the site was told it had failed: it stays in the panel until it is dismissed`)
+    if (after === 'unchecked') log(`[payments] payment ${payment.id} was paid by the word of a node, in a block too old for any node to check: it stays in the panel until it is dismissed`)
     if (after === 'none') remove(payment.id)
     // The same payment asked again and refused again for the same reason leaves one record, the latest, so that retries cannot fill the list.
     else if (onlyAddressHeld(payment)) { payments = payments.filter((other) => !(other.id !== payment.id && isEnded(other) && repeatsOf(payment, other))); store.write(payments); changed() }

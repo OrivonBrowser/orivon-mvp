@@ -21,6 +21,7 @@ import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD } from './light-client/server-a
 import { SERVER_READ_METHODS } from './light-client/server-reads.js'
 import { SERVER_LOG_BLOCKS } from '../../../protocols/servers/log-window.js'
 import { serverTroublesOf } from './light-client/server-troubles.js'
+import { tooOldToProve } from './light-client/helios-errors.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
 import type { EthTestNetwork } from './eth-vocabulary.js'
@@ -54,7 +55,7 @@ export type EthRpcReply =
 /**
  * A read of Ethereum a page asked for, or `eth_sendRawTransaction`, sent once to one execution server and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup
  * answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and `gnosis` by Gnosis Chain's. `unprovenHistory`: the caller asked for the answer with its
- * proof when there is one, so `eth_getLogs` and `eth_getTransactionByHash`, which the light client cannot prove for blocks older than it follows, may be answered by the execution servers instead, marked unproven
+ * proof when there is one, so `eth_getLogs`, `eth_getTransactionByHash` and `eth_getTransactionReceipt`, which the light client cannot prove for blocks older than it follows, may be answered by the execution servers instead, marked unproven
  * (`EthAnsweredBy.proven` false); absent, only the light client answers.
  */
 export interface EthRpcRequest {
@@ -376,7 +377,13 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
   if (asks?.alone === true) return await fromServers(request, source, cancelled)
   const reply = await answerProven(request, source, cancelled, now)
   // A light client that cannot answer says `unavailable`; a refusal of the request itself, or a revert, is not for the servers.
-  return reply.ok || asks === undefined || reply.failure !== 'unavailable' ? reply : await fromServers(request, source, cancelled)
+  if (reply.ok || asks === undefined || reply.failure !== 'unavailable') return reply
+  if (request.method !== 'eth_getTransactionReceipt') return await fromServers(request, source, cancelled)
+  // A receipt says a payment was made, so it is taken unproven only when the client was given it and its block is too old to prove: any other failure a later read of the client's may still answer.
+  if (!tooOldToProve(reply.reason)) return reply
+  const old = await fromServers(request, source, cancelled)
+  // The client found the block of this transaction, so a server that has no receipt of it keeps none that old: that is no answer, never "not in a block".
+  return old.ok && old.result === null ? reply : old
 }
 
 /**

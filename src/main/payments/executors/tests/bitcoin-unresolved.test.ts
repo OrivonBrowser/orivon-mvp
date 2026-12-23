@@ -5,13 +5,16 @@ import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET } from '../../../../payments/assets.js'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { advanceTransfer, MEMPOOL_GIVE_UP_MS } from '../chain-transfer.js'
-import { createCoinsPort, startBitcoin } from '../coins-transfer.js'
+import { signedOut } from '../chain-port.js'
+import { createCryptoPort } from '../crypto-port.js'
 import { createPlaceLedger } from '../place-ledger.js'
 import { createGraces, isUnresolvedSend, MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { PortError } from '../ports.js'
 import { NOT_REPLACING_REFUSAL } from '../unresolved-sends.js'
 import { ask, BTC_PAYEE, coinOf, fundedCoin, NOW, rig, spenderOf } from './rig.js'
+import { rigMoney } from './rig-money.js'
+import { sendOver } from './send-over.js'
 
 const AMOUNT = 250_000n
 
@@ -149,9 +152,11 @@ describe('a Bitcoin send that was tried, when a block holds another transaction 
   it('forgets the read of what spends its coins once it is shown, so that the record of a send that is over does not stay for the life of the process', async () => {
     const r = rig()
     const graces = createGraces(() => r.clock.now, () => r.clock.now)
-    const deps = { now: () => r.clock.now, graces, btc: r.btc.port, sign: { ...r.eth.sign, ...r.btc.sign } }
-    const sender = { now: deps.now, graces, places: createPlaceLedger(deps.now), port: createCoinsPort(deps) }
-    const signed = await startBitcoin(deps, await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    const nodes = () => ({ eth: r.eth.port, btc: r.btc.port })
+    const send = sendOver(nodes)
+    const port = createCryptoPort({ send: async (leg, signal) => await send(signedOut(leg), signal), money: rigMoney(nodes), graces })
+    const sender = { now: () => r.clock.now, graces, places: createPlaceLedger(() => r.clock.now), port }
+    const signed = await r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
     r.btc.world.sendError = new PortError('unknown')
     const tried = await advanceTransfer(sender, signed, r.signal)
     r.btc.world.sendError = new PortError('rejected')

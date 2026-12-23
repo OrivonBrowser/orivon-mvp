@@ -1,5 +1,5 @@
 // The money of the person's Cryptos over the fake nodes of a rig: the wallet package's own functions, asked the way the browser asks them, so that what a test says of a chain is read by the code
-// that reads the real one. A node answers here from the ports a rig fakes.
+// that reads the real one. A node answers here from the ports a rig fakes, and says of a receipt it does not have what the light client says.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
 import { SEPOLIA_CHAIN_ID } from '../../../../wallet/eth/tokens.js'
 import { createBtcMoney } from '../../../../packages/wallet/btc/money/index.js'
@@ -7,14 +7,15 @@ import { createChainPicker } from '../../../../packages/wallet/eth/chains.js'
 import { createEthMoney } from '../../../../packages/wallet/eth/money/index.js'
 import { createChainReader } from '../../../../packages/wallet/eth/net.js'
 import { BITCOIN_CODE } from '../../../../payments/assets.js'
+import { NO_RECEIPT_WORDS } from '../../../../packages/helios/integration/light-client/tests/recorded/transaction-answers.js'
 import type { AnsweredRead } from '../../../../standards/call-context.js'
 import { CRYPTO_REQUIRES } from '../../../wallet/builtins.js'
 import { createCryptoMoney } from '../../../wallet/crypto-money.js'
 import type { CryptoMoney } from '../../../wallet/crypto-money.js'
 import type { MoneyFor } from '../crypto-port.js'
-import type { BtcPort, EthPort } from '../ports.js'
+import type { BtcNode, EthNode } from './rig-nodes.js'
 
-interface Nodes { readonly eth: EthPort, readonly btc: BtcPort }
+interface Nodes { readonly eth: EthNode, readonly btc: BtcNode }
 interface Said { readonly value: unknown, readonly proven: boolean }
 
 const signal = new AbortController().signal
@@ -23,7 +24,7 @@ const plain = async (value: Promise<unknown>): Promise<Said> => ({ value: await 
 const wordOf = (value: bigint): Uint8Array => Uint8Array.from(Buffer.from(value.toString(16).padStart(64, '0'), 'hex'))
 
 /** What the Ethereum node of the rig answers: its fee is taken apart into the price and the tip the Crypto makes the same fee of. */
-async function ethereum (eth: EthPort, code: string, fn: string, args: readonly unknown[]): Promise<Said> {
+async function ethereum (eth: EthNode, code: string, fn: string, args: readonly unknown[]): Promise<Said> {
   const [first] = args
   // The nodes of a test network are on it, whatever chain the person's Ethereum nodes are on.
   const chain = async (): Promise<number> => code.startsWith('SEPOLIA_') ? SEPOLIA_CHAIN_ID : await eth.chainId(signal)
@@ -46,16 +47,18 @@ async function ethereum (eth: EthPort, code: string, fn: string, args: readonly 
       const { value, ...call } = first as { readonly from: string, readonly to: string, readonly data?: Uint8Array, readonly value?: string }
       return await plain(eth.estimateGas({ ...call, ...(value === undefined ? {} : { value: BigInt(value) }) }, signal))
     }
+    case 'blockNumber': return await plain(Promise.resolve((eth as { readonly head?: number }).head ?? 1))
     case 'getTransactionReceipt': {
       const found = await eth.receipt(first as string, await chain(), signal)
-      return { value: found?.receipt ?? null, proven: found?.verified ?? true }
+      if (found === null) throw new Error(NO_RECEIPT_WORDS)
+      return { value: found.receipt, proven: found.verified }
     }
     case 'getTransaction': return await plain(eth.isKnown(first as string, signal).then((known) => known ? {} : null))
     default: throw new Error(`the rig's Ethereum node does not answer ${fn}`)
   }
 }
 
-async function bitcoin (btc: BtcPort, fn: string, args: readonly unknown[]): Promise<Said> {
+async function bitcoin (btc: BtcNode, fn: string, args: readonly unknown[]): Promise<Said> {
   const [first, second] = args
   switch (fn) {
     case 'estimateFees': return await plain(btc.feeRate(signal).then((fast) => ({ fast })))
