@@ -11,6 +11,7 @@ import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { meteredModuleJson } from '../../../standards/tests/module-fixture.js'
+import { NYM_ENTRY } from './tunnel-fixtures.test-helpers.js'
 
 // The groups of standard codes a site holds, as the popover lists and switches them, over a real broker and the real standards.
 
@@ -46,7 +47,6 @@ function routes (via: 'nym' | 'socks5' | null, following: boolean, tunnelOf?: ()
     defaultKind: () => 'nym',
     activeTunnel: () => undefined,
     targetOf: () => ({ host: '127.0.0.1', port: 9050 }),
-    nym: { state: () => ({ state: 'ready' }) },
     controller: { tunnelOf: tunnelOf ?? (() => undefined) }
   }) as unknown as SubsystemContext['routes']
 }
@@ -282,8 +282,9 @@ describe('createSiteInfoController -- the budget set from the Uses page', () => 
 })
 
 describe('createSiteInfoController -- what the browser chooses for the site', () => {
+  const integrations = { entries: () => [NYM_ENTRY] } as unknown as SubsystemContext['integrations'] // the installed tunnel `nym`, whose row names it
   it('names the tunnel, and that it is the browser default when the site has no choice of its own', async () => {
-    const followed = world({ routes: routes('nym', true) }).controller
+    const followed = world({ routes: routes('nym', true), integrations }).controller
     expect((await followed.siteInfoFor(SITE)).chosen).toEqual([{ id: 'tunnel', label: 'Tunnel', value: 'Nym (browser default)', page: 'tunnels' }])
     const own = world({ routes: routes('socks5', false) }).controller
     expect((await own.siteInfoFor(SITE)).chosen[0]?.value).toBe('Your proxy')
@@ -291,7 +292,7 @@ describe('createSiteInfoController -- what the browser chooses for the site', ()
 
   it('has no tunnel row for a page with no tunnel, and says a private window is held to Nym', async () => {
     expect((await world().controller.siteInfoFor(SITE)).chosen).toEqual([])
-    const held = world({ routes: routes('nym', true), privateTunnel: 'nym' }).controller
+    const held = world({ routes: routes('nym', true), privateTunnel: 'nym', integrations }).controller
     expect((await held.siteInfoFor(SITE)).chosen[0]?.value).toBe('Nym (this private window)')
   })
 
