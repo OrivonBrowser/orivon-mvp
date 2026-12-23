@@ -193,7 +193,11 @@ async function supersededSend (deps: Pick<BitcoinDeps, 'btc' | 'graces' | 'unres
 /** Bitcoin's side of the one sender: a transaction is shown by its confirmations, and one no node shows is `replaced` when another proved the person's has taken a coin of it. No node's answer is proven. */
 export function createCoinsPort (deps: Pick<BitcoinDeps, 'btc' | 'graces' | 'unresolved'>): ChainPort {
   return {
-    send: async (state, signal) => await deps.btc.send(hexToBytes(state.signedHex), signal).then(() => 'sent' as const, sendFailure),
+    send: async (state, signal) => await deps.btc.send(hexToBytes(state.signedHex), signal).then(() => 'sent' as const, (error: unknown) => {
+      const answer = sendFailure(error)
+      // A node that did not answer the first send may have passed the bytes on, so it counts as tried and its coins are held against a new payment.
+      return answer === 'unsent' && state.phase === 'signed' ? 'unknown' : answer
+    }),
     async look (state, signal) {
       const confirmations = await deps.btc.confirmations(state.txid, signal).catch((): undefined => undefined)
       if (confirmations === undefined) return undefined

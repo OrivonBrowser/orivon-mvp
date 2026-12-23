@@ -84,6 +84,15 @@ describe('what Bitcoin addresses hold, what a payment costs and what became of i
     expect(held).toMatchObject({ ok: true, value: { holdings: [{ asset: 'BTC', units: 70_000n, spendable: 70_000n, proven: false }] } })
   })
 
+  it('asks only whether a node shows a payment when told so, and strikes an answer that says more', async () => {
+    const asked: unknown[] = []
+    const strikes: string[] = []
+    const money = client('BTC_0_1', async (_fn, args) => { asked.push(args[4]); return { state: 'replaced', proven: false, by: 'ab' } }, strikes)
+    expect(await money.look('a', '00', null)).toMatchObject({ ok: true, value: { state: 'replaced' } })
+    expect(await money.look('a', '00', null, true)).toEqual({ ok: false, reason: 'failed' })
+    expect(asked).toEqual([null, true])
+    expect(strikes).toHaveLength(1)
+  })
 })
 
 describe('the money of the Ethereum Crypto', () => {

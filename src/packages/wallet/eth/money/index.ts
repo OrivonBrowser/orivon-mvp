@@ -38,9 +38,9 @@ export function createEthMoney (nodes: ChainPicker): IntegrationImplementation {
     // `spent` and `keys` are a coin's that spends outputs: an account's next transaction is told apart by its place alone.
     build: async (context: IntegrationCallContext, coin: unknown, move: unknown, from: unknown, place: unknown) => coin === ETH_CODE ? await buildMove(on(context), move, from, place) : OTHER_COIN,
 
-    look: async (context: IntegrationCallContext, coin: unknown, id: unknown, raw: unknown, move: unknown) => {
+    look: async (context: IntegrationCallContext, coin: unknown, id: unknown, raw: unknown, move: unknown, shownOnly: unknown = null) => {
       mustBeEther(coin)
-      return await lookUp(context.use, nodes, id, raw, move)
+      return await lookUp(context.use, nodes, id, raw, move, shownOnly === true)
     }
   }
 }

@@ -19,21 +19,21 @@ import type { AssetRef, Leg } from '../../../payments/types.js'
 import { sameAsset } from '../../../payments/types.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
-import { isPinnedContract } from '../../../wallet/eth/tokens.js'
+import { isPinnedContract, MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { isPinnedContract as isContractOfTheBrowser } from '../../../wallet/eth/claimed-selectors.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { abandonTransfer, adoptPlace, advanceTransfer, SEEN_STEP_MS, watchTransfer } from './chain-transfer.js'
+import type { ChainPort } from './chain-port.js'
 import type { TransferDeps } from './chain-transfer.js'
 import { createCoinsPort, signDeposit, startBitcoin } from './coins-transfer.js'
 import type { BitcoinDeps } from './coins-transfer.js'
 import { transferNames } from '../leg-names.js'
-import { isTestLeg } from './direct-transfer.js'
-import type { PaymentPorts } from './direct-transfer.js'
+import type { PaymentPorts } from './ports.js'
 import { createNumberedPort, startEthereum } from './numbered-transfer.js'
 import type { EthereumDeps } from './numbered-transfer.js'
 import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
-import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, refuseFeeBounds, reportSent, sendRecorded, undelivered } from './executor.js'
+import { createGraces, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, refuseFeeBounds, reportSent, sendRecorded, undelivered } from './executor.js'
 import { adoptStep, holdLeg, holdStep, releaseHold, settleHold, stepHeld, unholdStep } from './place-holds.js'
 import type { PlaceLedger } from './place-ledger.js'
 import { createPlaceLedger } from './place-ledger.js'
@@ -60,6 +60,8 @@ export interface ChannelExecutorDeps {
   /** Whether the person has test networks on: a plain transfer of a test asset is signed only then. Left out, they are off. */
   readonly testNetworks?: () => boolean
   readonly portsFor: (origin: string) => PaymentPorts
+  /** How the bytes a leg holds are sent, whatever coin they are of. Left out, they go through the ports of the paying site. */
+  readonly send?: ChainPort['send']
   readonly nonces?: PlaceLedger
   /** The Bitcoin sends that were tried and that no node shows, which a deposit is built against; shared with every executor that sends Bitcoin for the same coins. */
   readonly unresolved?: UnresolvedSends
@@ -234,6 +236,9 @@ async function checkKey (ports: PaymentPorts, prepared: PreparedLeg, payer: Paye
   if (bytesToHex(await ports.btc.legKey(key.index, payer, signal)) !== key.publicKey) throw new RefundAccountError(key.account)
 }
 
+/** Whether the transaction of a leg is of a test network, whose blocks no node proves. */
+const isTestLeg = (state: LegState): boolean => state.chainId !== undefined && state.chainId !== MAINNET_CHAIN_ID
+
 const tooLate = (now: number, sendBy: number | undefined): boolean => sendBy !== undefined && now >= sendBy
 
 const kept = (prepared: PreparedLeg): Pick<LegState, 'keep' | 'key' | 'sendBy'> => ({
@@ -365,9 +370,10 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
   /** The one sender for a leg. `testNetworks` is asked only for a plain transfer: a facilitator's own leg is never of a test network. */
   const senderFor = (state: LegState): TransferDeps => {
     const { btc, eth } = deps.portsFor(state.payer)
+    const port = state.network === 'bitcoin' ? createCoinsPort({ btc, graces, unresolved }) : createNumberedPort(eth)
     return {
       now: deps.now, graces, places: nonces, unresolved, unproven: (leg) => leg.move !== undefined && isTestLeg(leg) && deps.testNetworks?.() === true,
-      port: state.network === 'bitcoin' ? createCoinsPort({ btc, graces, unresolved }) : createNumberedPort(eth)
+      port: deps.send === undefined ? port : { ...port, send: deps.send }
     }
   }
   const tracked = (state: LegState, signal?: AbortSignal): LegState => {

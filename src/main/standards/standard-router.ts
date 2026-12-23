@@ -390,7 +390,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
       const root = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.streams || found.deadlineMs === undefined || options.deadlineMs === undefined ? found.deadlineMs : Math.max(found.deadlineMs, options.deadlineMs), options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane, options.tunnel)
-      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }), ...(options.readThrough === undefined ? {} : { readThrough: options.readThrough }), ...(options.hostAsked === undefined ? {} : { hostAsked: options.hostAsked }) }
+      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }), ...(options.readThrough === undefined ? {} : { readThrough: options.readThrough }), ...(options.signed === undefined ? {} : { signed: options.signed }), ...(options.hostAsked === undefined ? {} : { hostAsked: options.hostAsked }) }
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
     }
@@ -430,7 +430,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(internals.has(context) ? { internal: true as const } : {}),
             ...(sinks.has(context) ? { progress: sinks.get(context) as LineSink } : {}),
             ...(served.lines === undefined ? {} : { lines: served.lines }),
-            ...(served.readThrough === undefined ? {} : { readThrough: served.readThrough })
+            ...(served.readThrough === undefined ? {} : { readThrough: served.readThrough }),
+            ...(served.signed === undefined ? {} : { signed: served.signed })
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AnsweredRead } from '../../../standards/call-context.js'
+import type { AnsweredRead, SignedAs } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
@@ -27,6 +27,32 @@ async function seen (providers: readonly CodeProvider[], proof?: 'with' | 'only'
   await router.call(call as never, new AbortController().signal).catch(() => undefined)
   return reads
 }
+
+describe('what the browser is told of a signature', () => {
+  const routerOver = (provider: CodeProvider): ReturnType<typeof createStandardRouter> => {
+    const registry = createStandardRegistry([moduleJson() as StandardModule])
+    return createStandardRouter({ registry: registry.asView(), providers: { providersFor: () => [provider], coreFor: () => [] }, now: Date.now })
+  }
+
+  it('hands the name of a signature to the browser\'s own call alone, and to no call made inside it', async () => {
+    const told: SignedAs[] = []
+    const found: unknown[] = []
+    let router: ReturnType<typeof createStandardRouter> | undefined
+    router = routerOver({
+      id: 'crypto', name: 'crypto', where: 'this computer', codes: [NET],
+      async call (_code, _fn, _args, context) {
+        const parties = router?.partiesOf(context)
+        found.push(parties?.signed)
+        if (found.length === 1) await router?.callInternal('internal:payments', NET, 'getBlockHeight', [], { parent: context, signed: () => { throw new Error('not of a nested call') } })
+        parties?.signed?.({ id: 'ab' })
+        return 1
+      }
+    })
+    await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: PAGE, signed: (as) => { told.push(as) } })
+    expect(found[1]).toBeUndefined()
+    expect(told).toEqual([{ id: 'ab' }])
+  })
+})
 
 describe('the reads the browser is told of', () => {
   it('names the provider of a read asked with proof, and whether it proved it', async () => {

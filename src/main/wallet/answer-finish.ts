@@ -9,6 +9,7 @@ import type { SignRequest } from '../../wallet/account.js'
 import { answeredKeysOf, answerCheckOf, answerKeysOf } from '../../wallet/answer-check.js'
 import type { AnswerKey } from '../../wallet/answer-check.js'
 import type { AnsweredKey, CryptoOperation, CryptoProvider, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
+import type { SignedAs } from '../../standards/call-context.js'
 import type { CryptoClient } from './crypto-client.js'
 import type { Session } from './wallet-session.js'
 
@@ -55,12 +56,15 @@ export function finishing (crypto: Pick<CryptoProvider, 'finish'>, operation: Cr
 
 /**
  * The judging of the one path of the crypto codes: the Crypto's `finish` alone, handed the Account's bytes and the keys its `prepare` asked for. Its `bad-signature` is the
- * Account's lie; any other refusal, and silence, are nobody's.
+ * Account's lie; any other refusal, and silence, are nobody's. `signed` is told how the Crypto named the transaction of an answer it took.
  */
-export function finishingBy (crypto: Pick<CryptoClient, 'finish'>, operation: CryptoOperation, carry: string | undefined, keys: readonly AnsweredKey[]): Finish {
+export function finishingBy (crypto: Pick<CryptoClient, 'finish'>, operation: CryptoOperation, carry: string | undefined, keys: readonly AnsweredKey[], signed?: (as: SignedAs) => void): Finish {
   return async (signature) => {
     const done = await crypto.finish(operation, carry, signature, keys)
-    if (done.ok) return { ok: true, value: done.result }
+    if (done.ok) {
+      if (done.sent !== undefined) signed?.(done.sent)
+      return { ok: true, value: done.result }
+    }
     return done.reason === 'bad-signature' ? { ok: false, fault: 'account', reason: 'refused-by-crypto' } : { ok: false, fault: 'crypto' }
   }
 }

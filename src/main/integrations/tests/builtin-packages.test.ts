@@ -94,7 +94,8 @@ describe('the packages this build ships', () => {
     // The ENS resolver is the packet's row too: core ships no row of it, so no card is left for it here.
     expect(of('builtin:ens')).toBeUndefined()
     expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ens')).toBe(false)
-    expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
+    // A plain transfer is the wallet packet's integration: core ships no payment row.
+    expect(of('builtin:direct-transfer')).toBeUndefined()
     expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')
   })
 

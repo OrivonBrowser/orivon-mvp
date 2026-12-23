@@ -91,7 +91,8 @@ export interface CryptoMoney {
   /** A `null` value is a coin with no numbered place. */
   readonly place: (operation: CryptoOperation, from: MoneySource) => Promise<Answer<Place | null>>
   readonly build: (move: Move, from: MoneySource, context: BuildContext) => Promise<Answer<Built>>
-  readonly look: (id: string, raw: string, move: Move | null) => Promise<Answer<Looked>>
+  /** `shownOnly`: only whether a node shows it is asked, and what else may have taken its place is not read; the answer is then never `replaced`. */
+  readonly look: (id: string, raw: string, move: Move | null, shownOnly?: boolean) => Promise<Answer<Looked>>
 }
 
 export interface CryptoMoneyDeps {
@@ -263,13 +264,13 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
       }
     },
 
-    async look (id, raw, move) {
-      const got = await answer('look', [code, id, raw, move === null ? null : { ...move }], ['state', 'proven', 'have', 'need', 'block', 'delivered', 'by', 'words'])
+    async look (id, raw, move, shownOnly = false) {
+      const got = await answer('look', [code, id, raw, move === null ? null : { ...move }, shownOnly ? true : null], ['state', 'proven', 'have', 'need', 'block', 'delivered', 'by', 'words'])
       if (!got.ok) return got
       const { reply, reads } = got.value
       const { state, proven, have, need, block, by } = reply
       const delivered = reply['delivered'] === undefined ? undefined : units(reply['delivered'])
-      if (typeof state !== 'string' || !STATES.includes(state) || typeof proven !== 'boolean') return malformed('look')
+      if (typeof state !== 'string' || !STATES.includes(state) || typeof proven !== 'boolean' || (shownOnly && state === 'replaced')) return malformed('look')
       if ((have !== undefined && !place(have)) || (need !== undefined && !place(need)) || (block !== undefined && !(Number.isSafeInteger(block) && (block as number) >= 0))) return malformed('look')
       if ((reply['delivered'] !== undefined && delivered === undefined) || (by !== undefined && !(typeof by === 'string' && PRINTABLE.test(by)))) return malformed('look')
       return {

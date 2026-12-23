@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FeeUnreadable } from '../../../payments/facilitator.js'
-import { createDirectTransferFacilitator } from '../../../payments/facilitators/direct-transfer.js'
+import { transferFacilitator } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import { MAX_ETH_FEE_PER_GAS, withLaterLegMargin } from '../../../payments/fees.js'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import type { NetworkCost, QuotedLeg } from '../../../payments/types.js'
@@ -190,8 +190,8 @@ describe('what the sheet says of holdings that fall short', () => {
   })
 })
 
-describe('the fee that could not be read, or is above what is paid, through the real direct transfer', () => {
-  const fees = (read: Awaited<ReturnType<Parameters<typeof createDirectTransferFacilitator>[0]['ethereumFees']>>) => createDirectTransferFacilitator({
+describe('the fee that could not be read, or is above what is paid, through the real transfer integration', () => {
+  const fees = (read: Awaited<ReturnType<Parameters<typeof transferFacilitator>[0]['ethereumFees']>>) => transferFacilitator({
     now: () => NOW,
     testNetworks: () => false,
     receiptsProvable: () => true,

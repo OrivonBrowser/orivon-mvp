@@ -20,6 +20,8 @@ export interface Seen {
   readonly proven: boolean
   /** Why it `failed`, in words of the browser's own. */
   readonly failure?: string
+  /** What the coin's Crypto says of why it `failed`, with the name its words are shown under; never put in place of the browser's own. */
+  readonly said?: { readonly by: string, readonly words: string }
 }
 
 const FAILED_SEND = { rejected: 'refused', unknown: 'unknown', unavailable: 'unsent' } as const

@@ -70,7 +70,8 @@ function judge (txid: string, receipt: Proved, move: EthMove | undefined): LookA
   return { state: 'mined', ...at, delivered: amount.toString() }
 }
 
-export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, raw: unknown, moveValue: unknown): Promise<LookAnswer> {
+/** `shownOnly` asks only whether a node shows the transaction: the count of its address is not read, and `none` then says nothing of its place. */
+export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, raw: unknown, moveValue: unknown, shownOnly = false): Promise<LookAnswer> {
   const bytes = bytesOf(raw)
   const read = bytes === undefined ? null : readSignedTransaction(bytes)
   if (read === null || typeof id !== 'string' || id.toLowerCase() !== read.txid) throw new Refusal('bad-arguments')
@@ -81,7 +82,7 @@ export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, r
   const receipt = await provedRead(use, code, 'getTransactionReceipt', [read.txid])
   if (receipt.value !== null) return judge(read.txid, receipt, move)
 
-  const sender = await recoverTransactionAddress({ serializedTransaction: `0x${raw as string}` as `0x02${string}` }).catch((): undefined => undefined)
+  const sender = shownOnly ? undefined : await recoverTransactionAddress({ serializedTransaction: `0x${raw as string}` as `0x02${string}` }).catch((): undefined => undefined)
   if (sender !== undefined) {
     const spent = await provedRead(use, code, 'getTransactionCount', [sender, 'latest']).catch((): undefined => undefined)
     if (spent !== undefined && count(spent.value) > read.nonce) {

@@ -9,6 +9,9 @@ type Json = Record<string, unknown>
 const object = (value: unknown): Json | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Json : undefined
 const has = (value: Json, keys: readonly string[]): boolean => Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 
+/** The code of the coin each network of the one spelling is of. */
+const CODE_OF: Readonly<Record<LegState['network'], string>> = { bitcoin: BITCOIN_CODE, ethereum: ETHEREUM_CODE }
+
 const PLACE_KEY = /^eip155:([1-9]\d{0,14})$/
 
 /** The chain and the number a place in line says, or undefined for anything that is not one. */
@@ -25,7 +28,7 @@ function expectedOf (code: string, move: Json, chainId: number | undefined): Exp
   const { kind, asset: named, to, amount } = move
   if (!has(move, ['kind', 'asset', 'to', 'amount']) || kind !== 'transfer' || typeof named !== 'string' || typeof to !== 'string' || typeof amount !== 'string') return undefined
   const asset = readDirectAsset({ code, asset: named })
-  if (asset === undefined || (asset.kind === 'bitcoin' ? undefined : asset.chainId) !== chainId) return undefined
+  if (asset === undefined || ('chainId' in asset ? asset.chainId : undefined) !== chainId) return undefined
   return { kind: asset.kind, to, amount, ...(asset.kind === 'token' ? { token: asset.token.contract } : {}) }
 }
 
@@ -35,13 +38,17 @@ export function readNames (held: Json): Json | undefined {
   if (code === undefined && place === undefined && move === undefined) return held
   if (['network', 'chainId', 'nonce'].some((key) => rest[key] !== undefined) || (move === undefined) === (rest['expected'] === undefined)) return undefined
   const at = placeOf(place)
-  if (code !== ETHEREUM_CODE && code !== BITCOIN_CODE) return undefined
-  if (code === ETHEREUM_CODE ? at === undefined : place !== undefined) return undefined
+  const network = at === undefined ? 'bitcoin' : 'ethereum'
+  if (code !== CODE_OF[network]) return undefined
+  if (at === undefined && place !== undefined) return undefined
   const moved = object(move)
   const expected = move === undefined ? rest['expected'] : moved === undefined ? undefined : expectedOf(code, moved, at?.chainId)
   if (expected === undefined) return undefined
-  return { ...rest, network: at === undefined ? 'bitcoin' : 'ethereum', ...at, expected, code, ...(move === undefined ? {} : { move }) }
+  return { ...rest, network, ...at, expected, code, ...(move === undefined ? {} : { move }) }
 }
+
+/** The standard code of the coin a held leg's transaction is of, in either spelling. */
+export const codeOfLeg = (held: Pick<LegState, 'code' | 'network'>): string => held.code ?? CODE_OF[held.network]
 
 /** A held leg as the file has it: under the spelling it was read in, or was made in. */
 export function writeNames (held: LegState): unknown {

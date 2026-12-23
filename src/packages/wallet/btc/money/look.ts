@@ -39,7 +39,8 @@ async function replacedBy (node: BtcNode, id: string, raw: Uint8Array): Promise<
   return undefined
 }
 
-export async function btcLook (node: BtcNode, id: string, raw: string, move: unknown): Promise<Looked> {
+/** `shownOnly` asks only whether a node shows the payment: what spends its coins is not read, and `none` then says nothing of them. */
+export async function btcLook (node: BtcNode, id: string, raw: string, move: unknown, shownOnly = false): Promise<Looked> {
   if (!TXID.test(id) || !RAW.test(raw)) throw new Error('not a Bitcoin payment')
   const found = await node.transaction(id)
   if (found !== null) {
@@ -55,6 +56,6 @@ export async function btcLook (node: BtcNode, id: string, raw: string, move: unk
       ...(mined && sent?.kind === 'transfer' ? { delivered: sent.amount.toString() } : {})
     }
   }
-  const by = await replacedBy(node, id, hex.decode(raw))
+  const by = shownOnly ? undefined : await replacedBy(node, id, hex.decode(raw))
   return by === undefined ? { state: 'none', proven: false } : { state: 'replaced', proven: false, by }
 }

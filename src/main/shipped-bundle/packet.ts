@@ -92,6 +92,8 @@ export interface PaymentCarry {
   readonly declaration: string
   /** The executor id the earlier build's stored legs name. */
   readonly executor: string
+  /** The row that took over is the one whose card tells of the saved payments no version of this file reads. */
+  readonly keepsUnread?: true
   /** A file under the profile's folder the legs need; read, never written or deleted. */
   readonly beside?: string
   /** One stored leg as this build reads it, `wait` when it cannot be told yet (the file cannot be read): the leg then stays as it is written and is tried at the next start. */

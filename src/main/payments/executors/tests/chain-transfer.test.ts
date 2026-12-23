@@ -128,3 +128,27 @@ describe('a leg that spends coins', () => {
     expect(await advanceTransfer(w.deps, state, signal)).toMatchObject({ phase: 'failed', ending: 'superseded' })
   })
 })
+
+describe('bytes the browser handed to nobody', () => {
+  it('are no send: a leg that spends coins is not stamped, is not sent twice in a step, and its three days still run out', async () => {
+    const w = world({ sent: 'unknown' })
+    const tried = await advanceTransfer(w.deps, COINS, signal)
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW })
+    w.says.sent = 'unsent'
+    let state = tried
+    for (const after of [LATER, MEMPOOL_GIVE_UP_MS / 2, MEMPOOL_GIVE_UP_MS]) {
+      w.clock.now = NOW + after
+      state = await advanceTransfer(w.deps, state, signal)
+      expect(state).toBe(tried)
+    }
+    expect(w.bytes).toHaveLength(4)
+    w.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    expect(await advanceTransfer(w.deps, state, signal)).toMatchObject({ phase: 'failed', ending: 'may-arrive' })
+  })
+
+  it('leave a leg with a place in line as it was, however long it lasts', async () => {
+    const w = world({ sent: 'unsent', seen: replaced })
+    w.clock.now = NOW + 2 * MEMPOOL_GIVE_UP_MS
+    expect(await advanceTransfer(w.deps, PLACED, signal)).toBe(PLACED)
+  })
+})

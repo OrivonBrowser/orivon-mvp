@@ -15,7 +15,7 @@ import { WALLET_PACKET } from '../index.js'
 
 type Json = Record<string, any>
 const NEW_ID = 'https://wallet.orivon.eth#transfer'
-const KNOWN = new Set(['direct-transfer', 'facilitator-channel'])
+const KNOWN = new Set(['facilitator-channel'])
 const PHASES = [
   'eth-signed-not-sent', 'eth-sent', 'eth-let-go', 'eth-failed', 'usdc-signed-not-sent', 'usdc-sent', 'sepolia-signed-not-sent', 'sepolia-sent',
   'btc-signed-not-sent', 'btc-sent', 'btc-confirming', 'btc-may-arrive'
@@ -26,15 +26,14 @@ const textOf = (name: string): string => readFileSync(fileURLToPath(new URL(`./r
 const paymentOf = (name: string): Json => (JSON.parse(textOf(name)) as { payments: Json[] }).payments[0] as Json
 const legOf = (name: string): Json => paymentOf(name)['legs'][0] as Json
 
-const PACKET = { ...WALLET_PACKET, carries: [DIRECT_TRANSFER_PAYMENT_CARRY] }
-const CARRIES: readonly LegCarry[] = paymentCarriesOf([PACKET])
+const CARRIES: readonly LegCarry[] = paymentCarriesOf([WALLET_PACKET])
 const carried = (payment: Json): Json => carryPayment(payment, CARRIES, () => undefined, () => true, () => {}).value as Json
 const carry = (leg: Json): Json | 'wait' => DIRECT_TRANSFER_PAYMENT_CARRY.leg(structuredClone(leg), undefined)
 
 describe('the direct transfers of an earlier version', () => {
   it('goes to the row of the wallet package: its payments, the person\'s choice for it and the rules that name it', () => {
     expect(CARRIES).toMatchObject([{ payment: EARLIER_PAYMENT_ID, to: NEW_ID }])
-    expect(rowCarriesOf([PACKET])).toContainEqual({ from: EARLIER_PAYMENT_ID, entry: EARLIER_PAYMENT_ID, to: NEW_ID })
+    expect(rowCarriesOf([WALLET_PACKET])).toContainEqual({ from: EARLIER_PAYMENT_ID, entry: EARLIER_PAYMENT_ID, to: NEW_ID })
   })
 
   it.each(PHASES)('keeps the bytes, the id, the times and the phase of a transfer recorded %s, under the names that name no chain', (name) => {
