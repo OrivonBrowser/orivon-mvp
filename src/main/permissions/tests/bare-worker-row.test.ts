@@ -8,13 +8,13 @@ vi.mock('../../consent/grant-prompt-render.js', () => ({
   describeCapabilityGrant: () => ({ warning: true, message: '⚠ Run a program on your computer with everything you can do on it', keepsWarning: true })
 }))
 const { withBareWorkerRow } = await import('../bare-worker-row.js')
-const { BARE_WORKER_LISTED_NOTE, BARE_WORKER_OFF_NOTE, BARE_WORKER_UNSURE_NOTE } = await import('../../consent/bare-worker-words.js')
+const { BARE_WORKER_LISTED_NOTE, BARE_WORKER_LOST_NOTE, BARE_WORKER_OFF_NOTE, BARE_WORKER_PRIVATE_NOTE } = await import('../../consent/bare-worker-words.js')
 
 const ORIGIN = 'https://k51listed.ipns.orivon'
 const declares = manifestWith({ bare: { worker: { pack: 'worker/', entries: ['main.js'] } } } as never)
 const OTHER = { capability: 'fs', on: true, canTurnOn: true, warning: false, message: 'Store files', patterns: [] } as const
 const session = { id: 'g', origin: 'http://127.0.0.1:5173', capability: 'bare.worker', patterns: [], grantedAt: 0 } as unknown as Grant
-const switches = (on: boolean | undefined) => ({ listedState: () => on === undefined ? undefined : { on }, turnOff: () => false, turnOn: () => false })
+const switches = (on: boolean | undefined) => ({ listedState: () => on === undefined ? undefined : on ? { on } : { on, off: 'person' as const }, turnOff: () => false, turnOn: () => false })
 
 describe('withBareWorkerRow', () => {
   it('shows a listed publisher\'s row granted, with the note that says where the grant comes from, after the other rows', () => {
@@ -29,9 +29,9 @@ describe('withBareWorkerRow', () => {
     expect(row).toMatchObject({ capability: 'bare.worker', on: false, canTurnOn: true, note: BARE_WORKER_OFF_NOTE })
   })
 
-  it('says it could not tell, and never that the person turned it off, when the record of that was lost', () => {
-    const [row] = withBareWorkerRow([], ORIGIN, declares, [], { ...switches(false), listedState: () => ({ on: false, unsure: true }) })
-    expect(row).toMatchObject({ on: false, canTurnOn: true, note: BARE_WORKER_UNSURE_NOTE })
+  it.each([['lost', BARE_WORKER_LOST_NOTE], ['private', BARE_WORKER_PRIVATE_NOTE]] as const)('says why it is off, and never that the person turned it off, when it is off for %s', (off, note) => {
+    const [row] = withBareWorkerRow([], ORIGIN, declares, [], { ...switches(false), listedState: () => ({ on: false, off }) })
+    expect(row).toMatchObject({ on: false, canTurnOn: true, note })
   })
 
   it('shows a loopback page\'s session grant as held, with no note', () => {
