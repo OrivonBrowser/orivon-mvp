@@ -8,6 +8,12 @@ This holds why the code here is shaped as it is, and is read only when changing 
 
 **A tab gains the app-tab flag before the app's first request, not after it commits.** The flag is fixed when a view is built, and a page without it runs without the routed `fetch`. An app in the shared session has the same partition as the website the tab was on, so `partitionChanged` says nothing moves; `pre-partition.ts` asks `appTabFlagGained` as well, stops the navigation and rebuilds the view in the same session (`repartitionView`), carrying the back and forward list and re-issuing the address with the referrer the initiating page would have sent (`tab-history.ts`'s `carryHistory`). It does so only for an app that runs as a website, and only for a navigation the page reported as submitting no form (`initiator-referrer.ts`'s `startedWithoutBody`): a re-issue is a GET, so a form's POST and a redirect, whose method is not visible, are let through and the view is rebuilt at `did-navigate`. Leaving an app for a website only drops the flag and still waits for `did-navigate`.
 
+**The names pages find coins under are asked for by each document as it starts, and no view is made again for them.** The list changes while tabs are open: a Crypto is added, removed or made
+the default, and at a first start the wallet's own are added after the first tab is made. Fixed when a view is built, as the app-tab flag is, a new list would need every open view made again at its next navigation, before anyone knows whether that
+navigation commits, and an address that answers 204, a download or a link to another program would cost the tab the page it shows. So the preload asks main for the list (`page-doors-list.ts`), synchronously,
+because the page's first script must find the names and nothing asynchronous ends before it; main answers from memory. Measured on Linux on a busy computer, the call takes 2 ms of a load of
+30 to 40 ms (median of 80 loads of a loopback page; 7 ms at the ninetieth percentile), and 8 ms for the first page of a cold start (median of 12; 59 ms at most), when the start keeps main busy.
+
 **A page that has committed is loaded again in the view that suits it, and the second load sends the referrer the first one did.** A tab
 moves to a view of another kind (an app's view to a website's, a website's to an app's once the site is let in) at `did-navigate`,
 because the page that reached the new kind is only known once Chromium has committed it. Loading it again in the new view with no
