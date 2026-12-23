@@ -6,5 +6,6 @@ body[data-overlay='load-error'] .load-error-icon .icon { width: 32px; height: 32
 body[data-overlay='load-error'] .sheet-title { margin: 0; }
 body[data-overlay='load-error'] .load-error-address { margin: 2px 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; word-break: normal; }
 body[data-overlay='load-error'] .load-error-text { margin: 10px 0 0; color: var(--wink); font-size: 13px; }
+body[data-overlay='load-error'] .load-error-note { margin: 6px 0 0; color: var(--wink); font-size: 13px; }
 body[data-overlay='load-error'] .load-error-name { margin: 6px 0 0; color: var(--wink-dim); font-size: 11px; letter-spacing: 0.02em; }
 body[data-overlay='load-error'] .btn-row { margin-top: 16px; }
