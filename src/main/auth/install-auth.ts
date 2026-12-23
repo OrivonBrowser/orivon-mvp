@@ -25,7 +25,7 @@ export const installAuth: ShellInstaller = {
     const findTab = (contents: Parameters<typeof services.windows.findTab>[0]): ReturnType<typeof services.windows.findTab> => services.windows.findTab(contents)
     connectProxySignIns(findTab)
     const login = { challenges, findTab, loadOf, ask: requestSlot, pending: setPendingAddress, proxies: { signIns: proxySignIns, transport: proxyTransport, requests: new AskedRequests() } }
-    setProxySignInSource(({ host, port, scheme = '', realm = '' }, callback, request) => { void answerProxy(login.proxies, { info: { host, port, scheme, realm }, request }, callback) })
+    setProxySignInSource(({ host, port, scheme = '', realm = '' }, callback, request) => { void answerProxy(login.proxies, { info: { host, port, scheme, realm }, request }, callback) }) // orivon:floating-ok -- it catches its own failures
     const certificate = { findTab, ask: askChooser, formatDate, now: Date.now }
     app.on('login', (event, contents, details, info, callback) => { handleLogin(login, event, contents, details, info, callback) })
     app.on('select-client-certificate', (event, contents, url, list, callback) => { handleSelectClientCertificate(certificate, event, contents, url, list, callback) })

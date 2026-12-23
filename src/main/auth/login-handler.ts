@@ -102,7 +102,7 @@ function loginToProxy (deps: LoginDeps, contents: WebContents | undefined, found
   const opened = found !== null && details.isMainFrame === true
   const showPending = (url: string | null): void => { if (opened && contents !== undefined) deps.pending?.(contents, url) }
   showPending(details.url)
-  void answerProxy(deps.proxies, {
+  void answerProxy(deps.proxies, { // orivon:floating-ok -- it catches its own failures
     info,
     request: deps.proxies.requests.of(contents === undefined ? `process ${String(details.pid)}` : `contents ${String(contents.id)}`, details.url, details.firstAuthAttempt),
     ...(found === null || contents === undefined ? {} : { tab: { ...found, contents } }),
