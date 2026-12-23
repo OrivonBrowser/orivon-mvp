@@ -14,7 +14,7 @@ export interface QuoteLimits {
 }
 
 const MAX_SECONDS = 365 * 24 * 3600
-/** The most bytes the data output of a Bitcoin payment carries, so no quote can have more reserved for. */
+/** The most bytes a data output of a payment carries, so no quote can have more reserved for. */
 export const MAX_DATA_BYTES = 80
 /** The most contracts a leg names, and the longest each is. */
 const MAX_CONTRACTS = 8
