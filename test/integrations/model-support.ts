@@ -75,6 +75,8 @@ export interface LaunchOptions {
   readonly standIns?: { readonly dir: string, readonly certificate: { readonly cert: string }, readonly hosts: Readonly<Record<string, number>> }
   /** The names the run treats as public servers whose connection to this computer is let through (a hosted service the resolver rules send to a fixture); the names `args` map to this computer when absent. */
   readonly names?: readonly string[]
+  /** Sites served beside the scripted models', by name: what a spec then installs itself. */
+  readonly sites?: Readonly<Record<string, Record<string, Uint8Array | string>>>
 }
 
 /** The launch environment of `standIns`, with the rig's own stand-ins and certificate kept beside them. */
@@ -89,12 +91,13 @@ function standInEnv (rig: Rig, { dir, certificate, hosts }: NonNullable<LaunchOp
 
 /** Launches the shell, installs the site's standard and pages, orders scripted model `a` before `b`, and starts the hosts. */
 export async function launchModels (options: LaunchOptions = {}): Promise<ModelRun> {
-  const rig = options.rig ?? await startRig({ v1: await withDeclaredTree(scriptedModelBundle()) }, {})
+  const sites = Object.entries(options.sites ?? {})
+  const rig = options.rig ?? await startRig({ v1: await withDeclaredTree(scriptedModelBundle()), ...Object.fromEntries(await Promise.all(sites.map(async ([name, files]) => [name, await withDeclaredTree(files)]))) }, {})
   let app: ElectronApplication | undefined
   try {
     app = await launchPhase(rig, {
-      names: { [MODEL_SITE]: 'v1' },
-      owners: ownedByPublisher(MODEL_SITE),
+      names: { [MODEL_SITE]: 'v1', ...Object.fromEntries(sites.map(([name]) => [name, name])) },
+      owners: ownedByPublisher(MODEL_SITE, ...sites.map(([name]) => name)),
       ...(options.env === undefined && options.standIns === undefined ? {} : { env: { ...options.env, ...(options.standIns === undefined ? {} : standInEnv(rig, options.standIns)) } }),
       ...(options.args === undefined ? {} : { args: options.args }),
       ...(options.reuse === undefined ? {} : { reuse: options.reuse }),

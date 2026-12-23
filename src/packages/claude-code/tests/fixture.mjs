@@ -7,7 +7,7 @@
 //     asks: <file each model question is appended to>, ignoreEffort, apiKeySource, serverFails, slashCommands and skills (what its init lists, whatever the flags say) }
 // Like the real one, it lists no slash command and no skill when started with `--disable-slash-commands`, and answers a turn that begins with a slash as the command it
 // names unless that flag is given. A user turn is a string or content blocks; any other shape of a block, or an empty text block, is answered with the 400 the service gives.
-// Which script runs is named by the user's text, as in `test/integrations/claude-code-fixture.mjs`: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`,
+// Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`,
 // `script:plan-limit`, `script:signed-out`, `script:crash`, `script:long:<n>`, `script:thinking`, `script:thinking-words`, `script:thinking-for:<n>`, `script:retry-for:<n>`
 // and `script:abandon` (a tool call it takes back before it is answered); any other text is answered `You said: <text>`.
 //
