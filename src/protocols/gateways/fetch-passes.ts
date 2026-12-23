@@ -147,6 +147,6 @@ export async function fetchAcrossGateways<T> (
   const error = dropped
     ? new ResolutionError('unverifiable', `${what}: every gateway was dropped this session for sending bytes that failed their hash`, true)
     : new ResolutionError(anyLied ? 'unverifiable' : 'unavailable', `${what}: ${reasons.join('; ') || 'no gateway answered'}`, anyLied)
-  error.plain = plainFailure(network, deps.pool.sources(), reasons, anyLied || dropped)
+  error.plain = plainFailure(network, deps.pool.sources(), reasons, anyLied || dropped ? what : undefined)
   throw error
 }

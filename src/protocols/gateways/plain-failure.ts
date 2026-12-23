@@ -17,15 +17,19 @@ export interface PlainFailure {
   readonly log: string
 }
 
-/** `network` is what would be searched: `IPFS` or `Swarm`. `sources` are the addresses that were asked, `reasons` what each attempt ended with. */
-export function plainFailure (network: 'IPFS' | 'Swarm', sources: readonly string[], reasons: readonly string[], lied: boolean): PlainFailure {
-  return { page: words(network, sources, reasons, lied), log: [...new Set(reasons)].join('; ') || 'no source answered' }
+/**
+ * `network` is what would be searched: `IPFS` or `Swarm`. `sources` are the addresses that were asked, `reasons` what
+ * each attempt ended with. `refused` is set when a source sent what failed its check, and names what was asked: a lie
+ * is told with the content it was about, which the log leaves out.
+ */
+export function plainFailure (network: 'IPFS' | 'Swarm', sources: readonly string[], reasons: readonly string[], refused?: string): PlainFailure {
+  return { page: words(network, sources, reasons, refused), log: [...new Set(reasons)].join('; ') || 'no source answered' }
 }
 
-function words (network: string, sources: readonly string[], reasons: readonly string[], lied: boolean): string {
+function words (network: string, sources: readonly string[], reasons: readonly string[], refused: string | undefined): string {
   const node = sources.length > 0 && sources.every((source) => LOOPBACK.test(source))
   const asked = node ? `the ${network} node on this computer` : `the public ${network} gateways`
-  if (lied) return `What ${asked} sent did not match the content asked for, so none of it was used.`
+  if (refused !== undefined) return `What ${asked} sent for ${refused} did not match it, so none of it was used.`
   const statuses = reasons.map(answered)
   if (statuses.includes(429)) return `${capital(asked)} ${node ? 'is' : 'are'} asking Orivon to slow down. Try again in a little while.`
   // A node's 404 or 5xx is how it says its search for a holder ended with nothing.

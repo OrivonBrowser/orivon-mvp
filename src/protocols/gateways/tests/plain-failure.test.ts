@@ -14,16 +14,18 @@ describe('plainFailure', () => {
     [PUBLIC, ['https://a.gateway answered 429'], 'public IPFS gateways are asking Orivon to slow down'],
     [PUBLIC, [], 'could not reach the public IPFS gateways']
   ])('says what %j answering %j means, with no address or status in it', (sources, reasons, said) => {
-    const { page } = plainFailure('IPFS', sources, reasons, false)
+    const { page } = plainFailure('IPFS', sources, reasons)
     expect(page).toContain(said)
     expect(page).not.toMatch(/https?:|\b\d{3}\b/)
   })
 
   it('keeps every answer for the log, once each', () => {
-    expect(plainFailure('IPFS', NODE, ['x answered 504', 'x answered 504'], false).log).toBe('x answered 504')
+    expect(plainFailure('IPFS', NODE, ['x answered 504', 'x answered 504']).log).toBe('x answered 504')
   })
 
-  it('says a lie was not used', () => {
-    expect(plainFailure('Swarm', PUBLIC, ['lie'], true).page).toContain('did not match')
+  it('says a lie was not used, naming what it was about and leaving that out of the log', () => {
+    const { page, log } = plainFailure('Swarm', PUBLIC, ['lie'], 'chunk abc')
+    expect(page).toContain('sent for chunk abc did not match')
+    expect(log).toBe('lie')
   })
 })
