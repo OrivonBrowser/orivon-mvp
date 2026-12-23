@@ -4,6 +4,8 @@
 // that named contracts is paid by one of them; one that named none, as a Bitcoin deposit's, by anyone, and then the id counts only in the
 // input of the payout, since any contract can write a log. What `status` answers is read here too, and only as far as these shapes allow.
 
+import { BITCOIN_CODE } from '../../../payments/assets.js'
+import { settledAt } from '../../../standards/coins/index.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { TRANSFER_TOPIC } from '../../../wallet/eth/eth-token-calls.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
@@ -153,7 +155,7 @@ async function sentPayout (ports: PaymentPorts, state: LegState, said: StatusAns
     return named === undefined || named.blockNumber < ownBlock ? WAITING : { outcome: 'paid', amount: delivered }
   }
   const confirmations = await ports.btc.confirmations(transaction, signal).catch((): null => null)
-  return confirmations === null || confirmations < 1 ? WAITING : { outcome: 'paid', amount: delivered }
+  return confirmations === null || !settledAt(BITCOIN_CODE, confirmations) ? WAITING : { outcome: 'paid', amount: delivered }
 }
 
 /** What is shown of the payout once the person's own transaction is in the block `ownBlock` (0 for a Bitcoin deposit, which is on another chain than a token or Ether payout). */
