@@ -60,7 +60,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `own-conditions.ts`, `row-actions.ts` | `ownConditionsOf(ctx)` and `rowActionsOf(ctx)`: what a service says of the rows it runs and what a row's page may do beyond every row's, each registered by the service that runs the row (`DESIGN.md`, the section on what a service says of its rows) |
 | `install-plan.ts` | `buildInstallPlan` (what installing would do, and why one is refused; a folder's origin only when its own deps say so), `checkDeclaration` (the checks of one declaration, run on the fly too), `grantsOf` (`planned-grants.ts`) |
 | `payment-checks.ts` | the install rules of a payment integration: routes the browser can carry out, no code reaching keys or payments, every code it uses one its sibling defines |
-| `install-refusals.ts` | the words and code of install refusals |
+| `install-refusals.ts` | words and codes of refusals |
 | `package-names.ts` | who holds each package name (`package-names.json`) while it has a row |
 | `packages.ts`, `package-mark.ts`, `package-commands.ts`, `package-gui-domain.ts` | the rows in packages and each card's mark; requests `packages`, `package`, `packagePicture`, `findPackage`, `addCarried`; the package page's domain |
 | `kept-words.ts`, `kept-bundle.ts` | what a person is told when an unreadable record holds a site's integrations or files; `keptBundleOf`, `movesKeptBundle`: whether a kept record holds a site's files and a change would move them |
