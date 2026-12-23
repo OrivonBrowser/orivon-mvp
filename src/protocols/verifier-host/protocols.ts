@@ -111,7 +111,7 @@ export function offResolver (reason: string | (() => string), protocol: Protocol
 /** Takes the shell's newer word into the config this host was started with, which every off resolver reads as it answers. */
 export function noteStillOff (config: HostConfig, notice: LightClientOffNotice): void {
   if (config.lightClient !== undefined) return
-  Object.assign(config, { lightClientOff: notice.reason, lightClientOffRetryAt: notice.retryAt })
+  Object.assign(config, { lightClientOff: notice.reason, lightClientOffRetryAt: notice.retryAt, lightClientOffCut: notice.cutShort })
 }
 
 /** What the light client's state gives the protocols that prove a name by it. */
@@ -269,7 +269,9 @@ function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { p
     deps.post({ type: 'status', status: { state: 'failed', reason, retryAt: undefined, code: 'own-servers' } })
     return { protocols: ethereumNames(config, deps, { off: reason }), lightClient: undefined }
   }
-  const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)))
+  // Straight from this computer only: a proxy or the tunnel must not be gone round.
+  const alone = config.front === undefined && config.ccipDirect && deps.oneConnection !== undefined ? lightClientFetch(config.lightClient, deps.oneConnection, deps.localFetch, 'the light client') : undefined
+  const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)), alone !== undefined && 'send' in alone ? alone.send : undefined)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
   return { protocols: ethereumNames(config, deps, { provider: lightClient.provider, ccipRequest, servers: lightClient.serverReads, ready: lightClient.ready }), lightClient }
 }

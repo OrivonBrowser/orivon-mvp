@@ -7,12 +7,12 @@
 import { ResolutionError } from '../../resolution/records.js'
 import { withTimeout } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
-import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
+import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, readClocks, setHeliosClockLead } from './clock.js'
 import type { ClockLead } from './clock.js'
 import { UNTRUSTED_REASON, certificateDates, wrongDateReason } from './cert-dates.js'
 import { checkMainnet, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from './endpoint-mask.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, NO_BLOCK_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, noBlockGiven, outOfSync, serverBehindReason } from './helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, CUT_SHORT_REASON, NO_BLOCK_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, failureCode, heliosError, noBlockGiven, outOfSync, serverBehindReason } from './helios-errors.js'
 import { laneNames, publicText } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
@@ -35,6 +35,8 @@ const MAX_RETRY_MS = 5 * 60_000
 export const RETRY_GAP_MS = 5_000
 /** When a page may ask again while the client is still syncing: its load waits for the sync itself. */
 const SYNCING_RETRY_MS = 3_000
+/** When a page asks again on a network that cuts every long answer: only another network, a VPN or a tunnel changes that. */
+const CUT_SHORT_RETRY_MS = 60_000
 const REFRESH_MS = 60_000
 /** How soon a failed refresh tries again -- much sooner than a full
  * `REFRESH_MS` interval, so a transient RPC blip clears well within its own
@@ -122,7 +124,7 @@ function dispatcher (): Dispatcher {
   return dispatch
 }
 
-export function startHeliosLightClient (config: LightClientConfig, plainFetch: WebFetch, report: (message: FromHost) => void, route: 'direct' | TunnelRoute = 'direct', pace: LightClientPace = DIRECT_LIGHT_CLIENT_PACE): LightClient {
+export function startHeliosLightClient (config: LightClientConfig, plainFetch: WebFetch, report: (message: FromHost) => void, route: 'direct' | TunnelRoute = 'direct', pace: LightClientPace = DIRECT_LIGHT_CLIENT_PACE, oneConnection?: WebFetch): LightClient {
   if (!BLOCK_ROOT_PATTERN.test(config.checkpoint)) throw new Error(`not a checkpoint: ${config.checkpoint}`)
   const primary = config.executionRpcs[0]
   if (primary === undefined) throw new Error('no execution RPC configured')
@@ -173,12 +175,31 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
   }
   const reach = firstBeaconReach(beacons, config, report)
+  let confirming = false
+  /** The execution servers' answers to a question about the time are short: one that comes says the network is there, so what it stops is what is long. */
+  const confirmCut = (): void => {
+    if (confirming) return
+    confirming = true
+    // orivon:floating-ok -- `readClocks` never rejects
+    void readClocks(config.executionRpcs, fetch).then(({ readings }) => {
+      confirming = false
+      if (readings.length === 0 || !reach.mayBeCut()) return
+      reach.cutConfirmed()
+      settle()
+    })
+  }
   const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, (server, problem) => {
     noteBeacon(server, problem)
     reach.note(server, problem)
+    // Nothing the client waits for can arrive: a load that waits for it says why now.
+    if (reach.allCut()) settle()
+    else if (reach.mayBeCut()) confirmCut()
   }, {
     hedgeAfterMs: pace.beaconHedgeMs,
     heldBack: reach.heldBack,
+    arrivedWhole: reach.arrivedWhole,
+    ...(config.consensusCut === true && beacons.length > 1 && { cutBefore: [config.consensusRpc] }),
+    ...(oneConnection !== undefined && { oneConnection }),
     hedged: (leader, next) => { console.error(`[verifier] a beacon server (${maskEndpoint(leader)}) has sent nothing for ${String(pace.beaconHedgeMs / 1000)} s; ${maskEndpoint(next)} is asked too`) }
   })
   const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
@@ -396,13 +417,13 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
       // A certificate refused for its dates is why nothing answered, whatever Helios made of it.
       const wrongDate = dates.dateLooksWrong()
       // With no block there is no age to speak of, so no sentence about an old one stands.
-      const said = noBlockGiven(error) ? NO_BLOCK_REASON : plain
+      const said = reach.allCut() ? CUT_SHORT_REASON : noBlockGiven(error) ? NO_BLOCK_REASON : plain
       // Servers signed by nobody trusted are why nothing answered too.
       const untrusted = !wrongDate && dates.signerUntrusted()
       const reason = wrongDate ? wrongDateReason() : untrusted ? UNTRUSTED_REASON : said ?? (trouble === undefined ? clean(message(error)) : `${trouble} (${clean(message(error))})`)
       // Only a failure that is the person's servers' is put on them: a clock, or Orivon's own server, may be why the rest fail.
       const theirs = !wrongDate && !untrusted && plain === undefined && (noMainnet || trouble !== undefined || (config.ownServers?.consensus === true && bootstrapFetchFailed(error)))
-      setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code: wrongDate ? 'wrong-date' : untrusted ? 'certificate-refused' : failureCode(error, measured, noMainnet), ...(measured !== undefined && { clockLeadMs: measured }) })
+      setState({ state: 'failed', reason, retryAt: Date.now() + delay, ...(bootstrapMissing(error) && { bootstrapMissing: true as const }), ...(theirs && { ownServersFailed: true as const }), code: wrongDate ? 'wrong-date' : untrusted ? 'certificate-refused' : reach.allCut() ? 'cut-short' : failureCode(error, measured, noMainnet), ...(measured !== undefined && { clockLeadMs: measured }) })
       failedAt = performance.now()
       const timer = setTimeout(() => {
         next = undefined
@@ -415,6 +436,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   }
   /** Makes the scheduled attempt now: for a load, when the last one ended more than `RETRY_GAP_MS` ago, and at once when `atOnce`. */
   const retryNow = (atOnce = false): void => {
+    if (atOnce) reach.networkBack()
     if (next === undefined || (!atOnce && performance.now() - failedAt < RETRY_GAP_MS)) return
     const { attempt, timer } = next
     clearTimeout(timer)
@@ -433,6 +455,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
 
   const notSynced = (): ResolutionError => {
     // A server of another chain stays one however often it is asked, so that failure does not pass by itself.
+    if (reach.allCut()) return new ResolutionError('not-synced', CUT_SHORT_REASON, false, CUT_SHORT_RETRY_MS)
     const retryInMs = state.state !== 'failed' ? SYNCING_RETRY_MS : noMainnet || state.retryAt === undefined ? undefined : Math.max(0, state.retryAt - Date.now())
     return new ResolutionError('not-synced', notSyncedReason(state), false, retryInMs)
   }
@@ -441,7 +464,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const awaitSync = async (): Promise<void> => {
     begin()
     retryNow()
-    if (state.state !== 'starting' && state.state !== 'syncing') return
+    if ((state.state !== 'starting' && state.state !== 'syncing') || reach.allCut()) return
     let wake: () => void = () => {}
     const settled = new Promise<void>((resolve) => { wake = resolve })
     waiters.add(wake)
@@ -451,6 +474,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
 
   return {
     status: () => state,
+    cutShort: () => !isSynced() && reach.allCut(),
     ready: () => isSynced() ? undefined : awaitSync().then(() => { if (!isSynced()) throw notSynced() }),
     retryNow,
     // Through the lane's own failover, as a request of Helios's goes: the servers now in use, which a start that finds one on another chain changes.
