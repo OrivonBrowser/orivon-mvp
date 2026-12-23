@@ -27,6 +27,7 @@ import type { QuestionResult, QuestionSpec } from '../shell/question/question-sp
 import type { AddressesAfter } from '../wallet/carried-addresses.js'
 import { listedFiles, manifestOf } from '../shipped-bundle/listed-files.js'
 import { answerAsDrawn } from './as-drawn.js'
+import { answeredFromRecord, requiredUseLeftOff } from './carried-answers.js'
 import type { ListedSite } from './listed.js'
 import { overFiles } from './over-files.js'
 import { checkSnapshot } from './snapshot.js'
@@ -105,6 +106,7 @@ async function moveTo (deps: CarriedMoveDeps, listed: ListedSite, origin: string
     ...overFiles(base, deps.userData, origin, files),
     ...deps.vouched(listed, origin, files),
     ask: async (_caller, spec) => answerUpdate(spec),
+    answered: (update, answers) => answeredFromRecord(update, answers, (principal) => base.integrations.grants.get(principal), base.use),
     publisher: async () => ({ ok: true, publisher: listed.site.publisher }),
     hosts: deps.moves.hosts,
     relaunch: deps.moves.relaunch,
@@ -123,15 +125,17 @@ function differs (deps: CarriedMoveDeps, listed: ListedSite, origin: string, hel
 
 /**
  * What `offered` asks of an integration held from `origin` that only the person may answer, or undefined when it asks for nothing of the kind: a program they did not allow as it is described
- * now, which runs as them, or a reach into the wallet it did not have (`reachGrew`). The update question is answered here with nobody there, so such a copy waits for them: the update
+ * now, which runs as them, a reach into the wallet it did not have (`reachGrew`), or a use it now cannot do without that their record does not hold (`requiredUseLeftOff`). The update question is answered here with nobody there, so such a copy waits for them: the update
  * of the site itself asks.
  */
 function onlyThePersonMayAllow (install: Pick<InstallRunDeps, 'integrations' | 'standards'>, origin: string, offered: readonly Integration[]): string | undefined {
-  for (const { builtIn, origin: from, declaration: held } of install.integrations.entries()) {
+  for (const { builtIn, origin: from, declaration: held, principal } of install.integrations.entries()) {
     const next = builtIn || from !== origin || held === undefined ? undefined : offered.find((declaration) => declaration.id === held.id)
     if (held === undefined || next === undefined) continue
     if (runsPrograms(next) && widenedKinds(held.capabilities, next.capabilities).includes('native.run')) return 'it asks to run a program on this computer that only the person may allow'
     if (reachGrew(next.type, plannedUses(held, install.standards), plannedUses(next, install.standards))) return 'it asks for a use of the wallet it did not have, which only the person may allow'
+    const off = principal === undefined ? undefined : requiredUseLeftOff(held, next, install.integrations.grants.get(principal), install.standards)
+    if (off !== undefined) return `it now cannot do without ${off}, which is off or partly off, and only the person may turn it on`
   }
   return undefined
 }

@@ -194,6 +194,18 @@ describe('the move of the earlier model connections into the package', () => {
     expect(await modelCarryOffer(made.deps)()).toBeDefined()
   })
 
+  it('takes back what it wrote when the browser answers that it could not record the word, so nothing returns after the person removes it', async () => {
+    const made = deps()
+    const offer = await offerOf(made.deps)
+    const kept = storage(new Map([[PAID_NAME, 'on']]))
+    const answering = door(offer)
+    const unrecorded: typeof answering = async (input, init) => input === OFFER_DONE ? new Response(null, { status: 500 }) : await answering(input, init)
+    expect(await importCarried({ fetch: unrecorded, kept, sleep: async () => undefined })).toBe('held')
+    expect([...kept.held.keys()]).toEqual([PAID_NAME])
+    expect(existsSync(join(folder, CONNECTIONS_FILE))).toBe(true)
+    expect(await importCarried({ fetch: door(await offerOf(made.deps)), kept, sleep: async () => undefined })).toBe('imported')
+  })
+
   it('moves nothing, and says why, when a secret cannot be opened or sealed or a file cannot be read', async () => {
     const locked = deps({ vault: () => ({ read: async () => ({ state: 'refused' }), has: () => true, remove: async () => undefined }) })
     expect(await modelCarryOffer(locked.deps)()).toBeUndefined()

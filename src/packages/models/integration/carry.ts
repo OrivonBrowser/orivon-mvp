@@ -1,6 +1,6 @@
 // The page's half of the one-time move of what an earlier build kept (`../carry-wire.ts`), run before the connections are read. What the page already holds stands: a connection
 // or a key it has is never written over, and the earlier ones follow its own in their order. The browser is told the page holds them only once every write is done, and forgets
-// its copies only then; a write that fails leaves the storage as it was found, so the next start is offered the same again.
+// its copies only then; a write that fails, or a browser that answers that it could not record the word, leaves the storage as it was found, so the next start is offered the same again.
 import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY_STATUS, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import { OFFER_WAITING, askUntilAnswered } from '../../../integrations/offer-wait.js'
 import { CARRY_VALUE, PAID_SETTING, carryOf } from '../carry-wire.js'
@@ -51,9 +51,9 @@ function writesOf (kept: KeptText, carry: ModelCarry | undefined, paid: string |
 }
 
 async function importOnce ({ fetch, kept }: CarryImportDeps): Promise<CarryOutcome | typeof OFFER_WAITING> {
-  const say = async (ok: boolean): Promise<void> => {
-    await fetch(OFFER_DONE, { method: 'POST', body: JSON.stringify(ok ? { ok, files: [] } : { ok }) }).catch(() => undefined)
-  }
+  /** False when the browser answered that it could not take the word. A request that got no answer is true: the browser may already have removed its copies. */
+  const say = async (ok: boolean): Promise<boolean> =>
+    await fetch(OFFER_DONE, { method: 'POST', body: JSON.stringify(ok ? { ok, files: [] } : { ok }) }).then((answer) => answer.ok, () => true)
   let body: unknown
   try {
     const response = await fetch(OFFER_INDEX)
@@ -72,20 +72,29 @@ async function importOnce ({ fetch, kept }: CarryImportDeps): Promise<CarryOutco
     await say(false)
     return 'held'
   }
-  const written: string[] = []
+  const earlier: Array<readonly [string, string | null]> = []
+  /** The storage as it was found. */
+  const undo = (): void => {
+    for (const [name, before] of earlier) {
+      if (before === null) kept.remove(name)
+      else kept.set(name, before)
+    }
+  }
   try {
     for (const [name, value] of writesOf(kept, carry, typeof paid === 'string' ? paid : undefined)) {
       const before = kept.get(name)
       kept.set(name, value)
-      if (before === null) written.push(name)
+      earlier.push([name, before])
     }
   } catch {
-    for (const name of written) kept.remove(name)
+    undo()
     await say(false)
     return 'held'
   }
-  await say(true)
-  return 'imported'
+  if (await say(true)) return 'imported'
+  // The browser keeps its copies and offers them again, so nothing stays here that the person could remove and then meet again.
+  undo()
+  return 'held'
 }
 
 /** Takes in what the browser offers, if it offers anything; asks again for as long as the browser answers "not ready". */
