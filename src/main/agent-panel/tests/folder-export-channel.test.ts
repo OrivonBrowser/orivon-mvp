@@ -18,6 +18,7 @@ function setup (over: Partial<FolderExportDeps> = {}): { deps: FolderExportDeps,
     removeDirectory: async () => undefined
   }
   const deps: FolderExportDeps = {
+    confirmHidden: async () => true,
     pick: async () => { record.picked += 1; return '/pick' },
     blocked: () => null,
     fs,

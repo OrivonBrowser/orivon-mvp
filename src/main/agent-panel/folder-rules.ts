@@ -55,6 +55,11 @@ export function checkPath (input: string): PathCheck {
   return { ok: true, path }
 }
 
+/** The paths that have a part a file system hides, one that starts with a dot. `.well-known` is a public folder of the web, so it is not one. */
+export function hiddenFiles (paths: readonly string[]): string[] {
+  return paths.filter((path) => path.split('/').some((segment) => segment.startsWith('.') && segment !== '.well-known'))
+}
+
 /** The key two names share when a file system folds letter case, so `A.txt` and `a.txt` cannot both be saved. */
 const foldKey = (path: string): string => path.toLowerCase()
 

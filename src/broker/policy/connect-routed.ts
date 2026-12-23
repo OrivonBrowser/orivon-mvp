@@ -11,7 +11,7 @@
 // (../route/README.md).
 
 import type { OrivonErrorCode, Pattern } from '../../contracts/index.js'
-import { classifyAddress } from './address.js'
+import { canonicalAddress, classifyAddress } from './address.js'
 import { normalizeHost } from './canonical-host.js'
 import { LOCALHOST } from './connect-patterns.js'
 import { checkConnect, connectStillAuthorised } from './connect.js'
@@ -19,6 +19,7 @@ import type { ConnectDenialReason } from './connect.js'
 import { checkConnectSecure } from './connect-secure.js'
 import type { ConnectSecureDenialReason } from './connect-secure.js'
 import { preflightConnect } from './connect-preflight.js'
+import { integrationOfHost } from './principal.js'
 
 export interface RoutedConnectAllowed {
   readonly allowed: true
@@ -44,6 +45,19 @@ export const NO_RESOLVER = async (): Promise<readonly string[]> => {
 export function isLoopbackTarget (host: string): boolean {
   const normalized = normalizeHost(host)
   return normalized === LOCALHOST || classifyAddress(normalized) === 'loopback'
+}
+
+/**
+ * What `key` reaches without its route: this machine, and, for an integration alone, an address of the person's own network written as that literal (RFC 1918 and link-local, unique-local and link-local IPv6),
+ * which no tunnel can carry to it. The grant is still judged, and only a pattern naming that literal covers it (`./connect-patterns.ts`), so a name, a wildcard and a public address keep the route.
+ */
+export function isDirectTarget (key: string, host: string): boolean {
+  if (isLoopbackTarget(host)) return true
+  const normalized = normalizeHost(host)
+  if (integrationOfHost(key) === null || canonicalAddress(normalized) !== normalized) return false
+  const kind = classifyAddress(normalized)
+  // The classes also cover an IPv4 address carried inside an IPv6 one, which this machine would reach by a gateway and not on its own link.
+  return (kind === 'private' || kind === 'link-local') && (!normalized.includes(':') || /^f[cd]|^fe[89ab]/.test(normalized))
 }
 
 export async function checkRoutedConnect (patterns: readonly Pattern[], hostArg: string, port: number): Promise<RoutedConnectDecision> {
