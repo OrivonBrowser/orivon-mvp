@@ -44,6 +44,8 @@ export interface BareWorkerConsentDeps {
 export interface BareWorkerListedState {
   /** False once the person turned it off. */
   readonly on: boolean
+  /** Set when it is off only because the record of what the person turned off was lost. */
+  readonly unsure?: true
 }
 
 export interface BareWorkerConsentStatus {
@@ -275,7 +277,7 @@ export function createBareWorkerConsent (deps: BareWorkerConsentDeps): BareWorke
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    listedState: (origin) => listed(origin) ? { on: !off.has(origin) } : undefined,
+    listedState: (origin) => listed(origin) ? { on: !off.has(origin), ...(off.unsure(origin) ? { unsure: true as const } : {}) } : undefined,
     turnOff (origin) {
       if (!listed(origin) || off.has(origin)) return false
       off.set(origin, true)
