@@ -25,6 +25,7 @@ import { ACCOUNT_DECLARATION_ID, BTC_CRYPTO_DECLARATION_ID, LINKS_DECLARATION_ID
 import { NO_ROUTE_WORDS } from '../../src/packages/wallet/links/plan.js'
 import { WALLET_PACKET } from '../../src/packages/wallet/main/index.js'
 import { BITCOIN_DECLARATION_ID } from '../../src/packages/nodes/integration/declaration.js'
+import { TRANSFER_DECLARATION_ID } from '../../src/packages/wallet/transfer/declaration.js'
 import { NODES_PACKET } from '../../src/packages/nodes/main/index.js'
 import { shortAddress } from '../../src/main/wallet/wallet-popover-view.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
@@ -67,11 +68,11 @@ let rig: Rig
 let listing: Listing
 const scratch: string[] = []
 /**
- * The wallet packet listing what a payment from a link needs and nothing more: the Account that signs it, the Bitcoin Crypto, the Native SegWit list its address comes from and the links row. A first start
+ * The wallet packet listing what a payment from a link needs and nothing more: the Account that signs it, the Bitcoin Crypto, the Native SegWit list its address comes from, the links row and the direct transfer that offers the route. A first start
  * runs a page host for each row, and the listing keeps the start light enough for each list to describe itself in time. The links row starts as any added row does, idle until chosen: the build's own choice
  * of the row for `bitcoin:` is the ordinary listing's, which `e2e-pay-request.test.ts` runs.
  */
-const LINKS_PACKET = { ...WALLET_PACKET, ids: [ACCOUNT_DECLARATION_ID, BTC_CRYPTO_DECLARATION_ID, 'btc-bip84', LINKS_DECLARATION_ID], starts: {} }
+const LINKS_PACKET = { ...WALLET_PACKET, ids: [ACCOUNT_DECLARATION_ID, BTC_CRYPTO_DECLARATION_ID, 'btc-bip84', LINKS_DECLARATION_ID, TRANSFER_DECLARATION_ID], starts: {} }
 /** The nodes packet listing the Bitcoin node alone: the payment's route reads the balance from a node and the signed transaction is sent to one, and no route reads or sends without it. */
 const NODE_PACKET = { ...NODES_PACKET, ids: [BITCOIN_DECLARATION_ID] }
 const OWNER = WALLET_PACKET.publisher.kind === 'owner' ? WALLET_PACKET.publisher.owner : ''
