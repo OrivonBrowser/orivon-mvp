@@ -391,6 +391,14 @@ the row back; the porting skill keeps both sides.
 | `navigation-keeps-the-referrer` | A link, a form, a script's `location.assign` or a `window.open` that takes a tab into another session (an installed app's own, or the profile of a site's tunnel) reaches the page with the referrer Chromium would have sent for that navigation, in `document.referrer` and the `Referer` header: the document's policy, a link's `rel="noreferrer"` and `referrerpolicy`, and a form's own rules decide, and it is never more than Chromium sends; where the policy cannot be told it is none | apps that read where a visitor came from, sign-in and payment flows that check the referrer, analytics | - | [`e2e-navigation-referrer`](../tabs/e2e-navigation-referrer.test.ts) |
 | `manifest-support-link-in-site-panel` | A site whose manifest names `support.issues` has "Report a problem with this site" in its site panel, installed or not, and it opens that `https://` address in a new tab; a manifest that names none shows no such row | an app whose publisher takes problem reports on a tracker of its own | every port | [`e2e-site-info-support-link`](../sites/e2e-site-info-support-link.test.ts) |
 
+## A site's own Bare worker
+
+| Id | Behaviour | Apps that rely on it | Ports | Proven by |
+|---|---|---|---|---|
+| `site-bare-worker-runs` | A cross-origin isolated site that ships its Bare worker as a WebAssembly program in `bare/` (`worker.json`, the program, one bundle for each entry) gets that worker from the `bare-sidecar` package, in the page's own sandbox and asking no permission of its own: a stream both ways, standard output and error, the exit code, `kill()`, and the site's own files | Pear desktop apps, and any app that starts a Bare worker through `bare-sidecar` | none | [`e2e-app-site-bare-worker`](e2e-app-site-bare-worker.test.ts) |
+| `site-bare-worker-changed-program` | A program or bundle of `bare/` whose bytes do not have the SHA-256 `worker.json` names does not run: the start fails with an error that says so | apps that publish their worker | none | [`e2e-app-site-bare-worker`](e2e-app-site-bare-worker.test.ts) |
+| `site-bare-worker-needs-isolation` | In a site that is not cross-origin isolated the start fails with an error that says the site must declare `crossOriginIsolated` | apps that ship a WebAssembly worker | none | [`e2e-app-site-bare-worker`](e2e-app-site-bare-worker.test.ts) |
+
 ## Capability coverage
 
 Every capability kind in `src/contracts/manifest.ts` has a line here: the rows that say what an app can count
