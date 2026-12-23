@@ -17,7 +17,7 @@ import { installed, OTHER_ORIGIN } from './support.js'
 import { FUNCTIONS, NAMESPACE, OTHER, REGISTRY, SIGNATURES, describing, plain, resolverOf } from './name-call-world.js'
 
 const FILES = { 'resolver.html': '<!doctype html><title>resolver</title>' }
-const ROW = 'Reads calls to 2 contracts on Ethereum for .demo names, once your Web3 Score providers check it'
+const ROW = 'Reads calls to 2 contracts on the main network for .demo names, once your Web3 Score providers check it'
 
 const rigs: Rig[] = []
 afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); vi.restoreAllMocks() })

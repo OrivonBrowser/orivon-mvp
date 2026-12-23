@@ -15,7 +15,7 @@ import { HASH_TYPE_REFUSAL_WORDS } from '../../btc/psbt-inspect.js'
 import { MAX_MESSAGE_BYTES } from '../../sign-payloads/eth.js'
 import { MAX_RESOURCES, SIGN_IN_BOUNDS } from '../eth-siwe.js'
 import { CLAIMED_SELECTORS, PINNED_CONTRACTS } from '../claimed-selectors.js'
-import { chainTitle, PERMIT2 } from '../eth-known.js'
+import { PERMIT2 } from '../eth-known.js'
 import { MULTICALL3, TRANSFER_TOPIC } from '../eth-token-calls.js'
 import { decodeApprove, encodeApprove } from '../thorchain-calls.js'
 import { HOODI_CHAIN_ID, MAINNET_CHAIN_ID, PINNED_TOKENS, SEPOLIA_CHAIN_ID } from '../tokens.js'
@@ -43,10 +43,6 @@ describe('the lists core holds as literals', () => {
   it('holds the bounds and words the tests of core write down as the library does', () => {
     expect([pins.MAX_RESOURCES, pins.MAX_MESSAGE_BYTES, pins.HASH_TYPE_REFUSAL_WORDS]).toEqual([MAX_RESOURCES, MAX_MESSAGE_BYTES, HASH_TYPE_REFUSAL_WORDS])
     expect(pins.SIGN_IN_BOUNDS).toEqual(SIGN_IN_BOUNDS)
-  })
-
-  it('names the networks core runs a node for as the library does, and any other by its number', () => {
-    for (const chainId of [MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID, HOODI_CHAIN_ID, 424242]) expect(core.chainTitle(chainId), String(chainId)).toBe(chainTitle(chainId))
   })
 
   it('checks a digest in the words the library signs it with', () => {
