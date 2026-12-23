@@ -5,10 +5,11 @@ import { NOT_RATED } from '../../trust/operation-mix.js'
 import type { CopyRead, OperationMix } from '../../trust/operation-mix.js'
 import { addressOfCaip10, evmChainNumber } from '../../trust/operation-subject.js'
 import type { SignRequest } from '../../wallet/account.js'
-import type { AnsweredKey } from '../../wallet/crypto.js'
+import type { AnsweredKey, CryptoFacts, CryptoIdentity } from '../../wallet/crypto.js'
 import { riskLevelOf } from '../consent/risk-scale.js'
 import { cleanLine } from '../shell/confirm-sheet/clean-line.js'
-import type { ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { providerNameShown } from '../../trust/provider-name.js'
+import type { ConfirmChip, ConfirmFacts, ConfirmRow, ReadBy } from '../shell/confirm-sheet/confirm-spec.js'
 import { originOf } from './asking-place.js'
 import { UNREADABLE_FACTS, withAsks, withCautions, withNotes, withRows, withSpenderNamed, withinRows } from './confirm-facts.js'
 import type { About, CryptoClient, Reading, Told } from './crypto-client.js'
@@ -18,7 +19,6 @@ import { rateSubjects } from './operation-rating.js'
 import type { PublishedAddresses } from './published-seat.js'
 import { tellNamesChanged } from './name-change-forget.js'
 import { providersOwnWords } from './provider-words.js'
-import { quoted, readByOf } from './read-facts.js'
 import type { RequestReading, SignFlowDeps } from './sign-flow.js'
 import { mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
@@ -59,6 +59,18 @@ export type CryptoRequestReading = RequestReading & {
   readonly conditions: readonly string[]
   /** Nothing could be read of the request: the facts say so and are nobody's. */
   readonly unread?: true
+}
+
+/** The facts a Crypto answered, drawn as an integration's words: every row is the request's own and never the shell's, whatever its label says, and every chip is the Crypto's and never one of the browser's flags. */
+const quoted = (facts: CryptoFacts): ConfirmFacts => ({
+  headline: facts.headline,
+  rows: facts.rows.map((row): ConfirmRow => ({ label: row.label, value: row.value, payload: true })),
+  chips: facts.chips.map((chip): ConfirmChip => ({ kind: chip.kind, text: chip.text, quoted: true }))
+})
+
+/** Who read a request: the browser's own code under its row's name, or an integration under the name it gave itself, qualified when that name would pass for the browser's, with the level its row holds. */
+function readByOf (deps: Pick<SignFlowDeps, 'levelOfRow'>, by: CryptoIdentity): ReadBy {
+  return { name: by.browser ? by.name : providerNameShown(by.name, []), level: deps.levelOfRow?.(by.id) ?? null, quoted: !by.browser }
 }
 
 /** The same code at another address, as the Crypto proves it. */

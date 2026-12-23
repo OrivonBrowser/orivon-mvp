@@ -1,5 +1,5 @@
-// How a report reads the calls that change the names a name system holds, without importing the code that makes them: the wallet's name-call sheet (`../wallet/name-call-sheet.ts`)
-// counts each declared call it reads, once, as it reads it. Counts only: a name, an address, a value, a contract or a transaction has no place in a report. The words belong to what
+// How a report reads the calls that change the names a name system holds, without importing the code that makes them: the wallet counts whether a signed change was seen to
+// land (`../wallet/name-change-forget.ts`). Counts only: a name, an address, a value, a contract or a transaction has no place in a report. The words belong to what
 // the browser itself sees of a call (how its reading ended, what the node showed), never to a name system: the report says how many were asked and how each was judged, and the
 // answering integration's own account of what it did is its own.
 

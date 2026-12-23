@@ -1,17 +1,11 @@
-// The part of a signature or a private-message call after the request is prepared and before the Crypto finishes it:
-// read what it says, rate it, ask the person on the right tab, and only on Confirm, for a call somebody still waits on,
-// let the Account use the key and write that it did. The facts are what the Crypto that prepared the request reads of it
-// (`CryptoProvider.read`), shown under its name, and the rating and the shell's own lines are read from the bytes the Account will
-// hash and from nothing a page said. Nothing is signed for an answer that came after the call ended.
+// The part of a signature or a private-message call after the request is prepared and before the Crypto finishes it: ask the person on the right tab, and only on Confirm,
+// for a call somebody still waits on, let the Account use the key and write that it did. What the sheet says of the request is read before it gets here
+// (`crypto-reading.ts`, `sign-many.ts`). Nothing is signed for an answer that came after the call ended.
 import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
-import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
-import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
-import type { CryptoProvider, PlainValue } from '../../wallet/crypto.js'
-import type { EthDecoderContext } from '../../wallet/eth/eth-decoder.js'
-import { screenPayload } from '../../wallet/policy/sign-screening.js'
+import type { AccountRefusal, SignRequest } from '../../wallet/account.js'
+import type { PlainValue } from '../../wallet/crypto.js'
 import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
-import { riskLevelOf } from '../consent/risk-scale.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { AnchoredConfirmation, AskAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
@@ -22,29 +16,17 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { ScoreSubject } from '../browsing/operation-score.js'
-import { pinKeysFor, tellSaid } from './answer-finish.js'
+import { tellSaid } from './answer-finish.js'
 import type { Finish, Judged } from './answer-finish.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
-import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings, withinRows } from './confirm-facts.js'
-import type { FactsStyle } from './confirm-facts.js'
-import { readFacts } from './read-facts.js'
-import { applyWords, readCall, sayWords } from './explained-sheet.js'
-import { readNamedCall, withChangedCodeDanger } from './name-call-sheet.js'
-import { tellNameChange } from './name-change-forget.js'
+import { withNotes } from './confirm-facts.js'
 import type { NameLandingRead } from './name-change-forget.js'
-import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
-import type { DecodeRequest } from './wallet-decode.js'
-import type { NameCallStart } from './name-call-context.js'
 import { heldKeyState, mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
-/** What the `encrypt` group of the NOSTR_0_1 module is rated at (`risk: 8`), which is also its confirmation's level. */
-export const CIPHER_RISK = riskLevelOf(8)
-
 export interface SignFlowDeps {
-  readonly decode: DecodeRequest
   readonly scoreOf: ScoreOf
   /** The score of a subject a Crypto named (`../browsing/operation-score.ts`); left out, a `caip10:` subject is scored by `scoreOf` and any other reads "not rated". */
   readonly scoreSubject?: ScoreSubject
@@ -81,49 +63,18 @@ export interface Common {
   readonly confirmLabel?: string
 }
 
-export interface SignJob extends Common {
-  readonly request: SignRequest
-  /**
-   * The Crypto that prepared `request`, which reads it for the sheet and is named as its reader. Left out for a request no Crypto of the wallet made: its facts are the browser's own
-   * decoder's and no reader is named.
-   */
-  readonly crypto?: Pick<CryptoProvider, 'read' | 'by'>
-  /** Judges what the Account answered while the sheet is still open: the wallet's check of the payload type, then the Crypto's finish. */
-  readonly finish: Finish
-  readonly style: FactsStyle
-  /** What only the wallet knows about a Bitcoin payment. */
-  readonly btc?: BtcDecoderContext
-  /** What only the wallet knows about an Ethereum request: the name a resolver call changes. */
-  readonly eth?: EthDecoderContext
-  /** A call to a contract a name system's integration declared, found in the bytes being signed. */
-  readonly nameCall?: NameCallStart
-  /** The facts shown when the code's decoder gives none, in place of the wallet's own: a code the wallet does not read at all words its own refusal to. */
-  readonly unreadable?: ConfirmFacts
-  /** Rows the shell itself adds about the request, such as where it stands among the transactions of its address; drawn as the shell's, not as the request's. */
-  readonly rows?: readonly ConfirmRow[]
-  /** Words that came with the request and are no part of its bytes (a payment link's label), drawn after the facts as the request's own. */
-  readonly notes?: readonly ConfirmRow[]
-  /** Cautions the shell adds, drawn as caution chips after any danger chip: what only the shell knows and the bytes do not say. */
-  readonly cautions?: readonly string[]
-  /** Asked after the person's last Confirm and the key check, and before the key is used; words from it stop the call, `denied`. */
-  readonly recheck?: Recheck
-  /** What the sheet says while `recheck` runs; the wording of `READING_AGAIN` when left out. */
-  readonly rechecking?: string
-  /** Whether the send this signature is for is still the one the wallet holds; asked after `recheck`, and the call ends `denied` once it is not. */
-  readonly stillHeld?: () => boolean
-  /** Told once the person confirmed, before anything is asked of the Account: from then on the request waits for the Account, not for the person. */
-  readonly onConfirm?: () => void
-}
-
-export interface CipherJob extends Common {
-  readonly request: CipherRequest
-  /** The facts of the call, from the Nostr decoder's own reading of it. */
-  readonly factsPayload: Uint8Array
-}
-
 type Sheet = Confirmation | AnchoredConfirmation
 
 type LogHeader = Pick<SigningLogEntry, 'kind' | 'operation' | 'scheme' | 'path' | 'headline'>
+
+export interface AsGivenJob extends Common {
+  readonly request: SignRequest
+  readonly facts: ConfirmFacts
+  /** Words that came with the request and are no part of its bytes, drawn after the facts as the request's own. */
+  readonly notes?: readonly ConfirmRow[]
+  /** Judges what the Account answered while the sheet is still open. */
+  readonly finish: Finish
+}
 
 /** A place the person can be asked at. */
 export type AskPlace = Exclude<Place, { readonly kind: 'none' }>
@@ -389,76 +340,11 @@ export interface RequestReading {
   readonly explained?: ConfirmExplained
 }
 
-/** Reads a prepared request: the facts its Crypto answers, the screening and the contract's score, each falling back as it must when it cannot answer. */
-export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'context' | 'code' | 'request' | 'style' | 'btc' | 'eth' | 'nameCall' | 'unreadable' | 'rows' | 'notes' | 'cautions' | 'crypto'>): Promise<RequestReading> {
-  const { session, context, request } = job
-  const say = saying(deps)
-  const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
-  // A call to a declared name-system contract is rated and read together with the node's look at it; every other call is decoded and rated as it was.
-  const named = job.nameCall === undefined ? undefined : await readNamedCall({ start: job.nameCall, screening, scoreOf: deps.scoreOf, session, context, say, now: deps.now })
-  const eth = named?.nameCall === undefined ? job.eth : { ...job.eth, nameCall: named.nameCall }
-  const given = await readFacts(deps, job, { ...(job.btc === undefined ? {} : { btc: job.btc }), ...(eth === undefined ? {} : { eth }) })
-  mustBeWanted(context)
-  const decoded = given !== undefined ? withWarnings(given.facts, screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
-  const read = named?.changed === true ? withChangedCodeDanger(decoded) : decoded
-  // What the browser's own reading warns of is drawn as the browser's whatever the Crypto that gave the facts wrote; a request nothing could read has no such lines.
-  const readingCautions = given === undefined ? [] : screening.readingWarnings ?? []
-  const asRead = withNotes(withRows(withCautions(read, [...job.cautions ?? [], ...readingCautions]), [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
-  const rating = named?.rating ?? await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
-  // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
-  const called = given !== undefined && screening.call !== undefined && screening.contract !== undefined
-    ? readCall({ rating, contract: screening.contract.address, call: screening.call, signer: session.text, base: screening.risk })
-    : undefined
-  if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
-  const words = called?.words
-  const readBy = given?.readBy
-  const facts = withinRows(withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address))
-  return {
-    facts,
-    ...(readBy === undefined ? {} : { readBy }),
-    risk: given === undefined ? 'severe' : called?.risk.risk ?? screening.risk,
-    score: rating.score,
-    ...(words?.kind === 'explained' ? { explained: words.explained } : {})
-  }
-}
-
-/** What the Crypto made of the signature of a prepared request (the signature itself for a request no Crypto of the wallet made), once the person confirmed it and the wallet judged the Account's answer. */
-export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise<PlainValue> {
-  const { session, context, request } = job
-  // The keys the check of the answer will read are asked for now, so that the person confirms a request the wallet will be able to judge.
-  await pinKeysFor(session, request)
-  mustBeWanted(context)
-  const reading = await readRequest(deps, job)
-  const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
-  const signed = await confirmed(deps, {
-    session,
-    context,
-    spec,
-    place,
-    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: reading.facts.headline },
-    ...(job.recheck === undefined ? {} : { recheck: job.recheck }),
-    ...(job.rechecking === undefined ? {} : { rechecking: job.rechecking }),
-    ...(job.stillHeld === undefined ? {} : { stillHeld: job.stillHeld }),
-    ...(job.onConfirm === undefined ? {} : { onConfirm: job.onConfirm }),
-    act: async (signal) => {
-      const result = await session.account.accountOperate(session.address.accountId, request, { serving: context, signal })
-      if (!result.ok) return result
-      // An answer that came after the work was cut short is neither judged nor counted against the Account.
-      if (signal.aborted) return CUT_SHORT
-      const judged = await job.finish(result.signature)
-      return signal.aborted ? CUT_SHORT : answered(deps, session, judged)
-    }
-  })
-  // The call is a declared name call the person confirmed and the Account signed: the names it carries are not what the browser kept of them.
-  tellNameChange(deps.nameChanged, job.nameCall, session.root)
-  return signed
-}
-
 /**
  * A signature for a coin a site defines itself: the request is shown as the bytes it is and asked at Severe, since nothing in the browser reads that coin. The site's own code receives the
  * answer, so `finish` judges it first: it is a signature of the digest by the key of the path, or it reaches nobody and counts against the Account.
  */
-export async function confirmAndSignAsGiven (deps: SignFlowDeps, job: Common & Pick<SignJob, 'request' | 'notes' | 'finish'> & { readonly facts: ConfirmFacts }): Promise<PlainValue> {
+export async function confirmAndSignAsGiven (deps: SignFlowDeps, job: AsGivenJob): Promise<PlainValue> {
   const { session, context, request } = job
   const { spec, place } = await frame(deps, job, withNotes(job.facts, job.notes ?? []), 'severe', 'not rated')
   return await confirmed(deps, {
@@ -473,27 +359,6 @@ export async function confirmAndSignAsGiven (deps: SignFlowDeps, job: Common & P
       if (signal.aborted) return CUT_SHORT
       const judged = await job.finish(result.signature)
       return signal.aborted ? CUT_SHORT : answered(deps, session, judged)
-    }
-  })
-}
-
-/** The result of a prepared private-message call, once the person confirmed it. The log line holds neither text. */
-export async function confirmAndCipher (deps: SignFlowDeps, job: CipherJob): Promise<Extract<CipherResult, { ok: true }>> {
-  const { session, context, request } = job
-  const outcome = await deps.decode(job.code, job.factsPayload)
-  mustBeWanted(context)
-  const facts = outcome.ok ? factsFromLine(outcome.facts, 'sentences') : UNREADABLE_FACTS
-  const { spec, place } = await frame(deps, job, facts, outcome.ok ? CIPHER_RISK : 'severe', 'not rated')
-  return await confirmed(deps, {
-    session,
-    context,
-    spec,
-    place,
-    entry: { kind: 'cipher', operation: request.direction, scheme: request.scheme, path: request.path },
-    act: async (signal) => {
-      const result = await session.account.accountCipher(session.address.accountId, request, { serving: context, signal })
-      if (!result.ok) return result
-      return signal.aborted ? CUT_SHORT : { ok: true, value: result }
     }
   })
 }
