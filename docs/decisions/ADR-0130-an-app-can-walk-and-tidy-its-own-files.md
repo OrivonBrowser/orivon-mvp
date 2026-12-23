@@ -1,9 +1,9 @@
-# ADR-TBD: an app can list its own files folder, walk it in one call a folder, and hold 1,024 files open
+# ADR-0130: an app can list its own files folder, walk it in one call a folder, and hold 1,024 files open
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-23
 - **Type:** architecture
-- **Decided by:** AI recommendation, awaiting the owner
+- **Decided by:** AI recommendation accepted by default
 
 ## Decision
 
@@ -32,13 +32,16 @@ removal that fails on a folder with something in it; databases and sync tools ke
 ## Reasoning
 
 Each addition gives an app nothing it could not reach before by more calls, except dates and the higher count, both
-bounded. Electron's main process raises its descriptor limit to the system's hard limit (measured on Linux: 1,024
-soft became 1,048,576), so the pool is a small share of it.
+bounded. Every open file is one the browser's own process holds, and the pool fits in what each system lets it have:
+opening one file until refused, that process got 8,187 on Windows and 10,134 on macOS, and all of 12,000 on Linux,
+where Electron raises its limit to the system's hard one (1,048,576).
 
 ## Consequences
 
 - The sum of open files is bounded by 4,096 plus 64 for each origin that holds an `fs` grant.
-- A system whose hard limit is a few thousand would need the pool lowered; macOS and Windows are not measured.
+- A system whose hard limit is a few thousand would need the pool lowered. The end-to-end spec opens as many files as
+  the pool holds in the browser's process, so a run on such a system says so.
+- `utimes` takes no date after 7 February 2106: Windows reads a later one back wrapped round.
 - `utimes` sets `atime`, which `FileStat` does not report.
 - The page's synchronous twin gains `rmdir` and `utimes`, and `readdir` there takes `kinds`.
 - `utimes` is not on a picked folder.

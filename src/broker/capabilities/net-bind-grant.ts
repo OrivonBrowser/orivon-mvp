@@ -28,13 +28,12 @@ export function requestedFamily (family: unknown, method: string): IpFamily {
 
 /**
  * `family` and a chosen address as the trailing arguments of the injected bind or listen: none for
- * IPv4, which they take as their default, and for IPv6 alone also `ownsIpv4`,
- * whether the origin itself holds a port on IPv4.
+ * IPv4 with no address, which they take as their default, else the family and `ownsIpv4`, the
+ * scope at which the origin itself holds a port on IPv4.
  */
-export function familyArgument (family: IpFamily, ownsIpv4: (port: number) => boolean, address?: string): [family?: IpFamily, ownsIpv4?: ((port: number) => boolean) | undefined, address?: string] {
-  if (address !== undefined) return [family, family === 'ipv6' ? ownsIpv4 : undefined, address]
-  if (family === 'ipv4') return []
-  return family === 'ipv6' ? [family, ownsIpv4] : [family]
+export function familyArgument (family: IpFamily, ownsIpv4: (port: number) => BindScope | undefined, address?: string): [family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string] {
+  if (address !== undefined) return [family, ownsIpv4, address]
+  return family === 'ipv4' ? [] : [family, ownsIpv4]
 }
 
 /**

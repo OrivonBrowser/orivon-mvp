@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { createBroker } from '../index.js'
 import { nodeFs } from '../adapters/node-adapters.js'
+import { modeOf } from '../adapters/node-fs-adapter.js'
+import { assertFileMode } from '../capabilities/fs-entries.js'
 import { isOrivonErrorLike } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
@@ -319,6 +321,14 @@ describe('chmod', () => {
       expect(codes(await rejection(broker.fs.chmod(APP, path, 0o700)))).toEqual({ code: 'denied' })
     }
     expect(await diskMode(target)).toBe(before)
+  })
+
+  it("answers a folder's mode on Windows as one it takes back, and every other as the system has it", () => {
+    const stats = (mode: number, directory: boolean): Parameters<typeof modeOf>[0] => ({ mode, isDirectory: () => directory })
+    const folder = modeOf(stats(0o40666, true), 'win32')
+    expect(folder).toBe(0o777)
+    expect(() => { assertFileMode(folder, true) }).not.toThrow()
+    expect([modeOf(stats(0o100666, false), 'win32'), modeOf(stats(0o100444, false), 'win32'), modeOf(stats(0o40750, true), 'linux')]).toEqual([0o666, 0o444, 0o750])
   })
 
   it('says no mode for what the person picked, a folder or a file', async () => {

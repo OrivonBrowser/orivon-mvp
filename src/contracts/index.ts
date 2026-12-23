@@ -35,6 +35,9 @@ export type {
   FileStat,
   DirectoryEntry,
   DirectoryHandle,
+  FolderChange,
+  FolderWatch,
+  FolderWatchOptions,
   IdentityHandle,
   WebContext
 } from './handles.js'
@@ -78,6 +81,9 @@ export type {
   IpFamily,
   ListenAddress,
   OutgoingPort,
+  ResolveOptions,
+  DnsRecord,
+  DnsRecordType,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope

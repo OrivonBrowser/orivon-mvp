@@ -50,6 +50,27 @@ it('[app:file-calls-past-the-rate-wait] a burst of file calls past the rate is a
     expect(outcome.answered).toBe(1500)
     // Past the first eight hundred the calls are spaced out rather than let through at once.
     expect(outcome.ms).toBeGreaterThan(300)
+
+    // A page that leaves while its opens wait: its files are closed once, as it goes, so none may be opened after that.
+    await pageCall(server, view, async () => {
+      const fs = (window as unknown as { orivon: { fs: { open: (path: string, flags: string) => Promise<unknown> } } }).orivon.fs
+      // Started after this call has answered, which the page leaving would end.
+      setTimeout(() => {
+        for (let i = 0; i < 1_800; i++) void fs.open('d/a', 'r').catch(() => {})
+        setTimeout(() => { location.href = 'about:blank' }, 100)
+      }, 500)
+      return true
+    })
+    await expect.poll(() => view.url(), { timeout: 10_000 }).toBe('about:blank')
+    // Longer than an open may wait for its turn.
+    await new Promise<void>((resolve) => { setTimeout(resolve, 1_500) })
+    if (process.platform === 'linux') {
+      const held = await app.evaluate(() => {
+        const { readdirSync, readlinkSync } = process.getBuiltinModule('node:fs')
+        return readdirSync('/proc/self/fd').filter((fd) => { try { return readlinkSync(`/proc/self/fd/${fd}`).endsWith('/d/a') } catch { return false } }).length
+      })
+      expect(held).toBe(0)
+    }
   } finally {
     await closeElectron(app)
   }

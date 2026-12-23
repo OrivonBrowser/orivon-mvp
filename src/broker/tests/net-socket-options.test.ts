@@ -65,6 +65,28 @@ describe('a chosen listen address', () => {
     }
   })
 
+  it('takes no port another site holds, on whatever address', async () => {
+    const { broker } = await granted({}, [APP, OTHER])
+    await broker.net.listen(APP, { port: 7000 })
+    await broker.net.udpBind(APP, { port: 7100 })
+    const taken = { code: 'limit', platformCode: 'EADDRINUSE' }
+    await expect(broker.net.listen(OTHER, { port: 7000, address: '127.0.0.2' })).rejects.toMatchObject(taken)
+    await expect(broker.net.udpBind(OTHER, { port: 7100, address: '127.0.0.2' })).rejects.toMatchObject(taken)
+  })
+
+  it('on another address holds nothing on 127.0.0.1 for the site\'s own IPv6 bind to claim', async () => {
+    let own: unknown = 'unasked'
+    const { broker } = await granted({
+      listen: async (...args) => { own = args[4]?.(7000) ?? own; return okListenedServer({ localPort: 7000 }) }
+    })
+    await broker.net.listen(APP, { port: 7000, address: '127.0.0.2' })
+    await broker.net.listen(APP, { port: 7000, family: 'ipv6' })
+    expect(own).toBe('unasked')
+    await broker.net.listen(APP, { port: 7000 })
+    await broker.net.listen(APP, { port: 7000, family: 'ipv6' })
+    expect(own).toBe('local')
+  })
+
   it('asks the grant of the scope first', async () => {
     const { broker } = await granted()
     await expect(broker.net.listen(APP, { port: 9999, address: '10.9.9.9' })).rejects.toMatchObject({ code: 'denied' })

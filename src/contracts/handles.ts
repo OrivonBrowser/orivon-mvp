@@ -42,9 +42,10 @@
 import type { OrivonErrorCode } from './errors.js'
 import type { Datagram, SendRefusal } from './datagram.js'
 import type { DirectoryEntry, FileStat } from './fs-entries.js'
+import type { FolderChange, FolderWatch, FolderWatchOptions } from './fs-watch.js'
 
 export type { Datagram, SendRefusal }
-export type { DirectoryEntry, FileStat }
+export type { DirectoryEntry, FileStat, FolderChange, FolderWatch, FolderWatchOptions }
 
 /** The base every handle returned by `orivon.*` shares. */
 export interface Handle {
@@ -415,6 +416,12 @@ export interface DirectoryHandle extends Handle {
   writeFile(path: string, data: Uint8Array): Promise<void>
   /** Positional access rooted inside this folder -- same shape as `OrivonFs.open`, for the same reason: piece N of a torrent lands at offset N * pieceLength, not appended sequentially. */
   open(path: string, flags: string): Promise<FileHandle>
+  /**
+   * Hears changes inside this folder, other programs' included (./fs-watch.js), without asking again and again.
+   * Rejects 'notFound' for a path that is no folder, and 'limit' past `LIMITS.watchedFolders`, on Linux with every folder
+   * below a `recursive` one counted: an app then lists the folder from time to time instead. `undefined` on a browser without it.
+   */
+  watch(opts?: FolderWatchOptions): Promise<FolderWatch>
 }
 
 /**

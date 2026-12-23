@@ -19,10 +19,12 @@
  * How often an origin may call is bounded too, and by no value here. Past its
  * rate, a call that names a file (`fs.*` and `DirectoryHandle`'s) or works on
  * an open handle is answered late: it waits for its turn, at most a second,
- * and only then rejects 'limit'. A read or write of a large whole file counts
- * as many calls. A synchronous call cannot wait and is refused at once, as is
- * every other call. An app has nothing to detect: handle 'limit' as before,
- * and it is met less often.
+ * and only then rejects 'limit'. A long listing, and a read or write of a
+ * large whole file, count as many calls and run a few at a time: one that is
+ * still waiting when a file call's time is up rejects 'timeout', and one past
+ * how many calls, or how many bytes to write, may wait rejects 'limit' at once.
+ * A synchronous call cannot wait and is refused at once, as is every other
+ * call. An app has nothing to detect: handle 'limit' and 'timeout' as before.
  */
 export const LIMITS = {
   /**
@@ -55,8 +57,18 @@ export const LIMITS = {
   sharedFileHandles: 4096,
   /** See `concurrentFileHandles`. */
   guaranteedFileHandles: 64,
-  /** The latest date `OrivonFs.utimes` takes, in milliseconds since 1970: the last one every supported system can store. */
-  maxFileTimeMs: 9_223_372_036_854,
+  /**
+   * The latest date `OrivonFs.utimes` takes, in milliseconds since 1970 (7 February 2106): the last one that `stat`
+   * reads back as it was set on every supported system. Windows answers a later one wrapped round.
+   */
+  maxFileTimeMs: 4_294_967_295_000,
+  /**
+   * Folders one origin may have watched at once (`DirectoryHandle.watch`). On Linux every folder under a `recursive`
+   * watch counts, since the system keeps a watch for each and every program of the person shares one supply of them;
+   * elsewhere such a watch is one.
+   * PROVISIONAL: AI-chosen, awaiting owner confirmation -- `docs/decisions/decision-log.md`.
+   */
+  watchedFolders: 4096,
   /**
    * At most this many of one origin's operations run at once. Past it an
    * operation waits for a slot in a per-origin FIFO bounded in length

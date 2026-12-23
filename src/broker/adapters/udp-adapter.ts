@@ -16,6 +16,7 @@ import type { PortRange } from '../policy/bind.js'
 import { errnoOf, fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { bindFamilies, withoutZone } from './family-bind.js'
+import type { OwnsIpv4 } from './family-bind.js'
 import { createHopLimitedSend } from './udp-hop-limit.js'
 import { askReceiveBuffer } from './udp-receive-buffer.js'
 
@@ -145,12 +146,12 @@ export async function bindUdp (
   signal: AbortSignal,
   scope: BindScope,
   family: IpFamily = 'ipv4',
-  ownsIpv4?: (port: number) => boolean,
+  ownsIpv4?: OwnsIpv4,
   chosenAddress?: string,
   windowBytes: number = LIMITS.inboundDatagramWindowBytes
 ): Promise<BoundUdpSocket> {
   const { sockets, address, port } = await bindFamilies<DgramSocket>({
-    ranges, family, scope, signal, ownsIpv4, address: chosenAddress, open: async (at, chosen) => await openOne(at, chosen, signal), close: closeSocket
+    ranges, family, scope, signal, ownsIpv4, address: chosenAddress, anyKeepsLoopback: process.platform !== 'win32', open: async (at, chosen) => await openOne(at, chosen, signal), close: closeSocket
   })
   for (const socket of sockets) askReceiveBuffer(socket)
 

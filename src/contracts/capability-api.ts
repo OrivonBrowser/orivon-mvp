@@ -36,12 +36,13 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
+import type { DnsRecord, DnsRecordType, ResolveOptions } from './dns.js'
 import type { OrivonFs } from './fs.js'
 import type { ConnectOptions, IpFamily, ListenAddress, OutgoingPort, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
 
-export type { ConnectOptions, IpFamily, ListenAddress, OutgoingPort, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ListenAddress, OutgoingPort, ResolveOptions, SecureConnectOptions, SecureListenOptions }
 
 /** The root object injected into an app's page as `orivon`. */
 export interface Orivon {
@@ -205,6 +206,38 @@ export interface OrivonNet {
    * no second round trip either way.
    */
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
+  /**
+   * Asks DNS for the records of one type that `hostname` has (`MX`, `TXT`,
+   * `SRV` and the rest, ./dns.js), in the order the server gave them; an empty
+   * list when the name exists and has none of that type.
+   *
+   * Asked where the person has their names asked (the Secure DNS setting, else
+   * the system's servers), and through the app's own route where it has one.
+   * Never around the person's proxy or tunnel: where the question cannot go
+   * that way, it is not asked and the call rejects with `'denied'`.
+   *
+   * Bounded by the app's network grant exactly as `lookup` is, with two
+   * differences. A name of a service of a granted host is covered with it:
+   * labels in front that begin with `_`, as in `_mongodb._tcp.db.example.com`
+   * under a grant for `db.example.com`. An address turned into a name (a `PTR`
+   * question under `in-addr.arpa` or `ip6.arpa`) needs a `"*"` pattern.
+   *
+   * Only the public DNS is asked. A name Orivon serves itself, an onion name, a
+   * name kept for local networks (`printer.local`, `nas.home.arpa`, a name of
+   * one label) and the reverse name of a private address are refused as names that do
+   * not exist, and an `A` or `AAAA` record with an address `lookup` would leave out is left out
+   * here too.
+   *
+   * Rejects with `'denied'` when no held pattern authorises the name, with
+   * `'invalid'` for a name or type DNS cannot ask for one record of (`ANY`,
+   * `AXFR` and the like), with `'closed'` when `opts.signal` is aborted first, and with
+   * `'unreachable'` and Node's own `platformCode` when DNS says no:
+   * `ENOTFOUND` for a name that does not exist, `ESERVFAIL`, `EREFUSED`,
+   * `ETIMEOUT`.
+   *
+   * `undefined` in a browser that does not offer it.
+   */
+  resolve(opts: ResolveOptions): Promise<readonly DnsRecord[]>
   /**
    * This computer's own addresses on the networks it is on, for a site that
    * tells a peer where to reach it. Requires a `tcp.listen.network` or

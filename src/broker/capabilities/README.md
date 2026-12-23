@@ -58,7 +58,8 @@ covers `local`, and binds loopback only. A `'network'` call needs the `.network`
 binds every interface, and a `.local` grant never reaches it. When both grants are live and the
 scope is `'local'`, `net-bind-grant.ts` takes the first whose ports cover the port, `.local`
 first: the handle is tied to that grant, so revoking it closes the socket, and `port: 0` lands
-inside that grant's ranges alone, never the union. The interface is chosen by the adapter from
+inside that grant's ranges alone, never the union, less the ports another origin holds in either
+IP version (`held-ports.ts`: the system would let `::1` and `127.0.0.1` have two holders). The interface is chosen by the adapter from
 `scope` and `family` (`../policy/bind-scope.ts`), and only `'network'` widens; the app names no
 address. The listener registry records both scopes, because `web.embed`'s local pattern is served
 from a loopback listener, but not an IPv6-only listener: what loads from it loads from

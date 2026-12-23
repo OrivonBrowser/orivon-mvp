@@ -46,7 +46,7 @@ import { errnoOf, fail } from '../errors.js'
 export const MAX_HANDSHAKES_IN_PROGRESS = 16
 
 /**
- * How many connections from one remote address (`pendingKey`: a whole /64 over IPv6) a listener holds that are waiting for a handshake slot or running one.
+ * How many connections from one remote address (`pendingKey`: over IPv6 a whole /64, but for the listener's own) a listener holds that are waiting for a handshake slot or running one.
  * A silent client holds its place for the whole `LIMITS.secureHandshakeMs`, so without this one address filled the
  * `LISTEN_ACCEPT_QUEUE_LIMIT` places of every other (security-model.md T11d). It does not count a connection that has
  * finished its handshake. A loopback client is not counted: every program on this computer shares that address, so the
@@ -68,10 +68,18 @@ function isLoopbackPeer (address: string | undefined): boolean {
 /**
  * What `MAX_PENDING_PER_ADDRESS` counts a peer by: an IPv4 address whole, an
  * IPv6 one by its first 64 bits, since one computer is given that many and can
- * connect from any of them.
+ * connect from any of them. A peer in the same 64 bits as `local`, the address
+ * it connected to, is counted whole: every computer of a home network shares
+ * them, link-local addresses always, and one would use up the others' places.
  */
-export function pendingKey (address: string | undefined): string | undefined {
-  if (address === undefined || !isIPv6(withoutZone(address))) return address
+export function pendingKey (address: string | undefined, local?: string): string | undefined {
+  const network = networkOf(address)
+  return network === undefined || network === networkOf(local) ? address : network
+}
+
+/** The first 64 bits of an IPv6 address, written one way; `undefined` for anything else. */
+function networkOf (address: string | undefined): string | undefined {
+  if (address === undefined || !isIPv6(withoutZone(address))) return undefined
   const [head = '', tail] = withoutZone(address).split('::')
   const before = head === '' ? [] : head.split(':')
   const after = tail === undefined || tail === '' ? [] : tail.split(':')
@@ -263,12 +271,13 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     /** Connections held in any stage, which the accept queue bound covers in all. */
     const held = (): number => waiting.length + handshaking.size + accepts.size
 
-    /** Connections from `address` that wait for a slot or run a handshake: at most 64 to look through (one destroyed before its address was read has none to match). */
-    function pendingFrom (address: string | undefined): number {
-      const key = pendingKey(address)
+    /** Connections from `from`'s peer that wait for a slot or run a handshake: at most 64 to look through (one destroyed before its address was read has none to match). */
+    function pendingFrom (from: Socket): number {
+      const keyOf = (raw: Socket): string | undefined => pendingKey(raw.remoteAddress, raw.localAddress)
+      const key = keyOf(from)
       let count = 0
-      for (const raw of waiting) if (pendingKey(raw.remoteAddress) === key) count += 1
-      for (const attempt of handshaking) if (pendingKey(attempt.raw.remoteAddress) === key) count += 1
+      for (const raw of waiting) if (keyOf(raw) === key) count += 1
+      for (const attempt of handshaking) if (keyOf(attempt.raw) === key) count += 1
       return count
     }
 
@@ -341,7 +350,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
 
     const take = (raw: Socket): void => {
       if (accepts.ended) { resetIncoming(raw); return }
-      if ((capsLoopback || !isLoopbackPeer(raw.remoteAddress)) && pendingFrom(raw.remoteAddress) >= maxPerAddress) {
+      if ((capsLoopback || !isLoopbackPeer(raw.remoteAddress)) && pendingFrom(raw) >= maxPerAddress) {
         failed += 1
         lastErrorCode = 'ERR_TLS_TOO_MANY_PENDING'
         resetIncoming(raw)

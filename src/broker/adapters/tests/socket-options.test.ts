@@ -89,6 +89,19 @@ describe('a chosen address on a system that lets it sit beside every interface',
     await expect(bind('darwin', new Set())).resolves.toMatchObject({ address: '192.168.1.20' })
   })
 
+  it('asks about every interface for a loopback address other than 127.0.0.1 too, and not for 127.0.0.1', async () => {
+    const asked = async (address: string): Promise<string[]> => {
+      const tried: string[] = []
+      await bindFamilies<string>({
+        ranges: [{ lo: 7000, hi: 7000 }], family: 'ipv4', scope: 'local', signal: NEVER, address, platform: 'darwin',
+        open: async (at) => { tried.push(at); return at }, close: async () => {}
+      })
+      return tried
+    }
+    expect(await asked('127.0.0.2')).toEqual(['0.0.0.0', '127.0.0.2'])
+    expect(await asked('127.0.0.1')).toEqual(['127.0.0.1'])
+  })
+
   it('leaves the question to Linux, which refuses that bind itself', async () => {
     await expect(bind('linux', new Set(['0.0.0.0']))).resolves.toMatchObject({ address: '192.168.1.20' })
   })

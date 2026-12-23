@@ -9,14 +9,14 @@ import type { HandleTable } from '../handles/handles.js'
 import type { FailableUdpSocket } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
-import { createListenerRegistry } from './listener-registry.js'
+import { createHeldPorts } from './held-ports.js'
 import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
 import { bindGrantFor, familyArgument, requestedScope } from './net-bind-grant.js'
-import { allowedAddress, holdsIpv4Loopback, requestedBind } from './chosen-endpoint.js'
+import { allowedAddress, requestedBind } from './chosen-endpoint.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
@@ -30,8 +30,7 @@ export interface UdpBindOptions {
 }
 
 export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }) => Promise<FailableUdpSocket> {
-  // Which IPv4 ports each origin's sockets hold, so its IPv6-only bind may take the same one.
-  const ipv4Ports = createListenerRegistry()
+  const held = createHeldPorts()
 
   /**
    * Authorises ONE outbound datagram, then sends it.
@@ -145,7 +144,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
-        bound = await deps.bind(ranges, signal, scope, ...familyArgument(family, (port) => ipv4Ports.holds(key, port), address))
+        bound = await deps.bind(held.free(key, ranges), signal, scope, ...familyArgument(family, (port) => held.ownIpv4(key, port), address))
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -160,20 +159,24 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
 
       const routing = route === undefined ? undefined : routeBoundUdp(bound)
       const socket = routing?.socket ?? bound
-      let forget: (() => void) | undefined
+      let forget: () => void
+      try {
+        forget = held.hold(key, bound.localPort, family, scope, address)
+      } catch (error) {
+        await socket.destroy('failed')
+        throw error
+      }
       const entry = handleTable.acquire({
         origin: key,
         kind: 'udpSocket',
         authorisedBy: { by: 'grant', grantId: current.id },
         destroy: async (reason) => {
-          forget?.()
+          forget()
           await socket.destroy(reason)
         },
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkBind(patterns, bound.localPort).allowed
       })
-
-      if (holdsIpv4Loopback(family, address)) forget = ipv4Ports.add(key, bound.localPort)
 
       // BUILT FIELD BY FIELD, NOT SPREAD, unlike `connect`'s socketFields.
       // `droppedInbound` is a GETTER on the adapter's object, and spreading
