@@ -19,7 +19,20 @@ export interface ModelCarry {
   readonly hostKey?: string
   /** The connections the person had put below their Claude plan: the page keeps those that bill by the request off, unless the person allowed paying. */
   readonly behindPlan?: readonly string[]
+  /** The integrations that asked one connection alone, each with the names the person reads. */
+  readonly tied?: readonly TiedChoice[]
 }
+
+/** An integration, by name, and the one connection the person had chosen to answer it. */
+export interface TiedChoice {
+  readonly asker: string
+  readonly connection: string
+}
+
+/** The choices a value holds, those that are none left out. */
+export const tiedOf = (value: unknown): TiedChoice[] => Array.isArray(value)
+  ? value.filter((each): each is TiedChoice => typeof (each as TiedChoice | null)?.asker === 'string' && typeof (each as TiedChoice).connection === 'string').map(({ asker, connection }) => ({ asker, connection }))
+  : []
 
 const ids = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === 'string')
 const texts = (value: unknown): value is Record<string, string> => typeof value === 'object' && value !== null && !Array.isArray(value) && Object.values(value).every((each) => typeof each === 'string')
@@ -28,10 +41,10 @@ const texts = (value: unknown): value is Record<string, string> => typeof value 
 export function carryOf (text: unknown): ModelCarry | undefined {
   if (typeof text !== 'string') return undefined
   try {
-    const { v, connections, keys, plans, hostKey, behindPlan } = JSON.parse(text) as Record<string, unknown>
+    const { v, connections, keys, plans, hostKey, behindPlan, tied } = JSON.parse(text) as Record<string, unknown>
     if (v !== 1 || !Array.isArray(connections) || !connections.every((each) => typeof each === 'object' && each !== null && typeof (each as { id?: unknown }).id === 'string')) return undefined
     if (!texts(keys) || !texts(plans) || (hostKey !== undefined && typeof hostKey !== 'string') || (behindPlan !== undefined && !ids(behindPlan))) return undefined
-    return { v, connections: connections as Array<Record<string, unknown>>, keys, plans, ...(hostKey === undefined ? {} : { hostKey }), ...(behindPlan === undefined ? {} : { behindPlan }) }
+    return { v, connections: connections as Array<Record<string, unknown>>, keys, plans, ...(hostKey === undefined ? {} : { hostKey }), ...(behindPlan === undefined ? {} : { behindPlan }), ...(tied === undefined ? {} : { tied: tiedOf(tied) }) }
   } catch {
     return undefined
   }

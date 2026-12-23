@@ -160,9 +160,10 @@ export const MOVED_SEEN = 'Got it'
 /** What the move of an earlier version's connections leaves to say, a line for each thing. */
 export function movedLines (moved: MoveNotes): string[] {
   const names = moved.off.join(', ')
-  return moved.off.length === 0
+  const off = moved.off.length === 0
     ? []
     : [`Orivon turned off ${names} so that you are not billed: your Claude plan used to answer first, and it answers again only once you add the Claude Code package. To use ${moved.off.length === 1 ? 'it' : 'one'} now, press “${ROW_BUTTONS.turnOn}” on its row.`]
+  return [...off, ...moved.tied.map(({ asker, connection }) => `${asker} used to ask only ${connection}. Now it asks every connection here that is on, in this order, so what it sends can reach another service. Turn off the ones it must not use.`)]
 }
 export const removedWords = (name: string): string => `Removed ${name}.`
 

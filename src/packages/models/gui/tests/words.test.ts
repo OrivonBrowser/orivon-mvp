@@ -7,11 +7,15 @@ const server = (over: Parameters<typeof row>[1] = {}): ReturnType<typeof row> =>
 
 describe('what the move of an earlier version leaves to say', () => {
   it('names the connections turned off, why, and how to use one now; nothing when there is nothing to say', () => {
-    expect(movedLines({ off: [] })).toEqual([])
-    const [line, ...rest] = movedLines({ off: ['My key', 'OpenRouter'] })
+    expect(movedLines({ off: [], tied: [] })).toEqual([])
+    const [line, ...rest] = movedLines({ off: ['My key', 'OpenRouter'], tied: [] })
     expect(rest).toEqual([])
     expect(line).toBe('Orivon turned off My key, OpenRouter so that you are not billed: your Claude plan used to answer first, and it answers again only once you add the Claude Code package. To use one now, press “Turn on” on its row.')
-    expect(movedLines({ off: ['My key'] })[0]).toContain('To use it now, press “Turn on”')
+    expect(movedLines({ off: ['My key'], tied: [] })[0]).toContain('To use it now, press “Turn on”')
+  })
+
+  it('says once for each integration that asked one connection alone that it now asks them all, naming both', () => {
+    expect(movedLines({ off: [], tied: [{ asker: 'AI agent', connection: 'Home server' }] })).toEqual(['AI agent used to ask only Home server. Now it asks every connection here that is on, in this order, so what it sends can reach another service. Turn off the ones it must not use.'])
   })
 })
 

@@ -43,7 +43,8 @@ function writesOf (kept: KeptText, carry: ModelCarry | undefined, paid: string |
   // What the person's Claude plan answered before is not billed to a connection that stood below it: the plan answers again only once Claude Code is added, so such a connection is kept off.
   const allowed = paid === 'true' || kept.get(PAID_NAME) === 'on'
   const off = allowed ? [] : added.filter((each) => each['billing'] === 'per-request' && each['on'] !== false && carry.behindPlan?.includes(each['id'] as string)).map((each) => each['id'] as string)
-  if (off.length > 0) writes.push([MOVED_NAME, JSON.stringify({ off } satisfies MovedRecord)])
+  const tied = carry.tied ?? []
+  if (off.length > 0 || tied.length > 0) absent(MOVED_NAME, JSON.stringify({ off, tied } satisfies MovedRecord))
   // The list is written last: a connection is never there before its key.
   if (added.length > 0) writes.push([CONNECTIONS_NAME, JSON.stringify({ version: CONNECTIONS_VERSION, connections: [...held, ...added.map((each) => off.includes(each['id'] as string) ? { ...each, on: false } : each)] })])
   return writes

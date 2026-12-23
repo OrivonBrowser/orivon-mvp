@@ -44,7 +44,7 @@ function deps (over: Partial<ModelCarryDeps> = {}): { deps: ModelCarryDeps, reti
   const retired: string[] = []
   const refused: string[] = []
   const vault = createCredentialVault({ path: join(folder, CREDENTIALS_FILE), storage: createFakeKeyring(), platform: 'linux' })
-  return { retired, refused, deps: { folder, vault: () => vault, seal, open, retire: (ids) => { retired.push(...ids) }, note: () => undefined, say: () => undefined, refuse: (why) => { refused.push(why) }, ...over } }
+  return { retired, refused, deps: { folder, vault: () => vault, seal, open, chosen: () => [], retire: (ids) => { retired.push(...ids) }, note: () => undefined, say: () => undefined, refuse: (why) => { refused.push(why) }, ...over } }
 }
 
 const storage = (held: Map<string, string> = new Map()): KeptText & { held: Map<string, string> } => ({
@@ -154,6 +154,21 @@ describe('the move of the earlier model connections into the package', () => {
       rmSync(folder, { recursive: true, force: true })
       cpSync(FIXTURES, folder, { recursive: true })
     }
+  })
+
+  it('says which integrations asked one connection alone and now ask them all, and nothing when there is only one to ask', async () => {
+    const asked: Array<readonly string[]> = []
+    const chosen: ModelCarryDeps['chosen'] = (rows) => { asked.push(rows); return [{ asker: 'AI agent', row: `builtin:${idOf('ollama')}` }] }
+    const server = earlier().find((each) => each.kind === 'ollama')?.name
+    const page = await movedInto(deps({ chosen }).deps)
+    expect(page.record.notes()).toEqual({ off: [], tied: [{ asker: 'AI agent', connection: server }] })
+    expect(asked[0]).toContain(`builtin:${page.store.list()[0]?.id ?? ''}`)
+    page.record.seen()
+    expect(page.record.notes().tied).toEqual([])
+    rmSync(folder, { recursive: true, force: true })
+    cpSync(FIXTURES, folder, { recursive: true })
+    writeFileSync(join(folder, CONNECTIONS_FILE), JSON.stringify({ version: 1, connections: earlier().filter((each) => each.kind === 'ollama') }))
+    expect((await movedInto(deps({ chosen }).deps)).record.notes().tied).toEqual([])
   })
 
   it('reads what stood below the plan at the first start, before the package of Claude Code drops its row, for a move a later start makes', async () => {

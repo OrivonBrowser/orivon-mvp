@@ -3,6 +3,7 @@
 // value and checks every ask again. A key travels once, in `add`, and no answer or push carries one, an address or a token.
 
 import type { Billing, EffortLevel } from '../../standards/llm/model-types.js'
+import type { TiedChoice } from './carry-wire.js'
 import type { ConnectionKind } from './engine/connection-kinds.js'
 
 export type { Billing, ConnectionKind, EffortLevel }
@@ -82,6 +83,8 @@ export type SignInState =
 export interface MoveNotes {
   /** Those left off, since they bill for each call and the Claude plan was asked before them. */
   readonly off: readonly string[]
+  /** The integrations that asked one connection alone, and now ask every one of the package. */
+  readonly tied: readonly TiedChoice[]
 }
 
 export interface ModelsState {

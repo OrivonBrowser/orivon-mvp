@@ -34,6 +34,8 @@ export interface ModelCarryDeps {
   /** Seals bytes for the page's principal; rejects with `NotReady` while the browser cannot. */
   readonly seal: (plain: Uint8Array) => Promise<Uint8Array>
   readonly open: (sealed: Uint8Array) => Promise<Uint8Array>
+  /** The integrations that let one of the rows `rowIds` alone answer them, by the name the person reads. */
+  readonly chosen: (rowIds: readonly string[]) => ReadonlyArray<{ readonly asker: string, readonly row: string }>
   /** Drops the load order's rows of the connections that moved. */
   readonly retire: (rowIds: readonly string[]) => void
   readonly note: (secret: string) => void
@@ -185,7 +187,9 @@ export function modelCarryOffer (deps: ModelCarryDeps): OfferMaker {
       if (error instanceof NotReady) return OFFER_NOT_READY
       return refused(error instanceof Locked ? 'models-key-locked' : 'models-not-sealed')
     }
-    const carry: ModelCarry = { v: 1, connections: ordered(rowsIn(deps.folder), connections), keys, plans, ...(hostKey === undefined ? {} : { hostKey }), ...(behind.length === 0 ? {} : { behindPlan: behind }) }
+    // An integration's choice of one connection becomes a choice of the package, which asks each of its connections in order: with more than one, that is something to tell.
+    const tied = connections.length > 1 ? deps.chosen(connections.map(({ id }) => `builtin:${id}`)).map(({ asker, row }) => ({ asker, connection: String(connections.find(({ id }) => `builtin:${id}` === row)?.['name']) })) : []
+    const carry: ModelCarry = { v: 1, connections: ordered(rowsIn(deps.folder), connections), keys, plans, ...(hostKey === undefined ? {} : { hostKey }), ...(behind.length === 0 ? {} : { behindPlan: behind }), ...(tied.length === 0 ? {} : { tied }) }
     const ids = connections.map((each) => each.id)
     const offer: HostOffer = {
       offered: { files: [], values: { [CARRY_VALUE]: JSON.stringify(carry) } },

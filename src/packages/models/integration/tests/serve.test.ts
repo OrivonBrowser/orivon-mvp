@@ -17,7 +17,7 @@ describe('the page\'s asks', () => {
     expect(await ask(r, { type: 'change', connection: row?.id, on: false })).toMatchObject({ ok: true })
     expect(await ask(r, { type: 'paid', on: true })).toMatchObject({ state: { paid: true } })
     r.kept.set(MOVED_NAME, JSON.stringify({ off: [] }))
-    expect(await ask(r, { type: 'movedSeen' })).toMatchObject({ ok: true, state: { moved: { off: [] } } })
+    expect(await ask(r, { type: 'movedSeen' })).toMatchObject({ ok: true, state: { moved: { off: [], tied: [] } } })
     expect(r.kept.get(MOVED_NAME)).toBeNull()
     expect(await ask(r, { type: 'remove', connection: 'model-ffffffffffff' })).toMatchObject({ ok: false, reason: 'unknown-connection' })
   })

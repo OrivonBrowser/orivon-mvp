@@ -10,14 +10,14 @@ import { MODELS_DECLARATION_ID, MODELS_ORIGIN } from '../integration/declaration
 import { MODELS_NOT_MOVED_WORDS, modelCarryOffer } from './carry.js'
 import type { ModelCarryDeps } from './carry.js'
 
-export interface LendModelCarry extends Pick<ModelCarryDeps, 'folder' | 'vault'> {
+export interface LendModelCarry extends Pick<ModelCarryDeps, 'folder' | 'vault' | 'chosen'> {
   /** Drops the rows of the moved connections; a grant that chose one now chooses `replacement`. */
   readonly retireRows: (rowIds: readonly string[], replacement: string) => void
   /** The broker, read at each use: it is published after the packages register. */
   readonly broker: () => Pick<Broker, 'secrets'> | undefined
 }
 
-export function lendModelCarry ({ folder, vault, retireRows, broker }: LendModelCarry): void {
+export function lendModelCarry ({ folder, vault, chosen, retireRows, broker }: LendModelCarry): void {
   const principal = integrationPrincipal(MODELS_ORIGIN, MODELS_DECLARATION_ID)
   if (principal === null) return
   const secrets = (): Broker['secrets'] => {
@@ -28,6 +28,7 @@ export function lendModelCarry ({ folder, vault, retireRows, broker }: LendModel
   lendHostOffer(principal, modelCarryOffer({
     folder,
     vault,
+    chosen,
     retire: (rowIds) => { retireRows(rowIds, `${MODELS_ORIGIN}#${MODELS_DECLARATION_ID}`) },
     seal: async (plain) => await secrets().encrypt(principal, plain),
     open: async (sealed) => await secrets().decrypt(principal, sealed),
