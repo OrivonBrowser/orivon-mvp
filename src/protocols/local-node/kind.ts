@@ -33,7 +33,21 @@ export interface Readiness {
   readonly stop: () => void
 }
 
+/** What a node keeps on disk that can be thrown away, and how it runs without it. */
+export interface NodeStore {
+  /** Asked before the first run: why the node is to run without its store this time, or undefined. */
+  unfit?: (dataDir: string) => Promise<string | undefined>
+  /** What the last lines of a run that failed say of the store: `damaged` can never be opened again, `unusable` may be in a moment. */
+  failureOf: (lines: readonly string[]) => 'damaged' | 'unusable' | undefined
+  /** Removes the store from `dataDir`; the node makes a new one. */
+  remove: (dataDir: string) => Promise<void>
+  /** `args` changed so that the node keeps everything in memory. */
+  withoutStore: (args: readonly string[]) => readonly string[]
+}
+
 export interface NodeKind extends NodeIdentity {
+  /** A node whose store is a cache it can lose. */
+  readonly store?: NodeStore
   /** The file in its data directory the node reads extra trusted roots from, as PEM; none for a node that takes none. */
   readonly extraRootsFile?: string
   /** `argv` of the component, the program name first. */
