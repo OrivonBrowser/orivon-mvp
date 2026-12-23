@@ -1,10 +1,10 @@
-// The page doors: the `window` names integrations declare (a Crypto's `page`), installed into an ordinary tab's main world from the list the view was built with. Everything a door
+// The page doors: the `window` names integrations declare (a Crypto's `page`), installed into an ordinary tab's main world from the list main answered as the document started. Everything a door
 // answers is asked of main over two control methods, `door.request` and `door.wait`, which carry it out as the origin's own code calls; nothing here knows a method, a coin or a key,
 // and no code of an integration runs in the page.
 //
 // SERIALISED, like `installOrivon`: `contextBridge.executeInMainWorld` takes this function's source and evaluates it fresh in the page's world, so every helper is declared inside the
 // body and nothing is read from this module's scope. It reads the page-caller check itself, once, at install time.
-import type { DrawnDoor } from '../../main/shell/page-doors-arg.js'
+import type { DrawnDoor } from '../../main/shell/page-doors-list.js'
 
 export type { DrawnDoor }
 

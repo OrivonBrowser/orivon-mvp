@@ -2,9 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, mkdirSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { checkedDoor, createDoorBook, declaredDoors, holderOf, readDoorFile } from '../page-doors.js'
-import { pageDoorsArg, providePageDoors } from '../../shell/page-doors-arg.js'
-import { drawnDoor } from '../page-doors.js'
+import { checkedDoor, createDoorBook, declaredDoors, drawnDoor, holderOf, readDoorFile } from '../page-doors.js'
 import { FIXTURE_DOOR, row } from './page-door-support.js'
 import type { Integration, PageDoor } from '../../../contracts/index.js'
 
@@ -35,7 +33,7 @@ describe('the doors of the active Cryptos', () => {
   })
 })
 
-describe('what every tab\'s process is started with', () => {
+describe('how much every page is handed', () => {
   const many = (count: number, of: (at: string) => string): string[] => Array.from({ length: count }, (_, at) => of(String(at).padStart(2, '0')))
   /** A door at every limit of the manifest reader, in letters of three bytes where it takes any. */
   const largest = (at: number): PageDoor => ({
@@ -46,31 +44,30 @@ describe('what every tab\'s process is started with', () => {
     constants: Object.fromEntries(many(16, (n) => `c${n}${'a'.repeat(61)}.${'b'.repeat(64)}`).map((name) => [name, '\u6c34'.repeat(200)])),
     events: many(16, (n) => `e${n}${'a'.repeat(61)}`),
     announce: { event: `${'a'.repeat(32)}:announceProvider`, asks: `${'a'.repeat(32)}:requestProvider`, rdns: many(4, (n) => `${n}${'a'.repeat(60)}`).join('.') },
-    quiet: { left: { events: [{ name: `e00${'a'.repeat(61)}`, value: 1 }], told: {} } }
+    asks: many(32, (n) => `a${n}${'a'.repeat(61)}`),
+    quiet: { answers: Object.fromEntries(many(4, (n) => `q${n}`).map((name) => [name, { value: 'x'.repeat(3_900) }])), left: { events: [{ name: `e00${'a'.repeat(61)}`, value: 1 }], told: {} } }
   })
   const crypto = (code: string, doors: readonly PageDoor[]) => row(FIXTURE_DOOR, { id: code, principal: code, key: code, declaration: { type: 'crypto', id: 'coin', codes: [code], page: doors } })
-  const argument = (rows: ReturnType<typeof row>[], icon: string | undefined): string => {
-    providePageDoors(() => declaredDoors(rows, () => icon).map(drawnDoor))
-    try { return pageDoorsArg() ?? '' } finally { providePageDoors(undefined) }
-  }
   const PICTURE = `data:image/png;base64,${'A'.repeat(9_000)}`
 
-  it('stays under 20,000 characters for the largest doors the manifest reader takes, so a page\'s process always starts', () => {
-    const doors = [0, 1, 2, 3].map(largest)
-    // The reader takes them as they are, so nothing but the bound keeps them short.
-    for (const door of doors) expect(checkedDoor(door, ['COIN_0_1'] as never)).toBeDefined()
-    for (const icon of [undefined, PICTURE]) {
-      const text = argument([crypto('COIN_0_1', doors), crypto('OTHER_0_1', doors.map(({ constants: _constants, ...door }, at) => ({ ...door, name: `M${String(at)}Providers.A` })))], icon)
-      expect(text.length).toBeGreaterThan(1_000)
-      expect(text.length).toBeLessThan(20_000)
-    }
+  it('is at most eight doors, and one picture\'s worth of pictures: a picture is given up, never its door', () => {
+    const doors = (first: string, count: number): PageDoor[] => Array.from({ length: count }, (_, at) => ({ ...FIXTURE_DOOR, name: `CoinProviders.${first}${String(at)}` }))
+    const found = declaredDoors([crypto('COIN_0_1', doors('A', 4))], () => PICTURE)
+    expect(found.map((held) => held.door.name)).toEqual(doors('A', 4).map((door) => door.name))
+    expect(found.map((held) => held.icon !== '')).toEqual([true, false, false, false])
+    const three = ['COIN_0_1', 'OTHER_0_1', 'THIRD_0_1'].map((code, at) => crypto(code, doors('ABC'.charAt(at), 4)))
+    expect(declaredDoors(three, () => undefined)).toHaveLength(8)
   })
 
-  it('gives up pictures before it gives up a door', () => {
-    const four = ['A', 'B', 'C', 'D'].map((at) => ({ ...FIXTURE_DOOR, name: `CoinProviders.${at}` }))
-    const found = declaredDoors([crypto('COIN_0_1', four)], () => PICTURE)
-    expect(found.map((held) => held.door.name)).toEqual(four.map((door) => door.name))
-    expect(found.map((held) => held.icon !== '')).toEqual([true, false, false, false])
+  it('leaves out no door for its length, and a private window reads the largest eight from the file as a normal one offers them', async () => {
+    const doors = [0, 1, 2, 3].map(largest)
+    // The reader takes them as they are.
+    for (const door of doors) expect(checkedDoor(door, ['COIN_0_1'] as never)).toBeDefined()
+    const rows = [crypto('COIN_0_1', doors), crypto('OTHER_0_1', doors.map((door, at) => ({ ...door, name: `M${String(at)}Providers.A` })))]
+    const book = createDoorBook({ userData, isPrivate: false, entries: () => rows })
+    await book.refresh()
+    expect(book.doors()).toHaveLength(8)
+    expect(createDoorBook({ userData, isPrivate: true, entries: () => [] }).doors()).toEqual(book.doors())
   })
 
   it('holds nothing of a door that a page is not drawn', () => {
