@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gsettingsOutput } from './gsettings-output.test-helpers.js'
 import { blobHex, connectionBlob, internetSettings, perUserPolicy } from './reg-output.test-helpers.js'
-import { CommandFailed, readGnomeSettings, readMacosSettings, readWindowsSettings, runCommand } from '../run-readers.js'
+import { commandRunner, CommandFailed, readGnomeSettings, readMacosSettings, readWindowsSettings, runCommand } from '../run-readers.js'
 import { HTTP_AND_HTTPS } from './scutil-output.test-helpers.js'
 
 describe('reading GNOME\'s settings', () => {
@@ -50,6 +50,18 @@ describe('running a program', () => {
     expect(error).toBeInstanceOf(Error)
     expect(error?.message).not.toContain('hunter2')
     expect(error?.message).not.toContain('nonexistent')
+  })
+
+  it('stops a program that takes longer than it is given', async () => {
+    const run = commandRunner(500)
+    await expect(run(process.execPath, ['-e', 'setTimeout(() => {}, 20_000)'])).rejects.toBeInstanceOf(CommandFailed)
+  })
+
+  it('does not count a stall of main against the program', async () => {
+    const printed = commandRunner(1_000)(process.execPath, ['-e', "setTimeout(() => process.stdout.write('printed'), 300)"])
+    const until = Date.now() + 2_000
+    while (Date.now() < until);
+    await expect(printed).resolves.toBe('printed')
   })
 
   it('resolves with what the program printed', async () => {

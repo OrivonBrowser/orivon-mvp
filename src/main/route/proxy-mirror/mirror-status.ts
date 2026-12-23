@@ -19,7 +19,7 @@ export type MirrorReason =
 /**
  * What Chromium answered, from a session on the system's own config, when asked which proxy carries two ordinary addresses, where the
  * settings say to look for a script. `direct`: both DIRECT, in a sample taken after the settings were last read and not long ago.
- * `not-direct`: a proxy, or no answer. `unsure`: no sample since the last read, or the last is too old.
+ * `not-direct`: a proxy. `unsure`: no sample since the last read, one with no answer, or the last is too old.
  */
 export type MirrorProbe = 'direct' | 'not-direct' | 'unsure'
 
@@ -45,4 +45,32 @@ export function setMirrorStatusSource (next: (() => MirrorStatus) | undefined): 
 
 export function mirrorStatus (): MirrorStatus {
   return current?.() ?? NOT_STARTED
+}
+
+/** Whether nothing can be told yet, so that a later look may say something else: a read still to come or being checked, one that failed, or no answer of Chromium's to go by. */
+export function nothingTold (status: MirrorStatus): boolean {
+  return status.reason === 'starting' || status.reason === 'unreadable' || status.probe === 'unsure'
+}
+
+/** What whoever runs the mirror offers to someone waiting for it. */
+export interface MirrorWaits {
+  /** Resolves when the next read or question has ended, starting one where none is under way; at once where none is coming. */
+  readonly next: () => Promise<void>
+  /** Calls `listener` whenever the mirror has just looked and can tell. Returns the call that removes it. */
+  readonly onTold: (listener: () => void) => () => void
+}
+
+let waits: MirrorWaits | undefined
+
+/** Called once at start by whoever runs the mirror. */
+export function setMirrorWaits (next: MirrorWaits | undefined): void {
+  waits = next
+}
+
+export async function nextFinding (): Promise<void> {
+  await waits?.next()
+}
+
+export function whenTold (listener: () => void): () => void {
+  return waits?.onTold(listener) ?? (() => {})
 }
