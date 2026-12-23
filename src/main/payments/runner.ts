@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { storedPaymentOf, unrunnable } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
-import { AddressHeldError, confirmedLeg, LegError, UnresolvedSendError } from './executors/executor.js'
+import { AddressHeldError, confirmedLeg, LegError, UnreadPaymentError, UnresolvedSendError } from './executors/executor.js'
 import { forPayment } from './executors/payment-scope.js'
 import type { LegExecutor, LegState, Payer, PendingStep, SentStep } from './executors/executor.js'
 import { isEnded, MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
@@ -260,6 +260,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       const fee = feeStopOf(error, payment, at)
       if (fee !== undefined) log(fee.log)
       const refusal = fee === undefined && error instanceof LegError && error.kind === 'refused' ? refusedAs(error, payment.id, log) : undefined
+      // The record keeps the name of a Crypto that could not read the step: the words of why it stopped name it.
+      if (error instanceof UnreadPaymentError) { payment = withLeg(payment, at, { stopBy: error.crypto }); commit(payment) }
       const ended = afterFailedStart(error, { first: at === 0, sent: sentOf(payment, at), tries, maxTries: MAX_TRIES, ...fee === undefined ? {} : { fee }, ...refusal === undefined ? {} : { refusal } })
       if (ended.kind === 'retry') return 'retry'
       if (ended.kind === 'end') {

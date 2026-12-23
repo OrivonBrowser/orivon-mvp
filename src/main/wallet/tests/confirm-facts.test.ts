@@ -267,6 +267,12 @@ describe('the spender of an approval, named by the provider that judged it', () 
     expect(named.headline).toBe(approval.headline)
   })
 
+  it('writes it in the request\'s own box over an address the Crypto named, ahead of its rows so a full sheet never drops it', () => {
+    const facts = { headline: 'h', rows: [{ label: 'Network', value: 'Ethereum', payload: true as const }], chips: [] }
+    const named = withSpenderNamed(facts, { name: 'N', by: 'P' }, '0xaaaa')
+    expect(named.rows).toEqual([{ label: 'Spender', value: '0xaaaa, N per P', payload: true }, ...facts.rows])
+  })
+
   it('leaves the facts as they are when no provider judged the spender, or the facts hold no spender row', () => {
     expect(withSpenderNamed(approval, null)).toBe(approval)
     const transfer = factsFromLine('Send 1 ETH to 0x12...ab | To: 0x1234', 'parts')

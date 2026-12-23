@@ -167,12 +167,12 @@ export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): C
   return { ...facts, rows: [...facts.rows, ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))] }
 }
 
-/** What the provider that judged the spender calls it, and who said so, after the spender's address: `0x27...b4, Name per Provider`. The name is the provider's text, which the sheet cleans like any other. It joins the row the decoder wrote for the spender; where a Crypto's words hold the spender (its rows are its own and never amended), it is a row of the shell's, written over the address the browser read from the request's bytes. */
+/** What the provider that judged the spender calls it, and who said so, after the spender's address: `0x27...b4, Name per Provider`. The name is the provider's text, which the sheet cleans like any other. It joins the row the decoder wrote for the spender; where a Crypto's words hold the spender (its rows are its own and never amended), it is the first row of the request's own box, never one of the browser's facts, since the address is the Crypto's. */
 export function withSpenderNamed (facts: ConfirmFacts, named: OperationNamed | null, spender?: string): ConfirmFacts {
   if (named === null) return facts
   const at = facts.rows.findIndex((row) => row.label === 'Spender' && row.payload !== true)
   const row = facts.rows[at]
   const value = (address: string): string => `${address}, ${named.name} per ${named.by}`
   if (row !== undefined) return { ...facts, rows: facts.rows.map((each) => each === row ? { ...row, value: value(row.value) } : each) }
-  return spender === undefined ? facts : withRows(facts, [{ label: 'Spender', value: value(spender) }])
+  return spender === undefined ? facts : { ...facts, rows: [{ label: 'Spender', value: value(spender), payload: true }, ...facts.rows] }
 }

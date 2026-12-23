@@ -6,11 +6,12 @@ import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../trust/payment-pins.js'
 import type { SignedAs } from '../../../standards/call-context.js'
 import { bytesOfHex } from '../../wallet/signed-bytes.js'
+import { cryptoThatDidNotRead } from '../../wallet/unread-payment.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
 import type { SignOperation } from './move-signer.js'
 import type { PaymentPorts } from './ports.js'
-import { LegError } from './executor.js'
+import { LegError, UnreadPaymentError } from './executor.js'
 import type { Payer } from './executor.js'
 import type { BtcPort, EthLog, EthPort, EthReceipt, FreshAddress, SignPort } from './ports.js'
 import { PortError } from './ports.js'
@@ -43,6 +44,8 @@ export function signFailed (error: unknown): LegError {
   if (code === 'denied') return new LegError('declined', 'the person did not confirm the signature')
   if (code === 'closed' || code === 'timeout') return new LegError('cancelled', 'the signature sheet closed without an answer')
   if (code === 'invalid') return new LegError('refused', 'the wallet refused to sign this payment')
+  const unread = code === 'unavailable' && error instanceof Error ? cryptoThatDidNotRead(error.message) : undefined
+  if (unread !== undefined) return new UnreadPaymentError(unread)
   return new LegError('unavailable', 'the wallet could not ask for the signature')
 }
 

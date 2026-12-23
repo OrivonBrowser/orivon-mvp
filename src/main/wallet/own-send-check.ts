@@ -2,11 +2,14 @@
 // any payment the Crypto did not read.
 import { fail } from '../../broker/errors.js'
 import type { CryptoOperation } from '../../wallet/crypto.js'
+import { providerNameShown } from '../../trust/provider-name.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { failedSaying } from '../standards/failure-words.js'
 import type { ServedParties } from '../standards/standard-router.js'
 import { isOwnSend, payerOf } from './asking-place.js'
 import type { SendBook, SendEntry } from './send-book.js'
 import type { Work } from './sign-flow.js'
+import { unreadPaymentWords } from './unread-payment.js'
 
 const OWN_SEND_MISS = 'wallet: a signature was asked for the wallet page\'s own send and the wallet holds no send of that payment, so it was denied'
 
@@ -31,13 +34,13 @@ const UNREAD_PAYMENT = 'wallet: the active Crypto gave no reading of a payment t
 
 /**
  * Ends the call of one of the browser's own payments whose bytes the active Crypto did not read, before any sheet: the rows that say who is paid are written from what the person asked for, and only the
- * Crypto's reading beside them says that the bytes pay the same. The end is `unavailable`, so the payment asks again; the line and the note hold no account, name or amount.
+ * Crypto's reading beside them says that the bytes pay the same. The end is `unavailable` and says which Crypto it was, so the payment stops and names it rather than asking again; the line and the note hold no account, name or amount.
  */
-export function refuseUnreadPayment (deps: { readonly log?: (message: string) => void }, code: string): never {
+export function refuseUnreadPayment (deps: { readonly log?: (message: string) => void }, code: string, crypto: string): never {
   const say = deps.log ?? ((message: string) => { console.warn(message) })
   say(UNREAD_PAYMENT)
   noteProblem({ area: 'wallet', summary: 'A payment was not signed: the coin support you use did not say what it does, so you were not asked.', code: 'own-payment-not-read', detail: `the active Crypto of ${code} gave no reading of the payment's bytes` })
-  throw fail('unavailable', 'no provider can answer this call now')
+  throw failedSaying(unreadPaymentWords(providerNameShown(crypto, [])))
 }
 
 /**

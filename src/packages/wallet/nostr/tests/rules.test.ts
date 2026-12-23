@@ -114,6 +114,13 @@ describe('the risk and the cautions of an event', () => {
     expect(((await call('read', 'NOSTR_0_1', request))['facts'] as { chips: unknown[] }).chips).toEqual([])
   })
 
+  it('says a delegation once: as the chip alone, not again among the details', async () => {
+    const { request } = await prepare('signEvent', event(1, [['delegation', 'a', 'b', 'c']]))
+    const facts = (await read(request))['facts'] as { headline: string, rows: { value: string }[], chips: { text: string }[] }
+    const said = [facts.headline, ...facts.rows.map((row) => row.value), ...facts.chips.map((chip) => chip.text)].join(' ')
+    expect(said.match(/lets another key sign/g)).toHaveLength(1)
+  })
+
   it('cautions of nothing for a note, which warns of nothing', async () => {
     const { request } = await prepare('signEvent', event(1))
     expect(((await read(request))['facts'] as { chips: unknown[] }).chips).toEqual([])

@@ -9,4 +9,4 @@ if (surface === undefined) throw new Error('this script is run by the browser as
 
 // One for the page: `landed` answers from what the second reading kept.
 const second = createEthTold()
-surface.provide('CRYPTO_RULES_0_2', { ...createEthRules({ told: second.told }), ...second.functions })
+surface.provide('CRYPTO_RULES_0_2', { ...createEthRules({ told: second.told, toldRisk: second.risk }), ...second.functions })

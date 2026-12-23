@@ -19,7 +19,7 @@ import { codeOf, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
 const SAID = `${FIXTURE_CRYPTO_NAME} says the signature does not match the key of your account.`
-const GENERIC = 'The account could not complete this request (failed).'
+const NOT_TAKEN = `${FIXTURE_CRYPTO_NAME} did not take the answer of your account, so nothing was signed.`
 const PRINCIPAL = 'integration:https://acct.example#keys'
 const outside = hex.decode('0014' + '11'.repeat(20))
 const own = (index: number): Uint8Array => ownScript(BIP84(index), 'p2wpkh')
@@ -61,13 +61,13 @@ function signedUnder (sent: Uint8Array, hashType: number): Uint8Array {
 }
 
 describe('a Bitcoin request the Crypto cannot finish', () => {
-  it('shows the generic words, leaves a note, logs the line as failed and strikes no Account, though the Account answered as its request said', async () => {
+  it('says which Crypto did not take the answer, leaves a note, logs the line as failed and strikes no Account, though the Account answered as its request said', async () => {
     const { fixture, tab } = await ready()
     installed(fixture)
     answers(fixture, (request) => signedUnder(request.payload, SigHash.NONE))
     // An input of the person's that lists its key origin and names such a hash type is refused before any sheet; without the origin it reaches the Account, and the Crypto cannot finish the answer.
     expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [payment({ sighashType: SigHash.NONE, path: undefined })], { tab }))).toBe('unavailable')
-    expect(fixture.sheets[0]?.failures).toEqual([GENERIC])
+    expect(fixture.sheets[0]?.failures).toEqual([NOT_TAKEN])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
     expect(fixture.struck).toEqual([])
     expect(notes.map((note) => note.code)).toEqual(['crypto-refused-answer'])

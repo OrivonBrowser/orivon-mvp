@@ -19,7 +19,7 @@ import type { ProviderContext, ServedParties } from '../standards/standard-route
 import { judgedBy } from './answer-finish.js'
 import { chunksOf } from './batch-chunks.js'
 import { withAsks, withinRows } from './confirm-facts.js'
-import type { About, CryptoClient, ReadNetwork, Reading, Subject } from './crypto-client.js'
+import type { About, CryptoClient, ReadNetwork, Reading, Subject, Told } from './crypto-client.js'
 import { MAX_RULES_TEXT } from './integration-crypto.js'
 import type { SeriesCheck } from './series-checks.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
@@ -60,6 +60,8 @@ export interface StepReading {
   readonly reading: RequestReading & {
     /** The words of the conditions the step is sent under, as the Crypto read them. */
     readonly conditions: readonly string[]
+    /** What the Crypto was told beside the step's bytes, which the reading of them all is told too. */
+    readonly told?: Told
     /** The Crypto could not read the step. */
     readonly unread?: true
   }
@@ -219,13 +221,13 @@ async function prepareSteps (job: ManyJob, steps: readonly Step[], place: PlaceS
 const handed = (request: SignRequest): SignRequest => ({ ...request, payload: request.payload.slice() })
 
 /** The reading of every request, asked in chunks a call can carry; the last answer is the reading of all. Null when the Crypto gave none. */
-async function readTogether (job: ManyJob, members: readonly Member[], keys: readonly AnsweredKey[], about: About): Promise<Reading | null> {
+async function readTogether (job: ManyJob, members: readonly Member[], keys: readonly AnsweredKey[], about: About, told: ReadonlyArray<Told | null>): Promise<Reading | null> {
   const requests = members.map((member) => member.request)
-  const budget = USE_LIMITS.callPayloadBytes - READ_BESIDE_BYTES - (about.checks?.length ?? 0)
+  const budget = USE_LIMITS.callPayloadBytes - READ_BESIDE_BYTES - (about.checks?.length ?? 0) - (told.length === 0 ? 0 : JSON.stringify(told).length)
   let soFar: string | null = null
   let reading: Reading | null = null
   for (const [from, to] of chunksOf(requests, budget)) {
-    reading = await job.crypto.readMany(requests.slice(from, to).map(handed), keys, about, soFar)
+    reading = await job.crypto.readMany(requests.slice(from, to).map(handed), keys, about, soFar, told.length === 0 ? undefined : told.slice(from, to))
     mustBeWanted(job.context)
     if (reading === null) return null
     if (to < requests.length && reading.soFar === undefined) return broke(job, 'read part of a series and kept nothing of it')
@@ -286,7 +288,7 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
     ? await Promise.all(members.map(async (member, at) => await deps.readStep({ session, context, crypto, request: handed(member.request), keys, about: { ...about, checks: (steps[at] as Step).checksText }, rows: placed[at]?.rows ?? [] })))
     : []
   // A series is read with its conditions, a plan without: that is how the Crypto tells a plan of storage from a series.
-  const whole = await readTogether(job, members, keys, series ? { ...about, checks: (steps[0] as Step).checksText } : about)
+  const whole = await readTogether(job, members, keys, series ? { ...about, checks: (steps[0] as Step).checksText } : about, readings.map((each) => each.reading.told ?? null))
   if (whole === null || readings.some((each) => each.reading.unread === true)) return unshown(UNREAD_WORDS, 'series-not-read')
   // The sender holds each step to its conditions, so the person is shown the words of every one.
   if (readings.some((each, at) => each.reading.conditions.length !== (steps[at] as Step).checks.length)) return unshown(UNSHOWN_WORDS, 'series-condition-not-shown')

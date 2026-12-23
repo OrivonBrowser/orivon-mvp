@@ -12,6 +12,9 @@ import { shown } from './wallet-popover-view.js'
 /** Rows the popover draws; the oldest of the rest are counted, never drawn. */
 export const SERIES_ROWS = 20
 
+/** A network's title is a Crypto's text written inside a sentence of the browser's, so only letters, digits, spaces and hyphens are taken, 32 at most. */
+const NETWORK_TITLE = /^(?=.*\S)[\p{L}\p{N} -]{1,32}$/u
+
 /** The site as the Activity list names it: the host of its origin. A principal that is no address is shown as it is, bounded. */
 function siteWords (principal: string): string {
   const parsed = parsePrincipal(principal)
@@ -71,8 +74,9 @@ export function seriesItemOf (overview: SeriesOverview): SeriesItemView {
   const site = siteWords(overview.site)
   const item = (now: string, then: string, actions: SeriesItemView['actions'] = []): SeriesItemView => ({ id: overview.id, site, status: progress.state, now, then, actions })
   const fees = feesWords(steps, overview.network)
-  // A record with no name for its network is drawn by the number it was asked under, never a guess.
-  const network = overview.network === undefined ? `network ${String(chainId)}` : shown(overview.network.title, 60)
+  // A record with no name for its network, or one that is no plain name, is drawn by the number it was asked under, never a guess.
+  const title = overview.network?.title
+  const network = title !== undefined && NETWORK_TITLE.test(title) ? title : `network ${String(chainId)}`
   /** The first step that did not mine: where a series that is not over stands, or got to. */
   const reached = steps.findIndex((step) => step.state !== 'mined')
   const next = reached === -1 ? of : reached + 1
