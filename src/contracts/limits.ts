@@ -15,6 +15,14 @@
  * nothing here ever queues without a bound, because an unbounded queue on
  * the broker's UI thread is precisely how one misbehaving origin freezes
  * every tab (T11b).
+ *
+ * How often an origin may call is bounded too, and by no value here. Past its
+ * rate, a call that names a file (`fs.*` and `DirectoryHandle`'s) or works on
+ * an open handle is answered late: it waits for its turn, at most a second,
+ * and only then rejects 'limit'. A read or write of a large whole file counts
+ * as many calls. A synchronous call cannot wait and is refused at once, as is
+ * every other call. An app has nothing to detect: handle 'limit' as before,
+ * and it is met less often.
  */
 export const LIMITS = {
   /**

@@ -17,14 +17,15 @@
 //
 // TESTABLE WITHOUT ELECTRON, same reason and same shape as
 // ./ipc.ts's handleControlRequest: `SyncControlEvent`, `SyncFsPolicy` and
-// `RateLimiter` are all structural.
+// `ControlLimiter` are all structural.
 
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import type { SenderFrameLike } from '../policy/origin.js'
 import { mapIoError } from '../io-errors.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { BrokerFsSyncMethods } from '../fs-contracts.js'
-import type { RateLimiter } from './token-bucket.js'
+import type { ControlLimiter } from './control-limiter.js'
+import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 import { toFailureResponse } from './response-envelope.js'
 
 export interface SyncControlEvent {
@@ -119,15 +120,15 @@ const NO_ID = ''
  * beyond what `policy` performs.
  *
  * Checks run in the same order `handleControlRequest` uses for parity: no
- * authenticated origin, then the rate limit (shared with CONTROL_CHANNEL via
- * the same `limiter` instance, so this path cannot be used to dodge it),
+ * authenticated origin, then the rate limit (the path-call budget CONTROL_CHANNEL
+ * draws on, via the same `limiter` instance, so this path cannot be used to dodge it),
  * then payload shape, then the policy decision itself.
  */
 export function handleSyncFsRequest (
   policy: SyncFsPolicy,
   event: SyncControlEvent,
   payload: unknown,
-  limiter?: RateLimiter,
+  limiter?: ControlLimiter,
   attributed?: (sender: unknown, origin: string) => boolean
 ): ResponseEnvelope<unknown> {
   const origin = callerKeyFromSenderFrame(event.senderFrame)
@@ -141,8 +142,9 @@ export function handleSyncFsRequest (
     return { id: NO_ID, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
 
-  if (limiter !== undefined && !limiter.tryConsume(origin)) {
-    return { id: NO_ID, ok: false, code: 'limit', message: 'this origin is calling too frequently; wait and retry' }
+  // Every op here is a path call, so it draws on that budget, without waiting: the renderer is blocked until this returns.
+  if (limiter !== undefined && !(limiter.tryPathIo?.(origin) ?? limiter.tryConsume(origin))) {
+    return { id: NO_ID, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
   }
 
   if (!isSyncFsRequest(payload)) {
@@ -150,7 +152,9 @@ export function handleSyncFsRequest (
   }
 
   try {
-    return { id: NO_ID, ok: true, result: runOp(policy, origin, payload) }
+    const result = runOp(policy, origin, payload)
+    limiter?.chargePathIo?.(origin, `fs.${payload.op}`, { data: payload.args[1] }, result)
+    return { id: NO_ID, ok: true, result }
   } catch (error) {
     return toFailureResponse(NO_ID, error)
   }

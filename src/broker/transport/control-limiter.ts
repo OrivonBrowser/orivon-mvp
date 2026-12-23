@@ -5,6 +5,7 @@
 
 import type { ControlMethod } from './ipc-validation.js'
 import { createPacingLimiter, createTokenBucketLimiter } from './token-bucket.js'
+import { createWeighedLane, extraTokens, isWeighedMethod } from './weighed-calls.js'
 import type { RateLimiter } from './token-bucket.js'
 
 /**
@@ -18,7 +19,25 @@ const HANDLE_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
   'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'
 ])
 
+/**
+ * File calls that name a path, on the app's own files (`fs.*`) or inside a picked folder (`fs.dir*`): no dialog and
+ * nothing new reached, and a program that works on many small files makes thousands. `fs.userSelected` is not one: it
+ * shows a dialog.
+ */
+const PATH_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
+  'fs.readFile', 'fs.writeFile', 'fs.mkdir', 'fs.readdir', 'fs.stat', 'fs.rm', 'fs.rename', 'fs.open',
+  'fs.dirReaddir', 'fs.dirStat', 'fs.dirMkdir', 'fs.dirRm', 'fs.dirRename', 'fs.dirReadFile', 'fs.dirWriteFile', 'fs.dirOpen'
+])
+
 export interface ControlLimiter extends RateLimiter {
+  /** The path-call budget. Absent (a test double) means path calls fall back to `tryConsume`. */
+  readonly admitPathIo?: (origin: string) => Promise<boolean>
+  /** The path-call budget for the synchronous channel, which cannot wait. Absent, as above. */
+  readonly tryPathIo?: (origin: string) => boolean
+  /** Runs an admitted call, holding one whose work grows with what it names to the price of its size (`./weighed-calls.ts`). */
+  readonly weigh?: <T>(origin: string, method: string, payload: unknown, abandoned: AbortSignal, work: () => Promise<T>) => Promise<T>
+  /** The synchronous channel's price for the size of a call it has run: its calls are one at a time, so the debt is enough. */
+  readonly chargePathIo?: (origin: string, method: string, payload: unknown, result: unknown) => void
   /** The handle-I/O budget. Absent (a test double) means handle-scoped calls fall back to `tryConsume`. */
   readonly admitHandleIo?: (origin: string) => Promise<boolean>
 }
@@ -29,6 +48,18 @@ const CONTROL_REFILL_PER_SECOND = 100
 const HANDLE_IO_CAPACITY = 4096
 const HANDLE_IO_REFILL_PER_SECOND = 4096
 const HANDLE_IO_MAX_WAIT_MS = 1_000
+const PATH_IO_CAPACITY = 800
+const PATH_IO_REFILL_PER_SECOND = 800
+const PATH_IO_MAX_WAIT_MS = 1_000
+/**
+ * How deep in debt the path budget may be for a synchronous call to still go through: the most the waiting calls can
+ * owe (`PATH_IO_MAX_WAIT_MS` of refill) and as much again, so that a burst of asynchronous calls does not refuse
+ * every synchronous one.
+ */
+const PATH_IO_SYNC_MAX_DEBT = 2 * PATH_IO_REFILL_PER_SECOND * PATH_IO_MAX_WAIT_MS / 1000
+const WEIGHED_AT_ONCE = 2
+const WEIGHED_MAX_WAITING = 512
+const WEIGHED_MAX_WAITING_BYTES = 512 * 1024 * 1024
 
 /** The calls that hand the broker credentials to parse, and where in the payload they are. */
 const CREDENTIAL_METHODS: ReadonlySet<string> = new Set<ControlMethod>(['net.listenSecure', 'net.connectSecure'])
@@ -67,10 +98,11 @@ export function controlCost (method: string, payload: unknown): number {
 export async function admitControlCall (limiter: ControlLimiter | undefined, origin: string, method: string, payload?: unknown): Promise<boolean> {
   if (limiter === undefined) return true
   if (HANDLE_IO_METHODS.has(method) && limiter.admitHandleIo !== undefined) return await limiter.admitHandleIo(origin)
+  if (PATH_IO_METHODS.has(method) && limiter.admitPathIo !== undefined) return await limiter.admitPathIo(origin)
   return limiter.tryConsume(origin, controlCost(method, payload))
 }
 
-/** The production pair: the shared control bucket, and the pacing budget handle-scoped I/O draws on instead. */
+/** The production budgets: the shared control bucket, and the two pacing ones, for calls on a held handle and for path calls. */
 export function createControlLimiter (now: () => number): ControlLimiter {
   const control = createTokenBucketLimiter({ capacity: CONTROL_CAPACITY, refillPerSecond: CONTROL_REFILL_PER_SECOND, now })
   const handleIo = createPacingLimiter({
@@ -79,5 +111,29 @@ export function createControlLimiter (now: () => number): ControlLimiter {
     maxWaitMs: HANDLE_IO_MAX_WAIT_MS,
     now
   })
-  return { tryConsume: control.tryConsume, admitHandleIo: handleIo.admit }
+  const pathIo = createPacingLimiter({
+    capacity: PATH_IO_CAPACITY,
+    refillPerSecond: PATH_IO_REFILL_PER_SECOND,
+    maxWaitMs: PATH_IO_MAX_WAIT_MS,
+    now
+  })
+  const weighed = createWeighedLane({
+    atOnce: WEIGHED_AT_ONCE,
+    maxWaiting: WEIGHED_MAX_WAITING,
+    maxWaitingBytes: WEIGHED_MAX_WAITING_BYTES,
+    msPerToken: 1000 / PATH_IO_REFILL_PER_SECOND,
+    now
+  })
+  return {
+    tryConsume: control.tryConsume,
+    admitHandleIo: handleIo.admit,
+    admitPathIo: pathIo.admit,
+    tryPathIo: (origin) => pathIo.tryAdmit(origin, PATH_IO_SYNC_MAX_DEBT),
+    weigh: async (origin, method, payload, abandoned, work) =>
+      isWeighedMethod(method) ? await weighed.run(origin, { method, payload, abandoned }, work) : await work(),
+    chargePathIo: (origin, method, payload, result) => {
+      const tokens = extraTokens(method, payload, result)
+      if (tokens > 0) pathIo.charge(origin, tokens)
+    }
+  }
 }
