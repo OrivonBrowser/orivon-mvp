@@ -9,8 +9,7 @@ import { FakeChain } from '../../../packages/ethfs/integration/library/tests/cha
 import { planWrite, signable } from '../../../packages/ethfs/integration/library/write.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { encodePlain } from '../../../wallet/plain-wire.js'
-import { ethDigest } from '../../../packages/coin-lib/sign-payloads/eth.js'
-import { signEthPayload } from '../../../packages/coin-lib/sign-payloads/eth-sign.js'
+import { ethDigest, signEthPayload } from '../../../../test/support/eth-account-answers.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 
@@ -26,7 +25,7 @@ const SAID = `${FIXTURE_CRYPTO_NAME} says the signature does not match the key o
 /** What the person reads when the Account's own proxy refused the answer. */
 const WORDS = 'Your account returned a signature that does not match its key.'
 const GENERIC = 'The account could not complete this request (failed).'
-const OTHER_KEY = hexToBytes('11'.repeat(32))
+const OTHER_KEY = `0x${'11'.repeat(32)}` as const
 const PRINCIPAL = 'integration:https://acct.example#keys'
 const message = new TextEncoder().encode('hello from the shop')
 const notes: NewProblem[] = []
@@ -44,7 +43,7 @@ function installed (fixture: WalletFixture): void {
 
 /** The Account answers every request with the signature of another key over the right digest: well formed, and wrong. */
 function lies (fixture: WalletFixture): void {
-  fixture.operate.mockImplementation(async (_id, request) => ({ ok: true, signature: signEthPayload(request.payloadType, request.payload, OTHER_KEY) as Uint8Array }))
+  fixture.operate.mockImplementation(async (_id, request) => ({ ok: true, signature: await signEthPayload(request.payloadType, request.payload, OTHER_KEY) }))
 }
 
 async function ready (options: FixtureOptions = {}): Promise<{ fixture: WalletFixture, tab: ReturnType<WalletFixture['newTab']> }> {
@@ -158,7 +157,7 @@ describe('a series signed after one confirmation', () => {
   }
 
   const rightAnswer = async (type: string, payload: Uint8Array): Promise<Uint8Array> => {
-    const hash = ethDigest(type, payload) as Uint8Array
+    const hash = ethDigest(type, payload)
     return hexToBytes((await mnemonicToAccount(PHRASE_A).sign({ hash: `0x${bytesToHex(hash)}` })).slice(2))
   }
 
@@ -170,7 +169,7 @@ describe('a series signed after one confirmation', () => {
     fixture.operate.mockImplementation(async (_id, request) => {
       asked += 1
       const wrong = asked === 2
-      return { ok: true, signature: wrong ? signEthPayload(request.payloadType, request.payload, OTHER_KEY) as Uint8Array : await rightAnswer(request.payloadType, request.payload) }
+      return { ok: true, signature: wrong ? await signEthPayload(request.payloadType, request.payload, OTHER_KEY) : await rightAnswer(request.payloadType, request.payload) }
     })
     const members = await planned(2)
     expect((await storeAsIntegration(fixture, members)).answer).toBe('unavailable')

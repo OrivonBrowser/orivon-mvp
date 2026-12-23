@@ -58,7 +58,6 @@ const TESTS_THAT_REACH_THE_LIBRARY: readonly string[] = [
   'main/wallet/tests/crypto-address-check.test.ts',
   'main/wallet/tests/installed-cryptos.test.ts',
   'main/wallet/tests/integration-crypto.test.ts',
-  'main/wallet/tests/sign-flow-answer.test.ts',
   'main/wallet/tests/sign-flow-request-fault.test.ts',
   'main/wallet/tests/wallet-fixture.ts',
 ]
