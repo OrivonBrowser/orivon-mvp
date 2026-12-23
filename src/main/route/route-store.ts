@@ -9,12 +9,14 @@
 // (absent: the build's own, which is also what an older build reads a key it does not know as). `tunnels` records, once, which
 // installed integration the shared key `integration` stands for, read from the registry's list beside the file.
 import { copyFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelEntry, TunnelKind } from './route-state.js'
 import { allProfiles, profileOf } from './site-partition.js'
-import { sharedTunnelBeside } from './tunnels-beside.js'
+import { NO_TUNNEL, sharedTunnelBeside } from './tunnels-beside.js'
 import { SHARED_INSTALLED_KEY, SOCKS5_KEY, defaultTunnelOfBuild, followRecordedTunnels, keepTunnelKey } from './tunnel-keys.js'
 import type { Profile } from './site-partition.js'
 
@@ -120,6 +122,24 @@ export function parseRoutes (raw: string, legacyKind: TunnelKind = defaultTunnel
   const recorded = recordOf(file.tunnels)
   const tunnels = recorded === undefined ? undefined : Object.fromEntries(Object.entries(recorded).filter((pair): pair is [string, string] => isTunnelKind(pair[0]) && typeof pair[1] === 'string'))
   return { entries, apart: kept, profiles: file.profiles === PROFILES_VERSION, kinds, moveAttempts: attempts, foreign, ...(tunnels === undefined ? {} : { tunnels }) }
+}
+
+/**
+ * The integration the shared key stands for in the profile folder `dir`, as that profile's next start would read it: what its routes file records, else what the registry's list beside it says. Undefined when no
+ * tunnel answers to the key there or the files do not say. For a session that keeps no record of its own; it reads and writes nothing.
+ */
+export function sharedTunnelIn (dir: string): Principal | undefined {
+  const path = join(dir, 'routes.json')
+  let recorded: ParsedRoutes['tunnels']
+  try {
+    const routes = parseRoutes(readFileSync(path, 'utf8'))
+    if (routes === undefined) return undefined
+    recorded = routes.tunnels
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return undefined
+  }
+  const principal = recorded === undefined ? sharedTunnelBeside(path) : recorded[SHARED_INSTALLED_KEY]
+  return principal === NO_TUNNEL ? undefined : principal
 }
 
 /** What a switch reports when it could not be kept. */
