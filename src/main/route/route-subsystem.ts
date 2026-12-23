@@ -30,7 +30,7 @@ import { onionRefused } from './onion-guard.js'
 import { loadRefusals } from './load-refusals.js'
 import { trackProxySet } from './proxy-answers.js'
 import { createDirectFetch } from './direct-fetch.js'
-import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
+import { setMirrorStatusSource, setMirrorWaits } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
@@ -245,6 +245,7 @@ export const routeSubsystem: Subsystem = {
     })
     proxyMirror = mirror
     setMirrorStatusSource(mirror.status)
+    setMirrorWaits({ next: mirror.nextFinding, onTold: mirror.onTold })
     const relayFailures = createRelayFailures()
     const refusalLog = createRefusalLog()
     const relayDirect = async (host: string): Promise<string[]> => (await systemMirrorSession().resolveHost(host)).endpoints.map((endpoint) => endpoint.address)

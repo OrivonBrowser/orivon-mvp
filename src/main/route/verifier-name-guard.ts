@@ -12,7 +12,8 @@ import { isDevEthName } from '../dev/eth-resolver.js'
 import { loadRefusals } from './load-refusals.js'
 import { proxyAnswerFor, proxyEpoch, proxySetInFlight, proxySetOverran, proxySettled } from './proxy-answers.js'
 import type { ProxyResolver } from './proxy-answers.js'
-import { wouldRunSystemCode } from './system-code.js'
+import { awaitFinding, wouldRunSystemCode } from './system-code.js'
+import { mirrorStatus, nothingTold } from './proxy-mirror/mirror-status.js'
 import type { LoadRefusal } from './load-refusals.js'
 
 /** What the sheet over a tab and the error of a request made by Orivon itself say when the session's proxy would carry the name. */
@@ -24,11 +25,11 @@ export const PLAIN_NAME_REFUSED = 'A name like this opens only over a secure con
 /** What the sheet adds for the first two: when the name opens. */
 export const PROXY_REFUSAL_ADVICE = 'Names like this open when your system has no proxy, when the proxy\'s exceptions list names like *.eth, or with a tunnel turned on.'
 
-/** Why a request for a name the verifier serves was cancelled. `unasked`: the session is on the system's own config and the system's settings may run a script, so the session was not asked and the name was not put to it. */
+/** Why a request for a name the verifier serves was cancelled. `unasked`: the session is on the system's own config and the system's settings may run a script, so the session was not asked and the name was not put to it. `later`: nothing could be told of the settings yet, so the load is worth making again. */
 export type NameRefusal =
   | { readonly kind: 'would-see', readonly answer: string }
   | { readonly kind: 'unsure' }
-  | { readonly kind: 'unasked' }
+  | { readonly kind: 'unasked', readonly later?: boolean }
   | { readonly kind: 'plain' }
 
 /** The words of an error Orivon's own request fails with, and of the sheet: a name not put to the system's script says what a name it could not tell about says. */
@@ -38,7 +39,8 @@ function refusalWords (refusal: NameRefusal): string {
 
 /** What the sheet over a tab is told about a refused load. */
 function loadRefusalOf (refusal: NameRefusal): LoadRefusal {
-  return refusal.kind === 'unasked' ? 'unsure' : refusal.kind
+  if (refusal.kind !== 'unasked') return refusal.kind
+  return refusal.later === true ? 'untold' : 'unsure'
 }
 
 /** Every scheme a request that can go to a proxy can use. */
@@ -95,6 +97,10 @@ export interface VerifierNameGuard {
   readonly followsSystem: () => boolean
   /** Whether a name put to the session would reach code of the system's (a script its settings name, or one detection finds): such a session is not asked, and the name is refused. Nothing runs when left out. */
   readonly runsSystemCode?: () => boolean
+  /** Waits for the next finding about the settings, where nothing can be told yet. */
+  readonly finding?: () => Promise<void>
+  /** Whether nothing can be told of the settings yet. */
+  readonly untold?: () => boolean
   readonly ask: (url: string) => Promise<string>
   /** Resolves when no change of the session's proxy is under way, and rejects when one still is after the time allowed. Nothing to wait for when left out. */
   readonly settled?: () => Promise<void>
@@ -110,12 +116,21 @@ const MOST_ASKS = 3
 
 /** Why `url` must not be sent in this session, or undefined when it may. Anything that cannot be found out counts as a refusal. */
 async function refusalFor (guard: VerifierNameGuard, url: string): Promise<NameRefusal | undefined> {
+  let waited = false
   for (let asked = 0; asked < MOST_ASKS; asked += 1) {
     await guard.settled?.()
     const epoch = guard.epoch?.()
     if (!guard.followsSystem()) return undefined
     if (refusesPlain(url, guard.allowsPlain)) return { kind: 'plain' }
-    if (guard.runsSystemCode?.() === true) return UNASKED
+    if (guard.runsSystemCode?.() === true) {
+      if (guard.untold?.() !== true) return UNASKED
+      if (waited) return { kind: 'unasked', later: true }
+      // Neither sent nor refused yet: the wait is not one of the asks, and everything above is looked at again after it.
+      waited = true
+      asked -= 1
+      await guard.finding?.()
+      continue
+    }
     const answer = await guard.ask(url)
     if (guard.epoch?.() === epoch) return proxyWouldCarry(answer) ? { kind: 'would-see', answer } : undefined
   }
@@ -196,6 +211,8 @@ export function guardOfSession (target: ProxyResolver, tunnelOf: (session: objec
     settled: async () => { await proxySettled(target) },
     epoch: () => proxyEpoch(target),
     runsSystemCode: () => wouldRunSystemCode(target),
+    untold: () => nothingTold(mirrorStatus()),
+    finding: awaitFinding,
     ask: async (url) => await proxyAnswerFor(target, url),
     ...(allowsPlain === undefined ? {} : { allowsPlain })
   }

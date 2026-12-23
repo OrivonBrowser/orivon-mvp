@@ -10,7 +10,7 @@ import type { RefusalWord } from '../../route/name-relay/relay-failures.js'
 import { nameRelayStatus, setNameRelayStatusSource } from '../../route/name-relay/relay-status.js'
 import { loadErrorOverlay } from '../load-error-overlay.js'
 import { isErrorName, loadErrorText } from '../load-error-text.js'
-import { forgetLoadErrors, watchLoadErrors } from '../load-error-watch.js'
+import { forgetLoadErrors, watchLoadErrors, MOST_RELOADS } from '../load-error-watch.js'
 
 describe('what the load-error sheet says', () => {
   it('names the usual failures in words, and has a sentence for any other code', () => {
@@ -94,6 +94,57 @@ describe('the load-error watcher', () => {
     s.contents.emit('did-fail-provisional-load', {}, code, name, url, main)
     s.contents.emit('did-fail-load', {}, code, name, url, main)
   }
+
+  describe('a load cancelled because nothing could be told yet', () => {
+    const URL_ = 'https://vitalik.eth/'
+    function told (refusal: 'untold' | 'unsure' | 'would-see'): { s: ReturnType<typeof setup>, reload: ReturnType<typeof vi.fn>, tell: () => void } {
+      const s = setup()
+      const reload = vi.fn()
+      const listeners = new Set<() => void>()
+      Object.assign(s.contents, { isDestroyed: () => false })
+      const window = { tabs: { partitionOf: () => undefined, reload } } as unknown as ShellWindow
+      const deps = { ...s.deps, findTab: () => ({ window, tabId: 't1' }), refused: () => refusal, whenTold: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } }
+      watchLoadErrors(s.contents as unknown as WebContents, deps)
+      return { s, reload, tell: () => { for (const listener of [...listeners]) listener() } }
+    }
+
+    it('is made again in the same tab, once, when it can be told', () => {
+      for (const refusal of ['untold', 'unsure'] as const) {
+        const { s, reload, tell } = told(refusal)
+        fail(s, -20, URL_)
+        expect(s.asks[0]).toMatchObject({ payload: { refusal } })
+        expect(reload).not.toHaveBeenCalled()
+        tell()
+        tell()
+        expect(reload.mock.calls).toEqual([['t1']])
+      }
+    })
+
+    it('is left alone when the tab has moved on', () => {
+      const { s, reload, tell } = told('untold')
+      fail(s, -20, URL_)
+      s.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+      tell()
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('stops after a few times for one address', () => {
+      const { s, reload, tell } = told('unsure')
+      for (let round = 0; round <= MOST_RELOADS; round += 1) {
+        fail(s, -20, URL_)
+        tell()
+        s.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+      }
+      expect(reload).toHaveBeenCalledTimes(MOST_RELOADS)
+    })
+
+    it('is not made again where the reason is one that stays', () => {
+      const { s, reload, tell } = told('would-see')
+      fail(s, -20, URL_)
+      tell()
+      expect(reload).not.toHaveBeenCalled()
+    })
+  })
 
   it('asks for the sheet over the tab when its page fails to load', () => {
     const s = setup()
