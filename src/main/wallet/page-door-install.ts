@@ -9,6 +9,7 @@ import { CRYPTO_RULES_CODE } from './integration-crypto.js'
 import type { DoorAlso } from './page-door-also.js'
 import { createDoorEvents } from './page-door-events.js'
 import { createPageDoorHost, createDoorTick } from './page-door.js'
+import type { PageDoorDeps } from './page-door.js'
 import { createDoorKeys } from './page-door-keys.js'
 import type { DoorKeyDeps } from './page-door-keys.js'
 import { createDoorBook } from './page-doors.js'
@@ -25,7 +26,7 @@ export interface PageDoorInstallDeps {
   readonly settled?: () => Promise<void>
   readonly also?: DoorAlso
   readonly testNetwork?: string
-  readonly pay?: (origin: string, order: PlainValue, tools: CompatTools) => Promise<PlainValue>
+  readonly pay?: PageDoorDeps['pay']
 }
 
 export interface PageDoorInstall {

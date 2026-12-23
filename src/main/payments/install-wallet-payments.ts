@@ -36,7 +36,7 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   // `window.webln.sendPayment` pays through the same gate and sheet, which are made below.
   let weblnPayments: WeblnHandler | undefined
   let doorPayments: ReturnType<typeof createDoorPay> | undefined
-  if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, forgetName: forgottenByTheHost, webln: async (origin, request, tools) => weblnPayments === undefined ? { ok: false, code: -32000, message: 'not supported' } : await weblnPayments(origin, request, tools), doorPay: async (origin, order, tools) => { if (doorPayments === undefined) throw fail('unavailable', 'this browser has no payments'); return await doorPayments(origin, order, tools) }, testNetwork: paymentsTestNetwork(), ...shellPlaces(shell.windows) })
+  if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, forgetName: forgottenByTheHost, webln: async (origin, request, tools) => weblnPayments === undefined ? { ok: false, code: -32000, message: 'not supported' } : await weblnPayments(origin, request, tools), doorPay: async (origin, order, tools, by) => { if (doorPayments === undefined) throw fail('unavailable', 'this browser has no payments'); return await doorPayments(origin, order, tools, by) }, testNetwork: paymentsTestNetwork(), ...shellPlaces(shell.windows) })
   // A payment reads the receipt of its transaction from a node that proves its answers and offers test networks only while the person has them on.
   const paying = shellPlaces(shell.windows).places
   providePaymentsEnvironment({

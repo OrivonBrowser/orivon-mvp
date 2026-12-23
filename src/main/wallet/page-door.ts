@@ -39,7 +39,7 @@ export interface PageDoorDeps {
   /** The keys a `keys` step names; `named` is whether they may be told at all (`./page-door-keys.ts`). */
   readonly keys: (origin: string, code: StandardCode, asks: ReadonlyArray<{ readonly scheme: string, readonly path: string }>, named: boolean, signal: AbortSignal) => Promise<PlainValue | undefined>
   /** Pays what a `pay` step orders through the payment sheet and answers its receipt; rejects as a payment does. Absent, a `pay` step ends `unavailable`. */
-  readonly pay?: (origin: string, order: PlainValue, tools: CompatTools) => Promise<PlainValue>
+  readonly pay?: (origin: string, order: PlainValue, tools: CompatTools, by: { readonly name: string, readonly codes: readonly StandardCode[], readonly strike: (reason: string) => void }) => Promise<PlainValue>
   /** The origin took a row of `code` back: the wallet keeps the mark that stops a Level 4 site connecting itself again. */
   readonly disconnected?: (origin: string, code: string, group: string) => void
   /** What else the question of an `ask` names, kept for the time of the question. */
@@ -171,7 +171,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
       keys: async (asks) => await deps.keys(origin, holder.code, asks, named || tools.holds(holder.code, ADDRESSES), tools.abandoned),
       pay: async (order) => {
         if (deps.pay === undefined) throw Object.assign(new Error('this browser has no payments'), { name: 'OrivonError', code: 'unavailable' })
-        return await deps.pay(origin, order, tools)
+        return await deps.pay(origin, order, tools, { name: holder.row.name, codes, strike: (reason) => { deps.strike(principal as string, `page: ${reason}`) } })
       },
       nonces: deps.nonces ?? siteNonces
     }

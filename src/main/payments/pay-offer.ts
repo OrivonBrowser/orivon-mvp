@@ -27,6 +27,9 @@ const UNITS = {
   USDC: { decimals: 6, asset: ethereumAsset('mainnet', 'USDC') }
 } as const satisfies UnitTable
 
+/** The decimals the browser counts `unit` in, or undefined for a unit it does not list. */
+export const listedDecimalsOf = (unit: string): number | undefined => Object.hasOwn(UNITS, unit) ? UNITS[unit as keyof typeof UNITS].decimals : undefined
+
 const SYMBOL = /^[A-Za-z0-9]{1,12}$/
 const DEADLINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/
 const MAX_REFERENCE = 120
@@ -49,7 +52,7 @@ export interface PayOffer {
   readonly reference?: string
   /** Milliseconds since the epoch. */
   readonly deadlineAt?: number
-  /** The integration that read the amount out of a link, set by main alone for a payment link: no parameter of the link is held to say which of its numbers is the amount, so the sheet draws the amount as that integration's reading. */
+  /** The integration that read the amount out of a link, or out of what a page asked its coin support, set by main alone: no parameter of the link is held to say which of its numbers is the amount, so the sheet draws the amount as that integration's reading. */
   readonly amountBy?: string
 }
 
