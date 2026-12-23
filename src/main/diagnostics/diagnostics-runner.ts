@@ -92,7 +92,14 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     captureConsole(console, (level, text) => { started.log(level, text) })
     started.begin()
     // The clock that does not move with the wall clock: a computer that sleeps or has its time set must not read as a stall.
-    const stallMonitor = new StallMonitor({ now: () => performance.now(), log: (line) => { console.warn(line) } })
+    const stallMonitor = new StallMonitor({
+      now: () => performance.now(),
+      spent: () => {
+        const { user, system } = process.threadCpuUsage()
+        return { ranMs: (user + system) / 1000, diskReads: process.resourceUsage().majorPageFault }
+      },
+      log: (line) => { console.warn(line) }
+    })
     stalls = stallMonitor
     exposeWindowSystemEnd(noteWindowSystemEnd)
     setInterval(() => { stallMonitor.tick() }, STALL_TICK_MS).unref()
