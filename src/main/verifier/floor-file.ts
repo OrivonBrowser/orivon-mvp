@@ -6,7 +6,7 @@
 
 import { readFileSync, mkdirSync } from 'node:fs'
 import { mkdir, open, rename } from 'node:fs/promises'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
 
 /** A decimal, up to 20 digits (past uint64's own ceiling): the shape of a floor's value. */
 const DECIMAL = /^\d{1,20}$/
@@ -126,7 +126,7 @@ export class FloorFile {
     if (this.flushTimer !== undefined) { clearTimeout(this.flushTimer); this.flushTimer = undefined }
     if (this.floors === undefined) return
     mkdirSync(this.dir, { recursive: true })
-    writeFileAtomic(this.path, JSON.stringify(Object.fromEntries(this.floors)))
+    writeFileBehind(this.path, JSON.stringify(Object.fromEntries(this.floors)))
   }
 
   private loaded (): Map<string, string> {

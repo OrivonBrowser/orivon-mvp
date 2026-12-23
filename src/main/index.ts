@@ -57,6 +57,7 @@ import { startFailureText } from './startup/start-failure.js'
 import { openWebContent, webContentReady } from './startup/web-ready.js'
 import { afterStart } from './startup/after-start.js'
 import { createAfterWindow } from './startup/after-window.js'
+import { startWriteBehind } from '../broker/adapters/write-behind.js'
 import { verifyDeferredTrees } from '../loader/electron/serve.js'
 import { pruneRestoredApps } from '../loader/electron/restore.js'
 import { withOriginQueue } from './install/origin-queue.js'
@@ -200,7 +201,8 @@ export function boot (runtime: Runtime): void {
   markStartup('bootStart')
   // First of all, so the log holds everything this run printed and the marker is down before anything can fail.
   startDiagnostics({ dir: runtime.dir, isPrivate: runtime.isPrivate })
-  // Read before any store or subsystem opens a file of the profile.
+  // Both before any store or subsystem opens a file of the profile: what a power cut left half written is put right, then whether the profile is new is read.
+  startWriteBehind(runtime.dir)
   decideDefaultProfile(runtime.dir, process.env)
   const launch = startupLaunchOf(app.isPackaged, process.env['APPIMAGE'], process.execPath)
   describeStartup({ firstRun: startsFromDefaultProfile(), electron: process.versions.electron, node: process.versions.node, app: app.getVersion(), packaged: app.isPackaged, launch })

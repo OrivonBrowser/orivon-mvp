@@ -9,7 +9,7 @@
 // (`listed`), those the profile has added, are no record of this file: such a package is still a package while its origin holds nothing (`packages.ts`).
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { PackageInfo } from '../../contracts/index.js'
@@ -196,7 +196,7 @@ export function createPackageNames (options: PackageNamesOptions): PackageNames 
     if (path !== undefined) {
       try {
         mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-        writeFileAtomic(path, JSON.stringify({ version: VERSION, [LIST_KEY]: next }))
+        writeFileBehind(path, JSON.stringify({ version: VERSION, [LIST_KEY]: next }))
       } catch (error) {
         log(`[${AREA}] the names of packages could not be saved: ${String(error)}`)
         return false
