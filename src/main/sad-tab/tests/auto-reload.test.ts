@@ -171,6 +171,14 @@ describe('a load the network failed', () => {
     expect(s.reload).toHaveBeenCalledOnce()
   })
 
+  it('is made after a change of network in a tab that is not the one shown too', () => {
+    const s = setup()
+    s.state.active = 't2'
+    s.fail(-21)
+    vi.advanceTimersByTime(CHANGED_DELAY_MS)
+    expect(s.reload.mock.calls).toEqual([['t1']])
+  })
+
   it('waits while another tab is shown, and is made when this one is shown again', () => {
     const s = setup()
     s.state.active = 't2'

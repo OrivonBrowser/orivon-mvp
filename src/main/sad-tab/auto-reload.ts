@@ -12,7 +12,8 @@ export const NETWORK_DELAYS_MS: readonly number[] = [1_000, 5_000, 30_000, 60_00
 /** Every reload of one address together, whatever the reasons were. */
 export const MOST_AUTO_RELOADS = 12
 
-const ERR_NETWORK_CHANGED = -21
+/** Passes in a moment and ends by itself, so it is loaded again whether or not the tab is the one shown. */
+export const ERR_NETWORK_CHANGED = -21
 
 /** Timed out, closed, reset, refused, aborted and failed connections; names that did not resolve; no network or route; a proxy that did not answer. */
 const NOT_THERE = new Set([-7, -100, -101, -102, -103, -104, -105, -106, -109, -118, -130, -137])

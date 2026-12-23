@@ -3,10 +3,10 @@
 // committed and then lost its connection keeps what arrived, if anything, as in Chromium, and gets no sheet. The sheet
 // belongs to that failure: a navigation Orivon did not start, or other web contents taking the tab's place, takes it,
 // or its place in the queue, away. A load the network failed, or one cancelled because Orivon could not tell yet, is
-// made again in the same tab (auto-reload.ts) while the tab is the one shown, and the sheet stays until the page comes.
+// made again in the same tab (auto-reload.ts), and the sheet stays until the page comes.
 import type { WebContents } from 'electron'
 import { isCertError } from '../auth/cert-error-text.js'
-import { Reloads, type ReloadWait } from './auto-reload.js'
+import { ERR_NETWORK_CHANGED, Reloads, type ReloadWait } from './auto-reload.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
 import type { RefusalWord } from '../route/name-relay/relay-failures.js'
@@ -99,7 +99,8 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
       if (wait !== 'told') {
         // Offline, `whenOnline` calls again.
         if (deps.online?.() === false) return
-        if (now.window.tabs.getState().activeTabId !== now.tabId) { held = go; return }
+        // A network or server that is not there is tried only where the person is looking.
+        if (code !== ERR_NETWORK_CHANGED && now.window.tabs.getState().activeTabId !== now.tabId) { held = go; return }
       }
       stopWaiting()
       reloads.made(code, wait)

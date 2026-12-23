@@ -46,6 +46,6 @@ showed the card.
 behind the card. Only a view on the default white is painted; the dashboard and the shell's own pages keep
 theirs. The white comes back when the page loads again.
 
-**A failed load is made again as Chrome does it, with bounds.** Only a `GET`, only while the tab is the one shown, and
+**A failed load is made again as Chrome does it, with bounds.** Only a `GET`; after anything but a change of network only while the tab is the one shown; and
 never for a certificate, a block, a download or an HTTP answer. The count starts over only when a load succeeds or
 somebody else starts a navigation, so no page and no server can keep a tab reloading.
