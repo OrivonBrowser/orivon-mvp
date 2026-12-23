@@ -9,6 +9,7 @@ import rulesModule from '../../../standards/official/crypto-rules-0-2.json'
 import { BTC_REQUIRES } from '../../../wallet/btc/btc-code.js'
 import { BIP84, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { ETH_REQUIRES } from '../../../wallet/eth/eth-code.js'
+import { createCryptoClient } from '../crypto-client.js'
 import { createCryptoMoney } from '../crypto-money.js'
 import type { CryptoMoney, MoneyCall, NodeRead } from '../crypto-money.js'
 
@@ -134,5 +135,22 @@ describe('an answer that is not one', () => {
     expect(await money.look('a', '00', null)).toEqual(gone)
     expect(await money.build(pay(1), BTC_FROM, { ...context, key: async () => null })).toEqual(gone)
     expect(strikes).toEqual([])
+  })
+})
+
+describe('what `finish` hands on of a send', () => {
+  const finish = async (reply: unknown, strikes: string[] = []) => await createCryptoClient({ code: 'BTC_0_1', by: { id: 'c', name: 'Crypto' }, requires: BTC_REQUIRES, call: async () => reply, strike: (reason) => { strikes.push(reason) } })
+    .finish({ name: 'signTransaction', args: [] }, undefined, new Uint8Array(), [])
+
+  it('gives the name of the transaction and what it spends', async () => {
+    expect(await finish({ ok: true, result: '1', sent: { id: 'ab', spends: ['ab:0'] } })).toEqual({ ok: true, result: 1, sent: { id: 'ab', spends: ['ab:0'] } })
+    expect(await finish({ ok: true, result: '1' })).toEqual({ ok: true, result: 1 })
+  })
+
+  it('strikes a name that is not one', async () => {
+    const strikes: string[] = []
+    expect(await finish({ ok: true, result: '1', sent: { id: 'a b' } }, strikes)).toEqual({ ok: false, reason: 'failed' })
+    expect(await finish({ ok: true, result: '1', sent: { id: 'ab', fee: '1' } }, strikes)).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toHaveLength(2)
   })
 })

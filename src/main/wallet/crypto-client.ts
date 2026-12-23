@@ -67,8 +67,14 @@ export interface Told {
   readonly published?: readonly string[]
 }
 
+/** What a signed transaction is called on its chain, and what it spends, as the Crypto says of the answer it built. */
+export interface Sent {
+  readonly id: string
+  readonly spends?: readonly string[]
+}
+
 export type Finished =
-  | { readonly ok: true, readonly result: PlainValue }
+  | { readonly ok: true, readonly result: PlainValue, readonly sent?: Sent }
   | { readonly ok: false, readonly reason: CryptoRefusal }
 
 export interface CryptoClient {
@@ -163,6 +169,15 @@ export function keyAsksOf (value: unknown): KeyAsk[] | undefined {
     asks.push({ scheme: ask['scheme'], path: ask['path'] })
   }
   return asks
+}
+
+function sentOf (value: unknown): Sent | undefined {
+  const sent = record(value)
+  if (sent === undefined || !onlyKeys(sent, ['id', 'spends'])) return undefined
+  const { id, spends } = sent
+  if (!text(id, 256) || !ADDRESS.test(id)) return undefined
+  if (spends !== undefined && !(list(spends, 256) && spends.every((each) => text(each, 256) && ADDRESS.test(each)))) return undefined
+  return { id, ...optional('spends', spends === undefined ? undefined : [...spends as string[]]) }
 }
 
 function sentenceOf (value: unknown): ConfirmSentencePart[] | undefined {
@@ -379,7 +394,10 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
       }
       if (!onlyKeys(reply, ['ok', 'result', 'sent'])) return struck('answered a field the result does not have')
       const result = text(reply['result'], MAX_RULES_TEXT) ? decodePlain(reply['result'], MAX_RULES_TEXT) : undefined
-      return result === undefined ? struck('answered a result that is not plain data') : { ok: true, result }
+      if (result === undefined) return struck('answered a result that is not plain data')
+      if (reply['sent'] === undefined) return { ok: true, result }
+      const named = sentOf(reply['sent'])
+      return named === undefined ? struck('named a send with a shape the standard does not allow') : { ok: true, result, sent: named }
     },
 
     async codeId (subject) {

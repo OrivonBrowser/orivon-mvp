@@ -186,7 +186,8 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
       const reply = record(await ask('finish', [code, text, carry ?? null, signature, keysWire(keys)]))
       if (reply === undefined) return refused('unavailable')
       if (reply['ok'] !== true) return reasonOf(reply, FINISH_REFUSALS)
-      if (!onlyKeys(reply, ['ok', 'result'])) return broke('answered a field the result does not have')
+      // `sent` names the transaction a signature made, which a request of this shape does not use.
+      if (!onlyKeys(reply, ['ok', 'result', 'sent'])) return broke('answered a field the result does not have')
       const result: PlainValue | undefined = decodePlain(reply['result'], MAX_RULES_TEXT)
       if (result === undefined) return broke('answered a result that is not plain data')
       return { ok: true, result }
