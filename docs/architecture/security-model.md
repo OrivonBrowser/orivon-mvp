@@ -154,7 +154,13 @@ Three precision requirements, since the general statement permits a wrong implem
 - **`net.listen` must declare its bind interface.** Node defaults to `0.0.0.0`, which exposes
   the service to the whole LAN; the prompt must distinguish "reachable from the internet" from
   "reachable from your local network". `net.listenSecure` is the same listener serving TLS, under the
-  same grant, the same scope rule and the same refusals (T11d for what is new).
+  same grant, the same scope rule and the same refusals (T11d for what is new). `family` adds IPv6
+  under the same grant and scope: the app names no address, an IPv6 socket is IPv6-only so no
+  mapped IPv4 address reaches a rule, and an IPv6-only listener opens nothing a page may load from
+  `127.0.0.1`. A computer with a global IPv6 address is reachable from the internet on a
+  `'network'` IPv6 socket unless its router or firewall refuses, as a forwarded IPv4 port is.
+  `net.localAddresses` tells a site with a network grant this computer's addresses, which can
+  identify it (a global IPv6 address does); it answers nothing behind a proxy or a tunnel (T20).
 
 ## Notes on the subtlest rows
 
