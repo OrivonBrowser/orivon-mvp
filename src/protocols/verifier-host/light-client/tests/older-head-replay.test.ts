@@ -53,7 +53,7 @@ describe('the light client following a fallback beacon server, on a recorded mai
       return new Response(Buffer.from(answer.body, 'base64'), { status: answer.status, headers: { 'content-type': answer.type } })
     }
     const client = startHeliosLightClient({ executionRpcs: [RPC], consensusRpc: FIRST, consensusFallbackRpcs: [SECOND], checkpoint: recording.root }, fetch, () => {}, 'direct',
-      { syncWaitMs: 60_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 500 })
+      { syncWaitMs: 60_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 500, beaconHedgeMs: 200 })
     const head = async (): Promise<number> => Number(await client.provider.request({ method: 'eth_blockNumber' }))
 
     await until('synced', () => client.status().state === 'synced', 60_000)
