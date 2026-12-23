@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { LookupAddress } from '../../../contracts/index.js'
 import type { Dial } from '../../../broker/broker-contracts.js'
 import { DOH_PAUSE_MS, DOH_PAUSE_STEPS_MS, PATIENT_QUERY_TIMEOUT_MS, MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
@@ -195,6 +195,19 @@ describe('createNodeLookup', () => {
     await lookup('b.example')
     expect(requests).toHaveLength(spent)
     expect(system).toEqual(['a.example', 'b.example'])
+  })
+
+  // A request to an endpoint starts by asking the system for the endpoint's own address, which a dead first server
+  // holds for glibc's 5 seconds before the next one is asked.
+  it('gives an endpoint longer than a dead first resolver takes to be passed over', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      const { lookup } = harness({ 'svc.example': { A: [['104.18.1.1', 60]] } })
+      await lookup('svc.example')
+      expect(Math.min(...timeout.mock.calls.map(([ms]) => ms))).toBeGreaterThanOrEqual(7_000)
+    } finally {
+      timeout.mockRestore()
+    }
   })
 
   it('keeps an answer for its TTL, clamped, and asks again after', async () => {
