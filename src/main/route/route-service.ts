@@ -22,7 +22,7 @@ import type { RouteStore } from './route-store.js'
 import type { TunnelKind } from './route-state.js'
 import type { ActiveTunnel, InstalledTunnel, ThirdPartyTunnels } from './third-party-tunnels.js'
 import { tunnelKeyOfTarget, tunnelTarget } from './tunnel-targets.js'
-import { defaultTunnelOfBuild, isBuildTunnel, principalOfKey, SHARED_INSTALLED_KEY } from './tunnel-keys.js'
+import { defaultTunnelOfBuild, principalOfKey, SHARED_INSTALLED_KEY } from './tunnel-keys.js'
 import type { TunnelIntegration } from './tunnel-integration.js'
 
 /** Which hosts a move of the route ends: those that hold a call handed for a tunnel, or every one that runs. */
@@ -74,7 +74,7 @@ export interface RouteService {
    * waits on the registry and is refused; after it, what chose one that is not on is refused. Call once.
    */
   followThirdPartyTunnels: (tunnels: ThirdPartyTunnels) => void
-  /** The tunnel integration stored under the shared installed key, with the name the person reads for it; undefined while it is not on, and until the registry has said. */
+  /** The tunnel integration recorded for the shared installed key, with the name the person reads for it; undefined while it is not on or none is recorded, and until the registry has said. */
   activeTunnel: () => ActiveTunnel | undefined
   /** Called once the routes are settled after that tunnel integration, or its name, changed. Returns the removal. */
   onActiveTunnelChange: (listener: () => void) => () => void
@@ -121,7 +121,7 @@ export interface RouteServiceOptions {
   readonly systemProxyApplies?: () => boolean
   /**
    * Hears of the moment the answer of `systemProxyApplies` changes, and returns the removal. A network node's host leaves by the route that answer decides, and each of its sockets
-   * keeps the route it was opened on, so they end then, as they do when the nodes setting moves.
+   * keeps the route it was opened on, so they end then, as they do when the nodes setting moves. So do the hosts and sockets of each tunnel whose own connections leave directly, when a proxy came.
    */
   readonly onSystemProxyChange?: (listener: () => void) => () => void
   readonly electron: Omit<RouteControllerDeps, 'hub'>
@@ -139,17 +139,10 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   let thirdParty: ThirdPartyTunnels | undefined
   /** The tunnels that are on, as the routes read them: changed only together with the hub being told, so the two always agree. */
   let up: readonly InstalledTunnel[] = []
-  /** The integration the shared installed key stands for when nothing recorded one: the first one on that the person added, in their order, never another after it; written down once something is kept under that key. */
-  let sharedHolder: string | undefined
-  const principalFor = (which: TunnelKind): string | undefined => which === SHARED_INSTALLED_KEY ? principalOfKey(which) ?? sharedHolder : principalOfKey(which)
+  /** The tunnel a key names, while it is on. A key that names none, or one nobody recorded an integration for (`route-store.ts`), is nobody's: no other tunnel answers to it. */
   const onTunnel = (which: TunnelKind): InstalledTunnel | undefined => {
-    const principal = principalFor(which)
+    const principal = principalOfKey(which)
     return up.find((tunnel) => tunnel.key === which || tunnel.principal === principal)
-  }
-  const claimShared = (tunnels: readonly InstalledTunnel[]): void => {
-    if (principalFor(SHARED_INSTALLED_KEY) !== undefined) return
-    sharedHolder = tunnels.find((tunnel) => !isBuildTunnel(tunnel.principal))?.principal
-    if (sharedHolder !== undefined) options.store.recordShared(sharedHolder)
   }
   const targetOf = (which: TunnelKind): RouteTarget | undefined => {
     if (which === 'socks5') return parseProxyAddress(current)
@@ -163,7 +156,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   const names = new Map<string, string>()
   const unavailableTunnel = (which: TunnelKind): string | undefined => {
     if (which === 'socks5' || thirdParty === undefined || onTunnel(which) !== undefined) return undefined
-    return names.get(principalFor(which) ?? which) ?? 'the tunnel chosen for it'
+    return names.get(principalOfKey(which) ?? which) ?? 'the tunnel chosen for it'
   }
   // The user name is the same hash of the key the SOCKS5 provider sends, so a tunnel isolates by app as a SOCKS5 proxy would.
   const isolation = isolationCredentials(undefined, options.isolationSecret)
@@ -202,7 +195,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     movedListeners.add(listener)
     return () => { movedListeners.delete(listener) }
   }
-  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, tunnelPrincipal: principalFor, unavailableWords: (which) => unavailableTunnel(which), ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), lookupEndpoints: options.lookupEndpoints ?? DEFAULT_ENDPOINTS.dnsOverHttps, ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, tunnelPrincipal: principalOfKey, unavailableWords: (which) => unavailableTunnel(which), ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), lookupEndpoints: options.lookupEndpoints ?? DEFAULT_ENDPOINTS.dnsOverHttps, ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
   const hostListeners = new Set<(match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>>()
   const onHostsMoved = (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>): (() => void) => {
@@ -288,23 +281,33 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
       tunnelSwitching = false
     }
   }
-  // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved.
-  options.onSystemProxyChange?.(nodeRouteMoved)
+  /**
+   * A proxy of the system came: a tunnel whose own host leaves directly was connected before it did, and what it holds would carry on around the proxy, which the broker only refuses to a new connection (T20). Its
+   * sockets and its host end, whatever it carries, and its next connection is the broker's to refuse. One that leaves by another tunnel is not around the proxy, unless that tunnel is, which ends then.
+   */
+  const stopTunnelsAroundProxy = (): void => {
+    if (options.systemProxyApplies?.() !== true) return
+    const around = new Set(up.map((tunnel) => tunnel.principal).filter((principal) => hub.hostKindOf(principal) === undefined))
+    if (around.size === 0) return
+    endHosts((principal) => around.has(principal), 'running')
+    options.integrationBroker?.()?.revokeIntegrations((principal) => around.has(principal)).catch((error: unknown) => { console.error('[route] could not end the sockets of a tunnel around a proxy of the system:', error) })
+  }
+  // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved; a tunnel's own host reads nothing, so it is ended.
+  options.onSystemProxyChange?.(() => { nodeRouteMoved(); stopTunnelsAroundProxy() })
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
   const activeListeners = new Set<() => void>()
   const announceActive = (): void => { for (const listener of [...activeListeners]) listener() }
   const activeTunnel = (): ActiveTunnel | undefined => {
-    const tunnel = up.find((each) => each.principal === principalFor(SHARED_INSTALLED_KEY))
+    const tunnel = onTunnel(SHARED_INSTALLED_KEY)
     return tunnel === undefined ? undefined : { principal: tunnel.principal, name: tunnel.name }
   }
   /** Takes the tunnels that are on now, and returns the keys whose tunnel came or went. */
   const takeTunnels = (next: readonly InstalledTunnel[]): TunnelKind[] => {
     const before = up
     up = next
-    claimShared(next)
     for (const tunnel of next) { names.set(tunnel.principal, tunnel.name); names.set(tunnel.key, tunnel.name) }
     const changed = [...before.filter((one) => !next.some((other) => other.principal === one.principal)), ...next.filter((one) => !before.some((other) => other.principal === one.principal))]
-    return [...new Set(changed.flatMap((tunnel) => tunnel.principal === principalFor(SHARED_INSTALLED_KEY) ? [tunnel.key, SHARED_INSTALLED_KEY] : [tunnel.key]))]
+    return [...new Set(changed.map((tunnel) => tunnel.key))]
   }
   return {
     hub,

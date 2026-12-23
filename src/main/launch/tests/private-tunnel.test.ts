@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { serializeInstalled } from '../../integrations/entry-codec.js'
 import { INSTALLED_FILE, INTEGRATIONS_DIR } from '../../integrations/stored-file.js'
-import { defaultTunnelOfBuild, ownKeyOf, SHARED_INSTALLED_KEY, SOCKS5_KEY } from '../../route/tunnel-keys.js'
+import { defaultTunnelOfBuild, keepTunnelKey, ownKeyOf, SHARED_INSTALLED_KEY, SOCKS5_KEY } from '../../route/tunnel-keys.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { holdsTunnel, tunnelNameOf, tunnelToOpen } from '../private-tunnel.js'
 
@@ -54,6 +54,9 @@ describe('the tunnel a private window is held to', () => {
 
   it('is named to a new process by a key it can read itself, never the shared key of an earlier build', () => {
     install(row('on'))
+    expect(tunnelToOpen(dir, SHARED_INSTALLED_KEY), 'nothing says which tunnel that was, so the one that is on is not taken for it').toBe(SHARED_INSTALLED_KEY)
+    expect(holdsTunnel(dir, SHARED_INSTALLED_KEY), 'and no window opens on it').toBe(false)
+    keepTunnelKey(PRINCIPAL, SHARED_INSTALLED_KEY)
     expect(tunnelToOpen(dir, SHARED_INSTALLED_KEY)).toBe(key)
   })
 })

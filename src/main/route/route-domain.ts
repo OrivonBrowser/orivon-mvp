@@ -13,6 +13,7 @@ import type { ShellServices } from '../shell/shell-services.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-render.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import { defaultTunnelRow, kindOfTunnelId } from '../integrations/builtins/tunnels.js'
+import { INTEGRATION_DIAL_BUDGET_MS } from './integration-tunnel-server.js'
 import type { IntegrationTunnelEndpoint } from './integration-tunnel-server.js'
 import type { RouteSwitch } from './route-switch.js'
 import type { TunnelKind } from './route-state.js'
@@ -95,13 +96,19 @@ export function tunnelsInUse (tunnels: readonly TunnelDescription[], used: reado
   return tunnels.filter((tunnel) => tunnel.installed && (tunnel.isDefault || used.includes(tunnel.key)))
 }
 
+/** What a report calls a tunnel, whatever part of it speaks of one: see `tunnelReadingsOf`. A key nothing is listed for is `installed`. */
+export function reportedTunnel (tunnel: TunnelDescription | undefined, carried: (origin: string | undefined) => boolean): string {
+  if (tunnel?.key === SOCKS5_KEY) return 'proxy'
+  return tunnel !== undefined && (!tunnel.installed || carried(tunnel.from)) ? tunnel.name : 'installed'
+}
+
 /**
  * The tunnels as a report states them. A tunnel is named only as the build knows it: by name when a package of the build carries it (`carried`, by the site it came from) or the build runs it, `proxy` for the
  * person's own address, and `installed` for any other: never by the site it came from or what it says of itself.
  */
 export function tunnelReadingsOf (tunnels: readonly TunnelDescription[], carried: (origin: string | undefined) => boolean): ReadonlyArray<{ readonly id: string, readonly on: boolean, readonly state: string, readonly connections: number, readonly strikes: number }> {
   return tunnels.map((tunnel) => ({
-    id: tunnel.key === SOCKS5_KEY ? 'proxy' : !tunnel.installed || carried(tunnel.from) ? tunnel.name : 'installed',
+    id: reportedTunnel(tunnel, carried),
     on: tunnel.state !== 'off' && tunnel.state !== 'missing',
     state: tunnel.state,
     connections: tunnel.connections,
@@ -111,8 +118,8 @@ export function tunnelReadingsOf (tunnels: readonly TunnelDescription[], carried
 
 /** Where a tunnel's test connects: one address everybody knows, so the test says whether the tunnel carries a connection and nothing about the person. */
 const TEST_DESTINATION = { host: 'example.com', port: 443 } as const
-/** How long a test waits, as long as a tunnel's own slowest open. */
-const TEST_TIMEOUT_MS = 70_000
+/** How long a test waits: as long as any connection through a tunnel may take, so one that is still coming up is not said to carry nothing. */
+export const TEST_TIMEOUT_MS = INTEGRATION_DIAL_BUDGET_MS
 
 export type TunnelTestReply = { readonly tunnel: true, readonly ok: boolean }
 

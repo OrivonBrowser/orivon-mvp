@@ -6,6 +6,7 @@ import type { X11Reading } from '../graphics/x11-vulkan.js'
 import type { AgentModelCall } from './agent-model-calls.js'
 import { agentSummary } from './agent-summary.js'
 import type { AgentAsksReading, AgentModeReading } from './agent-summary.js'
+import { tunnelWord } from './tunnel-hook.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
 import { modelReadingStated } from './model-reading.js'
@@ -382,7 +383,9 @@ export function reportedSettings (get: (key: SettingKey) => unknown): Record<str
   const values: Record<string, string | boolean | number> = {}
   for (const key of REPORTED_SETTINGS) {
     const value = get(key)
-    if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && SETTINGS[key].kind === 'int')) values[key] = value
+    // The default tunnel is a key, which can say which site a tunnel came from; a report has a word for it.
+    if (key === 'network.route.kind' && typeof value === 'string') values[key] = tunnelWord(value)
+    else if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && SETTINGS[key].kind === 'int')) values[key] = value
   }
   return values
 }
@@ -403,7 +406,7 @@ const seen = (counts: Readonly<Record<string, number>>): Record<string, number> 
 function integrationHostsStated (reading: IntegrationHostsReading): IntegrationHostsReading {
   const { lastSlept } = reading
   return {
-    hosts: reading.hosts.map(({ kind, background, source, state, route }) => ({ kind, background, source, state, route })),
+    hosts: reading.hosts.map(({ kind, background, source, state, route }) => ({ kind, background, source, state, route: tunnelWord(route) })),
     ...(lastSlept === undefined ? {} : { lastSlept: { kind: lastSlept.kind, freeMb: lastSlept.freeMb, lineMb: lastSlept.lineMb } }),
     owes: forgetOwedStated(reading.owes),
     ...(reading.programs === undefined || reading.programs.length === 0 ? {} : { programs: reading.programs.map(({ program, running, refused }) => ({ program, running, ...(refused === undefined ? {} : { refused }) })) })

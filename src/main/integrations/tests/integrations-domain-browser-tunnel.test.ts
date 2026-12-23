@@ -7,6 +7,7 @@ import type { BrowserTunnelFacts, PageList } from '../page-rows.js'
 import type { Integration } from '../../../contracts/index.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import { SOCKS5_ID } from '../builtins/tunnels.js'
+import { keepTunnelKey } from '../../route/tunnel-keys.js'
 import { builtIn, installed, profile } from './support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }
@@ -54,6 +55,8 @@ describe('the integrations domain: which tunnel it shows as the default', () => 
 
   it('is the row the setting names, whatever the registry holds, and the others offer Make default', async () => {
     expect((await shown('socks5')).rows).toEqual([`${SOCKS5_ID}:on:working`, `https://site.example#tor:idle:working`])
+    expect((await shown('integration')).rows, 'nothing says which tunnel an earlier build meant, so no row is the default').toEqual([`${SOCKS5_ID}:idle:off`, `https://site.example#tor:idle:working`])
+    keepTunnelKey('integration:https://site.example#tor', 'integration')
     expect((await shown('integration')).rows).toEqual([`${SOCKS5_ID}:idle:off`, `https://site.example#tor:on:working`])
   })
 

@@ -16,7 +16,7 @@ import type { TunnelView } from '../route/tunnel-view.js'
 
 export type Routes = NonNullable<SubsystemContext['routes']>
 
-/** What the Test of an installed tunnel answers: it started, in `ms`, or why it could not. */
+/** What the Test of an installed tunnel answers: it carried a connection, which took `ms`, or it did not, with why its server could not be asked (empty when it was, and nothing came through). */
 export type TunnelTestReply =
   | { readonly tunnel: string, readonly ok: true, readonly ms: number }
   | { readonly tunnel: string, readonly ok: false, readonly detail: string }

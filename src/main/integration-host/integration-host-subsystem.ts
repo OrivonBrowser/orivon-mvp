@@ -22,6 +22,7 @@ import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { publishIntegrationHost } from '../registry.js'
 import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
 import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
+import { tunnelRoutes } from '../route/found-domain-reading.js'
 import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { partitionsOfKind } from './host-partition.js'
@@ -152,9 +153,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
        * The sockets of a host on `route` (the declaration's own host when none): the broker's own, read when asked, with the route the host runs on and the loopback
        * rule; a listener or a datagram socket the host opens holds its local port for its route until it closes.
        */
+      const viaTunnel = tunnelRoutes(routes)
       const netOf = (route: TunnelKind | undefined, answerRefused?: (reason: ConnectDenialReason) => void): HostNetDeps['net'] => {
         const label: RouteLabel = route ?? 'own'
-        return routeNet(() => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback, answerRefused)), label, loopback)
+        return routeNet(() => liveBroker().netOn(hostNetOptions(route, viaTunnel, loopback, answerRefused)), label, loopback)
       }
       const limiter = createControlLimiter(() => Date.now())
       const workerHosts = electronSharedHosts(routes.controller, (origin, bundleHash) => ctx.integrationInstall?.carriedPacket?.(origin, bundleHash) === true)

@@ -8,7 +8,10 @@ import { createFoundNameJudge } from './found-domain-fence.js'
 import type { FoundDomainJudgeOptions, FoundNameJudge, FoundNameJudgeOptions } from './found-domain-fence.js'
 import { foundDomains } from './tunnel-domains-subsystem.js'
 import { integrationOf } from './integration-identity.js'
+import { withoutIntegrationNames, withoutNames } from './integration-names.js'
 import { proxySetInFlight, proxySetOverran, proxySettled } from './proxy-answers.js'
+import type { RouteFor } from '../../broker/route/provider.js'
+import type { TunnelKind } from './route-state.js'
 import type { RouteService } from './route-service.js'
 
 /** What `createFoundDomainJudge` and `createFoundDomainFence` read, over the routes of the running browser. */
@@ -30,4 +33,18 @@ export function foundNameJudge (routes: Pick<RouteService, 'hub' | 'tunnelSuppli
     kindOf: (key) => routes.hub.kindOf(integrationOf(key)?.origin ?? key),
     principal: routes.tunnelSupplier
   })
+}
+
+/**
+ * The routes an integration's instance on a tunnel is given: the tunnel's own (`RouteHub.routeVia`), never handed a name on the integration path, nor one under a domain found for another carrier, as the routes the
+ * broker takes for an app are not. The judgement is of the tunnel the instance runs on, whatever the integration's own site is on.
+ */
+export function tunnelRoutes (routes: Pick<RouteService, 'hub' | 'tunnelSupplier'>, options: Pick<FoundNameJudgeOptions, 'log' | 'clock'> = {}): (route: TunnelKind) => RouteFor {
+  // One for each tunnel, kept: a judge counts what it writes down in a minute.
+  const judges = new Map<TunnelKind, FoundNameJudge>()
+  return (route) => {
+    const names = judges.get(route) ?? createFoundNameJudge({ ...options, found: foundDomains, kindOf: () => route, principal: routes.tunnelSupplier })
+    judges.set(route, names)
+    return withoutNames(withoutIntegrationNames(routes.hub.routeVia(route)), (key, host) => names.refuses(key, host))
+  }
 }

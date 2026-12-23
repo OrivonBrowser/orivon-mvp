@@ -40,7 +40,7 @@ import { confirmCallsReading } from './confirm-each-call-hook.js'
 import { nameRouterReading } from './name-router-hook.js'
 import { sendReading } from './send-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
-import { tunnelReadings } from './tunnel-hook.js'
+import { tunnelReadings, tunnelWord } from './tunnel-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
@@ -152,7 +152,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       windows: windows.length,
       tabs: windows.reduce((sum, window) => sum + window.tabs.getState().tabs.length, 0),
       privateSession: services.isPrivate,
-      tunnels: { tabs: tabChoiceCounts(services.windows) },
+      tunnels: { tabs: tabChoiceCounts(services.windows, tunnelWord) },
       networkService: networkServiceRestart.counts(),
       mainStalls: mainStalls(),
       systemProxy: mirrorStatus(),

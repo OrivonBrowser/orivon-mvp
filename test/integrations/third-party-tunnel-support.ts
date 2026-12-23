@@ -19,6 +19,9 @@ export const TUNNEL_PRINCIPAL = integrationPrincipal(TUNNEL_SITE, 'tunnel') ?? '
 
 const DECLARATION = { type: 'tunnel', id: 'tunnel', name: LONG_TUNNEL_NAME, kinds: ['tcp'] } as Integration
 
+/** The routes file of a profile whose earlier build kept the tunnel `principal` under the shared key: nothing but that record says which tunnel the key is, so a spec that names the key writes it. */
+export const routesWithShared = (principal: string, more: Record<string, unknown> = {}): string => JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [], tunnels: { integration: principal }, ...more })
+
 /** A profile with the tunnel installed and not yet active, and the whole browser's tunnel choice already saved when `chosen` says so. */
 export function seedInstalledTunnel (chosen = false): (dir: string) => Promise<void> {
   return async (dir) => {
@@ -30,6 +33,7 @@ export function seedInstalledTunnel (chosen = false): (dir: string) => Promise<v
         declarationHash: declarationHashOf(DECLARATION), declaration: DECLARATION, installedAt: 2
       }]
     }))
+    await writeFile(join(dir, 'routes.json'), routesWithShared(TUNNEL_PRINCIPAL))
     await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 2, values: chosen ? { 'network.route.kind': 'integration' } : {} }))
   }
 }
