@@ -23,6 +23,9 @@ export type OwnSendStatus = { readonly status: 'asking' | 'paying' } | OwnSendEn
 /** Whether a payment's state is an ending of it, which `unknown` is: the wait gave up, though the payment may go on. */
 export const isOwnSendEnd = (status: OwnSendStatus): status is OwnSendEnd => status.status !== 'asking' && status.status !== 'paying'
 
+/** The person's press in a tab as it stood when it was taken: whether there was one, which is then spent, and what gives it back when it led to nothing. */
+export interface TakenClick { readonly fresh: boolean, readonly giveBack: () => void }
+
 export interface OwnSendCall {
   /** The wallet page's tab, as main knows it: the sheet is drawn on it and the person's click in it is spent. */
   readonly tab: unknown
@@ -37,6 +40,8 @@ export interface OwnSendCall {
    * on the page's tab; an abort with none says nothing.
    */
   readonly ends: AbortSignal
+  /** The click the send answers, taken when the form asked (`takeClick`): what is read before the sheet can outlast a click. Absent, it is taken when the send begins. */
+  readonly click?: TakenClick
 }
 
 /**
@@ -63,6 +68,8 @@ export type OwnSendBegan =
 export interface OwnSends {
   /** Starts the payment of the send and answers with its id once the gate let it in. `ended` settles once, and never rejects, when the payment ends in any way. */
   readonly begin: (call: OwnSendCall) => Promise<OwnSendBegan>
+  /** Reads and spends the person's click in `tab` now: handed to `begin` as `click`, or given back. */
+  readonly takeClick: (tab: unknown) => TakenClick
   /** Where the payment `id` is; an id nobody issued reads as one that was denied. */
   readonly status: (id: string) => Promise<OwnSendStatus>
   /**

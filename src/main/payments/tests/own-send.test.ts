@@ -23,6 +23,7 @@ function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>
   const lines: string[] = []
   const queue = [...(over.statuses ?? [{ status: 'paid', receipt: { accepted: 0, txid: '0xabc' } }])]
   const requests = {
+    takeInput: () => ({ fresh: true, giveBack: () => {} }),
     beginInternal: vi.fn(over.begin ?? (async (call: InternalBegin) => { begun.push(call); return await Promise.resolve({ id: 'pay_1' }) })),
     read: vi.fn((): Answer => queue[0] ?? { status: 'denied' }),
     wait: vi.fn(async (origin: string, id: string, since?: string) => {
@@ -32,7 +33,7 @@ function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>
       if (next !== undefined && next.status === since && !['paid', 'denied', 'failed'].includes(next.status)) return await new Promise<never>(() => {})
       return await Promise.resolve(next ?? { status: 'denied' })
     })
-  } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
+  } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait' | 'takeInput'>
   const showing = { on: true }
   const door = createOwnSends({ payee: () => over.payee ?? PAYEES, requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 }, ethereumChain: async () => await Promise.resolve(1) })
   const call = (over: Partial<OwnSendCall> = {}): OwnSendCall => ({ tab, asset: asset('ETH'), amount: '0.5', account: TO, facts: FACTS, ends: new AbortController().signal, ...over })

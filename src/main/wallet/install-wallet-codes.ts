@@ -71,6 +71,8 @@ export interface WalletCodesDeps extends ShellPlaces {
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
   /** Pays what a page door's `pay` step orders; read when a page asks, because the payments start after the wallet does. */
   readonly doorPay?: PageDoorInstallDeps['pay']
+  /** Takes the person's click behind a page door's request that asks, read when the request arrives. */
+  readonly doorClick?: PageDoorInstallDeps['click']
   /** The network the payments of a test build run on; absent in every other build. */
   readonly testNetwork?: string | undefined
   /** Drops what the browser kept of one name (its cached walk and the mount of its site): asked for each name a signed name call carries, so the next load reads the new record. */
@@ -174,7 +176,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   // What a request that finds no Account waits for: the Accounts' first reads, and the wallet's following of them (`refresh`), both of which a host still starting has not given yet. Set below, once `refresh` is made.
   let followed: () => Promise<void> = async () => {}
-  const doors = installPageDoors(ctx, wallet, { wallet: { service, triage: wallet.triage }, settled: async () => { await followed() }, also, ...(deps.doorPay === undefined ? {} : { pay: deps.doorPay }), ...(deps.testNetwork === undefined ? {} : { testNetwork: deps.testNetwork }) })
+  const doors = installPageDoors(ctx, wallet, { wallet: { service, triage: wallet.triage }, settled: async () => { await followed() }, also, ...(deps.doorPay === undefined ? {} : { pay: deps.doorPay }), ...(deps.doorClick === undefined ? {} : { click: deps.doorClick }), ...(deps.testNetwork === undefined ? {} : { testNetwork: deps.testNetwork }) })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {

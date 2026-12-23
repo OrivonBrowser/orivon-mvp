@@ -33,6 +33,7 @@ export interface PageDoorInstallDeps {
   readonly also?: DoorAlso
   readonly testNetwork?: string
   readonly pay?: PageDoorDeps['pay']
+  readonly click?: PageDoorDeps['click']
 }
 
 export interface PageDoorInstall {
@@ -89,6 +90,7 @@ export function installPageDoorHost (ctx: SubsystemContext, deps: PageDoorInstal
     notice: deps.notice,
     keys: createDoorKeys({ ...deps.wallet, keyList: (code) => CRYPTO_REQUIRES[code]?.keyList ?? [] }),
     ...(deps.pay === undefined ? {} : { pay: deps.pay }),
+    ...(deps.click === undefined ? {} : { click: deps.click }),
     ...(deps.testNetwork === undefined ? {} : { testNetwork: deps.testNetwork }),
     disconnected: deps.disconnected,
     ...(deps.also === undefined ? {} : { also: deps.also }),
@@ -107,7 +109,7 @@ export function whyUnavailable (ctx: Pick<SubsystemContext, 'privateSession'>): 
  * record of connections, and the broker's code grants (a site-info switch revokes through the broker, not through the wallet). `settled` is what a request that finds no Account
  * waits for before it says there is none.
  */
-export function installPageDoors (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, deps: Pick<PageDoorInstallDeps, 'wallet' | 'also' | 'pay' | 'testNetwork' | 'settled'>): Pick<PageDoorInstall, 'touched'> {
+export function installPageDoors (ctx: SubsystemContext, wallet: { readonly connections: Pick<Connections, 'switchOff' | 'onChange'> }, deps: Pick<PageDoorInstallDeps, 'wallet' | 'also' | 'pay' | 'click' | 'testNetwork' | 'settled'>): Pick<PageDoorInstall, 'touched'> {
   if (ctx.standards === undefined) throw new Error('the standards have not started')
   const doors = installPageDoorHost(ctx, {
     ...deps,

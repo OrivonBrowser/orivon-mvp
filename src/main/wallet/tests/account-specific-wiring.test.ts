@@ -149,14 +149,13 @@ describe('the Account door built from the wallet\'s parts', () => {
     expect(scope?.signal?.aborted).toBe(true)
   })
 
-  it('shortens a long payload on the sheet, and fails the call when the person rejects', async () => {
+  it('shows the whole digest on the sheet, and fails the call when the person rejects', async () => {
     const { seat, grants } = seatWith()
     grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
     confirmAndSignAsGiven.mockRejectedValueOnce(Object.assign(new Error('rejected'), { code: 'denied' }))
-    await expect(seat.call(signCall(new Uint8Array(1000).fill(255)))).rejects.toMatchObject({ code: 'denied' })
+    await expect(seat.call(signCall(new Uint8Array(32).fill(255)))).rejects.toMatchObject({ code: 'denied' })
     const [, job] = confirmAndSignAsGiven.mock.calls[0] as [unknown, { notes: Array<{ value: string }> }]
-    expect(job.notes[0]?.value.endsWith('...')).toBe(true)
-    expect(job.notes[0]?.value.length).toBeLessThan(500)
+    expect(job.notes[0]?.value).toBe('ff'.repeat(32))
   })
 
   it('says the sheet cannot be read and rates it severe', () => {
