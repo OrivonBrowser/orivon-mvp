@@ -123,7 +123,7 @@
     "src/main/payments/payment-routes.ts": 14,
     "src/main/payments/payment-rules-settings.ts": 6,
     "src/main/payments/payment-rules-store.ts": 29,
-    "src/main/payments/payments-subsystem.ts": 28,
+    "src/main/payments/payments-subsystem.ts": 24,
     "src/main/payments/payments-view.ts": 16,
     "src/main/payments/pending-payments.ts": 6,
     "src/main/payments/runner-adopt.ts": 1,

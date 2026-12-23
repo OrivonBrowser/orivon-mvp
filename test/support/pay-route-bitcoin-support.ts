@@ -2,19 +2,12 @@
 // loopback, and the reads of the chain a facilitator's page is given as the code it uses. The wallet signs what the executors ask it to, as the person's
 // wallet does after the person confirms.
 import { secp256k1 } from '@noble/curves/secp256k1'
-import { hexToBytes } from '@noble/hashes/utils.js'
 import { p2wpkh, Transaction } from '@scure/btc-signer'
 import { createEsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import type { EsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import { PortError } from '../../src/main/payments/executors/ports.js'
 import type { BtcNode as BtcPort, Coin, SignNode as SignPort } from '../../src/main/payments/executors/tests/rig-nodes.js'
 import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
-import { dataScriptOf } from '../../src/wallet/btc/btc-build.js'
-
-/** The parameters of regtest addresses, for the library that writes them. */
-export const REGTEST = { bech32: 'bcrt', pubKeyHash: 0x6f, scriptHash: 0xc4, wif: 0xef }
-/** What every transaction the wallet builds leaves to the miners; regtest relays from one satoshi per virtual byte. */
-const FEE_SATS = 1_000n
 
 export interface RegtestWallet {
   readonly address: string
