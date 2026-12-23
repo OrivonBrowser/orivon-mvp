@@ -18,7 +18,8 @@ export const MAX_TTL_SECONDS = 300
 export const MAX_CACHED_NAMES = 256
 /** A name both record types say has no address is remembered this long, so a retry storm does not become a query storm. */
 export const NEGATIVE_TTL_SECONDS = 30
-const QUERY_TIMEOUT_MS = 4_000
+/** Past the 5 seconds a resolver with a dead first server takes to find an address a request needs, the proxy's own for one. */
+const QUERY_TIMEOUT_MS = 8_000
 
 export interface NodeLookupOptions {
   /** The DNS-over-HTTPS endpoints, as main hands them over; at least one. */
