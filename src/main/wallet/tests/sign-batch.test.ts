@@ -16,7 +16,7 @@ import type { StoredPlan } from './series-support.js'
 import { codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
-const WORDS = 'Your account returned a signature that does not match its key.'
+const WORDS = 'Fixture Crypto says the signature does not match the key of your account.'
 const PRINCIPAL = 'integration:https://acct.example#keys'
 
 interface Behaviour {
@@ -178,14 +178,14 @@ describe('what a signature that fails does to the whole series', () => {
     expect(account.direct()).toBe(0)
   })
 
-  it('counts a lie against an installed Account once, whatever the number of signatures that followed it', async () => {
+  it('counts nobody for a signature the Crypto says is not the Account\'s, not even an installed Account, whatever followed it', async () => {
     const fixture = await walletFixture({})
     installed(fixture)
     fixture.auto.answer = 'confirm'
     batching(fixture, { lieAt: 1 })
-    await codeOf(sendSeries(fixture, seriesOf(steps(4))))
-    expect(fixture.struck).toHaveLength(1)
-    expect(fixture.struck[0]?.reason).toBe('answered a signature that does not match its key')
+    expect(await codeOf(sendSeries(fixture, seriesOf(steps(4))))).toBe('unavailable')
+    expect(fixture.struck).toEqual([])
+    expect(fixture.sheets[0]?.failures).toEqual([WORDS])
   })
 
   it('counts nothing against the Account, and marks nothing signed, when the person rejects on the device', async () => {
@@ -213,7 +213,7 @@ describe('what a signature that fails does to the whole series', () => {
     const gate = new Promise<void>((resolve) => { release = resolve })
     let reach: () => void = () => {}
     const reached = new Promise<void>((resolve) => { reach = resolve })
-    // The answer that comes after the Cancel is a wrong one, which would be a lie counted if it were judged.
+    // The answer that comes after the Cancel is a wrong one, which the sheet would name if it were judged.
     const account = batching(fixture, { lieAt: 1, gate, reached: reach })
     const pending = codeOf(sendSeries(fixture, seriesOf(steps(3))))
     await reached
