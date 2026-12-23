@@ -11,14 +11,14 @@ import type { ClockLead, ClockReading } from '../../protocols/verifier-host/ligh
 import { BEACON_HEDGE_MS } from '../../protocols/verifier-host/pace.js'
 import { isCertificateDateError, isUntrustedCertificateError } from '../../protocols/verifier-host/light-client/cert-dates.js'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
-import { FINALIZED_HEADER_PATH, MalformedAnswer, NotFoundAnswer, blockRootPath, bootstrapPath, collect, headerPath, patient, readBlockRoot, readHeader, silence } from './checkpoint-answers.js'
+import { FINALIZED_HEADER_PATH, CutShort, MalformedAnswer, NotFoundAnswer, blockRootPath, bootstrapPath, collect, headerPath, patient, readBlockRoot, readHeader, silence } from './checkpoint-answers.js'
 import type { BeaconGet, Header, Silence, SilentServer } from './checkpoint-answers.js'
 
-export { FINALIZED_HEADER_PATH, MalformedAnswer, NotFoundAnswer, RateLimited, blockRootPath, bootstrapPath, headerPath, BOOTSTRAP_SEGMENT } from './checkpoint-answers.js'
+export { FINALIZED_HEADER_PATH, CutShort, MalformedAnswer, NotFoundAnswer, RateLimited, blockRootPath, bootstrapPath, headerPath, BOOTSTRAP_SEGMENT } from './checkpoint-answers.js'
 export type { BeaconGet, SilentServer, ToldSilence } from './checkpoint-answers.js'
 
 /** Every way an attempt can fail. A bug report names one of these and nothing else (`diagnostics/eth-names-facts.ts`). */
-export const FETCH_PROBLEMS = ['unreachable', 'rate-limited', 'malformed', 'not-finalized', 'disagree', 'future', 'too-old', 'clock-off', 'wrong-date', 'certificate-refused', 'too-few-servers', 'no-bootstrap'] as const
+export const FETCH_PROBLEMS = ['unreachable', 'rate-limited', 'malformed', 'not-finalized', 'disagree', 'future', 'too-old', 'clock-off', 'wrong-date', 'certificate-refused', 'too-few-servers', 'no-bootstrap', 'cut-short'] as const
 export type FetchProblem = typeof FETCH_PROBLEMS[number]
 
 export interface FetchedCheckpoint {
@@ -54,7 +54,7 @@ export interface FetchOptions {
   readonly bootstrapFallbacks?: readonly string[]
   /** Roots the consensus server was found to have no bootstrap for: none is taken, the walk goes on past it. */
   readonly unserved?: ReadonlySet<string>
-  /** Servers found unreachable lately: asked as the others are, but not waited for once enough have answered, and asked last for a bootstrap. */
+  /** Servers found unreachable lately: asked and waited for as the others are, since one may be back and contradict them, but asked last for a bootstrap. */
   readonly laggards?: ReadonlySet<string>
   readonly deadlineMs?: number
   /** Told how far the clock is behind the servers' (negative when ahead) each time their headers agree on it. */
@@ -100,7 +100,7 @@ const openOnly = (flags: ReadonlyArray<boolean | undefined>): boolean => flags.i
 
 /** The reason an attempt with too few answers gives: the one most worth telling. */
 function shortfall (silent: readonly SilentServer[]): Silence {
-  return (['rate-limited', 'malformed'] as const).find((problem) => silent.some((s) => s.problem === problem)) ?? 'unreachable'
+  return (['rate-limited', 'malformed', 'cut-short'] as const).find((problem) => silent.some((s) => s.problem === problem)) ?? 'unreachable'
 }
 
 /**
@@ -142,9 +142,9 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
   /** Servers Chromium refused for their certificate's dates. */
   const misdated = new Set<string>()
   const untrusted = new Set<string>()
-  const ask = async (server: string, path: string): Promise<unknown> => {
+  const ask = async (server: string, path: string, arriving?: () => void): Promise<unknown> => {
     try {
-      return await get(`${server}${path}`, (reading) => { if (!readings.has(server)) readings.set(server, reading) })
+      return await get(`${server}${path}`, (reading) => { if (!readings.has(server)) readings.set(server, reading) }, arriving)
     } catch (error) {
       if (isCertificateDateError(error)) misdated.add(server)
       if (isUntrustedCertificateError(error)) untrusted.add(server)
@@ -166,7 +166,7 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
     } catch (error) {
       return silence(server, error)
     }
-  }, (answers) => [...answers.values()].some((a) => typeof a === 'object' && 'root' in a), options.laggards)
+  }, (answers) => [...answers.values()].some((a) => typeof a === 'object' && 'root' in a))
   for (const server of full) {
     const answer = heads.get(server)
     if (answer === undefined) silent.set(server, { server, problem: 'unreachable', detail: 'no answer while the others gave theirs' })
@@ -186,7 +186,9 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
   let nowSeconds: number | undefined
   let pastCap: number | undefined
   const refusedByDate = (problem: 'future' | 'too-old'): FetchOutcome => pastCap === undefined ? failed(problem) : failed('clock-off', { leadMs: pastCap })
-  const laggards = new Set([...silent.keys(), ...(options.laggards ?? [])])
+  // Not waited for again: what gave no head in this attempt. What an earlier one found silent only goes last for the bootstrap.
+  const unheard = new Set(silent.keys())
+  const last = new Set([...unheard, ...(options.laggards ?? [])])
   const newestEpochStart = head - head % SLOTS_PER_EPOCH
 
   for (let back = 0; back < MAX_EPOCHS_BACK && !expired(); back++) {
@@ -218,7 +220,7 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
       } catch (error) {
         return error instanceof NotFoundAnswer ? 'none' : silence(server, error)
       }
-    }, agreed, laggards)
+    }, agreed, unheard)
 
     for (const server of asked) {
       const answer = answers.get(server)
@@ -252,10 +254,16 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
     if (openOnly([...answers.values()].map((a) => typeof a === 'object' && 'root' in a ? a.finalized : undefined))) return failed('not-finalized')
     if (unserved.has(root)) continue
     // A server that has just said nothing is asked last: asked first, it is waited on for its whole time.
-    const bootstraps = [...new Set([consensusRpc, ...(options.bootstrapFallbacks ?? [])])].sort((a, b) => Number(laggards.has(a) || silent.has(a)) - Number(laggards.has(b) || silent.has(b)))
-    const served = await servesBootstrap(ask, bootstraps, root, slot)
+    const bootstraps = [...new Set([consensusRpc, ...(options.bootstrapFallbacks ?? [])])].sort((a, b) => Number(last.has(a) || silent.has(a)) - Number(last.has(b) || silent.has(b)))
+    const { served, cut } = await servesBootstrap(ask, bootstraps, root, slot)
+    for (const server of cut) silent.set(server.server, server)
     if (served === 'none') continue
-    if (served !== 'served') { silent.set(served.server, served); return failed(served.problem) }
+    if (served !== 'served') {
+      silent.set(served.server, served)
+      // A server that sends its answer in large pieces sends nothing at all where another stops part way. It is the network that cuts them when a short answer still comes through.
+      const cutShort = cut.length > 0 && (cut.length === bootstraps.length || await carriesShort(ask, rootOnly, slot))
+      return failed(cutShort ? 'cut-short' : served.problem)
+    }
     const timestamp = slotTimestamp(slot)
     if (nowSeconds - timestamp > MAX_CHECKPOINT_AGE_SECONDS) return refusedByDate('too-old')
     const servers = asked.filter((server) => roots.has(server))
@@ -264,29 +272,56 @@ async function walk (get: BeaconGet, full: readonly string[], rootOnly: readonly
   return failed('no-bootstrap')
 }
 
+/** How long a server that has begun its bootstrap may have been still, when another has given the whole of it, to be taken as cut short. */
+const LOOKS_CUT_MS = 1_500
+
+interface BootstrapAnswer {
+  /** `none`: one answered that it does not (a 404, or another slot). A server, with why, when the last of them said nothing. */
+  readonly served: 'served' | 'none' | SilentServer
+  /** Those that began it and stopped part way. */
+  readonly cut: readonly SilentServer[]
+}
+
 /**
  * Whether one of `servers` serves the light client's bootstrap for `root` from `slot`: the next is asked when one gives no
- * such answer, or has given none for `BEACON_HEDGE_MS`. `none`: one answered that it does not (a 404, or another slot).
- * Otherwise, why the last of them said nothing.
+ * such answer, or has given none for `BEACON_HEDGE_MS`.
  */
-async function servesBootstrap (ask: (server: string, path: string) => Promise<unknown>, servers: readonly string[], root: string, slot: number): Promise<'served' | 'none' | SilentServer> {
+async function servesBootstrap (ask: (server: string, path: string, arriving?: () => void) => Promise<unknown>, servers: readonly string[], root: string, slot: number): Promise<BootstrapAnswer> {
   let refused = false
   let last: SilentServer | undefined
+  const cut = new Map<string, SilentServer>()
+  /** When each server's answer last grew, while it is still arriving. */
+  const arrivedAt = new Map<string, number>()
   const asked = async (server: string): Promise<boolean> => {
     try {
-      const body = await ask(server, bootstrapPath(root)) as { data?: { header?: { beacon?: { slot?: unknown } } } } | null
+      const body = await ask(server, bootstrapPath(root), () => { arrivedAt.set(server, performance.now()) }) as { data?: { header?: { beacon?: { slot?: unknown } } } } | null
       const served = body?.data?.header?.beacon?.slot
       if (typeof served !== 'string' || !/^\d{1,12}$/.test(served)) last = silence(server, new MalformedAnswer('a bootstrap with no slot'))
       else if (Number(served) === slot) return true
       else refused = true
     } catch (error) {
       if (error instanceof NotFoundAnswer) refused = true
-      else last = silence(server, error)
+      else {
+        last = silence(server, error)
+        if (error instanceof CutShort) cut.set(server, last)
+      }
+    } finally {
+      arrivedAt.delete(server)
     }
     return false
   }
-  if (await firstHedged(servers, asked, BEACON_HEDGE_MS)) return 'served'
-  return refused || last === undefined ? 'none' : last
+  if (await firstHedged(servers, asked, BEACON_HEDGE_MS)) {
+    for (const [server, at] of arrivedAt) {
+      if (performance.now() - at >= LOOKS_CUT_MS) cut.set(server, silence(server, new CutShort('stopped part way through the bootstrap, which another server gave whole')))
+    }
+    return { served: 'served', cut: [...cut.values()] }
+  }
+  return { served: refused || last === undefined ? 'none' : last, cut: [...cut.values()] }
+}
+
+/** Whether one of the servers that answer a block root and nothing else still does. */
+async function carriesShort (ask: (server: string, path: string) => Promise<unknown>, servers: readonly string[], slot: number): Promise<boolean> {
+  return await Promise.any(servers.map(async (server) => await ask(server, blockRootPath(slot)))).then(() => true, () => false)
 }
 
 /** Whether `ask` says yes of one of `servers`, asked in order: the next when the one before says no, or has said nothing for `hedgeMs`. `ask` never rejects. */

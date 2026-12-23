@@ -4,14 +4,17 @@
 import type { ClockReading } from '../../protocols/verifier-host/light-client/clock.js'
 import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
 
-/** A GET of a beacon server's answer; `heard` is told the server's `Date` and when the request left and the answer came. */
-export type BeaconGet = (url: string, heard?: (reading: ClockReading) => void) => Promise<unknown>
+/** A GET of a beacon server's answer; `heard` is told the server's `Date` and when the request left and the answer came, `arriving` each time more of the answer is in. */
+export type BeaconGet = (url: string, heard?: (reading: ClockReading) => void, arriving?: () => void) => Promise<unknown>
 
 /** A server answered, but with a body that is not JSON or is too large to be a header. */
 export class MalformedAnswer extends Error {}
 
 /** A server answered 404: it has nothing at that path, which is an answer, unlike a server that cannot be reached. */
 export class NotFoundAnswer extends Error {}
+
+/** A server began its answer, and then sent nothing more. */
+export class CutShort extends Error {}
 
 /** A server answered 429; `retryAfterMs` is the wait it asked for, when it named one. */
 export class RateLimited extends Error {
@@ -29,7 +32,7 @@ export const BOOTSTRAP_SEGMENT = '/eth/v1/beacon/light_client/bootstrap/'
 export const bootstrapPath = (root: string): string => `${BOOTSTRAP_SEGMENT}${root}`
 
 /** Why a server gave nothing that can be weighed. It neither helps nor blocks. */
-export type Silence = 'unreachable' | 'rate-limited' | 'malformed'
+export type Silence = 'unreachable' | 'rate-limited' | 'malformed' | 'cut-short'
 
 export interface SilentServer {
   readonly server: string
@@ -85,10 +88,10 @@ const RATE_LIMIT_RETRIES = 2
 
 /** `get`, asking again after a 429 while the wait it wants still ends before `until`. */
 export function patient (get: BeaconGet, until: () => number): BeaconGet {
-  return async (url, heard) => {
+  return async (url, heard, arriving) => {
     for (let retry = 0; ; retry++) {
       try {
-        return await get(url, heard)
+        return await get(url, heard, arriving)
       } catch (error) {
         if (!(error instanceof RateLimited) || retry >= RATE_LIMIT_RETRIES) throw error
         const wait = error.retryAfterMs ?? RATE_LIMIT_WAIT_MS
@@ -100,7 +103,7 @@ export function patient (get: BeaconGet, until: () => number): BeaconGet {
 }
 
 export function silence (server: string, error: unknown): SilentServer {
-  const problem = error instanceof RateLimited ? 'rate-limited' : error instanceof MalformedAnswer ? 'malformed' : 'unreachable'
+  const problem = error instanceof RateLimited ? 'rate-limited' : error instanceof MalformedAnswer ? 'malformed' : error instanceof CutShort ? 'cut-short' : 'unreachable'
   return { server, problem, detail: error instanceof Error ? error.message : String(error) }
 }
 
@@ -109,7 +112,7 @@ export const GRACE_MS = 4_000
 
 /**
  * The answers of `asked`, each request made at once: all of them, or, once `enough` holds of those in, those that arrive
- * within `GRACE_MS` more. A server in `laggards` (it did not answer last time) is not waited for once `enough` holds.
+ * within `GRACE_MS` more. A server in `laggards` (it gave nothing to an earlier request of this attempt) is not waited for once `enough` holds.
  * One left out keeps running and its answer is dropped. `ask` never rejects.
  */
 export async function collect<T> (asked: readonly string[], ask: (server: string) => Promise<T>, enough: (answers: ReadonlyMap<string, T>) => boolean, laggards: ReadonlySet<string> = new Set()): Promise<ReadonlyMap<string, T>> {

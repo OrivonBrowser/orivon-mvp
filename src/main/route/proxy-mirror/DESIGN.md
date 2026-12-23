@@ -43,6 +43,13 @@ to send it. A load refused because nothing could be told is made again in the sa
 cannot be read and a name no longer starts a read of its own; neither Chromium's answer for ordinary addresses nor an earlier run's
 reading stands in, since a script turned on since, or one that answers `DIRECT` for those addresses, would be shown the name.
 
+**A disagreement refuses no name where no code of the system's can run.** Manual settings that name no search for a script name
+neither a script nor detection, so where no copy of them agrees with Chromium's answer, asking the system's session which proxy
+would carry a name runs nothing: the guard asks it, and refuses only what it says a proxy would carry. Both reads of a pass must say
+so. GNOME and KDE settings that give Chromium nothing have it read the environment, so a script named there still counts. A script
+turned on since the last read is the same gap as where the settings say no proxy. A manual proxy beside a search, a script, and
+settings that cannot be carried keep the refusal.
+
 **Where `reg.exe` is blocked, PowerShell reads the registry.** The policy "Prevent access to registry editing tools"
 (`DisableRegistryTools`), common on company and school computers, makes `reg.exe` answer every query with exit code 1, which reads as
 a key that is not there; the Internet Settings key is there for every user, so that answer, like a `reg.exe` that cannot start, has

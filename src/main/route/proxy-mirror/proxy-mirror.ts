@@ -11,9 +11,11 @@
 import type { SystemProxyConfig } from '../system-follow.js'
 import { withinAwake } from '../within.js'
 import { BASE_CANARIES, exceptionCanaries, otherWay, UNANSWERED } from './canaries.js'
+import { createListeners } from './listeners.js'
 import { mirroredConfig, mirroredScriptConfig } from './mirrored-config.js'
 import { nothingTold } from './mirror-status.js'
 import type { MirrorProbe, MirrorReason, MirrorStatus } from './mirror-status.js'
+import { codeFree } from './settings-source.js'
 import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 
 /** How often Chromium's own answer is asked, in process. Provisional: a proxy turned on is followed after about this long. */
@@ -42,7 +44,7 @@ const SCRIPT_CALL_MS = 35_000
 const SYSTEM: SystemProxyConfig = { mode: 'system' }
 
 /** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. */
-type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'] } | 'kept'
+type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly codeFree?: boolean } | 'kept'
 /** How a copy answered against Chromium's own: the same, otherwise, or a question that got no answer. */
 type Verdict = 'agrees' | 'differs' | 'unanswered'
 
@@ -129,12 +131,12 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** What the pass now running did with the script, so that it fetches and reloads once and not again for the same difference. */
   let passFetched = false
   let passReloaded = false
-  const listeners = new Set<(pass: MirrorPass) => void>()
+  const passes = createListeners<[pass: MirrorPass]>()
   let running: Promise<void> | undefined
   let queued = false
   let stopped = false
   let timers: Array<ReturnType<typeof setInterval>> = []
-  const toldListeners = new Set<() => void>()
+  const findings = createListeners<[]>()
   /** Failed reads in a row, and the read waiting to be made again after the last. */
   let failed = 0
   let again: ReturnType<typeof setTimeout> | undefined
@@ -205,6 +207,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (attempt === 1) {
         current = await read(true)
         if (current.kind === 'unreadable') countFailure(true)
+        // The second read may find what the first did not: the guard stops asking at once, not when the pass ends.
+        doubt(current)
       }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
       if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind }
@@ -222,7 +226,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (verdict === 'agrees') return { config, reason: 'copied', mode: current.kind }
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
     }
-    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual' }
+    // Both reads must say it: the second may have found what the first did not.
+    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', codeFree: codeFree(settings) && codeFree(current) }
   }
 
   /** The config for the script fetched from `url`, or undefined when none was fetched. */
@@ -309,12 +314,21 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       }
       readGeneration += 1
       countFailure(settings.kind === 'unreadable')
-      // The sessions that follow the system are put on its config only at the end of the pass, and the pass may wait on a script's fetch: until then the guard reads what the read found, where that may run code and the status said it did not.
-      if (!overtaken && applied === SYSTEM && settings.kind !== 'none' && settings.kind !== status.mode) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
+      if (settings.kind !== 'none' && settings.kind !== status.mode) interimFor(settings)
+      doubt(settings)
       return await settle(read, settings)
     } finally {
       interim = overtaken && applied === SYSTEM ? untold : undefined
     }
+  }
+
+  // The sessions that follow the system are put on its config only at the end of a pass, which may wait on a script's fetch: until then the guard reads what a read found, where that may run code and the status said it did not.
+  function interimFor (settings: SystemSettings): void {
+    if (applied === SYSTEM && !overtaken) interim = { ...untold, mode: settings.kind === 'unreadable' ? 'unknown' : settings.kind }
+  }
+
+  function doubt (settings: SystemSettings): void {
+    if (status.codeFree === true && !codeFree(settings)) interimFor(settings)
   }
 
   /** Has a failed read made again soon, and says in the log when reads keep failing. */
@@ -361,7 +375,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     answersQuietUntil = inputs === lastInputs && otherWay(lastAnswers.split('\n'), answers.split('\n')) && (!overtaken || reread) ? Date.now() + ANSWERS_QUIET_MS : 0
     lastInputs = inputs
     lastAnswers = answers
-    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.config === SYSTEM ? 'system' : 'mirrored', reason: outcome.reason }
+    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.config === SYSTEM ? 'system' : 'mirrored', reason: outcome.reason, ...(outcome.codeFree === true ? { codeFree: true } : {}) }
     const publish = (): void => {
       if (JSON.stringify(next) !== JSON.stringify(status)) log(`[route] system proxy: ${next.state === 'mirrored' ? 'copied' : 'left to the system'} (${next.source}, ${next.mode}, ${next.reason})`)
       status = next
@@ -379,35 +393,20 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
 
   /** Tells the listeners what a pass saw. `sample` joins the answers with a newline, which no answer holds. */
   function announce (answers: string): void {
-    const seen: MirrorPass = { status: published(), answers: answers.split('\n'), revision }
-    for (const listener of listeners) {
-      try {
-        listener(seen)
-      } catch (error) {
-        console.error('[route] a listener of the system proxy mirror failed:', error instanceof Error ? error.message : 'unexpected error')
-      }
-    }
+    passes.tell({ status: published(), answers: answers.split('\n'), revision })
   }
 
   function tell (): void {
-    if (stopped || nothingTold(published())) return
-    for (const listener of [...toldListeners]) {
-      try {
-        listener()
-      } catch (error) {
-        console.error('[route] a listener of the system proxy mirror failed:', error instanceof Error ? error.message : 'unexpected error')
-      }
-    }
+    if (!stopped && !nothingTold(published())) findings.tell()
   }
 
   async function nextFinding (): Promise<void> {
     if (stopped || deps.read === undefined || deps.held === true) return
     if (running !== undefined) {
       // The pass that can tell may have another behind it, as slow as itself.
-      let heard: () => void = () => {}
-      const told = new Promise<void>((resolve) => { heard = resolve })
-      toldListeners.add(heard)
-      try { await Promise.race([running, told]) } finally { toldListeners.delete(heard) }
+      let remove: () => void = () => {}
+      const told = new Promise<void>((resolve) => { remove = findings.add(resolve) })
+      await Promise.race([running, told]).finally(remove)
       return
     }
     // The settings are read: only Chromium's answer is missing or old.
@@ -448,6 +447,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   function overtake (): void {
     overtaken = true
     queued = true
+    if (applied === SYSTEM) interim = untold
   }
 
   async function tick (): Promise<void> {
@@ -459,7 +459,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     if (heard) {
       // The read that says what the settings are now may take a minute: whoever acts on a move hears of this one before it.
       if (running !== undefined) overtake()
-      if (applied === SYSTEM) interim = untold
+      else if (applied === SYSTEM) interim = untold
       announce(answers)
     }
     tell()
@@ -469,10 +469,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   return {
     config: () => applied,
     status: published,
-    onPass: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
+    onPass: passes.add,
     start: async () => {
       if (deps.read === undefined || deps.held === true) return
       await withinAwake(refresh(), START_BOUND_MS, 'the first read of the system proxy took too long').catch(() => {})
@@ -485,10 +482,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     },
     refresh,
     nextFinding,
-    onTold: (listener) => {
-      toldListeners.add(listener)
-      return () => { toldListeners.delete(listener) }
-    },
+    onTold: findings.add,
     stop: () => {
       stopped = true
       clearTimeout(again)

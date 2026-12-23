@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LookupAddress } from '../../../contracts/index.js'
 import type { Dial } from '../../../broker/broker-contracts.js'
-import { DOH_PAUSE_MS, DOH_PAUSE_STEPS_MS, PATIENT_QUERY_TIMEOUT_MS, MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
+import { DOH_PAUSE_MS, DOH_PAUSE_STEPS_MS, GIVEN_UP_MS, HEAD_START_MS, PATIENT_QUERY_TIMEOUT_MS, RETRY_HEAD_START_MS, MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
 import { createNodeNet } from '../node-net.js'
 
 const CLOUDFLARE = 'https://cloudflare-dns.com/dns-query'
@@ -394,6 +394,69 @@ describe('a system resolver that filters', () => {
       expect(requests.length).toBe(before + 2)
       clock.now += 2
     }
+  })
+})
+
+describe('while DNS-over-HTTPS says nothing', () => {
+  /** Endpoints that answer `svc.example` after `answersAfterMs`, or never. */
+  function quiet (answersAfterMs: number | undefined, systemAnswer: string, right = true): { lookup: (hostname: string) => Promise<readonly LookupAddress[]>, queries: () => number, clock: { now: number } } {
+    let queries = 0
+    const clock = { now: 1_000_000 }
+    const lookup = createNodeLookup({
+      endpoints: [CLOUDFLARE],
+      fetch: async (url, init) => await new Promise((resolve, reject) => {
+        queries += 1
+        const parsed = new URL(url)
+        if (answersAfterMs !== undefined) setTimeout(() => { resolve(dnsJson('svc.example', parsed.searchParams.get('type') as 'A' | 'AAAA', { 'svc.example': { A: [['104.18.1.1', 60]] } })) }, answersAfterMs)
+        init?.signal?.addEventListener('abort', () => { reject(init.signal?.reason as Error) }, { once: true })
+      }),
+      system: async () => [{ address: systemAnswer, family: 'IPv4' }],
+      certifies: async () => right,
+      queryTimeoutMs: 400,
+      headStartMs: 30,
+      now: () => clock.now
+    })
+    return { lookup, queries: () => queries, clock }
+  }
+
+  it('the system resolver is asked beside it after a head start, and its proven answer is taken at once', async () => {
+    const { lookup } = quiet(undefined, '104.18.2.2')
+    const began = performance.now()
+    expect(await lookup('svc.example')).toEqual([{ address: '104.18.2.2', family: 'IPv4' }])
+    expect(performance.now() - began).toBeLessThan(300)
+    expect(RETRY_HEAD_START_MS).toBeLessThan(HEAD_START_MS)
+  })
+
+  it('its answer is used the moment it comes, while the system resolver\'s is still being checked', async () => {
+    const lookup = createNodeLookup({
+      endpoints: [CLOUDFLARE],
+      fetch: async (url) => {
+        await new Promise((resolve) => setTimeout(resolve, 80))
+        return dnsJson('svc.example', new URL(url).searchParams.get('type') as 'A' | 'AAAA', { 'svc.example': { A: [['104.18.1.1', 60]] } })
+      },
+      system: async () => [{ address: '104.18.2.2', family: 'IPv4' }],
+      certifies: async () => await new Promise(() => {}),
+      headStartMs: 20
+    })
+    expect(await lookup('svc.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }])
+  })
+
+  it('a wrong answer of the system resolver waits for the query under way', async () => {
+    const { lookup } = quiet(200, '85.38.30.19', false)
+    expect(await lookup('svc.example')).toEqual([{ address: '104.18.1.1', family: 'IPv4' }])
+  })
+
+  it('a second name the system resolver answers wrongly is given up on at once, and DNS-over-HTTPS is tried beside it later', async () => {
+    let asked = 0
+    const clock = { now: 1_000_000 }
+    const lookup = createNodeLookup({ endpoints: [CLOUDFLARE], fetch: async () => { asked += 1; throw new Error('timed out') }, system: async () => [{ address: '127.0.0.1', family: 'IPv4' }], now: () => clock.now })
+    await expect(lookup('a.example')).rejects.toMatchObject({ code: 'denied' })
+    const before = asked
+    await expect(lookup('b.example')).rejects.toMatchObject({ code: 'denied' })
+    expect(asked).toBe(before)
+    clock.now += GIVEN_UP_MS
+    await expect(lookup('c.example')).rejects.toMatchObject({ code: 'denied' })
+    expect(asked).toBeGreaterThan(before)
   })
 })
 
