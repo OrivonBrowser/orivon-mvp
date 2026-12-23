@@ -18,7 +18,8 @@ type Reply = (username?: string, password?: string) => void
 /** What one request was last answered with, so that a proxy asking again is told from one asking first. */
 export interface AskedRequest {
   readonly url: string
-  tried?: number
+  /** `to`: the proxy, kind and realm it was for. A redirect may take the same request to another. */
+  tried?: { readonly to: string, readonly revision: number }
 }
 
 interface ProxyRequest {
@@ -42,16 +43,17 @@ export async function answerProxy (deps: ProxyLoginDeps, { info, request, tab, o
     // An address in brackets here is bare in the proxy settings, and in what a local node says of the same proxy.
     const bare = host.replace(/^\[|\]$/g, '')
     const server: ProxyServer = { transport: await deps.transport(request.url, bare, port, contents), host: bare, port, kind: scheme, realm }
+    const to = JSON.stringify(server)
     const answer = await deps.signIns.ask({
       server,
       from: tab === undefined ? 'own' : 'page',
       ...(tab === undefined ? {} : { tab }),
       ...(opened === true ? { opened } : {}),
       ...(knownOnly === true ? { knownOnly } : {}),
-      ...(request.tried === undefined ? {} : { tried: request.tried })
+      ...(request.tried?.to === to ? { tried: request.tried.revision } : {})
     })
     if (!('none' in answer)) {
-      request.tried = answer.revision
+      request.tried = { to, revision: answer.revision }
       given = answer
     }
   } catch {

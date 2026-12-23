@@ -187,6 +187,8 @@ describe.skipIf(process.platform !== 'linux')('a computer whose proxy asks for a
     const html = await pageHtml('one.eth', 'Your proxy asks for a sign-in')
     expect(html).toContain('Sign in to the proxy')
     expect(html, 'the page does not load again by itself').not.toContain('http-equiv="refresh"')
+    const shown = running().windows().find((one) => one.url().startsWith('https://one.eth'))
+    if (shown !== undefined) await shoot(running(), chrome, shown, 'proxy-asks-page')
     await delay(8_000)
     expect(await overlayShown(running(), 'auth-sheet'), 'no request in the background asks again').toBe(false)
 

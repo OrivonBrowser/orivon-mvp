@@ -253,6 +253,17 @@ describe('a proxy\'s challenge', () => {
     expect([again.callback.mock.calls, other.callback.mock.calls]).toEqual([[['ann', 'right']], [['ann', 'right']]])
   })
 
+  it('of another proxy a redirect took the same request to is a first ask, not a refusal', async () => {
+    const s = setup({ waiting: true })
+    run(s, details(HOST), PROXY, null)
+    await settle()
+    submit(s, 'c1', 'right')
+    await settle()
+    run(s, details({ ...HOST, firstAuthAttempt: false }), info({ ...PROXY, host: 'other.lan' }), null)
+    await settle()
+    expect(s.challenges.get('c2')).toMatchObject({ first: true, username: '', server: { host: 'other.lan' } })
+  })
+
   it('from web contents that are no tab gets an answer already given, and never a sheet', async () => {
     const s = setup({ waiting: true })
     const page = { id: 9, getURL: () => 'chrome-extension://x/' } as unknown as WebContents
