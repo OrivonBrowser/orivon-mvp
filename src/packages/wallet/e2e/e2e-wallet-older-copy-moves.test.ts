@@ -33,8 +33,8 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 /** The Ethereum Crypto as it was before it was told who asks: `prepare` and `read` drop what the browser says beside the call, and the later functions are not there. */
 const SURFACE = 'self.orivonIntegration'
 const AS_BEFORE = `
-const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from) => rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish })
-const earlySurface = { provide: (code, rules) => { ${SURFACE}.provide(code, early(rules)) } }
+const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from) => rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish });
+const earlySurface = { provide: (code, rules) => { ${SURFACE}.provide(code, early(rules)) } };
 `
 
 /** The build's own packet with the parts an earlier version had not. */

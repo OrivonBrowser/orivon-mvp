@@ -23,7 +23,6 @@ import { invoiceOf, INVOICE_DESCRIPTION, LEG_PREIMAGE, startWeblnBoltz } from '.
 import type { WeblnBoltz } from './boltz-mock-support.js'
 import { paymentsEnv, hostOf, view as paymentsInProgress } from './payments-support.js'
 import { newPaySite, rowsOf, settledSheet } from './pay-sheet-support.js'
-import { waitNotice } from './pay-support.js'
 import { buttonOf, named, openName, readMark, seedHttpRowOn } from './plain-http-name-support.js'
 import { NAMED_HOST_RULES } from './use-support.js'
 import type { AppServer } from './use-support.js'
@@ -187,7 +186,7 @@ it('[app:webln-send-payment-opens-the-sheet] pays nothing in a private window: t
     await armWebln(site, view, invoiceOf())
     await clickWebln(view)
     // No Crypto answers the name in this window, so the wallet's notice stands in place of any question.
-    const { said } = await waitNotice(launched.app)
+    const said = await readQuestion(await waitQuestion(launched.app))
     expect(said.message).toBe(PRIVATE_WINDOW_WORDS)
     expect(await confirmGone(launched.app)).toBe(true)
     await answerQuestion(launched.app, 'Close')
