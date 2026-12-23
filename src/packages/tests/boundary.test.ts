@@ -118,6 +118,10 @@ function packageImports (file: string): Array<{ name: string, rest: string, spec
   return found
 }
 
+const fromSrc = (file: string): string => relative(SRC, file).split(sep).join('/')
+
+const reachesLibrary = (file: string): boolean => packageImports(file).some((each) => each.name === LIBRARY)
+
 const PAYMENTS = join(SRC, 'payments')
 
 /** The files of `src/payments/` a package may import: the invoice decoder, amounts and their types, the fee bounds and the bounded fetch a service's client is made with. */
