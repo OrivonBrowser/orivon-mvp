@@ -16,9 +16,10 @@ import type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
 import type { DialSecure, FailableSecureTcpSocket } from './secure-dial-contracts.js'
 import type { Listen } from './listen-contracts.js'
+import type { InterfaceTable } from './policy/local-addresses.js'
 import type { FailableSecureTcpServer, ListenSecure, TlsListenerReport } from './secure-listen-contracts.js'
 import type {
-  BindScope,
+  BindScope, IpFamily,
   CapabilityKind,
   ConnectOptions,
   Datagram,
@@ -37,7 +38,7 @@ import type {
 // RawFileStat, OpenedFile, BrokerFs itself and the picker's PickPath live in
 // ./fs-contracts.js (split out under Rule 2's 500 lines) -- re-exported so no
 // existing `from '../broker-contracts.js'` import site needs to change.
-export type { BrokerFs, BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, OpenedFile, PickPath, PickPathResult, RawFileStat } from './fs-contracts.js'
+export type { BrokerFs, BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, FileTimes, OpenedFile, PickPath, PickPathResult, RawDirEntry, RawFileStat } from './fs-contracts.js'
 export type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
 export type { BrokerEmbedMethods } from './embed-contracts.js'
 export type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
@@ -126,12 +127,14 @@ export interface BoundUdpSocket {
  * 'limit' rather than widening when every port in them is taken.
  *
  * `scope` is the interface: `'local'` binds loopback only, `'network'` every
- * interface (ADR-0034). `localAddress` reports what was actually bound.
+ * interface (ADR-0034). `family` is `IpFamily`, `'ipv4'` when omitted.
+ * `localAddress` reports what was actually bound.
  *
  * `signal` fires the instant the grant authorising this bind is revoked while
  * the bind is still in flight, exactly as `Dial`'s does.
  */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope) => Promise<BoundUdpSocket>
+/** `ownsIpv4` answers the scope at which the binding origin itself holds a port on IPv4; a bind of an IPv6 address takes a port anyone else holds on 127.0.0.1 as taken. */
+export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined) => Promise<BoundUdpSocket>
 
 // `ListenedServer` and `Listen` live in ./listen-contracts.js, re-exported like ./fs-contracts.js's.
 export type { Listen, ListenedServer } from './listen-contracts.js'
@@ -157,6 +160,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly proxyConfigured: ProxyProbe
   /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
   readonly ownLoopbackPort?: (port: number) => boolean
+  /** This computer's network cards as `os.networkInterfaces` lists them, read per call; absent, `net.localAddresses` answers none. */
+  readonly interfaces?: () => InterfaceTable
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
@@ -297,7 +302,7 @@ export interface Broker {
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */
-    udpBind(origin: string, opts: { port: number, scope?: BindScope }): Promise<FailableUdpSocket>
+    udpBind(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<FailableUdpSocket>
     /**
      * Opens a TCP listening socket on `port`, with `udpBind`'s `scope` rule
      * over `tcp.listen.local` and `tcp.listen.network` (ADR-0034). `port: 0`
@@ -310,7 +315,7 @@ export interface Broker {
      * (handle-contracts.md's "Revocation" section): closing or revoking the
      * server tears down every socket it produced that is still open.
      */
-    listen(origin: string, opts: { port: number, scope?: BindScope }): Promise<FailableTcpServer>
+    listen(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<FailableTcpServer>
     /**
      * `listen` serving TLS (ADR-0120): the same grant, scope rule and refusals, the handshake run here on the trusted
      * side with the app's own certificate (`opts`, already shape-checked at the IPC boundary), and every connection delivered only once its
@@ -319,6 +324,8 @@ export interface Broker {
     listenSecure(origin: string, opts: SecureListenOptions): Promise<FailableSecureTcpServer>
     /** `orivon.net.lookup` (d-0030) -- bounded by the origin's tcp.connect/https.connect/udp.send grants; see capability-api.ts's own OrivonNet.lookup doc for the full spec. */
     lookup(origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]>
+    /** `orivon.net.localAddresses`: needs a `tcp.listen.network` or `udp.bind.network` grant; see capability-api.ts. */
+    localAddresses(origin: string): Promise<readonly LookupAddress[]>
   }
   /** `BrokerFsMethods` -- ./fs-contracts.js, alongside the types it is built from. */
   readonly fs: BrokerFsMethods

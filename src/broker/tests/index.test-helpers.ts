@@ -17,11 +17,15 @@ export const APP = 'https://app.example'
  * readFile/writeFile alone never calls them, so each one
  * fails loudly rather than silently succeeding if that ever stops being true.
  */
-export function unusedFsExtras (): Pick<CreateBrokerOptions['fs'], 'mkdir' | 'readdir' | 'stat' | 'rm' | 'rename' | 'open'> {
+export function unusedFsExtras (): Pick<CreateBrokerOptions['fs'], 'mkdir' | 'readdir' | 'readdirKinds' | 'rmdir' | 'utimes' | 'chmod' | 'stat' | 'rm' | 'rename' | 'open'> {
   const notStubbed = (): never => { throw new Error('this stub method was not configured for this test') }
   return {
     mkdir: notStubbed,
     readdir: notStubbed,
+    readdirKinds: notStubbed,
+    rmdir: notStubbed,
+    utimes: notStubbed,
+    chmod: notStubbed,
     stat: notStubbed,
     rm: notStubbed,
     rename: notStubbed,
@@ -176,6 +180,17 @@ export function stubFs (options: { root?: string, files?: Map<string, Uint8Array
       if (isDir(path)) return { size: 0, isFile: false, isDirectory: true, mtimeMs: 0 }
       enoent()
     },
+    readdirKinds: async (path) => {
+      if (!isDir(path)) enoent()
+      return childrenOf(path).map((name) => ({ name, isFile: isFile(`${path}/${name}`), isDirectory: isDir(`${path}/${name}`), isLink: false }))
+    },
+    rmdir: async (path) => {
+      if (!isDir(path)) enoent()
+      if (childrenOf(path).length > 0) throw Object.assign(new Error('ENOTEMPTY'), { code: 'ENOTEMPTY' })
+      dirs.delete(path)
+    },
+    utimes: async (path) => { if (!isFile(path) && !isDir(path)) enoent() },
+    chmod: async (path) => { if (!isFile(path) && !isDir(path)) enoent() },
     rm: async (path, opts) => {
       if (isFile(path)) { files.delete(path); return }
       if (!isDir(path)) enoent()

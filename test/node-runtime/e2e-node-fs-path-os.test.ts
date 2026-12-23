@@ -3,11 +3,10 @@
 // `createReadStream` and `readableWebStream`; `path.win32`, `matchesGlob`, `format` and its argument errors; and what `os`
 // says about the system. One launch runs every case; each module has its own test, so a failure names the row.
 //
-// Each category runs at an origin of its own, and `fs` at three. The broker gives every origin a budget of control calls (a
-// bucket of 200, refilled at 100 a second) and refuses a call past it with the code `limit`, "this origin is calling too
-// frequently". The `fs` cases make about 260 calls together, and a fast machine makes them faster than the bucket refills,
-// so no origin runs more than a part of them. A refusal is not always thrown: `readdir` with `withFileTypes` answers an entry
-// that is neither file nor folder when the `stat` of it is refused, so a listing of such entries means the budget is spent.
+// Each category runs at an origin of its own, and `fs` at three, so that no category's calls wait on another's: the broker
+// paces each origin's file calls and refuses as `limit` one that would wait more than a second. A refusal is not always
+// thrown: `readdir` with `withFileTypes` answers an entry that is neither file nor folder when the `stat` of it is
+// refused, so a listing of such entries means the budget is spent.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-node-fs-path-os.test.ts
