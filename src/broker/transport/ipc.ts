@@ -15,6 +15,7 @@
 // why. Only `brokerIpcSubsystem`, which nothing in ipc.test.ts calls,
 // touches the real `ipcMain`/`MessageChannelMain` value imports below.
 
+import { networkInterfaces } from 'node:os'
 import { ipcMain, MessageChannelMain, net } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
@@ -37,8 +38,8 @@ import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
-import type { RateLimiter } from './token-bucket.js'
-import { admitControlCall, createControlLimiter } from './control-limiter.js'
+import { admitControlCall, createControlLimiter, runAdmittedCall } from './control-limiter.js'
+import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 import type { ControlLimiter } from './control-limiter.js'
 import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from './picker-guard-wiring.js'
 import { createPickPath } from './picker-dialog.js'
@@ -123,6 +124,9 @@ async function dispatch (
     case 'fs.stat':
     case 'fs.rm':
     case 'fs.rename':
+    case 'fs.rmdir':
+    case 'fs.utimes':
+    case 'fs.chmod':
     case 'fs.open':
     case 'fs.read':
     case 'fs.write':
@@ -131,6 +135,7 @@ async function dispatch (
     case 'fs.sync':
     case 'fs.close':
     case 'fs.userSelected':
+    case 'fs.dirRmdir':
     case 'fs.dirReaddir':
     case 'fs.dirStat':
     case 'fs.dirMkdir':
@@ -153,6 +158,7 @@ async function dispatch (
     case 'net.setKeepAlive':
     case 'net.lookup':
     case 'net.cancel':
+    case 'net.localAddresses':
       return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
     case 'web.openContext':
     case 'web.evaluate':
@@ -285,12 +291,15 @@ export async function handleControlRequest (
     // the broker at all (A38). Which budget a method draws on, and why one of
     // them paces instead of refusing: ./control-limiter.ts.
     if (!(await admitControlCall(limiter, origin, envelope.method, envelope.payload))) {
-      return { id: envelope.id, ok: false, code: 'limit', message: 'this origin is calling too frequently; wait and retry' }
+      return { id: envelope.id, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
     }
+    // The wait can outlast the page, whose files were closed when it went: nothing would close one opened now (./DESIGN.md).
+    if (envelope.method === 'fs.open' && callerKeyFromSenderFrame(event.senderFrame) !== origin) return { id: envelope.id, ok: false, code: 'closed', message: 'the page that asked has gone' }
 
     try {
       const result = await withTimeout(
-        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender),
+        async (abandoned) => await runAdmittedCall(limiter, origin, envelope.method, envelope.payload, abandoned,
+          async () => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)),
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }
@@ -339,7 +348,7 @@ export interface IpcMainOnLike {
 }
 
 /** Thin wiring over `handleSyncFsRequest`, sharing `limiter` with `registerBrokerIpc` so this channel cannot be used to dodge CONTROL_CHANNEL's rate limit. */
-export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: RateLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
+export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: ControlLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
   ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
     event.returnValue = handleSyncFsRequest(policy, event, payload, limiter, attributed)
   })
@@ -409,6 +418,7 @@ export const brokerIpcSubsystem: Subsystem = {
       bind: bindUdp,
       listen: listenTcp,
       listenSecure: listenSecureTcp,
+      interfaces: () => networkInterfaces(),
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.

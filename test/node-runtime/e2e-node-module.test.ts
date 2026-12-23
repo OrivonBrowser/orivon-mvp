@@ -69,8 +69,7 @@ beforeAll(async () => {
   app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   const bundle = await bundleForApp(fileURLToPath(new URL('./module-loader-entry.ts', import.meta.url)), 'esm')
   interface Entry { moduleE2e?: Record<'run' | 'packages' | 'resolve', () => Promise<unknown>> }
-  // The broker gives every origin a budget of file calls (a bucket of 200, refilled at 100 a second) and refuses a call past it with
-  // "this origin is calling too frequently", which a page's main thread cannot wait out: each page writes only the files its cases use.
+  // Each page writes only the files its cases use, so no case's calls wait behind another's on the origin's budget.
   const packagesView = await openFixture('node-module-packages-e2e', bundle)
   const packagesResults = await evaluateRetrying(packagesView, async () => await (globalThis as unknown as Entry).moduleE2e?.packages(), 120_000) as ModuleResults
   const resolveView = await openFixture('node-module-resolve-e2e', bundle)

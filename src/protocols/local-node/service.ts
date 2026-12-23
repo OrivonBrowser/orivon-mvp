@@ -223,7 +223,8 @@ function netFor (config: LocalNodeConfig, deps: NodeServiceDeps, trace: ((line: 
     deps.ways.onReset(proxied.reset)
     return proxied.deps
   }
-  const bind6: typeof bindUdp = async (ranges, signal, scope) => await bindUdp(ranges, signal, scope, undefined, 'udp6')
+  // The node's own socket, so a port taken on IPv4 is no reason to pass it over (the check is for an app's listener).
+  const bind6: typeof bindUdp = async (ranges, signal, scope) => await bindUdp(ranges, signal, scope, 'ipv6', () => 'local')
   return { ...REAL, dial: throughNat64(REAL.dial), bind: bindThroughNat64(REAL.bind, bind6), lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log, report }) }
 }
 

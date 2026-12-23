@@ -3,12 +3,12 @@ import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
-import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLookupBridge, netUdpBindBridge } from './net.js'
+import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
-import type { CapabilityRequest, FileStat, Grant, Manifest, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, DirectoryEntry, FileStat, Grant, Manifest, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
@@ -67,7 +67,16 @@ async function fsMkdir (path: string, opts?: { recursive?: boolean }): Promise<v
   const payload = opts?.recursive === undefined ? { path } : { path, recursive: opts.recursive }
   await call('fs.mkdir', payload, TIMEOUT_MS.fs)
 }
-async function fsReaddir (path: string): Promise<readonly string[]> { return await call('fs.readdir', { path }, TIMEOUT_MS.fs) }
+// `kinds` is sent only when asked for, so the answer for a plain `readdir` is unchanged.
+async function fsReaddir (path: string, kinds?: boolean): Promise<readonly string[] | readonly DirectoryEntry[]> {
+  return await call('fs.readdir', kinds === true ? { path, kinds } : { path }, TIMEOUT_MS.fs)
+}
+async function fsRmdir (path: string): Promise<void> { await call('fs.rmdir', { path }, TIMEOUT_MS.fs) }
+// Only the dates the caller gave cross, for the reason `recursive` above crosses only when given.
+async function fsUtimes (path: string, atimeMs?: number, mtimeMs?: number): Promise<void> {
+  await call('fs.utimes', { path, ...(atimeMs === undefined ? {} : { atimeMs }), ...(mtimeMs === undefined ? {} : { mtimeMs }) }, TIMEOUT_MS.fs)
+}
+async function fsChmod (path: string, mode: number): Promise<void> { await call('fs.chmod', { path, mode }, TIMEOUT_MS.fs) }
 async function fsStat (path: string): Promise<FileStat> { return await call('fs.stat', { path }, TIMEOUT_MS.fs) }
 async function fsRm (path: string, opts?: { recursive?: boolean }): Promise<void> {
   const payload = opts?.recursive === undefined ? { path } : { path, recursive: opts.recursive }
@@ -156,7 +165,8 @@ async function fsUserSelected (opts?: { multiple?: boolean }): Promise<readonly 
 function buildDirectoryBridge (id: string): MainWorldDirectoryBridge {
   return {
     id,
-    readdir: async (path) => await call('fs.dirReaddir', path === undefined ? { id } : { id, path }, TIMEOUT_MS.fs),
+    readdir: async (path, kinds) => await call('fs.dirReaddir', { id, ...(path === undefined ? {} : { path }), ...(kinds === true ? { kinds } : {}) }, TIMEOUT_MS.fs),
+    rmdir: async (path) => { await call('fs.dirRmdir', { id, path }, TIMEOUT_MS.fs) },
     stat: async (path) => await call('fs.dirStat', path === undefined ? { id } : { id, path }, TIMEOUT_MS.fs),
     mkdir: async (path, opts) => {
       await call('fs.dirMkdir', opts?.recursive === undefined ? { id, path } : { id, path, recursive: opts.recursive }, TIMEOUT_MS.fs)
@@ -290,6 +300,9 @@ function exposeFallback (): void {
       readdir: deniedRejection,
       stat: deniedRejection,
       rm: deniedRejection,
+      rmdir: deniedRejection,
+      utimes: deniedRejection,
+      chmod: deniedRejection,
       rename: deniedRejection,
       open: deniedRejection,
       userSelected: deniedRejection
@@ -297,7 +310,7 @@ function exposeFallback (): void {
     id: { publicKey: deniedRejection, sign: deniedRejection },
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection },
-    net: { lookup: deniedRejection },
+    net: { lookup: deniedRejection, localAddresses: deniedRejection },
     web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
   })
 }
@@ -343,6 +356,9 @@ export function buildOrivonBridge (): MainWorldBridge {
     fsSync: fsSyncEnvelope,
     fsMkdir,
     fsReaddir,
+    fsRmdir,
+    fsUtimes,
+    fsChmod,
     fsStat,
     fsRm,
     fsRename,
@@ -362,7 +378,8 @@ export function buildOrivonBridge (): MainWorldBridge {
     netUdpBind: netUdpBindBridge,
     netListen: netListenBridge,
     netListenSecure: netListenSecureBridge,
-    netLookup: netLookupBridge
+    netLookup: netLookupBridge,
+    netLocalAddresses: netLocalAddressesBridge
   }
 }
 
