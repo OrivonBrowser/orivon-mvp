@@ -3,9 +3,11 @@
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { createNostrRules } from '../../../packages/wallet/nostr/provider.js'
-import { NOSTR_REQUIRES } from '../../../packages/coin-lib/nostr/nostr-code.js'
+import { coinRequires } from '../../../wallet/crypto.js'
 import { createCryptoClient } from '../crypto-client.js'
 import type { CryptoClient } from '../crypto-client.js'
+
+const NOSTR_REQUIRES = coinRequires('NOSTR_0_1')
 
 /** The row the tests give the Nostr Crypto: the registry's active Crypto of NOSTR_0_1, as the package's row is once it is installed. */
 export const NOSTR_TEST_CRYPTO_ID = 'builtin:test-installed-nostr'
