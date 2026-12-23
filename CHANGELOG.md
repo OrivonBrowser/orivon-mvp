@@ -59,6 +59,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
+- **A `.eth` page no longer takes a minute or more where the first beacon server cannot be reached.** A server that has sent nothing is asked alongside the next after 2 s, and one found unreachable is asked last for the next hour, a restart included.
 - On a network with only IPv6 and NAT64 (some mobile operators and offices), websites with no IPv6 address and most
   `.eth` sites now open: the default Secure DNS uses the network's own DNS there, and the IPFS and Swarm nodes reach
   IPv4 peers through the translator.

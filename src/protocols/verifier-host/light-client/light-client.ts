@@ -18,6 +18,7 @@ import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
 import { OLD_FINALITY, failoverBeacon } from './beacon-failover.js'
 import { failoverRpc } from './rpc-failover.js'
+import { firstBeaconReach } from './beacon-reach.js'
 import { serverReads } from './server-reads.js'
 import { outcomeOf, ServerTally } from './server-tally.js'
 import type { ServerOutcome, ServerRole } from './server-tally.js'
@@ -171,7 +172,15 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const noteBeacon = (server: string, problem: string | undefined): void => {
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
   }
-  const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, noteBeacon)
+  const reach = firstBeaconReach(beacons, config, report)
+  const viaConsensus = failoverBeacon(beacons, names.consensus, fetch, pace.beaconSilenceMs, noteBeaconCooling, (server, problem) => {
+    noteBeacon(server, problem)
+    reach.note(server, problem)
+  }, {
+    hedgeAfterMs: pace.beaconHedgeMs,
+    heldBack: reach.heldBack,
+    hedged: (leader, next) => { console.error(`[verifier] a beacon server (${maskEndpoint(leader)}) has sent nothing for ${String(pace.beaconHedgeMs / 1000)} s; ${maskEndpoint(next)} is asked too`) }
+  })
   const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
@@ -416,6 +425,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const begin = (): void => {
     if (begun) return
     begun = true
+    reach.tryAgain(fetch) // orivon:floating-ok -- it catches its own failure
     void run(0)
   }
   if (pace.startAfterMs <= 0) begin()
