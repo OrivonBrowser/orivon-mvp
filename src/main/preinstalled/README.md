@@ -42,7 +42,7 @@ list), [`../shipped-bundle/`](../shipped-bundle/) (the files served as the site,
 
 **What it must never import.** The renderer, the preload, IPC or the install test hook. In the source of `src/main`, `src/preload`, `src/renderer`, `src/shared`, `src/broker`, `src/contracts` and `src/packages`, nothing outside this folder but the subsystem file named
 above may import it: `tests/no-reach.test.ts` fails when any other file there does, and it skips the `tests` folders and the `.test.ts` files, so tests and the build's bundle script read some of its
-files. The files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install request, so no page, IPC message or test hook can take them. The same test fails when a file of the request
+files. The same test fails when a file of the request
 path names them.
 
 **Owner stream.** `integrations`.
