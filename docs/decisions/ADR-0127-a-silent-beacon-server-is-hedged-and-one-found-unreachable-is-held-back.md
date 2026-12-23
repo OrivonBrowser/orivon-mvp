@@ -1,4 +1,4 @@
-# ADR-0126: A silent beacon server is hedged, and one found unreachable is held back
+# ADR-0127: A silent beacon server is hedged, and one found unreachable is held back
 
 - **Status:** accepted. Amends point 3 of [`ADR-0122`](ADR-0122-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md)
 - **Date:** 2026-12-23
