@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FIXTURE_DOOR, ORIGIN, request, toolsOf, wire, world } from './page-door-support.js'
+import type { HeldDoor } from '../page-doors.js'
 
 const connect = { method: 'fixture_connect' }
 const answer = (value: unknown) => ({ do: 'answer', value: wire(value as never) })
@@ -42,6 +43,16 @@ describe('where no Crypto or no Account can answer', () => {
     const w = world(() => answer('0x1'), absent)
     expect(await w.host.request(ORIGIN, request('request', [{ method: 'fixture_chain' }]), toolsOf())).toEqual({ ok: true, result: '0x1' })
     expect(w.notice).not.toHaveBeenCalled()
+  })
+
+  it('has the Crypto answer every request of a door that needs no Account, and shows the notice for one that asks only where no Crypto answers', async () => {
+    const doors = () => [{ door: { ...FIXTURE_DOOR, accountless: true as const }, icon: '', codes: ['COIN_0_1'] as const }] as unknown as readonly HeldDoor[]
+    const w = world(() => answer('0x1'), { ...absent, doors })
+    expect(await w.host.request(ORIGIN, request('request', [connect]), toolsOf())).toEqual({ ok: true, result: '0x1' })
+    expect(w.notice).not.toHaveBeenCalled()
+    const none = world(() => answer('0x1'), { ...absent, doors, entries: () => [] })
+    expect(await none.host.request(ORIGIN, request('request', [connect]), toolsOf())).toEqual({ ok: false, ...FIXTURE_DOOR.declined })
+    expect(none.notice).toHaveBeenCalledOnce()
   })
 
   it('ends the same request as absent, with no notice, where no Crypto answers the door', async () => {

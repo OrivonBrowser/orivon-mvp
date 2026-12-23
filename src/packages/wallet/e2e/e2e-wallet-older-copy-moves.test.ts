@@ -31,11 +31,10 @@ const ORIGIN = `https://${WALLET_ADDRESS}`
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** The Ethereum Crypto as it was before it was told who asks: `prepare` and `read` drop what the browser says beside the call, and the later functions are not there. */
-const AS_BEFORE = `{
-  const given = self.orivonIntegration
-  const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from) => rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish })
-  Object.defineProperty(self, 'orivonIntegration', { value: { ...given, provide: (code, rules) => given.provide(code, early(rules)) } })
-}
+const SURFACE = 'self.orivonIntegration'
+const AS_BEFORE = `
+const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from) => rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish })
+const earlySurface = { provide: (code, rules) => { ${SURFACE}.provide(code, early(rules)) } }
 `
 
 /** The build's own packet with the parts an earlier version had not. */
@@ -53,7 +52,9 @@ async function earlierCopy (): ReturnType<typeof listFixtureSite> {
     else delete each['uses']
   }
   files[MANIFEST_PATH.slice(1)] = JSON.stringify(manifest)
-  files[ETH_HOST_SCRIPT_PATH.slice(1)] = `${AS_BEFORE}${files[ETH_HOST_SCRIPT_PATH.slice(1)] as string}`
+  const script = files[ETH_HOST_SCRIPT_PATH.slice(1)] as string
+  expect(script).toContain(SURFACE)
+  files[ETH_HOST_SCRIPT_PATH.slice(1)] = `${AS_BEFORE}${script.replaceAll(SURFACE, 'earlySurface')}`
   return await listFixtureSite(WALLET_PACKET.address, WALLET_PACKET.ids, files, WALLET_PACKET.publisher, WALLET_PACKET.name)
 }
 

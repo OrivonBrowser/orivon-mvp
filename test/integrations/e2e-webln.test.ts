@@ -9,7 +9,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-webln.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { PRIVATE_WORDS } from '../../src/main/payments/pay-request.js'
+import { PRIVATE_WINDOW_WORDS } from '../../src/main/wallet/wallet-notice.js'
 import { confirmGone, pressConfirm, pressConfirmOnce, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
@@ -186,11 +186,9 @@ it('[app:webln-send-payment-opens-the-sheet] pays nothing in a private window: t
     const { site, view } = await newPaySite(launched.app, launched.chrome, servers, 'webln-private')
     await armWebln(site, view, invoiceOf())
     await clickWebln(view)
-    const panel = await waitQuestion(launched.app)
-    await panel.waitForSelector('.q:not(.arming)')
-    await answerQuestion(launched.app, 'Allow on this site')
+    // No Crypto answers the name in this window, so the wallet's notice stands in place of any question.
     const { said } = await waitNotice(launched.app)
-    expect(said.message).toBe(PRIVATE_WORDS)
+    expect(said.message).toBe(PRIVATE_WINDOW_WORDS)
     expect(await confirmGone(launched.app)).toBe(true)
     await answerQuestion(launched.app, 'Close')
     expect(await weblnSettled(site, view)).toEqual({ error: DENIED_WORDS })

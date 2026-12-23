@@ -14,6 +14,9 @@ import type { DoorKeyDeps } from './page-door-keys.js'
 import { createDoorBook } from './page-doors.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
 
+/** A plain coin, for a door whose Crypto declares no picture or one that may not be drawn: a page that lists providers is always given a picture (EIP-6963). */
+const PLAIN_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PGNpcmNsZSBjeD0iNDgiIGN5PSI0OCIgcj0iNDAiIGZpbGw9IiM4YThmOTgiLz48Y2lyY2xlIGN4PSI0OCIgY3k9IjQ4IiByPSIyOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjQiLz48L3N2Zz4='
+
 export interface PageDoorInstallDeps {
   readonly wallet: Pick<DoorKeyDeps, 'service' | 'triage'>
   readonly notice: WalletNotice
@@ -47,7 +50,7 @@ export function installPageDoorHost (ctx: SubsystemContext, deps: PageDoorInstal
   const refresh = (): void => { book.refresh().catch((error: unknown) => { console.warn('[wallet] the names pages find coins under could not be read:', error) }) }
   refresh()
   integrations.onChange(refresh)
-  providePageDoors(() => book.doors().map(({ door: { asks: _, declined, absent, ...door }, icon }) => ({ ...door, icon, declined: { code: declined.code }, absent: { code: absent.code } })))
+  providePageDoors(() => book.doors().map(({ door: { asks: _asks, accountless: _accountless, declined, absent, ...door }, icon }) => ({ ...door, icon: icon === '' ? PLAIN_ICON : icon, declined: { code: declined.code }, absent: { code: absent.code } })))
 
   const shared = {
     doors: book.doors,

@@ -19,8 +19,8 @@ export function testEthCryptoFiles () {
 }
 
 /** The declaration of the Crypto. @param {{ id?: string, name?: string, codes?: string[], uses?: Array<{ code: string, why: string }>, page?: readonly object[] }} [options] */
-export function testEthCrypto ({ id = TEST_ETH_CRYPTO.id, name = TEST_ETH_CRYPTO.name, codes = [...TEST_ETH_CRYPTO.codes], uses = TEST_ETH_CRYPTO.uses.map((use) => ({ ...use })), page } = {}) {
-  return { type: 'crypto', id, name, codes, icon: 'icon.svg', hosting: 'page', entry: 'index.html', uses, ...(page === undefined ? {} : { page }) }
+export function testEthCrypto ({ id = TEST_ETH_CRYPTO.id, name = TEST_ETH_CRYPTO.name, codes = [...TEST_ETH_CRYPTO.codes], page, uses = [...TEST_ETH_CRYPTO.uses.map((use) => ({ ...use })), ...(page === undefined ? [] : [{ code: 'ETH_NET_0_1', optional: true, why: 'Sends what you signed when a page asks for it.' }])] } = {}) {
+  return { type: 'crypto', id, name, codes, hosting: 'page', entry: 'index.html', uses, ...(page === undefined ? {} : { page }) }
 }
 
 /**

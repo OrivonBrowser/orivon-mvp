@@ -205,7 +205,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
         const holder = holderOf(deps.entries(), held.door.name, held.codes)
         const code = holder?.code ?? held.codes[0] as StandardCode
         // A request that asks the person nothing is still the Crypto's to answer with no Account there (which network, which methods): a step that needs one is told there is none.
-        const there = await arrived(code, origin)
+        const there = held.door.accountless === true || await arrived(code, origin)
         if (holder === undefined || (asks && !there)) {
           if (!asks) return failed(held, 'absent')
           await notice(origin, tools, code)

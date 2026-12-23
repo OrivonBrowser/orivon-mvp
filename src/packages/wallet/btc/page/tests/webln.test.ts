@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CompatTools } from '../../../../../broker/transport/control-ctx.js'
 import type { PayGrant, PayStatusAnswer } from '../../../../../broker/transport/pay-host.js'
 import { LIGHTNING } from '../../../../../payments/assets.js'
-import { LOCKUP_CONFIRMATION_SECONDS } from '../../../../boltz/integration/swap-row.js'
 import { buildInvoice, descriptionField, expiryField, hashField, payeeField, paymentHashField, secretField, TEST_PAYEE, validInvoice } from '../../../../../payments/tests/invoice-builder.js'
 import { fail } from '../../../../../broker/errors.js'
 import type { PayOffer } from '../../../../../main/payments/pay-offer.js'
@@ -15,7 +14,7 @@ import type { PaymentAsk } from '../../../../../payments/types.js'
 import { WEBLN_DOOR } from '../../../integration/doors.js'
 import { createDoorDriver } from '../../../tests/page-driver.js'
 import { createBtcPage } from '../index.js'
-import { BUSY_WORDS, checkInvoice, DENIED_WORDS, LIGHTNING_ASSET, LOCKUP_SECONDS, NOT_SUPPORTED_WORDS, UNREACHABLE_WORDS } from '../webln.js'
+import { BUSY_WORDS, checkInvoice, DENIED_WORDS, LIGHTNING_ASSET, NOT_SUPPORTED_WORDS, UNREACHABLE_WORDS } from '../webln.js'
 
 const SITE = 'https://shop.example'
 const NOW = 1_800_000_000_000
@@ -60,15 +59,15 @@ describe('the invoice checks', () => {
     expect(checked.ok ? '' : checked.message).toMatch(words)
   })
 
-  it('takes a regtest invoice only where the Boltz node is a test build\'s', () => {
+  it('takes a regtest invoice only in a test build', () => {
     const regtest = invoice({ hrp: 'lnbcrt21u' })
     expect(checkInvoice(regtest, NOW, 'regtest')).toMatchObject({ ok: true, sats: 2100n })
     expect(checkInvoice(ok, NOW, 'regtest')).toMatchObject({ ok: false })
   })
 
-  it('takes an invoice that outlasts the lockup allowance by a second, and not one that lapses on it', () => {
-    expect(checkInvoice(invoice({ expirySeconds: 1801 }), NOW, 'mainnet').ok).toBe(true)
-    expect(checkInvoice(invoice({ expirySeconds: 1800 }), NOW, 'mainnet').ok).toBe(false)
+  it('takes an invoice with a second left, whatever a way to pay it needs, and not one that lapses now', () => {
+    expect(checkInvoice(invoice({ expirySeconds: 1 }), NOW, 'mainnet').ok).toBe(true)
+    expect(checkInvoice(invoice({ expirySeconds: 0 }), NOW, 'mainnet').ok).toBe(false)
   })
 
   it('never says anything the invoice\'s own description said', () => {
@@ -79,9 +78,8 @@ describe('the invoice checks', () => {
 })
 
 describe('what the door copies from the payments', () => {
-  it('names Lightning and the lockup time as the payments do', () => {
+  it('names Lightning as the payments do', () => {
     expect(LIGHTNING_ASSET).toEqual(LIGHTNING)
-    expect(LOCKUP_SECONDS).toBe(LOCKUP_CONFIRMATION_SECONDS)
   })
 })
 
