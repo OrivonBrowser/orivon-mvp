@@ -165,6 +165,10 @@ extraResources:
       - "*-tunnel/**/*"
 # Every local node's and tunnel's files, in a folder named after it (src/main/verifier/local-node-artifact.ts checks
 # them against the hashes compiled into the app before every start). `package:*` fetches them first.
+  - from: LICENSE
+    to: LICENSE.orivon.txt
+# Orivon's own licence, which every copy has to display (its Terms); electron-builder adds Electron's and Chromium's
+# beside the app itself. The AUR package links it into /usr/share/licenses.
 
 linux:
   target:
