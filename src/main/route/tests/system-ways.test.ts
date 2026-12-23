@@ -168,3 +168,30 @@ describe('a proxy that comes, goes or moves', () => {
     moves.stop()
   })
 })
+
+describe('a move told before the settings are read', () => {
+  it('is told again when the read says what they are, as the same proxy only while ordinary addresses go the same way', () => {
+    const told: boolean[] = []
+    const stop = onSystemProxyMoved((settled) => { told.push(settled) })
+    const OTHER = ['PROXY other.test:3128', 'PROXY other.test:3128']
+    noteSystemPass(pass('unknown', PROXY, 1))
+    noteSystemPass(pass('manual', PROXY, 2))
+    noteSystemPass(pass('manual', PROXY, 3))
+    noteSystemPass(pass('unknown', OTHER, 3))
+    noteSystemPass(pass('manual', PROXY, 4))
+    expect(told).toEqual([false, true, false, false, false])
+    stop()
+  })
+})
+
+describe('one read that failed, of settings that send ordinary addresses as before', () => {
+  it.each(['manual', 'unsupported'] as const)('is no move of a proxy that is %s', (mode) => {
+    let moves = 0
+    noteSystemPass(pass(mode, PROXY, 3))
+    const stop = onSystemProxyMoved(() => { moves += 1 })
+    noteSystemPass(pass('unreadable', PROXY, 3))
+    noteSystemPass(pass(mode, PROXY, 3))
+    stop()
+    expect(moves).toBe(0)
+  })
+})

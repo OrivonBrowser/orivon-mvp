@@ -22,6 +22,7 @@ vi.mock('../../auth/person-opened.js', () => ({ openedByPerson: () => state.byPe
 const { announceNetworkReturn } = await import('../ethereum-signals.js')
 const { pageAsked, retryWhenPossible } = await import('../retry-now.js')
 const { waitingPages } = await import('../waiting-pages.js')
+const { noteSystemPass } = await import('../../route/system-ways.js')
 
 const host = { send: vi.fn() }
 const renewal = { networkReturned: vi.fn(), proxyAnswers: vi.fn() }
@@ -63,6 +64,16 @@ describe('trying again at once', () => {
 })
 
 describe('what is passed on', () => {
+  it('ends the questions of a proxy the system left, and not those of one whose settings were only read', () => {
+    noteSystemPass({ status: { source: 'windows', mode: 'unknown', state: 'system', reason: 'starting' }, answers: ['PROXY a.test:1', 'PROXY a.test:1'], revision: 1 })
+    expect(state.signIns.proxyMoved).toHaveBeenCalledTimes(1)
+    noteSystemPass({ status: { source: 'windows', mode: 'manual', state: 'mirrored', reason: 'copied' }, answers: ['PROXY a.test:1', 'PROXY a.test:1'], revision: 2 })
+    expect(state.signIns.proxyMoved).toHaveBeenCalledTimes(1)
+    noteSystemPass({ status: { source: 'windows', mode: 'none', state: 'system', reason: 'no-proxy' }, answers: ['DIRECT', 'DIRECT'], revision: 3 })
+    expect(state.signIns.proxyMoved).toHaveBeenCalledTimes(2)
+    vi.clearAllMocks()
+  })
+
   it('tells the host whether a proxy asks, and the nodes that the answers changed', () => {
     state.asks[0]?.(true)
     expect(set()).toEqual({ ...NOTHING, host: [{ type: 'proxy-asks', asks: true }] })

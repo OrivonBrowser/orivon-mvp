@@ -47,6 +47,7 @@ export async function answerProxy (deps: ProxyLoginDeps, { info, request, tab, o
     const answer = await deps.signIns.ask({
       server,
       from: tab === undefined ? 'own' : 'page',
+      url: request.url,
       ...(tab === undefined ? {} : { tab }),
       ...(opened === true ? { opened } : {}),
       ...(knownOnly === true ? { knownOnly } : {}),

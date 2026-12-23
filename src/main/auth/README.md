@@ -5,7 +5,7 @@
 | Question | Files |
 |---|---|
 | A username and password for a server (HTTP 401) | `login-handler.ts` (the `login` event), `auth-queue.ts` (pending challenges and the rules that limit them), `auth-text.ts` (what the sheet says), `auth-sheet-overlay.ts` (the `auth-sheet` overlay), `auth-state.ts` (the process's one queue, and saving a remembered password once it worked) |
-| A username and password for the system's proxy (HTTP 407), by a page, by a host process or by a request of main's own | `proxy-sign-ins.ts` (the answers and the one question a proxy), `proxy-login.ts` (a challenge as Electron hands it over), `proxy-sheet.ts` (the sheet for one), `proxy-sign-in-state.ts` (the process's one record, its tabs and listeners, and what a local node is given) |
+| A username and password for the system's proxy (HTTP 407), by a page, by a host process or by a request of main's own | `proxy-sign-ins.ts` (the answers and the one question a proxy), `proxy-login.ts` (a challenge as Electron hands it over), `proxy-sheet.ts` (the sheet for one), `proxy-trial.ts` (the one request that finds out whether the proxy takes a new answer), `proxy-sign-in-state.ts` (the process's one record, its tabs and listeners, and what a local node is given) |
 | A client certificate | `client-certificate.ts` (the `select-client-certificate` event, which asks through `ask-chooser.ts`) |
 | Which of a short list | `ask-chooser.ts` (`askChooser(window, tabId, spec)`), `chooser-store.ts`, `chooser-overlay.ts` (the `chooser` overlay); the device chooser reuses it |
 | What certificate a page came over | `note-certificate.ts` (called from the session's one verify proc), `certificate-cache.ts`, `certificate-view.ts`, `certificate-overlay.ts` (the `certificate` overlay), `certificate-open.ts` (the `site.certificate` command and the site-info row) |
@@ -40,7 +40,8 @@ of any session, the verifier host's requests (a `login` event with no web conten
 [`../route/lookup-session.ts`](../route/lookup-session.ts)) and a local node's. The sheet goes over a tab that waits
 ([`../verifier/waiting-pages.ts`](../verifier/waiting-pages.ts)) and stays through that tab's reloads (`staysOnNavigation`), since the
 question is not the page's. A sheet that goes with its tab is no answer and moves on; one the person closes is not raised again until
-they open a page. Why each part is so: [`ADR-0128`](../../../docs/decisions/ADR-0128-a-proxy-that-asks-for-a-sign-in-is-answered-once-by-the-person-and-the-answer-goes-to-that-proxy-alone.md) and security-model T95. **Never log a proxy's host,
+they open a page. An answer is given to nobody before `proxy-trial.ts` has the proxy's word on it, has waited ten seconds, or could not ask: handed to all
+who wait, a typing error would be sent as often as requests wait. Why each part is so: [`ADR-0128`](../../../docs/decisions/ADR-0128-a-proxy-that-asks-for-a-sign-in-is-answered-once-by-the-person-and-the-answer-goes-to-that-proxy-alone.md) and security-model T95. **Never log a proxy's host,
 realm, username or password here.**
 
 **The sheet names the server from `authInfo`, never from the page.** A subresource or an iframe asking is flagged in

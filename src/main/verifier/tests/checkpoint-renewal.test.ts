@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import type { StoredCheckpoint } from '../checkpoint.js'
+import { CutShort } from '../checkpoint-fetch.js'
 import { CheckpointRenewal } from '../checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from '../endpoints.js'
 import { VerifierStore } from '../verifier-store.js'
@@ -54,6 +55,8 @@ const LOCAL_OWN = 'http://127.0.0.1:5052'
 
 /** What the renewal was told to keep of a beacon server found unreachable. */
 const silentKept: Array<[string, boolean]> = []
+/** The beacon servers it was told to keep as stopping part way through a long answer. */
+const cutKept: string[] = []
 
 interface Harness { renewal: CheckpointRenewal, saved: Array<{ root: string, replacing: ReadonlySet<string> }>, restarts: () => number, host: { running: boolean }, stored: { value: StoredCheckpoint | undefined } }
 
@@ -64,6 +67,8 @@ function harness (saveThrows = false, onSave: () => void = () => {}, consensus?:
   const restart = vi.fn()
   const store = {
     beaconSilent: () => false,
+    beaconCut: () => false,
+    saveBeaconCut: (server: string) => { cutKept.push(server) },
     saveBeaconSilent: (server: string, silent: boolean) => { silentKept.push([server, silent]) },
     checkpoint: () => stored.value,
     saveFetchedCheckpoint: (checkpoint: { root: string, timestamp: number }, servers: readonly string[], _now: number, unserved: ReadonlySet<string>) => {
@@ -431,6 +436,19 @@ describe('CheckpointRenewal', () => {
         again.renewal.recoverUnserved()
         await settle()
         expect(silentKept).toEqual([[CONSENSUS, false]])
+      })
+
+      it('is remembered as cut short when its bootstrap stopped part way and the next server gave it', async () => {
+        const BACKUP = DEFAULT_ENDPOINTS.consensusFallbackRpcs[0]!
+        const { renewal } = harness(false, () => {}, () => ({ url: CONSENSUS!, local: false, fallbacks: [BACKUP] }))
+        serve(FRESH)
+        answers.set(`${CONSENSUS!}/eth/v1/beacon/light_client/bootstrap/${FRESH}`, new CutShort('stopped'))
+        answers.set(`${BACKUP}/eth/v1/beacon/light_client/bootstrap/${FRESH}`, { data: { header: { beacon: { slot: String(EPOCH_FIRST) } } } })
+        cutKept.length = 0
+        renewal.chooseForStart()
+        renewal.recoverUnserved()
+        await settle()
+        expect(cutKept).toEqual([CONSENSUS])
       })
     })
 

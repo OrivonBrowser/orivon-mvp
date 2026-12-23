@@ -53,7 +53,8 @@ export function activation (facts: ActivationFacts): Activation {
   const answers = facts.answers ?? []
   if (answers.some((answer) => answer !== 'DIRECT' && answer !== 'unanswered')) return 'on'
   if (mirror.mode === 'unknown' && mirror.reason === 'no-reader') return 'off'
-  if (facts.answers === undefined || answers.includes('unanswered')) return 'keep'
+  // A proxy turned off for a script that leaves these two addresses alone looks like none until the settings are read.
+  if (facts.answers === undefined || answers.includes('unanswered') || mirror.mode === 'unknown') return 'keep'
   return 'off'
 }
 

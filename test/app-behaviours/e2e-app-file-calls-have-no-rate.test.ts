@@ -1,8 +1,9 @@
-// What a program that works through many small files can count on, driven from a real page over the real IPC pipe:
-// the calls past the rate wait for their turn and are answered. One launch.
+// What a program that makes a great many file calls can count on, driven from a real page over the real IPC pipe: none
+// is refused for being too many or too soon, however many are in flight, whether it names a path, works on an open
+// handle or blocks the page. And what a page that left was still waiting to open is not opened. One launch.
 //
 // The page is a bare loopback origin made an app by the developer-only grant, so the e2e build is required:
-//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-file-call-rate.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-file-calls-have-no-rate.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { appManifest, grantApp, pageCall, startAppServer, type AppServer } from './app-behaviour-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -16,42 +17,48 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:file-calls-past-the-rate-wait] a burst of file calls past the rate is answered, not refused', async () => {
+it('[app:file-calls-have-no-rate] thousands of file calls, hundreds in flight, are all answered', async () => {
   const { app, chrome } = await launchShell({})
   try {
-    await grantApp(app, server.origin, appManifest('file-call-rate', { fs: { quotaBytes: 4096 } }), [{ capability: 'fs', patterns: [] }])
+    await grantApp(app, server.origin, appManifest('file-call-rate', { fs: { quotaBytes: 100_000 } }), [{ capability: 'fs', patterns: [] }])
     const view = await visit(app, chrome, `${server.origin}/`)
     const outcome = await pageCall(server, view, async () => {
       const fs = (window as unknown as { orivon: { fs: {
         writeFile: (path: string, data: Uint8Array) => Promise<void>
         stat: (path: string) => Promise<{ size: number }>
         readdir: (path: string) => Promise<readonly string[]>
+        readFileSync: (path: string) => Uint8Array
+        open: (path: string, flags: string) => Promise<{ write: (opts: { position: number, data: Uint8Array }) => Promise<number>, close: () => Promise<void> }>
       } } }).orivon.fs
       await fs.writeFile('d/a', new Uint8Array([1]))
       const refused: string[] = []
       let answered = 0
+      const count = async (call: () => unknown): Promise<void> => {
+        try {
+          await call()
+          answered += 1
+        } catch (error) {
+          refused.push((error as { code?: string }).code ?? String(error))
+        }
+      }
+      // 5,000 calls, 600 at a time: far past any burst, and more in flight than run at once, so some wait in line.
       let next = 0
-      const started = performance.now()
-      // 1,500 calls, 64 at a time: more than go through at once, and more than the calls on the shared budget ever could.
-      await Promise.all(Array.from({ length: 64 }, async () => {
-        while (next < 1500) {
+      await Promise.all(Array.from({ length: 600 }, async () => {
+        while (next < 5000) {
           const call = next++
-          try {
-            await (call % 100 === 0 ? fs.readdir('d') : fs.stat('d/a'))
-            answered += 1
-          } catch (error) {
-            refused.push((error as { code?: string }).code ?? String(error))
-          }
+          await count(async () => await (call % 100 === 0 ? fs.readdir('d') : fs.stat('d/a')))
         }
       }))
-      return { answered, refused: refused.slice(0, 5), ms: performance.now() - started }
+      const file = await fs.open('d/h', 'w')
+      await Promise.all(Array.from({ length: 1000 }, async (_, at) => { await count(async () => await file.write({ position: at, data: new Uint8Array([2]) })) }))
+      await file.close()
+      for (let i = 0; i < 2000; i++) await count(() => fs.readFileSync('d/a'))
+      return { answered, refused: refused.slice(0, 5) }
     })
     expect(outcome.refused).toEqual([])
-    expect(outcome.answered).toBe(1500)
-    // Past the first eight hundred the calls are spaced out rather than let through at once.
-    expect(outcome.ms).toBeGreaterThan(300)
+    expect(outcome.answered).toBe(8000)
 
-    // A page that leaves while its opens wait: its files are closed once, as it goes, so none may be opened after that.
+    // A page that leaves while its opens wait in line: its files are closed once, as it goes, so none may be opened after that.
     await pageCall(server, view, async () => {
       const fs = (window as unknown as { orivon: { fs: { open: (path: string, flags: string) => Promise<unknown> } } }).orivon.fs
       // Started after this call has answered, which the page leaving would end.
@@ -62,7 +69,7 @@ it('[app:file-calls-past-the-rate-wait] a burst of file calls past the rate is a
       return true
     })
     await expect.poll(() => view.url(), { timeout: 10_000 }).toBe('about:blank')
-    // Longer than an open may wait for its turn.
+    // Long enough for every open still in line to have had its turn.
     await new Promise<void>((resolve) => { setTimeout(resolve, 1_500) })
     if (process.platform === 'linux') {
       const held = await app.evaluate(() => {

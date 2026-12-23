@@ -9,7 +9,7 @@ export type SystemSettings =
   /** No proxy: connections leave directly. */
   | { readonly kind: 'none' }
   /** One or more proxy servers for named schemes, in the syntax `setProxy` takes, and the hosts that skip them, each in that syntax too. */
-  | { readonly kind: 'manual', readonly proxyRules: string, readonly exceptions: readonly string[] }
+  | { readonly kind: 'manual', readonly proxyRules: string, readonly exceptions: readonly string[], /** The system also looks for a script, so one may run beside these servers. */ readonly detect?: true }
   /** The system names a proxy script by address, as Chromium takes the setting: the address is fetched by `pac-fetch.ts`, and may be one it refuses. */
   | { readonly kind: 'script', readonly url: string }
   /** The system finds its proxy by looking for one; never copied. */
@@ -72,4 +72,12 @@ export function sourceOf (platform: string, env: Environment): SettingsSourceNam
 /** The address GNOME's and KDE's setting names, as Chromium reads it: a path is a `file:` address, and anything else stands as written. */
 export function scriptAddress (setting: string): string {
   return (setting.startsWith('/') ? `file://${setting}` : setting).trim()
+}
+
+/**
+ * Whether manual settings name no search for a script beside their servers, so that asking the system's session about a name runs
+ * no code of the system's where no copy of them agreed (`system-code.ts` adds the environment's own script).
+ */
+export function codeFree (settings: SystemSettings): boolean {
+  return settings.kind === 'manual' && settings.detect !== true
 }

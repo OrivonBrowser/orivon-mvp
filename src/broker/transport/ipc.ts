@@ -283,13 +283,14 @@ export async function handleControlRequest (
     if (!(await admitControlCall(limiter, origin, envelope.method, envelope.payload))) {
       return { id: envelope.id, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
     }
-    // The wait can outlast the page, whose files were closed when it went: nothing would close one opened now (./DESIGN.md).
-    if (envelope.method === 'fs.open' && callerKeyFromSenderFrame(event.senderFrame) !== origin) return { id: envelope.id, ok: false, code: 'closed', message: 'the page that asked has gone' }
-
     try {
       const result = await withTimeout(
         async (abandoned) => await runAdmittedCall(limiter, origin, envelope.method, envelope.payload, abandoned,
-          async () => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)),
+          async () => {
+            // The wait in line can outlast the page, whose files were closed when it went: nothing would close one opened now (./DESIGN.md).
+            if (envelope.method === 'fs.open' && callerKeyFromSenderFrame(event.senderFrame) !== origin) throw fail('closed', 'the page that asked has gone')
+            return await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)
+          }),
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }
@@ -337,10 +338,10 @@ export interface IpcMainOnLike {
   ): void
 }
 
-/** Thin wiring over `handleSyncFsRequest`, sharing `limiter` with `registerBrokerIpc` so this channel cannot be used to dodge CONTROL_CHANNEL's rate limit. */
-export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: ControlLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
+/** Thin wiring over `handleSyncFsRequest`. */
+export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, attributed?: (sender: unknown, origin: string) => boolean): void {
   ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
-    event.returnValue = handleSyncFsRequest(policy, event, payload, limiter, attributed)
+    event.returnValue = handleSyncFsRequest(policy, event, payload, attributed)
   })
 }
 
@@ -462,10 +463,8 @@ export const brokerIpcSubsystem: Subsystem = {
     const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry() }
     const limiter = createControlLimiter(realNow)
     const broker = createBroker(deps)
-    // publishBroker (src/main/registry.ts) is the one sanctioned way to set
-    // ctx.broker -- it throws instead of silently overwriting if this ever
-    // runs twice, so a later subsystem is guaranteed to read this same
-    // instance rather than a second, disagreeing one.
+    // publishBroker (src/main/registry.ts) is the one sanctioned way to set ctx.broker -- it throws instead of silently
+    // overwriting if this ever runs twice, so a later subsystem reads this same instance and no second one.
     publishBroker(ctx, broker)
     // subsystems.ts lists ../../main/sessions/session-attribution.ts's own
     // subsystem above this one precisely so this is never undefined here --
@@ -485,6 +484,6 @@ export const brokerIpcSubsystem: Subsystem = {
     // just wired, so a grant issued through any route (the app loader's
     // permission prompt later, src/main/dev-grant.ts's hook today) is live
     // for this channel the instant it lands on that one instance.
-    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), limiter, ctx.senderAttributed)
+    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), ctx.senderAttributed)
   }
 }

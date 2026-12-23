@@ -270,6 +270,14 @@ describe('a beacon server found unreachable', () => {
     kept.saveBeaconSilent(A, false)
     expect(kept.beaconSilent(A)).toBe(false)
   })
+
+  it('keeps a beacon server that cut an answer short for the same hour, whatever its short answers say', () => {
+    const { store: kept } = store()
+    kept.saveBeaconFound(A, false, true)
+    kept.saveBeaconFound(A, false, false)
+    expect([kept.beaconCut(A), kept.beaconCut('https://b.beacon'), kept.beaconSilent(A)]).toEqual([true, false, false])
+    expect(kept.beaconCut(A, Date.now() + SILENT_BEACON_MS)).toBe(false)
+  })
 })
 
 describe('the partition salt', () => {
