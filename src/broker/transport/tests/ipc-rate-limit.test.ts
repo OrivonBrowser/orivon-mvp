@@ -24,22 +24,28 @@ function fixedLimiter (allow: boolean): RateLimiter & { readonly askedOrigins: s
 const METHODS: ReadonlyArray<[string, unknown]> = [
   ['app.manifest', undefined],
   ['app.grants', undefined],
-  ['fs.readFile', { path: '/a.txt' }],
-  ['fs.writeFile', { path: '/a.txt', data: new Uint8Array() }],
+  ['fs.userSelected', undefined],
+  ['id.sign', { data: new Uint8Array() }],
   ['net.connect', { host: 'x.example', port: 443 }]
 ]
 
-/** Calls on an already-open handle: bounded by their own, much larger budget instead of the control bucket. */
+/** Calls on an open socket: bounded by their own, much larger budget instead of the control bucket. */
 const HANDLE_IO: ReadonlyArray<[string, unknown]> = [
+  ['net.close', { id: 'h' }],
+  ['net.setNoDelay', { id: 'h', on: true }],
+  ['net.setKeepAlive', { id: 'h', on: true }]
+]
+
+/** File calls have no rate: none of these reaches any budget. */
+const FILE_CALLS: ReadonlyArray<[string, unknown]> = [
+  ['fs.readFile', { path: '/a.txt' }],
+  ['fs.writeFile', { path: '/a.txt', data: new Uint8Array() }],
   ['fs.read', { id: 'h', position: 0, length: 1 }],
   ['fs.write', { id: 'h', position: 0, data: new Uint8Array(1) }],
   ['fs.fstat', { id: 'h' }],
   ['fs.truncate', { id: 'h', length: 0 }],
   ['fs.sync', { id: 'h' }],
-  ['fs.close', { id: 'h' }],
-  ['net.close', { id: 'h' }],
-  ['net.setNoDelay', { id: 'h', on: true }],
-  ['net.setKeepAlive', { id: 'h', on: true }]
+  ['fs.close', { id: 'h' }]
 ]
 
 /** A control bucket that is always empty, plus a handle budget answering `allowHandleIo`, recording which one each call reached. */
@@ -93,11 +99,11 @@ describe('the rate limiter (open-questions.md A38)', () => {
   // both.
   it('the limiter is asked about the DERIVED origin, never anything from the payload', async () => {
     const calls: BrokerCall[] = []
-    const broker = stubBroker(calls, { readFile: async () => new Uint8Array() })
+    const broker = stubBroker(calls, { grants: async () => [] })
     const limiter = fixedLimiter(true)
-    const hostilePayload = { path: '/f.txt', origin: 'https://attacker.example' }
+    const hostilePayload = { origin: 'https://attacker.example' }
 
-    await handleControlRequest(broker, frameFor(APP), envelope('fs.readFile', hostilePayload), undefined, limiter)
+    await handleControlRequest(broker, frameFor(APP), envelope('app.grants', hostilePayload), undefined, limiter)
 
     expect(limiter.askedOrigins).toEqual([APP])
   })
@@ -162,6 +168,16 @@ describe('the rate limiter (open-questions.md A38)', () => {
     expect(calls).toEqual([])
   })
 
+  it.each(FILE_CALLS)('%s is never refused for its rate, whatever the budgets hold', async (method, payload) => {
+    const limiter = splitLimiter(false)
+
+    const response = await handleControlRequest(stubBroker([]), frameFor(APP), envelope(method, payload), undefined, limiter)
+
+    expect(response).not.toMatchObject({ code: 'limit' })
+    expect(limiter.handleIo).toEqual([])
+    expect(limiter.control).toEqual([])
+  })
+
   it('a control call never draws on the handle budget', async () => {
     const calls: BrokerCall[] = []
     const limiter = splitLimiter(true)
@@ -172,10 +188,9 @@ describe('the rate limiter (open-questions.md A38)', () => {
     expect(limiter.handleIo).toEqual([])
   })
 
-  // The failure this split exists for: a database streaming one fs.write per
-  // record exhausted the shared bucket, and every later call -- its own
-  // writes and any net.connect -- answered 'limit'.
-  it('with the production limiter, a burst of handle I/O leaves the control budget untouched', async () => {
+  // A database streaming one fs.write per record must not spend what a
+  // net.connect needs.
+  it('with the production limiter, a burst of file calls leaves the control budget untouched', async () => {
     const calls: BrokerCall[] = []
     const broker = stubBroker(calls, { grants: async () => [] })
     const limiter = createControlLimiter(() => 0)

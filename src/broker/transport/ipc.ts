@@ -345,10 +345,10 @@ export interface IpcMainOnLike {
   ): void
 }
 
-/** Thin wiring over `handleSyncFsRequest`, sharing `limiter` with `registerBrokerIpc` so this channel cannot be used to dodge CONTROL_CHANNEL's rate limit. */
-export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: ControlLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
+/** Thin wiring over `handleSyncFsRequest`. */
+export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, attributed?: (sender: unknown, origin: string) => boolean): void {
   ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
-    event.returnValue = handleSyncFsRequest(policy, event, payload, limiter, attributed)
+    event.returnValue = handleSyncFsRequest(policy, event, payload, attributed)
   })
 }
 
@@ -493,6 +493,6 @@ export const brokerIpcSubsystem: Subsystem = {
     // just wired, so a grant issued through any route (the app loader's
     // permission prompt later, src/main/dev-grant.ts's hook today) is live
     // for this channel the instant it lands on that one instance.
-    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), limiter, ctx.senderAttributed)
+    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), ctx.senderAttributed)
   }
 }
