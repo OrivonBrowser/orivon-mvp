@@ -51,7 +51,7 @@ export const SETTINGS = [
   { id: 'profile-non-ascii', profile: 'non-ascii' },
   { id: 'profile-long', profile: 'long' },
   // The system's own manual proxy, a program on this computer, on an open network.
-  { id: 'system-proxy', proxy: true, known: 'the local nodes do not start while the system has a proxy, so the page offers public gateways instead' },
+  { id: 'system-proxy', proxy: true },
   // The rows that jump the clock by hours come last: what such a jump starts must not run into another row.
   { id: 'clock-1h-behind', clockSeconds: -3600 },
   { id: 'clock-2d-ahead', clockSeconds: 2 * 86_400 },

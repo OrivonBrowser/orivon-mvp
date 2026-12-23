@@ -59,6 +59,11 @@ describe('the eth canary\'s proxy rows', () => {
     expect(around.round).toContain('round the proxy')
     expect(rowRed({ id: 'x', known: 'why' }, { attempt: { ok: true, ms: 1, title: 'x', words: '' }, proxy: around })).toBe(false)
     expect(proxySaid(asked, [], true).round).toBeUndefined()
+    const check = [{ address: '9.9.9.9', protocol: 'tcp', port: 443 }]
+    const quad9 = (address: string): string => address === '9.9.9.9' ? 'dns.quad9.net' : address
+    expect(proxySaid(asked, check, true, quad9).round).toBeUndefined()
+    expect(proxySaid(asked, check, true, quad9).note).toContain('secure DNS\'s own check sent past it: dns.quad9.net tcp/443')
+    expect(proxySaid(asked, [...check, ...round], true, quad9).round).toContain('1 destinations')
     const outcome = { attempt: { ok: true, ms: 1, title: 'x', words: '' }, proxy: leaked }
     expect(verdict(outcome)).toBe('failed')
     expect(rowRed({ id: 'x', known: 'why' }, outcome)).toBe(true)

@@ -14,23 +14,23 @@ export const PROXY = { host: '10.213.0.1', port: 3128, socksPort: 1080, scriptPo
 export const SCRIPT_URL = `http://${PROXY.host}:${PROXY.scriptPort}/proxy.pac`
 const BYPASS = ['localhost', '127.0.0.0/8', '::1']
 const DOCS = { site: 'docs.swarm.eth' }
-const CLOSED = 'the local nodes do not start while the system has a proxy, so the page offers public gateways instead'
-const CLOSED_SWARM = 'the local nodes do not start while the system has a proxy, and Swarm content comes only from Orivon\'s own node'
-const ROUND = `${CLOSED}; and secure DNS asks Quad9 directly, round the proxy`
+const PORTS = 'Swarm\'s peers are on other ports than the proxy carries, and Swarm content comes only from Orivon\'s own node'
+/** Who the browser's secure DNS asks, once as it starts, whether it answers: from this computer, whatever the proxy settings say. */
+const SECURE_DNS = 'dns.quad9.net'
 
 /**
  * `system` is what the computer says its proxy is, `direct` that other connections work too, `connectPorts` the only
  * ports the proxy opens a tunnel to, `auth` that it asks for a password.
  */
 export const PROXY_ROWS = [
-  { id: 'proxy-http-only', proxy: { system: 'http' }, known: CLOSED },
-  { id: 'proxy-http-only-swarm', ...DOCS, proxy: { system: 'http' }, known: CLOSED_SWARM },
-  { id: 'proxy-http-443-only', proxy: { system: 'http', connectPorts: [443] }, known: CLOSED },
-  { id: 'proxy-http-443-only-swarm', ...DOCS, proxy: { system: 'http', connectPorts: [443] }, known: CLOSED_SWARM },
-  { id: 'proxy-socks-only', proxy: { system: 'socks' }, known: CLOSED },
-  { id: 'proxy-http-open', proxy: { system: 'http', direct: true }, known: ROUND },
-  { id: 'proxy-pac-only', proxy: { system: 'script' }, known: CLOSED },
-  { id: 'proxy-env', proxy: { system: 'environment' }, known: CLOSED },
+  { id: 'proxy-http-only', proxy: { system: 'http' } },
+  { id: 'proxy-http-only-swarm', ...DOCS, proxy: { system: 'http' } },
+  { id: 'proxy-http-443-only', proxy: { system: 'http', connectPorts: [443] } },
+  { id: 'proxy-http-443-only-swarm', ...DOCS, proxy: { system: 'http', connectPorts: [443] }, known: PORTS },
+  { id: 'proxy-socks-only', proxy: { system: 'socks' } },
+  { id: 'proxy-http-open', proxy: { system: 'http', direct: true } },
+  { id: 'proxy-pac-only', proxy: { system: 'script' } },
+  { id: 'proxy-env', proxy: { system: 'environment' } },
   { id: 'proxy-auth', onDemand: true, proxy: { system: 'http', auth: true }, known: 'nobody is asked for the proxy\'s password: nothing is fetched, and the page says the light client cannot start' }
 ]
 
@@ -80,7 +80,7 @@ const listed = (items, most = 8) => {
 /**
  * What a row's proxy and its record of direct connections say. Each fails the row whether or not the page opened: `leak`,
  * a `.eth` name put to the proxy, which no `known` mark excuses; and `round`, where direct connections work, one that
- * went round it.
+ * went round it. The one question secure DNS asks its provider as the browser starts is said apart, and fails nothing.
  * @param {Array<{ via: string, host: string, port: number, said: string }>} asked the proxy's log
  * @param {Array<{ address: string, protocol: string, port: number }>} direct
  * @param {boolean} open
@@ -88,13 +88,16 @@ const listed = (items, most = 8) => {
  */
 export function proxySaid (asked, direct, open, nameOf = (address) => address) {
   const of = (said) => asked.filter((entry) => entry.said === said).map((entry) => `${entry.host}:${entry.port}`)
-  const went = direct.filter((entry) => entry.port !== 53).map((entry) => `${nameOf(entry.address)} ${entry.protocol}/${entry.port}`)
+  const past = direct.filter((entry) => entry.port !== 53).map((entry) => `${nameOf(entry.address)} ${entry.protocol}/${entry.port}`)
+  const check = past.filter((entry) => entry.startsWith(`${SECURE_DNS} `) && entry.endsWith('/443'))
+  const went = past.filter((entry) => !check.includes(entry))
   const lookups = direct.filter((entry) => entry.port === 53).map((entry) => entry.address)
   const names = [...new Set(asked.filter((entry) => isEth(entry.host)).map((entry) => entry.host))]
   const note = [
     `proxy opened ${of('opened').length}${of('opened').length === 0 ? '' : ` (${listed(of('opened'))})`}`,
     ...['refused', 'password', 'failed'].flatMap((said) => of(said).length === 0 ? [] : [`${said === 'password' ? 'asked a password for' : said} ${of(said).length} (${listed(of(said))})`]),
     went.length === 0 ? 'nothing tried to go round it' : `${open ? 'went round it' : 'tried to go round it, and was refused'}: ${listed(went)}`,
+    ...(check.length === 0 ? [] : [`secure DNS's own check ${open ? 'sent past it' : 'tried past it'}: ${listed(check)}`]),
     ...(lookups.length === 0 ? [] : [`plain DNS ${open ? 'sent past it' : 'tried past it'}: ${listed(lookups, 4)}`])
   ].join('; ')
   return {
