@@ -6,7 +6,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-network-family.test.ts
 import { createSocket } from 'node:dgram'
-import { connect } from 'node:net'
+import { connect, createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
@@ -132,5 +132,34 @@ it('[app:local-addresses-need-a-network-grant] net.localAddresses is denied to a
   for (const one of allowed.addresses ?? []) {
     expect(Object.keys(one).sort()).toEqual(['address', 'family'])
     expect(one.address).not.toMatch(/^(127\.|169\.254\.|fe80:|::1$)/)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+// Windows and macOS let a listener on every interface open beside a program that holds 127.0.0.1; the site has the network grant from the row above.
+it('[app:listen-takes-an-ip-family] a port another program listens on at 127.0.0.1 is taken, for the network as for this computer', async () => {
+  const other = createServer((socket) => { socket.end('the other program') })
+  const port = 47290
+  await new Promise<void>((resolve, reject) => { other.once('error', reject); other.listen(port, '127.0.0.1', resolve) })
+  try {
+    const outcomes = await pageCall(server, view, async (taken: number) => {
+      const orivon = (window as unknown as { orivon: Orivon }).orivon
+      const out: string[] = []
+      for (const scope of ['local', 'network'] as const) {
+        for (const family of ['ipv6', 'both'] as const) {
+          try {
+            await (await orivon.net.listen({ port: taken, scope, family })).close()
+            out.push(`${scope} ${family}: opened`)
+          } catch (error) {
+            const { code, platformCode } = error as { code: string, platformCode?: string }
+            out.push(`${scope} ${family}: ${code}/${String(platformCode)}`)
+          }
+        }
+      }
+      return out
+    }, port)
+    expect(outcomes).toEqual(['local ipv6', 'local both', 'network ipv6', 'network both'].map((one) => `${one}: limit/EADDRINUSE`))
+    expect(await greetingFrom('127.0.0.1', port)).toBe('the other program')
+  } finally {
+    await new Promise<void>((resolve) => { other.close(() => { resolve() }) })
   }
 }, QA_TEST_TIMEOUT_MS)

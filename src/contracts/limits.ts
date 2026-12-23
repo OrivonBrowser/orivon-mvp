@@ -20,9 +20,9 @@
  * dialog, and `DirectoryHandle`'s) or works on an open file handle is answered as fast as the browser can serve it, and
  * is never refused 'limit' for being too many or too soon. Past what runs at once it waits in line, bounded by the
  * bytes the waiting calls hold rather than by their number, so only a page holding hundreds of megabytes of them is
- * refused. A synchronous call blocks its own page and waits for nothing. Every other call keeps its rate and is
+ * refused. One still waiting when its time is up rejects 'timeout'. A synchronous call blocks its own page and waits for nothing. Every other call keeps its rate and is
  * refused 'limit' past it, or, on an open socket, answered late first. An app has nothing to detect: handle 'limit'
- * as before, and a file call meets it less often.
+ * and 'timeout' as before.
  */
 export const LIMITS = {
   /**
@@ -55,8 +55,18 @@ export const LIMITS = {
   sharedFileHandles: 4096,
   /** See `concurrentFileHandles`. */
   guaranteedFileHandles: 64,
-  /** The latest date `OrivonFs.utimes` takes, in milliseconds since 1970: the last one every supported system can store. */
-  maxFileTimeMs: 9_223_372_036_854,
+  /**
+   * The latest date `OrivonFs.utimes` takes, in milliseconds since 1970 (7 February 2106): the last one that `stat`
+   * reads back as it was set on every supported system. Windows answers a later one wrapped round.
+   */
+  maxFileTimeMs: 4_294_967_295_000,
+  /**
+   * Folders one origin may have watched at once (`DirectoryHandle.watch`). On Linux every folder under a `recursive`
+   * watch counts, since the system keeps a watch for each and every program of the person shares one supply of them;
+   * elsewhere such a watch is one.
+   * PROVISIONAL: AI-chosen, awaiting owner confirmation -- `docs/decisions/decision-log.md`.
+   */
+  watchedFolders: 4096,
   /**
    * At most this many of one origin's operations run at once. Past it an
    * operation waits for a slot in a per-origin FIFO bounded in length

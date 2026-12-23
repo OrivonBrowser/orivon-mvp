@@ -293,11 +293,14 @@ export async function handleControlRequest (
     if (!(await admitControlCall(limiter, origin, envelope.method, envelope.payload))) {
       return { id: envelope.id, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
     }
-
     try {
       const result = await withTimeout(
         async (abandoned) => await runAdmittedCall(limiter, origin, envelope.method, envelope.payload, abandoned,
-          async () => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)),
+          async () => {
+            // The wait in line can outlast the page, whose files were closed when it went: nothing would close one opened now (./DESIGN.md).
+            if (envelope.method === 'fs.open' && callerKeyFromSenderFrame(event.senderFrame) !== origin) throw fail('closed', 'the page that asked has gone')
+            return await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)
+          }),
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }

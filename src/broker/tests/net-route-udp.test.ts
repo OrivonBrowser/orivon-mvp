@@ -64,6 +64,18 @@ describe('udp.send for a routed app', () => {
     expect(deps.proxyConfigured).not.toHaveBeenCalled()
   })
 
+  it('refuses a datagram with its own ttl, which a route cannot carry, and sends one to this machine', async () => {
+    const udp = fakeUdp()
+    const { route, udpOpened } = recordedRoute({ udp })
+    const rawSend = vi.fn(async () => ({ sent: true } as const))
+    const socket = await boundSocket(routedBroker(route, { ...noLocalNetwork(), bind: async () => okUdpSocket({ send: rawSend }) }))
+
+    await expect(socket.send({ ...datagramTo('peer.example', 6881), ttl: 3 })).resolves.toEqual({ sent: false, code: 'denied' })
+    expect(udpOpened.count).toBe(0)
+    await expect(socket.send({ ...datagramTo('127.0.0.1', 5000), ttl: 3 })).resolves.toEqual({ sent: true })
+    expect(rawSend).toHaveBeenCalledWith(expect.objectContaining({ ttl: 3 }))
+  })
+
   it('refuses a destination the grant does not cover, and a private literal under a wildcard', async () => {
     const udp = fakeUdp()
     const { route, udpOpened } = recordedRoute({ udp })

@@ -204,3 +204,47 @@ describe('the rate limiter (open-questions.md A38)', () => {
     expect(control).toEqual({ id: 'req-1', ok: true, result: [] })
   })
 })
+
+describe('a file call that waited for its turn', () => {
+  /** A limiter whose line lets a call run only when `admit` is called. */
+  function held (): { limiter: ControlLimiter, admit: () => void } {
+    let admit: () => void = () => {}
+    const turn = new Promise<void>((resolve) => { admit = () => { resolve() } })
+    return { limiter: { tryConsume: () => true, inLine: async (_origin, _method, _payload, _abandoned, work) => { await turn; return await work() } }, admit }
+  }
+
+  /** A sender whose document is there until `leave`, as Electron's `senderFrame` answers null once it has gone. */
+  function leaving (next: ControlEvent['senderFrame']): { event: ControlEvent, leave: () => void } {
+    const { senderFrame, sender } = frameFor(APP)
+    let gone = false
+    return { event: { get senderFrame () { return gone ? next : senderFrame }, sender }, leave: () => { gone = true } }
+  }
+
+  it.each([
+    ['the page has gone', null],
+    ['another site is in its frame', frameFor('https://other.example').senderFrame]
+  ])('opens no file once %s: nothing would close it', async (_what, next) => {
+    const calls: BrokerCall[] = []
+    const { limiter, admit } = held()
+    const { event, leave } = leaving(next)
+
+    const response = handleControlRequest(stubBroker(calls), event, envelope('fs.open', { path: 'a', flags: 'r' }), undefined, limiter)
+    leave()
+    admit()
+
+    expect(await response).toMatchObject({ ok: false, code: 'closed' })
+    expect(calls).toEqual([])
+  })
+
+  it('still writes what a page sent before it went', async () => {
+    const calls: BrokerCall[] = []
+    const { limiter, admit } = held()
+    const { event, leave } = leaving(null)
+
+    const response = handleControlRequest(stubBroker(calls, { writeFile: async () => {} }), event, envelope('fs.writeFile', { path: 'a', data: new Uint8Array(1) }), undefined, limiter)
+    leave()
+    admit()
+
+    expect(await response).toMatchObject({ ok: true })
+  })
+})

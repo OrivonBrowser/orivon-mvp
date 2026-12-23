@@ -24,10 +24,13 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
       requestGrant: notImplemented('app.requestGrant'),
       onOpenUrl: notImplemented('app.onOpenUrl'),
       requestSchemeHandler: notImplemented('app.requestSchemeHandler'),
-      isSchemeHandler: notImplemented('app.isSchemeHandler')
+      isSchemeHandler: notImplemented('app.isSchemeHandler'),
+      setProgress: notImplemented('app.setProgress'),
+      openDevTools: notImplemented('app.openDevTools')
     },
     net: {
       connect: notImplemented('net.connect'),
+      resolve: notImplemented('net.resolve'),
       localAddresses: notImplemented('net.localAddresses'),
       connectSecure: notImplemented('net.connectSecure'),
       listen: notImplemented('net.listen'),

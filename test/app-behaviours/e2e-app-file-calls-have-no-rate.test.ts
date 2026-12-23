@@ -1,6 +1,6 @@
 // What a program that makes a great many file calls can count on, driven from a real page over the real IPC pipe: none
 // is refused for being too many or too soon, however many are in flight, whether it names a path, works on an open
-// handle or blocks the page. One launch.
+// handle or blocks the page. And what a page that left was still waiting to open is not opened. One launch.
 //
 // The page is a bare loopback origin made an app by the developer-only grant, so the e2e build is required:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-file-calls-have-no-rate.test.ts
@@ -57,6 +57,27 @@ it('[app:file-calls-have-no-rate] thousands of file calls, hundreds in flight, a
     })
     expect(outcome.refused).toEqual([])
     expect(outcome.answered).toBe(8000)
+
+    // A page that leaves while its opens wait in line: its files are closed once, as it goes, so none may be opened after that.
+    await pageCall(server, view, async () => {
+      const fs = (window as unknown as { orivon: { fs: { open: (path: string, flags: string) => Promise<unknown> } } }).orivon.fs
+      // Started after this call has answered, which the page leaving would end.
+      setTimeout(() => {
+        for (let i = 0; i < 1_800; i++) void fs.open('d/a', 'r').catch(() => {})
+        setTimeout(() => { location.href = 'about:blank' }, 100)
+      }, 500)
+      return true
+    })
+    await expect.poll(() => view.url(), { timeout: 10_000 }).toBe('about:blank')
+    // Long enough for every open still in line to have had its turn.
+    await new Promise<void>((resolve) => { setTimeout(resolve, 1_500) })
+    if (process.platform === 'linux') {
+      const held = await app.evaluate(() => {
+        const { readdirSync, readlinkSync } = process.getBuiltinModule('node:fs')
+        return readdirSync('/proc/self/fd').filter((fd) => { try { return readlinkSync(`/proc/self/fd/${fd}`).endsWith('/d/a') } catch { return false } }).length
+      })
+      expect(held).toBe(0)
+    }
   } finally {
     await closeElectron(app)
   }

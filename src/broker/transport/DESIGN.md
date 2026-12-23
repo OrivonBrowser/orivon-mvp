@@ -10,10 +10,15 @@ for one origin and the others wait their turn, while small calls go past them.
 **A picked folder's calls have a line of their own.** A call keeps its turn until it settles, also after its caller
 stopped waiting, so reads on a network drive that no longer answers never give theirs back: such a drive stops its own
 line, the picked folders', and that stays. A call on an open handle names no folder, so it is in the app's own line,
-also for a file opened in a picked folder.
+also for a file opened in a picked folder. What waits is counted in bytes over both lines, so an app that has 512 MiB of
+writes waiting for such a drive is refused a write to its own files until they give up.
 
 **What waits is bounded in bytes, not in number**, because a waiting call keeps its payload in the browser's process.
 Each counts as a few kilobytes beside its data, and a call whose caller has stopped waiting leaves the line at once.
+
+**A file open that waited longer than its page lived is refused.** An origin's handles are closed once, when its last
+page goes, and nothing would close one opened after that. Every other call in line still runs, so what a page wrote
+just before it closed is kept.
 
 **The synchronous channel has no line**, because the renderer is blocked until it is answered: a page has one such
 call at a time, and only its main frame has the channel.

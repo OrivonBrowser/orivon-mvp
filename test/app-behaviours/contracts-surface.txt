@@ -7,6 +7,8 @@ export interface OrivonApp {
   onOpenUrl(listener: (url: string) => void): () => void
   requestSchemeHandler(scheme: string): Promise<boolean>
   isSchemeHandler(scheme: string): Promise<boolean>
+  setProgress(value: number | 'busy' | null): Promise<void>
+  openDevTools(): Promise<boolean>
 }
 export interface CapabilityRequest {
   readonly capability: string
@@ -23,11 +25,12 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
+import type { DnsRecord, DnsRecordType, ResolveOptions } from './dns.js'
 import type { OrivonFs } from './fs.js'
 import type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
-export type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ResolveOptions, SecureConnectOptions, SecureListenOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
@@ -46,6 +49,7 @@ export interface OrivonNet {
   listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
   udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
+  resolve(opts: ResolveOptions): Promise<readonly DnsRecord[]>
   localAddresses(): Promise<readonly LookupAddress[]>
 }
 export interface OrivonId {
@@ -107,6 +111,21 @@ export interface HidDeviceFilter {
 export interface DevicesCapability {
   readonly hid?: readonly HidDeviceFilter[]
 }
+== dns.ts
+export type DnsRecordType =
+  | 'A' | 'AAAA' | 'CAA' | 'CNAME' | 'DNSKEY' | 'DS' | 'HTTPS' | 'MX' | 'NAPTR' | 'NS' | 'PTR' | 'SOA' | 'SRV' | 'SVCB' | 'TLSA' | 'TXT'
+  | (number & {})
+export interface ResolveOptions {
+  readonly hostname: string
+  readonly type: DnsRecordType
+  readonly signal?: AbortSignal
+}
+export interface DnsRecord {
+  readonly name: string
+  readonly type: number
+  readonly ttl: number
+  readonly data: Uint8Array
+}
 == errors.ts
 export type OrivonErrorCode =
   | 'denied'
@@ -139,6 +158,19 @@ export interface DirectoryEntry {
   isFile: boolean
   isDirectory: boolean
 }
+== fs-watch.ts
+import type { Handle } from './handles.js'
+export interface FolderChange {
+  readonly kind: 'entry' | 'content' | 'missed'
+  readonly path: string
+}
+export interface FolderWatch extends Handle {
+  readonly changes: ReadableStream<FolderChange>
+}
+export interface FolderWatchOptions {
+  readonly path?: string
+  readonly recursive?: boolean
+}
 == fs.ts
 import type { DirectoryEntry, DirectoryHandle, FileHandle, FileStat } from './handles.js'
 export interface OrivonFs {
@@ -162,8 +194,9 @@ export interface OrivonFs {
 import type { OrivonErrorCode } from './errors.js'
 import type { Datagram, SendRefusal } from './datagram.js'
 import type { DirectoryEntry, FileStat } from './fs-entries.js'
+import type { FolderChange, FolderWatch, FolderWatchOptions } from './fs-watch.js'
 export type { Datagram, SendRefusal }
-export type { DirectoryEntry, FileStat }
+export type { DirectoryEntry, FileStat, FolderChange, FolderWatch, FolderWatchOptions }
 export interface Handle {
   readonly id: string
   readonly closed: Promise<void>
@@ -238,6 +271,7 @@ export interface DirectoryHandle extends Handle {
   readFile(path: string): Promise<Uint8Array>
   writeFile(path: string, data: Uint8Array): Promise<void>
   open(path: string, flags: string): Promise<FileHandle>
+  watch(opts?: FolderWatchOptions): Promise<FolderWatch>
 }
 export interface IdentityHandle extends Handle {
   readonly kind: string
@@ -265,6 +299,9 @@ export type {
   FileStat,
   DirectoryEntry,
   DirectoryHandle,
+  FolderChange,
+  FolderWatch,
+  FolderWatchOptions,
   IdentityHandle,
   WebContext
 } from './handles.js'
@@ -303,6 +340,9 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   IpFamily,
+  ResolveOptions,
+  DnsRecord,
+  DnsRecordType,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope
@@ -474,7 +514,8 @@ export const LIMITS = {
   concurrentFileHandles: 1024,
   sharedFileHandles: 4096,
   guaranteedFileHandles: 64,
-  maxFileTimeMs: 9_223_372_036_854,
+  maxFileTimeMs: 4_294_967_295_000,
+  watchedFolders: 4096,
   inFlightOperations: 256,
   readWindowBytes: 1024 * 1024,
   writeWindowBytes: 256 * 1024,

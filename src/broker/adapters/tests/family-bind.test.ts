@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bindFamilies } from '../family-bind.js'
+import type { BindScope } from '../../../contracts/index.js'
 
 // The pairing rule under `family: 'both'`, against a fake opener: the two
 // cases a real machine cannot be made to produce on demand (no IPv6, a port
@@ -81,9 +82,30 @@ describe('bindFamilies', () => {
     expect(net.live.map((s) => s.address)).toEqual(['::'])
 
     const own = fake((address) => address === '127.0.0.1' ? 'EADDRINUSE' : undefined)
-    const mine = await bindFamilies({ ranges: [{ lo: 5000, hi: 5000 }], family: 'ipv6', scope: 'local', signal: never, ownsIpv4: (port) => port === 5000, ...own })
+    const mine = await bindFamilies({ ranges: [{ lo: 5000, hi: 5000 }], family: 'ipv6', scope: 'local', signal: never, ownsIpv4: (port) => port === 5000 ? 'local' : undefined, ...own })
     expect(mine.port).toBe(5000)
     expect(own.tried).toEqual(['127.0.0.1 5000', '::1 5000'])
+  })
+
+  // macOS and Windows let 0.0.0.0 and :: open beside a program that holds 127.0.0.1, so neither bind says it is there.
+  it("'both' on every interface passes over a port something else holds on 127.0.0.1, where the system would let it in", async () => {
+    let held: number | undefined
+    const net = fake((address, port) => {
+      if (address !== '127.0.0.1') return undefined
+      held ??= port
+      return port === held ? 'EADDRINUSE' : undefined
+    })
+    const bound = await bindFamilies({ ranges: [{ lo: 5000, hi: 5009 }], family: 'both', scope: 'network', signal: never, ...net })
+    expect(held).toBeDefined()
+    expect(bound.port).not.toBe(held)
+    expect(net.live.map((s) => s.address)).toEqual(['0.0.0.0', '::'])
+  })
+
+  it("this origin's own IPv4 socket on every interface excuses a taken 127.0.0.1 only where it keeps others off that address", async () => {
+    const taken = (): ReturnType<typeof fake> => fake((address) => address === '127.0.0.1' ? 'EADDRINUSE' : undefined)
+    const asked = { ranges: [{ lo: 5000, hi: 5000 }], family: 'ipv6', scope: 'network', signal: never, ownsIpv4: (): BindScope => 'network' } as const
+    expect((await bindFamilies({ ...asked, anyKeepsLoopback: true, ...taken() })).port).toBe(5000)
+    await expect(bindFamilies({ ...asked, anyKeepsLoopback: false, ...taken() })).rejects.toMatchObject({ code: 'limit', platformCode: 'EADDRINUSE' })
   })
 
   it('the retries are bounded', async () => {

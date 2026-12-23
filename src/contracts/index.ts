@@ -35,6 +35,9 @@ export type {
   FileStat,
   DirectoryEntry,
   DirectoryHandle,
+  FolderChange,
+  FolderWatch,
+  FolderWatchOptions,
   IdentityHandle,
   WebContext
 } from './handles.js'
@@ -76,6 +79,9 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   IpFamily,
+  ResolveOptions,
+  DnsRecord,
+  DnsRecordType,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope

@@ -10,6 +10,9 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 
+/** More files than all sites may hold between them, and more than a Windows process can open (8,192, the C runtime's own limit). */
+const PROCESS_PROBE_FILES = 12_000
+
 let server: AppServer
 
 beforeAll(async () => { server = await startAppServer() })
@@ -91,7 +94,7 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
         out['modes'] = [(await fs.stat('file.txt')).mode, sync.stat('full').mode]
         out['badModes'] = [await failure(async () => { await fs.chmod('file.txt', 0o444) }), await failure(async () => { await fs.chmod('file.txt', 0o4755) }), await failure(async () => { sync.chmod('full', 0o600) })]
 
-        // The call budget paces opens at 100 a second past a burst, so a refusal for the rate is waited out.
+        // Opens past the rate wait their turn; one refused for the rate all the same is made again.
         const open: Array<{ close: () => Promise<void> }> = []
         let refusal = ''
         while (refusal === '') {
@@ -116,10 +119,25 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
       check('[app:fs-readdir-says-kinds] readdir with kinds names each entry and what it is, on the asynchronous and synchronous calls', is('kinds', kinds) && is('syncKinds', kinds), show('kinds', 'syncKinds'))
       check('[app:fs-rmdir-removes-only-empty-folders] rmdir refuses a full folder, a file and a missing name, each by its errno, and removes an empty one', is('rmdir', ['exists/ENOTEMPTY', 'invalid/ENOTDIR', 'notFound/ENOENT', 'ok']) && is('afterRmdir', ['file.txt', 'full']), show('rmdir', 'afterRmdir'))
       check('[app:fs-utimes-sets-dates] stat answers the date utimes set, a later write moves it on, and a date before 1970 is refused', Math.abs((out['dated'] as number) - 1_234_567_890_000) < 1 && Math.abs((out['syncDated'] as number) - 1_234_567_890_000) < 1 && is('badDate', 'invalid') && is('rewritten', true), show('dated', 'syncDated', 'badDate', 'rewritten'))
-      // Windows has no permission bits to answer with: the refusals are the same there, the modes are not.
-      const modes = process.platform === 'win32' || is('modes', [0o755, 0o750])
+      // Windows has no permission bits to answer with: the refusals are the same there, the modes are the system's.
+      const modes = is('modes', process.platform === 'win32' ? [0o666, 0o777] : [0o755, 0o750])
       check('[app:fs-chmod-sets-permission-bits] stat answers the mode chmod set, and a mode that takes the owner\'s access or sets a special bit is refused', modes && is('badModes', ['invalid', 'invalid', 'invalid']), show('modes', 'badModes'))
       check('[app:fs-holds-1024-open-files] an app holds 1,024 open files and the next is refused as limit', is('held', `limit after ${String(LIMITS.concurrentFileHandles)}`), show('held'))
+
+      const descriptors = await app.evaluate((_electron, most) => {
+        const { closeSync, openSync } = process.getBuiltinModule('node:fs')
+        const open: number[] = []
+        let refusal = 'none'
+        try {
+          while (open.length < most) open.push(openSync(process.execPath, 'r'))
+        } catch (error) {
+          refusal = String((error as NodeJS.ErrnoException).code)
+        } finally {
+          for (const descriptor of open) closeSync(descriptor)
+        }
+        return { opened: open.length, refusal }
+      }, PROCESS_PROBE_FILES)
+      check('[app:fs-holds-1024-open-files] the browser\'s own process can open as many files as all sites may hold between them', descriptors.opened >= LIMITS.sharedFileHandles, `${process.platform}: ${JSON.stringify(descriptors)}`)
     })
   } finally {
     await closeElectron(app)

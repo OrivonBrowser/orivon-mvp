@@ -13,9 +13,10 @@ export interface Datagram {
    * How far a datagram the app SENDS may travel: the IPv4 time to live or
    * IPv6 hop limit of this one packet, an integer from 1 to 255. Omitted, the
    * system's usual one. Never set on a received datagram. A value outside the
-   * range, and any value for a destination reached through the person's
-   * proxy or tunnel, is a refusal, not a send. A socket without
-   * `UdpSocket.datagramTtl` ignores it.
+   * range, any value for a destination reached through the person's proxy or
+   * tunnel, and on Windows any value for an IPv6 address (`'invalid'` with
+   * `platformCode` 'ENOTSUP': it cannot be set there), is a refusal, not a
+   * send. A socket without `UdpSocket.datagramTtl` ignores it.
    */
   ttl?: number
 }

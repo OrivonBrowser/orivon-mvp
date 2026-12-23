@@ -46,4 +46,4 @@ export interface ListenedServer {
  * `signal` fires the instant the grant authorising this listen is revoked
  * while the bind is still in flight, exactly as `Dial`'s and `Bind`'s do.
  */
-export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => boolean) => Promise<ListenedServer>
+export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined) => Promise<ListenedServer>
