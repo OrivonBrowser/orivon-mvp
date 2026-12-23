@@ -339,7 +339,8 @@ export interface OrivonIntegrationHost {
   /**
    * Says what a bug report states of this integration, under its name. Each call replaces the facts of the one before; the browser keeps the last ones while it runs, also while the host sleeps. At most 128 facts; a key
    * is a lower-case letter, then lower-case letters, digits, `.` and `-`, at most 48 characters. `detail` is plain text of at most 4096 bytes that joins a report only when the person ticks this integration's
-   * box, which is off for each report. Facts that break a rule are dropped whole and the log says so. Never throws, returns nothing, tells no site anything.
+   * box, which is off for each report. The facts of an AI agent are numbers and switches alone, since it holds the person's words, under keys made of short words (at most 16 letters and one digit at the end)
+   * and numbers of at most three digits, between `.` and `-`. Facts that break a rule are dropped whole and the log says so. Never throws, returns nothing, tells no site anything.
    */
   report(facts: Readonly<Record<string, ReportFact>>, detail?: string): void
 

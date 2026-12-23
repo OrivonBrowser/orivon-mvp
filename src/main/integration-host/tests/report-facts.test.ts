@@ -20,6 +20,17 @@ describe('the report facts the browser keeps', () => {
     expect(lines).toEqual([])
   })
 
+  it('keeps of an AI agent numbers and switches alone, and drops a statement of its with a word or a name that is none, saying so without the word', () => {
+    const lines: string[] = []
+    const store = createReportFactStore({ log: (line) => { lines.push(line) }, isAgent: (principal) => principal === ONE })
+    store.report(ONE, { 'calls.ok': 1, on: true }, 'what was asked')
+    for (const facts of [{ site: 'mail.my-bank.example' }, { 'calls.ok': 2, who: '0x5290000000000000000000000000000000009EE7' }, { a5290c0f3e9ee7a5290c0f3e9ee7: 1 }]) store.report(ONE, facts, undefined)
+    store.report(TWO, { state: 'ready' }, undefined)
+    expect(store.all()).toEqual([{ id: '1', principal: ONE, facts: { 'calls.ok': 1, on: true }, detail: 'what was asked' }, { id: '2', principal: TWO, facts: { state: 'ready' } }])
+    expect(lines.filter((line) => line.includes("an AI agent's are numbers and switches"))).toHaveLength(3)
+    expect(lines.join('\n')).not.toMatch(/bank|5290/)
+  })
+
   it('drops a statement that breaks a rule whole, keeps the one before and says so', () => {
     const lines: string[] = []
     const store = createReportFactStore({ log: (line) => { lines.push(line) } })

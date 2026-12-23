@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { testPrincipal } from '../../../broker/policy/principal.js'
 import { STRIKE_WINDOW_MS } from '../../../integrations/strikes.js'
+import { createLifetimeManager } from '../lifetime-manager.js'
 import type { LifetimeManager } from '../lifetime-manager.js'
 import { ORIGIN, principalOf, rig, settle } from './lifetime-rig.js'
 import type { Rig } from './lifetime-rig.js'
@@ -280,5 +281,16 @@ describe('the host that tests an update', () => {
       manager.backgroundEnded(other, undefined)
     }
     expect(logs).toEqual([])
+  })
+})
+
+describe('what an integration says of itself in a bug report', () => {
+  it('is held to numbers and switches for the integration the registry says is an AI agent, and for no other', () => {
+    const pool = { acquire: async () => { throw new Error('none') }, sleep: async () => {} }
+    const manager = createLifetimeManager({ pool, specOf: () => null, installed: () => [], setTimer: () => () => {}, isAgent: (principal) => principal === principalOf('agent'), log: () => {} })
+    for (const id of ['agent', 'node']) manager.reportFacts(principalOf(id), { site: 'mail.my-bank.example' }, undefined)
+    expect(manager.statements().map(({ principal, facts }) => [principal, facts])).toEqual([[principalOf('node'), { site: 'mail.my-bank.example' }]])
+    manager.reportFacts(principalOf('agent'), { 'calls.ok': 2 }, undefined)
+    expect(manager.statements().find(({ principal }) => principal === principalOf('agent'))?.facts).toEqual({ 'calls.ok': 2 })
   })
 })
