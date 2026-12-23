@@ -123,6 +123,14 @@ describe('a proxy that refuses a port', () => {
     expect(proxy.seen).toHaveLength(REFUSALS_BEFORE_REST + 2)
   })
 
+  it('says nothing about an address the system sends outside it', async () => {
+    const proxy = await proxyTo({}, { status: 403 })
+    const n = node((host) => host === PEER ? via(http(proxy.port)) : { kind: 'refused' })
+    for (let times = 0; times < REFUSALS_BEFORE_REST; times += 1) await failure(n.net.connect({ host: PEER, port: 4001 }))
+    await failure(n.net.connect({ host: '8.8.4.4', port: 4001 }))
+    expect(n.asked.at(-1)).toBe('8.8.4.4:4001')
+  })
+
   it('is asked every time about port 443, which it refuses for one address and not for another', async () => {
     const proxy = await proxyTo({}, { status: 403 })
     const n = node(via(http(proxy.port)))

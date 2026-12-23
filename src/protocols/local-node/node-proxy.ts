@@ -92,11 +92,11 @@ export function createProxyRoute (ask: AskWay, options: ProxiedOptions = {}): Pr
 
   return {
     connect: async (host, port, signal) => {
-      if ((refusals.get(port)?.restingUntil ?? 0) > now()) throw refused(port)
       const began = generation
       const way = await ask(host, port)
       signal.throwIfAborted()
       if (way.kind === 'refused') throw fail('unreachable', 'the system gave no way to the address')
+      if (way.kind === 'proxies' && (refusals.get(port)?.restingUntil ?? 0) > now()) throw refused(port)
       const socket = way.kind === 'direct'
         ? await connectDirect(isIP(host) === 0 ? host : translated(host, await prefixNow()), port, signal)
         : await through(way.proxies, way.isolate === true, host, port, signal)
