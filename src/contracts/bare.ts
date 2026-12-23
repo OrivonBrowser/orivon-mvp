@@ -3,8 +3,8 @@
 //
 // bare.ts - Starting a Pear desktop app's worker as a process (ADR-TBD-a-listed-publishers-app-may-run-its-bare-worker-as-a-process)
 //
-// PROVISIONAL, every member of this file. Only the Node shim calls it, and it is removed on the day the
-// WebAssembly worker is the default (the ADR's removal trigger). Held in its own file so manifest.ts and
+// PROVISIONAL, every member of this file. Only the Node shim calls it, and it is removed when no listed
+// app needs a process beside the WebAssembly worker a site ships (the ADR's removal trigger). Held in its own file so manifest.ts and
 // capability-api.ts stay under the source-size limit; `Orivon.bare` and `Capabilities.bare` point here.
 
 import type { Handle } from './handles.js'

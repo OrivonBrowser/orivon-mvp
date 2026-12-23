@@ -26,8 +26,8 @@ the pin, `resources/bare-runtime/bare-runtime.json`, the way a local node's mani
 `allow-list-runner.ts` reaches Electron through `netFetchJson`; `bare-subsystem.ts`, `bare-lanes.ts` and
 `loopback-fetch.ts` reach it too. `runtime-pin.ts`, `allow-list-format.ts`, `allow-list.ts` and the rest of the host
 (`worker-host.ts`, `bare-process.ts`, `pack.ts`, `route-gate.ts`, `declaration.ts`, `bare-report.ts`) import no `electron` and
-run under plain vitest. The whole folder is temporary: it goes the day a
-WebAssembly worker is the default.
+run under plain vitest. The whole folder is temporary: it goes when no
+listed app needs a process beside the WebAssembly worker a site ships.
 
 **What it depends on.** `resources/bare-runtime/` (the pin and the fetched file;
 [its README](../../../resources/bare-runtime/README.md) says where each comes from);

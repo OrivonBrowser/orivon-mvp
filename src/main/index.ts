@@ -191,7 +191,9 @@ app.on('before-quit', (event) => {
 const SWEEP_DELAY_MS = 20_000
 
 /** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
-const APP_LISTENER_ROOM = 24
+const APP_LISTENER_ROOM = 28
+/** Eleven installers also watch each page's navigation, a page no tab holds among them; the ceiling is just above, so that a listener added again and again still warns. */
+const PAGE_LISTENER_ROOM = 16
 
 export { recordFatal }
 
@@ -209,6 +211,8 @@ export function boot (runtime: Runtime): void {
   // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
   moveLongNamedPartitionFolders(runtime.dir)
   app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
+  // The first to hear of a page, so it has room before anybody watches it.
+  app.on('web-contents-created', (_event, contents) => { contents.setMaxListeners(Math.max(contents.getMaxListeners(), PAGE_LISTENER_ROOM)) })
   // Before any session: each one asks for its spelling dictionary as it is made (spellcheck/README.md).
   const dictionaries = holdDictionaries(app)
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.

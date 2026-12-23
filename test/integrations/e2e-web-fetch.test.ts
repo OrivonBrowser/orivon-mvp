@@ -199,7 +199,8 @@ it('[app:web-fetch-0-1-refuses-a-proxy-on-this-computer-or-a-local-network] a re
 
     await openProxyRoad(run.app, true)
     expect(await run.read(url), 'with the road open the request goes to the proxy, which refuses it').toEqual({ value: null, error: 'unavailable' })
-    expect(toWebsite(), 'the fixture is in the road, so its silence above was the refusal').toEqual([`${HOST_A}:${String(run.pages.port)}`])
+    // Twice: a tunnel the proxy refuses is asked for again by a request that can sign in to it, since the first is not told which refusal it met.
+    expect(toWebsite(), 'the fixture is in the road, so its silence above was the refusal').toEqual([1, 2].map(() => `${HOST_A}:${String(run.pages.port)}`))
     expect((await run.record()).at(-1)?.outcome).not.toBe('proxy')
   } finally {
     await openProxyRoad(run.app, false)
