@@ -48,8 +48,8 @@ const CONTROL_REFILL_PER_SECOND = 100
 const HANDLE_IO_CAPACITY = 4096
 const HANDLE_IO_REFILL_PER_SECOND = 4096
 const HANDLE_IO_MAX_WAIT_MS = 1_000
-const PATH_IO_CAPACITY = 1000
-const PATH_IO_REFILL_PER_SECOND = 1000
+const PATH_IO_CAPACITY = 800
+const PATH_IO_REFILL_PER_SECOND = 800
 const PATH_IO_MAX_WAIT_MS = 1_000
 /**
  * How deep in debt the path budget may be for a synchronous call to still go through: the most the waiting calls can

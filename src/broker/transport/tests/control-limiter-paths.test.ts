@@ -51,34 +51,34 @@ describe('the production path-call budget', () => {
   it('makes a call past the burst wait for its turn and admits it, where the control budget refuses', async () => {
     const limiter = createControlLimiter(() => Date.now())
     let done = 0
-    const calls = Array.from({ length: 1_500 }, async () => { const ok = await admitControlCall(limiter, APP, 'fs.stat'); done += 1; return ok })
+    const calls = Array.from({ length: 1_200 }, async () => { const ok = await admitControlCall(limiter, APP, 'fs.stat'); done += 1; return ok })
     await vi.advanceTimersByTimeAsync(0)
-    expect(done).toBe(1_000)
+    expect(done).toBe(800)
     await vi.advanceTimersByTimeAsync(499)
-    expect(done).toBeLessThan(1_500)
+    expect(done).toBeLessThan(1_200)
     await vi.advanceTimersByTimeAsync(10)
     expect((await Promise.all(calls)).every(Boolean)).toBe(true)
   })
 
   it('refuses the calls that would wait more than a second, and only those', async () => {
-    const answers = await burst(createControlLimiter(() => Date.now()), 2_100)
-    expect(answers.filter(Boolean)).toHaveLength(2_000)
+    const answers = await burst(createControlLimiter(() => Date.now()), 1_700)
+    expect(answers.filter(Boolean)).toHaveLength(1_600)
   })
 
   it('leaves the control budget whole, and is counted for each origin apart', async () => {
     const limiter = createControlLimiter(() => Date.now())
-    await burst(limiter, 2_100)
+    await burst(limiter, 1_700)
     expect(await admitControlCall(limiter, APP, 'app.grants')).toBe(true)
-    expect((await burst(limiter, 1_000, 'fs.stat', OTHER_APP)).every(Boolean)).toBe(true)
+    expect((await burst(limiter, 800, 'fs.stat', OTHER_APP)).every(Boolean)).toBe(true)
   })
 
   it('lets a synchronous call through while asynchronous ones wait, and refuses it past a bounded debt', async () => {
     const limiter = createControlLimiter(() => Date.now())
-    const waiting = Array.from({ length: 2_000 }, async () => await admitControlCall(limiter, APP, 'fs.stat'))
+    const waiting = Array.from({ length: 1_600 }, async () => await admitControlCall(limiter, APP, 'fs.stat'))
     expect(limiter.tryPathIo?.(APP)).toBe(true)
     let admitted = 1
     while (limiter.tryPathIo?.(APP) === true) admitted += 1
-    expect(admitted).toBe(1_000)
+    expect(admitted).toBe(800)
     await vi.advanceTimersByTimeAsync(5_000)
     expect((await Promise.all(waiting)).every(Boolean)).toBe(true)
   })
