@@ -91,7 +91,7 @@ describe('a payment signing through the wallet', () => {
     const crypto = fixtureCrypto()
     const fixture = await walletFixture({ newPath: true, onePath: { clientFor: crypto.clientFor } })
     fixture.auto.answer = 'reject'
-    const toldInternal = (): unknown[] => crypto.asked.filter((each) => each.fn === 'prepare').map((each) => (each.args[3] as { internal?: boolean }).internal)
+    const toldInternal = (): unknown[] => crypto.asked.filter((each) => each.fn === 'prepare').map((each) => (each.args[4] as { internal?: boolean }).internal)
 
     await codeOf(fixture.call('ETH_0_1', 'signTransaction', [payment], { tab: fixture.newTab(4) }))
     expect(toldInternal()).toEqual([undefined])
