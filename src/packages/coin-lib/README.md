@@ -13,4 +13,4 @@ Swarm, eth://, Uniswap, THORChain and Boltz) and no package may import another, 
 
 **May depend on** its own folders, the pinned `@noble` and `@scure` packages (`viem` in `eth/` alone), and core's plain types and tables (`src/wallet/`, `src/standards/`, `src/contracts/`).
 
-**Its code must never import** a package, `src/main/` or Electron. **Core never imports it**, nor does a test of core: `src/packages/tests/boundary.test.ts` fails on such an import.
+**Its code must never import** a package, `src/main/` or Electron. **Core's code never imports it**, and a test of core only if `src/packages/tests/boundary.test.ts` lists it, in a list that only shrinks: the test fails on any other such import.
