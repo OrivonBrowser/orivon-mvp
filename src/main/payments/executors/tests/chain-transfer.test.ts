@@ -1,5 +1,5 @@
 // The one sender over a port that answers what a coin's Crypto may answer, for a leg with a numbered place in line and for one that spends coins: which answers may end a leg, and which never do. The
-// same rules run over each coin's own chain in `numbered-transfer.test.ts`, `coins-transfer.test.ts`, `bitcoin-held.test.ts` and `let-go-places.test.ts`.
+// same rules run over each coin's own chain in `coins-transfer.test.ts`, `bitcoin-held.test.ts`, `bitcoin-unresolved.test.ts` and `let-go-places.test.ts`.
 import { describe, expect, it } from 'vitest'
 import type { ChainPort, Seen, SendAnswer } from '../chain-port.js'
 import { abandonTransfer, advanceTransfer, MEMPOOL_GIVE_UP_MS, watchTransfer } from '../chain-transfer.js'

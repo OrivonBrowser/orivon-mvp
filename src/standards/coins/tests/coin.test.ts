@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COIN_CODES, COIN_FILES, coinFile, coinPayloadTypes, formatsOf, invoicesFor, payloadTypesOf, requiresOf } from '../index.js'
+import { COIN_CODES, COIN_FILES, coinFile, coinPayloadTypes, formatsOf, invoicesFor, payloadTypesOf, requiresOf, settledAt } from '../index.js'
 import { validateCoin } from '../coin.js'
 
 const good = { format: 'orivon-coin/1', code: 'ETH_0_1', payloadTypes: ['eth-transaction'], requires: { scheme: 'secp256k1-ecdsa', capabilities: ['sign'], keyList: ['m/44\'/60\'/{*}'] } }
@@ -9,6 +9,14 @@ describe('the coin files', () => {
     expect(COIN_FILES.flatMap((file) => file.provenBy === undefined ? [] : [[file.code, file.provenBy]])).toEqual([['ETH_0_1', 'ETH_NET_0_1']])
     expect(validateCoin({ ...good, provenBy: 'ETH_NET_0_1' })).toMatchObject({ ok: true, file: { provenBy: 'ETH_NET_0_1' } })
     for (const provenBy of ['https://node.example', 7, null]) expect(validateCoin({ ...good, provenBy }).ok, String(provenBy)).toBe(false)
+  })
+
+  it('settle a Bitcoin payment at one block, and never one of a coin whose file does not say how many it takes', () => {
+    expect([settledAt('BTC_0_1', 0), settledAt('BTC_0_1', 1)]).toEqual([false, true])
+    expect(settledAt('ETH_0_1', 1_000)).toBe(false)
+    expect(settledAt('XMR_0_1', 1_000)).toBe(false)
+    expect(validateCoin({ ...good, confirmations: 6 })).toMatchObject({ ok: true, file: { confirmations: 6 } })
+    for (const confirmations of [0, 1.5, '1', 101]) expect(validateCoin({ ...good, confirmations }).ok, String(confirmations)).toBe(false)
   })
 
   it('are one for each code the wallet signs for, in the order its rows start in', () => {

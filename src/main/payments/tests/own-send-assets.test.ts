@@ -72,7 +72,7 @@ function reads (chain: number | null): ReturnType<typeof createRouterPorts> {
       default: throw fail('unavailable', 'not asked in this test')
     }
   }) as unknown as RouterPortsDeps['callInternal']
-  return createRouterPorts({ callInternal, provenRead: async () => { throw new Error('not asked in this test') }, ownBitcoinAddresses: async (receive) => [receive] })
+  return createRouterPorts({ callInternal, provenRead: async () => { throw new Error('not asked in this test') } })
 }
 
 /** The real transfer integration, reading the chain the way it does for a send of the wallet page, the person holding plenty of everything. */

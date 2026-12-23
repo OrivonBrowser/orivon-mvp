@@ -4,11 +4,10 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { confirmedCoinsOf } from '../../../main/wallet/bitcoin-own-coins.js'
 import type { SourceFor } from '../../../main/payments/executors/move-signer.js'
-import type { BtcPort, PaymentPorts } from '../../../main/payments/executors/ports.js'
+import type { BtcNode as BtcPort, RigPorts as PaymentPorts } from '../../../main/payments/executors/tests/rig-nodes.js'
 import type { SignRequest } from '../../../wallet/account.js'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/crypto.js'
-import { buildCall } from '../../../wallet/btc/btc-build-call.js'
 import { ECDSA_SCHEME } from '../../../wallet/btc/btc-paths.js'
 import { namedOwnIndexes } from '../../../wallet/btc/own-inputs.js'
 import { BIP84, MASTER_FINGERPRINT, ownAddress, privateKeyAt, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
@@ -45,13 +44,7 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
   const btc: BtcPort = {
     ...chain.btc,
     address: async () => main,
-    coins: async () => await confirmedCoinsOf(addresses, async (_fn, args) => await chain.esplora.utxos(String(args[0]))),
-    async build (outputs, feeRate, coins) {
-      const built = await buildCall([(outputs as readonly { readonly address: string, readonly amountSats: number }[]).map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins.map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: coin.address }))], source, { publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: readTransaction, ownIndexes: refundIndexes })
-      if (!built.ok) throw new Error(`the wallet's Crypto refused to build: ${built.reason}`)
-      const { psbt, changeAddress } = built.result as { psbt: Uint8Array, changeAddress: string | null }
-      return { psbt, changeAddress }
-    }
+    coins: async () => await confirmedCoinsOf(addresses, async (_fn, args) => await chain.esplora.utxos(String(args[0])))
   }
 
   const sign: PaymentPorts['sign'] = {

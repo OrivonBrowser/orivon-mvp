@@ -10,7 +10,7 @@ import { TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-fa
 import { NO_RULES } from '../../../payments/rules.js'
 import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { LegExecutor } from '../executors/executor.js'
-import type { BtcPort } from '../executors/ports.js'
+import type { BtcNode as BtcPort } from '../executors/tests/rig-nodes.js'
 import { createUnresolvedSends } from '../executors/unresolved-sends.js'
 import { ask, BTC_PAYEE, coinOf, fundedCoin, PAYER, rig as directRig } from '../executors/tests/rig.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'

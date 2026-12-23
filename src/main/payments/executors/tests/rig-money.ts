@@ -12,9 +12,9 @@ import { CRYPTO_REQUIRES } from '../../../wallet/builtins.js'
 import { createCryptoMoney } from '../../../wallet/crypto-money.js'
 import type { CryptoMoney } from '../../../wallet/crypto-money.js'
 import type { MoneyFor } from '../crypto-port.js'
-import type { BtcPort, EthPort } from '../ports.js'
+import type { BtcNode, EthNode } from './rig-nodes.js'
 
-interface Nodes { readonly eth: EthPort, readonly btc: BtcPort }
+interface Nodes { readonly eth: EthNode, readonly btc: BtcNode }
 interface Said { readonly value: unknown, readonly proven: boolean }
 
 const signal = new AbortController().signal
@@ -23,7 +23,7 @@ const plain = async (value: Promise<unknown>): Promise<Said> => ({ value: await 
 const wordOf = (value: bigint): Uint8Array => Uint8Array.from(Buffer.from(value.toString(16).padStart(64, '0'), 'hex'))
 
 /** What the Ethereum node of the rig answers: its fee is taken apart into the price and the tip the Crypto makes the same fee of. */
-async function ethereum (eth: EthPort, code: string, fn: string, args: readonly unknown[]): Promise<Said> {
+async function ethereum (eth: EthNode, code: string, fn: string, args: readonly unknown[]): Promise<Said> {
   const [first] = args
   // The nodes of a test network are on it, whatever chain the person's Ethereum nodes are on.
   const chain = async (): Promise<number> => code.startsWith('SEPOLIA_') ? SEPOLIA_CHAIN_ID : await eth.chainId(signal)
@@ -55,7 +55,7 @@ async function ethereum (eth: EthPort, code: string, fn: string, args: readonly 
   }
 }
 
-async function bitcoin (btc: BtcPort, fn: string, args: readonly unknown[]): Promise<Said> {
+async function bitcoin (btc: BtcNode, fn: string, args: readonly unknown[]): Promise<Said> {
   const [first, second] = args
   switch (fn) {
     case 'estimateFees': return await plain(btc.feeRate(signal).then((fast) => ({ fast })))
