@@ -5,7 +5,7 @@
 import { parseLaunch } from '../../launch/launch-context.js'
 import { environmentReader } from './read-environment.js'
 import { readKdeSettings } from './read-kde-files.js'
-import { commandRunner, PATIENT_READ_TIMEOUT_MS, READ_TIMEOUT_MS, readGnomeSettings, readMacosSettings, readWindowsSettings, runCommand } from './run-readers.js'
+import { commandRunner, PATIENT_READ_TIMEOUT_MS, READ_TIMEOUT_MS, readGnomeSettings, readMacosSettings, readWindowsSettings, runCommand, STAND_IN_TIMEOUT_MS } from './run-readers.js'
 import { sourceOf } from './settings-source.js'
 import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 
@@ -15,6 +15,7 @@ export type SettingsReader = (patient?: boolean) => Promise<SystemSettings>
 type Environment = Readonly<Record<string, string | undefined>>
 
 const patientRun = commandRunner(PATIENT_READ_TIMEOUT_MS)
+const standInRun = commandRunner(STAND_IN_TIMEOUT_MS)
 const runFor = (patient: boolean | undefined): typeof runCommand => patient === true ? patientRun : runCommand
 
 /** The reader of `source`, or undefined where there is none to poll (the environment names no script). */
@@ -22,7 +23,7 @@ export function readerFor (source: SettingsSourceName, env: Environment): Settin
   switch (source) {
     case 'gnome': return async (patient) => await readGnomeSettings(runFor(patient))
     case 'kde': return async (patient) => await readKdeSettings(undefined, undefined, patient === true ? PATIENT_READ_TIMEOUT_MS : READ_TIMEOUT_MS)
-    case 'windows': return async (patient) => await readWindowsSettings(runFor(patient))
+    case 'windows': return async (patient) => await readWindowsSettings(runFor(patient), process.env['SystemRoot'], standInRun)
     case 'macos': return async (patient) => await readMacosSettings(runFor(patient))
     case 'environment': return environmentReader(env)
   }
