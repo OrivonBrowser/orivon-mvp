@@ -1,0 +1,25 @@
+/* An app's second window (main/shell/page-window/): one 40px bar with the address, level with the native window
+   buttons, and nothing that opens or moves a tab. main.ts marks the root when the chrome is loaded for one. */
+:root[data-page-window] .tabrow,
+:root[data-page-window] #bookmarks-bar,
+:root[data-page-window] .navgroup,
+:root[data-page-window] #nav-slot,
+:root[data-page-window] #bookmark-toggle,
+:root[data-page-window] .toolbar-cluster > .sep,
+:root[data-page-window] #networks-btn,
+:root[data-page-window] browser-action-list,
+:root[data-page-window] #identity,
+:root[data-page-window] #profile-chip,
+:root[data-page-window] #menu,
+:root[data-page-window] #extensions-menu-btn,
+:root[data-page-window] #side-panel,
+/* The shield carries the level's colour; the word would take the room the address needs. */
+:root[data-page-window] #web3-mark,
+:root[data-page-window] #search-mode { display: none !important; }
+
+:root[data-page-window] .toolbar { -webkit-app-region: drag; }
+:root[data-page-window] .toolbar .addressbar-form,
+:root[data-page-window] .toolbar .toolbar-cluster { -webkit-app-region: no-drag; }
+:root[data-page-window][data-platform='darwin'] .toolbar { padding-left: 88px; }
+:root[data-page-window][data-platform='win32'] .toolbar,
+:root[data-page-window][data-platform='linux'] .toolbar { padding-right: 138px; }

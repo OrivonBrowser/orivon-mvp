@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Added
+
+- An app's page that calls `window.open` with a size asks "This Web3site wants to open a page in a new Window"; Open makes a window with the address always shown.
+
 ### Fixed
 
 - A checkpoint for `.eth` names is refused when a beacon server that was unreachable earlier answers again and contradicts the other two. On Windows, a profile file that stays unreadable no longer freezes the browser at every `.eth` page.
@@ -27,6 +31,7 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`second-window-after-a-question`**: new. An app's `window.open` with window features is a window after the person says Open, a closed window after Refuse; apps that open sized popups should read `closed` and not assume a tab.
 - **`node-net-local-socket-server-on-page`**: reworded, with `@orivon/shim` at 0.7.1. A `net.connect` to a local path made in the same turn as the `server.listen` on it now connects. Apps change nothing. Recheck: none.
 - **`@orivon/shim`** 0.7.1: a page that uses `workerpool` without a script of its own now serves the thread's file, so its manifest's `assets` lists the `orivon-child/` files the build writes (`builds: 'browser'` keeps the package's browser side). Recheck: ports that use `workerpool` or `threads`.
 - **`@orivon/shim`** 0.7.1, fixes: a file with several names (`fs.link`) is no longer read as empty, nor a write over 8 MB to it lost, after a thread or tab changing links is killed; `socket.destroy(error)` ends the connection as Node's does, so only `resetAndDestroy()` resets it; an optional dependency that is not installed throws `MODULE_NOT_FOUND` where it is required instead of failing the build. Recheck: none; rebuild a port to get them.

@@ -21,6 +21,12 @@ const shell = must(window.orivonShell, 'orivonShell not exposed -- the preload d
 // first paint, rather than waiting on a state push.
 document.documentElement.dataset['platform'] = shell.platform
 
+// An app's second window shows where it is and takes no typing (styles/page-window.css).
+if (new URLSearchParams(location.search).has('page-window')) {
+  document.documentElement.dataset['pageWindow'] = 'true'
+  must(document.querySelector<HTMLInputElement>('#address'), 'no address field').readOnly = true
+}
+
 guardMiddleClickPaste(document)
 
 const { ctx, setState } = createChromeContext(shell)

@@ -28,7 +28,11 @@ import { chromeContextMenuHost } from './chrome-context-menu.js'
 import { pasteAndGo } from './paste-and-go.js'
 import { sendChromeEvent } from './shell-events.js'
 import type { ShellWindowOptions } from './window-options.js'
-import { runWindowHooks } from './window-hooks.js'
+import { PAGE_WINDOW_HOOKS, runWindowHooks } from './window-hooks.js'
+import { bindPageWindows, markPageWindow, ordinaryTabs, PAGE_BAR_HEIGHT } from './page-window/open-page-window.js'
+import { PageWindowTabs } from './page-window/page-window-tabs.js'
+import { setUpPageWindow } from './page-window/setup-page-window.js'
+import { MIN_PAGE_WINDOW_HEIGHT, MIN_PAGE_WINDOW_WIDTH } from './page-window/features.js'
 import { introCovers, showIntro } from './intro-view.js'
 import { createWindowFrame, showWhenReady, windowBackgroundColor } from './window-frame.js'
 import { paintWhileHidden } from './hidden-paint.js'
@@ -55,18 +59,20 @@ export function resolveDashboardUrl (): string {
  * `intro`: the process's first window on a launch that opens on the welcome
  * screen (./intro-state.ts). */
 export function createShellWindow (ctx: SubsystemContext, services: ShellServices, options: ShellWindowOptions = {}): BaseWindow {
-  const { intro, first, place, firstOfLaunch, maximized, inactive, shown, painted, created } = options
+  const { intro, first, place, firstOfLaunch, maximized, inactive, shown, painted, created, pageWindow = false } = options
   // Every window of a kiosk process is a kiosk window: a popup's window must not bring the chrome back.
   const { kiosk } = services
-  const frame = createWindowFrame(import.meta.dirname, place, services.profiles.isPrivate, kiosk)
+  const frame = createWindowFrame(import.meta.dirname, place, services.profiles.isPrivate, kiosk, pageWindow ? { width: MIN_PAGE_WINDOW_WIDTH, height: MIN_PAGE_WINDOW_HEIGHT } : undefined)
   const { win } = frame
+  bindPageWindows(services, (made) => createShellWindow(ctx, services, made))
+  if (pageWindow) markPageWindow(win)
 
   const devServerUrl = validatedDevServerUrl(app.isPackaged, process.env['ELECTRON_RENDERER_URL'])
   // The chrome's own resolved URL -- computed before construction so both
   // the preload's expected-URL argument and the load target name the exact
   // same string, the pattern `--orivon-newtab-url` already establishes
   // below for the dashboard.
-  const chromeUrl = rendererEntryUrl(devServerUrl, '/', 'index')
+  const chromeUrl = rendererEntryUrl(devServerUrl, '/', 'index') + (pageWindow ? '?page-window=1' : '')
   const chrome = new WebContentsView({
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/shell.js'),
@@ -141,7 +147,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   win.on('leave-full-screen', () => { fullscreen.windowLeft((id) => tabs.getState().tabs.some((tab) => tab.id === id)) })
 
   const { chromeHeight, layoutChrome, tabBounds, reachChrome } = createWindowLayout({
-    win, chrome, fullscreenTabId: () => fullscreen.tabId, bookmarksBarShown, kiosk, pageInsets: () => sidePanelInsets(win)
+    win, chrome, fullscreenTabId: () => fullscreen.tabId, bookmarksBarShown, kiosk, pageInsets: () => sidePanelInsets(win), barHeight: pageWindow ? PAGE_BAR_HEIGHT : undefined
   })
 
   function layoutAll (): void {
@@ -169,7 +175,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   // The person chose what closing the last tab does; closing the window is
   // the default.
   const lastTabClosed = (): void => {
-    if (services.settings.get('tabs.lastTabClosed') === 'newTab') tabs.createTab()
+    if (!pageWindow && services.settings.get('tabs.lastTabClosed') === 'newTab') tabs.createTab()
     else closeWindow()
   }
 
@@ -179,7 +185,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     reset: () => { const id = tabs.getState().activeTabId; if (id !== null) tabs.splits.resetRatio(id) }
   }, import.meta.dirname, services.profiles.isPrivate)
 
-  const tabs = new TabManager(win.contentView, tabBounds, lastTabClosed, dashboardUrl, ctx, {
+  const tabs = new (pageWindow ? PageWindowTabs : TabManager)(win.contentView, tabBounds, lastTabClosed, dashboardUrl, ctx, {
     window: win,
     htmlFullscreenChanged: (id, entered) => { fullscreen.changed(id, entered, tabs.getState().activeTabId) },
     fullscreenTabId: () => fullscreen.tabId,
@@ -211,6 +217,10 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     localFilesRefused: () => { showToast(entry, 'localFilesUnsafe') },
     focusChrome: () => { if (!chrome.webContents.isDestroyed() && !chrome.webContents.isFocused()) chrome.webContents.focus() }
   })
+  if (tabs instanceof PageWindowTabs) {
+    tabs.elsewhere = () => ordinaryTabs(services)
+    setUpPageWindow(win, tabs)
+  }
   // Read by an overlay's handler when it is first used, which is after `entry` exists.
   const overlays = createOverlayHost({
     win, contentView: win.contentView, dirname: import.meta.dirname, defs: OVERLAYS,
@@ -270,11 +280,12 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     area: tabBounds,
     reachChrome
   }))
+  const hooks = pageWindow ? PAGE_WINDOW_HOOKS : undefined
   const forgetWindow = services.windows.add(entry)
   let closeRan = false
   win.on('close', () => {
     closeRan = true
-    runWindowHooks('closing', context, options)
+    runWindowHooks('closing', context, options, hooks)
     tabs.dispose()
   })
   win.on('closed', () => {
@@ -319,7 +330,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   if (firstOfLaunch === true) tabs.activeWebContents()?.once('did-stop-loading', () => { markStartup('firstTabLoaded') })
   // After the first tab, so the view stacks above it.
   if (intro !== undefined) showIntro(win, tabs, intro, () => { services.commands.run('nav.focusAddress', entry) })
-  runWindowHooks('opened', context, options)
+  runWindowHooks('opened', context, options, hooks)
 
   showWhenReady(frame, { firstOfLaunch, maximized, inactive, onShown: shown, onPainted: painted, holdPaint: () => paintWhileHidden(chrome.webContents) })
 

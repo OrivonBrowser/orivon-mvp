@@ -1,6 +1,7 @@
 // Puts the downloads service on every session a tab can use. A session's `will-download` decides nothing
 // until a handler sets the file's path, so this has to reach a session before its first download: the
 // default session at once, and each other one the first time a tab is created in it.
+import { isHeldPage } from '../shell/page-window/held-pages.js'
 import type { App, DownloadItem, Event, Session, WebContents } from 'electron'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import type { DownloadService } from './download-service.js'
@@ -19,6 +20,8 @@ export function installDownloads (app: Pick<App, 'on'>, host: InstallHost): void
     if (attached.has(target)) return
     attached.add(target)
     target.on('will-download', (event: Event, item: DownloadItem, contents: WebContents | null | undefined) => {
+      // A page held for a window it has not been allowed yet saves nothing (../shell/page-window/held-guard.ts).
+      if (isHeldPage(contents)) { event.preventDefault(); return }
       try {
         // A download no page started (Retry, `session.downloadURL`) comes with `null`, whatever the typings say: past
         // here, no page is `undefined`, which is what every check downstream looks for.
