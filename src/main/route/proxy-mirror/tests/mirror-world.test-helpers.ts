@@ -5,9 +5,9 @@ import { createProxyMirror } from '../proxy-mirror.js'
 import type { ProxyMirror, ProxyMirrorDeps } from '../proxy-mirror.js'
 import type { SystemSettings } from '../settings-source.js'
 
-export const MANUAL: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128', exceptions: ['localhost', '*.corp.test'] }
-export const MOVED: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3129;https=proxy.test:3129', exceptions: ['localhost', '*.corp.test'] }
-export const EDITED: SystemSettings = { ...MANUAL, exceptions: ['localhost', '*.corp.test', '*.lan'] }
+export const MANUAL: Extract<SystemSettings, { kind: 'manual' }> = { kind: 'manual', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128', exceptions: ['localhost', '*.corp.test'] }
+export const MOVED: Extract<SystemSettings, { kind: 'manual' }> = { kind: 'manual', proxyRules: 'http=proxy.test:3129;https=proxy.test:3129', exceptions: ['localhost', '*.corp.test'] }
+export const EDITED: Extract<SystemSettings, { kind: 'manual' }> = { ...MANUAL, exceptions: ['localhost', '*.corp.test', '*.lan'] }
 /** Past the longest a question to a session may take (5 seconds). */
 export const PAST_A_CALL_MS = 6_000
 
