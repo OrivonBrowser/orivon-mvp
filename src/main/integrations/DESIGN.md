@@ -3,7 +3,7 @@
 Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
 
 **A name resolver's contracts are checked once, at install, and never write.** `checkNameContracts` runs inside `checkItem`, so an install and an update
-make the same check, with the words of an add or of an update (`inUpdate`). It first calls the static checks of `src/wallet/eth/name-call-check.ts`
+make the same check, with the words of an add or of an update (`inUpdate`). It first calls the static checks of `src/main/integrations/name-call-check.ts`
 with the installed integrations' claims, then reads each contract through `readDeclared` and hands the answers to `checkCode`. Only the three
 verdicts of `checkCode` matter: a match installs, a mismatch refuses the whole install with nothing written and nobody asked, and `unread`
 installs the contract unchecked and logs one line, because a node that is down, still syncing or not proving must not stop a person from adding
