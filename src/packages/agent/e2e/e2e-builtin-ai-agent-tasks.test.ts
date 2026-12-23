@@ -164,7 +164,11 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       // ---- 2. a crash in the middle of a task shows it stopped when the agent starts, and starts nothing ----
       await queueScripts(run, [toolStep('call-3', 'Again.'), hangStep])
       await say(fresh, 'Work again until the browser crashes')
-      check('a second task is at its second step', await waitFor(async () => (await lastAnswer(fresh)) === 'Starting' && await fresh.locator('#stop').isVisible(), 30_000))
+      // The stopped task above ends in the same words, so this waits for the second task's own card: its first step saved, with what its call came to.
+      check('a second task is at its second step', await waitFor(async () => {
+        const cards = await cardsOf(fresh)
+        return cards.length === 2 && cards[1]?.steps[0]?.calls[0]?.startsWith('get_time') === true && (await lastAnswer(fresh)) === 'Starting' && await fresh.locator('#stop').isVisible()
+      }, 30_000))
       await killProcessTree(first.app.process().pid)
       await closeElectron(first.app, { keepProfile: true })
       run = await launchModelsWithNode({ reuse: userData, rig: first.rig })
