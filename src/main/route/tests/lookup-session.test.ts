@@ -55,4 +55,23 @@ describe('answering the front\'s challenge for a request made from main', () => 
     expect(none).toHaveBeenCalledWith()
     expect(relayed).toHaveBeenCalledWith('orivon', 'relay')
   })
+
+  it('asks for the person\'s answer to a proxy that is no front, and to nothing that is no proxy or names no request', async () => {
+    const { answerChallengeOnly, answerRouteChallenge, setProxySignInSource, setRouteChallengeSource } = await import('../lookup-session.js')
+    setRouteChallengeSource((info) => info.port === 4040 ? { username: 'orivon', password: 'front' } : undefined)
+    const asked = vi.fn()
+    setProxySignInSource((info, callback, request) => { asked(info.host, info.realm, request.url); callback('ann', 'right') })
+    const request = { url: 'https://api.example/' }
+    const proxy = { isProxy: true, host: 'proxy.corp', port: 3128, scheme: 'basic', realm: 'Corp' }
+    const [own, direct, front, server, nameless] = [vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn()]
+    answerRouteChallenge(proxy, own, request)
+    answerChallengeOnly(() => undefined)(proxy, direct, request)
+    answerRouteChallenge({ isProxy: true, host: '127.0.0.1', port: 4040 }, front, request)
+    answerRouteChallenge({ ...proxy, isProxy: false }, server, request)
+    answerRouteChallenge(proxy, nameless)
+    expect(asked.mock.calls).toEqual([['proxy.corp', 'Corp', request.url], ['proxy.corp', 'Corp', request.url]])
+    expect([own, direct].map((callback) => callback.mock.calls)).toEqual([[['ann', 'right']], [['ann', 'right']]])
+    expect(front).toHaveBeenCalledWith('orivon', 'front')
+    expect([server.mock.calls, nameless.mock.calls]).toEqual([[[]], [[]]])
+  })
 })

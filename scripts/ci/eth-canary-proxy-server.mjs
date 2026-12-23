@@ -10,8 +10,9 @@ import { createServer as createHttp, request as httpRequest } from 'node:http'
 import { connect, createServer as createTcp } from 'node:net'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 
-/** The one login an `auth` proxy takes. No row gives it: the person has not been asked for it by then. */
-const LOGIN = `Basic ${Buffer.from('canary:canary').toString('base64')}`
+/** The one login an `auth` proxy takes, which the live spec types into the sheet that asks for it. */
+export const SIGN_IN = 'canary:canary'
+const LOGIN = `Basic ${Buffer.from(SIGN_IN).toString('base64')}`
 
 export const scriptText = (host, port) => `function FindProxyForURL (url, host) { return "PROXY ${host}:${port}" }\n`
 

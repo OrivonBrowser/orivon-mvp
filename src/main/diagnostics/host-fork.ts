@@ -15,6 +15,11 @@ export interface HostForkSpec {
   readonly prefix: string
   /** The host's whole output is wanted (its `LOG` switch is on): nothing is left out or collapsed for the log's sake. */
   readonly unlimited?: boolean
+  /**
+   * Read at each start: a proxy that asks this host's `net` requests for a sign-in is answered by main's `login` event, and Chromium
+   * sends the answer, so the process never holds it. Without it the process's own request listener is asked.
+   */
+  readonly signInThroughMain?: () => boolean
   /** For a host whose process also runs a library that prints what it likes: only a line that begins with `prefix` is written, and the rest is counted as coming from this (`the Nym library`). `unlimited` writes it all. */
   readonly onlyTagged?: string
 }
@@ -39,7 +44,7 @@ export function hostForker (spec: HostForkSpec): () => UtilityProcess {
       // held back for the minute's end is then in that file, not lost with the process.
       app.prependListener('will-quit', () => { log.flush() })
     }
-    const child = utilityProcess.fork(spec.module, [], { serviceName: spec.serviceName, stdio: 'pipe' })
+    const child = utilityProcess.fork(spec.module, [], { serviceName: spec.serviceName, stdio: 'pipe', respondToAuthRequestsFromMainProcess: spec.signInThroughMain?.() === true })
     log.attach(child)
     return child
   }

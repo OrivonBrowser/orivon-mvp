@@ -47,6 +47,8 @@ export interface LocalNodeSubsystem {
   reconsider: () => void
   /** The verifier host went to sleep: nothing reads from the node, so it sleeps too. */
   verifierIdle: () => void
+  /** The person's answers to the system's proxy changed. */
+  signInsChanged: () => void
   /** Called whenever what `state` says may have changed; returns the unsubscribe. */
   onChange: (listener: () => void) => () => void
   /**
@@ -83,6 +85,7 @@ export function createLocalNodeSubsystem (spec: LocalNodeSubsystemSpec): LocalNo
     endpoint: () => spec.standIn?.()?.endpoint ?? `http://127.0.0.1:${String(nodePort(spec.kind.name))}`,
     reconsider: () => { controller?.reconsider() },
     verifierIdle: () => { controller?.verifierIdle() },
+    signInsChanged: () => { controller?.signInsChanged() },
     forget: async () => { await created().forget(spec.kept ?? []) },
     onChange: (listener) => created().onChange(listener),
     onEndpointChange: (listener) => {
