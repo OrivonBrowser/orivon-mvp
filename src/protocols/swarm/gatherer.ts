@@ -191,11 +191,13 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
       let root = rootOf(record)
       const pointers: PointerStep[] = [{ step: 'contenthash', name, pointer: record.pointer, provenance: record.provenance }]
       let indexDocument = DEFAULT_INDEX_DOCUMENT
+      let errorDocument: string | undefined
       for (let hops = 0; ; hops++) {
         const entry = await lookup(root, '/', loaderFor(signal), limits.maxNodesPerLookup, false)
         const feed = feedOf(entry?.metadata)
         if (feed === undefined) {
           indexDocument = entry?.metadata?.['website-index-document'] ?? DEFAULT_INDEX_DOCUMENT
+          errorDocument = entry?.metadata?.['website-error-document']
           break
         }
         if (hops >= limits.maxPointerHops) throw new ResolutionError('unverifiable', `more than ${String(limits.maxPointerHops)} feeds between a name and its content`)
@@ -225,6 +227,13 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
           served = asIndex
           found = await lookup(root, served, load, limits.maxNodesPerLookup)
         }
+        // The site's own page for a path it does not have, sent with the 404 a Swarm gateway gives it.
+        let status: 404 | undefined
+        if (found?.entry === undefined && errorDocument !== undefined && errorDocument !== '') {
+          served = errorDocument
+          found = await lookup(root, served, load, limits.maxNodesPerLookup)
+          status = 404
+        }
         if (found?.entry === undefined) throw new ResolutionError('not-found', `${path} is not in this site`)
         const file = await openFile(async (address) => await fileSource.get(address, openSignal, onRefusal), found.entry, { maxBytes: limits.maxBytesPerOpen, maxTreeDepth: limits.maxTreeDepth }, (parent, leaves) => fileSource.leaves(parent, leaves, openSignal, onRefusal))
         const declared = found.metadata?.['Content-Type']
@@ -232,8 +241,9 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         return {
           servedPath: `/${served}`,
           size: file.size,
+          ...(status !== undefined && { status, rewritten: true as const }),
           ...(contentType !== undefined && { contentType }),
-          body: file.read(range)
+          body: file.read(status === undefined ? range : undefined)
         }
       }
 

@@ -20,7 +20,7 @@ import type { RoutePace } from '../route-pace.js'
 import { followPointer } from './pointers.js'
 import type { PointerResolvers } from './pointers.js'
 import { openPath } from './unixfs.js'
-import type { RootType } from './unixfs.js'
+import type { MountMemory } from './unixfs.js'
 import { checkCidAccepted } from './verify-block.js'
 
 export interface IpfsGathererOptions {
@@ -128,7 +128,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
       }
       const pointers: PointerStep[] = [{ step: 'contenthash', name, pointer: record.pointer, provenance: record.provenance }, ...steps]
       let failedResource: string | undefined
-      const rootType: RootType = {}
+      const memory: MountMemory = {}
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
       const noteFailure = (error: unknown, path: string): never => {
@@ -144,7 +144,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         async open (path, range, openSignal = signal, behind = false) {
           let file
           try {
-            file = await openPath(behind ? source.behind() : source, root, path, range, openSignal, onRefusal, rootType)
+            file = await openPath(behind ? source.behind() : source, root, path, range, openSignal, onRefusal, memory)
           } catch (error) {
             return noteFailure(error, path)
           }
@@ -154,6 +154,9 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
             size: file.size,
             ...(file.contentType !== undefined && { contentType: file.contentType }),
             ...(file.listing === true && { listing: true as const }),
+            ...(file.status !== undefined && { status: file.status }),
+            ...(file.location !== undefined && { location: file.location }),
+            ...(file.rewritten === true && { rewritten: true as const }),
             body: (async function * () {
               try {
                 yield * body

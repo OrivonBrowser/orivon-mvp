@@ -63,6 +63,11 @@ export class GatewayPool {
   }
 
   /** Gateways still in use, in order of preference -- cooling or not. */
+  /** Every address this pool was made with, dropped ones included. */
+  sources (): readonly string[] {
+    return this.gateways
+  }
+
   usable (): string[] {
     return this.gateways.filter((g) => !this.dropped.has(g))
   }

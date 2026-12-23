@@ -183,7 +183,14 @@ export async function resolveIpnsKey (
     return result.value
   }
   const rolledBack = floor !== undefined && result.reasons.some((r) => r.includes('older than'))
-  throw new ResolutionError(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack)
+  const error = new ResolutionError(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack)
+  error.plain = {
+    page: result.lied || rolledBack
+      ? 'What Orivon was told about this address was forged or out of date, so none of it was used.'
+      : 'Orivon could not find out what this address points to: nobody it asked answered with it. Whoever publishes it may be offline; try again later.',
+    log: [...new Set(result.reasons)].join('; ') || 'no source left to ask'
+  }
+  throw error
 }
 
 /** Highest sequences for this session only; the verifier host supplies a persistent one. */
