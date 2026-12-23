@@ -11,7 +11,7 @@ is wrong with a tab's page off its record (a crash is on the record, a hang is r
 
 The sheet over a page that failed to load is the second surface here. `load-error-watch.ts` follows each tab's
 main-frame loads and asks for the sheet through the tab's slot queue ([`../overlays/tab-slots.ts`](../overlays/tab-slots.ts)),
-`load-error-text.ts` is its fixed table per network error (and the sentence for each load Orivon cancelled before sending it: an onion address, or a name the verifier serves that a system proxy would see, that could not be asked about, or that was asked for over plain http; `../route/load-refusals.ts` remembers which), `load-error-overlay.ts` declares it and runs Try again,
+`load-error-text.ts` is its fixed table per network error (and the sentence for each load Orivon cancelled before sending it: an onion address, or a name the verifier serves that a system proxy would see, that could not be asked about, or that was asked for over plain http; `../route/load-refusals.ts` remembers which), `load-error-overlay.ts` declares it and runs Try again (the watcher runs it by itself, once Orivon can tell, for a name refused because it could not yet tell),
 and `install-load-errors.ts` wires the watcher to every tab. Its page is
 [`../../renderer/overlay/load-error/`](../../renderer/overlay/load-error/).
 

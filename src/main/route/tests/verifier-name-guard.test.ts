@@ -7,7 +7,7 @@ import {
   createRefusalNotes, guardOfSession, namesVerifierHost, noteRefusal, PLAIN_NAME_REFUSED, PROXY_NOT_KNOWN, PROXY_WOULD_SEE_NAME, proxyWouldCarry,
   refuseWhenProxySees, refusesPlain, refusingProxiedNames, routedBypassRules, verifierNameFilter, verifierNameGuard
 } from '../verifier-name-guard.js'
-import type { NameRefusal } from '../verifier-name-guard.js'
+import type { NameRefusal, VerifierNameGuard } from '../verifier-name-guard.js'
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); forgetSystemSettings() })
@@ -325,7 +325,7 @@ describe('the guard of a session on the system\'s config while the system\'s set
     expect(await handler(details('https://leaky.eth/'), {})).toEqual({ cancel: true })
     expect(await handler(details('https://sub.leaky.eth/a.js', 'script', 22), {})).toEqual({ cancel: true })
     expect(ask).not.toHaveBeenCalled()
-    expect(loadRefusals.claims(21, 'https://leaky.eth/')).toBe('unsure')
+    expect(loadRefusals.claims(21, 'https://leaky.eth/')).toBe('unasked')
     expect(loadRefusals.claims(22, 'https://sub.leaky.eth/a.js')).toBeUndefined()
     expect(note).toHaveBeenCalledWith('https://leaky.eth/', { kind: 'unasked' })
   })
@@ -471,5 +471,57 @@ describe('what the guard does with each thing the mirror can find', () => {
     const line = createRefusalNotes()('https://secret-name.eth/', { kind: 'unasked' })
     expect(line).toBe('[route] refused a request for a .eth name: the system\'s proxy settings may run a script, and the session holds no copy of them, so the name was not put to them')
     expect(line).not.toMatch(/secret-name/)
+  })
+})
+
+describe('a name asked for while nothing can be told of the settings', () => {
+  const details = { url: 'https://vitalik.eth/', resourceType: 'mainFrame', webContentsId: 71 }
+
+  function waiting (end: { code: boolean }): { guard: VerifierNameGuard, asked: string[], finish: () => void, notes: unknown[] } {
+    const asked: string[] = []
+    const notes: unknown[] = []
+    let told = false
+    let finish: () => void = () => {}
+    const finding = new Promise<void>((resolve) => { finish = () => { told = true; resolve() } })
+    const guard: VerifierNameGuard = {
+      followsSystem: () => true,
+      runsSystemCode: () => !told || end.code,
+      untold: () => !told,
+      finding: async () => await finding,
+      ask: async (url) => { asked.push(url); return 'DIRECT' },
+      note: (_url, refusal) => { notes.push(refusal) }
+    }
+    return { guard, asked, finish: () => { finish() }, notes }
+  }
+
+  it('waits, neither sent nor refused, and goes once the finding says no code runs', async () => {
+    const { guard, asked, finish } = waiting({ code: false })
+    let answered: unknown
+    const request = verifierNameGuard(guard)(details, {}).then((response) => { answered = response })
+    await new Promise((resolve) => { setTimeout(resolve, 10) })
+    expect(answered).toBeUndefined()
+    expect(asked).toEqual([])
+    finish()
+    await request
+    expect(answered).toEqual({})
+    expect(asked).toEqual(['https://vitalik.eth/'])
+  })
+
+  it('is refused without being asked where the finding says code may run', async () => {
+    const { guard, asked, finish, notes } = waiting({ code: true })
+    const request = verifierNameGuard(guard)(details, {})
+    finish()
+    expect(await request).toEqual({ cancel: true })
+    expect(asked).toEqual([])
+    expect(notes).toEqual([{ kind: 'unasked' }])
+  })
+
+  it('is refused, to be loaded again later, where the wait ends with nothing told', async () => {
+    const asked: string[] = []
+    const notes: unknown[] = []
+    const guard: VerifierNameGuard = { followsSystem: () => true, runsSystemCode: () => true, untold: () => true, finding: async () => {}, ask: async (url) => { asked.push(url); return 'DIRECT' }, note: (_url, refusal) => { notes.push(refusal) } }
+    expect(await verifierNameGuard(guard)(details, {})).toEqual({ cancel: true })
+    expect(asked).toEqual([])
+    expect(notes).toEqual([{ kind: 'unasked', later: true }])
   })
 })

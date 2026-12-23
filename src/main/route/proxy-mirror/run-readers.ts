@@ -1,15 +1,18 @@
 // Runs the program that prints a system's proxy settings. Tied to Electron's host only through Node: `execFile`, no shell, a
-// time limit, and an error that carries nothing the program printed, because a proxy's password can be in its output.
+// time limit (counted while main can answer, `../awake-timer.ts`), and an error that carries nothing the program printed, because a proxy's password can be in its output.
 
 import { execFile } from 'node:child_process'
 import { win32 } from 'node:path'
+import { awakeTimer } from '../awake-timer.js'
 import { parseGnomeSettings } from './read-gnome.js'
 import { parseMacosSettings } from './read-macos.js'
 import { parseWindowsSettings } from './read-windows.js'
 import type { SystemSettings } from './settings-source.js'
 
-/** A read that takes longer is a read that failed: the sessions stay on the system's own config meanwhile. */
+/** A read that takes longer is a read that failed. */
 export const READ_TIMEOUT_MS = 3_000
+/** What the read made again at once after a failed one may take. */
+export const PATIENT_READ_TIMEOUT_MS = 10_000
 const MOST_OUTPUT_BYTES = 1_048_576
 
 /** A program that failed. `exitCode` is the program's own; undefined when it never started or was killed for taking too long. */
@@ -22,13 +25,26 @@ export class CommandFailed extends Error {
 /** Runs `file` with `args` and resolves with what it printed. Rejects with a `CommandFailed`, whose message names neither the output nor the arguments. */
 export type CommandRunner = (file: string, args: readonly string[]) => Promise<string>
 
-export const runCommand: CommandRunner = async (file, args) => await new Promise<string>((resolve, reject) => {
-  const child = execFile(file, [...args], { timeout: READ_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: MOST_OUTPUT_BYTES, windowsHide: true, encoding: 'utf8' }, (error, stdout) => {
-    if (error === null) resolve(stdout)
-    else reject(new CommandFailed(typeof error.code === 'number' && !error.killed ? error.code : undefined))
+/** A runner whose programs are stopped after `limitMs` of time main could answer in. */
+export function commandRunner (limitMs: number): CommandRunner {
+  return async (file, args) => await new Promise<string>((resolve, reject) => {
+    let cancel: (() => void) | undefined
+    const child = execFile(file, [...args], { killSignal: 'SIGKILL', maxBuffer: MOST_OUTPUT_BYTES, windowsHide: true, encoding: 'utf8' }, (error, stdout) => {
+      cancel?.()
+      if (error === null) resolve(stdout)
+      else reject(new CommandFailed(typeof error.code === 'number' && !error.killed ? error.code : undefined))
+    })
+    cancel = awakeTimer(limitMs, () => {
+      child.kill('SIGKILL')
+      // Something the program started may hold its pipes open: the read does not wait for that.
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+    })
+    child.stdin?.end()
   })
-  child.stdin?.end()
-})
+}
+
+export const runCommand: CommandRunner = commandRunner(READ_TIMEOUT_MS)
 
 /** GNOME's proxy settings; `unreadable` when `gsettings` is missing, fails, or says nothing it can read. */
 export async function readGnomeSettings (run: CommandRunner = runCommand): Promise<SystemSettings> {
