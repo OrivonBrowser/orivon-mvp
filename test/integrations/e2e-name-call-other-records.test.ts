@@ -1,7 +1,7 @@
 // What the sheet says of a name's other records, from two real integration pages in the real shell. A name resolver declares a contract; another integration, which is not a resolver and
 // so may hold the signing group of `ETH_0_1` (an install refuses it to a resolver, whose answers a tab loads), asks the person's wallet to sign the change of a record of a name through that
-// contract. The call is read as the resolver declared it, and the sheet draws the browser's own cautious row on the name's other records, outside the box of what the request says, because the
-// browser does not know whether they are kept. The same row for a call a site makes is read in `e2e-name-call-sheet.test.ts`.
+// contract. The call is read as the resolver declared it, and the sheet draws the cautious row on the name's other records in the box of the Crypto that read the call, which it names, because
+// nothing knows whether they are kept. The same row for a call a site makes is read in `e2e-name-call-sheet.test.ts`.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-other-records.test.ts
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -105,10 +105,11 @@ async function warmed (): Promise<void> {
 
 const SET = setTextData('alice', 'url', 'https://new.example')
 
-it('[app:eth-0-1-sign-draws-the-cautious-words-for-a-names-other-records] draws the browser\'s own cautious row for a record change an integration that is not the resolver asks to sign, outside the box of what the request says', async () => {
+it('[app:eth-0-1-sign-draws-the-cautious-words-for-a-names-other-records] draws the cautious words for the other records of a name that an integration which is not the resolver asks to change, in the box of the Crypto that read the call', async () => {
   await warmed()
   const sheet = await sheetFrom(SET)
   expect(sheet.headline).toMatch(/alice/)
-  expect(sheet.shellRows, 'the browser\'s cautious row').toContain(`Other records: ${MAYBE_INHERITED_WORDS}`)
-  expect(sheet.payloadRows.some((row) => row.startsWith('Other records: ')), 'no line of the request\'s box says it').toBe(false)
+  expect(sheet.readBy, 'the sheet says whose words the box holds').toContain('Read by Orivon Ethereum (as it names itself)')
+  expect(sheet.payloadRows, 'the cautious words').toContain(`Other records: ${MAYBE_INHERITED_WORDS}`)
+  expect(sheet.shellRows.some((row) => row.startsWith('Other records: '))).toBe(false)
 }, 240_000)
