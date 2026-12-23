@@ -115,7 +115,7 @@ describe('the fixture Ethereum Crypto answers', () => {
     const loaded = load({ chips: true })
     const crypto = installed(loaded)
     const prepared = await crypto.prepare({ name: 'signMessage', args: [new TextEncoder().encode('Log in to the exchange')] }, FROM, null, {})
-    if (!prepared.ok) throw new Error(`prepare refused: ${prepared.reason}`)
+    if (!prepared.ok || prepared.kind !== 'sign') throw new Error(`prepare refused: ${JSON.stringify(prepared)}`)
     expect(prepared.request).toMatchObject({ payloadType: 'eth-personal-message', path: CONFORMANCE_PATH, scheme: ETH_SCHEME })
     expect(prepared.request.payload[0]).toBe(2)
     const read = await crypto.read(prepared.request, [], {}, null)
@@ -129,7 +129,7 @@ describe('the fixture Ethereum Crypto answers', () => {
     const crypto = installed(load())
     const call: CryptoOperation = { name: 'signMessage', args: [new TextEncoder().encode('hello')] }
     const prepared = await crypto.prepare(call, FROM, null, {})
-    if (!prepared.ok) throw new Error('prepare refused')
+    if (!prepared.ok || prepared.kind !== 'sign') throw new Error('prepare refused')
     const signature = signEthPayload(prepared.request.payloadType, prepared.request.payload, KEY) as Uint8Array
     const finished = await crypto.finish(call, prepared.carry, signature, [])
     expect(finished.ok && finished.result instanceof Uint8Array ? bytesToHex(finished.result) : finished).toBe(`${bytesToHex(signature.slice(0, 64))}${(27 + (signature[64] as number)).toString(16)}`)
@@ -144,7 +144,7 @@ describe('the fixture Ethereum Crypto fills a transaction', () => {
     const crypto = installed(loaded, reads)
     const call: CryptoOperation = { name: 'signTransaction', args: [argument] }
     const prepared = await crypto.prepare(call, FROM, null, {})
-    if (!prepared.ok) return { ok: false, reason: prepared.reason }
+    if (!prepared.ok || prepared.kind !== 'sign') return { ok: false, reason: prepared.ok ? prepared.kind : prepared.reason }
     const signature = signEthPayload(prepared.request.payloadType, prepared.request.payload, KEY) as Uint8Array
     const finished = await crypto.finish(call, prepared.carry, signature, [])
     return finished.ok && finished.result instanceof Uint8Array ? { ok: true, raw: `0x${bytesToHex(finished.result)}` } : { ok: false, reason: 'finish' }

@@ -1,20 +1,18 @@
-// How a report reads the calls that change the names a name system holds, without importing the code that makes them: the wallet counts whether a signed change was seen to
-// land (`../wallet/name-change-forget.ts`). Counts only: a name, an address, a value, a contract or a transaction has no place in a report. The words belong to what
-// the browser itself sees of a call (how its reading ended, what the node showed), never to a name system: the report says how many were asked and how each was judged, and the
-// answering integration's own account of what it did is its own.
+// How a report reads the calls that change the names a name system holds, without importing the code that makes them: the wallet counts what became of each request whose
+// declarations it told the Crypto (`../wallet/crypto-reading.ts`), and whether a signed change was seen to land (`../wallet/name-change-forget.ts`). Counts only: a name, an
+// address, a value, a contract, a site or a transaction has no place in a report. The words are of what the browser itself sees; the answering integration's account of what it
+// did is its own.
 
-/** How the browser's reading of a declared name call ended. */
+/** What became of a request with declared calls on its contracts. */
 export const NAME_CHANGE_OUTCOMES = [
-  /** Every provider the person uses confirmed the declaration and the code is the checked one: the sheet words the call. */
-  'read',
-  /** The contract's code is not the code the providers confirmed the declaration of: the sheet says so as a danger. */
-  'changed',
-  /** The node could not be asked for the code, so the declaration is not read. */
-  'unread',
-  /** A provider the person uses has not confirmed the declaration, or is still asked, or is silent. */
-  'dormant',
-  /** The call is refused before anyone is asked (value sent, not canonical, a name outside the namespace, an answerer elsewhere), or the reader cannot word it. */
-  'not-read'
+  /** The declarations were told to the Crypto for one request. */
+  'told',
+  /** Its reading named what the call changes. */
+  'named',
+  /** Its reading named nothing: the Crypto did not read the call as a declared one. */
+  'unnamed',
+  /** No reading came of it: the Crypto could not read the request, or its answer broke a rule. */
+  'refused'
 ] as const
 
 export type NameChangeOutcome = typeof NAME_CHANGE_OUTCOMES[number]
@@ -40,14 +38,10 @@ export function nameChangesStated (reading: NameChanges): NameChanges {
   return Object.fromEntries(NAME_CHANGE_OUTCOMES.map((outcome) => [outcome, reading[outcome]])) as NameChanges
 }
 
-/** What the reading of a call found, as fixed words in groups: the report counts each word and never a name behind it. */
+/** What was seen after a signed call, as fixed words in groups: the report counts each word and never a name behind it. */
 export const NAME_JUDGEMENTS = {
-  /** How the answer to the declared read stands, for a call that was read: none declared, none made, or made and proven or not. */
-  now: ['proven', 'unproven', 'unread', 'none'],
-  /** For a signed call that sets or clears a record the browser can spell: whether the node was seen answering the new record before the browser stopped looking, or not seen yet (the names were left uncached). */
-  landed: ['seen', 'not-seen-yet'],
-  /** Why a call was not read. */
-  unread: ['unconfirmed', 'pending', 'some-silent', 'code-changed', 'implementation-changed', 'code-unread', 'value-sent', 'not-canonical', 'name-outside', 'name-unreadable', 'answerer-elsewhere']
+  /** For a signed call that changes names: whether the chain was seen showing the change before the browser stopped looking, or not seen yet (the names were left uncached). */
+  landed: ['seen', 'not-seen-yet']
 } as const
 
 export type NameJudgementGroup = keyof typeof NAME_JUDGEMENTS

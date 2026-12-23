@@ -135,7 +135,7 @@ describe('the fixture Bitcoin Crypto reads a request', () => {
     const loaded = load({ chips: true })
     const crypto = installed(loaded)
     const prepared = await crypto.prepare({ name: 'signTransaction', args: [payment()] }, FROM, null, {})
-    if (!prepared.ok) throw new Error(`prepare refused: ${prepared.reason}`)
+    if (!prepared.ok || prepared.kind !== 'sign') throw new Error(`prepare refused: ${JSON.stringify(prepared)}`)
     expect(prepared.request).toMatchObject({ payloadType: 'btc-psbt', path: CONFORMANCE_PATH, scheme: ECDSA_SCHEME, context: { chain: 'bitcoin', network: 'mainnet' } })
     const outside = encodeAddress(OUTSIDE, 'mainnet')
     const own = encodeAddress(ownScript(CHANGE, 'p2wpkh'), 'mainnet')
@@ -151,7 +151,7 @@ describe('the fixture Bitcoin Crypto reads a request', () => {
   it('a message as the address that signs and the words, and says no more of bytes that are no request', async () => {
     const crypto = installed(load())
     const prepared = await crypto.prepare({ name: 'signMessage', args: ['Log in to the exchange'] }, FROM, null, {})
-    if (!prepared.ok) throw new Error(`prepare refused: ${prepared.reason}`)
+    if (!prepared.ok || prepared.kind !== 'sign') throw new Error(`prepare refused: ${JSON.stringify(prepared)}`)
     expect(prepared.request).toMatchObject({ payloadType: 'btc-bip322' })
     expect(await crypto.read(prepared.request, [], {}, null)).toMatchObject({ ok: true, facts: { headline: 'Sign a message', rows: [{ label: 'Address', value: FROM.address }, { label: 'Message', value: 'Log in to the exchange' }] } })
     expect(await crypto.read({ ...prepared.request, payload: Uint8Array.of(1, 2, 3) }, [], {}, null)).toBeNull()
@@ -166,7 +166,7 @@ describe('the fixture Bitcoin Crypto finishes', () => {
     const crypto = installed(load())
     const psbt = payment()
     const prepared = await crypto.prepare(call(psbt), FROM, null, {})
-    if (!prepared.ok) throw new Error('prepare refused')
+    if (!prepared.ok || prepared.kind !== 'sign') throw new Error('prepare refused')
     const signature = deviceSigns(prepared.request)
     const finished = await crypto.finish(call(psbt), prepared.carry, signature, keysOf(RECEIVE))
     if (!finished.ok) throw new Error(`finish refused: ${finished.reason}`)
@@ -182,7 +182,7 @@ describe('the fixture Bitcoin Crypto finishes', () => {
     const crypto = installed(load())
     const psbt = payment()
     const prepared = await crypto.prepare(call(psbt), FROM, null, {})
-    if (!prepared.ok) throw new Error('prepare refused')
+    if (!prepared.ok || prepared.kind !== 'sign') throw new Error('prepare refused')
     const other = buildPsbt([{ script: ownScript(RECEIVE, 'p2wpkh'), amount: 100_000n, path: RECEIVE, fingerprint: MASTER_FINGERPRINT, proof: true }], [{ script: OUTSIDE, amount: 99_000n }]).bytes
     const otherRequest = { ...prepared.request, payload: other }
     expect(await crypto.finish(call(psbt), prepared.carry, deviceSigns(otherRequest), keysOf(RECEIVE))).toEqual({ ok: false, reason: 'bad-signature' })
@@ -196,7 +196,7 @@ describe('the fixture Bitcoin Crypto finishes', () => {
     const crypto = installed(load())
     const message: CryptoOperation = { name: 'signMessage', args: ['hello'] }
     const prepared = await crypto.prepare(message, FROM, null, {})
-    if (!prepared.ok) throw new Error('prepare refused')
+    if (!prepared.ok || prepared.kind !== 'sign') throw new Error('prepare refused')
     const signature = deviceSigns(prepared.request)
     expect(await crypto.finish(message, prepared.carry, signature, keysOf(CONFORMANCE_PATH))).toEqual({ ok: true, result: Buffer.from(signature).toString('base64') })
     expect(await crypto.finish(message, prepared.carry, new Uint8Array(), [])).toEqual({ ok: false, reason: 'failed' })
