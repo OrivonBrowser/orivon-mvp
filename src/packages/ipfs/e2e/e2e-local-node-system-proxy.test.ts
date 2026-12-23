@@ -41,12 +41,13 @@ describe.skipIf(!fetched || process.platform !== 'linux')('the IPFS node on a co
   /** The sockets of the browser's process, which opens the node's. */
   const held = (): Socket[] => socketsOf(app?.process().pid as number)
 
-  /** The words of the Available networks popup. */
-  async function cardWords (): Promise<string> {
+  /** The words of the Available networks popup, once they hold `wanted`: its rows are drawn after its heading. Without them in time, the words it has. */
+  async function cardWords (wanted: string): Promise<string> {
     const popup = (): Page | undefined => app?.windows().find((w) => w.url().endsWith('/renderer/networks/index.html') && !w.isClosed())
     await chrome.locator('#networks-btn').click()
     expect(await waitFor(() => popup() !== undefined)).toBe(true)
-    const text = await popup()?.locator('body').innerText() ?? ''
+    let text = ''
+    await waitFor(async () => { text = await popup()?.locator('body').innerText() ?? ''; return text.includes(wanted) })
     await chrome.locator('#networks-btn').click()
     return text
   }
@@ -74,7 +75,7 @@ describe.skipIf(!fetched || process.platform !== 'linux')('the IPFS node on a co
     expect(await waitFor(() => byAddress(proxy).length >= 2, 120_000), `the node asked the proxy for its peers: ${JSON.stringify(proxy.seen.slice(0, 12))}`).toBe(true)
     expect(listensOn(held(), NODE_API_PORT), 'the node\'s page holds its API port behind a proxy').toBe(true)
     expect(leaving(held()), 'no socket that leaves this computer').toEqual([])
-    expect(await cardWords()).toContain('through your system\'s proxy')
+    expect(await cardWords('through your system\'s proxy')).toContain('through your system\'s proxy')
     expect(mainOutput(app as ElectronApplication)).toContain('leaves through the system\'s proxy')
     expect(verifierNames(proxy.seen), 'no name the verifier serves was put to the proxy').toEqual([])
   }, 240_000)
