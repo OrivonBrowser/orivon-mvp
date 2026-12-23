@@ -2,7 +2,6 @@ import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { codeOf, ETH_ADDRESS_0, SITE, walletFixture } from './wallet-fixture.js'
-import { fixtureCrypto } from './one-path-support.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
 const word = (hex: string): string => hex.replace(/^0x/, '').padStart(64, '0')
@@ -88,16 +87,15 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('tells the Crypto a call is the browser\'s own only for the payments, never for a site\'s', async () => {
-    const crypto = fixtureCrypto()
-    const fixture = await walletFixture({ onePath: { clientFor: crypto.clientFor } })
+    const told: unknown[] = []
+    const fixture = await walletFixture({ replace: { prepare: async (args, own) => { told.push((args[4] as { internal?: boolean }).internal); return await own() } } })
     fixture.auto.answer = 'reject'
-    const toldInternal = (): unknown[] => crypto.asked.filter((each) => each.fn === 'prepare').map((each) => (each.args[4] as { internal?: boolean }).internal)
 
     await codeOf(fixture.call('ETH_0_1', 'signTransaction', [payment], { tab: fixture.newTab(4) }))
-    expect(toldInternal()).toEqual([undefined])
+    expect(told).toEqual([undefined])
 
     await codeOf(sign(fixture))
-    expect(toldInternal()).toEqual([undefined, true])
+    expect(told).toEqual([undefined, true])
   })
 
   it('does not answer the payments name when a call merely carries it, through the page door', async () => {
