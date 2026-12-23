@@ -28,6 +28,9 @@ export function signInReason (identity: NodeIdentity): string {
   return `your system's proxy asks for a sign-in, which the ${identity.noun} cannot give it`
 }
 
+/** Why a node that reached none of its peers does not get further, said while it goes on trying. */
+export const NO_PEER_REASON = 'none of the peers it tried answered, as on a network that lets out only web traffic'
+
 /** How a node leaves this computer: on its own sockets, through the tunnel, or the way the system sends each of its connections. */
 export type NodePath = 'direct' | 'tunnel' | 'proxy'
 
@@ -141,9 +144,11 @@ export class LocalNodeController {
         },
         listening: () => {},
         dns: (reading) => { this.lookups = { reading, at: this.now() } },
-        peers: (count) => { this.set(this.current.state === 'ready' ? { state: 'ready', peers: count } : { state: 'starting', peers: count }) },
+        // A count of none leaves standing what was said of the peers it tried.
+        peers: (count) => { this.set(this.current.state === 'ready' ? { state: 'ready', peers: count } : { ...(count === 0 && this.current.state === 'starting' ? this.current : { state: 'starting' as const }), peers: count }) },
         ready: (peers) => { this.set({ state: 'ready', peers }) },
         wayAsk: (id, host, port) => { this.answerWay(id, host, port).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for a way failed:`, error) }) },
+        noPeerReached: () => { if (this.current.state === 'starting' && (this.current.peers ?? 0) === 0) this.set({ ...this.current, reason: NO_PEER_REASON }) },
         proxySignIn: () => {
           console.error(`[${deps.kind.name}] ${signInReason(deps.kind)}`)
           this.supervisor.idle()

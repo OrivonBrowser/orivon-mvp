@@ -4,7 +4,7 @@ import type { FromNode, LocalNodeConfig, RouteEndpoint, SystemWay } from '../../
 import { SWARM_NODE_IDENTITY } from '../../../protocols/swarm-node/protocol.js'
 import type { HostProcess } from '../process-supervisor.js'
 import type { ArtifactStatus } from '../local-node-artifact.js'
-import { READY_WAIT_MS, REFUSAL_MEMORY_MS, LocalNodeController, signInReason } from '../local-node-controller.js'
+import { READY_WAIT_MS, REFUSAL_MEMORY_MS, LocalNodeController, NO_PEER_REASON, signInReason } from '../local-node-controller.js'
 import type { ControllerDeps, NodeRoute } from '../local-node-controller.js'
 
 class FakeNode extends EventEmitter implements HostProcess {
@@ -515,6 +515,24 @@ describe('the person switching the node off while it is being asked for', () => 
   })
 })
 
+
+describe('a node none of whose peers answered', () => {
+  it('says so while it goes on starting, until a peer is found', async () => {
+    const h = harness()
+    void h.controller.ensure()
+    await settle()
+    h.nodes[0]?.say({ type: 'peers', count: 0 })
+    h.nodes[0]?.say({ type: 'no-peer-reached' })
+    expect(h.controller.state()).toEqual({ state: 'starting', peers: 0, reason: NO_PEER_REASON })
+    h.nodes[0]?.say({ type: 'peers', count: 0 })
+    expect(h.controller.state()).toEqual({ state: 'starting', peers: 0, reason: NO_PEER_REASON })
+    h.nodes[0]?.say({ type: 'peers', count: 1 })
+    expect(h.controller.state()).toEqual({ state: 'starting', peers: 1 })
+    h.nodes[0]?.say({ type: 'ready', peers: 8 })
+    h.nodes[0]?.say({ type: 'no-peer-reached' })
+    expect(h.controller.state()).toEqual({ state: 'ready', peers: 8 })
+  })
+})
 
 describe('a node while the whole browser is on the tunnel', () => {
   const ENDPOINT: RouteEndpoint = { host: '127.0.0.1', port: 41_000, userId: 'orivon-node', password: 'secret' }

@@ -69,7 +69,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
 - **Behind a proxy, the IPFS and Swarm nodes reach what the proxy lets through.** They connect through the proxy your system names, each
   connection the way its settings or its script say. A proxy that carries secure websites alone (port 443, as many company
   proxies do) leaves the IPFS node its lookup servers and the servers that hold a site, and no peers; the Swarm node
-  needs peers on other ports, so `bzz://` pages do not open there. A proxy that asks for a sign-in is not
+  needs peers on other ports, so `bzz://` pages do not open there, nor on any other network that lets out only web traffic: the page says that no peer answered. A proxy that asks for a sign-in is not
   signed in to: the node stops and its page says so. The nodes look names up by DNS-over-HTTPS at Cloudflare and Google and ask the proxy to
   connect to the address, so a proxy that blocks those services, or any connection made by address, leaves the IPFS node with nobody to ask, and the
   page offers public gateways. For about two seconds after a proxy is turned on, a node keeps the connections it had.

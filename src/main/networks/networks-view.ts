@@ -173,7 +173,7 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
   ]
   switch (state.state) {
     case 'ready': return { ...base, status: 'Running', tone: 'ok', ...(slower === undefined ? {} : { note: slower }), metrics: metrics() }
-    case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(through === undefined ? {} : { note: `Starting through ${through}: the first connection takes a little while.` }), metrics: metrics() }
+    case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(state.reason !== undefined ? { note: `${state.reason}.` } : through === undefined ? {} : { note: `Starting through ${through}: the first connection takes a little while.` }), metrics: metrics() }
     case 'failed': return { ...base, status: 'Not running', tone: 'bad', note: `${state.reason}.`, metrics: [] }
     case 'off': return state.reason === undefined
       ? { ...base, status: 'Asleep', tone: 'idle', note: through === undefined ? ASLEEP : `${ASLEEP} It then connects through ${through}.`, metrics: [] }

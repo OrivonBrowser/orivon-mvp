@@ -50,6 +50,7 @@ function unavailable (identity: NodeIdentity, words: NodeWords, answer: NodeNoti
   const why = reason === undefined ? '' : `: ${reason}`
   if (answer?.state === 'off') return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and it is off${why}`, reason ?? `the ${identity.noun} is off`, true)
   if (answer?.state === 'failed') return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and it is not running${why}`, reason ?? `the ${identity.noun} is not running`, true)
+  if (reason !== undefined) return new NodeUnavailable(`${words.content} loads only from the ${identity.noun} Orivon runs on this computer, and ${reason}. It goes on trying; the site opens on a network without that limit`, reason)
   return new NodeUnavailable(words.starting, `the ${identity.noun} is still starting`)
 }
 

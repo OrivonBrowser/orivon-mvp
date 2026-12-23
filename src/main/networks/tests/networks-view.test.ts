@@ -193,6 +193,10 @@ describe('a node while the whole browser is on a tunnel', () => {
     expect(card(buildNetworksView(facts({ swarm: through({}) })), 'swarm')).toMatchObject({ status: 'Asleep', note: 'Asleep: it starts when a page needs it. It then connects through Nym.' })
   })
 
+  it('says what keeps it from getting further in place of that, when it is known', () => {
+    expect(card(buildNetworksView(facts({ swarm: through({ state: { state: 'starting', peers: 0, reason: 'none of its peers answered' } }) })), 'swarm')).toMatchObject({ status: 'Starting', note: 'none of its peers answered.' })
+  })
+
   it('names the person\'s own tunnel when that is the one', () => {
     const view = buildNetworksView(facts({ ipfs: through({ through: 'your tunnel', state: { state: 'ready', peers: 0 } }) }))
     expect(card(view, 'ipfs')?.note).toMatch(/^Connected through your tunnel: /)

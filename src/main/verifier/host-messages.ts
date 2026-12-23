@@ -202,6 +202,7 @@ export function isFromNode (message: unknown): message is FromNode {
     case 'failed': return FAILURE_STAGES.has(message['stage']) && typeof message['message'] === 'string' && message['message'].length <= MAX_FAILURE_MESSAGE
     case 'route-ask': return isCount(message['id'])
     case 'way-ask': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'].length <= MAX_WAY_HOST && Number.isInteger(message['port']) && (message['port'] as number) >= 1 && (message['port'] as number) <= 65_535
+    case 'no-peer-reached':
     case 'proxy-sign-in': return true
     default: return false
   }

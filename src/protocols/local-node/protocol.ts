@@ -108,13 +108,16 @@ export type FromNode =
   | { readonly type: 'route-ask', readonly id: number }
   /** A proxied node is about to connect to `host` and `port`: main answers with a `way` message carrying the same `id`. */
   | { readonly type: 'way-ask', readonly id: number, readonly host: string, readonly port: number }
+  /** None of the peers the node dialled answered, as on a network that lets out only the web. */
+  | { readonly type: 'no-peer-reached' }
   /** The system's proxy asks for a sign-in, which the node cannot give. */
   | { readonly type: 'proxy-sign-in' }
 
 /** What main knows about a node. */
 export type LocalNodeState =
   | { readonly state: 'off', readonly reason?: string }
-  | { readonly state: 'starting', readonly peers?: number }
+  /** `reason`: what seems to keep it from getting further. */
+  | { readonly state: 'starting', readonly peers?: number, readonly reason?: string }
   | { readonly state: 'ready', readonly peers: number }
   | { readonly state: 'failed', readonly reason: string }
 

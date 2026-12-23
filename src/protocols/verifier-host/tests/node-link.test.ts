@@ -61,6 +61,15 @@ describe('the verifier host\'s link to the Swarm node', () => {
     await settled
   })
 
+  it('says what keeps a node that is still starting from its peers, when main knows', async () => {
+    vi.useFakeTimers()
+    const { link } = harness()
+    const settled = expect(link.ensure(idle())).rejects.toMatchObject({ failure: 'unavailable', message: 'Swarm content loads only from the Swarm node Orivon runs on this computer, and none of its peers answered. It goes on trying; the site opens on a network without that limit' })
+    link.notice({ type: 'node', node: 'swarm-node', state: 'starting', reason: 'none of its peers answered' })
+    await vi.advanceTimersByTimeAsync(20_001)
+    await settled
+  })
+
   it('does not take an earlier answer for this ask: an off it was told is waited out again', async () => {
     const { link } = harness()
     const first = link.ensure(idle())

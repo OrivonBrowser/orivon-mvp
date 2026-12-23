@@ -66,3 +66,8 @@ refusal on 443 is usually about the address, so each is asked. An address the pr
 
 **The process opens the connection, not main.** A listener in main would carry every byte of the node's peers on the thread that draws
 the interface, and would be one more port on this computer to keep other programs out of. Only the question crosses to main.
+
+**A node that reached no peer says so after fifteen seconds** (`noPeerReached`, `node-net.ts`). The Swarm node counts peers and is
+ready at eight, so on a network that closes every port but the web's it would stay "finding peers" for ever. Two peers dialled and none
+open in that time is the sign; ports 80, 443 and 53 are servers' and do not count. It goes on trying, and a peer that answers later
+takes the sentence away. No cause is claimed: a network without any connection looks the same from here.

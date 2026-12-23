@@ -21,6 +21,10 @@ export const MAX_ANSWERS = 64
 /** The one port a datagram may be sent to: the Swarm node asks a public resolver for its bootnodes' records. */
 export const DNS_PORT = 53
 const REFUSAL_QUEUE = 16
+/** How long after its first dial of a peer a node that reached none says so: before a page that waits for it gives up, and long enough for a slow line. */
+export const NO_PEER_AFTER_MS = 15_000
+/** The ports of the web and of DNS: a connection there is a server's, not a peer's. */
+const SERVER_PORTS: ReadonlySet<number> = new Set([53, 80, 443])
 
 export interface NodeNetDeps {
   readonly dial: Dial
@@ -159,12 +163,28 @@ function fromResolversOnly (source: ReadableStream<Datagram>, dropped: { count: 
 export interface NodeNetHooks {
   /** The listen on the API port itself failed: the node cannot serve, and the next start needs another port. */
   readonly apiPortTaken?: () => void
+  /** Every peer dialled in the first `NO_PEER_AFTER_MS` refused or stayed silent, as on a network that lets out only the web. Called once at most. */
+  readonly noPeerReached?: () => void
+}
+
+/** Watches the dials of peers, two at least, for whether any opens. */
+function watchPeers (noPeerReached: () => void): { readonly tried: () => void, readonly opened: () => void } {
+  let tries = 0
+  let reached = false
+  return {
+    tried: () => {
+      tries += 1
+      if (tries === 1) setTimeout(() => { if (!reached && tries > 1) noPeerReached() }, NO_PEER_AFTER_MS).unref()
+    },
+    opened: () => { reached = true }
+  }
 }
 
 export function createNodeNet (apiPort: number, deps: NodeNetDeps = REAL, hooks: NodeNetHooks = {}): SocketNet {
   const sockets = new Budget(MAX_SOCKETS, 'sockets')
   const accepted = new Budget(MAX_ACCEPTED, 'accepted connections')
   const listeners = new Budget(MAX_LISTENERS, 'listeners')
+  const peers = watchPeers(() => { hooks.noPeerReached?.() })
 
   function serverHandle (listened: Awaited<ReturnType<Listen>>, release: () => void): TcpServer {
     let settle: () => void = () => {}
@@ -207,7 +227,11 @@ export function createNodeNet (apiPort: number, deps: NodeNetDeps = REAL, hooks:
       const release = sockets.take()
       try {
         const addresses = await publicAddresses(options.host, deps.lookup)
-        return socketHandle(await deps.dial(addresses, options.port, options.signal ?? new AbortController().signal), release)
+        const toPeer = !SERVER_PORTS.has(options.port)
+        if (toPeer) peers.tried()
+        const dialed = await deps.dial(addresses, options.port, options.signal ?? new AbortController().signal)
+        if (toPeer) peers.opened()
+        return socketHandle(dialed, release)
       } catch (error) {
         release()
         throw error
