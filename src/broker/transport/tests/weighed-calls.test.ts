@@ -29,11 +29,88 @@ describe('what a call is worth beyond one token', () => {
   })
 })
 
+describe('the lane\'s bounds', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  type Lane = ReturnType<typeof createWeighedLane>
+  const lane = (options: { atOnce?: number, msPerToken?: number, maxWaitingBytes?: number } = {}): Lane =>
+    createWeighedLane({ atOnce: 1, maxWaiting: 8, msPerToken: 1, maxWaitingBytes: 1_000, now: () => Date.now(), ...options })
+  const never = new AbortController().signal
+  const stuck = async (): Promise<never> => await new Promise<never>(() => {})
+  const listing = async (into: Lane, size: number, method = 'fs.readdir'): Promise<unknown> =>
+    await into.run(APP, { method, payload: {}, abandoned: never }, async () => names(size))
+  const write = async (into: Lane, bytes: number, work: () => Promise<unknown> = async () => undefined, abandoned = never): Promise<unknown> =>
+    await into.run(APP, { method: 'fs.writeFile', payload: { data: new Uint8Array(bytes) }, abandoned }, work)
+
+  it('refuses with the words a rate refusal has, which callers match on', async () => {
+    const into = createWeighedLane({ atOnce: 1, maxWaiting: 0, msPerToken: 1, maxWaitingBytes: 1_000, now: () => Date.now() })
+    void into.run(APP, { method: 'fs.readdir', payload: {}, abandoned: never }, stuck)
+    await expect(listing(into, 1)).rejects.toMatchObject({ code: 'limit', message: 'this origin is calling too frequently; wait and retry' })
+  })
+
+  it('holds the next call five seconds at most for one large thing, and for several together', async () => {
+    const into = lane({ atOnce: 2, msPerToken: 1_000 })
+    await Promise.all([listing(into, ENTRIES_PER_TOKEN * 1_000), listing(into, ENTRIES_PER_TOKEN * 1_000)])
+    const started = Date.now()
+    let began = -1
+    const next = into.run(APP, { method: 'fs.readdir', payload: {}, abandoned: never }, async () => { began = Date.now() - started; return [] })
+    await vi.advanceTimersByTimeAsync(10_000)
+    await next
+    expect(began).toBe(5_000)
+  })
+
+  it('does not make the app\'s own files wait on a picked folder that hangs', async () => {
+    const into = lane()
+    void into.run(APP, { method: 'fs.dirReadFile', payload: {}, abandoned: never }, stuck)
+    let done = false
+    void listing(into, 1).then(() => { done = true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(done).toBe(true)
+  })
+
+  it('refuses a write that would take the bytes waiting past the bound, and lets one through alone whatever its size', async () => {
+    const into = lane()
+    void into.run(APP, { method: 'fs.readdir', payload: {}, abandoned: never }, stuck)
+    void write(into, 600)
+    await expect(write(into, 600)).rejects.toMatchObject({ code: 'limit', message: 'this origin is calling too frequently; wait and retry' })
+    await expect(write(lane(), 5_000)).resolves.toBeUndefined()
+  })
+
+  it('gives up a waiting call\'s place and bytes as soon as its caller stops waiting', async () => {
+    const into = lane()
+    void into.run(APP, { method: 'fs.readdir', payload: {}, abandoned: never }, stuck)
+    const gone = new AbortController()
+    const work = vi.fn(async () => undefined)
+    let code = ''
+    void write(into, 900, work, gone.signal).catch((error: { code: string }) => { code = error.code })
+    gone.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(code).toBe('timeout')
+    let second = 'waiting'
+    void write(into, 900).then(() => { second = 'done' }, () => { second = 'refused' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(second).toBe('waiting')
+    expect(work).not.toHaveBeenCalled()
+  })
+
+  it('gives up its turn at once when its caller stops waiting while it waits out a price', async () => {
+    const into = lane({ msPerToken: 1_000 })
+    await listing(into, ENTRIES_PER_TOKEN * 4)
+    const gone = new AbortController()
+    let code = ''
+    void write(into, 10, async () => undefined, gone.signal).catch((error: { code: string }) => { code = error.code })
+    gone.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(code).toBe('timeout')
+  })
+})
+
 describe('the lane of weighed calls', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
 
-  const lane = (atOnce = 2, maxWaiting = 4): ReturnType<typeof createWeighedLane> => createWeighedLane({ atOnce, maxWaiting, msPerToken: 1, now: () => Date.now() })
+  const lane = (atOnce = 2, maxWaiting = 4): ReturnType<typeof createWeighedLane> => createWeighedLane({ atOnce, maxWaiting, msPerToken: 1, maxWaitingBytes: 1_000, now: () => Date.now() })
   const call = (method = 'fs.readdir', abandoned = never): { method: string, payload: unknown, abandoned: AbortSignal } => ({ method, payload: {}, abandoned })
 
   /** Starts `count` listings of `size` names, each taking `ms`, and records when each began. */

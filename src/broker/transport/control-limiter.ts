@@ -59,6 +59,7 @@ const PATH_IO_MAX_WAIT_MS = 1_000
 const PATH_IO_SYNC_MAX_DEBT = 2 * PATH_IO_REFILL_PER_SECOND * PATH_IO_MAX_WAIT_MS / 1000
 const WEIGHED_AT_ONCE = 2
 const WEIGHED_MAX_WAITING = 512
+const WEIGHED_MAX_WAITING_BYTES = 512 * 1024 * 1024
 
 /** The calls that hand the broker credentials to parse, and where in the payload they are. */
 const CREDENTIAL_METHODS: ReadonlySet<string> = new Set<ControlMethod>(['net.listenSecure', 'net.connectSecure'])
@@ -116,7 +117,13 @@ export function createControlLimiter (now: () => number): ControlLimiter {
     maxWaitMs: PATH_IO_MAX_WAIT_MS,
     now
   })
-  const weighed = createWeighedLane({ atOnce: WEIGHED_AT_ONCE, maxWaiting: WEIGHED_MAX_WAITING, msPerToken: 1000 / PATH_IO_REFILL_PER_SECOND, now })
+  const weighed = createWeighedLane({
+    atOnce: WEIGHED_AT_ONCE,
+    maxWaiting: WEIGHED_MAX_WAITING,
+    maxWaitingBytes: WEIGHED_MAX_WAITING_BYTES,
+    msPerToken: 1000 / PATH_IO_REFILL_PER_SECOND,
+    now
+  })
   return {
     tryConsume: control.tryConsume,
     admitHandleIo: handleIo.admit,

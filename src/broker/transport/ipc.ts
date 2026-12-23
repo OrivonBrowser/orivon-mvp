@@ -38,6 +38,7 @@ import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
 import { admitControlCall, createControlLimiter } from './control-limiter.js'
+import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 import type { ControlLimiter } from './control-limiter.js'
 import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from './picker-guard-wiring.js'
 import { createPickPath } from './picker-dialog.js'
@@ -284,7 +285,7 @@ export async function handleControlRequest (
     // the broker at all (A38). Which budget a method draws on, and why one of
     // them paces instead of refusing: ./control-limiter.ts.
     if (!(await admitControlCall(limiter, origin, envelope.method, envelope.payload))) {
-      return { id: envelope.id, ok: false, code: 'limit', message: 'this origin is calling too frequently; wait and retry' }
+      return { id: envelope.id, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
     }
 
     try {

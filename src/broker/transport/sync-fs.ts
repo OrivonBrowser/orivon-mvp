@@ -25,6 +25,7 @@ import { mapIoError } from '../io-errors.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { BrokerFsSyncMethods } from '../fs-contracts.js'
 import type { ControlLimiter } from './control-limiter.js'
+import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 import { toFailureResponse } from './response-envelope.js'
 
 export interface SyncControlEvent {
@@ -143,7 +144,7 @@ export function handleSyncFsRequest (
 
   // Every op here is a path call, so it draws on that budget, without waiting: the renderer is blocked until this returns.
   if (limiter !== undefined && !(limiter.tryPathIo?.(origin) ?? limiter.tryConsume(origin))) {
-    return { id: NO_ID, ok: false, code: 'limit', message: 'this origin is calling too frequently; wait and retry' }
+    return { id: NO_ID, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
   }
 
   if (!isSyncFsRequest(payload)) {

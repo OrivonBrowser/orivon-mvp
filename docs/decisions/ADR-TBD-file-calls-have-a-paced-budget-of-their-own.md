@@ -9,7 +9,8 @@
 A call that names a file (`fs.*` and `DirectoryHandle`'s, `fs.userSelected` excepted) draws on a per-origin budget of
 its own: 800 at once, then 800 a second, and a call past it waits its turn for at most a second before it is refused
 `limit`. A listing and a whole-file read or write are also priced by the size the broker saw (one token more for each
-256 names or 128 KiB), run two at a time per origin, and make the next one wait for that price. The synchronous channel
+256 names or 128 KiB), run two at a time per origin, and make the next one wait for that price, five seconds at
+most. A picked folder's calls wait in a line of their own, and the writes waiting for one origin hold 512 MiB at most. The synchronous channel
 draws on the same budget without waiting. Every other call keeps the shared bucket of 200 with a refill of 100 a second.
 
 ## Context

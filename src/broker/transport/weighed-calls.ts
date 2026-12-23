@@ -8,11 +8,17 @@
 
 import { fail } from '../errors.js'
 import type { ControlMethod } from './ipc-validation.js'
+import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 
 /** A listing is one token more for each this many names. */
 export const ENTRIES_PER_TOKEN = 256
 /** A whole-file read or write is one token more for each this many bytes. */
 export const BYTES_PER_TOKEN = 128 * 1024
+/**
+ * The longest a price keeps the next call waiting, for one large thing or several together: a whole file has no size
+ * cap, and the page stops waiting for an `fs` call after 15 s, so an unbounded price would fail the origin's other calls.
+ */
+export const MAX_PRICE_WAIT_MS = 5_000
 
 const LISTINGS: ReadonlySet<string> = new Set<ControlMethod>(['fs.readdir', 'fs.dirReaddir'])
 const READS: ReadonlySet<string> = new Set<ControlMethod>(['fs.readFile', 'fs.dirReadFile'])
@@ -37,6 +43,11 @@ export interface WeighedLaneOptions {
   readonly atOnce: number
   /** Calls of one origin that may wait for a turn; one more is refused 'limit' (never an unbounded queue, T11b). */
   readonly maxWaiting: number
+  /**
+   * Bytes of writes one origin may have waiting for a turn; a write that would pass it is refused 'limit', except when
+   * none is waiting. They stay in the broker's process until their call runs.
+   */
+  readonly maxWaitingBytes: number
   /** What a token is worth: the milliseconds the path-call budget takes to refill it. */
   readonly msPerToken: number
   readonly now: () => number
@@ -60,45 +71,102 @@ async function realSleep (ms: number): Promise<void> {
   await new Promise<void>((resolve) => { setTimeout(resolve, ms) })
 }
 
-export function createWeighedLane ({ atOnce, maxWaiting, msPerToken, now, sleep = realSleep }: WeighedLaneOptions): WeighedLane {
-  const lines = new Map<string, Line>()
+const gaveUp = (): Error => fail('timeout', 'this file call waited past its budget')
 
-  /** Forgets the origins with nothing running, waiting or owing, so that one call does not keep a row for good. */
+/** `waited`, or a 'timeout' as soon as `abandoned` fires, whichever is first. `leave` then undoes the wait. */
+async function unlessAbandoned (waited: Promise<void>, abandoned: AbortSignal, leave: () => void = () => {}): Promise<void> {
+  if (abandoned.aborted) { leave(); throw gaveUp() }
+  await new Promise<void>((resolve, reject) => {
+    const give = (): void => { leave(); reject(gaveUp()) }
+    abandoned.addEventListener('abort', give, { once: true })
+    void waited.then(() => { abandoned.removeEventListener('abort', give); resolve() })
+  })
+}
+
+export function createWeighedLane ({ atOnce, maxWaiting, maxWaitingBytes, msPerToken, now, sleep = realSleep }: WeighedLaneOptions): WeighedLane {
+  // A picked folder's calls have a line of their own, so that a drive the person picked, and that no longer answers,
+  // holds up that folder's calls and never the app's own files.
+  const lines = new Map<string, Line>()
+  const waitingBytes = new Map<string, number>()
+
+  /** Forgets the lines with nothing running, waiting or owing, so that one call does not keep a row for good. */
   function reap (): void {
-    for (const [origin, line] of lines) {
-      if (line.running === 0 && line.waiting.length === 0 && line.readyAt <= now()) lines.delete(origin)
+    for (const [key, line] of lines) {
+      if (line.running === 0 && line.waiting.length === 0 && line.readyAt <= now()) lines.delete(key)
     }
+  }
+
+  /** Counts a write's bytes as waiting, and returns what stops counting them; refuses past the bound. */
+  function hold (origin: string, bytes: number): () => void {
+    const held = waitingBytes.get(origin) ?? 0
+    if (bytes > 0 && held > 0 && held + bytes > maxWaitingBytes) throw fail('limit', RATE_REFUSAL_MESSAGE)
+    if (bytes > 0) waitingBytes.set(origin, held + bytes)
+    let counted = bytes > 0
+    return () => {
+      if (!counted) return
+      counted = false
+      const left = (waitingBytes.get(origin) ?? 0) - bytes
+      if (left > 0) waitingBytes.set(origin, left)
+      else waitingBytes.delete(origin)
+    }
+  }
+
+  /** Takes a turn in `line`, waiting for one; the returned call hands it on. */
+  async function turn (line: Line, abandoned: AbortSignal): Promise<() => void> {
+    const pass = (): void => {
+      const next = line.waiting.shift()
+      if (next === undefined) line.running -= 1
+      else next()
+    }
+    if (line.running < atOnce) {
+      line.running += 1
+      return pass
+    }
+    if (line.waiting.length >= maxWaiting) throw fail('limit', RATE_REFUSAL_MESSAGE)
+    // A finishing call hands its turn straight to the next one, so a newcomer cannot take it between the two.
+    let wake: () => void = () => {}
+    const woken = new Promise<void>((resolve) => { wake = resolve })
+    line.waiting.push(wake)
+    await unlessAbandoned(woken, abandoned, () => {
+      const at = line.waiting.indexOf(wake)
+      if (at >= 0) line.waiting.splice(at, 1)
+      // Already handed the turn, in the same tick the caller gave up.
+      else pass()
+    })
+    return pass
   }
 
   return {
     async run (origin, { method, payload, abandoned }, work) {
       reap()
-      let line = lines.get(origin)
+      const key = `${method.startsWith('fs.dir') ? 'picked' : 'own'} ${origin}`
+      let line = lines.get(key)
       if (line === undefined) {
         line = { running: 0, readyAt: 0, waiting: [] }
-        lines.set(origin, line)
+        lines.set(key, line)
       }
-      if (line.running < atOnce) line.running += 1
-      else if (line.waiting.length >= maxWaiting) throw fail('limit', 'this origin has too many file calls waiting')
-      // A finishing call hands its turn straight to the next one, so a newcomer cannot take it between the two.
-      else await new Promise<void>((resolve) => { (line as Line).waiting.push(resolve) })
-
+      const sent = WRITES.has(method) ? (payload as { data?: unknown } | null)?.data : undefined
+      const release = hold(origin, sent instanceof Uint8Array ? sent.byteLength : 0)
       try {
-        for (let wait = line.readyAt - now(); wait > 0 && !abandoned.aborted; wait = line.readyAt - now()) await sleep(wait)
-        if (abandoned.aborted) throw fail('timeout', 'this file call waited past its budget')
-        let result: unknown
+        const pass = await turn(line, abandoned)
         try {
-          const done = await work()
-          result = done
-          return done
+          for (let wait = line.readyAt - now(); wait > 0; wait = line.readyAt - now()) await unlessAbandoned(sleep(wait), abandoned)
+          if (abandoned.aborted) throw gaveUp()
+          release()
+          let result: unknown
+          try {
+            const done = await work()
+            result = done
+            return done
+          } finally {
+            const price = extraTokens(method, payload, result) * msPerToken
+            if (price > 0) line.readyAt = Math.min(Math.max(now(), line.readyAt) + price, now() + MAX_PRICE_WAIT_MS)
+          }
         } finally {
-          const price = extraTokens(method, payload, result) * msPerToken
-          if (price > 0) line.readyAt = Math.max(now(), line.readyAt) + price
+          pass()
         }
       } finally {
-        const next = line.waiting.shift()
-        if (next === undefined) line.running -= 1
-        else next()
+        release()
       }
     }
   }

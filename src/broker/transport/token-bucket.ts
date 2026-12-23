@@ -23,6 +23,12 @@
 // effective burst at the boundary -- exactly the failure mode a token
 // bucket exists to avoid.
 
+/**
+ * What every refusal for calling too much says, whichever bound refused. Callers match on the words "too frequently"
+ * (the Node shim tells such a `'limit'`, which it asks again, from a full quota, which it reports), so they stay.
+ */
+export const RATE_REFUSAL_MESSAGE = 'this origin is calling too frequently; wait and retry'
+
 export interface TokenBucketOptions {
   readonly capacity: number
   readonly refillPerSecond: number
