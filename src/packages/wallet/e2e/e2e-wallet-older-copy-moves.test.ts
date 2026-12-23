@@ -54,6 +54,7 @@ async function earlierCopy (): ReturnType<typeof listFixtureSite> {
     if (each['type'] !== 'crypto') continue
     delete each['page']
     delete each['assets']
+    delete each['sends']
     const uses = (each['uses'] as Array<{ optional?: boolean }> | undefined)?.filter((use) => use.optional !== true) ?? []
     if (uses.length > 0) each['uses'] = uses
     else delete each['uses']
