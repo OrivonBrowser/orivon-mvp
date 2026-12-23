@@ -1,5 +1,5 @@
-// compat.ethereum over the control channel: the shape checked before anything runs, the handler reached only through main's context,
-// and the handler's reach limited to the sending origin's own question and calls. The wallet's mapping is main's (src/main/wallet/compat-ethereum.ts).
+// What main's door handler is handed to act as its page (`../dispatch/page-tools.ts`): the origin of the sending frame, that origin's own question and calls and nothing else; and how
+// long a door's wait lasts. The shape of the two messages is `ipc-door.test.ts`.
 
 import { describe, expect, it, vi } from 'vitest'
 import { createStandardRegistry } from '../../../standards/registry.js'
@@ -9,9 +9,7 @@ import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import type { CodeGrantAnswer, CodeGrantCaller, UseCall } from '../../use-contracts.js'
 import { NO_BUDGET } from '../../../main/channels.js'
 import { handleControlRequest } from '../ipc.js'
-import type { CompatHandler, CompatTools, CompatWaiter, ControlCtx } from '../control-ctx.js'
-import { dispatchCompat } from '../dispatch/compat.js'
-import type { CompatControlMethod } from '../dispatch/compat.js'
+import type { CompatTools, ControlCtx, DoorHost } from '../control-ctx.js'
 import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, NO_FRAME, stubBroker, subframeFor } from './ipc.test-helpers.js'
 
 function world () {
@@ -21,73 +19,35 @@ function world () {
 }
 
 const allow = (code: string, groups: string[]): CodeGrantAnswer => ({ decision: 'remembered', groups: [{ code, groups }] })
-const ethereum = (payload: unknown) => envelope('compat.ethereum', payload, 5_000)
-const nostr = (payload: unknown) => envelope('compat.nostr', payload, 5_000)
+const door = (method: string, timeoutMs = 5_000) => envelope('door.request', { door: 'fixture', method, args: [] }, timeoutMs)
+const doorWait = (timeoutMs = 5_000) => envelope('door.wait', { door: 'fixture' }, timeoutMs)
 
-function ctxWith (parts: Partial<ControlCtx> & { handler?: CompatHandler, nostrHandler?: CompatHandler, waiter?: CompatWaiter, routed?: (call: UseCall) => unknown } = {}): ControlCtx {
-  const { handler, nostrHandler, waiter, routed, ...rest } = parts
+function ctxWith (parts: Partial<ControlCtx> & { handler?: DoorHost['request'], waiter?: DoorHost['wait'], routed?: (call: UseCall) => unknown } = {}): ControlCtx {
+  const { handler, waiter, routed, ...rest } = parts
   return {
     requestGrant: undefined,
     ...rest,
-    ...(handler === undefined && nostrHandler === undefined && waiter === undefined ? {} : { compat: { ...(handler === undefined ? {} : { ethereum: handler }), ...(nostrHandler === undefined ? {} : { nostr: nostrHandler }), ...(waiter === undefined ? {} : { ethereumEvents: waiter }) } }),
+    compat: { doors: { request: handler ?? (async () => ({ ok: true, result: null })), wait: waiter ?? (async () => null) } },
     ...(routed === undefined ? {} : { standards: { useRouter: { hasProvider: () => true, call: async (call: UseCall) => routed(call) } } })
   }
 }
 
-describe('compat.ethereum shape', () => {
-  it('refuses a payload that is not { method, params? } before any handler runs', async () => {
-    const w = world()
-    let ran = 0
-    const ctx = ctxWith({ handler: async () => { ran += 1; return { ok: true, result: null } } })
-    const bad: unknown[] = [undefined, null, 'eth_chainId', ['eth_chainId'], {}, { method: '' }, { method: 7 }, { method: 'x'.repeat(65) }, { method: 'eth_chainId', params: 'a' }, { method: 'eth_chainId', params: null },
-      { method: 'eth_chainId', origin: 'https://evil.example' }, { method: 'eth_chainId', params: { a: () => 1 } }, { method: 'eth_chainId', params: ['x'.repeat(300_000)] }]
-    for (const payload of bad) {
-      expect(await handleControlRequest(w.broker, frameFor(APP), ethereum(payload), w.transport, undefined, ctx), JSON.stringify(payload)?.slice(0, 60)).toMatchObject({ ok: false, code: 'invalid' })
-    }
-    expect(ran).toBe(0)
-  })
-
-  it('answers unavailable when main has installed no Ethereum provider', async () => {
-    const w = world()
-    expect(await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_chainId' }), w.transport, undefined, ctxWith())).toMatchObject({ ok: false, code: 'unavailable' })
-    expect(await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_chainId' }), w.transport, undefined, undefined)).toMatchObject({ ok: false, code: 'unavailable' })
-  })
-
-  it('refuses a frame with no authenticated origin, and a document not attributed to its origin, before the handler', async () => {
-    const w = world()
-    let ran = 0
-    const ctx = ctxWith({ handler: async () => { ran += 1; return { ok: true, result: null } } })
-    expect(await handleControlRequest(w.broker, NO_FRAME, ethereum({ method: 'eth_chainId' }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'denied' })
-    expect(await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_chainId' }), w.transport, undefined, ctx, undefined, () => false)).toMatchObject({ ok: false, code: 'denied' })
-    expect(ran).toBe(0)
-  })
-
-  it('is not reachable as an extension\'s own page: only the use.* calls take that principal', async () => {
-    const w = world()
-    let ran = 0
-    const ctx = ctxWith({ handler: async () => { ran += 1; return { ok: true, result: null } } })
-    const response = await handleControlRequest(w.broker, NO_FRAME, ethereum({ method: 'eth_chainId' }), w.transport, undefined, ctx, undefined, undefined, undefined, () => true)
-    expect(response).toMatchObject({ ok: false, code: 'denied' })
-    expect(ran).toBe(0)
-  })
-})
-
-describe('the handler\'s reach', () => {
+describe('what a door handler may reach', () => {
   it('is handed the origin of the sending frame and answers its reply as the result', async () => {
     const w = world()
     const seen: Array<{ origin: string, request: unknown }> = []
     const ctx = ctxWith({ handler: async (origin, request) => { seen.push({ origin, request }); return { ok: true, result: '0x1' } } })
 
-    const response = await handleControlRequest(w.broker, frameFor(OTHER), ethereum({ method: 'eth_chainId', params: [] }), w.transport, undefined, ctx)
+    const response = await handleControlRequest(w.broker, frameFor(OTHER), door('eth_chainId'), w.transport, undefined, ctx)
 
     expect(response).toEqual({ id: 'req-1', ok: true, result: { ok: true, result: '0x1' } })
-    expect(seen).toEqual([{ origin: OTHER, request: { method: 'eth_chainId', params: [] } }])
+    expect(seen).toEqual([{ origin: OTHER, request: { door: 'fixture', method: 'eth_chainId', args: [] } }])
   })
 
-  it('answers an error reply of the shim as a result too, so its code reaches the page', async () => {
+  it('answers an error reply of a door as a result too, so its code reaches the page', async () => {
     const w = world()
     const ctx = ctxWith({ handler: async () => ({ ok: false, code: 4001, message: 'User rejected the request.' }) })
-    expect(await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_requestAccounts' }), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: { ok: false, code: 4001 } })
+    expect(await handleControlRequest(w.broker, frameFor(APP), door('eth_requestAccounts'), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: { ok: false, code: 4001 } })
   })
 
   it('reads what the origin holds from the ledger, exactly as asked', async () => {
@@ -96,11 +56,11 @@ describe('the handler\'s reach', () => {
     const held: boolean[] = []
     const ctx = ctxWith({ handler: async (_origin, _request, tools) => { held.push(tools.holds('ETH_0_1', 'addresses'), tools.holds('ETH_0_1', 'sign'), tools.holds('ETH_NET_0_1', 'read')); return { ok: true, result: null } } })
 
-    await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frameFor(APP), door('x'), w.transport, undefined, ctx)
     expect(held).toEqual([true, false, false])
 
     held.length = 0
-    await handleControlRequest(w.broker, frameFor(OTHER), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frameFor(OTHER), door('x'), w.transport, undefined, ctx)
     expect(held).toEqual([false, false, false])
   })
 
@@ -118,7 +78,7 @@ describe('the handler\'s reach', () => {
       }
     })
 
-    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_requestAccounts' }), w.transport, undefined, ctx)
+    const response = await handleControlRequest(w.broker, frameFor(APP), door('eth_requestAccounts'), w.transport, undefined, ctx)
 
     expect(plans).toEqual([{ origin: APP, codes: ['ETH_0_1', 'ETH_NET_0_1_READONLY'], groups: { ETH_0_1: ['addresses'], ETH_NET_0_1_READONLY: ['read'] } }])
     expect(response).toMatchObject({ ok: true, result: { ok: true, result: [true, false] } })
@@ -136,7 +96,7 @@ describe('the handler\'s reach', () => {
       }
     })
 
-    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_requestAccounts' }), w.transport, undefined, ctx)
+    const response = await handleControlRequest(w.broker, frameFor(APP), door('eth_requestAccounts'), w.transport, undefined, ctx)
 
     expect(response).toMatchObject({ result: { result: ['denied', 'answered', false] } })
     expect(asked).toBe(1)
@@ -160,7 +120,7 @@ describe('the handler\'s reach', () => {
     })
     const frame = frameFor(APP)
 
-    await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frame, door('x'), w.transport, undefined, ctx)
 
     expect(outcomes).toEqual(['limit'])
   })
@@ -179,7 +139,7 @@ describe('the handler\'s reach', () => {
       }
     })
     const frame = frameFor(APP)
-    const notice = handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    const notice = handleControlRequest(w.broker, frame, door('x'), w.transport, undefined, ctx)
     await new Promise((resolve) => { setTimeout(resolve, 0) })
 
     expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ETH_0_1'] }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'limit' })
@@ -203,13 +163,13 @@ describe('the handler\'s reach', () => {
     const frame = frameFor(APP)
     const asking = handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ETH_0_1'] }), w.transport, undefined, ctx)
     await new Promise((resolve) => { setTimeout(resolve, 0) })
-    await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frame, door('x'), w.transport, undefined, ctx)
     answer(allow('ETH_0_1', ['addresses']))
     await asking
     expect(outcomes).toEqual(['limit'])
   })
 
-  it('does not cut a shim\'s question by any clock of the browser\'s: it waits for the person as long as they take, and for a request that sent no budget until they answer', async () => {
+  it('does not cut a door\'s question by any clock of the browser\'s: it waits for the person as long as they take, and for a request that sent no budget until they answer', async () => {
     vi.useFakeTimers()
     try {
       const w = world()
@@ -224,7 +184,7 @@ describe('the handler\'s reach', () => {
         }
       })
       let response: unknown
-      const running = handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, NO_BUDGET), w.transport, undefined, ctx).then((value) => { response = value })
+      const running = handleControlRequest(w.broker, frameFor(APP), door('x', NO_BUDGET), w.transport, undefined, ctx).then((value) => { response = value })
       await vi.advanceTimersByTimeAsync(6 * 60 * 60_000)
       expect(response, 'six hours passed and the question was still open').toBeUndefined()
       expect(timeout).not.toHaveBeenCalled()
@@ -236,13 +196,13 @@ describe('the handler\'s reach', () => {
     }
   })
 
-  it('ends a shim\'s question when the page stops waiting, for a request that set a budget of its own, as a refusal of the browser and not a decline', async () => {
+  it('ends a door\'s question when the page stops waiting, for a request that set a budget of its own, as a refusal of the browser and not a decline', async () => {
     const w = world()
     const ctx = ctxWith({
       askCodeGrant: async (_origin, _plan, _caller, signal) => await new Promise<CodeGrantAnswer>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) }),
       handler: async (_origin, _request, tools) => ({ ok: true, result: await tools.ask(['ETH_0_1'], ['addresses']).then(() => 'answered', (error: { code: string }) => error.code) })
     })
-    const response = await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 30), w.transport, undefined, ctx)
+    const response = await handleControlRequest(w.broker, frameFor(APP), door('x', 30), w.transport, undefined, ctx)
     expect(response).toMatchObject({ ok: false, code: 'timeout' })
   })
 
@@ -253,7 +213,7 @@ describe('the handler\'s reach', () => {
       const timeout = vi.spyOn(AbortSignal, 'timeout')
       let signal: AbortSignal | undefined
       const waiting = ctxWith({ handler: async (_origin, _request, tools) => { signal = tools.noticeSignal(); return await new Promise<never>(() => {}) } })
-      void handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, NO_BUDGET), w.transport, undefined, waiting)
+      void handleControlRequest(w.broker, frameFor(APP), door('x', NO_BUDGET), w.transport, undefined, waiting)
       await vi.advanceTimersByTimeAsync(6 * 60 * 60_000)
       expect(signal?.aborted).toBe(false)
       expect(timeout).not.toHaveBeenCalled()
@@ -263,7 +223,7 @@ describe('the handler\'s reach', () => {
     let ended: AbortSignal | undefined
     const stopped = ctxWith({ handler: async (_origin, _request, tools) => { ended = tools.noticeSignal(); return await new Promise<never>(() => {}) } })
     const other = world()
-    await handleControlRequest(other.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 30), other.transport, undefined, stopped)
+    await handleControlRequest(other.broker, frameFor(APP), door('x', 30), other.transport, undefined, stopped)
     expect(ended?.aborted).toBe(true)
   })
 
@@ -284,8 +244,8 @@ describe('the handler\'s reach', () => {
         return { ok: true, result: null }
       }
     })
-    await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx(true))
-    await handleControlRequest(w.broker, frameFor(OTHER), ethereum({ method: 'x' }), w.transport, undefined, ctx(false))
+    await handleControlRequest(w.broker, frameFor(APP), door('x'), w.transport, undefined, ctx(true))
+    await handleControlRequest(w.broker, frameFor(OTHER), door('x'), w.transport, undefined, ctx(false))
     expect(marks).toEqual([false, true, true, false, true, true])
     expect(asked).toEqual([OTHER])
     const afterNotice = w.real.plan(APP, ['ETH_0_1', 'IPFS_0_1'])
@@ -304,7 +264,7 @@ describe('the handler\'s reach', () => {
         return { ok: true, result: null }
       }
     })
-    await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frame, door('x'), w.transport, undefined, ctx)
     expect(w.real.plan(APP, CONNECT_CODES, CONNECT_GROUPS).unasked).toBe(true)
   })
 
@@ -313,8 +273,8 @@ describe('the handler\'s reach', () => {
     w.real.grant(APP, w.real.plan(APP, CONNECT_CODES, CONNECT_GROUPS), { decision: 'remembered', groups: [{ code: 'ETH_0_1', groups: ['addresses'] }, { code: 'ETH_NET_0_1_READONLY', groups: ['read'] }] })
     const seen: boolean[] = []
     const ctx = ctxWith({ handler: async (_origin, _request, tools) => { seen.push(tools.declined(CONNECT_CODES, CONNECT_GROUPS)); return { ok: true, result: null } } })
-    await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx)
-    await handleControlRequest(w.broker, frameFor(OTHER), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frameFor(APP), door('x'), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frameFor(OTHER), door('x'), w.transport, undefined, ctx)
     expect(seen).toEqual([false, false])
   })
 
@@ -331,7 +291,7 @@ describe('the handler\'s reach', () => {
       }
     })
 
-    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    const response = await handleControlRequest(w.broker, frameFor(APP), door('x'), w.transport, undefined, ctx)
 
     expect(response).toMatchObject({ result: { result: [['0x9858EfFD232B4033E47d90003D41EC34EcaEda94'], 'denied'] } })
     expect(routed).toHaveLength(1)
@@ -355,7 +315,7 @@ describe('the handler\'s reach', () => {
       routed: () => 'signed',
       handler: async (_origin, _request, tools) => ({ ok: true, result: await tools.call('ETH_0_1', 'signMessage', [new Uint8Array([1])]).then(() => 'answered', (error: { code: string }) => error.code) })
     })
-    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, { ...ctx, heldUse })
+    const response = await handleControlRequest(w.broker, frameFor(APP), door('x'), w.transport, undefined, { ...ctx, heldUse })
 
     expect(response).toMatchObject({ result: { result: 'denied' } })
     expect(asked).toEqual([{ codes: ['ETH_0_1'], groups: undefined, justGranted: [] }])
@@ -376,7 +336,7 @@ describe('the handler\'s reach', () => {
         return { ok: true, result: await tools.call('ETH_0_1', 'signMessage', [new Uint8Array([1])]) }
       }
     })
-    await handleControlRequest(fresh.broker, frameFor(APP), ethereum({ method: 'x' }), fresh.transport, undefined, { ...withAsk, heldUse })
+    await handleControlRequest(fresh.broker, frameFor(APP), door('x'), fresh.transport, undefined, { ...withAsk, heldUse })
     expect(asked.at(-1)?.justGranted).toEqual([{ code: 'ETH_0_1', groups: ['sign'] }])
   })
 
@@ -386,7 +346,7 @@ describe('the handler\'s reach', () => {
     w.real.grant(OTHER, w.real.plan(OTHER, ['ETH_0_1']), allow('ETH_0_1', ['addresses']))
     const ctx = ctxWith({ handler: async (_origin, _request, tools) => ({ ok: true, result: [tools.revoke('ETH_0_1', 'sign'), tools.revoke('ETH_0_1', 'sign')] }) })
 
-    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    const response = await handleControlRequest(w.broker, frameFor(APP), door('x'), w.transport, undefined, ctx)
 
     expect(response).toMatchObject({ result: { result: [true, false] } })
     expect(w.real.granted(APP).map((grant) => grant.group)).toEqual(['addresses'])
@@ -398,7 +358,7 @@ describe('the handler\'s reach', () => {
     let signal: AbortSignal | undefined
     const ctx = ctxWith({ handler: async (_origin, _request, tools: CompatTools) => { signal = tools.abandoned; return await new Promise<never>(() => {}) } })
 
-    const response = await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 30), w.transport, undefined, ctx)
+    const response = await handleControlRequest(w.broker, frameFor(APP), door('x', 30), w.transport, undefined, ctx)
 
     expect(response).toMatchObject({ ok: false, code: 'timeout' })
     expect(signal?.aborted).toBe(true)
@@ -410,94 +370,40 @@ describe('the handler\'s reach', () => {
     let caller: CodeGrantCaller | undefined
     const ctx = ctxWith({ handler: async (_origin, _request, tools) => { caller = tools.caller; return { ok: true, result: null } } })
 
-    await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frame, door('x'), w.transport, undefined, ctx)
 
     expect(caller?.id).toBe(frame.sender)
     expect(caller?.stillOn(APP)).toBe(true)
     expect(caller?.stillOn(OTHER)).toBe(false)
   })
-})
 
-describe('compat.nostr', () => {
-  it('refuses a payload that is not { method, params? } before the handler runs, and answers unavailable when main has installed no Nostr provider', async () => {
+  it('takes the right to ask for payments through the question pay.request draws, once per site, and reads a refusal as denied', async () => {
     const w = world()
-    let ran = 0
-    const ctx = ctxWith({ nostrHandler: async () => { ran += 1; return { ok: true, result: null } } })
-    for (const payload of [undefined, null, 'getPublicKey', [], {}, { method: '' }, { method: 'getPublicKey', params: 'a' }, { method: 'getPublicKey', origin: 'https://evil.example' }, { method: 'signEvent', params: [{ content: 'x'.repeat(300_000) }] }]) {
-      expect(await handleControlRequest(w.broker, frameFor(APP), nostr(payload), w.transport, undefined, ctx), JSON.stringify(payload)?.slice(0, 60)).toMatchObject({ ok: false, code: 'invalid' })
-    }
-    expect(ran).toBe(0)
-    expect(await handleControlRequest(w.broker, frameFor(APP), nostr({ method: 'getPublicKey' }), w.transport, undefined, ctxWith())).toMatchObject({ ok: false, code: 'unavailable' })
-  })
-
-  it('refuses a frame with no authenticated origin before the handler, and is not reachable as an extension\'s own page', async () => {
-    const w = world()
-    let ran = 0
-    const ctx = ctxWith({ nostrHandler: async () => { ran += 1; return { ok: true, result: null } } })
-    expect(await handleControlRequest(w.broker, NO_FRAME, nostr({ method: 'getPublicKey' }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'denied' })
-    expect(await handleControlRequest(w.broker, NO_FRAME, nostr({ method: 'getPublicKey' }), w.transport, undefined, ctx, undefined, undefined, undefined, () => true)).toMatchObject({ ok: false, code: 'denied' })
-    expect(ran).toBe(0)
-  })
-
-  it('reaches the Nostr handler alone, with the origin of the sending frame, and hands its code words to the page as a result', async () => {
-    const w = world()
-    const seen: Array<{ origin: string, request: unknown }> = []
-    let ethereumRan = 0
-    const ctx = ctxWith({
-      handler: async () => { ethereumRan += 1; return { ok: true, result: null } },
-      nostrHandler: async (origin, request) => { seen.push({ origin, request }); return { ok: false, code: 'denied', message: 'User rejected the request.' } }
-    })
-
-    const response = await handleControlRequest(w.broker, frameFor(OTHER), nostr({ method: 'signEvent', params: [{ kind: 1 }] }), w.transport, undefined, ctx)
-
-    expect(response).toMatchObject({ ok: true, result: { ok: false, code: 'denied', message: 'User rejected the request.' } })
-    expect(seen).toEqual([{ origin: OTHER, request: { method: 'signEvent', params: [{ kind: 1 }] } }])
-    expect(ethereumRan).toBe(0)
-  })
-
-  it('does not let the Ethereum handler answer a Nostr request', async () => {
-    const w = world()
-    const ctx = ctxWith({ handler: async () => ({ ok: true, result: 'wrong' }) })
-    expect(await handleControlRequest(w.broker, frameFor(APP), nostr({ method: 'getPublicKey' }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'unavailable' })
-  })
-
-  it('asks for NOSTR_0_1 under the sending origin and records the groups the person gave', async () => {
-    const w = world()
-    const plans: Array<{ origin: string, groups: string[] }> = []
-    const ctx = ctxWith({
-      askCodeGrant: async (origin, plan) => { plans.push({ origin, groups: plan.codes.flatMap((row) => row.groups.map((group) => group.id)) }); return allow('NOSTR_0_1', ['public-key', 'sign']) },
-      nostrHandler: async (_origin, _request, tools) => {
-        await tools.ask(['NOSTR_0_1'], ['public-key', 'sign'])
-        return { ok: true, result: [tools.holds('NOSTR_0_1', 'public-key'), tools.holds('NOSTR_0_1', 'sign'), tools.holds('NOSTR_0_1', 'encrypt')] }
+    const asked: Array<{ origin: string, codes: string[], groups: Record<string, string[]> }> = []
+    const answer: { current: CodeGrantAnswer } = { current: { decision: 'remembered', groups: [{ code: 'PAY_0_1', groups: ['request'] }] } }
+    const ctx = ctxWith({ handler: async (_origin, _request, tools) => {
+      try {
+        const grant = await tools.payGrant()
+        grant.release()
+        return { ok: true, result: 'held' }
+      } catch (error) {
+        return { ok: false, code: -32000, message: (error as { code?: string }).code ?? 'unknown' }
+      }
+    },
+      askCodeGrant: async (origin, plan) => {
+        asked.push({ origin, codes: plan.codes.map((row) => row.code), groups: Object.fromEntries(plan.codes.map((row) => [row.code, row.groups.map((group) => group.id)])) })
+        return answer.current
       }
     })
-
-    const response = await handleControlRequest(w.broker, frameFor(APP), nostr({ method: 'getPublicKey' }), w.transport, undefined, ctx)
-
-    expect(plans).toEqual([{ origin: APP, groups: ['public-key', 'sign'] }])
-    expect(response).toMatchObject({ result: { ok: true, result: [true, true, false] } })
+    expect(await handleControlRequest(w.broker, frameFor(APP), door('sendPayment'), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: { ok: true, result: 'held' } })
+    expect(await handleControlRequest(w.broker, frameFor(APP), door('sendPayment'), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: { ok: true, result: 'held' } })
+    expect(asked).toEqual([{ origin: APP, codes: ['PAY_0_1'], groups: { PAY_0_1: ['request'] } }])
+    answer.current = { decision: 'not-now', groups: [] }
+    expect(await handleControlRequest(w.broker, frameFor(OTHER), door('sendPayment'), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: { ok: false, message: 'denied' } })
   })
 })
 
-const awaitEvent = (payload?: unknown, timeoutMs = 30_000) => envelope('compat.awaitEvent', payload, timeoutMs)
-
-describe('compat.awaitEvent', () => {
-  it('takes no payload: anything the page puts in it makes the call invalid before the waiter runs', async () => {
-    const w = world()
-    let ran = 0
-    const ctx = ctxWith({ waiter: async () => { ran += 1; return null } })
-    for (const payload of [null, {}, [], 'x', 7, { origin: 'https://evil.example' }]) {
-      expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(payload), w.transport, undefined, ctx), JSON.stringify(payload)).toMatchObject({ ok: false, code: 'invalid' })
-    }
-    expect(ran).toBe(0)
-  })
-
-  it('answers unavailable when main has installed no events', async () => {
-    const w = world()
-    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(), w.transport, undefined, ctxWith())).toMatchObject({ ok: false, code: 'unavailable' })
-    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(), w.transport, undefined, ctxWith({ handler: async () => ({ ok: true, result: null }) }))).toMatchObject({ ok: false, code: 'unavailable' })
-  })
-
+describe('a door\'s wait', () => {
   it('hands the waiter the origin of the sending frame, the frame itself and the tab, and answers its events as the result, or null for none', async () => {
     const w = world()
     const frame = frameFor(OTHER)
@@ -505,9 +411,9 @@ describe('compat.awaitEvent', () => {
     let answer: readonly { name: string, value: unknown }[] | null = [{ name: 'accountsChanged', value: [] }]
     const ctx = ctxWith({ waiter: async (origin, wait, tools) => { seen.push({ origin, frame: wait.frame, tab: tools.caller.id }); return answer } })
 
-    expect(await handleControlRequest(w.broker, frame, awaitEvent(), w.transport, undefined, ctx)).toEqual({ id: 'req-1', ok: true, result: [{ name: 'accountsChanged', value: [] }] })
+    expect(await handleControlRequest(w.broker, frame, doorWait(), w.transport, undefined, ctx)).toEqual({ id: 'req-1', ok: true, result: [{ name: 'accountsChanged', value: [] }] })
     answer = null
-    expect(await handleControlRequest(w.broker, frame, awaitEvent(), w.transport, undefined, ctx)).toEqual({ id: 'req-1', ok: true, result: null })
+    expect(await handleControlRequest(w.broker, frame, doorWait(), w.transport, undefined, ctx)).toEqual({ id: 'req-1', ok: true, result: null })
     expect(seen).toEqual([{ origin: OTHER, frame: frame.senderFrame, tab: frame.sender }, { origin: OTHER, frame: frame.senderFrame, tab: frame.sender }])
   })
 
@@ -515,10 +421,10 @@ describe('compat.awaitEvent', () => {
     const w = world()
     let ran = 0
     const ctx = ctxWith({ waiter: async () => { ran += 1; return null } })
-    expect(await handleControlRequest(w.broker, NO_FRAME, awaitEvent(), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'denied' })
+    expect(await handleControlRequest(w.broker, NO_FRAME, doorWait(), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'denied' })
     const spent: string[] = []
     const limiter = { tryConsume: (origin: string) => { spent.push(origin); return false } }
-    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(), w.transport, limiter, ctx)).toMatchObject({ ok: false, code: 'limit' })
+    expect(await handleControlRequest(w.broker, frameFor(APP), doorWait(), w.transport, limiter, ctx)).toMatchObject({ ok: false, code: 'limit' })
     expect(spent).toEqual([APP])
     expect(ran).toBe(0)
   })
@@ -528,11 +434,11 @@ describe('compat.awaitEvent', () => {
     const signals: AbortSignal[] = []
     const ctx = ctxWith({ waiter: async (_origin, _wait, tools) => { signals.push(tools.abandoned); return null } })
 
-    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(undefined, 2_147_483_647), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: null })
+    expect(await handleControlRequest(w.broker, frameFor(APP), doorWait(2_147_483_647), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: null })
     expect(signals).toHaveLength(1)
 
     const slow = ctxWith({ waiter: async (_origin, _wait, tools) => { signals.push(tools.abandoned); return await new Promise<never>(() => {}) } })
-    expect(await handleControlRequest(w.broker, frameFor(APP), awaitEvent(undefined, 30), w.transport, undefined, slow)).toMatchObject({ ok: false, code: 'timeout' })
+    expect(await handleControlRequest(w.broker, frameFor(APP), doorWait(30), w.transport, undefined, slow)).toMatchObject({ ok: false, code: 'timeout' })
     expect(signals[1]?.aborted).toBe(true)
   })
 
@@ -541,7 +447,7 @@ describe('compat.awaitEvent', () => {
     const frame = subframeFor(APP)
     let seen: object | null | undefined
     const ctx = ctxWith({ waiter: async (_origin, wait) => { seen = wait.frame; return null } })
-    await handleControlRequest(w.broker, frame, awaitEvent(), w.transport, undefined, ctx)
+    await handleControlRequest(w.broker, frame, doorWait(), w.transport, undefined, ctx)
     expect(seen).toBe(frame.senderFrame)
     expect(seen).not.toBe(frame.sender.mainFrame)
   })
@@ -550,15 +456,7 @@ describe('compat.awaitEvent', () => {
     const w = world()
     let ran = 0
     const ctx = ctxWith({ waiter: async () => { ran += 1; return null } })
-    expect(await handleControlRequest(w.broker, NO_FRAME, awaitEvent(), w.transport, undefined, ctx, undefined, undefined, undefined, () => true)).toMatchObject({ ok: false, code: 'denied' })
+    expect(await handleControlRequest(w.broker, NO_FRAME, doorWait(), w.transport, undefined, ctx, undefined, undefined, undefined, () => true)).toMatchObject({ ok: false, code: 'denied' })
     expect(ran).toBe(0)
-  })
-})
-
-describe('dispatchCompat fails closed on an unrouted method', () => {
-  it('throws internal rather than resolving undefined', async () => {
-    const w = world()
-    await expect(dispatchCompat(w.broker, APP, 'nonexistent.method' as unknown as CompatControlMethod, {}, undefined, frameFor(APP), new AbortController().signal))
-      .rejects.toMatchObject({ code: 'internal' })
   })
 })

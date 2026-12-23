@@ -32,7 +32,6 @@ const EVERY_METHOD: Readonly<Record<ControlMethod, true>> = {
   'pay.request': true, 'pay.status': true,
   'integrations.installed': true, 'integrations.install': true,
   'bare.run': true, 'bare.paths': true, 'bare.close': true, 'bare.kill': true, 'bare.awaitExit': true,
-  'compat.ethereum': true, 'compat.awaitEvent': true, 'compat.bitcoin': true, 'compat.nostr': true, 'compat.webln': true,
   'door.request': true, 'door.wait': true
 }
 const METHODS = Object.keys(EVERY_METHOD) as ControlMethod[]
