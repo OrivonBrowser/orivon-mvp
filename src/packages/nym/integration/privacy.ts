@@ -3,11 +3,8 @@
 // file holds. Whatever it settles on is told back to the browser, which keeps that file. The fetch, the storage and the pause are given.
 import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY_STATUS, OFFER_REPORT, OFFER_VALUES, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import { OFFER_WAITING, askUntilAnswered } from '../../../integrations/offer-wait.js'
-import { DEFAULT_NYM_PRIVACY, PRIVACY_KEY, isNymPrivacy } from '../settings.js'
+import { DEFAULT_NYM_PRIVACY, EARLIER_SETTING, PRIVACY_KEY, isNymPrivacy } from '../settings.js'
 import type { NymPrivacy } from '../settings.js'
-
-/** The setting an earlier version kept the level under, which the browser lends once under this name. */
-export const EARLIER_SETTING = 'network.nym.privacy'
 
 export interface PrivacyDeps {
   readonly storage: Pick<Storage, 'getItem' | 'setItem'>

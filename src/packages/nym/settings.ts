@@ -23,5 +23,7 @@ export function mixOptionsFor (privacy: NymPrivacy): MixPrivacyOptions {
 
 /** The key the level is kept and told under: in the page's storage, in what the browser lends and in what the page reports. */
 export const PRIVACY_KEY = 'privacy'
+/** The setting an earlier version kept the level under. */
+export const EARLIER_SETTING = 'network.nym.privacy'
 /** The file the browser's side keeps in `package-preferences/`, which a private window copies. */
 export const PREFERENCE_FILE = 'nym-privacy.json'

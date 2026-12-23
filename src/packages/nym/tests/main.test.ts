@@ -52,6 +52,20 @@ describe('the preference file', () => {
     expect(JSON.parse(readFileSync(file(dir), 'utf8'))).toEqual({ privacy: 'strongest' })
   })
 
+  it('reads the level an earlier version kept while the page has told none, so a private window opened before Nym has run is on it', () => {
+    const session = mkdtempSync(join(tmpdir(), 'orivon-private-'))
+    try {
+      const held = createPreference({ folder: session, isPrivate: true, earlier: () => 'strongest' })
+      expect(held.read()).toBe('strongest')
+      expect(createPreference({ folder: session, isPrivate: true, earlier: () => 'loud' }).read()).toBeUndefined()
+      held.keep('balanced')
+      expect(held.read(), 'what the person chose since is the later word').toBe('balanced')
+      expect(createPreference({ folder: session, isPrivate: true, earlier: () => 'strongest' }).read()).toBe('balanced')
+    } finally {
+      rmSync(session, { recursive: true, force: true })
+    }
+  })
+
   it('reads nothing from a file that is not one', () => {
     mkdirSync(join(dir, 'package-preferences'))
     writeFileSync(file(dir), '{')
