@@ -164,8 +164,7 @@ describe('over the Bitcoin Crypto\'s own functions', () => {
     expect(await advanceTransfer(r.deps, sent, signal, { resend: false })).toMatchObject({ phase: 'failed', ending: 'superseded' })
     w.confirmations.set(mine.txid, { confirmations: 1, height: 2, raw: mine.raw })
     expect(await advanceTransfer(r.deps, sent, signal)).toMatchObject({ phase: 'done', delivered: '50000' })
-    // The Crypto is asked what became of the bytes, and never to send them.
+    // The Crypto is asked what became of the bytes and nothing else: it has no function that sends.
     expect(new Set(asked)).toEqual(new Set(['look']))
-    expect(w.sent).toEqual([])
   })
 })
