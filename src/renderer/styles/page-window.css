@@ -1,5 +1,6 @@
-/* An app's second window (main/shell/page-window/): one 40px bar holding the security shield, the address and, when
-   there is room for all of the address, the Web3 mark; nothing that opens or moves a tab. main.ts marks the root
+/* An app's second window (main/shell/page-window/): one 40px bar holding the security shield, the address, the
+   sharing mark while the page shares a screen and, when there is room for all of the address, the Web3 mark; nothing
+   that opens or moves a tab. main.ts marks the root
    when the chrome is loaded for one. */
 :root[data-page-window] .tabrow,
 :root[data-page-window] #bookmarks-bar,
@@ -7,8 +8,8 @@
 :root[data-page-window] #nav-slot,
 :root[data-page-window] #bookmark-toggle,
 :root[data-page-window] .toolbar-cluster,
-:root[data-page-window] .addressbar-leading > :not(#web3-score-btn),
-:root[data-page-window] .addressbar-trailing > :not(#web3-mark),
+:root[data-page-window] .addressbar-leading > :not(#web3-score-btn, #sharing-chip),
+:root[data-page-window] .addressbar-trailing > :not(#web3-mark, #sharing-chip),
 :root[data-page-window] #web3-mark[data-no-room='true'] { display: none !important; }
 
 :root[data-page-window] .toolbar { -webkit-app-region: drag; }

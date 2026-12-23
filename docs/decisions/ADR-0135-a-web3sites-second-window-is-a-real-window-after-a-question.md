@@ -1,4 +1,4 @@
-# ADR-TBD: A Web3site's second window is a real window, after a question
+# ADR-0135: A Web3site's second window is a real window, after a question
 
 - **Status:** accepted
 - **Date:** 2026-12-23
@@ -40,8 +40,9 @@ cannot be hidden. The window is the shell's own with one tab, so what works in a
   sign-in popup returns. An address that would not be a popup of the opener's session (another app, an address another
   session serves) is made only after Open, and the caller gets `null`. An iframe's open is told apart by its opener
   frame, or for such an address only by its referrer.
-- The bar holds the security shield, the host and, when there is room for the whole host, the Web3 mark. A host that
-  does not fit is cut at its start. A plain-`http` page keeps its warning icon. The window cannot be made narrower than
+- The bar holds the security shield, the host, the sharing mark while the page shares a screen (it leads back to the
+  sharing bar and its Stop) and, when there is room for the whole host, the Web3 mark. A host that does not fit is cut
+  at its start. A plain-`http` page keeps its warning icon. The window cannot be made narrower than
   the site's registrable name beside the shield and the system's buttons needs, up to the screen's width.
 - A navigation in the window follows the tab rules: the view is rebuilt for another origin, without the app's
   `orivon.*`. Closing that page does not put it on the list of closed tabs.

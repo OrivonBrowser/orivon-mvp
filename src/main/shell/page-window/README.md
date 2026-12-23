@@ -2,7 +2,7 @@
 
 A registered app's page (main frame) that calls `window.open` with window features is asked about in its tab: "This
 Web3site wants to open a page in a new Window", Open or Refuse. Every other open is what `../popups.ts` makes of it.
-The rule and its reasons: T18 in `docs/architecture/security-model.md` and ADR-TBD.
+The rule and its reasons: T18 in `docs/architecture/security-model.md` and ADR-0135.
 
 | File | Role |
 |---|---|
