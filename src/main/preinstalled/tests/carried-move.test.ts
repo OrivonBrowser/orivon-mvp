@@ -225,6 +225,40 @@ describe('a copy whose newer version runs a program on this computer', () => {
   })
 })
 
+describe('a copy whose newer version reaches the wallet as the held one did not', () => {
+  const agent = (...codes: string[]): Integration => ({ type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html', uses: codes.map((code) => ({ code, optional: code !== 'LLM_0_1', why: 'Needed.' })) }) as unknown as Integration
+  const site = (declaration: Integration, version: string) => ({ integrations: [declaration], files: { 'agent.html': '<!doctype html>', 'panel.html': '<!doctype html>' }, version })
+  const helper = integrationPrincipal(ORIGIN, 'helper') ?? ''
+  const granted = (made: Rig): readonly string[] => made.integrations.grants.get(helper)?.uses.map((use) => use.code) ?? []
+  const declared = (made: Rig): readonly string[] => made.integrations.entries().find((entry) => entry.principal === helper)?.declaration?.uses?.map((use) => use.code) ?? []
+
+  it.each([
+    ['a code of the wallet to one that had none', ['LLM_0_1'], ['LLM_0_1', 'ETH_0_1']],
+    ['a page reader to one that has the wallet', ['ETH_0_1'], ['ETH_0_1', 'WEB_FETCH_0_1']]
+  ])('stays as it is when it adds %s, so nothing of it is allowed with nobody asked', async (_what, before, after) => {
+    const made = rig()
+    await firstStart(made, await build(['helper'], site(agent(...before), '1.0.0')))
+    const pinned = await made.bundles.pinnedHash(ORIGIN)
+    const had = granted(made)
+    expect(await laterStart(made, await build(['helper'], site(agent(...after), '1.1.0')))).toBe(false)
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(pinned)
+    expect(granted(made)).toEqual(had)
+    expect(declared(made)).toEqual(before)
+    expect(noted.map((problem) => [problem.code, problem.detail])).toEqual([['carried-copy-kept', expect.stringContaining('only the person may allow')]])
+  })
+
+  it.each([
+    ['a page reader to one with no wallet', ['LLM_0_1'], ['LLM_0_1', 'WEB_FETCH_0_1']],
+    ['nothing to one that has both', ['LLM_0_1', 'ETH_0_1', 'WEB_FETCH_0_1'], ['LLM_0_1', 'ETH_0_1', 'WEB_FETCH_0_1']]
+  ])('moves when it adds %s', async (_what, before, after) => {
+    const made = rig()
+    await firstStart(made, await build(['helper'], site(agent(...before), '1.0.0')))
+    expect(await laterStart(made, await build(['helper'], site(agent(...after), '1.1.0')))).toBe(true)
+    expect(declared(made)).toEqual(after)
+    expect(noted).toEqual([])
+  })
+})
+
 describe('a copy that provides the Crypto a coin uses', () => {
   const coin: Integration = { type: 'crypto', id: 'coin', name: 'Coin', codes: ['ETH_0_1'], entry: 'crypto.html' } as Integration
   const site = (words: string, version: string) => ({ integrations: [coin], files: { 'crypto.html': `<!doctype html><title>${words}</title>` }, version })

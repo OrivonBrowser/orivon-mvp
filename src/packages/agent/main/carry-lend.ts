@@ -9,10 +9,12 @@ import { hostPrincipal } from '../../../broker/policy/principal.js'
 import { EARLIER_AGENT_ORIGIN } from '../listing.js'
 import { noteProblem } from '../../../main/diagnostics/problem-hook.js'
 import { CARRY_AREA } from '../../../main/integration-host/carry-offer.js'
-import { lendHostOffer } from '../../../main/integration-host/host-offer-hook.js'
+import { lendDeleteKeptElsewhere, lendHostOffer } from '../../../main/integration-host/host-offer-hook.js'
 import { partitionOfKind } from '../../../main/integration-host/host-partition.js'
 import { markIntegrationHost } from '../../../main/integration-host/host-view.js'
+import { lendSiteDeleted } from '../../../main/web3site-data/site-deleted-hook.js'
 import { agentCarry } from './carry.js'
+import type { AgentCarry } from './carry.js'
 import { readDatabases, writeDatabases } from './carry-pages.js'
 import type { ReadAnswer, WriteAnswer } from './carry-pages.js'
 
@@ -50,8 +52,8 @@ export interface LendAgentCarry {
   readonly to: AgentAddress
 }
 
-/** The move as a call that makes it, for the address `to`; nothing to call in a private session or without a profile's folder. */
-export function agentCarryFor ({ folder, isPrivate, to }: LendAgentCarry): (() => Promise<void>) | undefined {
+/** The move for the address `to`, and the removal that takes its place; nothing to call in a private session or without a profile's folder. */
+export function agentCarryFor ({ folder, isPrivate, to }: LendAgentCarry): AgentCarry | undefined {
   if (isPrivate || folder === undefined) return undefined
   const from = partitionOfKind('installed', OLD_ORIGIN, to.declarationId)
   const into = partitionOfKind('installed', to.origin, to.declarationId)
@@ -70,13 +72,18 @@ export function agentCarryFor ({ folder, isPrivate, to }: LendAgentCarry): (() =
   })
 }
 
-/** Lends the host at `to` the move: made as that host first starts, and waited for, so the new page never writes beside data still to come. */
+/**
+ * Lends the host at `to` the move: made as that host first starts, and waited for, so the new page never writes beside data still to come. "Delete its data" and the
+ * removal of the agent delete what was still to be moved, which no other button reaches.
+ */
 export function lendAgentCarry (inputs: LendAgentCarry): void {
   const principal = hostPrincipal(inputs.to.origin, inputs.to.declarationId)
   const carry = agentCarryFor(inputs)
   if (principal === null || carry === undefined) return
   lendHostOffer(principal, async () => {
-    await carry()
+    await carry.move()
     return undefined
   })
+  lendDeleteKeptElsewhere(principal, carry.remove)
+  lendSiteDeleted(principal, async (ended) => { if (ended.includes(principal)) await carry.remove() })
 }

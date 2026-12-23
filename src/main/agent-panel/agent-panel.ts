@@ -63,8 +63,8 @@ export interface AgentFacts {
 
 export interface AgentPanel {
   readonly reading: () => AgentFacts
-  /** The data the agent keeps was deleted and its panels closed: each window on the entry says so, and a panel on its way is not shown. */
-  readonly dataDeleted: () => void
+  /** The data the agent `principal` keeps was deleted and its panels closed: when it is the agent in use, each window on the entry says so, and a panel on its way is not shown. For any other agent nothing here changes. */
+  readonly dataDeleted: (principal: Principal) => void
 }
 
 /** Work no one waits for: a failure is logged, never lost to an unhandled rejection. */
@@ -238,7 +238,8 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
       const inUse = agentInUse(integrations.entries(), agentsOn())
       return { switchOn: agentsOn(), inUse: inUse?.declaration?.id ?? null, panelOpen: shown.size > 0, lastEnd: work.last() }
     },
-    dataDeleted: () => {
+    dataDeleted: (principal) => {
+      if (chosenPrincipal(integrations.entries()) !== principal) return
       epoch += 1
       for (const window of windowsShowing()) words(window, 'cleared')
     }

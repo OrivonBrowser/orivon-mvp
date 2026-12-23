@@ -74,14 +74,35 @@ async function move (deps: AgentCarryDeps): Promise<CarryRefusal | undefined> {
   return undefined
 }
 
-/** The move, made at most once while the browser runs: every call after the first waits for that attempt. It never rejects. */
-export function agentCarry (deps: AgentCarryDeps): () => Promise<void> {
+/** Deletes what the old address still holds and records that nothing is left to move, whatever became of a move before: a refused one too, and one whose state file nobody can read. */
+async function remove (deps: AgentCarryDeps): Promise<void> {
+  if (!(await deps.hasOld())) return
+  await deps.clearOld()
+  writeFileAtomic(join(deps.folder, AGENT_CARRY_STATE), JSON.stringify({ state: 'done' satisfies State }), 0o600)
+}
+
+export interface AgentCarry {
+  /** The move, made at most once while the browser runs: every call after the first waits for that attempt. It never rejects. */
+  readonly move: () => Promise<void>
+  /** Deletes the old data instead of moving it, for the person who deletes what the agent kept. Never beside a move: one on its way ends first, and one asked for meanwhile waits. Rejects when the old data may be left. */
+  readonly remove: () => Promise<void>
+}
+
+export function agentCarry (deps: AgentCarryDeps): AgentCarry {
   let attempt: Promise<void> | undefined
-  return async () => {
-    attempt ??= move(deps)
-      // A state file that could not be written: the next start reads the old data again, which is still there unless it was held already.
-      .catch((): CarryRefusal => 'new-unwritten')
-      .then((why) => { if (why !== undefined) deps.refuse(why) })
-    await attempt
+  let removing: Promise<void> = Promise.resolve()
+  return {
+    move: async () => {
+      attempt ??= removing.then(async () => await move(deps))
+        // A state file that could not be written: the next start reads the old data again, which is still there unless it was held already.
+        .catch((): CarryRefusal => 'new-unwritten')
+        .then((why) => { if (why !== undefined) deps.refuse(why) })
+      await attempt
+    },
+    remove: async () => {
+      const work = Promise.all([attempt, removing]).then(async () => { await remove(deps) })
+      removing = work.catch(() => undefined)
+      await work
+    }
   }
 }

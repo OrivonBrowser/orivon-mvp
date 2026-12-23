@@ -22,7 +22,8 @@ Three rules stay for an agent as for the rest:
 - An agent that declares a way out of its own (`capabilities.net`, or another network capability) gets no code that reaches keys. The browser sees an
   agent's calls, not the bytes of its sockets, so nothing would ask about what leaves there.
 - Its rows that write, spend or publish start off, and the person turns each on.
-- A payment and a signature are confirmed on their own sheet in every mode, Auto included.
+- A payment and a signature are confirmed each time in every mode, Auto included: on the Account's or the payment's own sheet, and on the agent's
+  confirmation sheet for a code neither of them answers.
 
 ## Context
 

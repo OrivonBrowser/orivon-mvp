@@ -1,9 +1,9 @@
-// In Auto the browser asks the person nothing about a call the AI agent that comes with it makes, except the Account's and the payment's own sheets,
+// In Auto the browser asks the person nothing about a call the AI agent that comes with it makes, except one that signs or pays,
 // in the real shell over the scripted models and the fixtures of the site journey (the IPFS node and a peer behind its relay, the Swarm node, a chain
 // that holds the person's name) and fixture websites. In Auto the agent reads a website, announces a folder to IPFS and points a Swarm
 // feed at a reference it did not upload with no question and no sheet: the four calls the standards mark (the announce, the upload of the folder to Swarm
-// by the agent's own tool, the making of the feed and its update) ask the person "Allow this?" and Auto answers each; a change of the name, which the
-// ENS resolver answers unavailable, ends as a failed call with no sheet.
+// by the agent's own tool, the making of the feed and its update) ask the person "Allow this?" and Auto answers each; a change of the name is a signature
+// that no sheet of the wallet asks about, so it is put to the person in Auto too, on a sheet and with no plan card, before the ENS resolver answers it unavailable.
 // None of those answers is kept: switched to Manual, the same website and the same folder ask again, and a website the
 // person refused stays refused in Auto. The bug report counts what Auto answered by fixed words, exactly one website read and the four marked calls, and says nothing of the site, the address or the folder.
 //
@@ -48,7 +48,7 @@ const callsOf = (card: { readonly steps: ReadonlyArray<{ readonly calls: readonl
 interface Asks { readonly autoAnswers?: Record<string, number>, readonly byMode?: Record<string, { went: Record<string, number> }> }
 
 // provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
-it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [app:ai-agent-auto-answers-reach-the-report-as-fixed-words-and-counts] in Auto the agent reads a website, announces a folder and points a feed with no question, none of it is kept so Manual asks again with the question every marked call raises, a refused website stays refused, a change of the name fails with no sheet, and the report counts what Auto answered by fixed words', async () => {
+it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [app:ai-agent-auto-answers-reach-the-report-as-fixed-words-and-counts] in Auto the agent reads a website, announces a folder and points a feed with no question, none of it is kept so Manual asks again with the question every marked call raises, a refused website stays refused, a change of the name is asked on its own sheet all the same, and the report counts what Auto answered by fixed words', async () => {
   await runPhase('builtin-ai-agent-auto-answers', async (record) => {
     const check = printing(record)
     let pages: PageServer | undefined
@@ -99,7 +99,7 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       check(`Edit automatically asks about the third website and Not now sends nothing to it (${JSON.stringify([edits.sheets.map((sheet) => questionOf(sheet).title), hits(HOST_C)])})`, edits.sheets.map((sheet) => questionOf(sheet).title).join('|') === 'Read this address?|Read a web page?' && hits(HOST_C).length === 0)
       check('the person puts the agent back in Auto', await setMode('auto') === 'auto')
 
-      // ---- 4. Auto builds, keeps and publishes a site: no plan card, no sheet for the calls, no browser question; the change of the name fails, nothing having answered it ----
+      // ---- 4. Auto builds, keeps and publishes a site: no plan card, no sheet for the calls, no browser question; the change of the name alone is asked, on one sheet, then fails, nothing having answered it ----
       const built = await sendTask(journey, panel, describedSite(), 'Make me a small site about my garden')
       check(`the site is built with nothing asked (${built.card?.heading ?? ''})`, built.card?.heading === 'Done in 5 steps' && await nobodyAsked())
       const keeping = await sendTask(journey, panel, [keepStep(), finalStep('The site is kept here.')], 'Keep the site on this computer')
@@ -110,11 +110,14 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
         publishStep(),
         callStep('x1', 'NAMES_0_2__setRecord', { name: NAME, recordType: 'contenthash', value: `ipfs://${kept.cid}` }, 'Pointing the name.'),
         finalStep('The site is published, but the name could not be changed from here.')
-      ], 'Publish it and point site.eth at it')
-      check('nobody was asked: the folder is announced to the peer and uploaded to Swarm, and nothing is signed', await nobodyAsked() && await peerHas(journey, kept.cid) && provides(kept.cid) === 1 && swarm.posts('/bzz').length === 1 && chain.mined.length === 0)
+      ], 'Publish it and point site.eth at it', [{ kind: 'confirm', press: 'Confirm', meanwhile: async () => { check('the folder is announced and uploaded before the one sheet, which nobody was asked about', await peerHas(journey!, kept.cid) && swarm.posts('/bzz').length === 1) } }])
+      check('nobody was asked about the rest: the folder is announced to the peer and uploaded to Swarm, and nothing is signed', await nobodyAsked() && await peerHas(journey, kept.cid) && provides(kept.cid) === 1 && swarm.posts('/bzz').length === 1 && chain.mined.length === 0)
       const writes = callsOf(published.card)
-      check(`the announce and the upload are done and the change of the name failed, with no sheet (${JSON.stringify(writes)})`,
-        published.sheets.length === 0 && writes[0] === 'IPFS_0_2 provide: done' && (writes[1] ?? '').startsWith('publish_folder: done published 2 files') && writes[2]?.startsWith('NAMES_0_2 setRecord: failed') === true && chain.contenthashOf(NAME) === BEFORE_HEX)
+      const naming = published.sheets[0]
+      check(`the one sheet is for the change of the name, with no plan card before it (${JSON.stringify(published.sheets.map((sheet) => sheet.said))})`,
+        published.sheets.length === 1 && naming?.kind === 'confirm' && naming.said.headline === 'Call setRecord of Names' && naming.said.payloadRows.join(' ').includes(NAME))
+      check(`the announce and the upload are done and the change of the name failed (${JSON.stringify(writes)})`,
+        writes[0] === 'IPFS_0_2 provide: done' && (writes[1] ?? '').startsWith('publish_folder: done published 2 files') && writes[2]?.startsWith('NAMES_0_2 setRecord: failed') === true && chain.contenthashOf(NAME) === BEFORE_HEX)
       const uploaded = filesOfTar(swarm.posts('/bzz')[0]!.body)
       check('Swarm was sent exactly the files of the folder that was announced', (await buildDag(uploaded)).root.toString() === kept.cid)
 

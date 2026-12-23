@@ -94,6 +94,15 @@ function keysBesideDataOut (type: Integration['type'], uses: readonly PlannedUse
 export const holdsWalletAndWeb = (type: Integration['type'], uses: readonly PlannedUse[]): boolean => HOLDS_WALLET_AND_WEB.has(type) && keysBesideDataOut(type, uses).length > 0
 
 /**
+ * Whether `next` reaches what `held`, the uses the person accepted before, did not: the person's keys, addresses or payments through a code it did not use (one the browser holds
+ * no definition of counts, since what it reaches is not known), or those beside what can send data out. A question that adds either is the person's to answer.
+ */
+export function reachGrew (type: Integration['type'], held: readonly PlannedUse[], next: readonly PlannedUse[]): boolean {
+  const added = next.filter((use) => !held.some((before) => before.code === use.code))
+  return added.some((use) => use.reachesKeys || !use.defined) || (keysBesideDataOut(type, next).length > 0 && keysBesideDataOut(type, held).length === 0)
+}
+
+/**
  * A program runs for an AI model only: a declaration that names one is refused unless every code it provides is a model node's and Orivon's own. What a code of a third
  * party is for is its definer's word, so an integration could define one of its own and call it a model's. A code this build holds no definition of is no model's.
  */

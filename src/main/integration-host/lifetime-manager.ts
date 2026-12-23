@@ -88,6 +88,8 @@ export interface LifetimeDeps {
   readonly strikes?: Strikes
   /** The name the person knows an integration by, which a failing one's words begin with when it reports itself. */
   readonly nameOf?: (principal: Principal) => string | undefined
+  /** Whether the registry says an integration is an AI agent: what it states in a bug report is held to numbers and switches. */
+  readonly isAgent?: (principal: Principal) => boolean
   /** How long every host that was not given Background execution may go unused; left out, each host's own (`HostSpec.idleMs`). */
   readonly idleMs?: number
   /** Which hosts are answering a call; the channels' own when left out. */
@@ -148,7 +150,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   /** What each integration says of itself, counted apart from the strikes against its host. */
   const reports = createConditionReports({ now, nameOf: deps.nameOf ?? (() => undefined), setTimer, log })
   /** What each integration last said a bug report states of it. */
-  const facts = createReportFactStore({ log, now })
+  const facts = createReportFactStore({ log, now, ...(deps.isAgent === undefined ? {} : { isAgent: deps.isAgent }) })
   const logFailure = (error: unknown): void => { log(`[integration-host] starting a background host failed: ${String(error)}`) }
 
   const announce = (principal: Principal): void => {

@@ -4,7 +4,7 @@ import type { AgentFloor } from '../../../standards/floors.js'
 import { AGENT_MODES, callVerdict, composedReadAsks, DEFAULT_AGENT_MODE, isAgentMode, MODE_WORDS, planCardShown, staysHere } from '../modes.js'
 import type { AgentMode, CallVerdict } from '../modes.js'
 
-const FLOORS: readonly AgentFloor[] = ['free', 'gate', 'own-sheet']
+const FLOORS: readonly AgentFloor[] = ['free', 'gate', 'own-sheet', 'each-call']
 const EFFECTS = ['none', 'local', 'network', 'account'] as const
 
 /** Every cell of the table: the verdict of a mode for a floor and an effect. */
@@ -12,22 +12,26 @@ const TABLE: Readonly<Record<AgentMode, Readonly<Record<AgentFloor, Readonly<Rec
   manual: {
     free: { none: 'go', local: 'go', network: 'go', account: 'go' },
     gate: { none: 'ask', local: 'ask', network: 'ask', account: 'ask' },
-    'own-sheet': { none: 'ask', local: 'ask', network: 'ask', account: 'ask' }
+    'own-sheet': { none: 'ask', local: 'ask', network: 'ask', account: 'ask' },
+    'each-call': { none: 'ask', local: 'ask', network: 'ask', account: 'ask' }
   },
   edits: {
     free: { none: 'go', local: 'go', network: 'go', account: 'go' },
     gate: { none: 'go', local: 'go', network: 'ask', account: 'ask' },
-    'own-sheet': { none: 'ask', local: 'ask', network: 'ask', account: 'ask' }
+    'own-sheet': { none: 'ask', local: 'ask', network: 'ask', account: 'ask' },
+    'each-call': { none: 'ask', local: 'ask', network: 'ask', account: 'ask' }
   },
   plan: {
     free: { none: 'go', local: 'go', network: 'go', account: 'go' },
     gate: { none: 'refuse', local: 'refuse', network: 'refuse', account: 'refuse' },
-    'own-sheet': { none: 'refuse', local: 'refuse', network: 'refuse', account: 'refuse' }
+    'own-sheet': { none: 'refuse', local: 'refuse', network: 'refuse', account: 'refuse' },
+    'each-call': { none: 'refuse', local: 'refuse', network: 'refuse', account: 'refuse' }
   },
   auto: {
     free: { none: 'go', local: 'go', network: 'go', account: 'go' },
     gate: { none: 'go', local: 'go', network: 'go', account: 'go' },
-    'own-sheet': { none: 'go', local: 'go', network: 'go', account: 'go' }
+    'own-sheet': { none: 'go', local: 'go', network: 'go', account: 'go' },
+    'each-call': { none: 'ask', local: 'ask', network: 'ask', account: 'ask' }
   }
 }
 
@@ -46,7 +50,7 @@ describe('what a call gets in each mode', () => {
   })
 
   it('never lets Edit automatically skip the Account\'s or the payment\'s question, whatever the effect', () => {
-    for (const effect of [...EFFECTS, 'something-new']) expect(callVerdict('edits', 'own-sheet', effect)).toBe('ask')
+    for (const effect of [...EFFECTS, 'something-new']) for (const floor of ['own-sheet', 'each-call'] as const) expect(callVerdict('edits', floor, effect)).toBe('ask')
   })
 
   it('leaves a free call to its grant in every mode, with no question and no refusal', () => {
@@ -98,7 +102,7 @@ describe('the modes and their words', () => {
     }
   })
 
-  it('say that Auto still leaves the Account\'s and the payment\'s own sheets', () => {
-    expect(MODE_WORDS.auto.line).toMatch(/Account and payment sheets/)
+  it('say that signing and paying still ask in Auto, whoever answers them', () => {
+    expect(MODE_WORDS.auto.line).toMatch(/Signing and paying still ask you each time/)
   })
 })

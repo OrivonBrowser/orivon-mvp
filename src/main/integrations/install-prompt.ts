@@ -58,7 +58,7 @@ export interface PromptItem {
 /** The mark of a question about an integration that holds both the wallet and the web, from all it would hold: an update's question lists only what is new. */
 export const walletAndWebOf = (type: IntegrationType, uses: readonly PlannedUse[]): Pick<PromptItem, 'walletAndWeb'> => holdsWalletAndWeb(type, uses) ? { walletAndWeb: true } : {}
 
-/** What the question says of an AI agent that holds both. True in every mode of the agent: no mode answers the Account's or the payment's own sheet (`../agent-floor/modes.ts`). */
+/** What the question says of an AI agent that holds both. True in every mode of the agent and of every code: the Account's or the payment's own sheet asks, and where neither does, the agent's confirmation, which no mode answers (`../agent-floor/gate.ts`). */
 const WALLET_AND_WEB_WORDS = 'can read the web and ask you to sign or pay: every payment and signature still needs your press.'
 
 const walletAndWebFacts = (list: readonly PromptItem[]): string[] => list.filter((item) => item.walletAndWeb === true).map((item) => `${list.length === 1 ? 'It' : item.name} ${WALLET_AND_WEB_WORDS}`)

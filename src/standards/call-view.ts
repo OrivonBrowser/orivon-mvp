@@ -4,6 +4,7 @@
 
 import { agentFloor, type AgentFloor, type Section } from './floors.js'
 import type { ArgSpec, DecoderSpec, StandardModule } from './module-format.js'
+import { hasOwnSheet } from './own-sheet.js'
 import type { StandardRegistryView } from './registry.js'
 
 export interface CallView {
@@ -43,6 +44,6 @@ export function callViewOf (registry: Pick<StandardRegistryView, 'lookup' | 'des
     effect: spec.effect,
     args: spec.args,
     decoder: module.decoder as DecoderSpec | undefined,
-    floor: agentFloor(group.section, spec.effect)
+    floor: agentFloor(group.section, spec.effect, hasOwnSheet(module, spec.group))
   }
 }

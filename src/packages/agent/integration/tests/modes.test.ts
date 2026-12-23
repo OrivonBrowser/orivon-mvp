@@ -13,6 +13,7 @@ const ASKED_LINE = 'The person confirms each call of it, and you declare it with
 const local: ToolAsks = { floor: 'gate', effect: 'local', base: 'add of IPFS_0_2: Keep.' }
 const network: ToolAsks = { floor: 'gate', effect: 'network', base: 'pin of IPFS_0_2: Pin.' }
 const sheet: ToolAsks = { floor: 'own-sheet', effect: 'account', base: 'sign of ACCOUNT_0_1: Sign.' }
+const eachCall: ToolAsks = { floor: 'each-call', effect: 'account', base: 'setRecord of NAMES_0_2: Change a name.' }
 
 describe('the instructions of each mode', () => {
   it('say Manual as the plan instructions always said it, and each other mode in words of its own', () => {
@@ -39,7 +40,7 @@ describe('the instructions of each mode', () => {
     expect(words).toContain('asks you to plan more')
   })
 
-  it('tell Auto that nothing asks of its own, that the Account and payment still ask, and to do only what the person asked', () => {
+  it('tell Auto that nothing asks of its own, that signing and paying still ask, and to do only what the person asked', () => {
     const words = modeInstructions('auto')
     expect(words).toContain('Auto mode')
     expect(words).toContain('asks nothing of its own')
@@ -62,17 +63,18 @@ describe('the instructions of each mode', () => {
 
 describe('the line a tool says about what its calls ask', () => {
   it('is the old line in Manual, for every tool that asks', () => {
-    for (const asks of [local, network, sheet]) expect(toolWords('manual', asks)).toBe(`${asks.base} ${ASKED_LINE}`)
+    for (const asks of [local, network, sheet, eachCall]) expect(toolWords('manual', asks)).toBe(`${asks.base} ${ASKED_LINE}`)
   })
 
   it('follows the verdict of the gate: Edit automatically says nothing for a call that stays here and the old line for one that leaves', () => {
     expect(toolWords('edits', local)).toBe(local.base)
     expect(toolWords('edits', network)).toBe(toolWords('manual', network))
     expect(toolWords('edits', sheet)).toBe(toolWords('manual', sheet))
+    expect(toolWords('edits', eachCall)).toBe(toolWords('manual', eachCall))
   })
 
   it('says in Plan that a call changes something, is refused with no question and is not to be tried before the plan is approved', () => {
-    for (const asks of [local, network, sheet]) {
+    for (const asks of [local, network, sheet, eachCall]) {
       const words = toolWords('plan', asks)
       expect(words).toContain('in Plan mode a call of it is refused with no question')
       expect(words).not.toContain('confirms each call')
@@ -84,11 +86,13 @@ describe('the line a tool says about what its calls ask', () => {
     expect(toolWords('auto', network)).toBe(network.base)
     expect(toolWords('auto', sheet)).toContain('still confirms each call of it on their Account\'s or payment sheet')
     expect(toolWords('auto', sheet)).not.toContain('plan tool')
+    expect(toolWords('auto', eachCall)).toBe(`${eachCall.base} The person still confirms each call of it.`)
+    expect(toolWords('auto', { ...eachCall, asked: ' Name the calls in your plan first.' })).toBe(toolWords('auto', eachCall))
   })
 
   it('is decided by the one rule the gate answers a call with, so the words and the questions cannot disagree', () => {
     for (const mode of AGENT_MODES) {
-      for (const asks of [local, network, sheet]) {
+      for (const asks of [local, network, sheet, eachCall]) {
         const verdict = callVerdict(mode, asks.floor, asks.effect)
         const words = toolWords(mode, asks)
         expect(words.includes('confirms each call'), `${mode} ${asks.effect} ${verdict}`).toBe(verdict === 'ask' || (verdict === 'go' && asks.floor === 'own-sheet'))
