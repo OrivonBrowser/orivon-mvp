@@ -106,10 +106,10 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   }, integrationActionsOf(ctx), (path) => { tabs.openInternal('report', path) })
 
   // The wallet popover reads this process's wallet when it is opened: the account, its main addresses and what they hold.
-  // The node it waits for is the first row that is on for the code its reads go through, as the row's own health says how it is doing.
-  const ethNodeWord = (): NodeWord => nodeWordOf('ETH_NET_0_1', ctx.integrations?.entries() ?? [], ctx.integrationHealth)
+  // The node it waits for is the first row that is on for the module that proves a coin's reads, as the row's own health says how it is doing.
+  const nodeWord = (module: string): NodeWord => nodeWordOf(module, ctx.integrations?.entries() ?? [], ctx.integrationHealth)
   const wallet = createWalletPopover(win, win.contentView,
-    walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), ethNode: ethNodeWord, copy: (text) => { clipboard.writeText(text) } }),
+    walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), nodeWord, copy: (text) => { clipboard.writeText(text) } }),
     {
       // Only a page the shell has parses, so an address of a page that is not there opens nothing.
       openPage: (address) => {

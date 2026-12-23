@@ -30,6 +30,8 @@ export interface CoinFile {
   /** The lists of a page's window an entry for the coin may be added to (`announce` of a door). */
   readonly lists: readonly string[]
   readonly requires: CoinRequires
+  /** The network module whose nodes can prove what is read of the coin; none for a coin whose reads a node is only taken at its word for. */
+  readonly provenBy?: string
 }
 
 /** One form of invoice: how its text is written (`bolt11`), and the asset a payment of one is of, by the code and the name an order writes. */
@@ -70,11 +72,14 @@ export function validateCoin (input: unknown): { readonly ok: true, readonly fil
   const errors: string[] = []
   const file = typeof input === 'object' && input !== null && !Array.isArray(input) ? input as Record<string, unknown> : undefined
   if (file === undefined) return { ok: false, errors: ['the file is not an object'] }
-  for (const key of Object.keys(file)) if (!['format', 'code', 'payloadTypes', 'formats', 'invoices', 'names', 'lists', 'requires'].includes(key)) errors.push(`${key} is not a field of a coin file`)
+  for (const key of Object.keys(file)) if (!['format', 'code', 'payloadTypes', 'formats', 'invoices', 'names', 'lists', 'requires', 'provenBy'].includes(key)) errors.push(`${key} is not a field of a coin file`)
   if (file['format'] !== COIN_FORMAT) errors.push(`format is not ${COIN_FORMAT}`)
   const code = file['code']
   const parsed = typeof code === 'string' ? parseStandardCode(code) : null
   if (typeof code !== 'string' || parsed === null || parsed.definer !== undefined) errors.push('code is not a code of Orivon\'s own')
+  const provenBy = file['provenBy']
+  const node = typeof provenBy === 'string' ? parseStandardCode(provenBy) : null
+  if (provenBy !== undefined && (node === null || node.definer !== undefined)) errors.push('provenBy is not a code of Orivon\'s own')
   const payloadTypes = listOf(file['payloadTypes'], WORD, 'payloadTypes', errors)
   if (payloadTypes.some((type) => DIGEST.test(type))) errors.push('payloadTypes names a digest type, which no coin may')
   const formats = file['formats'] === undefined ? [] : listOf(file['formats'], FORMAT, 'formats', errors, 0)
@@ -94,6 +99,6 @@ export function validateCoin (input: unknown): { readonly ok: true, readonly fil
   if (errors.length > 0) return { ok: false, errors }
   return {
     ok: true,
-    file: { format: COIN_FORMAT, code: code as string, payloadTypes, formats, ...(invoices === undefined ? {} : { invoices }), names, lists, requires: { scheme: requires['scheme'] as string, capabilities, keyList, ...(reserved === undefined || reserved.length === 0 ? {} : { reserved }) } }
+    file: { format: COIN_FORMAT, code: code as string, ...(provenBy === undefined ? {} : { provenBy: provenBy as string }), payloadTypes, formats, ...(invoices === undefined ? {} : { invoices }), names, lists, requires: { scheme: requires['scheme'] as string, capabilities, keyList, ...(reserved === undefined || reserved.length === 0 ? {} : { reserved }) } }
   }
 }

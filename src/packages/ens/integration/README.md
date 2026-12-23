@@ -10,6 +10,7 @@
 | `use-nodes.ts` | The person's Ethereum nodes as one entry of an `EthNetSelection`, read through the `ETH_NET_0_1_READONLY` handle of the call, and the tally of which reads were proven |
 | `resolver.ts`, `resolver-pick.ts`, `chain-read.ts`, `contenthash-forms.ts`, `name.ts` | The records of a name: ENSIP-15 normalisation, the Universal Resolver, the contenthash decoded |
 | `pay-to.ts`, `owner.ts` | The account a name is paid to on a coin, and the account that controls it |
+| `coin-types.ts` | The coins a name can be paid on and the account of each, from text and from the bytes ENSIP-9 stores: the package's own copy of the check core keeps as data (`src/standards/pay-accounts.json`) |
 | `records-answer.ts` | The records as `NAMES_0_1` writes them |
 
 **Not tied to Electron.** Durable. **What it may import.** Core's generic machinery (`src/protocols/resolution/`, `src/contracts/`); never `electron`, `node:*`, `src/main/` or another package.

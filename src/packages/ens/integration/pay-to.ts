@@ -8,7 +8,7 @@ import { mostSpecificFailure, ResolutionError } from '../../../protocols/resolut
 import type { AnsweredBy } from '../../../protocols/resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../../../protocols/resolution/timing.js'
 import { subDeadlineMs } from '../../../protocols/resolution/walk.js'
-import { isPayableCoinType, recipientFromBytes } from '../../../protocols/resolution/coin-types.js'
+import { isPayableCoinType, recipientFromBytes } from './coin-types.js'
 import { answeredBy } from '../../../protocols/resolution/eth-net-selection.js'
 import type { EthNetEntry, EthNetSelection } from '../../../protocols/resolution/eth-net-selection.js'
 import { ensNameFromHost } from './name.js'

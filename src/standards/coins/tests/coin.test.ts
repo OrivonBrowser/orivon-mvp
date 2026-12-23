@@ -5,6 +5,12 @@ import { validateCoin } from '../coin.js'
 const good = { format: 'orivon-coin/1', code: 'ETH_0_1', payloadTypes: ['eth-transaction'], requires: { scheme: 'secp256k1-ecdsa', capabilities: ['sign'], keyList: ['m/44\'/60\'/{*}'] } }
 
 describe('the coin files', () => {
+  it('name the module that proves a coin\'s reads for Ethereum alone, and refuse a module that is no code of Orivon\'s own', () => {
+    expect(COIN_FILES.flatMap((file) => file.provenBy === undefined ? [] : [[file.code, file.provenBy]])).toEqual([['ETH_0_1', 'ETH_NET_0_1']])
+    expect(validateCoin({ ...good, provenBy: 'ETH_NET_0_1' })).toMatchObject({ ok: true, file: { provenBy: 'ETH_NET_0_1' } })
+    for (const provenBy of ['https://node.example', 7, null]) expect(validateCoin({ ...good, provenBy }).ok, String(provenBy)).toBe(false)
+  })
+
   it('are one for each code the wallet signs for, in the order its rows start in', () => {
     expect(COIN_CODES).toEqual(['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'])
     expect(COIN_FILES.every((file) => file.format === 'orivon-coin/1')).toBe(true)

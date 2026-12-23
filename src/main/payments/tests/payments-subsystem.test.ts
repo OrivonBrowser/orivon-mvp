@@ -200,7 +200,7 @@ describe('what the person holds for a payment, after a refund went to an address
       const offer = compatibleAccounts(sources, 'BTC_0_1')[0]?.offer
       const account = offer === undefined ? undefined : wallet.service.accountOf(offer.entryId)
       if (offer === undefined || account === undefined) throw new Error('no account')
-      const derive = createDeriver(sources, { entryId: offer.entryId, accountId: offer.summary.id }, account)
+      const derive = createDeriver(sources, { entryId: offer.entryId, accountId: offer.summary.id }, account, wallet.service.speller)
       const read = await Promise.all(mainIndexes(wallet.triage.state(), 'BTC_0_1').map(async (index) => (await derive('BTC_0_1', index))?.address))
       expect(read).toContain(refund.address)
       expect(read).not.toContain(own[1])

@@ -91,6 +91,8 @@ export interface InstalledCryptos {
   readonly nameOf: (code: StandardCode) => string | undefined
   /** The same of a row that may not be the active one yet, asked on the wallet's own behalf. */
   readonly clientCandidate: (row: IntegrationEntry) => CryptoClient | undefined
+  /** What spells a key of `code` for the wallet's own views, the active installed Crypto asked on the wallet's own behalf; undefined with none that may answer now. */
+  readonly speller: (code: string) => Pick<CryptoClient, 'addressFromKey'> | undefined
   /** Calls `listener` when a list's description changes after the wallet read it. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
 }
@@ -296,6 +298,10 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     nameOf (code) {
       const row = activeFor(effective(deps.entries()), 'crypto', code)
       return row === undefined || row.builtIn ? undefined : row.name
+    },
+    speller (code) {
+      const row = activeFor(effective(deps.entries()), 'crypto', code)
+      return row === undefined || row.builtIn || !usable(row) ? undefined : clientOf(row, undefined)
     },
     clientCandidate (row) {
       // With no address remembered: this is asked to compare spellings, and what was spelled before an update is not what the files in place spell.

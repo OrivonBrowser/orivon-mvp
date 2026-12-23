@@ -112,6 +112,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const service = createWalletService({
     entries: () => cryptos.effective(integrations.entries()),
     installed: cryptos.offers,
+    speller: (code) => cryptos.speller(code),
     accounts: () => installedAccountsOf(ctx).sources(),
     firstReadsEnd: installedAccountsOf(ctx).firstReadsEnd,
     triage: wallet.triage,

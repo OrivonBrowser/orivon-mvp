@@ -1,0 +1,4 @@
+[
+  { "coinTypes": [[60, 60], [2147483650, 4294967295]], "shape": "checksummed-hex-20" },
+  { "coinTypes": [[0, 0]], "shape": "output-script-address", "network": { "bech32": "bc", "pubKeyHash": 0, "scriptHash": 5, "wif": 128 } }
+]

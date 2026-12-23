@@ -61,6 +61,11 @@ export const windowNamesOf = (codes: readonly string[]): readonly string[] => co
 /** The lists of a page's window a Crypto of `codes` may add an entry to. */
 export const windowListsOf = (codes: readonly string[]): readonly string[] => codes.flatMap((code) => coinFile(code)?.lists ?? [])
 
+/** The network module whose nodes can prove the reads of `code`, or undefined when none does. */
+export function provenByOf (code: string): string | undefined {
+  return coinFile(code)?.provenBy
+}
+
 /** The keys a Crypto of `code` asks for, or undefined for a code with no file. */
 export function requiresOf (code: string): CoinRequires | undefined {
   return coinFile(code)?.requires
