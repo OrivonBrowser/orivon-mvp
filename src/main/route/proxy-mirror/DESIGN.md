@@ -49,6 +49,8 @@ to send it. A load refused because nothing could be told is made again in the sa
 ([`../../sad-tab/load-error-watch.ts`](../../sad-tab/load-error-watch.ts)). After three failed reads in a row the log says the settings
 cannot be read and a name no longer starts a read of its own; neither Chromium's answer for ordinary addresses nor an earlier run's
 reading stands in, since a script turned on since, or one that answers `DIRECT` for those addresses, would be shown the name.
+Where the bridge listens, unreadable settings are carried by it instead, and it sends a name on the integration path to the name
+chain, never to the proxy.
 
 **Where `reg.exe` is blocked, PowerShell reads the registry.** The policy "Prevent access to registry editing tools"
 (`DisableRegistryTools`), common on company and school computers, makes `reg.exe` answer every query with exit code 1, which reads as

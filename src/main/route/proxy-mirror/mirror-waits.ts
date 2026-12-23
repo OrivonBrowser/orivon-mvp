@@ -36,7 +36,7 @@ export function createMirrorWaits (deps: ReadRetryDeps): {
     count: (failedNow) => {
       clearTimeout(again)
       failed = failedNow ? failed + 1 : 0
-      if (failed === FAILS_FOR_GOOD) deps.log(`[route] proxy settings: cannot be read (${deps.source}), so a name Orivon serves opens only once a read works, the proxy is off, or through a tunnel`)
+      if (failed === FAILS_FOR_GOOD) deps.log(`[route] proxy settings: cannot be read (${deps.source}), so a name Orivon serves opens through the bridge or a tunnel, or once a read works or the proxy is off`)
       const wait = failedNow ? RETRY_AFTER_MS[failed - 1] : undefined
       if (wait === undefined || deps.stopped()) return
       again = setTimeout(() => { void deps.refresh() }, wait) // orivon:floating-ok -- refresh never rejects
