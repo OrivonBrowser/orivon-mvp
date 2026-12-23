@@ -72,7 +72,7 @@ const POLICY_KEY = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policie
 
 export const registryToolsOffCommands = (value) => [powershell(`New-Item -Path '${POLICY_KEY}' -Force | Out-Null; Set-ItemProperty -Path '${POLICY_KEY}' -Name DisableRegistryTools -Type DWord -Value ${String(value)}`)]
 /** By PowerShell: the policy keeps reg.exe from taking itself away. */
-export const registryToolsOnCommands = () => [powershell(`Remove-ItemProperty -Path '${POLICY_KEY}' -Name DisableRegistryTools -ErrorAction SilentlyContinue`)]
+export const registryToolsOnCommands = () => [powershell(`Remove-ItemProperty -Path '${POLICY_KEY}' -Name DisableRegistryTools -ErrorAction SilentlyContinue; exit 0`)]
 
 /** What `reg query` of a key every user has comes to now: the proof that the setting took. */
 export function regQueryExit () {
