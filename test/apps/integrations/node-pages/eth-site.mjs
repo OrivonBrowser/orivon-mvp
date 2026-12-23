@@ -31,7 +31,11 @@ export const NODE_ADDRESSES = Object.freeze({
   askHistoryPlain: '0x00000000000000000000000000000000000000e0',
   /** The node declines the reading with words for the asker beside its reason, or reaches a limit it keeps with words for the asker. */
   refuseSaying: '0x00000000000000000000000000000000000000e1',
-  limitSaying: '0x00000000000000000000000000000000000000e2'
+  limitSaying: '0x00000000000000000000000000000000000000e2',
+  /** The Worker that holds this node spins, reaches what it is not handed, and names what is left of its realm. */
+  spin: '0x00000000000000000000000000000000000000e3',
+  reach: '0x00000000000000000000000000000000000000e4',
+  left: '0x00000000000000000000000000000000000000e5'
 })
 
 /** The accounts eth/node.js holds a balance for that a spec reads as the right one (`held`) and in a form the standard does not allow, and the balance each answers with: the same addresses and forms as gnosis-site.mjs. */

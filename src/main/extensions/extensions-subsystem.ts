@@ -14,8 +14,10 @@ import type { Session } from 'electron'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { publishExtensions } from '../registry.js'
 import { readRegistry } from './registry-runner.js'
+import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
 import { refreshBundledExtensions } from './package-extensions.js'
+import { armFirstPageHold, firstPageHold } from './first-page-hold-runner.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
 import { installFromSite, recordSiteCheck, updateFromSite } from './install-site-runner.js'
@@ -231,7 +233,8 @@ export const extensionsSubsystem: Subsystem = {
     const startList = indexRevocations(revocationsInForce(userDataPath, bundledRevocations(), (message) => { console.warn(message) }))
     const reasonFor: ReasonFor = (subject) => ctx.integrations === undefined ? startList.reasonFor(subject) : ctx.integrations.revocationFor(subject)
 
-    const install: InstallContext = { userDataPath, session: session.defaultSession, prompt: createExtensionInstallPrompt(), prefs, privateSession: ctx.privateSession, pinInstalled: () => shellServices()?.settings.get('extensions.pinInstalled') === true, clearExtensionStorage: async (id, target) => { await clearChromeStorage(target ?? session.defaultSession, id) }, profileSessions: profileExtensionSessions, closeSidePanels, codeGrants: createExtensionCodeGrants(() => ctx.broker, () => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards), undefined, forgetCodeFiles), entries: createExtensionEntries(() => ctx.integrations) }
+    const blockerInstalling = armFirstPageHold(session.defaultSession, userDataPath, currentDefaultProfileDir(), startsFromDefaultProfile())
+    const install: InstallContext = { loading: blockerInstalling, userDataPath, session: session.defaultSession, prompt: createExtensionInstallPrompt(), prefs, privateSession: ctx.privateSession, pinInstalled: () => shellServices()?.settings.get('extensions.pinInstalled') === true, clearExtensionStorage: async (id, target) => { await clearChromeStorage(target ?? session.defaultSession, id) }, profileSessions: profileExtensionSessions, closeSidePanels, codeGrants: createExtensionCodeGrants(() => ctx.broker, () => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards), undefined, forgetCodeFiles), entries: createExtensionEntries(() => ctx.integrations) }
     const turnOffRevoked = async (): Promise<readonly string[]> => await turnOffRevokedExtensions({ list: () => readRegistry(userDataPath), reasonFor, turnOff: async (id) => { await setEnabled(install, id, false) } })
     const preloadPath = join(import.meta.dirname, '../preload/web-store.js')
 
@@ -245,11 +248,13 @@ export const extensionsSubsystem: Subsystem = {
         // windows; every install route refuses there, and the store page's hook still starts (below).
         await loadEnabledExtensions(userDataPath, reasonFor)
         await turnOffRevoked()
+        firstPageHold.loadingEnded()
         // Started in every runtime: a store tab in a private window must never reach the native
         // `chrome.webstorePrivate`. In a private one installs are denied inside it.
         const started = await startWebStore(install, preloadPath)
         settle(ctx.privateSession ? refusingStore : started)
       } catch (error) {
+        firstPageHold.loadingEnded()
         settle(refusingStoreWith(START_FAILED_REASON))
         throw error
       }

@@ -44,6 +44,7 @@ import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
 import { startSecretOf } from './secret.js'
 import { startPageNode } from './start.js'
+import { extraRootsOf } from './extra-roots.js'
 import { createOpenPortChoice } from './open-port-choice.js'
 import { createPunchPort } from './punch-port.js'
 import { createPublishPort } from './publish-port.js'
@@ -117,7 +118,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
       await clock.refresh()
       await publishing.settle()
       const start = { apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }
-      const running = standIn ? standInRun() : await startPageNode(start, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin }, clockLead: clock.nodeLead })
+      const running = standIn ? standInRun() : await startPageNode(start, { fs, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin }, clockLead: clock.nodeLead, extraRoots: await extraRootsOf(async (path) => await fetch(path)) })
       // A node that starts has forgotten the records it kept for sites: each is put to it again.
       names.nodeReady()
       return running

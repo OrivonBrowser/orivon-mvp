@@ -28,6 +28,8 @@ export interface ShippedExtension {
   readonly folder: string
   /** That folder's path: the extension is loaded from it, where it is. */
   readonly path: string
+  /** For a content blocker: the `webRequest` event whose listener it registers once it filters. Pages wait for it. */
+  readonly readyWhenListening?: string
 }
 
 const DECLARATION_ID = /^[a-z][a-z0-9-]*$/
@@ -49,7 +51,7 @@ export function parseShippedExtensions (text: string, dir: string, report: (prob
   const found: ShippedExtension[] = []
   for (const entry of listed as unknown[]) {
     const item = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
-    const { file, name, declaration, sha256 } = item
+    const { file, name, declaration, sha256, readyWhenListening } = item
     const carrier = item['package']
     if (typeof file !== 'string' || !/^[\w-][\w.-]*\.crx$/.test(file) || file.includes('..') || typeof name !== 'string') {
       report('a bundled extensions entry has no usable file or name')
@@ -60,7 +62,7 @@ export function parseShippedExtensions (text: string, dir: string, report: (prob
       continue
     }
     const folder = file.slice(0, -'.crx'.length)
-    found.push({ package: carrier, declaration, name, sha256, folder, path: join(dir, 'extensions', folder) })
+    found.push({ package: carrier, declaration, name, sha256, folder, path: join(dir, 'extensions', folder), ...(typeof readyWhenListening === 'string' ? { readyWhenListening } : {}) })
   }
   return found
 }

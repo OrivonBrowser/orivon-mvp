@@ -188,10 +188,10 @@ async function openApps (): Promise<Page> {
 it('[app:app-tunnel-from-the-menu] the site\'s row in Settings, Web3sites, has the same three choices, and a choice made in one is the one the other shows', async () => {
   if (findPopup() !== undefined) await chrome.click('#tunnel-btn')
   await delay(300)
-  // The menu left the app on no tunnel; the row says so and offers Off, Nym and Your proxy.
+  // The menu left the app on no tunnel; the row says so and offers Off, Your proxy and Nym, an installed tunnel named with its site.
   const settings = await openApps()
   expect(await settings.locator(CARD_CHOICE).inputValue()).toBe('')
-  expect(await settings.locator(`${CARD_CHOICE} option`).allTextContents()).toEqual(['Off', 'Nym', 'Your proxy'])
+  expect(await settings.locator(`${CARD_CHOICE} option`).allTextContents()).toEqual(['Off', 'Your proxy', 'Nym mixnet · from nym.orivon.eth'])
   await shoot(app, chrome, settings, 'app-tunnel-card')
   await settings.locator(CARD_CHOICE).selectOption('socks5')
   expect(await waitFor(async () => await settings.locator(CARD_CHOICE).inputValue() === 'socks5')).toBe(true)

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -143,6 +144,18 @@ describe.skipIf(!posix)('a door to the declared programs', () => {
     const read = await door.read(id)
     const child = Number('lines' in read ? read.lines[0] : NaN)
     expect(await eventually(() => !alive(child))).toBe(true)
+  })
+
+  it.runIf(process.platform === 'linux')('takes a program that ended and was not collected yet as ended', async () => {
+    // The shell becomes a program that collects no child, so the one that exits stays in the process table.
+    const parent = spawn('/bin/sh', ['-c', 'sleep 0 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    try {
+      const pid = await new Promise<number>((resolve) => { parent.stdout.once('data', (data) => { resolve(Number(String(data).trim())) }) })
+      expect(await eventually(() => !alive(pid))).toBe(true)
+      expect(alive(parent.pid!)).toBe(true)
+    } finally {
+      parent.kill('SIGKILL')
+    }
   })
 
   const deaf = async (held: ReturnType<typeof doorOf>): Promise<number> => {

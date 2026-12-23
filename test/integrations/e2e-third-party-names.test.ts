@@ -13,8 +13,8 @@ import { endingsWords } from '../../src/main/consent/name-endings.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { builtInResolverName, isPacketRow } from '../support/preinstalled-packets.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { evaluateRetrying, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shellTabViews } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -122,7 +122,7 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       await clickAddressBarRetrying(chrome, `https://${NAME}/`)
       const opened = await waitForTab(chrome, { title: 'third-party names fixture' }, 60_000)
       check(`the name opens (${JSON.stringify(opened.info)})`, opened.ok)
-      const [view] = tabViews(app, chrome)
+      const [view] = await shellTabViews(app, chrome)
       const body = view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText)
       check(`the page the resolver named opens (${body})`, body.includes("opened from a resolver's answer"))
 
