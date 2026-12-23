@@ -196,7 +196,7 @@ describe('a send the site was told had failed, shown by a node afterwards', () =
     expect(item).toMatchObject({ status: 'done', actions: ['dismiss'] })
     expect(item?.now).toBe('Done: a node says this payment is in a block and went through. Orivon could not check it, because the block is too old.')
     expect(run.logs.join('\n')).toMatch(/was paid by the word of a node/)
-    const next = launch(run.file().payments, { advance: (state) => state })
+    const next = launch(run.file().payments as unknown as Parameters<typeof launch>[0], { advance: (state) => state })
     next.runner.resume()
     await next.runner.settled()
     expect(next.runner.view().items[0]).toMatchObject({ status: 'done', now: item?.now })
