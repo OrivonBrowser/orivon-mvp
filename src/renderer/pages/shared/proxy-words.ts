@@ -27,8 +27,8 @@ export function resultOf (reply: unknown): ProxyTestResult {
 /** The result in words for the person, about the tunnel rather than the protocol. */
 export function proxyTestWords (result: ProxyTestResult): string {
   if ('tunnel' in result) {
-    if (result.ok) return `${result.tunnel} started in ${String(Math.max(1, Math.round(result.ms / 1000)))} s.`
-    return result.detail === '' ? `${result.tunnel} could not start.` : `${result.tunnel} could not start: ${result.detail}`
+    if (result.ok) return `${result.tunnel} carried a connection in ${String(Math.max(1, Math.round(result.ms / 1000)))} s.`
+    return result.detail === '' ? `${result.tunnel} did not carry a connection.` : `${result.tunnel} did not carry a connection: ${result.detail}`
   }
   if (result.ok) return result.authentication === 'password' ? 'The tunnel answered. Orivon signs in to it for you, with a different name for each site.' : 'The tunnel answered.'
   switch (result.reason) {
