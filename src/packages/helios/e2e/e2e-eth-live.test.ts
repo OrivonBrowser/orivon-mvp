@@ -8,7 +8,7 @@
 // bad networks, one named site and one try (scripts/ci/eth-canary-network.mjs).
 //
 //   node scripts/build/build-e2e.mjs && ORIVON_ETH_LIVE=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/helios/e2e/e2e-eth-live.test.ts
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import type { ElectronApplication, Request, Response } from 'playwright'

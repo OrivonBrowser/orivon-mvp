@@ -1,6 +1,6 @@
 import { stat } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createQuad9Fallback, probeWithin, QUAD9_CHECK_MS, QUAD9_PATIENT_TIMEOUT_MS, QUAD9_PROBE_TIMEOUT_MS, QUAD9_RETRY_MS } from '../secure-dns-fallback.js'
+import { ONLINE_POLL_MS, createQuad9Fallback, probeWithin, QUAD9_CHECK_MS, QUAD9_PATIENT_TIMEOUT_MS, QUAD9_PROBE_TIMEOUT_MS, QUAD9_RETRY_MS } from '../secure-dns-fallback.js'
 import type { Quad9FallbackDeps } from '../secure-dns-fallback.js'
 import { secureDnsOptions } from '../secure-dns.js'
 
