@@ -4,20 +4,25 @@
 import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { parseTransaction } from 'viem'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { encodeUpload } from '../../../packages/ethfs/integration/library/encoding.js'
 import { FakeChain } from '../../../packages/ethfs/integration/library/tests/chain.test-helpers.js'
 import { planWrite, signable } from '../../../packages/ethfs/integration/library/write.js'
 import type { AccountRefusal, SignManyResult, SignRequest } from '../../../wallet/account.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 
+import { FIXTURE_CRYPTO_ID, FIXTURE_CRYPTO_NAME } from './one-path-support.js'
 import { call, nodeAnswers, recordingDoor, sendSeries, seriesOf, storeAsIntegration, transfer, untilEnds } from './series-support.js'
 import type { StoredPlan } from './series-support.js'
 import { codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
-const WORDS = 'Your account returned a signature that does not match its key.'
+const WORDS = `${FIXTURE_CRYPTO_NAME} says the signature does not match the key of your account.`
 const PRINCIPAL = 'integration:https://acct.example#keys'
+
+afterEach(() => { setProblemNoter(() => undefined) })
 
 interface Behaviour {
   /** The place of the signature the Account swaps for another member's: well formed, and wrong. */
@@ -178,14 +183,18 @@ describe('what a signature that fails does to the whole series', () => {
     expect(account.direct()).toBe(0)
   })
 
-  it('counts a lie against an installed Account once, whatever the number of signatures that followed it', async () => {
+  it('counts nobody for a signature the Crypto calls wrong, and notes the Crypto and the Account once, whatever the number of signatures that followed it', async () => {
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
     const fixture = await walletFixture({ newPath: true })
     installed(fixture)
     fixture.auto.answer = 'confirm'
     batching(fixture, { lieAt: 1 })
     await codeOf(sendSeries(fixture, seriesOf(steps(4))))
-    expect(fixture.struck).toHaveLength(1)
-    expect(fixture.struck[0]?.reason).toBe('answered a signature that does not match its key')
+    expect(fixture.struck).toEqual([])
+    expect(noted.map((each) => each.code)).toEqual(['crypto-says-bad-signature'])
+    expect(noted[0]?.detail).toContain(FIXTURE_CRYPTO_ID)
+    expect(noted[0]?.detail).toContain(fixture.log.recent()[0]?.accountEntryId as string)
   })
 
   it('counts nothing against the Account, and marks nothing signed, when the person rejects on the device', async () => {

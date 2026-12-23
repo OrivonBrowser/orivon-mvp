@@ -49,7 +49,8 @@ describe('a Bitcoin payment', () => {
     const signed = await fixture.call('BTC_0_1', 'signTransaction', [built.bytes], { tab }) as { psbt: Uint8Array, txHex: string | null }
     expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
     const [sheet] = fixture.sheets
-    expect(sheet?.spec.verb).toBe('sign a Bitcoin payment')
+    expect(sheet?.spec.verb).toBe('sign with your account')
+    expect(sheet?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a Bitcoin payment', payload: true })
     expect(sheet?.spec.risk).toBe('high')
     const shown = `${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`
     expect(shown).toContain('0.0009 BTC')
@@ -136,7 +137,8 @@ describe('a Bitcoin payment', () => {
     const { fixture, tab } = await ready()
     const signature = await fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }) as string
     expect(signature.length).toBeGreaterThan(40)
-    expect(fixture.sheets[0]?.spec.verb).toBe('sign a message')
+    expect(fixture.sheets[0]?.spec.verb).toBe('sign with your account')
+    expect(fixture.sheets[0]?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a message', payload: true })
     expect(fixture.sheets[0]?.spec.risk).toBe('medium')
     expect(fixture.sheets[0]?.spec.facts.headline).not.toContain('prove it')
     expect(JSON.stringify(fixture.log.recent())).not.toContain('prove it')

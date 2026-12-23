@@ -55,13 +55,14 @@ describe('a personal message', () => {
     expect(sheet?.contents).toBe(tab)
     expect(sheet?.spec).toMatchObject({
       asker: { kind: 'site', origin: SITE, scoreLevel: 3, provider: 'Attila' },
-      verb: 'sign a message',
+      verb: 'sign with your account',
       code: 'ETH_0_1',
       risk: 'medium',
       operationScore: 'not rated',
       // The Ethereum Crypto is the wallet package's: its words are an integration's, drawn quoted.
       body: { kind: 'integration' }
     })
+    expect(sheet?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a message', payload: true })
     expect(sheet?.spec.facts.rows.map((row) => row.label)).toContain('Message')
     const [line] = fixture.log.recent()
     expect(line).toMatchObject({ principal: SITE, accountEntryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId, kind: 'sign', operation: 'eth-personal-message', outcome: 'signed', path: 'm/44\'/60\'/0\'/0/0' })
@@ -120,7 +121,8 @@ describe('typed data and transactions', () => {
     expect(signature).toHaveLength(65)
     const parsed = JSON.parse(typed) as { domain: { name: string, chainId: number }, types: { Mail: Array<{ name: string, type: string }> }, message: { contents: string } }
     expect(await recoverTypedDataAddress({ domain: parsed.domain, types: { Mail: parsed.types.Mail }, primaryType: 'Mail', message: parsed.message, signature: `0x${bytesToHex(signature)}` })).toBe(ETH_ADDRESS_0)
-    expect(fixture.sheets[0]?.spec.verb).toBe('sign typed data')
+    expect(fixture.sheets[0]?.spec.verb).toBe('sign with your account')
+    expect(fixture.sheets[0]?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign typed data', payload: true })
   })
 
   it('fills a transaction from the read-only network reads, shows it decoded and signs it', async () => {

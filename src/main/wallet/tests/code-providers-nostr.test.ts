@@ -23,7 +23,8 @@ describe('a Nostr event', () => {
     const signed = await fixture.call('NOSTR_0_1', 'signEvent', [event('hello')], { tab }) as { pubkey: string, sig: string, content: string }
     expect(signed).toMatchObject({ pubkey: key.hex, content: 'hello' })
     expect(signed.sig).toMatch(/^[0-9a-f]{128}$/)
-    expect(fixture.sheets[0]?.spec).toMatchObject({ verb: 'sign a Nostr event', risk: 'low', code: 'NOSTR_0_1' })
+    expect(fixture.sheets[0]?.spec).toMatchObject({ verb: 'sign with your account', risk: 'low', code: 'NOSTR_0_1' })
+    expect(fixture.sheets[0]?.spec.facts.rows).toContainEqual({ label: 'Asks you to', value: 'sign a Nostr event', payload: true })
     expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'nostr-event', outcome: 'signed' })
     expect(JSON.stringify(fixture.log.recent())).not.toContain('hello')
   })
