@@ -12,12 +12,6 @@ export type NodeRegistry = Pick<StandardRegistryView, 'lookup' | 'groupsFor' | '
 /** An integration that an install tests through a host of its own: a network node, a name resolver or a protocol (each a page or a component), an Account, a Crypto, an Address list, a payment facilitator, a link scheme that reads its links in a page, or a data source that runs as a page. */
 export type PageIntegration = NetworkNodeIntegration | NameResolutionIntegration | DataGatheringIntegration | AccountIntegration | CryptoIntegration | AddressListIntegration | PaymentIntegration | ProtocolIntegration | LinkSchemeIntegration
 
-/** One call to a code of a network a test brings: the function and its arguments. It rejects when the network does not answer. */
-export type CheckNetwork = (fn: string, args: readonly unknown[]) => Promise<unknown>
-
-/** The networks a test brings to the host it starts, by the code the integration uses: the host is answered by them and by nothing of the person's. */
-export type CheckNetworks = Readonly<Record<string, CheckNetwork>>
-
 /** One integration to start for its tests. */
 export interface NodeStart {
   /** The site that offers the page: the origin of its bundle. */
@@ -29,8 +23,6 @@ export interface NodeStart {
   readonly registry?: NodeRegistry | undefined
   /** The libraries the same install adds, which the node may link. */
   readonly libraries?: readonly Integration[] | undefined
-  /** What answers the codes the integration uses while it is tested: its vectors read the chain these describe. Absent, a code it uses goes to the browser's router and doors, which give a host with no grant nothing. */
-  readonly networks?: CheckNetworks | undefined
 }
 
 export type StartedNode =

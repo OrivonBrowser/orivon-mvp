@@ -97,10 +97,10 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     invokeFor: deps.invokeFor,
     extraConformance: deps.extraConformance,
     offeredLists: offeredListsOf(deps.integrations, new Set(items.map((item) => item.id))),
-    startNode: nodes === undefined ? undefined : async (declaration, networks) => {
+    startNode: nodes === undefined ? undefined : async (declaration) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
       const pinned = await pin.ensure()
-      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, libraries: items.map((item) => item.declaration).filter((item) => item.type === 'library'), networks }) : { ok: false, reason: pinned.reason }
+      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, libraries: items.map((item) => item.declaration).filter((item) => item.type === 'library') }) : { ok: false, reason: pinned.reason }
     }
   }
   const modules = new Map<string, StandardModule>()
