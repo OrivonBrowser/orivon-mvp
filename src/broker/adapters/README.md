@@ -8,6 +8,8 @@ auditor asking what the program can reach starts here. `atomic-write.ts` is the 
 helper every store under `src/main/` and `src/broker/grants/` writes its small JSON files
 through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp-file-then-rename.
 
+`dns-classic.ts` puts one DNS question to the system's servers and `dns-https.ts` carries one over an app's route ([`../dns/`](../dns/) writes and reads the messages).
+
 `tls-listen-adapter.ts` serves TLS on the listener `node-adapters.ts`'s `bindTcpServer` opens, `accept-queue.ts` is the bounded accept queue both share, and `credential-probe.ts` opens a PKCS#12 bundle or an encrypted key on a worker thread, under a deadline, before the main thread loads it (for `tls-listen-adapter.ts` and `tls-adapter.ts` alike).
 
 **What it depends on.** `node:net`, `node:tls`, `node:worker_threads`, `node:dgram`, `node:dns/promises`, `node:fs`,

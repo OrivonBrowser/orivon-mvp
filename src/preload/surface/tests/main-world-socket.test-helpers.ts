@@ -209,6 +209,7 @@ export function fakeBridge (
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
+  netResolve: () => Promise<readonly never[]>
   netLocalAddresses: () => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
 } {
   return {
@@ -263,6 +264,7 @@ export function fakeBridge (
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
     netLookup: async () => [],
+    netResolve: async () => [],
     netLocalAddresses: async () => []
   }
 }

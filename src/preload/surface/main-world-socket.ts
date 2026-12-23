@@ -25,13 +25,13 @@ export function installOrivon (
   delete slot[Symbol.for('orivon.surface-builders')]
 
   // UNWRAPPED net.connect/net.connectSecure for ../routed/dial.ts (internal-net slot below). ADR-0071: an AbortSignal cannot cross the bridge, so the isolated side gets a function registering its cancel instead.
-  async function dial (open: (rest: never, onAbandon?: (listener: () => void) => void) => Promise<Awaited<ReturnType<typeof bridge.netConnect>>>, opts: unknown): Promise<unknown> {
+  async function dial<T = Awaited<ReturnType<typeof bridge.netConnect>>> (open: (rest: never, onAbandon?: (listener: () => void) => void) => Promise<T>, opts: unknown, build: (answer: T) => unknown = buildSocket as (answer: T) => unknown): Promise<unknown> {
     const { signal, ...rest } = (typeof opts === 'object' && opts !== null ? opts : {}) as { signal?: unknown }
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw toOrivonError('invalid', { message: 'orivon: signal must be an AbortSignal' })
-    if (signal?.aborted === true) throw toOrivonError('closed', { message: 'orivon: the connection attempt was aborted before it began' })
+    if (signal?.aborted === true) throw toOrivonError('closed', { message: 'orivon: the call was aborted before it began' })
     let hook = (): void => {}
     const onAbandon = signal === undefined ? undefined : (listener: () => void): void => { hook = () => { listener() }; signal.addEventListener('abort', hook, { once: true }) }
-    try { return buildSocket(await callRevived(open(rest as never, onAbandon))) } finally { signal?.removeEventListener('abort', hook) }
+    try { return build(await callRevived(open(rest as never, onAbandon))) } finally { signal?.removeEventListener('abort', hook) }
   }
   const netConnectImpl = async (opts: { host: string, port: number, signal?: AbortSignal }): Promise<unknown> => await dial(bridge.netConnect, opts)
   const netConnectSecureImpl = async (opts: SecureConnectOptions): Promise<unknown> => await dial(bridge.netConnectSecure, opts)
@@ -92,7 +92,7 @@ export function installOrivon (
       udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
       listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildServer(await callRevived(bridge.netListen(opts)))),
       listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
-      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
+      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))), resolve: guarded(async (opts: unknown) => await dial(bridge.netResolve, opts, (records) => records)),
       localAddresses: guarded(async () => await callRevived(bridge.netLocalAddresses()))
     })
   }

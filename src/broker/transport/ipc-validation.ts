@@ -10,6 +10,7 @@
 // trusted because the preload is well-behaved -- not the payload, and not
 // the envelope carrying it.
 
+import type { DnsRecordType } from '../../contracts/index.js'
 import type { BindScope, CapabilityRequest, IpFamily, Pattern, RequestEnvelope, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import { isBindScope, isIpFamily } from '../policy/bind-scope.js'
@@ -37,7 +38,7 @@ export type ControlMethod =
   | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
-  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel' | 'net.localAddresses'
+  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.resolve' | 'net.cancel' | 'net.localAddresses'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
@@ -58,7 +59,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
     method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
-    method === 'net.lookup' || method === 'net.cancel' || method === 'net.localAddresses' ||
+    method === 'net.lookup' || method === 'net.resolve' || method === 'net.cancel' || method === 'net.localAddresses' ||
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
@@ -416,6 +417,13 @@ export function isNetCancelParams (payload: unknown): payload is NetCancelParams
 export function isNetLookupParams (payload: unknown): payload is NetLookupParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { hostname?: unknown }).hostname === 'string'
+}
+
+/** `net.resolve`: shape only; which names and types can be asked is the broker's to decide. */
+export function isNetResolveParams (payload: unknown): payload is { readonly hostname: string, readonly type: DnsRecordType } {
+  if (!isNetLookupParams(payload)) return false
+  const { type } = payload as { type?: unknown }
+  return typeof type === 'string' || typeof type === 'number'
 }
 
 /**

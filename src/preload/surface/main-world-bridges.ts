@@ -16,6 +16,7 @@
 // there is no JS output for an `interface` at all -- so nothing in this file
 // ever reaches the main world; only the installers' own compiled bodies do.
 
+import type { DnsRecord, DnsRecordType } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
 import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
@@ -260,6 +261,8 @@ export interface MainWorldBridge {
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+  /** `net.resolve`, plain data too; `onAbandon` as `netConnect`'s. */
+  netResolve: (opts: { hostname: string, type: DnsRecordType }, onAbandon?: (listener: () => void) => void) => Promise<readonly DnsRecord[]>
   /** `net.localAddresses`, plain data as `netLookup`. */
   netLocalAddresses: () => Promise<readonly LookupAddress[]>
 }

@@ -71,6 +71,13 @@ export function secureDnsAnswering (): string {
   return answering()
 }
 
+let chosen: () => SecureDnsValue = () => 'off'
+
+/** The Secure DNS choice this run applies, whatever answers right now. */
+export function secureDnsChoice (): SecureDnsValue {
+  return chosen()
+}
+
 let history: () => { readonly forSeconds: number, readonly failedTries: number } | undefined = () => undefined
 
 /** Since when Orivon's Quad9 check has had the answer come from where it does, and how often it failed; nothing while it does not run. */
@@ -126,6 +133,7 @@ export const installPrivacyNet: ShellInstaller = {
 
     const dns = (): SecureDnsValue => effectiveSecureDns(services.settings.get('privacy.secureDns'), services.settings.isDefault('privacy.secureDns'), secureDnsForcedOff())
     let quad9First: Quad9Fallback | undefined
+    chosen = dns
     answering = () => {
       if (resolverHeld()) return 'system'
       const value = dns()

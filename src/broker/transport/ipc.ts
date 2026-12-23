@@ -30,6 +30,7 @@ import { bindUdp } from '../adapters/udp-adapter.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
+import { dnsResolveOptions } from '../../main/privacy/dns-ask.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
@@ -156,7 +157,7 @@ async function dispatch (
     case 'net.close':
     case 'net.setNoDelay':
     case 'net.setKeepAlive':
-    case 'net.lookup':
+    case 'net.lookup': case 'net.resolve':
     case 'net.cancel':
     case 'net.localAddresses':
       return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
@@ -283,7 +284,7 @@ export async function handleControlRequest (
 
   // A dial is findable by its request id from here on, even while the limiter below holds it, so a cancel sent
   // right behind it always finds it (ADR-0071).
-  const dial = (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') && event.senderFrame !== null
+  const dial = (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure' || envelope.method === 'net.resolve') && event.senderFrame !== null
     ? transport?.dials.begin(event.senderFrame, origin, envelope.id)
     : undefined
   try {
@@ -421,6 +422,7 @@ export const brokerIpcSubsystem: Subsystem = {
       interfaces: () => networkInterfaces(),
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
+      dns: dnsResolveOptions(net),
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.
       routeFor: routes.hub.routeFor,
       // T20's fail-closed check (security-model.md, docs/open-questions.md

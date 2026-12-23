@@ -4,6 +4,7 @@
 // ./index.ts's header for what createBroker actually does, why its
 // dependency shape is fixed, and what `Broker` is for. No state lives here.
 
+import type { DnsResolveOptions } from './dns/options.js'
 import type { LedgerStorage, PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket, SocketUsage } from './handles/handle-contracts.js'
 import type { PortRange } from './policy/bind.js'
@@ -27,6 +28,8 @@ import type {
   GrantId,
   Handle,
   LookupAddress,
+  DnsRecord,
+  ResolveOptions,
   Manifest,
   OrivonErrorCode,
   Pattern,
@@ -164,6 +167,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly interfaces?: () => InterfaceTable
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
+  /** How `orivon.net.resolve` asks DNS; absent, it is refused (./dns/options.ts). */
+  readonly dns?: DnsResolveOptions
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
   readonly now: () => number
   readonly fs: BrokerFs
@@ -322,6 +327,8 @@ export interface Broker {
     listenSecure(origin: string, opts: SecureListenOptions): Promise<FailableSecureTcpServer>
     /** `orivon.net.lookup` (d-0030) -- bounded by the origin's tcp.connect/https.connect/udp.send grants; see capability-api.ts's own OrivonNet.lookup doc for the full spec. */
     lookup(origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]>
+    /** `orivon.net.resolve` -- ./capabilities/net-resolve.ts; capability-api.ts's OrivonNet.resolve is the spec. */
+    resolve(origin: string, opts: ResolveOptions): Promise<readonly DnsRecord[]>
     /** `orivon.net.localAddresses`: needs a `tcp.listen.network` or `udp.bind.network` grant; see capability-api.ts. */
     localAddresses(origin: string): Promise<readonly LookupAddress[]>
   }
