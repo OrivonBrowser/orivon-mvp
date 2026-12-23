@@ -5,7 +5,7 @@
 import shippedCheckpoint from './mainnet-checkpoint.json'
 import { chooseCheckpoint, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
 import type { Checkpoint, CheckpointChoice } from './checkpoint.js'
-import { CheckpointFetcher, fetchAgreedCheckpoint, MalformedAnswer, NotFoundAnswer } from './checkpoint-fetch.js'
+import { CheckpointFetcher, CutShort, fetchAgreedCheckpoint, MalformedAnswer, NotFoundAnswer } from './checkpoint-fetch.js'
 import { problemOf } from '../../protocols/verifier-host/light-client/rpc-failover.js'
 import { outcomeOf } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { ServerOutcome } from '../../protocols/verifier-host/light-client/server-tally.js'
@@ -19,6 +19,7 @@ import type { VerifierStore } from './verifier-store.js'
 
 /** A 404 or a body that does not read is still an answer; an error status is a refusal. */
 function beaconOutcome (error: unknown): ServerOutcome {
+  if (error instanceof CutShort) return 'cut'
   if (error instanceof NotFoundAnswer || error instanceof MalformedAnswer) return 'answered'
   return error instanceof Error && / answered \d+$/.test(error.message) ? 'refused' : outcomeOf(problemOf(error))
 }
@@ -286,11 +287,11 @@ export class CheckpointRenewal {
     // Of Orivon's own server only: a person's is alone, and there is nothing to ask ahead of it.
     const remembered = testBeaconApis() === undefined && this.deps.consensus?.().url === DEFAULT_ENDPOINTS.consensusRpc
     const started = Date.now()
-    const outcome = await fetchAgreedCheckpoint(async (url, heard) => await this.counted(url, beaconJson(url, local, heard)), this.servers(), consensus, Math.floor(Date.now() / 1000), {
+    const outcome = await fetchAgreedCheckpoint(async (url, heard, arriving) => await this.counted(url, beaconJson(url, local, heard, arriving)), this.servers(), consensus, Math.floor(Date.now() / 1000), {
       rootOnly: this.rootServers(),
       bootstrapFallbacks: this.bootstrapFallbacks(),
       unserved: this.unserved,
-      laggards: new Set(remembered && this.deps.store().beaconSilent(consensus) ? [consensus] : []),
+      laggards: new Set(remembered && (this.deps.store().beaconSilent(consensus) || this.deps.store().beaconCut(consensus)) ? [consensus] : []),
       otherClocks: async (beacons) => {
         const { urls, local: onThisNetwork } = this.deps.clockServers?.() ?? { urls: [], local: [] }
         const asked = new Set(beacons.map((url) => new URL(url).origin))
@@ -310,6 +311,7 @@ export class CheckpointRenewal {
       return outcome
     }
     if (remembered) {
+      if (outcome.silent?.some(({ server, problem }) => server === consensus && problem === 'cut-short') === true) this.deps.store().saveBeaconCut(consensus)
       if (outcome.checkpoint.servers.includes(consensus)) this.deps.store().saveBeaconSilent(consensus, false)
       else if (outcome.silent?.some(({ server, problem }) => server === consensus && problem === 'unreachable') === true) this.deps.store().saveBeaconSilent(consensus, true)
     }

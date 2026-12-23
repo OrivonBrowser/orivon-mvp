@@ -142,9 +142,10 @@ let server: Server
 let port: number
 const ethPages: EthPageLoad[] = []
 let proxyAsks = false
+let cutShort = false
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE, proxyAsks: () => proxyAsks }, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }), (load) => { ethPages.push(load) })
+  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE, proxyAsks: () => proxyAsks, cutShort: () => cutShort }, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }), (load) => { ethPages.push(load) })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -399,6 +400,18 @@ describe('the .eth loopback server', () => {
     expect((await get('/bad.js')).headers['x-orivon-failure']).toBe('unverifiable')
     expect((await get('/', { host: 'syncing.eth' })).headers['x-orivon-failure']).toBeUndefined()
     expect((await get('/missing.js')).headers['x-orivon-failure']).toBeUndefined()
+  })
+
+  it('says that the network cuts connections short while it does, and not for a tunnel\'s website or a name that points nowhere', async () => {
+    const page = async (host: string, headers: Record<string, string> = {}): Promise<string> => (await get('/', { host, headers })).body.toString()
+    cutShort = true
+    try {
+      expect(await page('syncing.eth')).toContain('cuts connections short')
+      expect(await page('syncing.eth', { [ROUTE_HEADER]: 'nym' })).not.toContain('cuts connections short')
+      expect(await page('nowhere.eth')).toContain('Nothing here')
+    } finally {
+      cutShort = false
+    }
   })
 
   it('says that the proxy asks for a sign-in while it does, only for a failure that is its doing, and never for a tunnel\'s website', async () => {

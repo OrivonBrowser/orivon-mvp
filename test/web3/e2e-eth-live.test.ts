@@ -14,7 +14,7 @@ import { expect, it } from 'vitest'
 import type { ElectronApplication, Page, Request, Response } from 'playwright'
 import { OTHER_SITES, SITES } from '../../scripts/ci/eth-canary-sites.mjs'
 import { DEFAULT_SCORE_PROVIDER } from '../../src/main/settings/schema.js'
-import { PROXY_ASKS_PAGE, renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
+import { CUT_SHORT_PAGE, PROXY_ASKS_PAGE, renderErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
 import type { ErrorPage } from '../../src/protocols/verifier-host/serve/error-pages.js'
 import { overlayShown, safely, waitOverlay } from '../support/auth-support.js'
 import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -44,7 +44,7 @@ const POLL_MS = 250
 /** The username and password of a proxy that asks for them, `name:password`: typed once, into the sheet that asks. */
 const PROXY_SIGN_IN = process.env['ORIVON_ETH_LIVE_PROXY_SIGN_IN']
 
-const FAILURE_TITLES = new Set([PROXY_ASKS_PAGE.title, ...(['not-synced', 'unverifiable', 'unavailable', 'not-found', 'invalid-name', 'unsupported'] as const satisfies readonly ErrorPage[])
+const FAILURE_TITLES = new Set([PROXY_ASKS_PAGE.title, CUT_SHORT_PAGE.title, ...(['not-synced', 'unverifiable', 'unavailable', 'not-found', 'invalid-name', 'unsupported'] as const satisfies readonly ErrorPage[])
   .map((failure) => /<title>(.*?)<\/title>/.exec(renderErrorPage(failure, '', '').html)?.[1] ?? '')])
 
 type Site = (typeof SITES | typeof OTHER_SITES)[number]

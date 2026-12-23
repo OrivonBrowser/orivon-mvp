@@ -24,6 +24,8 @@ export interface DirectFetchOptions {
   readonly maxSocketsPerOrigin?: number
   /** How long the connection may carry no bytes, before or after the headers. */
   readonly idleTimeoutMs?: number
+  /** Off: each request has a connection of its own, for a network that lets only so much through on one. */
+  readonly keepAlive?: boolean
   /** Off by default: a GET/HEAD-only fetch never sends a body a caller did
    * not ask to send. A caller with a real POST need (CCIP-Read's form with
    * no `{data}` in its URL) opts in, and must pass `init.body` as a string. */
@@ -223,7 +225,7 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
       path: `${parsed.pathname}${parsed.search}`,
       headers: collectHeaders(init),
       lookup: pinnedLookup(parsed.hostname, addresses),
-      agent: agentFor(parsed.origin, maxSockets),
+      agent: options.keepAlive === false ? false : agentFor(parsed.origin, maxSockets),
       ca: options.fixture?.ca,
       signal: init?.signal ?? undefined,
       timeout: idleTimeoutMs
