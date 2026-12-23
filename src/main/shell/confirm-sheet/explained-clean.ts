@@ -4,7 +4,7 @@ import { SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import { cleanLine } from './clean-line.js'
 import type { ConfirmExplained, ConfirmSentencePart } from './confirm-spec.js'
 
-/** The parameters a provider-explained call lists (`MAX_PARAM_ROWS` in `src/packages/wallet/eth/told/explained-draw.ts`, which a test holds equal), the pieces of its sentence and how long each piece or value may be. */
+/** The parameters a provider-explained call lists (the number the Ethereum Crypto draws, which a test holds equal), the pieces of its sentence and how long each piece or value may be. */
 export const MAX_EXPLAINED_PARAMS = 12
 export const MAX_EXPLAINED_ITEMS = 3
 const MAX_SENTENCE_PIECES = 12

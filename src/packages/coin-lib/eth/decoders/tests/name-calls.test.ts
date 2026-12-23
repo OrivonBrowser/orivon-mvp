@@ -14,7 +14,6 @@ import type { EthReading } from '../../eth-facts.js'
 import { NAME_CALL_CODE_CHANGED } from '../name-calls.js'
 import type { NameCallAnswer, NameCallContext } from '../name-calls.js'
 
-// test:changed reads src/wallet/policy/sign-screening.ts
 
 // The made-up name system of every test here: the namespace `.fixturens` and contracts nobody deployed.
 const CONTRACT = `0x${'f1'.repeat(20)}`
