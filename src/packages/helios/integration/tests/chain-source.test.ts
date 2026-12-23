@@ -221,7 +221,7 @@ describe('the source of one network in the page', () => {
     let signed = false
     const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, signedIn: async () => { const now = signed; signed = false; return now } })
     await source.provider.request({ method: 'eth_blockNumber' })
-    stand.started[0]!.report({ type: 'status', status: { state: 'failed' } })
+    stand.started[0]!.report({ type: 'status', status: { state: 'failed', reason: 'the server did not answer', retryAt: undefined } })
     await source.provider.request({ method: 'eth_blockNumber' })
     expect(retried).toBe(0)
     signed = true
