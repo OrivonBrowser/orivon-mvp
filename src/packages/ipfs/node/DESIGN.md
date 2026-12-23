@@ -36,7 +36,7 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one, until a site's announce has passed the checks of the node's page (see Publishing below): it opens connections out and listens only on loopback (its page's grants).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
-branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; the branch is not yet in that repository's `main`, so the pin is a local build: provisional). The manifest names what the pinned build can do
+branch `parity-node-7` at `881c3bf` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; the branch is not yet in that repository's `main`, so the pin is a local build: provisional). The manifest names what the pinned build can do
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 8 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 512 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is an eighth of that
