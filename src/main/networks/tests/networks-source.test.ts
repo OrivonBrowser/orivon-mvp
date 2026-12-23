@@ -190,7 +190,7 @@ describe('moving a card\'s switch', () => {
     expect(source.states()[1]).not.toHaveProperty('atProxy')
     r.values['network.tunnel.everywhere'] = true
     r.values['network.tunnel.nodes'] = true
-    expect(source.view().cards[0]?.note).toMatch(/^Connected through Nym/)
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through your tunnel/)
   })
 
   it('tells the nodes\' cards which tunnel carries them while the whole browser and the nodes are on it, and redraws when that setting moves', () => {
