@@ -67,8 +67,14 @@ describe('armFirstPageHold', () => {
     expect(waiting).toBeInstanceOf(Promise)
 
     let finished: () => void = () => {}
-    tabs.created[0]?.({}, { getType: () => 'window', session: target, getURL: () => 'https://a.example/', on: (_name: string, listener: () => void) => { finished = listener } })
-    finished()
+    const loadWhole = (url: string): void => {
+      tabs.created[0]?.({}, { getType: () => 'window', session: target, getURL: () => url, on: (_name: string, listener: () => void) => { finished = listener } })
+      finished()
+    }
+    // The new tab page is Orivon's own, though it lives in this session.
+    loadWhole('orivon-shell://renderer/newtab/index.html')
+    expect(hold(from('chrome-extension://abc/background.html'))).toBeInstanceOf(Promise)
+    loadWhole('https://a.example/')
     await waiting
     expect(hold(from('chrome-extension://abc/background.html'))).toBeUndefined()
   })

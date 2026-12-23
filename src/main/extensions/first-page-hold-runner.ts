@@ -41,12 +41,12 @@ function folderOf (item: Blocker, entry: InstalledExtension): string | undefined
   return entry.source.declarationId === item.declaration && entry.source.hash === item.sha256 ? entry.path : undefined
 }
 
-/** Told of every web page of `target` that loads whole. */
+/** Told of every web page of `target` that loads whole. A page under any scheme counts, an integration's own among them; Orivon's pages, the new tab's in this session, do not. */
 function listFetchHoldFor (target: Session): ListFetchHold {
   const hold = createListFetchHold(LIST_FETCH_LIMIT_MS)
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'window') return
-    contents.on('did-finish-load', () => { if (contents.session === target && !/^(about|data|chrome[a-z-]*):/.test(contents.getURL())) hold.pageWhole() })
+    contents.on('did-finish-load', () => { if (contents.session === target && !/^(about|data|chrome[a-z-]*|orivon[a-z-]*):/.test(contents.getURL())) hold.pageWhole() })
   })
   return hold
 }
