@@ -199,3 +199,11 @@ describe('the shape without `about`, which the browser asks in', () => {
     expect(Object.keys(done).sort()).toEqual(['ok', 'result'])
   })
 })
+
+describe('the cautions of a reading', () => {
+  it('cautions of a fee that is over a tenth of what is sent', async () => {
+    const psbt = buildPsbt([spend(0)], [{ script: outside, amount: 90_000n }]).bytes
+    const { reply } = await prepare(operation('signTransaction', psbt))
+    expect((await read(reply.request, reply.keys)).facts.chips).toContainEqual({ kind: 'caution', text: 'the fee is very high' })
+  })
+})
