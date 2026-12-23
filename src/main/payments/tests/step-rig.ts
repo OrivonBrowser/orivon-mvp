@@ -5,7 +5,7 @@ import { createLaterStep } from '../executors/facilitator-step.js'
 import type { LaterStepDeps } from '../executors/facilitator-step.js'
 import type { LegState, Payer } from '../executors/executor.js'
 import { sendOver } from '../executors/tests/send-over.js'
-import type { PaymentPorts } from '../executors/ports.js'
+import type { RigPorts as PaymentPorts } from '../executors/tests/rig-nodes.js'
 import type { AwayIntegration } from '../runner-types.js'
 import { createPaymentRunner } from '../runner.js'
 import { fakeExecutor, heldOf, legOf, planOf, SITE } from './payments-fixture.js'
@@ -54,7 +54,7 @@ export function world (): World {
   }
 }
 
-export function portsOf (w: World): LaterStepDeps['portsFor'] {
+export function portsOf (w: World): (origin: string) => PaymentPorts {
   const unused = async (): Promise<never> => { throw new Error('not used') }
   return () => ({
     eth: {} as PaymentPorts['eth'],
@@ -65,7 +65,7 @@ export function portsOf (w: World): LaterStepDeps['portsFor'] {
       feeRate: async () => w.feeRate,
       send: async (raw: Uint8Array) => { w.during.send?.(); w.calls.sent.push(bytesToHex(raw)); return STEP_TXID },
       confirmations: async () => w.calls.sent.length === 0 ? null : w.seen,
-      coins: unused, build: unused, outspend: unused, raw: unused
+      coins: unused, outspend: unused, raw: unused
     },
     sign: {
       leafSpend: async (_psbt, index, payer, _signal, path) => {

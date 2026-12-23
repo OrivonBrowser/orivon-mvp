@@ -20,6 +20,9 @@ page.showSaveFilePicker = async () => { throw Object.assign(new Error('the nativ
 
 const fail = (error: unknown): string => `${(error as { code?: string }).code ?? (error as Error).name}: ${(error as Error).message}`
 
+/** What a synchronous call answered, or how it failed. */
+const attempt = <T>(call: () => T): T | { failed: string } => { try { return call() } catch (error) { return { failed: fail(error) } } }
+
 async function collect (path: string): Promise<string> {
   return await new Promise((resolve, reject) => {
     let out = ''
@@ -39,7 +42,15 @@ async function openFile (): Promise<void> {
   await fs.promises.writeFile(path, 'rewritten by the app')
   const again = await fs.promises.readFile(path, 'utf8')
   await fs.promises.writeFile('plain.txt', 'in the app files')
-  page.__r['openFile'] = { canceled, path, base: nodePath.basename(path), ext: nodePath.extname(path), size: stat.size, isFile: stat.isFile(), read, streamed, again, plain: await fs.promises.readFile('plain.txt', 'utf8') }
+  const sync = attempt(() => {
+    const size = fs.statSync(path).size
+    const before = fs.readFileSync(path, 'utf8')
+    fs.writeFileSync(path, 'rewritten by a synchronous call')
+    return { size, before, after: fs.readFileSync(path, 'utf8') }
+  })
+  // What a synchronous write left is on disk once the asynchronous calls after it settle.
+  const afterSync = await fs.promises.readFile(path, 'utf8')
+  page.__r['openFile'] = { canceled, path, base: nodePath.basename(path), ext: nodePath.extname(path), size: stat.size, isFile: stat.isFile(), read, streamed, again, plain: await fs.promises.readFile('plain.txt', 'utf8'), sync, afterSync }
 }
 
 async function openFolder (): Promise<void> {
@@ -66,7 +77,8 @@ async function openFolder (): Promise<void> {
   for (const [label, path] of [['up', `${root}/../../../../etc/hostname`], ['absolute', '/etc/hostname'], ['sibling-pick', `${root}/..`]] as const) {
     escapes[label] = await fs.promises.readFile(path, 'utf8').then(() => 'read', fail)
   }
-  page.__r['openFolder'] = { canceled, root, names, text, nested: nested.map((entry) => [entry.name, entry.isDirectory()]), copies, escapes }
+  const sync = attempt(() => ({ names: fs.readdirSync(root).filter((name) => /^[ab]\.txt$/.test(name)).sort(), text: fs.readFileSync(`${root}/a.txt`, 'utf8') }))
+  page.__r['openFolder'] = { canceled, root, sync, names, text, nested: nested.map((entry) => [entry.name, entry.isDirectory()]), copies, escapes }
 }
 
 async function save (): Promise<void> {

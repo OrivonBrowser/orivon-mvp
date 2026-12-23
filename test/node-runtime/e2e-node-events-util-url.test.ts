@@ -7,7 +7,7 @@
 // `isDeepStrictEqual` and `debuglog`. `url`: `URLPattern`, `fileURLToPath` and `pathToFileURL` for POSIX and for Windows
 // paths, the legacy `parse`, `format`, `resolve` and `resolveObject`, `domainToASCII` and `domainToUnicode`,
 // `urlToHttpOptions`, and `querystring.unescapeBuffer`. One launch runs every case, each module in its own bundle, and the
-// expected values are the answers Node 24 gives to the same code, but for the three marked Orivon's.
+// expected values are the answers Node 24 gives to the same code.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-node-events-util-url.test.ts
@@ -22,6 +22,12 @@ import type { EventsResults } from './events-module-entry.js'
 import type { UtilResults } from './util-module-entry.js'
 import type { UrlResults } from './url-module-entry.js'
 import type { Manifest } from '../../src/contracts/index.js'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { shimRoot } from '../../scripts/build/shim-package.js'
+
+// A shim that records the listeners added to a platform `EventTarget` lists them in `getEventListeners`; one that does not lists none.
+const LISTS_TARGET_LISTENERS = existsSync(join(shimRoot, 'src/shim/polyfills/event-target-listeners.ts'))
 
 const ORIGIN = 'https://node-events-util-url-e2e.orivon.test'
 const MANIFEST: Manifest = {
@@ -102,10 +108,10 @@ it('[app:node-events-on-iterator-listener-limits-and-captured-rejections] events
     emitReturns: true,
     badName: { name: 'TypeError', code: 'ERR_INVALID_ARG_TYPE', message: 'The "options.name" property must be of type string. Received type number (5)' }
   })
-  // Orivon's: a platform `EventTarget` keeps its listeners where a page cannot read them, so `getEventListeners` lists none for it (Node lists the one, `listed: 1`). An `AbortSignal` has no limit of its own, 0.
+  // `getEventListeners` lists the one listener of an `EventTarget`, as Node's does, where the shim records them, and none where it cannot. An `AbortSignal` has no limit of its own, 0.
   expect(events.listeners, eventsDetail).toEqual({
     emitter: { count: 2, sameFunctions: true, unknownEvent: 0 },
-    eventTarget: { listed: 0 },
+    eventTarget: { listed: LISTS_TARGET_LISTENERS ? 1 : 0 },
     maxListeners: { emitterDefault: 10, afterSet: 3, method: 3, target: 3, targetUnset: 10, signal: 0, unlimited: 0, setForNew: 4, restoredDefault: 10 },
     refused: {
       getListeners: {

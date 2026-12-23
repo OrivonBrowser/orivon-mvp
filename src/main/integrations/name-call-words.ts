@@ -2,7 +2,6 @@
 // Every sentence is the browser's own. A refusal names the integration, and the contract by its address once that is well formed,
 // and never repeats text a declaration wrote.
 import type { NameCallContract } from '../../contracts/index.js'
-import type { CodeMismatch } from '../../wallet/eth/code-walk.js'
 import { chainTitle } from '../../wallet/eth/eth-known.js'
 import { NAME_CALL_LIMITS } from './name-call-check.js'
 import type { NameCallRefusal } from './name-call-check.js'
@@ -18,7 +17,7 @@ const ENDING = /^\.[a-z0-9-]{1,63}$/
 
 const count = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? '' : 's'}`
 
-/** Why a declaration is refused before the chain is asked, finishing "Its declaration of the contract at ... is refused:". */
+/** Why a declaration is refused, finishing "Its declaration of the contract at ... is refused:". */
 export const DECLARATION_WORDS: Readonly<Record<NameCallRefusal, string>> = {
   malformed: 'it is not written in the form Orivon reads',
   'too-many-contracts': `it lists more contracts than Orivon reads (at most ${String(NAME_CALL_LIMITS.contracts)})`,
@@ -48,19 +47,6 @@ export const DECLARATION_WORDS: Readonly<Record<NameCallRefusal, string>> = {
   'read-misfit': 'the read of a function does not fit',
   'read-not-canonical': 'the signature of a read is not in the canonical form'
 }
-
-/** Why a declaration the chain does not bear out is refused, finishing the same sentence. */
-export const CODE_WORDS: Readonly<Record<CodeMismatch, string>> = {
-  'code-hash': 'its code is not the code it names',
-  'implementation-slot': 'it does not point to the implementation it names',
-  'beacon-slot': 'it hands calls to a beacon, a kind of proxy this browser does not read',
-  'implementation-code-hash': 'the code it points to is not the code it names',
-  delegation: 'its code can hand a call to other code, which this browser does not read',
-  selector: 'a function it names is not in the code',
-  'call-delegation': 'a function it names can run another call than the one shown, which this browser does not read'
-}
-
-export const codeWhy = (verdict: `mismatch: ${CodeMismatch}`): string => CODE_WORDS[verdict.slice('mismatch: '.length) as CodeMismatch]
 
 /** The reason of a refusal; for a contract another integration declared first, it names that integration. */
 export const declarationWhy = (reason: NameCallRefusal, by: string | undefined): string =>

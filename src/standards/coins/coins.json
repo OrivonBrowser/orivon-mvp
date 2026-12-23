@@ -24,6 +24,7 @@
   {
     "format": "orivon-coin/1",
     "code": "BTC_0_1",
+    "confirmations": 1,
     "payloadTypes": [
       "btc-psbt",
       "btc-bip322",

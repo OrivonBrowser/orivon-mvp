@@ -6,7 +6,7 @@ import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, ownIndexesOf, takeUnused
 import type { TriageState } from '../../../wallet/address-groups.js'
 import { OWN_INDEX_LABEL, cryptoPanels } from '../address-table.js'
 import { mainIndexes } from '../holdings.js'
-import { paymentsFreshBitcoin, paymentsRefundIndexes } from '../fresh-address.js'
+import { paymentsFreshBitcoin } from '../fresh-address.js'
 import { payingSource, spendingPlaces } from '../paying-source.js'
 import type { SpendingPlaces } from '../paying-source.js'
 import { mostOf, spendableAt } from '../../payments/holdings.js'
@@ -220,7 +220,6 @@ describe('what a payment can spend of the Bitcoin the person holds', () => {
     expect(held).toBe(MAX_ADDRESSES)
     expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: [held as number, 3] } } }))).toMatchObject({ ok: true })
     expect(service.ownIndexes('BTC_0_1')).toEqual([3])
-    expect(paymentsRefundIndexes(service)).toEqual([3])
     expect(await every(service)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), ownAddress(BIP84(3), 'p2wpkh')])
   })
 

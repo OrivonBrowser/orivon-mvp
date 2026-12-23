@@ -65,9 +65,9 @@ export interface CodeProvider {
   readonly name: string
   /** Where it runs, in the person's words ("this computer"). */
   readonly where: string
-  /** The module codes it answers, as the modules define them (never a profile). */
   /** Set on a provider listed below a row that was set aside for failing, which the router tells the provider it asks (`ProviderContext.passedOver`). */
   readonly belowSetAside?: true
+  /** The module codes it answers, as the modules define them (never a profile). */
   readonly codes: readonly string[]
   /** For a keyed code, the namespaces or record types it serves; absent, every key. */
   readonly keys?: readonly string[]

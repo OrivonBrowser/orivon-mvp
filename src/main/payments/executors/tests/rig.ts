@@ -9,7 +9,6 @@ import { BTC_KEY } from './rig-keys.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import { directExecutor, transferFacilitator, TRANSFER_ID } from '../../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { AssetRef, LegRequest } from '../../../../payments/types.js'
-import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
 import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
 import { funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
@@ -17,7 +16,8 @@ import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../wallet/btc/
 import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
 import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
 import { confirmedLeg, LegError } from '../executor.js'
-import type { BtcPort, Coin, EthPort, EthReceipt, EthTransaction, Outspend, SignPort } from '../ports.js'
+import type { EthReceipt, EthTransaction } from '../ports.js'
+import type { BtcNode as BtcPort, Coin, EthNode as EthPort, Outspend, SignNode as SignPort } from './rig-nodes.js'
 import { PortError } from '../ports.js'
 import type { UnresolvedSends } from '../unresolved-sends.js'
 
@@ -57,13 +57,12 @@ export interface EthWorld {
   inputs: Map<string, { input: Uint8Array, verified: boolean }>
   sendError: PortError | null
   declines: boolean
-  tamper: (transaction: EthTransaction) => EthTransaction
 }
 
 export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPort, 'ethereum'> } {
   const world: EthWorld = {
     chain: 1, coin: 10n ** 18n, token: 100_000_000n, count: 5, fees: FEES, gas: null, sent: [], attempts: [], signs: 0, known: new Set(), receipts: new Map(), inputs: new Map(),
-    sendError: null, declines: false, tamper: (transaction) => transaction
+    sendError: null, declines: false
   }
   const port: EthPort = {
     chainId: async () => world.chain,
@@ -88,10 +87,9 @@ export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPo
     code: async () => new Uint8Array()
   }
   const sign: Pick<SignPort, 'ethereum'> = {
-    ethereum: async (asked) => {
+    ethereum: async (transaction) => {
       world.signs += 1
       if (world.declines) throw new LegError('declined', 'the person closed the sheet')
-      const transaction = world.tamper(asked)
       const signed = await account.signTransaction({
         type: 'eip1559',
         chainId: transaction.chainId,
@@ -127,15 +125,12 @@ export function fundedCoin (salt: number, sats = Number(BTC_FUNDS)): Coin {
 export interface BtcWorld {
   rate: number | null
   coins: Coin[]
-  /** The coins the wallet spends from those it is given, for a payment of `needed` satoshis: the first ones that cover it and the fee the rate asks, unless a test says otherwise. A wallet that cannot cover `needed` with them refuses. */
-  pick: (coins: readonly Coin[], needed: bigint) => readonly Coin[]
   /** The whole transaction by its id, for the reads of a spender and of the transactions it spends from. */
   raws: Map<string, Uint8Array>
   /** While on, the node cannot say whether it knows a transaction, and cannot hand over its bytes. */
   readDown: boolean
-  /** The made-up transaction each coin of `coins` is an output of, by its id: `build` spends the first coin it is given, with that transaction as its proof. */
+  /** The made-up transaction each coin of `coins` is an output of, by its id. */
   salts: Map<string, number>
-  feeSats: bigint
   sent: Uint8Array[]
   /** Every send that was tried, whatever it answered. */
   attempts: Uint8Array[]
@@ -149,29 +144,14 @@ export interface BtcWorld {
   outspendReads: number
   sendError: PortError | null
   declines: boolean
-  changeAddress: string | null
-  payTo: (script: Uint8Array) => Uint8Array
-  tamperOutputs: (outputs: { script: Uint8Array, amount: bigint }[]) => { script: Uint8Array, amount: bigint }[]
   /** The coins the wallet's signature spends, as `<txid>:<index>`, given those the PSBT it was handed names: the same unless a test says a wallet signs other coins. */
   signInputs: (outpoints: string[]) => string[]
 }
 
-/** The coins, in the order given, up to the first that leaves the payment of `needed` and the fee the rate asks (for the widest payee script) covered; all of them when none does. */
-function firstCovering (coins: readonly Coin[], needed: bigint, rate: number): readonly Coin[] {
-  const chosen: Coin[] = []
-  let funds = 0n
-  for (const coin of coins) {
-    chosen.push(coin)
-    funds += BigInt(coin.sats)
-    if (funds >= needed + BigInt(Math.ceil(rate * (11 + 68 * chosen.length + 9 + 34)))) break
-  }
-  return chosen
-}
-
 export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin' | 'leafSpend'> } {
   const world: BtcWorld = {
-    rate: 12, coins: [fundedCoin(1)], pick: (coins, needed) => firstCovering(coins, needed, world.rate ?? 1), raws: new Map(), readDown: false, salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), feeSats: 2_000n, sent: [], attempts: [], signs: 0,
-    confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs, signInputs: (outpoints) => outpoints
+    rate: 12, coins: [fundedCoin(1)], raws: new Map(), readDown: false, salts: new Map([[fundedCoin(1).txid, 1], [fundedCoin(2).txid, 2]]), sent: [], attempts: [], signs: 0,
+    confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, signInputs: (outpoints) => outpoints
   }
   /** The bytes a node has with no test saying so: of a transaction it shows, and of those that pay the coins the rig begins with. */
   const taken = (txid: string): Uint8Array | undefined => (world.confirmations.has(txid) ? world.sent.find((raw) => readSignedBitcoinTransaction(raw)?.txid === txid) : undefined) ??
@@ -180,28 +160,6 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     address: async () => BTC_ADDRESS,
     coins: async () => world.coins,
     feeRate: async () => world.rate,
-    build: async (outputs, rate, coins) => {
-      const paid = outputs.reduce((sum, output) => sum + ('amountSats' in output ? BigInt(output.amountSats) : 0n), 0n)
-      const first = outputs[0]
-      const destination = first === undefined ? other.script : world.payTo(other.script)
-      const spent = world.pick(coins, paid)
-      const funds = spent.length === 0 ? BTC_FUNDS : spent.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
-      // The fee the rate asks of a payment with no change output: 11 virtual bytes of frame, 68 for each input and 9 and the script for the payee.
-      const real = BigInt(Math.ceil(rate * (11 + 68 * Math.max(spent.length, 1) + 9 + destination.length)))
-      if (funds < paid + real) throw new LegError('refused', 'the wallet cannot cover the payment from these coins')
-      // The wallet charges `feeSats`, or what the coins leave over when that is less, and never less than the fee the rate asks: coins that leave less than that cannot build the payment.
-      const fee = funds - paid < world.feeSats ? (funds - paid > real ? funds - paid : real) : world.feeSats > real ? world.feeSats : real
-      const tx = new Transaction({ allowUnknownOutputs: true, allowUnknownInputs: true, lockTime: 0, disableScriptCheck: true })
-      for (const coin of spent.length === 0 ? [fundedCoin(1)] : spent) {
-        const made = funding([{ script: own.script, amount: BigInt(coin.sats) }], world.salts.get(coin.txid) ?? 1)
-        tx.addInput({ txid: made.txid, index: 0, sequence: 0xfffffffd, witnessUtxo: { script: own.script, amount: BigInt(coin.sats) }, nonWitnessUtxo: made.raw })
-      }
-      tx.addOutput({ script: destination, amount: paid })
-      for (const output of outputs) if ('data' in output) tx.addOutput({ script: dataScriptOf(hexToBytes(output.data)), amount: 0n })
-      if (funds - paid - fee > 0n) tx.addOutput({ script: own.script, amount: funds - paid - fee })
-      const built = { bytes: tx.toPSBT(0) }
-      return { psbt: built.bytes, changeAddress: world.changeAddress }
-    },
     send: async (raw) => {
       world.attempts.push(raw)
       if (world.sendError !== null) throw world.sendError
@@ -238,7 +196,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
         const view = spent[at] ?? spent[0]
         tx.addInput({ txid: outpoint?.split(':')[0] ?? '11'.repeat(32), index: Number(outpoint?.split(':')[1] ?? 0), witnessUtxo: { script: own.script, amount: view?.amount ?? BTC_FUNDS } })
       }
-      for (const output of world.tamperOutputs(read === null ? [] : viewOutputs(read).map((view) => ({ script: view.script, amount: view.amount })))) tx.addOutput({ script: output.script, amount: output.amount })
+      for (const output of read === null ? [] : viewOutputs(read)) tx.addOutput({ script: output.script, amount: output.amount })
       tx.sign(BTC_KEY)
       tx.finalize()
       return tx.extract()
@@ -284,19 +242,6 @@ export function spenderOf (world: BtcWorld, coin: Coin, options: { readonly key?
   world.raws.set(tx.id, served)
   if (!world.raws.has(coin.txid)) world.raws.set(coin.txid, funding([{ script: own.script, amount: BigInt(coin.sats) }], world.salts.get(coin.txid) ?? 1).raw)
   return { txid: tx.id, raw: served }
-}
-
-/** What a wallet does that spends every coin it is given, and one that spends the largest first until they cover the payment and its fee. */
-export const pickAll = (coins: readonly Coin[]): readonly Coin[] => coins
-export const pickLargestFirst = (world: BtcWorld) => (coins: readonly Coin[], needed: bigint): readonly Coin[] => {
-  const picked: Coin[] = []
-  let total = 0n
-  for (const coin of [...coins].sort((a, b) => b.sats - a.sats)) {
-    if (total >= needed + world.feeSats) break
-    picked.push(coin)
-    total += BigInt(coin.sats)
-  }
-  return picked
 }
 
 export interface Rig {

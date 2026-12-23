@@ -120,6 +120,7 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
       ...provider.groups === undefined ? {} : { groups: provider.groups },
       ...provider.meterOverhead === undefined ? {} : { meterOverhead: provider.meterOverhead },
       ...provider.belowSetAside === undefined ? {} : { belowSetAside: provider.belowSetAside },
+      ...provider.servesTunnel === undefined ? {} : { servesTunnel: provider.servesTunnel },
       call: async (code, fn, args, context) => {
         if (fn === 'models') return await models(round, context)
         if (fn === 'respond') return await respond(round, provider, args, context)

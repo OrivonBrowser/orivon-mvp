@@ -156,7 +156,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const routerDeps = (): RouterPortsDeps => {
     const callInternal = options.callInternal()
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
-    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses: async (receive) => await Promise.resolve([receive]), freshBitcoin: refundAddressOf(options.readers) }
+    return { callInternal, provenRead: options.provenRead() ?? noProvenRead, freshBitcoin: refundAddressOf(options.readers) }
   }
   const portsFor = (origin: string): PaymentPorts => createRouterPorts(routerDeps())(origin)
   const nonces = createPlaceLedger(options.monotonic)

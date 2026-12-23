@@ -1,4 +1,4 @@
-// The place of a site's Ethereum transaction as `code-providers.ts`, the providers of a coin core reads itself, asks for it: the line is read from the node, and the number goes into
+// The place of a step of a series or a plan, a transaction of the site's address (`series-call.ts`): the line is read from the node, and the number goes into
 // the transaction's own `nonce`. It is `places.ts` over that line.
 import { fail } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'

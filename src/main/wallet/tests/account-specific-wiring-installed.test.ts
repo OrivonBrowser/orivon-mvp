@@ -17,8 +17,8 @@ import { createAccountSpecificGrants } from '../account-specific-grant.js'
 import { accountCallOf } from '../installed-accounts.js'
 import { createIntegrationAccount } from '../integration-account.js'
 
-const confirmAndSign = vi.fn()
-vi.mock('../sign-flow.js', () => ({ confirmAndSign }))
+const confirmAndSignAsGiven = vi.fn()
+vi.mock('../sign-flow.js', () => ({ confirmAndSignAsGiven }))
 
 const { createAccountSpecificSeat } = await import('../account-specific-wiring.js')
 
@@ -104,7 +104,7 @@ const confirmingOnTheSheet = (working: AbortController = new AbortController()) 
   return answer.signature
 }
 
-beforeEach(() => { confirmAndSign.mockReset() })
+beforeEach(() => { confirmAndSignAsGiven.mockReset() })
 
 describe('the Account door over an installed Account', () => {
   it('gives a site\'s own coin the Account\'s public key', async () => {
@@ -114,7 +114,7 @@ describe('the Account door over an installed Account', () => {
 
   it('reads the key it signs with, in the chain of the call it serves, and the signature is the Account\'s', async () => {
     const { seat, host } = world()
-    confirmAndSign.mockImplementation(confirmingOnTheSheet())
+    confirmAndSignAsGiven.mockImplementation(confirmingOnTheSheet())
     const signing = seat.call(signCall())
     await vi.waitFor(() => { expect(host.told).toHaveLength(1) })
     host.answer()
@@ -124,7 +124,7 @@ describe('the Account door over an installed Account', () => {
   it('hands the sheet a context the router takes as the parent of an Account\'s call, so every question the sheet puts is answered', async () => {
     const { seat, host } = world()
     let context: ProviderContext | undefined
-    confirmAndSign.mockImplementation(async (_deps: unknown, job: Job) => {
+    confirmAndSignAsGiven.mockImplementation(async (_deps: unknown, job: Job) => {
       context = job.context
       return await confirmingOnTheSheet()(_deps, job)
     })
@@ -138,7 +138,7 @@ describe('the Account door over an installed Account', () => {
 
   it('ends the question the Account was asked when the call it serves ends, the page leaving among the ways', async () => {
     const { seat, host } = world()
-    confirmAndSign.mockImplementation(confirmingOnTheSheet())
+    confirmAndSignAsGiven.mockImplementation(confirmingOnTheSheet())
     const ended = new AbortController()
     const signing = seat.call(signCall(ended.signal))
     await vi.waitFor(() => { expect(host.told).toHaveLength(1) })
@@ -151,7 +151,7 @@ describe('the Account door over an installed Account', () => {
   it('ends the question the Account was asked when the person cancels on the sheet', async () => {
     const { seat, host } = world()
     const working = new AbortController()
-    confirmAndSign.mockImplementation(async (deps: unknown, job: Job) => {
+    confirmAndSignAsGiven.mockImplementation(async (deps: unknown, job: Job) => {
       const answering = confirmingOnTheSheet(working)(deps, job)
       await vi.waitFor(() => { expect(host.told).toHaveLength(1) })
       working.abort()
@@ -166,7 +166,7 @@ describe('the Account door over an installed Account', () => {
     const { seat, host } = world(1)
     const ended = new AbortController()
     let read: Promise<Uint8Array | null> | undefined
-    confirmAndSign.mockImplementation(async (_deps: unknown, job: Job) => {
+    confirmAndSignAsGiven.mockImplementation(async (_deps: unknown, job: Job) => {
       read = job.session.readKey(ECDSA, PATH)
       await read
       throw Object.assign(new Error('closed'), { code: 'closed' })

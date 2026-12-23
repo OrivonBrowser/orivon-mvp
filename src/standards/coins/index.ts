@@ -66,6 +66,12 @@ export function provenByOf (code: string): string | undefined {
   return coinFile(code)?.provenBy
 }
 
+/** Whether a transaction of `code` that `blocks` blocks hold is settled; never for a coin whose file does not say how many it takes. */
+export function settledAt (code: string, blocks: number): boolean {
+  const need = coinFile(code)?.confirmations
+  return need !== undefined && blocks >= need
+}
+
 /** The keys a Crypto of `code` asks for, or undefined for a code with no file. */
 export function requiresOf (code: string): CoinRequires | undefined {
   return coinFile(code)?.requires

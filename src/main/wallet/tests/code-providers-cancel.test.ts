@@ -22,7 +22,7 @@ async function holdSignature (fixture: Awaited<ReturnType<typeof walletFixture>>
 
 describe('Cancel while the Account signs', () => {
   it('refuses the page as Reject does, ends the Account\'s call and writes the person\'s Cancel in the log', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     const held = await holdSignature(fixture)
     const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
     const sheet = await nextSheet(fixture)
@@ -42,7 +42,7 @@ describe('Cancel while the Account signs', () => {
   })
 
   it('drops an answer that comes after it: never judged, so a wrong signature is no lie, and never logged', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     const held = await holdSignature(fixture)
     const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
     const sheet = await nextSheet(fixture)
@@ -62,7 +62,7 @@ describe('Cancel while the Account signs', () => {
   })
 
   it('still answers the page when the log cannot take the line of the Cancel: the failure is the call\'s, never an error nobody catches', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     const held = await holdSignature(fixture)
     const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
     const sheet = await nextSheet(fixture)
@@ -77,7 +77,7 @@ describe('Cancel while the Account signs', () => {
   })
 
   it('ends a private message\'s call the same way', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     let scope: CallScope | undefined
     fixture.cipher.mockImplementationOnce(async (_id, _request, given) => {
       scope = given
@@ -97,7 +97,7 @@ describe('Cancel while the Account signs', () => {
 
   it('drops a private message\'s answer that comes after it: never judged and never logged as made', async () => {
     const crypto = fixtureCrypto()
-    const fixture = await walletFixture({ newPath: true, onePath: { clientFor: crypto.clientFor } })
+    const fixture = await walletFixture({ over: { clientFor: crypto.clientFor } })
     let answer: (result: CipherResult) => void = () => {}
     fixture.cipher.mockImplementationOnce(async () => await new Promise<CipherResult>((resolve) => { answer = resolve }))
     const asked = fixture.call('NOSTR_0_1', 'nip44Encrypt', ['ab'.repeat(32), 'a note'], { tab: fixture.newTab(1) })
@@ -130,7 +130,7 @@ describe('Cancel while the Account answers a question that comes before the sign
   }
 
   it('ends the look at the confirmed key, and refuses the page as Reject does', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
     const sheet = await nextSheet(fixture)
     const held = holdKeyRead(fixture)
@@ -149,7 +149,7 @@ describe('Cancel while the Account answers a question that comes before the sign
   })
 
   it('ends it as closed when the page leaves, and logs nothing', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
     const sheet = await nextSheet(fixture)
     const held = holdKeyRead(fixture)
@@ -166,7 +166,7 @@ describe('Cancel while the Account answers a question that comes before the sign
 
 describe('the page leaving while the Account signs', () => {
   it('ends the Account\'s call and the call as closed, and logs nothing: nobody is left to read the answer', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     const held = await holdSignature(fixture)
     const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
     const sheet = await nextSheet(fixture)

@@ -1,5 +1,5 @@
-// A fresh Bitcoin address of the person's own for a later step of a payment to pay (a refund's), and the indexes the wallet has taken for them so far, whose coins a payment may spend. The path is the
-// address list's, and the coin's active Crypto spells the address.
+// A fresh Bitcoin address of the person's own for a later step of a payment to pay (a refund's). The path is the address list's, and the coin's active Crypto spells the address.
+// What a payment may spend, the coins at such an address among it, is `spendingPlaces`.
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import { BITCOIN_CODE } from '../../payments/assets.js'
 import { MAX_OWN_INDEXES } from '../../wallet/address-groups.js'
@@ -8,15 +8,6 @@ import type { FreshAddressRefusal, WalletService } from './wallet-service.js'
 
 /** A fresh address with the path it is derived at, or the words of why the wallet gave none. */
 export type FreshBitcoin = { readonly ok: true, readonly address: string, readonly path: string } | { readonly ok: false, readonly reason: string }
-
-/**
- * The indexes, beside the one the payments are given, whose receive addresses a payment may spend from: the ones the wallet took for the person's own
- * receiving, less any a site holds of its own. Any Account is asked to sign at them: the one that holds the keys derives them from its seed, and the answer is
- * checked against the keys the wallet pinned like every other answer, so an Account that does not know the indexes signs none of those inputs and leaves the transaction unfinished.
- */
-export function paymentsRefundIndexes (service: Pick<WalletService, 'ownIndexes'>): readonly number[] {
-  return service.ownIndexes(BITCOIN_CODE)
-}
 
 /** What the person's log says of each reason the wallet gave no fresh address. */
 const FRESH_REFUSALS: Readonly<Record<FreshAddressRefusal, string>> = {

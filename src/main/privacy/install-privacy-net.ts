@@ -22,9 +22,12 @@ import { httpsState } from './https-state.js'
 import { createNetHandlers } from './net-handlers.js'
 import { applySecureDns, configureResolver, effectiveSecureDns, needsResolverCall, reapplyResolver, secureDnsForcedOff } from './secure-dns.js'
 import { onResolverHold, resolverHeld } from './resolver-hold.js'
-import { PROBE_NAME, QUAD9_PROBE_TIMEOUT_MS, createQuad9Fallback, probeWithin } from './secure-dns-fallback.js'
+import { PROBE_NAME, createQuad9Fallback, probeWithin } from './secure-dns-fallback.js'
+import { askQuad9 } from './quad9-ask.js'
+import { ownFetch } from '../route/own-requests.js'
 import type { Quad9Fallback } from './secure-dns-fallback.js'
 import type { SecureDnsValue } from './secure-dns.js'
+import { createNat64 } from '../../broker/adapters/nat64.js'
 import { createStorageAccessAsker } from './storage-access.js'
 
 /** After the sign-in identity headers (order 0), before anything that must run last (RUN_LAST). */
@@ -38,9 +41,12 @@ const PLAIN_ADDRESS = (url: string): boolean => url.startsWith('http://')
 
 /** The default choice's Quad9-first logic on the real resolver: every session's host cache is dropped when Quad9 takes over again. */
 function quad9FallbackFor (app: App): Quad9Fallback {
+  const nat64 = createNat64()
   return createQuad9Fallback({
+    translated: async () => await nat64() !== undefined,
     configure: (options) => { configureResolver(app, options) },
-    probe: async () => await probeWithin(async (host, options) => await net.resolveHost(host, options), PROBE_NAME, QUAD9_PROBE_TIMEOUT_MS),
+    probe: async (timeoutMs) => await probeWithin(async (host, options) => await net.resolveHost(host, options), PROBE_NAME, timeoutMs),
+    ask: async (timeoutMs) => await askQuad9(ownFetch(async (url, init) => await net.fetch(url, init)), timeoutMs),
     clearCaches: async () => { await Promise.all(websiteSessions().map(async (target) => { await target.clearHostResolverCache() })) },
     online: () => net.online,
     log: (line) => { console.log(line) },
@@ -48,6 +54,11 @@ function quad9FallbackFor (app: App): Quad9Fallback {
       const timer = setInterval(task, ms)
       timer.unref()
       return () => { clearInterval(timer) }
+    },
+    after: (task, ms) => {
+      const timer = setTimeout(task, ms)
+      timer.unref()
+      return () => { clearTimeout(timer) }
     }
   })
 }
@@ -57,6 +68,13 @@ let answering: () => string = () => 'unknown'
 /** Which DNS the sessions' lookups ask now, for a bug report: a fixed word. */
 export function secureDnsAnswering (): string {
   return answering()
+}
+
+let history: () => { readonly forSeconds: number, readonly failedTries: number } | undefined = () => undefined
+
+/** Since when Orivon's Quad9 check has had the answer come from where it does, and how often it failed; nothing while it does not run. */
+export function secureDnsHistory (): { readonly forSeconds: number, readonly failedTries: number } | undefined {
+  return history()
 }
 
 export const installPrivacyNet: ShellInstaller = {
@@ -113,7 +131,12 @@ export const installPrivacyNet: ShellInstaller = {
       const value = dns()
       if (value === 'off') return 'system'
       if (value !== 'quad9Fallback') return value
-      return quad9First?.mode() === 'fallback' ? 'system' : 'quad9'
+      const mode = quad9First?.mode()
+      return mode === 'fallback' ? 'system-quad9-silent' : mode === 'translated' ? 'system-translated-network' : 'quad9'
+    }
+    history = () => {
+      const seen = quad9First?.history()
+      return seen === undefined ? undefined : { forSeconds: Math.round((Date.now() - seen.since) / 1000), failedTries: seen.failedTries }
     }
     const applyDns = (): void => {
       quad9First?.stop()

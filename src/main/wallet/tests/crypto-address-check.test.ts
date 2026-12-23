@@ -4,7 +4,6 @@ import { createConformanceAccount, CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE } f
 import { NOSTR_REQUIRES, NOSTR_SCHEME, NOSTR_SPELLING } from '../../../wallet/nostr/nostr-code.js'
 import { addressChecker, connectedAddresses } from '../crypto-address-check.js'
 import type { Speller } from '../crypto-address-check.js'
-import { createIntegrationCrypto } from '../integration-crypto.js'
 import type { WalletService } from '../wallet-service.js'
 
 const builtin = NOSTR_SPELLING
@@ -24,22 +23,19 @@ function setup (spell: (own: string | null) => unknown, callers: readonly string
     },
     accountOf: () => keyReadable ? ({ accountGetKey: async (id: string, request: Parameters<typeof account.accountGetKey>[1]) => await account.accountGetKey(id, request) }) as never : undefined
   }
-  const candidate = createIntegrationCrypto({
-    code: 'NOSTR_0_1', requires: NOSTR_REQUIRES, builtin, by: { id: row.id, name: row.name },
-    call: async (_fn, args) => spell(await builtin.addressFromKey(args[1] as Uint8Array, { path: args[2] as string })),
-    strike: () => undefined
-  })
+  const candidate: Speller = { addressFromKey: async (publicKey, request) => spell(await builtin.addressFromKey(publicKey, request)) as string | null }
+  const inPlace = { ...row, id: 'https://first.example#nostr', name: 'First Nostr' } as IntegrationEntry
   const check = addressChecker({
     service,
     connections: { list: () => callers.map((principal) => ({ principal, code: 'NOSTR_0_1', connectedAt: 1, how: 'asked' as const, switchedOff: [] })) },
     callersOf: () => [OTHER],
-    cryptos: { candidate: () => candidate }
+    against: { activeRow: () => inPlace, speller: (of) => of === inPlace ? builtin : candidate }
   })
   return { check, asked }
 }
 
 describe('whether a Crypto keeps the addresses of the sites connected to its coin', () => {
-  it('finds none that move when it spells the key as the build does, and looks at every site that holds an address', async () => {
+  it('finds none that move when it spells the key as the Crypto in place does, and looks at every site that holds an address', async () => {
     const { check, asked } = setup((own) => own)
     expect(await check(row)).toBeUndefined()
     expect(asked).toEqual([SITE, OTHER])
@@ -67,8 +63,8 @@ describe('whether a Crypto keeps the addresses of the sites connected to its coi
     expect(await setup((own) => own, many).check(row)).toEqual({ site: '502 sites', kind: 'unchecked' })
   })
 
-  it('names the row itself when the build has no Crypto of its coin to compare with', async () => {
-    const check = addressChecker({ service: { siteAddress: async () => ({ ok: false, reason: 'no-account' }), accountOf: () => undefined }, connections: { list: () => [] }, callersOf: () => [], cryptos: { candidate: () => undefined } })
+  it('names the row itself when it cannot be asked how it spells', async () => {
+    const check = addressChecker({ service: { siteAddress: async () => ({ ok: false, reason: 'no-account' }), accountOf: () => undefined }, connections: { list: () => [] }, callersOf: () => [], against: { activeRow: () => row, speller: () => undefined } })
     expect(await check(row)).toEqual({ site: 'Test Nostr', kind: 'moved' })
   })
 })
@@ -88,13 +84,12 @@ describe('whether a Crypto keeps the addresses the one answering its coin gives 
       service,
       connections: { list: () => [{ principal: SITE, code: 'NOSTR_0_1', connectedAt: 1, how: 'asked' as const, switchedOff: [] }] },
       callersOf: () => [],
-      cryptos: { candidate: () => { throw new Error('the build\'s own Crypto was asked') } },
-      onePath: { activeRow: () => activeRow ?? undefined, speller: (of) => { asked.push(of.name); return of === active ? answering : next } }
+      against: { activeRow: () => activeRow ?? undefined, speller: (of) => { asked.push(of.name); return of === active ? answering : next } }
     })
     return { check, asked }
   }
 
-  it('finds none that move when the two spell the key alike, and asks the active Crypto and not one of the build\'s', async () => {
+  it('finds none that move when the two spell the key alike, and asks the active Crypto and the one that would take its place', async () => {
     const { check, asked } = compared(spelled('a'), spelled('a'))
     expect(await check(row)).toBeUndefined()
     expect(asked).toEqual(['First Nostr', 'Test Nostr'])

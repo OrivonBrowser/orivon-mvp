@@ -15,6 +15,7 @@ import { failure } from '../../../protocols/local-node/protocol.js'
 import type { FromNode, LocalNodeConfig } from '../../../protocols/local-node/protocol.js'
 import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY, PROGRAM_NAME, nodeArguments } from './config.js'
 import { PackedMismatch } from './packed.js'
+import { writeExtraRoots } from './extra-roots.js'
 
 export interface PageNodeDeps {
   readonly fs: WasiFs
@@ -26,6 +27,8 @@ export interface PageNodeDeps {
   readonly loader?: LoaderSeams
   /** How far the node's wall clock is moved from this computer's, in ms, read each time the node asks the time. */
   readonly clockLead?: () => number
+  /** The computer's trusted roots that the node's own list lacks, as PEM; written to the file it reads. Empty or absent for none. */
+  readonly extraRoots?: string
 }
 
 export interface RunningPageNode {
@@ -75,6 +78,11 @@ export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | '
   } catch (error) {
     post({ type: 'failed', stage: 'start', message: `could not prepare the node's files: ${describe(error)}` })
     throw error
+  }
+  try {
+    await writeExtraRoots(deps.fs, deps.extraRoots ?? '')
+  } catch (error) {
+    deps.onLog?.(`the system's trusted roots could not be given to the node: ${describe(error)}`)
   }
   const tail: string[] = []
   const onLine = (raw: string): void => {

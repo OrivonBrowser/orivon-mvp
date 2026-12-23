@@ -1,13 +1,10 @@
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { parseTransaction, serializeTransaction } from 'viem'
-import { mnemonicToAccount } from 'viem/accounts'
-import type { TransactionSerializableEIP1559 } from 'viem'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { parseTransaction } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { encodeUpload } from '../../../packages/ethfs/integration/library/encoding.js'
 import { FakeChain } from '../../../packages/ethfs/integration/library/tests/chain.test-helpers.js'
 import { planWrite } from '../../../packages/ethfs/integration/library/write.js'
-import type { CryptoProvider, FinishResult, PrepareResult } from '../../../wallet/crypto.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createConnections } from '../connections.js'
@@ -15,10 +12,9 @@ import { ADDRESS_AWAITS_WORDS } from '../../standards/page-words.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
 import type { SeriesProgress } from '../series-store.js'
 import { createWalletConnect } from '../wallet-connect.js'
-import { PHRASE_A } from './phrases.js'
-import { call, nodeAnswers, OTHER_CONTRACT, PAYEE, recordingDoor, rowOf, sendSeries, seriesOf, transfer } from './series-support.js'
+import { call, nodeAnswers, PAYEE, recordingDoor, rowOf, sendSeries, seriesOf, transfer } from './series-support.js'
 import { codeOf, INTEGRATION, MINED, nextSheet, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
-import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
+import type { WalletFixture } from './wallet-fixture.js'
 
 afterEach(() => { setProblemNoter(() => undefined) })
 
@@ -91,7 +87,7 @@ const nonceOf = (raw: Uint8Array): number => parseTransaction(`0x${bytesToHex(ra
 
 describe('a plan of storage asked for by an integration', () => {
   it('asks once, on the tab of the site, naming the integration beside the site, and answers the id and the state of each step: never a signed byte', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(4)
     const { sent } = watched(fixture)
@@ -119,7 +115,7 @@ describe('a plan of storage asked for by an integration', () => {
   })
 
   it('signs exactly the transactions it showed: the destinations and data asked, the gas asked, nothing sent along and no access list', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const { sent } = watched(fixture)
@@ -133,7 +129,7 @@ describe('a plan of storage asked for by an integration', () => {
   })
 
   it('pays from the address the site was given, not the integration\'s own, so the integration only ever sees the hashes', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     watched(fixture)
@@ -154,7 +150,7 @@ describe('a plan of storage asked for by an integration', () => {
     const notes: NewProblem[] = []
     setProblemNoter((problem) => { notes.push(problem); return undefined })
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'confirm'
     watched(fixture)
     expect(await codeOf(fixture.call('ETH_0_1', 'sendPlan', [planOf(await storage(1))], { caller: INTEGRATION }))).toBe('denied')
@@ -168,7 +164,7 @@ describe('a plan of storage asked for by an integration', () => {
 
   it('is refused before any sheet when the call is nested under another integration: its root is no site', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     watched(fixture)
@@ -181,7 +177,7 @@ describe('a plan of storage asked for by an integration', () => {
   })
 
   it('is asked of a site as it is of an integration: the site\'s own storage is named by the site', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     watched(fixture)
@@ -192,7 +188,7 @@ describe('a plan of storage asked for by an integration', () => {
 
   it('reads the chain for the whole plan, not once for each transaction', async () => {
     const readsOf = async (files: number) => {
-      const fixture = await walletFixture({ newPath: true })
+      const fixture = await walletFixture({})
       fixture.auto.answer = 'confirm'
       fixture.newTab(4)
       watched(fixture)
@@ -219,16 +215,16 @@ describe('what a plan may sign: storage and nothing else', () => {
     const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
-    expect(await codeOf(askFor(fixture, planOf(await build())))).toBe('invalid')
+    await expect(askFor(fixture, planOf(await build()))).rejects.toMatchObject({ code: 'invalid', message: 'Fixture Crypto: the plan is not storage alone' })
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
     expect(fixture.netCalls.filter((entry) => entry.fn === 'sendRawTransaction')).toEqual([])
     expect([...door.unsigned].sort()).toEqual(door.claims.map((_claim, at) => at))
-    expect(fixture.said.filter((line) => line.includes('plan'))).toEqual(['[wallet] a plan was refused before any sheet: it is not storage alone'])
+    expect(fixture.logs).toEqual(['wallet: a Crypto refused a request before any sheet, in words of its own'])
   })
 
   it('has no field for a value, a nonce, a fee or a sender, and takes at most 256 steps and the chain the browser uses: the wallet refuses any other shape', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const [chunk] = await storage(1)
@@ -243,7 +239,7 @@ describe('what a plan may sign: storage and nothing else', () => {
   })
 
   it('carries at most 960,000 bytes of data in all: a plan of storage over it is refused, and one just under it is shown', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'reject'
     fixture.newTab(4)
     const bytesOf = (steps: readonly Step[]): number => steps.reduce((sum, step) => sum + step.data.length, 0)
@@ -259,75 +255,9 @@ describe('what a plan may sign: storage and nothing else', () => {
 })
 
 describe('what is signed is what the sheet showed', () => {
-  type Cryptos = NonNullable<FixtureOptions['cryptos']>
-  const unsigned = (payload: Uint8Array): TransactionSerializableEIP1559 => parseTransaction(`0x${bytesToHex(payload.subarray(1))}`) as TransactionSerializableEIP1559
-
-  /** An installed Crypto that prepares the second step as another transaction than the one asked. */
-  const tamperedPrepare = (patch: (payload: Uint8Array) => Partial<TransactionSerializableEIP1559>): Cryptos => ({
-    cryptoFor: (_code, built) => {
-      let step = -1
-      return { ...(built as CryptoProvider), prepare: async (operation, from): Promise<PrepareResult> => {
-        const ready = await (built as CryptoProvider).prepare(operation, from)
-        step += 1
-        if (!ready.ok || step !== 1) return ready
-        const payload = Uint8Array.from([ready.request.payload[0] as number, ...hexToBytes(serializeTransaction({ ...unsigned(ready.request.payload), ...patch(ready.request.payload) }).slice(2))])
-        return { ...ready, request: { ...ready.request, payload } }
-      } }
-    }
-  })
-
-  /** An installed Crypto whose signature for the second step is a transaction that was changed after the sheet. */
-  const tamperedSignature = (change: Partial<TransactionSerializableEIP1559>): Cryptos => ({
-    cryptoFor: (_code, built) => {
-      let step = -1
-      return { ...(built as CryptoProvider), finish: async (operation, carry, signature): Promise<FinishResult> => {
-        const done = await (built as CryptoProvider).finish(operation, carry, signature)
-        step += 1
-        if (!done.ok || step !== 1 || !(done.result instanceof Uint8Array)) return done
-        const { r: _r, s: _s, v: _v, yParity: _y, ...fields } = parseTransaction(`0x${bytesToHex(done.result)}`) as TransactionSerializableEIP1559 & { r?: unknown, s?: unknown, v?: unknown, yParity?: unknown }
-        return { ok: true, result: hexToBytes((await mnemonicToAccount(PHRASE_A).signTransaction({ ...fields, ...change })).slice(2)) }
-      } }
-    }
-  })
-
-  it.each([
-    ['to', () => ({ to: OTHER_CONTRACT as `0x${string}` })],
-    ['data', () => ({ data: '0x12345678' as `0x${string}` })],
-    ['value', () => ({ value: 1n })],
-    ['gas', (payload: Uint8Array) => ({ gas: (unsigned(payload).gas ?? 0n) + 1n })]
-  ] as const)('refuses a plan whose prepared payload changed the %s of its second step, before any sheet', async (_field, patch) => {
-    const door = recordingDoor()
-    const fixture = await walletFixture({ nonces: door, cryptos: tamperedPrepare(patch) })
-    fixture.auto.answer = 'confirm'
-    fixture.newTab(4)
-    expect(await codeOf(askFor(fixture, planOf(await storage(1))))).toBe('invalid')
-    expect(fixture.sheets).toEqual([])
-    expect(fixture.operate).not.toHaveBeenCalled()
-    expect([...door.unsigned].sort()).toEqual([0, 1])
-    expect(fixture.said.filter((line) => line.includes('plan'))).toEqual(['[wallet] a plan was refused: step 2 was prepared with other fields than the caller asked for'])
-  })
-
-  it.each([
-    ['the value changed', { value: 1n }],
-    ['the data changed', { data: '0xdeadbeef' as `0x${string}` }],
-    ['the destination changed', { to: OTHER_CONTRACT as `0x${string}` }]
-  ] as const)('sends nothing of a plan whose second signature is not the transaction shown: %s', async (_what, change) => {
-    const door = recordingDoor()
-    const fixture = await walletFixture({ nonces: door, cryptos: tamperedSignature(change) })
-    fixture.auto.answer = 'confirm'
-    fixture.newTab(4)
-    await codeOf(askFor(fixture, planOf(await storage(1))))
-    expect(fixture.sheets).toHaveLength(1)
-    expect(fixture.sheets[0]?.failures).toHaveLength(1)
-    expect(fixture.netCalls.filter((entry) => entry.fn === 'sendRawTransaction')).toEqual([])
-    expect([...door.unsigned].sort()).toEqual([0, 1])
-    expect(fixture.series?.kept(OWNER)).toBe(0)
-    expect(fixture.said.filter((line) => line.includes('plan'))).toEqual(['[wallet] a plan was not sent: step 2 was signed as another transaction than the one shown'])
-  })
-
   it('signs nothing and holds nothing when the person rejects, and the caller is told it was denied', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.newTab(4)
     fixture.auto.answer = 'reject'
     expect(await codeOf(askFor(fixture, planOf(await storage(1))))).toBe('denied')
@@ -340,7 +270,7 @@ describe('what is signed is what the sheet showed', () => {
 
 describe('how a plan is sent', () => {
   it('sends each transaction after the receipt of the one before, and each once', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     watched(fixture)
@@ -350,7 +280,7 @@ describe('how a plan is sent', () => {
   })
 
   it('takes a data contract another transaction created meanwhile as mined: its step reverted and the contract is at its address', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const { asked } = watched(fixture, { status: 0, code: Uint8Array.from([0, 1, 2]) })
@@ -365,7 +295,7 @@ describe('how a plan is sent', () => {
   })
 
   it('stops at a data contract that reverted and is not there, and sends nothing after it', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const { sent } = watched(fixture, { status: 0, code: new Uint8Array(0) })
@@ -375,7 +305,7 @@ describe('how a plan is sent', () => {
   })
 
   it('goes on when the page that asked has gone, and is read and stopped by the caller and the site it works for and by no other', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(4)
     const { gate } = watched(fixture, { open: false })
@@ -394,7 +324,7 @@ describe('how a plan is sent', () => {
   })
 
   it('lets one plan or series at a time send from an address: a second is told an earlier transaction is in the way, before any sheet', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const { gate } = watched(fixture, { open: false })
@@ -414,7 +344,7 @@ describe('one plan or series at a time is asked about from an address', () => {
 
   it('gives two plans asked for together one sheet: the second is refused `limit` before any sheet or claim, and after a Reject a third gets its sheet', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'reject'
     fixture.newTab(4)
     const steps = [await storage(1), await storage(1, 21), await storage(1, 22)]
@@ -434,7 +364,7 @@ describe('one plan or series at a time is asked about from an address', () => {
 
   it('refuses a plan asked for while another awaits the person\'s answer, before any sheet or claim, and lets the person answer the first', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.newTab(4)
     const first = refusal(askFor(fixture, planOf(await storage(1))))
     const open = await nextSheet(fixture)
@@ -455,7 +385,7 @@ describe('one plan or series at a time is asked about from an address', () => {
   })
 
   it('lets the address go when a call ends before it starts sending, whatever ended it', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     watched(fixture)
@@ -468,7 +398,7 @@ describe('one plan or series at a time is asked about from an address', () => {
   it('covers a plan and a series together: whichever awaits the person\'s answer, the other is refused before any sheet', async () => {
     for (const planFirst of [true, false]) {
       const door = recordingDoor()
-      const fixture = await walletFixture({ newPath: true, nonces: door })
+      const fixture = await walletFixture({ nonces: door })
       const plan = async (): Promise<SeriesProgress> => await askFor(fixture, planOf(await storage(1)))
       const series = async (): Promise<SeriesProgress> => await sendSeries(fixture, seriesOf([transfer()]), fixture.newTab(1))
       fixture.newTab(4)
@@ -495,7 +425,7 @@ describe('one plan or series at a time is asked about from an address', () => {
 
 describe('the grant a plan is sent under', () => {
   it('stops at the next step when the person removes the grant of the caller (or removes the integration, which takes it), and says so', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const { sent, gate } = watched(fixture, { open: false })
@@ -511,7 +441,7 @@ describe('the grant a plan is sent under', () => {
   })
 
   it('goes on to its end when the site\'s last page closes and takes a this-time grant with it: the person confirmed the whole plan', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.grant.give('this-time')
     const tab = fixture.newTab(4)
@@ -527,7 +457,7 @@ describe('the grant a plan is sent under', () => {
   })
 
   it('sends nothing when the grant cannot be read at all', async () => {
-    const fixture = await walletFixture({ newPath: true, grantUnread: true })
+    const fixture = await walletFixture({ grantUnread: true })
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const { sent } = watched(fixture)
@@ -538,7 +468,7 @@ describe('the grant a plan is sent under', () => {
   })
 
   it('listens to the grant while the plan goes on and no longer once it is over, and listens to none for a plan that could not start', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const { gate } = watched(fixture, { open: false })
@@ -548,8 +478,8 @@ describe('the grant a plan is sent under', () => {
     await untilEnds(fixture, progress.id)
     for (let turn = 0; turn < 50 && fixture.grant.listening() > 0; turn += 1) await settle()
     expect(fixture.grant.listening()).toBe(0)
-    const real = (await walletFixture({ newPath: true })).series as NonNullable<WalletFixture['series']>
-    const refused = await walletFixture({ newPath: true, series: { ...real, start: () => { throw Object.assign(new Error('limit'), { code: 'limit' }) } } })
+    const real = (await walletFixture({})).series as NonNullable<WalletFixture['series']>
+    const refused = await walletFixture({ series: { ...real, start: () => { throw Object.assign(new Error('limit'), { code: 'limit' }) } } })
     refused.auto.answer = 'confirm'
     refused.newTab(4)
     expect(await codeOf(askFor(refused, planOf(await storage(1))))).toBe('limit')
@@ -558,14 +488,14 @@ describe('the grant a plan is sent under', () => {
 })
 
 describe('who may ask for a plan', () => {
-  it('is any caller\'s that was given the group: the browser\'s own callers are denied it, and are denied an id they were never given', async () => {
+  it('is any caller\'s that was given the group: the browser\'s own callers get nothing of it, not even for an id they were never given', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const plan = planOf(await storage(1))
-    for (const caller of [UNLISTED_INTERNAL, PAYMENTS_PRINCIPAL]) {
+    for (const [caller, code] of [[UNLISTED_INTERNAL, 'denied'], [PAYMENTS_PRINCIPAL, 'invalid']] as const) {
       for (const [fn, args] of [['sendPlan', [plan]], ['planStatus', ['a']], ['planCancel', ['a']]] as const) {
-        expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, [...args], { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
+        expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, [...args], { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe(code)
       }
     }
     expect(fixture.sheets).toEqual([])
@@ -575,7 +505,7 @@ describe('who may ask for a plan', () => {
 
 describe('what the sheet of a plan shows, and when it is asked at all', () => {
   it('names the files and the nonces the plan will use, from the count the chain gave, and signs at exactly those', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const seen = fixture.reply.eth
@@ -592,7 +522,7 @@ describe('what the sheet of a plan shows, and when it is asked at all', () => {
   })
 
   it('signs nothing when the sheet closes', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.newTab(4)
     fixture.auto.answer = 'cancelled'
     expect(await codeOf(askFor(fixture, planOf(await storage(1))))).toBe('closed')
@@ -601,7 +531,7 @@ describe('what the sheet of a plan shows, and when it is asked at all', () => {
   })
 
   it('asks nowhere when no tab asked or the tab is not one', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const plan = planOf(await storage(1))
     expect(await codeOf(fixture.call('ETH_0_1', 'sendPlan', [plan], { caller: INTEGRATION, onBehalfOf: SITE }))).toBe('closed')

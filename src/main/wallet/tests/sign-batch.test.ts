@@ -87,7 +87,7 @@ const nonceOf = (raw: Uint8Array): number => parseTransaction(`0x${bytesToHex(ra
 describe('a site\'s series signed by an Account that signs several requests in one call', () => {
   it('is one call to the Account with every step in the order of the series, and every transaction is sent', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'confirm'
     const raws = sent(fixture)
     const account = batching(fixture)
@@ -104,7 +104,7 @@ describe('a site\'s series signed by an Account that signs several requests in o
   })
 
   it('asks the Account for what the sheet showed and nothing else: each request is the one the Crypto prepared for its step', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     sent(fixture)
     const account = batching(fixture)
@@ -117,7 +117,7 @@ describe('a site\'s series signed by an Account that signs several requests in o
 
   it('goes one request at a time, as it always did, when the Account offers no batch', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'confirm'
     const raws = sent(fixture)
     expect(fixture.account.accountOperateMany).toBeUndefined()
@@ -130,7 +130,7 @@ describe('a site\'s series signed by an Account that signs several requests in o
 
   it('goes one request at a time when the first call answers unsupported, and signs every step once', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'confirm'
     const raws = sent(fixture)
     const account = batching(fixture, { answers: ['unsupported'] })
@@ -144,7 +144,7 @@ describe('a site\'s series signed by an Account that signs several requests in o
   })
 
   it('asks a series of one step in the way it always asked, with the one request', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     sent(fixture)
     const account = batching(fixture)
@@ -158,7 +158,7 @@ describe('a site\'s series signed by an Account that signs several requests in o
 describe('what a signature that fails does to the whole series', () => {
   it('marks no place signed, shows the words, fails every line of the log, lets every place go and sends nothing, when the third of five does not match its key', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     fixture.auto.answer = 'confirm'
     const raws = sent(fixture)
     const account = batching(fixture, { lieAt: 2 })
@@ -175,7 +175,7 @@ describe('what a signature that fails does to the whole series', () => {
   })
 
   it('does not ask the Account again, one at a time, after a signature that was wrong', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const account = batching(fixture, { lieAt: 1 })
     await codeOf(sendSeries(fixture, seriesOf(steps(3))))
@@ -186,7 +186,7 @@ describe('what a signature that fails does to the whole series', () => {
   it('counts nobody for a signature the Crypto calls wrong, and notes the Crypto and the Account once, whatever the number of signatures that followed it', async () => {
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return undefined })
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     installed(fixture)
     fixture.auto.answer = 'confirm'
     batching(fixture, { lieAt: 1 })
@@ -199,7 +199,7 @@ describe('what a signature that fails does to the whole series', () => {
 
   it('counts nothing against the Account, and marks nothing signed, when the person rejects on the device', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     installed(fixture)
     fixture.auto.answer = 'confirm'
     const raws = sent(fixture)
@@ -214,7 +214,7 @@ describe('what a signature that fails does to the whole series', () => {
 
   it('does not judge, count or keep an answer that comes after the person pressed Cancel, and passes the Account the signal that ends its call', async () => {
     const door = recordingDoor()
-    const fixture = await walletFixture({ newPath: true, nonces: door })
+    const fixture = await walletFixture({ nonces: door })
     installed(fixture)
     fixture.auto.answer = 'confirm'
     const raws = sent(fixture)
@@ -222,7 +222,7 @@ describe('what a signature that fails does to the whole series', () => {
     const gate = new Promise<void>((resolve) => { release = resolve })
     let reach: () => void = () => {}
     const reached = new Promise<void>((resolve) => { reach = resolve })
-    // The answer that comes after the Cancel is a wrong one, which would be a lie counted if it were judged.
+    // The answer that comes after the Cancel is a wrong one, which the sheet would name if it were judged.
     const account = batching(fixture, { lieAt: 1, gate, reached: reach })
     const pending = codeOf(sendSeries(fixture, seriesOf(steps(3))))
     await reached
@@ -253,7 +253,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   const sign = async (fixture: WalletFixture, transactions: Array<ReturnType<typeof signable>>): Promise<StoredPlan> => await storeAsIntegration(fixture, transactions)
 
   it('is asked in calls of at most eight requests, each in the order of the series, and every transaction is signed once', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture)
@@ -267,7 +267,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   })
 
   it('asks the last request of a series, when it is alone in its call, as one request: a batch of one is no batch', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture)
@@ -279,7 +279,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   })
 
   it('goes one at a time from the start when the first call answers unsupported, without asking for a batch again', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture, { answers: ['unsupported'] })
@@ -290,7 +290,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   })
 
   it('ends the series, with nothing signed, when a later call answers unsupported after the first was signed', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture, { answers: [undefined, 'unsupported'] })
@@ -301,7 +301,7 @@ describe('a plan of storage an integration asks for a site, which may be longer 
   })
 
   it('ends at the call that holds a wrong signature and asks for no more, though the series goes on past it', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const account = batching(fixture, { lieAt: 1 })

@@ -14,7 +14,10 @@ const NAMES_THE_ROW = /duckduckgo|startpage|brave search|search\.brave|ecosia|qw
 const SPEAKS_OF_ENGINES = /'search'|\bSearchIntegration\b|\bsearchModeOf\b|\bOpenEngine\b|\bEngineSource\b/
 const SEARCH: PrivilegeRule = { names: NAMES_THE_ROW, speaksOf: SPEAKS_OF_ENGINES, aboutType: /'search'/ }
 
-const privilegedLines = (text: string, wholeFile = true): readonly string[] => privilegedLinesOf(text, SEARCH, wholeFile)
+/** The spell checker's dictionary comes from Google's server, and Settings says so: the server of a download, not a search engine. */
+const DICTIONARY_HOST = 'downloaded from Google once per language'
+
+const privilegedLines = (text: string, wholeFile = true): readonly string[] => privilegedLinesOf(text.replaceAll(DICTIONARY_HOST, ''), SEARCH, wholeFile)
 
 describe('the built-in search engines hold no privilege', () => {
   it('are named by no file of the address bar, the engine list or the registry, and no file that deals with search engines branches on a row being built in', () => {

@@ -17,7 +17,14 @@ import { finishingBy } from './answer-finish.js'
 import { isOwnSend, originOf } from './asking-place.js'
 import { btcContextOf } from './btc-context.js'
 import { CRYPTO_REQUIRES, ETH_SERIES_WALLET_PROVIDER_ID, walletProviderIdOf } from './builtins.js'
-import type { WalletProvidersDeps } from './code-providers.js'
+import type { InstalledCryptos } from './installed-cryptos.js'
+import type { NetReads } from './net-reads.js'
+import type { SendBook } from './send-book.js'
+import type { SeriesGrantWatch } from './series-grant.js'
+import type { SeriesStore } from './series-store.js'
+import type { SignFlowDeps } from './sign-flow.js'
+import type { SiteNonces } from './site-nonces.js'
+import type { WalletService } from './wallet-service.js'
 import { MAX_KEY_ASKS } from './crypto-client.js'
 import type { About, Asked, CryptoClient, KeyAsk } from './crypto-client.js'
 import { readCryptoRequest } from './crypto-reading.js'
@@ -29,7 +36,7 @@ import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
 import { lineFrom, placingOf, takePlace, Unplaceable } from './places.js'
 import type { TakenPlace } from './places.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
-import type { Session } from './wallet-session.js'
+import type { Session, SessionDeps } from './wallet-session.js'
 
 /** How many times `prepare` may be asked again for keys. */
 const MAX_KEY_ROUNDS = 2
@@ -49,9 +56,22 @@ export interface RecordJob {
   readonly id: string
 }
 
-export interface OnePathDeps extends ReadingSources {
-  /** Chooses the provider in place of `ONE_CRYPTO_PATH`. */
-  readonly onePath?: boolean
+export interface WalletProvidersDeps extends SessionDeps, ReadingSources {
+  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes' | 'sources'>
+  readonly reads: Pick<NetReads, 'eth' | 'transaction' | 'series'>
+  readonly flow: SignFlowDeps
+  /** Where a site's own transaction takes its nonce among the payments of its address; the door the payments provide when left out. */
+  readonly nonces?: SiteNonces
+  /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
+  readonly log?: (message: string) => void
+  /** The installed Crypto that is the registry's active one for a code. Left out, none answers. */
+  readonly cryptos?: Partial<Pick<InstalledCryptos, 'clientFor' | 'nameOf' | 'placesFor'>>
+  /** The sends the wallet's own page is making, for the one signature each asks. Left out, a signature asked for the wallet's own send is denied. */
+  readonly sends?: SendBook
+  /** The records of the series sites send. Left out, a series is unavailable. */
+  readonly series?: SeriesStore
+  /** The watch of the grant of `group` of ETH_0_1 (`series` when left out, `plan` for a storage plan) that `principal` holds for the site `root`, taken when a series or plan was confirmed and asked before each step is sent. Left out, none is held, and a series or plan stops at its first step. */
+  readonly seriesGrants?: (principal: string, root: string, group?: string) => SeriesGrantWatch | null
   /** Signs and sends several requests after one confirmation; left out, such a call is unavailable. */
   readonly many?: (job: ManyJob) => Promise<unknown>
   /** Answers for a series the browser keeps; left out, such a call is unavailable. */
@@ -355,7 +375,10 @@ const providerOf = (deps: WalletProvidersDeps, code: string, id: string = wallet
 })
 
 /** A provider for each code with a coin file, every one of them the same function. */
-export const createCryptoProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => Object.keys(CRYPTO_REQUIRES).map((code) => providerOf(deps, code))
+export const createWalletProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => Object.keys(CRYPTO_REQUIRES).map((code) => providerOf(deps, code))
 
-/** The `series` and `plan` groups of ETH_0_1, which the router asks of the core's providers alone. */
-export const createCryptoCoreProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => [Object.defineProperty(providerOf(deps, 'ETH_0_1', ETH_SERIES_WALLET_PROVIDER_ID), 'groups', { value: { ETH_0_1: ['series', 'plan'] }, enumerable: true })]
+/**
+ * What the browser answers by itself for a wallet code: the `series` and `plan` groups of ETH_0_1, which the router asks of the core's providers alone, so an integration that
+ * provides the code never answers them. It is held while the code's provider is and apart from the order of providers.
+ */
+export const createWalletCoreProviders = (deps: WalletProvidersDeps): readonly CodeProvider[] => [Object.defineProperty(providerOf(deps, 'ETH_0_1', ETH_SERIES_WALLET_PROVIDER_ID), 'groups', { value: { ETH_0_1: ['series', 'plan'] }, enumerable: true })]

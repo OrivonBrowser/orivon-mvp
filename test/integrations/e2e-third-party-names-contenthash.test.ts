@@ -7,8 +7,8 @@ import { afterAll, expect, it } from 'vitest'
 import { bytesToHex } from 'viem'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { evaluateRetrying, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shellTabViews } from '../support/e2e-helpers.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, startRig, ownedByPublisher } from '../web3/app-update-support.js'
@@ -79,7 +79,7 @@ it('[app:integration-name-resolver-hex-contenthash-loads-site] a name whose reso
       await clickAddressBarRetrying(chrome, 'https://hex.fixturens/')
       const opened = await waitForTab(chrome, { title: 'hex contenthash fixture' }, 60_000)
       check(`the name opens (${JSON.stringify(opened.info)})`, opened.ok)
-      const [view] = tabViews(app, chrome)
+      const [view] = await shellTabViews(app, chrome)
       const body = view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText)
       check(`the page the contenthash names opens (${body})`, body.includes('opened from the contenthash the chain stores'))
 
@@ -87,7 +87,7 @@ it('[app:integration-name-resolver-hex-contenthash-loads-site] a name whose reso
       for (const name of ['text.fixturens', 'empty.fixturens']) {
         await clickAddressBarRetrying(chrome, `https://${name}/`)
         const told = await waitFor(async () => {
-          const [current] = tabViews(app, chrome)
+          const [current] = await shellTabViews(app, chrome)
           return current !== undefined && (await current.evaluate(() => document.body.innerText).catch(() => '')).includes(UNUSABLE)
         }, 60_000)
         check(`${name} is answered as something Orivon cannot use, and the page does not open`, told)

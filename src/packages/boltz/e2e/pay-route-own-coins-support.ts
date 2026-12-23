@@ -2,12 +2,12 @@
 // and the receive addresses a Boltz refund was paid to. The payment is built by the wallet's own Crypto and signed by the signer's own handler
 // over the fixtures' phrase, as the app does after the person confirms, and the explorer is the chain it reads and sends to.
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { confirmedCoinsOf } from '../../../main/payments/executors/coins-held.js'
-import type { BtcPort, SignPort } from '../../../main/payments/executors/ports.js'
+import type { SourceFor } from '../../../main/payments/executors/move-signer.js'
+import type { BtcNode as BtcPort, RigPorts as PaymentPorts } from '../../../main/payments/executors/tests/rig-nodes.js'
 import type { SignRequest } from '../../../wallet/account.js'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/crypto.js'
-import { buildCall } from '../../../wallet/btc/btc-build-call.js'
+import { spendable, utxosOf } from '../../wallet/btc/money/coins.js'
 import { ECDSA_SCHEME } from '../../../wallet/btc/btc-paths.js'
 import { namedOwnIndexes } from '../../../wallet/btc/own-inputs.js'
 import { BIP84, MASTER_FINGERPRINT, ownAddress, privateKeyAt, publicKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
@@ -17,7 +17,9 @@ import type { RegtestWallet } from '../../../../test/support/pay-route-bitcoin-s
 const REGTEST = (path: string): string => ownAddress(path, 'p2wpkh', 'regtest')
 
 export interface SeedWallet {
-  readonly ports: { readonly btc: BtcPort, readonly sign: SignPort }
+  readonly ports: PaymentPorts
+  /** The source the wallet names for a payment: its receive address, with the receive keys at the indexes a refund was paid to. */
+  readonly source: SourceFor
   /** The receive address the payments are given, the one the payment is paid from. */
   readonly main: string
   /** Every signing request the wallet's Crypto prepared, as the Account saw it. */
@@ -42,16 +44,10 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
   const btc: BtcPort = {
     ...chain.btc,
     address: async () => main,
-    coins: async () => await confirmedCoinsOf(addresses, async (_fn, args) => await chain.esplora.utxos(String(args[0]))),
-    async build (outputs, feeRate, coins) {
-      const built = await buildCall([(outputs as readonly { readonly address: string, readonly amountSats: number }[]).map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins.map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: coin.address }))], source, { publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: readTransaction, ownIndexes: refundIndexes })
-      if (!built.ok) throw new Error(`the wallet's Crypto refused to build: ${built.reason}`)
-      const { psbt, changeAddress } = built.result as { psbt: Uint8Array, changeAddress: string | null }
-      return { psbt, changeAddress }
-    }
+    coins: async () => spendable(await utxosOf({ utxos: async (address) => await chain.esplora.utxos(address) }, addresses))
   }
 
-  const sign: SignPort = {
+  const sign: PaymentPorts['sign'] = {
     ethereum: async () => { throw new Error('no Ethereum here') },
     async bitcoin (psbt) {
       const operation = { name: 'signTransaction', args: [psbt] }
@@ -70,5 +66,8 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
     },
     leafSpend: async () => { throw new Error('no leaf spend in this rig') }
   }
-  return { ports: { btc, sign }, main, requests }
+  const paying: SourceFor = async () => ({
+    path: source.path, scheme: source.scheme, address: main, receive: refundIndexes.map((index) => ({ scheme: ECDSA_SCHEME, path: BIP84(index, 0, 1) })), key: async (ask) => publicKeyAt(ask.path)
+  })
+  return { ports: { eth: {} as PaymentPorts['eth'], btc, sign }, source: paying, main, requests }
 }

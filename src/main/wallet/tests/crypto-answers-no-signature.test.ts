@@ -42,7 +42,7 @@ async function answering (reply: Readonly<Record<string, unknown>>): Promise<{ r
     call: async (fn) => { asked.push(fn); return await Promise.resolve(fn === 'addressFromKey' ? 'an-address' : fn === 'prepare' ? reply : undefined) },
     strike: (reason) => { struck.push(reason) }
   })
-  const fixture = await walletFixture({ onePath: { clientFor, record: async () => await Promise.resolve('kept') } })
+  const fixture = await walletFixture({ over: { clientFor, record: async () => await Promise.resolve('kept') } })
   fixture.auto.answer = 'confirm'
   return { fixture, struck, asked }
 }
@@ -94,7 +94,7 @@ describe('the group a page was granted', () => {
       },
       strike: (reason) => { struck.push(reason) }
     })
-    const fixture = await walletFixture({ onePath: { clientFor } })
+    const fixture = await walletFixture({ over: { clientFor } })
     fixture.auto.answer = 'confirm'
     expect(await codeOf(fixture.call('NOSTR_0_1', 'signEvent', [EVENT], { tab: fixture.newTab(1) }))).toBe('unavailable')
     expect(struck).toHaveLength(1)
@@ -115,7 +115,7 @@ describe('the group a page was granted', () => {
       },
       strike: (reason) => { struck.push(reason) }
     })
-    const fixture = await walletFixture({ onePath: { clientFor } })
+    const fixture = await walletFixture({ over: { clientFor } })
     fixture.auto.answer = 'confirm'
     expect(await codeOf(fixture.call('NOSTR_0_1', 'nip44Encrypt', [PEER, 'hello'], { tab: fixture.newTab(1) }))).toBe('unavailable')
     expect(struck).toEqual(['answered a call with something its function never gives'])

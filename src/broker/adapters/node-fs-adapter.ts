@@ -31,12 +31,12 @@ import { appDataRoot, originHash } from '../grants/origin-hash.js'
 
 /**
  * `OpenedFile` over a real `fs.promises.FileHandle`. `readable`/`writable`
- * ALWAYS pass an explicit `start` (never `undefined`) to `createReadStream`/
- * `createWriteStream` -- Node falls back to the shared, kernel-tracked fd
- * position once `start` is left out, and that is exactly the implicit-cursor
- * hazard `FileHandle`'s own contract (src/contracts/handles.ts) exists to
- * rule out even for these bulk-stream paths. See node-fs-adapter-open.test.ts's
- * "writable() with no opts starts at 0" for the regression this guards.
+ * pass an explicit `start` to `createReadStream`/`createWriteStream` -- Node
+ * falls back to the shared, kernel-tracked fd position once `start` is left
+ * out, and that is exactly the implicit-cursor hazard `FileHandle`'s own
+ * contract (src/contracts/handles.ts) exists to rule out even for these
+ * bulk-stream paths. See node-fs-adapter-open.test.ts's "writable() with no
+ * opts starts at 0" for the regression this guards.
  *
  * `destroy`'s teardown is CONDITIONAL ON THE CLOSE REASON, mirroring
  * node-adapters.ts's `destroySocket` (A84): 'closed'/'sessionEnded' let any
@@ -51,9 +51,14 @@ import { appDataRoot, originHash } from '../grants/origin-hash.js'
 function openFile (path: string, flags: string): Promise<OpenedFile> {
   return fsOpen(path, flags).then((handle) => {
     const fd = handle.fd
+    // A handle opened to append names no position in any write, so the system puts each at the end, also with two
+    // handles writing at once. Naming one is not enough: under O_APPEND macOS writes at the position, over what is
+    // in the file, where Linux and Windows append.
+    const appends = flags.startsWith('a')
     const liveWriteStreams = new Set<WriteStream>()
 
     return {
+      appends,
       read: async ({ position, length }) => {
         // Clamped to what the file can actually return, before allocating:
         // `FileHandle.read`'s own contract (contracts/handles.ts) already
@@ -74,7 +79,7 @@ function openFile (path: string, flags: string): Promise<OpenedFile> {
         return new Uint8Array(buffer.subarray(0, bytesRead))
       },
       write: async ({ position, data }) => {
-        const { bytesWritten } = await handle.write(data, 0, data.length, position)
+        const { bytesWritten } = await handle.write(data, 0, data.length, appends ? null : position)
         return bytesWritten
       },
       readable: (opts) => {
@@ -96,7 +101,7 @@ function openFile (path: string, flags: string): Promise<OpenedFile> {
         return Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>
       },
       writable: (opts) => {
-        const nodeStream = createWriteStream(path, { fd, start: opts?.start ?? 0, autoClose: false })
+        const nodeStream = createWriteStream(path, { fd, start: appends ? undefined : opts?.start ?? 0, autoClose: false })
         // REQUIRED, not decoration: `destroy()` below calls `stream.destroy()`
         // directly on the RAW stream for an abrupt reason, bypassing
         // `Writable.toWeb`'s own graceful-close bookkeeping -- its internal

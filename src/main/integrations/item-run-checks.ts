@@ -36,10 +36,6 @@ export interface CheckDeps {
   readonly extraConformance?: ConformanceDeps['extraConformance']
   /** Starts the host of a page integration for its tests. Absent, a page integration cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
-  /** Reads the contracts a name resolver declares through the person's node; absent, they are installed unchecked. See `ConformanceDeps.chain`. */
-  readonly chain?: ConformanceDeps['chain']
-  /** See `ConformanceDeps.onePath`. */
-  readonly onePath?: ConformanceDeps['onePath']
   /** The addresses the connected sites of an item have now, by the item's id and the coin (`ConformanceDeps.heldAddresses`). Given by an update alone. */
   readonly heldAddresses?: ReadonlyMap<string, NonNullable<ConformanceDeps['heldAddresses']>> | undefined
   /** The installed integrations, whose declared contracts a new declaration may not repeat and whose Address lists it may not collide with. */
@@ -100,8 +96,6 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     registry: deps.standards.view,
     invokeFor: deps.invokeFor,
     extraConformance: deps.extraConformance,
-    chain: deps.chain,
-    onePath: deps.onePath,
     offeredLists: offeredListsOf(deps.integrations, new Set(items.map((item) => item.id))),
     startNode: nodes === undefined ? undefined : async (declaration, networks) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
