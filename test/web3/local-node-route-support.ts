@@ -77,13 +77,10 @@ export function datagrams (sockets: readonly Socket[]): Socket[] {
   return sockets.filter((entry) => entry.proto === 'udp')
 }
 
-/** The two resolvers the node's own DNS client asks over TCP, whatever the Secure DNS setting says. */
-export const NODE_RESOLVERS: readonly string[] = ['1.1.1.1', '1.0.0.1']
-
 /**
- * The connections of `sockets` to port 53 of an address not in `allowed`. The node's own resolver asks 1.1.1.1 and 1.0.0.1 over TCP for the names of its peers
- * (`NODE_RESOLVERS`); its other lookups are the broker's, answered by the browser's resolver, which holds no port-53 socket in the process that opens the node's sockets.
+ * The connections of `sockets` to port 53. The names the node dials are the broker's to resolve, by the browser's resolver, which holds no port-53 socket in the process that opens the
+ * node's sockets, and the node asks no name server itself.
  */
-export function dnsOutside (sockets: readonly Socket[], allowed: readonly string[] = NODE_RESOLVERS): Socket[] {
-  return sockets.filter((entry) => entry.peer.endsWith(':53') && !allowed.includes(hostOf(entry.peer)))
+export function plainDns (sockets: readonly Socket[]): Socket[] {
+  return sockets.filter((entry) => entry.peer.endsWith(':53'))
 }

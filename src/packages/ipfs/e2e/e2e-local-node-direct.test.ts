@@ -5,9 +5,8 @@
 //     to a name only the fixture maps proves the tunnel carries them).
 //   - Turning the tunnel or the setting on or off while the node runs ends the connections it had, never the port it answers on.
 //   - With the setting on, the same node's connections arrive at the fixture as the node's integration (e2e-local-node-routed.test.ts holds that case for every connection and socket).
-// What a node outside the tunnel does on the network is bounded as the node it replaced was: it holds no datagram socket, and the one plain-DNS path it has is its own resolver's
-// TCP connections to 1.1.1.1 and 1.0.0.1 for the names of its peers; every other lookup is the broker's, answered by the browser's resolver (e2e-local-node-lookups.test.ts says
-// where). The browser's process opens the node's sockets, so the first test holds that process to both while the node dials. It reads the operating system's socket table, so it
+// What a node outside the tunnel does on the network is bounded as the node it replaced was: it holds no datagram socket and no connection to port 53. Every name it
+// looks up, those of its peers among them, is the broker's to resolve, answered by the browser's resolver (e2e-local-node-lookups.test.ts says where). The browser's process opens the node's sockets, so the first test holds that process to both while the node dials. It reads the operating system's socket table, so it
 // runs on Linux; the whole file is skipped when the node's files were not fetched into resources/.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/ipfs/e2e/e2e-local-node-direct.test.ts
@@ -26,7 +25,7 @@ import { openSettings } from '../../../../test/support/web3sites-kept-support.js
 import { clickAddressBarRetrying } from '../../../../test/support/e2e-helpers.js'
 import { launchShell } from '../../../../test/support/qa-helpers.js'
 import { delay, waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { CID, NODE_API_PORT, datagrams, dnsOutside, leaving, listensOn, nodeSignIn, seedTunnel, socketsOf } from '../../../../test/web3/local-node-route-support.js'
+import { CID, NODE_API_PORT, datagrams, leaving, listensOn, nodeSignIn, plainDns, seedTunnel, socketsOf } from '../../../../test/web3/local-node-route-support.js'
 import type { Socket } from '../../../../test/web3/local-node-route-support.js'
 
 const fetched = existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.js')) && existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.json'))
@@ -83,7 +82,7 @@ describe.skipIf(!fetched)('the IPFS node beside the tunnel', () => {
     const own = nodeSignIn(run.app)
     expect(run.socks.requests.filter((request) => request.userId === own), 'the node did not use the tunnel').toEqual([])
     expect(datagrams(held), 'the node holds no datagram socket').toEqual([])
-    expect(dnsOutside(held), 'its port-53 connections go only to 1.1.1.1 and 1.0.0.1').toEqual([])
+    expect(plainDns(held), 'it asks no name server itself').toEqual([])
   }, 300_000)
 
   it.skipIf(process.platform !== 'linux')('[local-node-keeps-its-port] answers on its port whichever way the tunnel and "Use tunnel to run network nodes" are switched while it runs', async () => {

@@ -48,7 +48,7 @@ export const BEE_DEFAULT_API_PORT = 1633
 export const SWARM_UDP_PORTS = '49152-65535'
 /**
  * The two public resolvers the node's own DNS client asks over UDP for its bootnodes' `/dnsaddr` records: Cloudflare's, the pair the node falls back to where it has no resolver configuration of this computer to read,
- * which a WASI program never has. They are the two the IPFS package's node asks for the names in its peers' addresses (a unit holds the lists equal). Port 53 is a reserved port, which no wildcard grant reaches, so the
+ * which a WASI program never has. Port 53 is a reserved port, which no wildcard grant reaches, so the
  * declaration names each resolver with it: the grant is these two addresses at this port and nothing else of it. *Provisional*: the live run of the node (`ORIVON_SWARM_NODE_LIVE=1`) settles that these are the servers it asks.
  */
 export const SWARM_RESOLVERS: readonly string[] = ['1.1.1.1', '1.0.0.1']

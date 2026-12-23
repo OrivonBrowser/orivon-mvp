@@ -19,7 +19,6 @@ import type { InstalledRow } from '../../../../main/integrations/update-plan.js'
 import { createLiveRegistry } from '../../../../main/standards/live-registry.js'
 import type { Integration } from '../../../../contracts/index.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
-import { NODE_RESOLVERS, NODE_RESOLVER_PORT } from '../../../ipfs/node/declaration.js'
 import { packet } from '../../packet.js'
 import { BEE_DEFAULT_API_PORT, SWARM_API_PORT, SWARM_GUI, SWARM_ICON, SWARM_P2P_PORT, SWARM_RESOLVER_PATTERNS, SWARM_RESOLVER_PORT, SWARM_RESOLVERS, SWARM_UDP_PORTS, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_PROTOCOL_DECLARATION, SWARM_SUMMARY, swarmManifest } from '../declaration.js'
 import { SWARM_PACKET } from '../../listing.js'
@@ -138,11 +137,6 @@ describe('the Swarm package\'s datagrams to a public resolver', () => {
     expect(SWARM_RESOLVER_PORT).toBe(53)
     expect(declared).toEqual(['*:*', '1.1.1.1:53', '1.0.0.1:53'])
     expect(declared).toEqual(expect.arrayContaining([...SWARM_RESOLVER_PATTERNS]))
-  })
-
-  it('asks the two resolvers the IPFS package\'s node asks, so one list is the answer for both nodes', () => {
-    expect(SWARM_RESOLVERS).toEqual(NODE_RESOLVERS)
-    expect(SWARM_RESOLVER_PORT).toBe(NODE_RESOLVER_PORT)
   })
 
   it('names them as a manifest may declare them', () => {

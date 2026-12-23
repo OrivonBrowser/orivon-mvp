@@ -4,8 +4,8 @@
 // every few seconds: a switch that differs from the one the node started with ends the component and starts it again, which asks again.
 // On selects the lookup services (delegated-ipfs.dev and cid.contact) beside the IPFS network, so they learn the content ids the node asks for. Off is the routing that asks
 // no lookup service and only the IPFS network (`light-dht`): the page reads anything but a plain "on" as off at a start. Off does not make the node silent: it still connects to
-// the peers it finds, which see this computer's address and what it asks them for, and it still asks the two plain-DNS resolvers its declaration names (`../declaration.ts`,
-// `NODE_RESOLVERS`: 1.1.1.1:53 and 1.0.0.1:53), in plain text, whatever the switch and the Secure DNS setting say, so they learn the peer and provider host names it resolves.
+// the peers it finds, which see this computer's address and what it asks them for, and it still has the browser resolve the names in peers' and providers' addresses, and asks
+// cloudflare-dns.com over HTTPS for the records behind their `/dnsaddr` names, so whoever answers those learns the peer and provider host names, never a content id.
 // A read that fails while the node runs is read as off, as at a start: a node that started with the lookup services on is started again without them, so a switch turned off that
 // cannot be read never leaves the lookup services asked; a node already without them stays as it is.
 import { OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
