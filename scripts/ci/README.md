@@ -17,6 +17,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost) and on a weak computer, each in a network namespace of its own, and writes the table (section The eth canary); `eth-canary-probe.mjs` shows from inside that a row's blocks took, `eth-canary-ipv6.mjs` makes the network with only IPv6, `eth-canary-weak.mjs` the weak computer |
 | `eth-canary-network-table.mjs` | The words of that table |
 | `eth-canary-sleep.mjs` | The bad-network rows where the computer sleeps and wakes |
+| `eth-canary-ports.mjs` | The rows of a network that lets out only DNS and the web's two ports |
 | `eth-canary-inspect.mjs` | A program that inspects HTTPS with a root of its own, for the network rows; `eth-canary-probe.mjs` checks from inside a row's namespace that the network is as asked |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
@@ -203,6 +204,9 @@ what opening means), how much of the page's files had arrived, and how old the b
 A row on a slowed line waits 300 s for the whole page. A `known` mark is removed only once its row opens repeatedly.
 
 The rows script runs only on a Linux GitHub runner; anywhere else it refuses.
+
+An `only-web-ports` row (`eth-canary-ports.mjs`) lets out DNS and TCP 80 and 443 alone, as a hotel or office
+firewall does: everything else is dropped, UDP to 443 too, and in the `-reject` row TCP is answered with a reset.
 
 An `ipv6` row's namespace has no IPv4 route; one dummy adapter holds 172.17.0.1, as a container bridge does. Its DNS server (unbound) answers every name with an address
 inside `64:ff9b::/96`, and a translator outside (tayga) carries the connections on. A runner has no IPv6 of its own, so

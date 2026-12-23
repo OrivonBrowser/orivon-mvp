@@ -17,6 +17,7 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 import { FILTERED, startFilter, upstreamResolver } from './eth-canary-filter.mjs'
 import { blockAges, nameOf, table, verdict } from './eth-canary-network-table.mjs'
 import { startInspector } from './eth-canary-inspect.mjs'
+import { WEB_PORTS_ROWS, portsNotApplied, webPortRules } from './eth-canary-ports.mjs'
 import { SLEEP_ROWS, sleeper, sleptAttempt } from './eth-canary-sleep.mjs'
 import { clockCommands, clockRestoreCommands } from './eth-canary.mjs'
 import { NAT64_PREFIX, OUTER_V6, deadDials, dualStack, hostsIn, setUpIpv6, tearDownIpv6 } from './eth-canary-ipv6.mjs'
@@ -53,7 +54,7 @@ const SLOW_BEACON = 'the first beacon server\'s block is often too old, and noth
  * `known` why a row is expected to fail today, `limit` a weaker computer and its use measured (eth-canary-weak.mjs),
  * `ipv6` a network with only IPv6 (eth-canary-ipv6.mjs). `onDemand` rows measure, and run only when asked for.
  * @type {Array<{ id: string, site?: string, clockSeconds?: number, netem?: { delayMs?: number, lossPct?: number, rateKbit?: number },
- *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number }, gone?: number, filtered?: Record<string, string | null>, inspect?: 'trusted' | 'untrusted', known?: string,
+ *   block?: { drop?: string[], reject?: string[], ips?: string[], udp?: boolean, liftAfterS?: number, webPortsOnly?: 'drop' | 'reject' }, gone?: number, filtered?: Record<string, string | null>, inspect?: 'trusted' | 'untrusted', known?: string,
  *   limit?: { cpu?: number, memoryMb?: number, swapMb?: number, diskMBs?: number }, ipv6?: boolean,
  *   sleep?: { forS: number, duringLoad?: boolean, lateS?: number, awake?: boolean }, onDemand?: boolean }>}
  */
@@ -105,6 +106,9 @@ export const ROWS = [
   { id: 'ipv6-nat64-id', ipv6: true, site: 'id.orivon.eth' },
   { id: 'ipv6-nat64-swarm-docs', ipv6: true, site: 'docs.swarm.eth' },
 
+  // Only DNS and the web's two ports are let out.
+  ...WEB_PORTS_ROWS,
+
   // The computer sleeps and wakes.
   ...SLEEP_ROWS
 ]
@@ -153,10 +157,11 @@ const fromInside = `iifname "${OUTER}"`
 
 /**
  * The nftables ruleset of a row, on the forwarding hook, so a block is silent as a firewall's is and only the
- * namespace's traffic meets it. `drop` and `reject` are IPv4 addresses; `resolver` is the one DNS server UDP may reach.
- * @param {{ drop?: string[], reject?: string[], udp?: boolean, resolver: string }} blocks
+ * namespace's traffic meets it. `drop` and `reject` are IPv4 addresses; `resolver` is the one DNS server UDP may reach;
+ * `webPortsOnly` lets out only DNS and TCP 80 and 443 (eth-canary-ports.mjs).
+ * @param {{ drop?: string[], reject?: string[], udp?: boolean, resolver: string, webPortsOnly?: 'drop' | 'reject' }} blocks
  */
-export function ruleset ({ drop = [], reject = [], udp = false, resolver }) {
+export function ruleset ({ drop = [], reject = [], udp = false, resolver, webPortsOnly }) {
   const rules = []
   if (drop.length > 0) rules.push(`${fromInside} ip daddr { ${drop.join(', ')} } counter drop`)
   if (reject.length > 0) {
@@ -164,6 +169,7 @@ export function ruleset ({ drop = [], reject = [], udp = false, resolver }) {
     rules.push(`${fromInside} ip daddr { ${reject.join(', ')} } counter reject with icmpx admin-prohibited`)
   }
   if (udp) rules.push(`${fromInside} ip daddr ${resolver} udp dport 53 accept`, `${fromInside} meta l4proto udp counter drop`)
+  if (webPortsOnly !== undefined) rules.push(...webPortRules(fromInside, webPortsOnly))
   return `table inet ${TABLE} {\n  chain forward {\n    type filter hook forward priority -10; policy accept;\n${rules.map((rule) => `    ${rule}\n`).join('')}  }\n}\n`
 }
 
@@ -182,6 +188,8 @@ export function notApplied (row, probe) {
   const expected = row.filtered === undefined ? undefined : Object.values(row.filtered)[0] ?? 'ENOTFOUND'
   if (expected !== undefined && probe.filtered !== expected) return `the DNS filter did not answer: ${probe.filtered}`
   if (row.inspect !== undefined && probe.inspected !== 'inspected') return `the connections were not inspected: ${probe.inspected}`
+  const ports = row.block?.webPortsOnly === undefined ? undefined : portsNotApplied(row.block.webPortsOnly, probe.closedPort)
+  if (ports !== undefined) return ports
   const delay = row.netem?.delayMs
   if (delay !== undefined && probe.controlMs < delay * 0.8) return `a connection took ${probe.controlMs} ms, under the ${delay} ms added`
   return undefined
@@ -320,11 +328,11 @@ async function runRow (row, out) {
     const reject = await addressesOf(block.reject ?? [])
     const asked = ['src/main/verifier/endpoints.ts', 'src/protocols/ipfs-node/config.ts'].map((file) => readFileSync(file, 'utf8'))
     setUp(resolver, row.ipv6 === true ? await dualStack([...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST], resolver) : undefined)
-    sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver }) })
+    sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver, webPortsOnly: block.webPortsOnly }) })
     if (row.filtered !== undefined) stopFilter = await startFilter({ names: row.filtered, upstream: resolver, listen: OUTER_IP, link: OUTER, resolvConf: `/etc/netns/${NS}/resolv.conf`, sudo, sh })
     if (row.netem !== undefined) slowDown(row.netem)
     if (row.inspect !== undefined) inspector = await startInspector({ listen: OUTER_IP, link: OUTER, trusted: row.inspect === 'trusted', sudo, sh })
-    const reached = probeInside({ drop, reject, udp: block.udp === true, filtered: row.filtered, ipv6: row.ipv6, root: inspector?.certificate, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
+    const reached = probeInside({ drop, reject, udp: block.udp === true, webPortsOnly: block.webPortsOnly, filtered: row.filtered, ipv6: row.ipv6, root: inspector?.certificate, resolver: row.ipv6 === true ? OUTER_V6 : resolver, timeoutMs: 4000 })
     outcome.probe = reached
     outcome.notApplied = notApplied(row, reached)
     if (outcome.notApplied !== undefined) return outcome
