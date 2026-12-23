@@ -7,7 +7,7 @@ import {
   createRefusalNotes, guardOfSession, namesVerifierHost, noteRefusal, PLAIN_NAME_REFUSED, PROXY_NOT_KNOWN, PROXY_WOULD_SEE_NAME, proxyWouldCarry,
   refuseWhenProxySees, refusesPlain, refusingProxiedNames, routedBypassRules, verifierNameFilter, verifierNameGuard
 } from '../verifier-name-guard.js'
-import type { NameRefusal } from '../verifier-name-guard.js'
+import type { NameRefusal, VerifierNameGuard } from '../verifier-name-guard.js'
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); forgetSystemSettings() })
