@@ -28,6 +28,8 @@ export type {
   PeerCertificate,
   TcpServer,
   UdpSocket,
+  UdpMulticast,
+  GroupOptions,
   Datagram,
   SendRefusal,
   LookupAddress,

@@ -238,6 +238,14 @@ export interface UdpCapability {
   readonly bind?: BindScopes
   /** host:port patterns, same rules as tcp.connect. */
   readonly send?: readonly Pattern[]
+  /**
+   * Finding devices on the local network: joining multicast groups, sending to
+   * them and to broadcast addresses, and `udpBind`'s `reuseAddress` (see
+   * `UdpMulticast` in ./datagram.js). On top of `bind.network`, which is what
+   * opens the socket. Presence-only: `true` is the only value the loader
+   * accepts.
+   */
+  readonly discovery?: true
 }
 
 /**
@@ -484,6 +492,8 @@ export type CapabilityKind =
   /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'udp.bind.network'
   | 'udp.send'
+  /** Multicast and broadcast on the local network (`UdpCapability.discovery`); no patterns. */
+  | 'udp.discovery'
   | 'https.connect'
   | 'fs'
   | 'id'

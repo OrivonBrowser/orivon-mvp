@@ -55,7 +55,7 @@ const MIN_UNPRIVILEGED_PORT = 1024
 const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'devices', 'protocols']
 const NET_KEYS = ['tcp', 'udp', 'https', 'concurrentSockets']
 const TCP_KEYS = ['connect', 'listen']
-const UDP_KEYS = ['bind', 'send']
+const UDP_KEYS = ['bind', 'send', 'discovery']
 const BIND_SCOPES_KEYS = ['local', 'network']
 const HTTPS_KEYS = ['connect']
 const FS_KEYS = ['quotaBytes']
@@ -272,9 +272,13 @@ function readUdp (raw: unknown, path: string): UdpCapability {
     validateConnectPattern(pattern, `${path}.send[${i}]`, 'udp.send')
   })
 
-  const result: { bind?: BindScopes, send?: readonly Pattern[] } = {}
+  const discovery = ownProperty(raw, 'discovery', isAny)
+  if (discovery !== undefined && discovery !== true) reject(`${path}.discovery must be true when present, got ${describeValue(discovery)}`)
+
+  const result: { bind?: BindScopes, send?: readonly Pattern[], discovery?: true } = {}
   if (bind !== undefined) result.bind = bind
   if (send !== undefined) result.send = send
+  if (discovery === true) result.discovery = true
   return result
 }
 

@@ -40,10 +40,11 @@
 //    connect event. The shim reconciles this by buffering.
 
 import type { OrivonErrorCode } from './errors.js'
-import type { Datagram, SendRefusal } from './datagram.js'
+import type { Datagram, SendRefusal, UdpMulticast } from './datagram.js'
 import type { DirectoryEntry, FileStat } from './fs-entries.js'
 
 export type { Datagram, SendRefusal }
+export type { GroupOptions, UdpMulticast } from './datagram.js'
 export type { DirectoryEntry, FileStat }
 
 /** The base every handle returned by `orivon.*` shares. */
@@ -212,12 +213,8 @@ export interface TcpServer extends Handle {
  * UDP has no delivery guarantee, and DHT/tracker traffic is built to tolerate
  * loss. Buffering to avoid losing a datagram would convert a loss-tolerant
  * protocol into an unbounded memory growth path.
- *
- * No multicast in v0 -- addMembership/dropMembership are deliberately absent,
- * matching the recorded v0 limitation that local peer discovery is
- * unavailable.
  */
-export interface UdpSocket extends Handle {
+export interface UdpSocket extends Handle, UdpMulticast {
   readonly readable: ReadableStream<Datagram>
   readonly writable: WritableStream<Datagram>
   /**

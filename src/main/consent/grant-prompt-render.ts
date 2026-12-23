@@ -126,6 +126,12 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
         'This app can send data to any computer on the internet, not just specific ones.',
         patterns
       )
+    case 'udp.discovery':
+      return {
+        warning: true,
+        message: `${WARNING_MARK}Find and talk to other devices on your local network`,
+        explanation: 'This app can learn which devices are on your network (printers, speakers, TVs, other computers), send them messages, answer their searches and announce itself to them.'
+      }
     // ADR-0034: two scopes per direction, each its own capability kind and
     // its own wording -- "another program on this computer" is a materially
     // narrower, less alarming claim than "any computer that can reach this

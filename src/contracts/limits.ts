@@ -191,7 +191,17 @@ export const LIMITS = {
    * finishes cannot hold a place (ADR-0120). PROVISIONAL: AI-chosen, awaiting
    * owner confirmation -- `docs/decisions/decision-log.md`.
    */
-  secureHandshakeMs: 10_000
+  secureHandshakeMs: 10_000,
+
+  /** Multicast and broadcast datagrams one app may send, sustained and in one burst (`UdpMulticast`, ./datagram.js). */
+  discoveryDatagramsPerSecond: 50,
+  discoveryDatagramBurst: 100,
+  /** The largest multicast or broadcast datagram; the largest multicast DNS message (RFC 6762). */
+  maxDiscoveryDatagramBytes: 9000,
+  /** The highest hop limit for a multicast group a router may forward (the UPnP default for SSDP). */
+  maxRoutedMulticastHops: 4,
+  /** Group memberships one socket may hold (Linux's own default for a socket). */
+  maxGroupsPerSocket: 20
 } as const
 
 export type Limits = typeof LIMITS

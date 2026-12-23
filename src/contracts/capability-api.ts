@@ -161,8 +161,18 @@ export interface OrivonNet {
    * Binds a UDP socket on `port`, checked against `udp.bind.local` or
    * `udp.bind.network` depending on `scope` (ADR-0034). Same `scope`
    * default, grant relationship, `family` and `port: 0` behaviour as `listen`.
+   *
+   * `reuseAddress` shares the port with a program that already holds it, as
+   * mDNS and SSDP libraries need (Node's `reuseAddr`). It needs the
+   * `udp.discovery` grant, `scope: 'network'` and a port named outright among
+   * the discovery ports 1900, 3702, 5353, 6771 and 21027; anything else is
+   * `'denied'`. A port another app's socket holds is `'limit'`, and a program
+   * that does not itself allow sharing still keeps its port (`'limit'`; on
+   * Windows the system lets this socket share it). A datagram sent to this
+   * computer alone, not to a group, reaches one of the sockets sharing the
+   * port, which the system picks. A browser without it ignores the option.
    */
-  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: true }): Promise<UdpSocket>
   /**
    * Resolves `hostname` on the app's behalf -- DNS resolution happens IN
    * THE BROKER (D-0006), because a sandboxed renderer has no resolver of

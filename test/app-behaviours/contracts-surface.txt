@@ -44,7 +44,7 @@ export interface OrivonNet {
   connectSecure(opts: SecureConnectOptions): Promise<SecureTcpSocket>
   listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
   listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
-  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily, reuseAddress?: true }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
   localAddresses(): Promise<readonly LookupAddress[]>
 }
@@ -96,6 +96,16 @@ export interface SendRefusal {
   readonly address: string
   readonly port: number
   readonly code: OrivonErrorCode
+}
+export interface GroupOptions {
+  address?: string
+  source?: string
+}
+export interface UdpMulticast {
+  joinGroup?: (group: string, options?: GroupOptions) => Promise<void>
+  leaveGroup?: (group: string, options?: GroupOptions) => Promise<void>
+  setMulticastInterface?: (address: string) => Promise<void>
+  setMulticastLoopback?: (on: boolean) => Promise<void>
 }
 == devices.ts
 export interface HidDeviceFilter {
@@ -160,9 +170,10 @@ export interface OrivonFs {
 }
 == handles.ts
 import type { OrivonErrorCode } from './errors.js'
-import type { Datagram, SendRefusal } from './datagram.js'
+import type { Datagram, SendRefusal, UdpMulticast } from './datagram.js'
 import type { DirectoryEntry, FileStat } from './fs-entries.js'
 export type { Datagram, SendRefusal }
+export type { GroupOptions, UdpMulticast } from './datagram.js'
 export type { DirectoryEntry, FileStat }
 export interface Handle {
   readonly id: string
@@ -203,7 +214,7 @@ export interface TcpServer extends Handle {
   readonly localAddress: string
   readonly localPort: number
 }
-export interface UdpSocket extends Handle {
+export interface UdpSocket extends Handle, UdpMulticast {
   readonly readable: ReadableStream<Datagram>
   readonly writable: WritableStream<Datagram>
   readonly localAddress: string
@@ -258,6 +269,8 @@ export type {
   PeerCertificate,
   TcpServer,
   UdpSocket,
+  UdpMulticast,
+  GroupOptions,
   Datagram,
   SendRefusal,
   LookupAddress,
@@ -492,7 +505,12 @@ export const LIMITS = {
   embedEventUrlBytes: 2 * 1024 * 1024,
   secretBytes: 64 * 1024,
   hidFilters: 16,
-  secureHandshakeMs: 10_000
+  secureHandshakeMs: 10_000,
+  discoveryDatagramsPerSecond: 50,
+  discoveryDatagramBurst: 100,
+  maxDiscoveryDatagramBytes: 9000,
+  maxRoutedMulticastHops: 4,
+  maxGroupsPerSocket: 20
 } as const
 export type Limits = typeof LIMITS
 == manifest.ts
@@ -541,6 +559,7 @@ export interface TcpCapability {
 export interface UdpCapability {
   readonly bind?: BindScopes
   readonly send?: readonly Pattern[]
+  readonly discovery?: true
 }
 export interface BindScopes {
   readonly local?: readonly Pattern[]
@@ -586,6 +605,7 @@ export type CapabilityKind =
   | 'udp.bind.local'
   | 'udp.bind.network'
   | 'udp.send'
+  | 'udp.discovery'
   | 'https.connect'
   | 'fs'
   | 'id'
