@@ -115,7 +115,7 @@ export interface AccountLaunch {
   readonly ethCrypto?: boolean
   /** The rig serves the site of the fixture Bitcoin Crypto (`installBtcCrypto` installs it). */
   readonly btcCrypto?: boolean
-  /** The rig serves the site of the fixture Nostr Crypto (`installNostrCrypto` installs it); `'door'`: the one whose pages also have the door `testCoin`. */
+  /** The rig serves the site of the fixture Nostr Crypto (`installNostrCrypto` installs it); `'door'`: the one whose pages also have the door `TestProviders.CoinProvider`. */
   readonly nostrCrypto?: boolean | 'door'
   /** The rig serves the site of the Ethereum node that is a page (`installEthNode` in `eth-node-support.ts` installs it, from `ethNodeOrigin(rig, ETH_NODE_SITE)`); `'chain'`: the node that holds a chain and mines what it is sent (`eth-chain-support.ts`). */
   readonly ethNode?: boolean | 'chain'

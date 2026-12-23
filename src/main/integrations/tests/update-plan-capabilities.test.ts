@@ -97,6 +97,15 @@ describe('an update of an integration that holds keys', () => {
     }
   })
 
+  it('names each name sites find a Crypto under in that row, and the ones an update that asks for more adds beside what it asks', () => {
+    const found = (names: readonly string[], more: object = {}): Integration => ({ ...crypto(), codes: ['BTC_0_1'], ...(names.length === 0 ? {} : { page: names.map((name) => ({ name })) }), ...more }) as unknown as Integration
+    expect(plan(found(['webln']), found(['webln', 'CoinProviders.Coin'])).items[0]?.grants[0]?.detail).toBe('Sites find it as window.webln.\nSites find it as window.CoinProviders.Coin.')
+    expect(plan(found([]), found([], { name: 'After' })).items[0]?.grants[0]?.detail).toBeUndefined()
+    const wider = plan(found(['webln']), found(['webln', 'CoinProviders.Coin'], { background: true })).items[0]
+    expect(wider?.facts).toContain('Sites find it as window.CoinProviders.Coin.')
+    expect(wider?.facts).not.toContain('Sites find it as window.webln.')
+  })
+
   it('applies as it does today when the files are the ones accepted, whether or not they were read', () => {
     for (const make of [account, crypto]) {
       for (const files of [filesMoved(false), undefined]) {

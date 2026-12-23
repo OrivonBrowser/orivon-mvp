@@ -1,6 +1,6 @@
 // The format of a coin file (orivon-coin/1): what Orivon holds of one crypto code besides the code's own standard module, the payload types
 // a Crypto of the code may ask an Account to sign and the keys it will ask for. One entry of `coins.json` per code; the wallet reads them for every Crypto of
-// the code, so a Crypto can neither word a request another code covers nor ask for a key outside its coin's subtree. A digest type is in no
+// the code, so a Crypto can neither word a request another code covers nor ask for a key outside its coin's subtree, and takes no name of a page's window but the coin's own. A digest type is in no
 // file: an Account signs the 32 bytes of one without reading them, so a Crypto that could ask for one could have the person sign anything.
 
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
@@ -25,6 +25,10 @@ export interface CoinFile {
   readonly formats: readonly string[]
   /** The invoices asked in the coin, when it has any. */
   readonly invoices?: CoinInvoices
+  /** The one-word names of a page's window the coin is found under (`page` of a Crypto of the code), as the pages of the web know them. */
+  readonly names: readonly string[]
+  /** The lists of a page's window an entry for the coin may be added to (`announce` of a door). */
+  readonly lists: readonly string[]
   readonly requires: CoinRequires
 }
 
@@ -40,6 +44,7 @@ const FORMAT = /^[a-z][a-z0-9]{0,31}(?:-[a-z0-9]{1,16}){0,2}$/
 const TEMPLATE = /^m(?:\/[0-9]+'?)*\/\{\*\}$/
 const DIGEST = /^digest-/
 const ASSET = /^[A-Za-z0-9]{1,12}$/
+const WINDOW_NAME = /^[a-z][A-Za-z0-9_]{0,63}$/
 
 const isList = (value: unknown): value is readonly unknown[] => Array.isArray(value)
 const isText = (value: unknown, pattern: RegExp): value is string => typeof value === 'string' && pattern.test(value)
@@ -65,7 +70,7 @@ export function validateCoin (input: unknown): { readonly ok: true, readonly fil
   const errors: string[] = []
   const file = typeof input === 'object' && input !== null && !Array.isArray(input) ? input as Record<string, unknown> : undefined
   if (file === undefined) return { ok: false, errors: ['the file is not an object'] }
-  for (const key of Object.keys(file)) if (!['format', 'code', 'payloadTypes', 'formats', 'invoices', 'requires'].includes(key)) errors.push(`${key} is not a field of a coin file`)
+  for (const key of Object.keys(file)) if (!['format', 'code', 'payloadTypes', 'formats', 'invoices', 'names', 'lists', 'requires'].includes(key)) errors.push(`${key} is not a field of a coin file`)
   if (file['format'] !== COIN_FORMAT) errors.push(`format is not ${COIN_FORMAT}`)
   const code = file['code']
   const parsed = typeof code === 'string' ? parseStandardCode(code) : null
@@ -74,6 +79,8 @@ export function validateCoin (input: unknown): { readonly ok: true, readonly fil
   if (payloadTypes.some((type) => DIGEST.test(type))) errors.push('payloadTypes names a digest type, which no coin may')
   const formats = file['formats'] === undefined ? [] : listOf(file['formats'], FORMAT, 'formats', errors, 0)
   const invoices = file['invoices'] === undefined ? undefined : invoicesOf(file['invoices'], errors)
+  const names = file['names'] === undefined ? [] : listOf(file['names'], WINDOW_NAME, 'names', errors, 0)
+  const lists = file['lists'] === undefined ? [] : listOf(file['lists'], WINDOW_NAME, 'lists', errors, 0)
   const requires = typeof file['requires'] === 'object' && file['requires'] !== null && !Array.isArray(file['requires']) ? file['requires'] as Record<string, unknown> : undefined
   if (requires === undefined) {
     errors.push('requires is not an object')
@@ -87,6 +94,6 @@ export function validateCoin (input: unknown): { readonly ok: true, readonly fil
   if (errors.length > 0) return { ok: false, errors }
   return {
     ok: true,
-    file: { format: COIN_FORMAT, code: code as string, payloadTypes, formats, ...(invoices === undefined ? {} : { invoices }), requires: { scheme: requires['scheme'] as string, capabilities, keyList, ...(reserved === undefined || reserved.length === 0 ? {} : { reserved }) } }
+    file: { format: COIN_FORMAT, code: code as string, payloadTypes, formats, ...(invoices === undefined ? {} : { invoices }), names, lists, requires: { scheme: requires['scheme'] as string, capabilities, keyList, ...(reserved === undefined || reserved.length === 0 ? {} : { reserved }) } }
   }
 }

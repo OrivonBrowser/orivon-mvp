@@ -122,6 +122,25 @@ describe('a door\'s events', () => {
     expect(gone.mock.calls[0]?.[0]).toMatchObject({ code: 4900, message: 'gone' })
   })
 
+  it('waits a second between two answers, so a Crypto that always has an event for a page keeps neither it nor its own host busy', async () => {
+    vi.useFakeTimers()
+    try {
+      const target = pageWindow()
+      const always = Array.from({ length: 20 }, (): DoorPollReply => ({ kind: 'events', events: [{ name: 'accountsChanged', value: [] }] }))
+      const b = bridgeOf(ok(null), always)
+      installPageDoors(b.bridge, [door()], target)
+      const heard = vi.fn()
+      target.fixture.on('accountsChanged', heard)
+      await vi.advanceTimersByTimeAsync(900)
+      expect(heard).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(heard).toHaveBeenCalledTimes(3)
+      expect(b.waits()).toBe(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('takes no listener from a script that is not the page\'s own', async () => {
     const target = pageWindow({ callerIsPage: () => false })
     const b = bridgeOf(ok(null))

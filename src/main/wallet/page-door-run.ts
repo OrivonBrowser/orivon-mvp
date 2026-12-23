@@ -123,7 +123,10 @@ interface Signed { readonly from: string | undefined, readonly raw: Uint8Array }
 /** A refusal of the step itself, with the code of the browser. */
 const codeOf = (error: unknown): string => isOrivonErrorLike(error) ? error.code : 'internal'
 
-export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<DoorOutcome> {
+/**
+ * `looks` is given for a look at what a page is owed, where the page asked for nothing: which functions are reads. Such a look may ask for no grant, no payment and no signature, and takes nothing back.
+ */
+export async function runDoor (env: DoorStepEnv, first: PlainValue, looks?: (code: StandardCode, fn: string) => boolean): Promise<DoorOutcome> {
   const { tools } = env
   // Transactions this request had signed and has not seen sent.
   const signed: Signed[] = []
@@ -149,6 +152,7 @@ export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<Doo
     const args = typeof text === 'string' ? decodePlain(text, MAX_TEXT) : undefined
     if (typeof code !== 'string' || code.length > MAX_CODE || typeof fn !== 'string' || fn.length > 64 || !Array.isArray(args)) return undefined
     if (!named(code)) return { ok: false, code: 'denied' }
+    if (looks?.(code, fn) === false) return undefined
     const [given] = args as unknown[]
     const sending = OFFICIAL_FUNCTION_REACH[`${code}.${fn}`] !== 'free' && given instanceof Uint8Array ? signed.find((each) => bytesEqual(each.raw, given)) : undefined
     const ended = (outcome: 'sent' | 'not-sent' | 'unknown'): void => {
@@ -205,6 +209,7 @@ export async function runDoor (env: DoorStepEnv, first: PlainValue): Promise<Doo
     }
     if (told === undefined) return { do: 'broke', reason: 'answered a step with nothing to go on from' }
     state = told
+    if (looks !== undefined && step['do'] !== 'call' && step['do'] !== 'keys') return { do: 'broke', reason: 'asked for more than a read where the page asked for nothing' }
     switch (step['do']) {
       case 'ask': {
         const rows = rowsOf(step['rows'])

@@ -10,7 +10,7 @@ const DOOR: PageDoor = {
   asks: ['eth_requestAccounts'], declined: { code: 4001, message: 'The request was declined' }, absent: { code: 'absent', message: 'No account' }
 }
 const ASSET: CoinAsset = { code: 'ETH_0_1', asset: 'USDC@sepolia', title: 'USD Coin', decimals: 6, test: true, coinType: 60 }
-const CRYPTO: CryptoIntegration = { type: 'crypto', id: 'coin', name: 'Coin', codes: ['ETH_0_1'], page: [DOOR], assets: [ASSET] }
+const CRYPTO: CryptoIntegration = { type: 'crypto', id: 'coin', name: 'Orivon Coin', codes: ['ETH_0_1'], page: [DOOR], assets: [ASSET] }
 
 const SEND: SignedSend = { code: 'ETH_0_1', node: 'SEPOLIA_NET_0_1', fn: 'sendRawTransaction', takes: 'bytes', assets: ['USDC@sepolia'] }
 
@@ -35,7 +35,7 @@ describe('manifest.integrations: a Crypto names its doors and its assets', () =>
     expect(read(CRYPTO)).toEqual({ entry: CRYPTO, ignored: [] })
     const { page, assets, ...plain } = CRYPTO
     expect(read(plain).entry).toEqual(plain)
-    expect(read(door({ name: 'OrivonProviders.BitcoinProvider', announce: { list: 'bitcoin_providers' } })).ignored).toEqual([])
+    expect(read(door({ name: 'OrivonProviders.BitcoinProvider', announce: undefined })).ignored).toEqual([])
   })
 
   it.each([
@@ -48,11 +48,13 @@ describe('manifest.integrations: a Crypto names its doors and its assets', () =>
     ['a constant that is also a method', door({ constants: { request: 1 } })],
     ['a constant that is an object', door({ constants: { a: {} } })],
     ['no method', door({ methods: [] })],
-    ['33 methods', door({ methods: Array.from({ length: 33 }, (_, at) => `m${String(at)}`) })],
+    ['a title that is another name than the Crypto\'s', door({ title: 'MetaMask' })],
+    ['a title that is part of a word of the Crypto\'s name', door({ title: 'Oriv' })],
+    ['17 methods', door({ methods: Array.from({ length: 17 }, (_, at) => `m${String(at)}`) })],
     ['another way to fail', door({ failure: 'silent' })],
     ['a code that is a fraction', door({ declined: { code: 1.5, message: 'no' } })],
     ['an rdns that is one word', door({ announce: { event: 'a', asks: 'b', rdns: 'orivon' } })],
-    ['five doors', { ...CRYPTO, page: ['a', 'b', 'c', 'd', 'e'].map((name) => ({ ...DOOR, name })) }],
+    ['five doors', { ...CRYPTO, page: ['A', 'B', 'C', 'D', 'E'].map((name) => ({ ...DOOR, name: `CoinProviders.${name}` })) }],
     ['the same door twice', { ...CRYPTO, page: [DOOR, DOOR] }],
     ['a symbol with a space', asset({ asset: 'US DC' })],
     ['decimals that are not whole', asset({ decimals: 1.5 })],
@@ -62,6 +64,74 @@ describe('manifest.integrations: a Crypto names its doors and its assets', () =>
     ['65 assets', { ...CRYPTO, assets: Array.from({ length: 65 }, (_, at) => ({ ...ASSET, asset: `A${String(at)}` })) }]
   ])('refuses %s', (_label, entry) => {
     expect(parse(entry).ok).toBe(false)
+  })
+
+  describe('what a door answers a site that holds nothing', () => {
+    const read = { code: 'ETH_NET_0_1_READONLY', fn: 'chainId', as: '0x-hex' }
+    const error = { code: 4902, message: 'Another chain.' }
+    const quiet = {
+      answers: { a: { value: [], told: { accounts: [] } }, b: { error }, f: { value: null, disconnects: true }, c: { read, told: 'chain' }, d: { read, named: 'chainId', value: null, error }, 'e.f': {} },
+      unknown: error, malformed: error, left: { events: [{ name: 'accountsChanged', value: [] }], told: { accounts: [] } }
+    }
+
+    it('is kept as written', () => {
+      expect(parse(door({ quiet }))).toMatchObject({ ok: true, ignoredIntegrations: [], manifest: { integrations: [{ page: [{ quiet }] }] } })
+    })
+
+    it.each([
+      ['an answer to a request that asks', { answers: { eth_requestAccounts: { value: [] } } }],
+      ['65 answers', { answers: Object.fromEntries(Array.from({ length: 65 }, (_, at) => [`r${String(at)}`, {}])) }],
+      ['a request that reaches a prototype', { answers: { constructor: {} } }],
+      ['a value that reaches a prototype', { answers: { a: { value: { constructor: 1 } } } }],
+      ['a value too long to be one', { answers: { a: { value: 'x'.repeat(5_000) } } }],
+      ['an error that disconnects', { answers: { a: { error, disconnects: true } } }],
+      ['a value and an error', { answers: { a: { value: 1, error } } }],
+      ['a read written another way', { answers: { a: { read: { ...read, as: 'bytes' } } } }],
+      ['a read with a value and no name', { answers: { a: { read, value: 1 } } }],
+      ['a named number with no error', { answers: { a: { read, named: 'chainId', value: null } } }],
+      ['an event the door has not', { left: { events: [{ name: 'other', value: 1 }], told: {} } }],
+      ['more than 16,384 characters of it', { answers: Object.fromEntries(Array.from({ length: 5 }, (_, at) => [`r${String(at)}`, { value: 'x'.repeat(4_000) }])) }],
+      ['words that are not there', { malformed: { code: 1 } }]
+    ])('is refused with %s', (_label, given) => {
+      expect(parse(door({ quiet: given })).ok).toBe(false)
+    })
+  })
+
+  describe('the names of a page\'s window a door may take', () => {
+    const named = (codes: readonly string[], name: string, over: object = {}): unknown => ({ ...CRYPTO, codes, assets: undefined, page: [{ ...DOOR, name, ...over }] })
+
+    it.each([
+      [['ETH_0_1'], 'ethereum'],
+      [['NOSTR_0_1'], 'nostr'],
+      [['BTC_0_1'], 'webln'],
+      [['ETH_0_1', 'NOSTR_0_1'], 'nostr'],
+      [['BTC_0_1'], 'OrivonProviders.BitcoinProvider'],
+      [['SOL_0_1'], 'CoinProviders.SolanaProvider']
+    ])('a Crypto of %j may be found under %s', (codes, name) => {
+      expect(read(named(codes, name)).ignored).toEqual([])
+    })
+
+    it.each([
+      ['a name the pages of the web use for something else', ['NOSTR_0_1'], 'dataLayer'],
+      ['a name that breaks the scripts that look for it', ['NOSTR_0_1'], 'exports'],
+      ['the name of another coin', ['NOSTR_0_1'], 'ethereum'],
+      ['a member of an object that is no list of providers', ['NOSTR_0_1'], 'dataLayer.push'],
+      ['a member of a bare Providers', ['NOSTR_0_1'], 'Providers.Coin'],
+      ['a one-word name, of a coin with no file', ['SOL_0_1'], 'solana']
+    ])('refuses %s', (_label, codes, name) => {
+      expect(parse(named(codes, name)).ok).toBe(false)
+    })
+
+    it('adds an entry to no list but the coin\'s own, and dispatches no event but an announcement and hears none but its question', () => {
+      const announced = (codes: readonly string[], announce: object): boolean => parse(named(codes, 'CoinProviders.Coin', { announce })).ok
+      expect(announced(['BTC_0_1'], { list: 'btc_providers' })).toBe(true)
+      for (const list of ['module', 'dataLayer', 'btc_providers']) expect(announced(['NOSTR_0_1'], { list }), list).toBe(false)
+      const rdns = 'eth.orivon'
+      expect(announced(['ETH_0_1'], { event: 'eip6963:announceProvider', asks: 'eip6963:requestProvider', rdns })).toBe(true)
+      for (const [event, asks] of [['message', 'load'], ['eip6963:announceProvider', 'click'], ['eip6963:requestProvider', 'eip6963:requestProvider'], ['a:announceProvider', 'b:requestProvider']]) {
+        expect(announced(['ETH_0_1'], { event, asks, rdns }), `${String(event)} ${String(asks)}`).toBe(false)
+      }
+    })
   })
 
   it('skips the entry whose door or asset has a member this build does not have', () => {

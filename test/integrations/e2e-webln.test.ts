@@ -27,6 +27,7 @@ import { buttonOf, named, openName, readMark, seedHttpRowOn } from './plain-http
 import { NAMED_HOST_RULES } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import { WALLET_ACCOUNT_LABEL } from './wallet-package-support.js'
+import { WEBLN_DOOR } from '../../src/packages/wallet/integration/doors.js'
 import { armWebln, clickWebln, DENIED_WORDS, NO_CLICK_WORDS, UNREACHABLE_WORDS, weblnCall, weblnSettled, weblnShape } from './webln-support.js'
 
 let rpc: RunningEthRpcFixture
@@ -147,26 +148,28 @@ it('[app:webln-send-payment-opens-the-sheet] opens the sheet for an invoice that
   expect(await weblnSettled(site, view)).toEqual({ error: DENIED_WORDS })
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:webln-send-payment-opens-the-sheet] refuses an invoice it cannot pay before any question or sheet, in words that say why, and a site turned away is answered denied with no sheet', async () => {
+it('[app:webln-send-payment-opens-the-sheet] refuses an invoice it cannot pay before any question or sheet, in one sentence that names what it may be, and a site turned away is answered denied with no sheet', async () => {
   const { site, view } = await newPaySite(app, chrome, servers, 'webln-refused')
-  const cases: Array<[string, string, RegExp]> = [
-    ['expired', invoiceOf({ ageSeconds: 7200, expirySeconds: 3600 }), /expired/],
-    ['amountless', invoiceOf({ sats: null }), /no amount/],
-    ['the main network on a build run on the Bitcoin regtest', invoiceOf({ network: 'lnbc' }), /another network/],
-    ['testnet', invoiceOf({ network: 'lntb' }), /another network/],
-    ['not an invoice', 'lnbcrt21u1notaninvoice', /not a valid BOLT 11 invoice/]
+  // The same sentence whichever it is: the site holds nothing of the coin and nobody was asked, so no words of the Crypto reach it, and the sentence is the door's own.
+  const refusedWords = WEBLN_DOOR.quiet?.malformed?.message
+  for (const why of [/expired/, /no amount/, /another network/, /not a valid BOLT 11 invoice/]) expect(refusedWords).toMatch(why)
+  const cases: Array<[string, string]> = [
+    ['expired', invoiceOf({ ageSeconds: 7200, expirySeconds: 3600 })],
+    ['amountless', invoiceOf({ sats: null })],
+    ['the main network on a build run on the Bitcoin regtest', invoiceOf({ network: 'lnbc' })],
+    ['testnet', invoiceOf({ network: 'lntb' })],
+    ['not an invoice', 'lnbcrt21u1notaninvoice']
   ]
-  for (const [name, invoice, words] of cases) {
+  for (const [name, invoice] of cases) {
     await armWebln(site, view, invoice)
     await clickWebln(view)
     const seen = await weblnSettled(site, view)
-    expect(seen.error, name).toMatch(words)
-    expect(seen.error, name).not.toContain(INVOICE_DESCRIPTION)
+    expect(seen.error, name).toBe(refusedWords)
     expect(await questionGone(app), name).toBe(true)
     expect(await confirmGone(app), name).toBe(true)
   }
-  // Too long to be an invoice: refused in the page, and never sent.
-  expect(await weblnCall(site, view, 'sendPayment', `lnbcrt${'q'.repeat(5000)}`)).toMatch(/BOLT 11 payment request/)
+  // Too long to be an invoice.
+  expect(await weblnCall(site, view, 'sendPayment', `lnbcrt${'q'.repeat(5000)}`)).toBe(refusedWords)
 
   // A site the person turns away is answered like a payment they declined, and no sheet is drawn.
   await armWebln(site, view, invoiceOf())

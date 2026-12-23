@@ -88,7 +88,7 @@ async function dapp (): Promise<{ server: AppServer, view: Page }> {
   return { server, view: await visit(app, chrome, `${server.origin}/`) }
 }
 
-it('[app:ethereum-provider-announces-orivon] has window.ethereum before the first script runs, writable and configurable, and answers a requestProvider with Orivon', async () => {
+it('[app:ethereum-provider-announces-orivon] has window.ethereum before the first script runs, writable and configurable, and answers a requestProvider with the name of the Crypto that declares it', async () => {
   const { view } = await dapp()
 
   const first = await view.evaluate(() => (window as unknown as { __first: unknown }).__first)
@@ -97,7 +97,7 @@ it('[app:ethereum-provider-announces-orivon] has window.ethereum before the firs
   const announced = await view.evaluate(() => (window as unknown as { __announced: Array<{ name: string, rdns: string, uuid: string, icon: string, frozen: boolean, sameProvider: boolean }> }).__announced)
   expect(announced.length).toBeGreaterThanOrEqual(1)
   for (const entry of announced) {
-    expect(entry).toMatchObject({ name: 'Orivon', rdns: 'org.orivon', icon: 'data:image/svg+xml;base64,', frozen: true, sameProvider: true })
+    expect(entry).toMatchObject({ name: ETH_CRYPTO_NAME, rdns: 'org.orivon', icon: 'data:image/svg+xml;base64,', frozen: true, sameProvider: true })
     expect(entry.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   }
   expect(await noNativeDialogs(app)).toEqual([])

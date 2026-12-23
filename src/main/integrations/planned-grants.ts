@@ -11,6 +11,7 @@ import { offerCapability } from '../consent/capability-row.js'
 import { browserCallsOf } from './browser-calls.js'
 import { CAPABILITY_GRANT_PREFIX, capabilityGrantId } from './capability-grant-id.js'
 import { accountKindWords } from './capability-words.js'
+import { CRYPTO_SEES, doorLines } from './door-words.js'
 import { sendsDetail } from './crypto-nodes.js'
 import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
@@ -77,10 +78,11 @@ export function capabilityRowsOf (declaration: Integration): readonly PlannedGra
   })
 }
 
-/** The row an update of `declaration` asks when the integration holds keys, even if it asks for nothing more: the code that holds them is replaced. */
+/** The row an update of `declaration` asks when the integration holds keys, even if it asks for nothing more: the code that holds them is replaced. Under it, each name sites find it under, which the update may have added to. */
 export function keyUpdateRow (declaration: Integration, risk: number = BROAD_RISK): PlannedGrant {
   const what = declaration.type === 'account' ? 'the code that holds your keys' : 'the code that builds what your account signs'
-  return { id: UPDATE_KEYS_GRANT_ID, risk, words: `Replaces ${what}`, optional: false, own: true }
+  const doors = doorLines(declaration)
+  return { id: UPDATE_KEYS_GRANT_ID, risk, words: `Replaces ${what}`, optional: false, own: true, ...(doors.length === 0 ? {} : { detail: doors.join('\n') }) }
 }
 
 /** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */
@@ -109,6 +111,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
     : declaration.type === 'link-scheme' && declaration.opens === 'payment' ? paymentLinksRow(declaration.schemes) : integrationGrantRow(declaration.type)
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
+  const doors = doorLines(declaration)
   const sends = declaration.type === 'crypto' ? sendsDetail(declaration.sends, standards.view) : undefined
   const sharing = sharingRisk(declaration, standards)
   // A network node that provides a code only the browser calls is asked for a grant of its own: what it answers is what a payment carries.
@@ -116,7 +119,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   return [
     coins === undefined
       ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : {}) }
-      : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true, ...(sends === undefined ? {} : { detail: sends }) },
+      : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true, detail: [...(sends === undefined ? [] : [sends]), ...doors, CRYPTO_SEES].join('\n') },
     ...capabilityRowsOf(declaration),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }]),
