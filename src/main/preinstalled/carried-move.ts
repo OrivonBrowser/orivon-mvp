@@ -22,6 +22,7 @@ import type { Turns } from '../integrations/turns.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
 import { UPDATE } from '../integrations/update-prompt.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
+import type { AddressProblem } from '../wallet/crypto-address-check.js'
 import { listedFiles, manifestOf } from '../shipped-bundle/listed-files.js'
 import { answerAsDrawn } from './as-drawn.js'
 import type { ListedSite } from './listed.js'
@@ -33,8 +34,11 @@ export const CARRIED_MOVES_FILE = 'preinstalled-moves.json'
 
 /** What a move needs beyond the install's own parts. */
 export interface MoveExtras extends Pick<UpdateExtras, 'hosts' | 'relaunch'> {
-  /** Reads the address of each site connected to the coin of `row` before its files move; what it answers says, of the row after the move, whether a site would meet another address, or could not be checked. */
-  readonly addressesKept?: (row: IntegrationEntry) => Promise<((moved: IntegrationEntry) => Promise<{ readonly site: string, readonly kind: 'moved' | 'unchecked' } | undefined>) | undefined>
+  /**
+   * Reads the address of each site connected to the coin of `row` before its files move; what it answers says, of the row after the move, whether a site would meet another address, or could not be
+   * checked. A site that cannot be compared before the move is answered at once, and then nothing moves.
+   */
+  readonly addressesKept?: (row: IntegrationEntry) => Promise<AddressProblem | ((moved: IntegrationEntry) => Promise<AddressProblem | undefined>) | undefined>
 }
 
 export interface CarriedMoveDeps {
@@ -50,6 +54,9 @@ export interface CarriedMoveDeps {
 }
 
 type Files = ReadonlyMap<string, Uint8Array>
+
+/** Why the copy in place stays, for a site whose address would change or could not be compared. */
+const staysFor = ({ site, kind }: AddressProblem): string => kind === 'moved' ? `the address of ${site} would change under this version's copy` : `the address of ${site} could not be compared with the one this version's copy gives`
 
 /** The update question answered as the first start answers the install question: every switch and number as drawn. */
 const answerUpdate = (spec: QuestionSpec): QuestionResult => spec.kind === 'consent' && spec.buttons[UPDATE] === 'Update'
@@ -145,16 +152,17 @@ async function move (deps: CarriedMoveDeps, listed: ListedSite, origin: string):
   if (cryptos.length > 0 && addressesKept !== undefined && earlier === undefined) return 'the files it runs from could not be read, so it could not be put back if a site\'s address moved'
   // Spelled by the copy in place: after the move nothing is left to ask what a site's address was.
   const checks = earlier === undefined ? [] : await Promise.all(cryptos.map(async (row) => ({ row, kept: await addressesKept?.(row) })))
+  for (const { kept } of checks) if (typeof kept === 'object') return staysFor(kept)
   const outcome = await moveTo(deps, listed, origin, files)
   if (outcome.outcome === 'none') return undefined
   if (outcome.outcome !== 'updated') return outcome.outcome === 'refused' ? outcome.words.join(' ') : `the update ended as ${outcome.outcome}`
   if (earlier === undefined) return undefined
   for (const { row: before, kept } of checks) {
     const row = integrations.entries().find((entry) => entry.id === before.id && entry.key === before.key)
-    const problem = row === undefined ? undefined : await kept?.(row)
-    if (problem?.kind !== 'moved') continue
+    const problem = row === undefined || typeof kept !== 'function' ? undefined : await kept(row)
+    if (problem === undefined) continue
     const back = await moveTo(deps, listed, origin, earlier)
-    return `the address of ${problem.site} would change under this version's copy${back.outcome === 'updated' ? '' : ', and the earlier copy could not be put back'}`
+    return `${staysFor(problem)}${back.outcome === 'updated' ? '' : ', and the earlier copy could not be put back'}`
   }
   return undefined
 }

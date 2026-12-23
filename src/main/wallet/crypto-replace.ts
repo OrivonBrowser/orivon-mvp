@@ -7,7 +7,7 @@ import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AddressProblem } from './crypto-address-check.js'
-import type { addressKeeper } from './crypto-address-check.js'
+import type { addressKeeper, connectedAddresses } from './crypto-address-check.js'
 import type { DomainReply } from '../integrations/integrations-domain.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -30,6 +30,7 @@ export interface CryptoReplaceDeps {
   /** The installed Crypto alone reads and checks its coin: an address that would move is told against the Crypto being replaced. */
   readonly onePath?: boolean
   readonly addressesKept: ReturnType<typeof addressKeeper>
+  readonly addressesHeld: ReturnType<typeof connectedAddresses>
 }
 
 const nameOf = (row: IntegrationEntry): string => row.builtIn ? `${row.name} (built in)` : row.name
@@ -58,6 +59,8 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
 export interface CryptoReplace {
   /** Spells the addresses of the connected sites before a move of the Crypto's files that asks the person nothing; what it answers spells them again after it (`addressKeeper`). */
   readonly addressesKept: CryptoReplaceDeps['addressesKept']
+  /** The address each connected site has under the Crypto of a row now: what an update of its files is held to before it is written. */
+  readonly addressesHeld: CryptoReplaceDeps['addressesHeld']
   /** Makes the Crypto of `ref` the one that answers its coin, asking first when it is an installed one. */
   readonly use: (ref: EntryRef, ask: Ask) => Promise<DomainReply>
   /** Asks about each coin the installed items could answer, once they are added and idle beside the one that answers now. */
@@ -90,6 +93,7 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
 
   return {
     addressesKept: deps.addressesKept,
+    addressesHeld: deps.addressesHeld,
     use,
     async offer (rows, ask) {
       for (const ref of rows) {

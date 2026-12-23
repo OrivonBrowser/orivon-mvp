@@ -50,6 +50,8 @@ export interface InstalledCryptosDeps {
   readonly strike: (principal: string, reason: string) => void
   /** How the list of `principal` described `code` when it was added or last updated, or undefined when nothing was pinned. */
   readonly pinnedList: (principal: string, code: string) => string | undefined
+  /** The hash of the files the integration of `principal` runs from: what it spelled is remembered for those files alone. Left out, its declaration's hash stands for them. */
+  readonly bundleOf?: (principal: string) => string | undefined
   readonly now?: () => number
 }
 
@@ -119,7 +121,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       code: row.key,
       by: { id: row.id, name: row.name },
       requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'],
-      ...(remembers ? { spelled: spelledBy(`${principal}\n${row.declarationHash ?? ''}`) } : {}),
+      ...(remembers ? { spelled: spelledBy(`${principal}\n${deps.bundleOf?.(principal) ?? row.declarationHash ?? ''}`) } : {}),
       call: async (fn, args) => await call(fn, args, serving),
       callAfter: async (fn, args) => await call(fn, args, undefined),
       strike: (reason) => { deps.strike(principal, reason) }
@@ -347,7 +349,8 @@ export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
     skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
     call: (principal, code) => async (fn, args, serving, answered) => await callHost(ctx, principal, code, fn, args, serving, answered),
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
-    pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code]
+    pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code],
+    bundleOf: (principal) => integrations.grants.get(principal)?.bundleHash
   })
   made.set(ctx, cryptos)
   return cryptos
