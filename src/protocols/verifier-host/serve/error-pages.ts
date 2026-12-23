@@ -86,7 +86,7 @@ export function renderProxyAsksPage (page: ErrorPage, shown: string): { status: 
 export const CUT_SHORT_PAGE = {
   title: 'This network cuts connections short',
   lead: 'Short answers reach this computer, and longer ones stop part way. Some countries and internet providers do this to servers abroad. Orivon needs longer answers to check this site, so nothing from it is shown.',
-  way: 'A VPN opens this site, and so does a tunnel set up in Settings under Tunnels.'
+  way: 'A VPN or a tunnel that works on this network opens this site. Tunnels are set up in Settings under Tunnels.'
 } as const
 
 /** The page for a failure on such a network, or undefined for one that another network would not change. */

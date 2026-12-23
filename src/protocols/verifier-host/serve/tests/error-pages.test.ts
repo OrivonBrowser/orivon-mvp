@@ -63,7 +63,7 @@ describe('the page of a network that cuts every long answer', () => {
     for (const failure of ['not-synced', 'unavailable'] as const) {
       const page = renderCutShortPage(failure, 'https://a.eth/<x>', 'why & what', 61)
       expect(page?.html).toContain(CUT_SHORT_PAGE.title)
-      expect(page?.html).toContain('A VPN opens this site')
+      expect(page?.html).toContain('A VPN or a tunnel')
       expect(page?.html).toContain('content="61"')
       expect(page?.html).toContain('a.eth/&#60;x&#62;')
       expect(page?.html).toContain('why &#38; what')
