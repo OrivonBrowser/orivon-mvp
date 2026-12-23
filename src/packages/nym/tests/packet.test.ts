@@ -37,7 +37,7 @@ describe('the Nym packet', () => {
 
   it('refuses a client file that is missing or is not the pinned one', () => {
     const pin = NYM_PINS[0]!
-    expect(() => checkedPin(pin, () => undefined, sha)).toThrow('missing')
+    expect(() => checkedPin(pin, () => undefined, sha)).toThrow(`resources/nym-tunnel/${pin.name} is missing`)
     expect(() => checkedPin(pin, () => new Uint8Array(pin.bytes), sha)).toThrow('not the pinned one')
   })
 

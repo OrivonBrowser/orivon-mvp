@@ -9,7 +9,7 @@ import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
-import { TOR_ENTRY, TOR_KEY, TOR_PRINCIPAL } from './tunnel-fixtures.test-helpers.js'
+import { NYM_ENTRY, TOR_ENTRY, TOR_KEY } from './tunnel-fixtures.test-helpers.js'
 
 // The tunnel popup of a tab showing a website: the rows set the tab, "Always use for this site" keeps what they show as the website's
 // own entry, and the popup of a tab that has moved on never changes an entry it did not show.
@@ -49,7 +49,7 @@ interface Options {
   entryFailsAfterSaving?: boolean
   /** The tab could not move to the session its new choice calls for: it keeps what it had. */
   tabStuck?: boolean
-  /** The installed tunnel is on. */
+  /** A second installed tunnel is on. `nym` is an installed tunnel too, and always on here. */
   installed?: boolean
 }
 
@@ -95,15 +95,14 @@ function world (options: Options = {}) {
       forget
     },
     defaultKind: () => 'nym',
-    targetOf: (kind: string) => kind === 'socks5' && options.noProxy === true || kind === TOR_KEY && options.installed !== true ? undefined : { host: '127.0.0.1', port: 9050 },
-    nym: { state: () => ({ state: 'ready' }) }
+    targetOf: (kind: string) => kind === 'socks5' && options.noProxy === true || kind === TOR_KEY && options.installed !== true ? undefined : { host: '127.0.0.1', port: 9050 }
   } as unknown as SubsystemContext['routes']
   const set = vi.fn((_id: string, next: TabTunnelChoice | null) => {
     calls.push(`tab:${String(next)}`)
     if (options.tabStuck !== true) tab.choice = next ?? undefined
   })
   const tabTunnels = { choiceOf: (id: string) => id === 't1' ? { choice: tab.choice, ...(tab.address === undefined ? {} : { address: tab.address }), ...(options.internal === true ? { internal: true } : {}) } : undefined, set }
-  const controller = createSiteInfoController({ broker: createBroker(baseDeps()), routes, privateTunnel: options.privateTunnel ?? null, integrations: { entries: () => options.installed === true ? [TOR_ENTRY] : [] }, extensions: { list: () => [] } } as unknown as SubsystemContext, trust(options.allApps === true ? () => true : undefined), undefined, undefined, undefined, tabTunnels)
+  const controller = createSiteInfoController({ broker: createBroker(baseDeps()), routes, privateTunnel: options.privateTunnel ?? null, integrations: { entries: () => options.installed === true ? [NYM_ENTRY, TOR_ENTRY] : [NYM_ENTRY] }, extensions: { list: () => [] } } as unknown as SubsystemContext, trust(options.allApps === true ? () => true : undefined), undefined, undefined, undefined, tabTunnels)
   const info = async () => await controller.tabInfoFor('t1')
   return { controller, calls, entries, tab, info, routes, forget }
 }
@@ -159,7 +158,7 @@ describe('the installed tunnel in the list of a tab showing a website', () => {
   })
 
   it('is not offered while it is not on', async () => {
-    expect((await listed({}))?.tunnels.map((view) => view.key)).toEqual(['nym', 'socks5'])
+    expect((await listed({}))?.tunnels.map((view) => view.key)).toEqual(['socks5', 'nym'])
   })
 
   it('sets the tab alone, as for the other tunnels, and moves the entry with it while Always is on', async () => {
