@@ -1,5 +1,5 @@
 // A profile that holds an earlier copy of the wallet package, one whose Cryptos declare no name for pages and answer in the shape of a caller that says nothing of itself, moves to the
-// build's copy at the first start of a browser that needs the new one, before anything is signed: the site keeps its address, `window.ethereum` is there, and a signature works.
+// build's copy at the first start of a browser that needs the new one, before anything is signed: the Account opens the phrase it sealed, the site keeps its address, `window.ethereum` is there, and a signature works.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/wallet/e2e/e2e-wallet-older-copy-moves.test.ts
 import { rmSync } from 'node:fs'
@@ -16,7 +16,6 @@ import { listFixtureSite, siteRecords, siteRows, writeListing } from '../../../.
 import { runCode } from '../../../../test/integrations/code-support.js'
 import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import type { AppServer } from '../../../../test/integrations/use-support.js'
-import { PHRASE } from '../../../../test/integrations/wallet-package-support.js'
 import { pressConfirm, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, visit } from '../../../../test/support/qa-helpers.js'
@@ -29,8 +28,8 @@ import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 
 const ORIGIN = `https://${WALLET_ADDRESS}`
 const CODE = 'ETH_0_1'
-/** The published phrase, and the test build's stand-in for the OS keyring, so the Account a start sealed is the one the next start opens. */
-const WALLET = { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PASSWORD_KEYRING: '1' }
+/** No phrase is handed to the Account: it makes its own and seals it with the test build's stand-in for the OS keyring, so what the first start sealed is what the next one must open. */
+const WALLET = { ORIVON_TEST_WALLET_MNEMONIC: '', ORIVON_TEST_PASSWORD_KEYRING: '1' }
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
