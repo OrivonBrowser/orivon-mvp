@@ -106,18 +106,20 @@ it('[app:socket-reset-cuts-a-stalled-connection] reset() reaches a peer that has
     const socket = await orivon.net.connect({ host: '127.0.0.1', port: to })
     let outcome = 'pending'
     const write = socket.writable.getWriter().write(new Uint8Array(32 * 1024 * 1024))
-    write.then(() => { outcome = 'written' }, (error: { code: string }) => { outcome = error.code })
+    const settled = write.then(() => { outcome = 'written' }, (error: { code: string }) => { outcome = error.code })
     await new Promise((resolve) => { setTimeout(resolve, 500) })
-    ;(window as unknown as { held: unknown }).held = { socket, outcome: () => outcome }
+    ;(window as unknown as { held: unknown }).held = { socket, settled, outcome: () => outcome }
     return outcome
   }, target)
   expect(stalled).toBe('pending')
   await expect.poll(() => accepted.length).toBeGreaterThan(before)
 
   const after = await pageCall(server, view, async () => {
-    const { socket, outcome } = (window as unknown as { held: { socket: TcpSocket, outcome: () => string } }).held
+    const { socket, settled, outcome } = (window as unknown as { held: { socket: TcpSocket, settled: Promise<void>, outcome: () => string } }).held
     await socket.reset?.()
     const closed = await socket.closed.then(() => 'closed', (error: { code: string }) => error.code)
+    // The write's own rejection may be delivered after `closed`'s.
+    await settled
     return { closed, write: outcome() }
   })
   expect(after).toEqual({ closed: 'reset', write: 'reset' })

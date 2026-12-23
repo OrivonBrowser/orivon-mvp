@@ -74,7 +74,7 @@ export function installFetchRoute (
     const base = typeof target.location?.href === 'string' ? target.location.href : undefined
     const url = new URL(rawUrl, base)
     // Attribution runs SYNCHRONOUSLY, before any `await` -- exactly like `../
-    // surface/main-world-socket.ts`'s `guarded`, and for the same reason: an
+    // surface/main-world-attribution.ts`'s `guarded`, and for the same reason: an
     // async continuation has no caller frame left to capture.
     if (!core!.routes(url) || !callerIsPage!(routedFetch)) return await native(input, init)
     if (url.username !== '' || url.password !== '') throw new TypeError('Request cannot be constructed from a URL that includes credentials')

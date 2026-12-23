@@ -91,7 +91,7 @@ re-check only handle ownership (T11c), as `net.connect` does. A chunk that excee
 because a dropped file byte is corruption; positional `write()` and `writable()` share one
 counter. A page's `readable()`/`writable()` are not these streams: no port carries a file's bytes,
 so the page builds both from positional `read` and `write`
-(`../../preload/surface/main-world-socket.ts`). The premature-close escapes `writable()` guards
+(`../../preload/surface/main-world-files.ts`). The premature-close escapes `writable()` guards
 against: `../adapters/node-fs-adapter.ts`.
 
 ### `fs.ts`: the quota counts what the files occupy

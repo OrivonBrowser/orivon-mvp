@@ -15,7 +15,7 @@ Nothing under [`../surface/`](../surface/): the surface wraps these closures, ne
 
 **The raw `MessagePortMain` never crosses into the main world.** These files hold it in the
 isolated world and expose only plain closures (`write(chunk)`, `onData(cb)`: `socket.ts`'s
-`SocketPort`), and `../surface/main-world-socket.ts` builds the page's streams over them.
+`SocketPort`), and `../surface/main-world-sockets.ts` builds the page's streams over them.
 Transferring the port is the obvious throughput move, and it hands a bearer capability to
 anything the page can reach
 ([`security-model.md`](../../../docs/architecture/security-model.md) T17). A security rule, not

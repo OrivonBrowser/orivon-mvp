@@ -114,7 +114,8 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
 
     exposeOrivon()
 
-    expect(executeInMainWorld).toHaveBeenCalledTimes(1)
+    // The first installer, then the one that removes the slot.
+    expect(executeInMainWorld).toHaveBeenCalledTimes(2)
     expect(exposeInMainWorld).toHaveBeenCalledTimes(1)
     const [, surface] = exposeInMainWorld.mock.calls[0] as [string, Record<string, unknown>]
     const net = surface.net as Record<string, unknown>
