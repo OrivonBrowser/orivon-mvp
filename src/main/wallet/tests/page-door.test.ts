@@ -219,7 +219,7 @@ describe('the codes a step may name', () => {
     setProblemNoter(() => undefined)
     expect(tools.call).not.toHaveBeenCalled()
     expect(w.strike).not.toHaveBeenCalled()
-    expect(noted).toEqual(['door-code-unnamed fixture: USED_0_1'])
+    expect(noted).toEqual([`door-code-unnamed ${FIXTURE_DOOR.name}: USED_0_1`])
   })
 })
 

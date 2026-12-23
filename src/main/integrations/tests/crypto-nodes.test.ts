@@ -53,10 +53,11 @@ describe('the wallet\'s own Cryptos', () => {
     for (const each of [ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION]) expect(refusals(each), each.id).toEqual([])
   })
 
-  it('say at install, in one line under what they decide, that Orivon sends what is signed and where', () => {
-    const detail = (declaration: CryptoIntegration): string | undefined => grantsOf(declaration, CONTEXT.standards)[0]?.detail
-    expect(detail(ETH_CRYPTO_DECLARATION)).toBe('Orivon sends the payments you sign to the Ethereum network and the Sepolia network, through your nodes.')
-    expect(detail(BTC_CRYPTO_DECLARATION)).toBe('Orivon sends the payments you sign to the Bitcoin network, through your nodes.')
-    expect(detail(NOSTR_CRYPTO_DECLARATION)).toBeUndefined()
+  it('say at install, in one line under what they decide, that Orivon sends what is signed and where, then the names sites find each under and what it sees', () => {
+    const detail = (declaration: CryptoIntegration): readonly string[] | undefined => grantsOf(declaration, CONTEXT.standards)[0]?.detail?.split('\n')
+    const SEES = 'It sees which sites use this coin, and can tell a site you connect what it knows.'
+    expect(detail(ETH_CRYPTO_DECLARATION)).toEqual(['Orivon sends the payments you sign to the Ethereum network and the Sepolia network, through your nodes.', 'Sites find it as window.ethereum.', SEES])
+    expect(detail(BTC_CRYPTO_DECLARATION)).toEqual(['Orivon sends the payments you sign to the Bitcoin network, through your nodes.', 'Sites find it as window.OrivonProviders.BitcoinProvider.', 'Sites find it as window.webln.', SEES])
+    expect(detail(NOSTR_CRYPTO_DECLARATION)).toEqual(['Sites find it as window.nostr.', SEES])
   })
 })
