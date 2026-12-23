@@ -22,6 +22,7 @@ interface Node {
   readonly asks: SignInAsk[]
   readonly unanswered: boolean[]
   readonly reset: () => void
+  readonly renew: () => void
   readonly lines: string[]
 }
 
@@ -30,14 +31,15 @@ function node (proxies: () => readonly ProxyEntry[], answers: Array<SignInAnswer
   const asks: SignInAsk[] = []
   const unanswered: boolean[] = []
   const lines: string[] = []
+  let renew: () => void = () => {}
   const { deps, reset } = createProxiedNetDeps(async (host) => way?.(host) ?? { kind: 'proxies', proxies: proxies() }, ['https://doh.test/dns-query'], {
     prefixNow: async () => undefined,
-    signIn: async (ask) => { asks.push(ask); return await (answers.shift() ?? { none: 'unanswered' as const }) },
+    signIn: { ask: async (ask) => { asks.push(ask); return await (answers.shift() ?? { none: 'unanswered' as const }) }, onRenew: (listener) => { renew = listener } },
     onSignIn: (unsupported) => { unanswered.push(unsupported) },
     log: (line) => { lines.push(line) }
   })
   const net = createNodeNet(24_243, deps)
-  return { connect: async (port = 443, host = PEER) => { await net.connect({ host, port }) }, asks, unanswered, reset, lines }
+  return { connect: async (port = 443, host = PEER) => { await net.connect({ host, port }) }, asks, unanswered, reset, renew: () => { renew() }, lines }
 }
 
 const refused = async (attempt: Promise<unknown>): Promise<string | undefined> => await attempt.then(() => undefined, (error: unknown) => (error as { platformCode?: string }).platformCode ?? 'failed')
@@ -76,6 +78,55 @@ describe('a node whose proxy asks for a sign-in', () => {
     expect(n.asks.map(({ tried }) => tried)).toEqual([undefined, 1])
     expect(sent(corp)).toHaveLength(3)
     expect(new Set(sent(corp)).size).toBe(3)
+  })
+
+  it('has one connection try a new answer while the others wait, so a wrong password is refused once and not sixty-four times', async () => {
+    const corp = await proxy({ wants: basicProxy('ann', 'right') }, Array.from({ length: 40 }, (_, at) => 4001 + at))
+    let answer: (given: SignInAnswer) => void = () => {}
+    const n = node(() => [http(corp.port)], [login('wrong', 1), new Promise((resolve) => { answer = resolve })])
+    const opening = Array.from({ length: 20 }, async (_, at) => { await n.connect(4001 + at) })
+    await vi.waitFor(() => { expect(n.asks).toHaveLength(2) })
+    // More arrive while the person is asked again: none carries the refused password.
+    const later = Array.from({ length: 20 }, async (_, at) => { await n.connect(4021 + at) })
+    await vi.waitFor(() => { expect(corp.seen.length).toBeGreaterThanOrEqual(41) })
+    const wrong = `Basic ${Buffer.from('ann:wrong').toString('base64')}`
+    expect(sent(corp).filter((header) => header === wrong)).toHaveLength(1)
+    answer(login('right', 2))
+    await Promise.all([...opening, ...later])
+    expect(sent(corp).filter((header) => header === wrong)).toHaveLength(1)
+    expect(n.asks.map(({ tried }) => tried)).toEqual([undefined, 1])
+  })
+
+  it('lets the others go on when the one that tries is held up, since a proxy refuses a wrong password at once', async () => {
+    const good = basicProxy('ann', 'right')
+    const silent = new Set<string>()
+    const corp = await proxy({ wants: (authorization, authority) => { if (authorization !== undefined && silent.size === 0) { silent.add(authority); return 'silence' } return good(authorization, authority) } })
+    const n = node(() => [http(corp.port)], [login('right', 1)])
+    const held = refused(n.connect(4001))
+    await vi.waitFor(() => { expect(silent.size).toBe(1) })
+    await n.connect(4002)
+    n.reset()
+    await held
+  }, 10_000)
+
+  it('asks for its answer again once main says the person\'s changed', async () => {
+    let password = 'old'
+    const corp = await proxy({ wants: (authorization, authority) => basicProxy('ann', password)(authorization, authority) })
+    const n = node(() => [http(corp.port)], [login('old', 1), login('new', 2)])
+    await n.connect()
+    password = 'new'
+    n.renew()
+    await n.connect(4001)
+    expect(n.asks).toHaveLength(2)
+    expect(n.asks[1]?.tried).toBeUndefined()
+    expect(sent(corp).filter((header) => header === `Basic ${Buffer.from('ann:old').toString('base64')}`)).toHaveLength(1)
+  })
+
+  it('says it cannot for a realm longer than main takes', async () => {
+    const corp = await proxy({ wants: () => [`Basic realm="${'r'.repeat(1_025)}"`] })
+    const n = node(() => [http(corp.port)], [])
+    expect(await refused(n.connect())).toBe('ECONNREFUSED')
+    expect([n.asks, n.unanswered]).toEqual([[], [true]])
   })
 
   it('stops, and says why, when nobody answers', async () => {
@@ -210,7 +261,11 @@ describe('the asks of main', () => {
   it('are answered by their number, however late', async () => {
     const posted: FromNode[] = []
     let say: (message: ToNode) => void = () => {}
-    const ask = createParentSignIn({ post: (message) => { posted.push(message) }, listen: (listener) => { say = listener } })
+    const { ask, onRenew } = createParentSignIn({ post: (message) => { posted.push(message) }, listen: (listener) => { say = listener } })
+    const renewed = vi.fn()
+    onRenew(renewed)
+    say({ type: 'sign-in-renew' })
+    expect(renewed).toHaveBeenCalledOnce()
     const question = { proxy: { scheme: 'http', host: 'proxy.test', port: 3128 }, kind: 'basic', realm: 'corp' } as const
     const [first, second] = [ask(question), ask({ ...question, realm: 'other' })]
     say({ type: 'sign-in', id: 9, answer: { none: 'unanswered' } })

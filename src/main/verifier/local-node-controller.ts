@@ -50,6 +50,9 @@ export interface NodeProxy {
   readonly onMoved: (listener: () => void) => () => void
 }
 
+/** How many kinds and realms one process may ask a sign-in for. */
+const MAX_REALMS = 3
+
 const proxyKey = ({ scheme, host, port }: Pick<ProxyEntry, 'scheme' | 'host' | 'port'>): string => `${scheme}://${host}:${String(port)}`
 
 /** The tunnel that carries a node while the whole browser is on the tunnel. */
@@ -137,6 +140,8 @@ export class LocalNodeController {
   private starts = 0
   /** The proxies this process was sent through since the system's last moved: a sign-in is given for no other. */
   private readonly named = new Set<string>()
+  /** The kinds and realms this process asked a sign-in for: a proxy has one or two, and each may put a sheet before the person. */
+  private readonly realms = new Set<string>()
   /** The one ask of the tunnel in flight: every ask that arrives meanwhile is answered from it. */
   private endpointAsk: Promise<RouteEndpoint> | undefined
 
@@ -146,7 +151,7 @@ export class LocalNodeController {
       fork: deps.fork,
       config: async () => await this.configure(),
       events: {
-        starting: () => { this.starts += 1; this.named.clear(); this.leaves = undefined; this.lookups = undefined; this.set({ state: 'starting' }) },
+        starting: () => { this.starts += 1; this.named.clear(); this.realms.clear(); this.leaves = undefined; this.lookups = undefined; this.set({ state: 'starting' }) },
         idle: () => { this.set({ state: 'off' }) },
         failed: (stage) => {
           this.portWasTaken = stage === 'port'
@@ -267,6 +272,11 @@ export class LocalNodeController {
     }
   }
 
+  /** The person's answers to the system's proxy changed: a running node asks for the one it needs again. */
+  signInsChanged (): void {
+    if (this.path() === 'proxy') this.supervisor.send({ type: 'sign-in-renew' })
+  }
+
   /** The verifier host went to sleep, and with it the only thing that reads from the node. */
   verifierIdle (): void {
     this.supervisor.idle()
@@ -376,6 +386,7 @@ export class LocalNodeController {
   private proxyMoved (): void {
     this.proxyMoves += 1
     this.named.clear()
+    this.realms.clear()
     const path = this.path()
     if (path === 'proxy') this.supervisor.send({ type: 'route-reset' })
     if (path !== 'direct') return
@@ -407,7 +418,8 @@ export class LocalNodeController {
   /** The person's answer for a proxy this very process was sent through; nothing for any other a node could name. */
   private async answerSignIn (id: number, ask: SignInAsk): Promise<void> {
     const asker = this.starts
-    const known = this.leaves === 'proxy' && this.named.has(proxyKey(ask.proxy))
+    if (this.realms.size < MAX_REALMS) this.realms.add(`${ask.kind} ${ask.realm}`)
+    const known = this.leaves === 'proxy' && this.named.has(proxyKey(ask.proxy)) && this.realms.has(`${ask.kind} ${ask.realm}`)
     const answer: SignInAnswer = known ? await this.deps.proxy.signIn?.(ask) ?? { none: 'unanswered' } : { none: 'unanswered' }
     if (asker === this.starts) this.supervisor.send({ type: 'sign-in', id, answer })
   }

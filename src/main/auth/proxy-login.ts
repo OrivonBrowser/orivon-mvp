@@ -39,7 +39,9 @@ export async function answerProxy (deps: ProxyLoginDeps, { info, request, tab, o
     const { host, port, realm, scheme } = info
     // One of Orivon's own fronts that nobody signed in to: it is no proxy the person knows of.
     if (host === '127.0.0.1' && realm === FRONT_REALM) { reply(); return }
-    const server: ProxyServer = { transport: await deps.transport(request.url, host, port, contents), host, port, kind: scheme, realm }
+    // An address in brackets here is bare in the proxy settings, and in what a local node says of the same proxy.
+    const bare = host.replace(/^\[|\]$/g, '')
+    const server: ProxyServer = { transport: await deps.transport(request.url, bare, port, contents), host: bare, port, kind: scheme, realm }
     const answer = await deps.signIns.ask({
       server,
       from: tab === undefined ? 'own' : 'page',

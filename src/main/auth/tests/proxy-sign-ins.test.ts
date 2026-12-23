@@ -17,15 +17,17 @@ interface World {
   waiting: string[]
   front: string
   given: number
+  renewed: number
   readonly asks: boolean[]
 }
 
 function world (waiting: string[] = []): World {
   const sheets: Sheet[] = []
   const log: string[] = []
-  const w: Omit<World, 'signIns'> & { signIns?: ProxySignIns<string> } = { sheets, log, waiting, front: waiting[0] ?? '', given: 0, asks: [] }
+  const w: Omit<World, 'signIns'> & { signIns?: ProxySignIns<string> } = { sheets, log, waiting, front: waiting[0] ?? '', given: 0, renewed: 0, asks: [] }
   w.signIns = new ProxySignIns<string>({
-    waitingTab: (besides) => w.waiting.filter((tab) => tab !== besides).sort((a, b) => Number(b === w.front) - Number(a === w.front))[0],
+    waitingTab: (besides, others = []) => [...w.waiting, ...others].filter((tab) => tab !== besides).sort((a, b) => Number(b === w.front) - Number(a === w.front))[0],
+    same: (one, other) => one === other,
     inFront: (tab) => tab === w.front,
     raise: (tab, server, first, username, done) => {
       const sheet: Sheet = { tab, server, first, username, end: done, gone: false }
@@ -34,6 +36,7 @@ function world (waiting: string[] = []): World {
     },
     changed: () => { w.asks.push(w.signIns?.asks() ?? false) },
     given: () => { w.given += 1 },
+    renewed: () => { w.renewed += 1 },
     log: (line) => { log.push(line) }
   })
   return w as World
@@ -82,8 +85,9 @@ describe('one question a proxy', () => {
     const answer = w.signIns.ask(own())
     w.waiting = ['second', 'first']
     w.front = 'second'
-    expect(w.signIns.pageOpened()).toBe(true)
+    expect(w.signIns.pageLoading(true), 'nothing went unanswered: the question is up').toBe(false)
     expect(w.sheets.map(({ tab, gone }) => [tab, gone])).toEqual([['first', true], ['second', false]])
+    expect(w.signIns.asks(), 'it asks still, with its question up').toBe(true)
     // The sheet that was taken away says nothing any more.
     w.sheets[0]?.end(null)
     expect(await now(answer)).toBe('waiting')
@@ -97,7 +101,7 @@ describe('one question a proxy', () => {
     w.sheets[0]?.end(undefined)
     expect(w.sheets.map(({ tab }) => tab)).toEqual(['one', 'two'])
     w.waiting = []
-    w.signIns.tabLeft((tab) => tab === 'two')
+    w.signIns.tabChanged('two', false)
     expect(await answer).toEqual(NONE)
     expect(w.sheets[1]?.gone).toBe(true)
     // Nobody turned it away: the next page that waits is asked over.
@@ -107,10 +111,56 @@ describe('one question a proxy', () => {
   })
 
   it('is given up on when no tab can show it', async () => {
-    const w = world(['one', 'two'])
-    const signIns = new ProxySignIns<string>({ waitingTab: (besides) => besides === 'one' ? 'two' : 'one', inFront: () => true, raise: (_tab, _server, _first, _username, done) => { done(undefined); return () => {} }, changed: () => {}, given: () => {}, log: () => {} })
+    let raised = 0
+    const signIns = new ProxySignIns<string>({ waitingTab: (besides) => besides === 'one' ? 'two' : 'one', same: (one, other) => one === other, inFront: () => true, raise: (_tab, _server, _first, _username, done) => { raised += 1; done(undefined); return () => {} }, changed: () => {}, given: () => {}, renewed: () => {}, log: () => {} })
     expect(await signIns.ask(own())).toEqual(NONE)
-    expect(w.sheets).toEqual([])
+    expect(raised).toBe(5)
+  })
+
+  it('takes away the sheet that is up after one that ended at once', () => {
+    const gone: string[] = []
+    const signIns = new ProxySignIns<string>({ waitingTab: (besides) => besides === 'one' ? 'two' : besides === undefined ? 'one' : undefined, same: (one, other) => one === other, inFront: () => true, raise: (tab, _server, _first, _username, done) => { if (tab === 'one') done(undefined); return () => { gone.push(tab) } }, changed: () => {}, given: () => {}, renewed: () => {}, log: () => {} })
+    void signIns.ask(own())
+    signIns.proxyMoved()
+    expect(gone).toEqual(['two'])
+  })
+
+  it('comes to a tab whose own page waits for it when the person looks at that one, and to no tab that waits for nothing', async () => {
+    const w = world(['site.eth'])
+    const mine = w.signIns.ask(own())
+    const news = w.signIns.ask({ server: CORP, from: 'page', tab: 'news' })
+    w.front = 'idle'
+    w.signIns.tabShown('idle', false)
+    expect(w.sheets).toHaveLength(1)
+    w.front = 'news'
+    w.signIns.tabShown('news', false)
+    expect(w.sheets.map(({ tab, gone }) => [tab, gone])).toEqual([['site.eth', true], ['news', false]])
+    // The tab it was first over is closed: the page that waits keeps the question.
+    w.waiting = []
+    w.sheets[1]?.end(RIGHT)
+    expect(await Promise.all([mine, news])).toMatchObject([RIGHT, RIGHT])
+  })
+
+  it('goes on over a page that waits when the tab it was over shows another, and what that tab asked for is over', async () => {
+    const w = world()
+    const left = w.signIns.ask({ server: CORP, from: 'page', tab: 'left', opened: true })
+    const stays = w.signIns.ask({ server: CORP, from: 'page', tab: 'stays' })
+    w.signIns.tabChanged('left', false)
+    expect(await left).toEqual(NONE)
+    expect(w.sheets.map(({ tab, gone }) => [tab, gone])).toEqual([['left', true], ['stays', false]])
+    w.sheets[1]?.end(RIGHT)
+    expect(await stays).toMatchObject(RIGHT)
+  })
+
+  it('stays over a tab whose own page failed for want of it, though the request of the page before is over', async () => {
+    const w = world(['site.eth'])
+    const mine = w.signIns.ask(own())
+    const before = w.signIns.ask({ server: CORP, from: 'page', tab: 'site.eth' })
+    w.signIns.tabChanged('site.eth', true)
+    expect(await before).toEqual(NONE)
+    expect(w.sheets).toMatchObject([{ gone: false }])
+    w.sheets[0]?.end(RIGHT)
+    expect(await mine).toMatchObject(RIGHT)
   })
 })
 
@@ -124,9 +174,39 @@ describe('a proxy the person turned away', () => {
     expect(await w.signIns.ask({ server: CORP, from: 'page', tab: 'other', opened: false })).toEqual(NONE)
     expect(w.sheets).toHaveLength(1)
     expect(w.signIns.asks()).toBe(true)
-    expect(w.signIns.pageOpened()).toBe(true)
+    expect(w.signIns.pageLoading(true)).toBe(true)
     void w.signIns.ask(own())
     expect(w.sheets).toHaveLength(2)
+  })
+
+  it('is not asked about again because a page loaded itself again', async () => {
+    const w = world(['tab'])
+    const first = w.signIns.ask(own())
+    w.sheets[0]?.end(null)
+    await first
+    expect(w.signIns.pageLoading(false), 'it went unanswered, so its requests are made again').toBe(true)
+    expect(await w.signIns.ask(own())).toEqual(NONE)
+    expect(await w.signIns.ask({ server: CORP, from: 'page', tab: 'tab', opened: false })).toEqual(NONE)
+    expect(w.sheets).toHaveLength(1)
+  })
+
+  it('stops counting as one that asks once a page loads and nothing meets it', async () => {
+    const w = world()
+    await w.signIns.ask(own({ from: 'node' }))
+    expect(w.signIns.asks()).toBe(true)
+    expect(w.signIns.pageLoading(false)).toBe(true)
+    expect(w.signIns.asks()).toBe(false)
+    expect(w.signIns.pageLoading(false)).toBe(false)
+  })
+
+  it('is one proxy whatever realm it names: turning it away is not undone by another', async () => {
+    const w = world(['tab'])
+    const first = w.signIns.ask(own({ from: 'node' }))
+    expect(await w.signIns.ask(own({ from: 'node', server: { ...CORP, realm: 'made up' } })), 'no second sheet beside the first').toEqual(NONE)
+    w.sheets[0]?.end(null)
+    await first
+    expect(await w.signIns.ask(own({ from: 'node', server: { ...CORP, realm: 'made up' } }))).toEqual(NONE)
+    expect(w.sheets).toHaveLength(1)
   })
 
   it('asks again over a page the person opens that meets it itself', () => {
@@ -209,6 +289,37 @@ describe('to whom an answer is given', () => {
     expect(await w.signIns.ask(own({ server: { ...CORP, host: 'PROXY.corp', kind: 'Basic' } }))).toMatchObject(RIGHT)
   })
 
+  it('to nobody once it was refused, even to one that wants only what is known; and whoever keeps it is told', async () => {
+    const w = world(['tab'])
+    const answer = w.signIns.ask(own())
+    w.sheets[0]?.end(RIGHT)
+    await answer
+    expect(w.renewed).toBe(1)
+    expect(await w.signIns.ask(own({ knownOnly: true, tried: 1 }))).toEqual(NONE)
+    expect(w.renewed).toBe(2)
+    expect(await w.signIns.ask(own({ knownOnly: true })), 'the refused one is not sent again').toEqual(NONE)
+  })
+
+  it('to those who wait, and not kept, where it could not be told how the proxy is reached', async () => {
+    const w = world(['tab'])
+    const server = { ...CORP, transport: 'unknown' as const }
+    const answer = w.signIns.ask(own({ server }))
+    w.sheets[0]?.end(RIGHT)
+    expect(await answer).toMatchObject(RIGHT)
+    for (const transport of ['unknown', 'http', 'https'] as const) expect(await w.signIns.ask(own({ server: { ...CORP, transport }, knownOnly: true }))).toEqual(NONE)
+  })
+
+  it('no more, of a proxy reached over TLS, once the system\'s moved: the next settings may name its host in the clear', async () => {
+    const w = world(['tab'])
+    const server = { ...CORP, transport: 'https' as const }
+    const answer = w.signIns.ask(own({ server }))
+    w.sheets[0]?.end(RIGHT)
+    await answer
+    expect(await w.signIns.ask(own({ server, knownOnly: true }))).toMatchObject(RIGHT)
+    w.signIns.proxyMoved()
+    expect(await w.signIns.ask(own({ server, knownOnly: true }))).toEqual(NONE)
+  })
+
   it('to one that wants only what is known, without a question', async () => {
     const w = world(['tab'])
     expect(await w.signIns.ask(own({ knownOnly: true }))).toEqual(NONE)
@@ -241,11 +352,11 @@ describe('what is written down', () => {
     const first = w.signIns.ask(own())
     w.sheets[0]?.end(null)
     await first
-    w.signIns.pageOpened()
+    w.signIns.pageLoading(true)
     const second = w.signIns.ask(own())
     w.sheets[1]?.end(RIGHT)
     await second
-    expect(w.log).toEqual(["the system's proxy asks for a sign-in", "the sign-in to the system's proxy was turned away", "a sign-in to the system's proxy was given"])
+    expect(w.log).toEqual(["the system's proxy asks for a sign-in", "the sign-in to the system's proxy was turned away", "the system's proxy asks for a sign-in", "a sign-in to the system's proxy was given"])
     for (const spy of spies) { expect(spy).not.toHaveBeenCalled(); spy.mockRestore() }
   })
 })

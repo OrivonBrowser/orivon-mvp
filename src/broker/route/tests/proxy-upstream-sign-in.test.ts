@@ -23,7 +23,8 @@ function signIn (answers: Array<string | 'refused' | undefined>, ahead?: string)
       const next = answers.shift()
       return next === undefined || next === 'refused' ? next : { value: next }
     },
-    taken: (_proxy, sent) => { log.push(`taken ${sent.value}`) }
+    taken: (_proxy, sent) => { log.push(`taken ${sent.value}`) },
+    over: (sent) => { log.push(`over ${sent.value}`) }
   }
 }
 
@@ -66,10 +67,22 @@ describe('a proxy that asks for a sign-in', () => {
     await expect(open(proxy.port, { signIn: signIn(['refused']) })).rejects.toMatchObject({ effect: 'final', word: 'refused' })
   })
 
+  it('has taken an answer it then refuses the connection for, and says when a connection ended with no word on one', async () => {
+    const good = basicProxy('ann', 'right')
+    const refusing = await startConnectProxy({ wants: good, status: 403 })
+    const by = signIn([basic('ann', 'right')])
+    await expect(open(refusing.port, { signIn: by })).rejects.toMatchObject({ word: 'refused' })
+    expect(by.log.slice(1)).toEqual([`taken ${basic('ann', 'right')}`, `over ${basic('ann', 'right')}`])
+    const silent = await startConnectProxy({ silent: true })
+    const waits = signIn([], basic('ann', 'right'))
+    await expect(open(silent.port, { signIn: waits, timeoutMs: 50 })).rejects.toMatchObject({ word: 'unreachable' })
+    expect(waits.log).toEqual([`over ${basic('ann', 'right')}`])
+  })
+
   it('gives way to the caller that leaves while a person is answering', async () => {
     const proxy = await startConnectProxy({ wants: basicProxy('ann', 'right') })
     const leaving = new AbortController()
-    const by: ProxySignIn = { ahead: () => undefined, taken: () => {}, asked: async (_proxy, _authority, _challenges, _sent, signal) => await new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(Object.assign(new Error('left'), { name: 'AbortError' })) }) }) }
+    const by: ProxySignIn = { ahead: () => undefined, taken: () => {}, over: () => {}, asked: async (_proxy, _authority, _challenges, _sent, signal) => await new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(Object.assign(new Error('left'), { name: 'AbortError' })) }) }) }
     const opening = open(proxy.port, { signIn: by }, leaving.signal)
     setTimeout(() => { leaving.abort() }, 20)
     await expect(opening).rejects.toMatchObject({ name: 'AbortError' })

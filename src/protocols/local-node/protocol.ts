@@ -59,6 +59,9 @@ export type SystemWay =
   /** Not at all: the system gave no answer that can be followed, or the host is one that is never put to it. */
   | { readonly kind: 'refused' }
 
+/** The longest realm a node asks main about: far past any a proxy names. */
+export const MAX_SIGN_IN_REALM = 1_024
+
 /** What a proxy that asks a node for a sign-in named: the proxy, the kind it asks for and the realm. */
 export interface SignInAsk {
   readonly proxy: { readonly scheme: 'http' | 'https', readonly host: string, readonly port: number }
@@ -88,6 +91,8 @@ export type ToNode =
   | { readonly type: 'route-reset' }
   /** The answer to a `sign-in-ask`, which may be long in coming: a person gives it. Sent over the parent port only, never in an argument or a log line. */
   | { readonly type: 'sign-in', readonly id: number, readonly answer: SignInAnswer }
+  /** The person's answers changed: a node drops those it keeps, and asks again when a proxy wants one. */
+  | { readonly type: 'sign-in-renew' }
   /** The answer to a `way-ask`. */
   | { readonly type: 'way', readonly id: number, readonly way: SystemWay }
   /** The lead the node's wall clock carries from now on; 0 takes it back. */

@@ -30,24 +30,27 @@ describe('the tabs that wait for a page of the verifier\'s', () => {
     const pages = new WaitingPages<ReturnType<typeof tab>>()
     const [failed, loading] = [tab(1), tab(2)]
     for (const contents of [failed, loading]) { pages.created(contents); pages.requested(contents.id) }
+    const told = vi.fn()
+    pages.onCommitted(told)
     failed.loading = false
     pages.committed(failed, SITE, 503)
+    expect(told).toHaveBeenCalledWith(failed, true)
     expect(pages.waiting()).toEqual([loading, failed])
     pages.reloadFailed()
     expect(failed.reload).toHaveBeenCalledOnce()
     expect(loading.reload).not.toHaveBeenCalled()
   })
 
-  it.each([[SITE, 200], [SITE, 404], ['https://news.example/', 503], ['orivon://newtab/', 0]])('leave out one that shows %s with %i, and say it left', (url, status) => {
+  it.each([[SITE, 200], [SITE, 404], ['https://news.example/', 503], ['orivon://newtab/', 0]])('leave out one that shows %s with %i, and say it waits no more', (url, status) => {
     const pages = new WaitingPages<ReturnType<typeof tab>>()
     const contents = tab(1)
     const left = vi.fn()
-    pages.onLeft(left)
+    pages.onCommitted(left)
     pages.created(contents)
     pages.requested(1)
     pages.committed(contents, url, status)
     expect(pages.waiting()).toEqual([])
-    expect(left).toHaveBeenCalledWith(contents)
+    expect(left).toHaveBeenCalledWith(contents, false)
     pages.reloadFailed()
     expect(contents.reload).not.toHaveBeenCalled()
   })

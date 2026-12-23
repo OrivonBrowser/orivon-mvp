@@ -81,8 +81,8 @@ export interface ConnectProxyOptions {
   readonly status?: number
   /** Written in the same segment as the 200 answer, as a server that speaks first would. */
   readonly firstBytes?: string
-  /** The `Proxy-Authenticate` lines a CONNECT that is not signed in is answered 407 with; undefined lets it through. Read for each request, so a test can change what it takes. */
-  readonly wants?: (authorization: string | undefined, authority: string) => readonly string[] | undefined
+  /** The `Proxy-Authenticate` lines a CONNECT that is not signed in is answered 407 with; undefined lets it through, and `silence` leaves the request with no answer. Read for each request, so a test can change what it takes. */
+  readonly wants?: (authorization: string | undefined, authority: string) => readonly string[] | 'silence' | undefined
   /** Accepts the connection and never answers. */
   readonly silent?: boolean
   /** Closes the connection after reading the request. */
@@ -158,6 +158,7 @@ export async function startConnectProxy (options: ConnectProxyOptions = {}): Pro
       if (options.hangUp === true) { socket.destroy(); return }
       if (options.garbage === true) { socket.end('this is not http\r\n\r\n'); return }
       const wants = options.wants?.(headers['proxy-authorization'], target)
+      if (wants === 'silence') return
       if (wants !== undefined) { socket.end(`HTTP/1.1 407 Proxy Authentication Required\r\n${wants.map((line) => `Proxy-Authenticate: ${line}\r\n`).join('')}Content-Length: 6\r\n\r\ndenied`); return }
       const local = options.targets?.[target]
       const status = options.status ?? (local === undefined ? 502 : 200)

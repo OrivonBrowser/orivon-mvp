@@ -20,7 +20,7 @@ import { certifiesName } from './name-certificate.js'
 import { createRoutedNetDeps } from './node-route.js'
 import { createProxiedNetDeps } from './node-proxy.js'
 import type { WaySource } from './way-source.js'
-import type { AskSignIn } from './node-sign-in.js'
+import type { SignInSource } from './node-sign-in.js'
 import { bindThroughNat64, throughNat64 } from './node-nat64.js'
 import { bindUdp } from '../../broker/adapters/udp-adapter.js'
 import type { RouteSource } from './node-route.js'
@@ -37,8 +37,8 @@ export interface NodeServiceDeps {
   readonly route?: RouteSource
   /** Which way the system sends each connection, for a node started with `proxied`: the process asks main (way-source.ts). Such a node with no way to ask has no network. */
   readonly ways?: WaySource
-  /** Asks for the person's answer to a proxy that wants a sign-in: the process asks main (node-sign-in.ts). */
-  readonly signIn?: AskSignIn
+  /** The person's answers to a proxy that wants a sign-in: the process asks main (node-sign-in.ts). */
+  readonly signIn?: SignInSource
   /** The fetch behind the node's DNS-over-HTTPS lookups, which only ever reaches `config.dohEndpoints`; the process's own `fetch` by default. */
   readonly dohFetch?: WebFetch
   /** The system's trusted roots that Node's list lacks, for a kind with an `extraRootsFile`. */

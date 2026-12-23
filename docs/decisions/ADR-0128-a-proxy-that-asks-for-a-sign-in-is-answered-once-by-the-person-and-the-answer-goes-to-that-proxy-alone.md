@@ -15,18 +15,21 @@ proxy uses the answer**: pages in every session, the verifier host (light client
 ([`proxy-sign-ins.ts`](../../src/main/auth/proxy-sign-ins.ts)).
 
 - **To whom an answer is given.** To a proxy whose challenge names the same transport (plain or TLS), host, port, kind of sign-in and
-  realm. Anything else is another proxy, and is asked about by its own name in the sheet.
+  realm. Anything else is another proxy, and is asked about by its own name in the sheet. Electron does not say how a proxy is reached, so
+  the proxy settings are asked, and a script may answer them twice in two ways: a host they name in the clear at all counts as that, an
+  answer typed where they name it nowhere is used and not kept, and one typed for a proxy over TLS is dropped when the settings move.
 - **How long.** In memory, for the run. The sheet offers to remember a site's password, which the store keeps by the site's origin; a
   proxy has none, and nothing is offered for it.
 - **Over which tab.** The one whose own page met the proxy, else one that waits for a page of the verifier's: loading, or left at the
-  page that says it could not be checked now. The one in front first, and the sheet follows the person to it. With no tab waiting nobody
-  is asked and the request fails: updates, telemetry and a node's own upkeep raise no sheet.
-- **How often.** One question a proxy, which every request that meets it waits for. A refused answer is forgotten at once and asked for
-  again. A sheet the person cancels is not raised again until they open or reload a page; the `.eth` page says that the proxy asks for a
+  page that says it could not be checked now. The one the person looks at first, and the sheet follows them to another that waits for the
+  same answer. With no tab waiting nobody is asked and the request fails: updates, telemetry and a node's own upkeep raise no sheet.
+- **How often.** One question a proxy, which every request that meets it waits for. A refused answer is forgotten everywhere at once and
+  asked for again; a node has one connection try a new answer before the rest use it, since a wrong password sent sixty times locks an
+  account. A sheet the person cancels is not raised again until they open or reload a page, which one that loads itself again is not; the `.eth` page says that the proxy asks for a
   sign-in, with a button to be asked again. Once answered, the light client, the checkpoint and the nodes try again and the page loads.
 - **Who holds the password.** Main and Chromium's network process. The verifier host is forked with
   `respondToAuthRequestsFromMainProcess`, so its challenge reaches main and it never sees the answer. A node opens its own sockets, so
-  its process is given the answer over its parent port, for a proxy main itself sent it through, and writes it into the `CONNECT` to
+  its process is given the answer over its parent port, for a proxy main itself sent it through and three kinds and realms at most, and writes it into the `CONNECT` to
   that proxy and nowhere else; the WebAssembly guest has no way to read it.
 - **Which kinds.** Chromium answers Basic, Digest, NTLM and Negotiate for everything but the nodes. A node answers Basic and Digest
   (MD5 and SHA-256). Where the proxy offers Negotiate or NTLM as well, a node sends Basic only if Chromium itself was signed in to that

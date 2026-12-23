@@ -173,6 +173,22 @@ describe('a sign-in a node asks for', () => {
     expect(asked).toEqual([ASK])
   })
 
+  it('is asked for in three kinds or realms at most: a node cannot put sheet after sheet before the person', async () => {
+    const { h, asked, say } = await signingIn(async () => ({ none: 'unanswered' }))
+    h.nodes[0]?.say({ type: 'way-ask', id: 1, host: '8.8.8.8', port: 443 })
+    await settle()
+    for (let id = 1; id <= 6; id += 1) await say(id, { ...ASK, realm: `made up ${String(id)}` })
+    expect(asked).toHaveLength(3)
+    await say(7, { ...ASK, realm: 'made up 1' })
+    expect(asked).toHaveLength(4)
+  })
+
+  it('is asked for again by a running node once the person\'s answers changed', async () => {
+    const { h } = await signingIn(async () => GIVEN)
+    h.controller.signInsChanged()
+    expect(h.nodes[0]?.sent).toContainEqual({ type: 'sign-in-renew' })
+  })
+
   it('is not given for the last proxy once the system\'s moved, nor to the process that follows the one that asked', async () => {
     let answer: (given: SignInAnswer) => void = () => {}
     const { h, asked, say } = await signingIn(async () => await new Promise((resolve) => { answer = resolve }))

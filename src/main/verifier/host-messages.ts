@@ -13,7 +13,7 @@ import { LIGHT_CLIENT_FAILURES } from '../../protocols/verifier-host/light-clien
 import { SERVER_OUTCOMES, SERVER_ROLES } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { ServerCounts } from '../../protocols/verifier-host/light-client/server-tally.js'
 import type { DdocReport, Refusal } from '../../protocols/resolution/providers.js'
-import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
+import { MAX_FAILURE_MESSAGE, MAX_SIGN_IN_REALM } from '../../protocols/local-node/protocol.js'
 import type { FromNode, SignInAsk } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DECIMAL } from './verifier-store.js'
@@ -190,14 +190,12 @@ const MAX_WAY_HOST = 253
 const FAILURE_STAGES: ReadonlySet<unknown> = new Set(['artifact', 'compile', 'start', 'run', 'port'])
 
 const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65_535
-/** Far past any realm a proxy names, and short enough to hold. */
-const MAX_REALM = 1024
 
 function isSignInAsk (value: unknown): value is SignInAsk {
   if (!isRecord(value) || !isRecord(value['proxy'])) return false
   const { scheme, host, port } = value['proxy']
   return (scheme === 'http' || scheme === 'https') && typeof host === 'string' && host.length <= MAX_WAY_HOST && isPort(port) &&
-    (value['kind'] === 'basic' || value['kind'] === 'digest') && typeof value['realm'] === 'string' && value['realm'].length <= MAX_REALM &&
+    (value['kind'] === 'basic' || value['kind'] === 'digest') && typeof value['realm'] === 'string' && value['realm'].length <= MAX_SIGN_IN_REALM &&
     (value['stronger'] === undefined || value['stronger'] === true) && (value['tried'] === undefined || isCount(value['tried']))
 }
 

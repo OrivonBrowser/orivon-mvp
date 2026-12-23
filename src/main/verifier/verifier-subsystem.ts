@@ -465,7 +465,7 @@ export const verifierSubsystem: Subsystem = {
     })
     supervisor = host
     tellStillOff = () => { tellNoCheckpoint(host, renewal, ethServers.current()) }
-    retryWhenPossible({ host, renewal, nodes: NODES.values() })
+    retryWhenPossible({ host, renewal, nodes: [...NODES.values()] })
     const responder = serveShell(host)
     followNodes(NODES, host, changed)
     const lifecycle = new HostLifecycle({

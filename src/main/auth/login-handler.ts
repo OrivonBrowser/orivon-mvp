@@ -17,7 +17,11 @@ export interface LoginDeps {
   readonly ask: typeof requestSlot
   /** Shows the address a page is waiting on in the tab, or null to stop: the sheet names its server, the tab names the page. */
   readonly pending?: (contents: WebContents, url: string | null) => void
-  readonly proxies: ProxyLoginDeps & { readonly requests: AskedRequests }
+  readonly proxies: ProxyLoginDeps & {
+    readonly requests: AskedRequests
+    /** Whether the person asked for the page these web contents load, and not the page before it. */
+    readonly openedByPerson: (contents: WebContents) => boolean
+  }
 }
 
 /** `isMainFrame` is reported but not typed. A build that does not report it leaves every request to be judged by the page the tab is on: a frame's navigation is a navigation request too. */
@@ -99,14 +103,14 @@ export function handleLogin (
 
 /** A request with no web contents is a host process's (Orivon's own); web contents that are no tab (an extension's page, a shell view) get an answer already given, and never a sheet. */
 function loginToProxy (deps: LoginDeps, contents: WebContents | undefined, found: ReturnType<LoginDeps['findTab']>, details: LoginDetails, info: AuthInfo, callback: (username?: string, password?: string) => void): void {
-  const opened = found !== null && details.isMainFrame === true
-  const showPending = (url: string | null): void => { if (opened && contents !== undefined) deps.pending?.(contents, url) }
+  const page = found !== null && contents !== undefined && details.isMainFrame === true ? contents : undefined
+  const showPending = (url: string | null): void => { if (page !== undefined) deps.pending?.(page, url) }
   showPending(details.url)
   void answerProxy(deps.proxies, { // orivon:floating-ok -- it catches its own failures
     info,
     request: deps.proxies.requests.of(contents === undefined ? `process ${String(details.pid)}` : `contents ${String(contents.id)}`, details.url, details.firstAuthAttempt),
     ...(found === null || contents === undefined ? {} : { tab: { ...found, contents } }),
-    opened,
+    opened: page !== undefined && deps.proxies.openedByPerson(page),
     knownOnly: contents !== undefined && found === null,
     contents
   }, (username, password) => {

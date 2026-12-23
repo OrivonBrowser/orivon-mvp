@@ -2,7 +2,8 @@
 // proxy that asked for a sign-in has been given one. Also keeps the host told that a proxy asks, which its error pages then say.
 
 import type { ToHost } from '../../protocols/verifier-host/protocol.js'
-import { onProxyAsks, onProxySignedIn, proxySignIns } from '../auth/proxy-sign-in-state.js'
+import { openedByPerson } from '../auth/person-opened.js'
+import { onProxyAnswersChanged, onProxyAsks, onProxySignedIn, proxySignIns } from '../auth/proxy-sign-in-state.js'
 import { onSystemProxyMoved } from '../route/system-ways.js'
 import { onNetworkReturn } from './ethereum-signals.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
@@ -10,24 +11,25 @@ import { waitingPages } from './waiting-pages.js'
 
 export interface RetryDeps {
   readonly host: { readonly send: (message: ToHost) => unknown }
-  readonly renewal: { readonly networkReturned: () => void }
-  readonly nodes: Iterable<Pick<LocalNodeSubsystem, 'reconsider'>>
+  readonly renewal: { readonly networkReturned: () => void, readonly proxyAnswers: () => void }
+  readonly nodes: ReadonlyArray<Pick<LocalNodeSubsystem, 'reconsider' | 'signInsChanged'>>
 }
 
 /** Set by `retryWhenPossible`; before that there is nothing to try again. */
 let retry: () => void = () => {}
 
 export function retryWhenPossible ({ host, renewal, nodes }: RetryDeps): void {
-  const again = (): void => {
-    renewal.networkReturned()
+  retry = () => {
+    // A node that stopped for want of a sign-in is not refused from memory, and the checkpoint is not waited for as after a server's failure.
+    for (const node of nodes) node.reconsider()
+    renewal.proxyAnswers()
     host.send({ type: 'network-back' })
   }
-  retry = () => {
-    // A node that stopped for want of a sign-in is not refused from memory.
-    for (const node of nodes) node.reconsider()
-    again()
-  }
-  onNetworkReturn(again)
+  onNetworkReturn(() => {
+    renewal.networkReturned()
+    host.send({ type: 'network-back' })
+  })
+  onProxyAnswersChanged(() => { for (const node of nodes) node.signInsChanged() })
   onProxyAsks((asks) => { host.send({ type: 'proxy-asks', asks }) })
   onProxySignedIn(() => {
     retry()
@@ -36,8 +38,9 @@ export function retryWhenPossible ({ host, renewal, nodes }: RetryDeps): void {
   onSystemProxyMoved(() => { proxySignIns.proxyMoved() })
 }
 
-/** A person opened a page of the verifier's in this tab, or loaded it again: a proxy they turned away may ask once more, so what waits for it asks now. */
+/** A page of the verifier's loads in this tab. If a proxy refused what such a page needs, that is asked for again now, while there is a tab to ask over. */
 export function pageAsked (contentsId: number | undefined): void {
   waitingPages.requested(contentsId)
-  if (proxySignIns.pageOpened()) retry()
+  const contents = contentsId === undefined ? undefined : waitingPages.contents(contentsId)
+  if (proxySignIns.pageLoading(contents !== undefined && openedByPerson(contents))) retry()
 }

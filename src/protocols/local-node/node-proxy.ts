@@ -20,7 +20,7 @@ import type { NodeLookupOptions } from './node-dns.js'
 import type { NodeNetDeps } from './node-net.js'
 import { routedDial, routedFetch } from './node-route.js'
 import { createNodeSignIn } from './node-sign-in.js'
-import type { AskSignIn } from './node-sign-in.js'
+import type { SignInSource } from './node-sign-in.js'
 import type { DialLimits, Trace } from './node-route.js'
 import type { AskWay } from './way-source.js'
 
@@ -36,8 +36,8 @@ export const PORT_REST_MS = 5 * 60_000
 const HTTPS_PORT = 443
 
 export interface ProxiedOptions {
-  /** Asks for the person's answer to a proxy that wants a sign-in; without it none is given. */
-  readonly signIn?: AskSignIn
+  /** The person's answers to a proxy that wants a sign-in; without it none is given. */
+  readonly signIn?: SignInSource
   /** The proxy asks for a sign-in nobody gave, or, with true, for a kind the node cannot give. */
   readonly onSignIn?: (unsupported: boolean) => void
   readonly log?: (line: string) => void
@@ -61,7 +61,8 @@ export function createProxyRoute (ask: AskWay, options: ProxiedOptions = {}): Pr
   const refusals = new Map<number, { times: number, restingUntil: number }>()
   // A proxy that keeps connections apart by their sign-in gives the node circuits no page of the person's shares.
   const own = { userId: randomBytes(16).toString('hex'), password: randomBytes(16).toString('hex') }
-  const signIn = createNodeSignIn(options.signIn ?? (async () => ({ none: 'unanswered' })), (unsupported) => { options.onSignIn?.(unsupported) })
+  const signIn = createNodeSignIn(options.signIn?.ask ?? (async () => ({ none: 'unanswered' })), (unsupported) => { options.onSignIn?.(unsupported) })
+  options.signIn?.onRenew(signIn.renew)
   /** Ends every connection opened, or being opened, under the answers of now; replaced when the proxy moves. */
   let current = new AbortController()
 

@@ -15,7 +15,7 @@ export class WaitingPages<Contents extends WaitingContents> {
   private readonly open = new Map<number, Contents>()
   /** Every tab that asked, the newest last, and whether it was left at a page that says so. */
   private readonly asked = new Map<number, { failed: boolean }>()
-  private readonly leaving = new Set<(contents: Contents) => void>()
+  private readonly listeners = new Set<(contents: Contents, waits: boolean) => void>()
 
   created (contents: Contents): void { this.open.set(contents.id, contents) }
 
@@ -34,16 +34,16 @@ export class WaitingPages<Contents extends WaitingContents> {
   /** The tab shows another page now, `status` being what its server answered. */
   committed (contents: Contents, url: string, status: number): void {
     const page = this.asked.get(contents.id)
-    if (page !== undefined && MAY_PASS.has(status) && servedByVerifier(url)) {
-      page.failed = true
-      return
-    }
-    this.asked.delete(contents.id)
-    for (const listener of this.leaving) listener(contents)
+    const waits = page !== undefined && MAY_PASS.has(status) && servedByVerifier(url)
+    if (waits) page.failed = true
+    else this.asked.delete(contents.id)
+    for (const listener of this.listeners) listener(contents, waits)
   }
 
-  /** Called when a tab shows a page that is not the verifier's own word that it could not be checked now: it waits for nothing. */
-  onLeft (listener: (contents: Contents) => void): void { this.leaving.add(listener) }
+  /** Called when a tab shows another page, and whether it is the verifier's own word that it could not be checked now: the tab then `waits` still. */
+  onCommitted (listener: (contents: Contents, waits: boolean) => void): void { this.listeners.add(listener) }
+
+  contents (id: number): Contents | undefined { return this.open.get(id) }
 
   /** The tabs that wait, the one that asked last first. */
   waiting (): Contents[] {

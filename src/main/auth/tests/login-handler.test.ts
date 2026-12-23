@@ -15,7 +15,7 @@ const PAGE = 'https://site.example/page'
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
 
-function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean } = {}): {
+function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean, byPage?: boolean } = {}): {
   deps: Parameters<typeof handleLogin>[0]
   challenges: AuthChallenges
   asks: SlotAsk[]
@@ -31,11 +31,13 @@ function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean } = {
   const contents = { id: 7, getURL: () => over.pageUrl ?? PAGE } as unknown as WebContents
   const sheet = { challenges, ask: (ask: SlotAsk) => { asks.push(ask); return { cancel } }, loadOf: () => 1 }
   const signIns = new ProxySignIns<ProxyTab>({
+    same: (one, other) => one.contents === other.contents,
     waitingTab: (besides) => over.waiting === true && besides === undefined ? { window: WINDOW, tabId: 'waiting', contents: TAB } : undefined,
     inFront: () => true,
     raise: (...args) => raiseProxySheet(sheet, ...args),
     changed: () => undefined,
     given: () => undefined,
+    renewed: () => undefined,
     log: () => undefined
   })
   return {
@@ -43,7 +45,7 @@ function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean } = {
       ...sheet,
       findTab: (candidate) => candidate === contents && over.tab !== false ? { window: WINDOW, tabId: 't1' } : null,
       pending: (_contents, url) => { pending.push(url) },
-      proxies: { signIns, transport: async () => 'http', requests: new AskedRequests() }
+      proxies: { signIns, transport: async () => 'http', requests: new AskedRequests(), openedByPerson: () => over.byPage !== true }
     },
     challenges, asks, cancel, contents, pending
   }
@@ -272,6 +274,24 @@ describe('a proxy\'s challenge', () => {
     await settle()
     expect(callback).toHaveBeenCalledWith()
     expect(s.asks).toEqual([])
+  })
+
+  it('is not asked again by a page that loads itself after the person turned it away, and is when they load it', async () => {
+    const byItself = setup({ byPage: true })
+    run(byItself, details({ url: 'http://news.example/' }), PROXY)
+    await settle()
+    byItself.asks[0]?.closed('escape')
+    const again = run(byItself, details({ url: 'http://news.example/' }), PROXY)
+    await settle()
+    expect(again.callback).toHaveBeenCalledWith()
+    expect(byItself.asks).toHaveLength(1)
+  })
+
+  it('of an IPv6 proxy names the address as the proxy settings and the nodes do', async () => {
+    const s = setup({ waiting: true })
+    run(s, details(HOST), info({ ...PROXY, host: '[2001:db8::1]' }), null)
+    await settle()
+    expect(s.challenges.get('c1')?.server.host).toBe('2001:db8::1')
   })
 
   it('is over when its sheet goes with the tab, and turned away when the person closes it', async () => {

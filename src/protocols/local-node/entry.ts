@@ -34,7 +34,7 @@ function main (): void {
   const signIn = createParentSignIn(channel)
   process.parentPort.on('message', (event) => {
     const message = event.data as ToNode
-    if (message.type === 'route' || message.type === 'way' || message.type === 'sign-in' || message.type === 'route-reset') {
+    if (message.type === 'route' || message.type === 'way' || message.type === 'sign-in' || message.type === 'sign-in-renew' || message.type === 'route-reset') {
       for (const listener of routeListeners) listener(message)
       return
     }

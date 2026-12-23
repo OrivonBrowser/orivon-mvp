@@ -23,6 +23,7 @@ const WENT: ReadonlySet<SlotCloseReason> = new Set(['navigation', 'tab-closed', 
 export function raiseProxySheet (deps: ProxySheetDeps, tab: ProxyTab, server: ProxyServer, first: boolean, username: string, done: (answer: Credentials | null | undefined) => void): () => void {
   const { window, tabId, contents } = tab
   let went = false
+  let raised = false
   const challenge = deps.challenges.add({
     owner: window,
     tabId,
@@ -33,8 +34,10 @@ export function raiseProxySheet (deps: ProxySheetDeps, tab: ProxyTab, server: Pr
     mismatch: false,
     lastUsername: username,
     unanswered: () => { went = true }
-  }, (answer) => { done(went ? undefined : answer) }, () => { slot?.cancel() })
+    // A tab that had its sheets for this load gets none, which is not the person's word either.
+  }, (answer) => { done(went || !raised ? undefined : answer) }, () => { slot?.cancel() })
   if (challenge === null) return () => {}
+  raised = true
   const slot = deps.ask({
     window,
     tabId,

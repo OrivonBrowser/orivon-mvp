@@ -46,8 +46,10 @@ export interface ProxySignIn {
    * the proxy will not carry this connection, or undefined when there is none to give. May wait for a person; rejects when `signal` fires.
    */
   readonly asked: (proxy: ProxyEntry, authority: string, challenges: readonly string[], sent: ProxySignInHeader | undefined, signal: AbortSignal) => Promise<ProxySignInHeader | 'refused' | undefined>
-  /** The proxy took `sent`. */
+  /** The proxy took `sent`, whether or not it then carried the connection. */
   readonly taken: (proxy: ProxyEntry, sent: ProxySignInHeader) => void
+  /** The connection that carried `sent` is over; the proxy may have said nothing of it. */
+  readonly over: (sent: ProxySignInHeader) => void
 }
 
 export interface UpstreamOptions {
@@ -168,8 +170,8 @@ async function viaConnect (proxy: ProxyEntry, address: string, port: number, sig
     try {
       socket.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n${sent === undefined ? '' : `Proxy-Authorization: ${sent.value}\r\n`}\r\n`)
       const { status, challenges, rest } = await readAnswer(socket, signal, options.timeoutMs ?? UPSTREAM_TIMEOUT_MS)
+      if (status !== 407 && sent !== undefined) signIn?.taken(proxy, sent)
       if (status >= 200 && status < 300) {
-        if (sent !== undefined) signIn?.taken(proxy, sent)
         if (rest.length > 0) socket.unshift(rest)
         return socket
       }
@@ -180,6 +182,7 @@ async function viaConnect (proxy: ProxyEntry, address: string, port: number, sig
       sent = next
     } catch (error) {
       socket.destroy()
+      if (sent !== undefined) signIn?.over(sent)
       throw error
     }
   }

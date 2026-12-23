@@ -2,13 +2,11 @@
 // asker reaches it: a page or a host process by Electron's `login` event (login-handler.ts), a request of main's own by the `login`
 // of `net.request`, a local node by its parent port.
 
-import { app, session } from 'electron'
+import { app, BaseWindow, session } from 'electron'
 import type { WebContents } from 'electron'
 import type { SignInAnswer, SignInAsk } from '../../protocols/local-node/protocol.js'
-import { parseProxyAnswer } from '../route/name-relay/proxy-answer.js'
 import { systemProxyFor } from '../route/system-proxy.js'
 import { namesVerifierHost } from '../route/verifier-name-guard.js'
-import { within } from '../route/within.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { waitingPages } from '../verifier/waiting-pages.js'
 import { challenges } from './auth-state.js'
@@ -16,35 +14,51 @@ import { requestSlot } from '../overlays/tab-slots.js'
 import { raiseProxySheet } from './proxy-sheet.js'
 import type { ProxyTab } from './proxy-sheet.js'
 import { ProxySignIns } from './proxy-sign-ins.js'
+import type { ProxyServer } from './proxy-sign-ins.js'
+import { proxyTransport } from './proxy-transport.js'
 import { loadOf } from './tab-load.js'
 
 const askListeners = new Set<(asks: boolean) => void>()
 const givenListeners = new Set<() => void>()
+const renewListeners = new Set<() => void>()
 
 let findTab: (contents: WebContents) => { window: ShellWindow, tabId: string } | null = () => null
+
+const tabOf = (contents: WebContents): ProxyTab[] => {
+  const found = contents.isDestroyed() ? null : findTab(contents)
+  return found === null ? [] : [{ ...found, contents }]
+}
 
 /** Called once the shell's windows exist; until then no tab waits, and nobody is asked. */
 export function connectProxySignIns (find: typeof findTab): void {
   findTab = find
-  waitingPages.onLeft((contents) => { proxySignIns.tabLeft((tab) => tab.contents === contents) })
+  waitingPages.onCommitted((contents, waits) => { for (const tab of tabOf(contents)) proxySignIns.tabChanged(tab, waits) })
 }
 
-const inFront = (tab: ProxyTab): boolean => tab.window.tabs.getState().activeTabId === tab.tabId
+/** The person looks at the tab with these web contents now. */
+export function noteTabShown (contents: WebContents): void {
+  for (const tab of tabOf(contents)) proxySignIns.tabShown(tab, waitingPages.waiting().includes(contents))
+}
 
-function waitingTab (besides?: ProxyTab): ProxyTab | undefined {
-  const tabs = waitingPages.waiting().flatMap((contents): ProxyTab[] => {
-    const found = contents === besides?.contents ? null : findTab(contents)
-    return found === null ? [] : [{ ...found, contents }]
-  })
-  return tabs.find(inFront) ?? tabs[0]
+/** The tab in front of its window, in the window the person uses; of every window while they use another program. */
+function inFront (tab: ProxyTab): boolean {
+  if (tab.window.tabs.getState().activeTabId !== tab.tabId) return false
+  return tab.window.window.isFocused() || !BaseWindow.getAllWindows().some((window) => window.isFocused())
 }
 
 export const proxySignIns: ProxySignIns<ProxyTab> = new ProxySignIns<ProxyTab>({
-  waitingTab,
+  waitingTab: (besides, others = []) => {
+    const contents = new Set([...waitingPages.waiting(), ...others.map((tab) => tab.contents)])
+    if (besides !== undefined) contents.delete(besides.contents)
+    const tabs = [...contents].flatMap(tabOf)
+    return tabs.find(inFront) ?? tabs[0]
+  },
+  same: (one, other) => one.contents === other.contents,
   inFront,
   raise: (tab, server, first, username, done) => raiseProxySheet({ challenges, ask: requestSlot, loadOf }, tab, server, first, username, done),
   changed: () => { for (const listener of askListeners) listener(proxySignIns.asks()) },
   given: () => { for (const listener of givenListeners) listener() },
+  renewed: () => { for (const listener of renewListeners) listener() },
   log: (line) => { console.info(`[auth] ${line}`) }
 })
 
@@ -54,26 +68,17 @@ export function onProxyAsks (listener: (asks: boolean) => void): void { askListe
 /** The person signed in to a proxy. */
 export function onProxySignedIn (listener: () => void): void { givenListeners.add(listener) }
 
-const RESOLVE_MS = 2_000
+/** An answer came or was dropped: a local node that keeps one asks again. */
+export function onProxyAnswersChanged (listener: () => void): void { renewListeners.add(listener) }
 
-/**
- * How the proxy at `host:port` is reached, as whoever sends `url` through it is told: Electron's event does not say. A proxy that
- * cannot be found among the answers counts as one reached in the clear, which an answer given over TLS is never sent to.
- */
-export async function proxyTransport (url: string, host: string, port: number, contents?: WebContents): Promise<'http' | 'https'> {
-  // A name the verifier serves is put to no proxy and no script of the system's.
-  if (namesVerifierHost(url)) return 'http'
-  const asks = [async () => await (contents?.session ?? session.defaultSession).resolveProxy(url), async () => await app.resolveProxy(url), async () => await systemProxyFor(url)]
-  for (const ask of asks) {
-    try {
-      const answer = parseProxyAnswer(await within(ask(), RESOLVE_MS, 'the proxy settings did not answer'))
-      const entry = answer.kind === 'proxies' ? answer.entries.find((one) => one.host.toLowerCase() === host.toLowerCase() && one.port === port) : undefined
-      if (entry !== undefined) return entry.scheme === 'https' ? 'https' : 'http'
-    } catch {
-      // The next one is asked.
-    }
-  }
-  return 'http'
+/** How the proxy that met `url` is reached. A name the verifier serves is put to no proxy, so nothing is asked about one. */
+export async function transportOf (url: string, host: string, port: number, contents?: WebContents): Promise<ProxyServer['transport']> {
+  if (namesVerifierHost(url)) return 'unknown'
+  return await proxyTransport(host, port, [
+    async () => await (contents?.session ?? session.defaultSession).resolveProxy(url),
+    async () => await app.resolveProxy(url),
+    async () => await systemProxyFor(url)
+  ])
 }
 
 /** A local node met a proxy that asks for a sign-in, one main itself had named to it. */

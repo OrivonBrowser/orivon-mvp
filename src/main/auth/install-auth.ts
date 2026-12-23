@@ -1,6 +1,7 @@
 // Wires the two questions a server can ask of a tab before it answers: a username and password (`login`, which a proxy
 // asks too, of Orivon's own requests as well as a tab's) and a client certificate (`select-client-certificate`). Each is
 // answered by a sheet over a tab; for a server or a certificate, anything that is not a tab keeps Electron's own answer, no.
+import type { BaseWindow } from 'electron'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { askChooser } from './ask-chooser.js'
 import { forgetCertErrors, watchCertErrors } from './cert-error-watch.js'
@@ -12,7 +13,8 @@ import { certificates } from './note-certificate.js'
 import { loadOf } from './tab-load.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { answerProxy, AskedRequests } from './proxy-login.js'
-import { connectProxySignIns, proxyTransport, proxySignIns } from './proxy-sign-in-state.js'
+import { openedByPerson, watchOpenings } from './person-opened.js'
+import { connectProxySignIns, noteTabShown, proxySignIns, transportOf } from './proxy-sign-in-state.js'
 import { setProxySignInSource } from '../route/lookup-session.js'
 import { upgradeTracker } from '../privacy/https-fallback.js'
 import { setPendingAddress } from '../shell/signals/pending-address.js'
@@ -24,15 +26,26 @@ export const installAuth: ShellInstaller = {
   install: (app, services) => {
     const findTab = (contents: Parameters<typeof services.windows.findTab>[0]): ReturnType<typeof services.windows.findTab> => services.windows.findTab(contents)
     connectProxySignIns(findTab)
-    const login = { challenges, findTab, loadOf, ask: requestSlot, pending: setPendingAddress, proxies: { signIns: proxySignIns, transport: proxyTransport, requests: new AskedRequests() } }
+    const login = { challenges, findTab, loadOf, ask: requestSlot, pending: setPendingAddress, proxies: { signIns: proxySignIns, transport: transportOf, requests: new AskedRequests(), openedByPerson } }
+    watchOpenings(app)
     setProxySignInSource(({ host, port, scheme = '', realm = '' }, callback, request) => { void answerProxy(login.proxies, { info: { host, port, scheme, realm }, request }, callback) }) // orivon:floating-ok -- it catches its own failures
     const certificate = { findTab, ask: askChooser, formatDate, now: Date.now }
     app.on('login', (event, contents, details, info, callback) => { handleLogin(login, event, contents, details, info, callback) })
     app.on('select-client-certificate', (event, contents, url, list, callback) => { handleSelectClientCertificate(certificate, event, contents, url, list, callback) })
     certificates.keepHosts(() => hostsOfTabs(services.windows.all()))
     const certErrors = { findTab, ask: requestSlot, claimed: (id: number, url: string, code: number) => upgradeTracker.claims(id, url, code) }
+    const focusWatched = new WeakSet<BaseWindow>()
     services.tabLifecycle.subscribe({
-      tabCreated: (contents) => { watchCertErrors(contents, certErrors) },
+      tabCreated: (contents, window) => {
+        watchCertErrors(contents, certErrors)
+        if (window === undefined || focusWatched.has(window)) return
+        focusWatched.add(window)
+        window.on('focus', () => {
+          const shown = services.windows.all().find((candidate) => candidate.window === window)?.tabs.activeWebContents()
+          if (shown !== undefined) noteTabShown(shown)
+        })
+      },
+      tabActivated: noteTabShown,
       viewReplaced: (old, contents) => { forgetCertErrors(old); watchCertErrors(contents, certErrors) },
       tabClosing: ({ id, window }) => {
         const owner = services.windows.all().find((candidate) => candidate.window === window)
