@@ -48,7 +48,12 @@ export function leaveUncompressed ({ file, program, tools, exec = run }) {
   }
 }
 
-/** electron-builder's hook. */
+/**
+ * electron-builder's hook. The second argument is for the tests: electron-builder passes the first alone.
+ *
+ * @param {{ file: string, arch: number, packager: { executableName: string, config: { toolsets?: { appimage?: string } } } }} built
+ * @param {{ host?: { platform: string, arch: string }, tools?: (version: string | undefined, arch: number) => Promise<{ mksquashfs: string, runtime: string }>, leave?: (options: { file: string, program: string, tools: { mksquashfs: string, runtime: string } }) => void, log?: (line: string) => void }} [seams]
+ */
 export default async function artifactBuildCompleted ({ file, arch, packager }, { host = process, tools = toolsOf, leave = leaveUncompressed, log = console.log } = {}) {
   if (!file.endsWith('.AppImage')) return
   // The image unpacks itself, so only a machine that can run it can do this.
