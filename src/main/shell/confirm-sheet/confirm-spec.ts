@@ -124,7 +124,7 @@ export interface ConfirmSpec {
 export type ConfirmPhase = 'ask' | 'waiting' | 'failed'
 
 /**
- * Whose refusal a failed sheet reports. `browser` is Orivon's own, made before the Account was asked to sign, in a sentence that stands alone; a failure
+ * Whose refusal a failed sheet reports. `browser` is Orivon's own, in a sentence that stands alone and says itself whose word it rests on; a failure
  * with no kind is the Account's, and the sheet says so ahead of its reason. A fixed word main chooses, never a part of the text.
  */
 export type FailureKind = 'browser'

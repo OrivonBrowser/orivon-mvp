@@ -190,7 +190,7 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
   const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request, keys, about, rows, ...(checks.cautions === undefined ? {} : { cautions: checks.cautions }) })
   const common = { session, context, code, verb: ready.asks ?? UNNAMED_VERB, ...(ready.confirm === undefined ? {} : { confirmLabel: ready.confirm }) }
   const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
-  const finish = finishingBy(crypto, operation, ready.carry, keys)
+  const finish = finishingBy(crypto, operation, ready.carry, keys, 'signature')
   const signed = await confirmed<PlainValue>(deps.flow, {
     session,
     context,
@@ -219,7 +219,7 @@ async function cipher (deps: WalletProvidersDeps, call: Call, session: Session, 
   const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request: ready.request, keys: [], about })
   const common = { session, context, code, verb: ready.asks ?? UNNAMED_VERB, ...(ready.confirm === undefined ? {} : { confirmLabel: ready.confirm }) }
   const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, undefined, reading.readBy)
-  const finish = finishingBy(crypto, operation, undefined, [])
+  const finish = finishingBy(crypto, operation, undefined, [], 'message')
   return await confirmed<PlainValue>(deps.flow, {
     session,
     context,

@@ -17,13 +17,14 @@ import type { AnchoredConfirmation, AskAnchored } from '../shell/confirm-sheet/c
 import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
 import type { OpenForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import type { ConfirmBody, ConfirmExplained, ConfirmFacts, ConfirmRow, ConfirmSpec, OperationScore, ReadBy } from '../shell/confirm-sheet/confirm-spec.js'
+import { providerNameShown } from '../../trust/provider-name.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { ScoreSubject } from '../browsing/operation-score.js'
 import { pinKeysFor } from './answer-finish.js'
-import type { Finish, Judged } from './answer-finish.js'
+import type { AnswerOf, Finish, Judged } from './answer-finish.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
 import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
@@ -164,11 +165,15 @@ export interface Work<T> {
   readonly onConfirm?: () => void
 }
 
-/** What an answer that ended the work is: the refusal the person is told, and for an answer the wallet's check refused the fixed word of that check, which only the log and the report carry. */
+/**
+ * What an answer that ended the work is: the refusal the person is told, for an answer the wallet's check refused the fixed word of that check, which only the log and the report carry,
+ * and for one a Crypto judged the sentence that names it, shown in place of the refusal's own words.
+ */
 export interface Failed {
   readonly ok: false
   readonly reason: AccountRefusal
   readonly why?: string
+  readonly words?: string
 }
 
 /** What `act` returns for an answer that came after the work was cut short: never judged, never passed on, never counted against the Account. */
@@ -185,6 +190,11 @@ const BAD_ANSWER_LINE = 'wallet: an Account answered a signature that is not one
 const UNJUDGED_LINE = 'wallet: an answer was not judged because the request could not be, so it was refused, nothing was signed and no Account was counted against'
 const BAD_ANSWER_STRIKE = 'answered a signature that does not match its key'
 const REFUSED_ANSWER_LINE = 'wallet: a Crypto refused an Account\'s answer, so nothing was signed'
+const SAID_LINE = 'wallet: a Crypto says an Account\'s answer is not of its key, so nothing was signed; which of the two is wrong is not known and neither was counted against'
+/** Who says so, and what: the browser cannot tell whether the Crypto or the Account is the one at fault, so it says whose word it is. */
+const saidWords = (by: string, of: AnswerOf): string => of === 'message'
+  ? `${by} says what your account answered is not the message it was asked for.`
+  : `${by} says the signature does not match the key of your account.`
 const UNCHECKED_LINE = 'wallet: the wallet has no check for the payload type of a request, so its answer was refused and nothing was signed'
 
 const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => deps.say ?? ((line) => { console.warn(line) })
@@ -193,7 +203,7 @@ const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => de
  * What the sheet waits on once the Account answered: the answer's result, or the words for the party that was wrong. An answer the wallet's check judged and refused is the Account's lie, so it
  * is a strike on the Account that answered, whichever it is, and a `bad-signature` refusal, which `confirmed` shows, logs and notes as it does the one an installed Account's proxy gives to an
  * answer that is no signature of the shape the standard allows. A request the check could not judge says nothing of the answer, so it shows the generic words, leaves a note and a line naming the
- * check's reason, and strikes nothing. A Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing, and neither does an answer to a payload type the wallet has no check
+ * check's reason, and strikes nothing. A Crypto that says the answer is not the Account's is named with what it says, and a note names it and the Account: nobody is counted. A Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing, and neither does an answer to a payload type the wallet has no check
  * for, which is refused whoever gave it.
  */
 export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: Pick<Session, 'address'>, judged: Judged): { readonly ok: true, readonly value: PlainValue } | Failed {
@@ -207,6 +217,12 @@ export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: P
     saying(deps)(`${UNJUDGED_LINE} (${judged.reason})`)
     noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'request-not-judged', detail: `the wallet could not judge the request an answer was for, so it refused the answer and counted it against nobody: ${judged.reason}` })
     return { ok: false, reason: 'failed' }
+  }
+  if (judged.fault === 'said') {
+    saying(deps)(SAID_LINE)
+    const words = saidWords(providerNameShown(judged.by.name, []), judged.of)
+    noteProblem({ area: 'wallet', summary: 'The coin support you use says the answer of your account does not match its key, so nothing was signed. Either of the two may be wrong.', code: 'crypto-says-bad-signature', detail: `the Crypto ${judged.by.id} says so of the Account ${session.address.accountEntryId}` })
+    return { ok: false, reason: 'failed', words }
   }
   if (judged.fault === 'crypto') {
     saying(deps)(REFUSED_ANSWER_LINE)
@@ -334,7 +350,8 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
           noteProblem({ area: 'wallet', summary: refusalWords('bad-signature'), code: 'account-bad-signature', detail: `the answer of an Account was refused: it is no signature of its payload type, or it does not match its key${why}` })
         }
         record('failed')
-        await sheet.failed(refusalWords(result.reason))
+        if (result.words === undefined) await sheet.failed(refusalWords(result.reason))
+        else await sheet.failed(result.words, 'browser')
         throw fail(result.reason === 'rejected' ? 'denied' : 'unavailable', 'no provider can answer this call now')
       }
       record('signed')

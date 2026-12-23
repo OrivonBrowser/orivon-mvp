@@ -4,7 +4,7 @@
 // Crypto was handed to read. What a plan or series is allowed to carry is the Crypto's to say in `prepare`; that it is all or none, one confirmation and sent in order is core's.
 import { fail } from '../../broker/errors.js'
 import { USE_LIMITS } from '../../contracts/index.js'
-import type { AccountRefusal, SignRequest } from '../../wallet/account.js'
+import type { SignRequest } from '../../wallet/account.js'
 import type { AnsweredKey, CryptoFacts, PlainValue } from '../../wallet/crypto.js'
 import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
 import { providerNameShown } from '../../trust/provider-name.js'
@@ -16,12 +16,13 @@ import type { SeriesBody, SeriesStepView } from '../shell/confirm-sheet/series-b
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { failedSaying } from '../standards/failure-words.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { judgedBy } from './answer-finish.js'
 import { chunksOf } from './batch-chunks.js'
 import type { About, CryptoClient, Reading, Subject } from './crypto-client.js'
 import { MAX_RULES_TEXT } from './integration-crypto.js'
 import type { SeriesCheck } from './series-checks.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
-import type { RequestReading, SignFlowDeps } from './sign-flow.js'
+import type { Failed, RequestReading, SignFlowDeps } from './sign-flow.js'
 import { addressInTheWay } from './site-transaction.js'
 import type { PlacedTransaction } from './site-transaction.js'
 import { mustBeWanted } from './wallet-session.js'
@@ -332,26 +333,21 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
   })
 }
 
-type Ended = { readonly ok: false, readonly reason: AccountRefusal }
-
 /**
  * What the Account does once the person confirmed: every step signed in order and finished by the Crypto, or an end with the signed ones left to the caller to let go. The
  * Account is asked for the steps in calls of at most `MAX_BATCH_REQUESTS` (`accountOperateMany`, when it offers it, and a step alone in its call goes as one request), else one
  * at a time, and one at a time when its first call to sign several answers `unsupported`. All or none: every answer is finished before any is kept, and no place is marked
  * signed until every step has passed. The work stops where it is when `signal` fires: an answer that comes after it is neither finished nor kept.
  */
-async function signAll (deps: ManyDeps, job: ManyJob, members: readonly Member[], placed: readonly PlacedTransaction[], keys: readonly AnsweredKey[], signal: AbortSignal): Promise<{ readonly ok: true, readonly value: Uint8Array[] } | Ended> {
+async function signAll (deps: ManyDeps, job: ManyJob, members: readonly Member[], placed: readonly PlacedTransaction[], keys: readonly AnsweredKey[], signal: AbortSignal): Promise<{ readonly ok: true, readonly value: Uint8Array[] } | Failed> {
   const { session, context, crypto } = job
   const kept: Uint8Array[] = []
   /** Has the Crypto finish the signature of step `at`, and keeps the result; the end of the work when it is not kept. */
-  const keep = async (at: number, signature: Uint8Array): Promise<Ended | undefined> => {
+  const keep = async (at: number, signature: Uint8Array): Promise<Failed | undefined> => {
     const { operation, carry } = members[at] as Member
     const done = await crypto.finish(operation, carry, signature, keys)
     if (signal.aborted) return CUT_SHORT
-    const judged = done.ok
-      ? { ok: true as const, value: done.result }
-      : done.reason === 'bad-signature' ? { ok: false as const, fault: 'account' as const, reason: 'the signature does not match its key' } : { ok: false as const, fault: 'crypto' as const }
-    const finished = answered(deps.flow, session, judged)
+    const finished = answered(deps.flow, session, judgedBy(crypto, done, 'signature'))
     if (!finished.ok) return finished
     if (!(finished.value instanceof Uint8Array)) return { ok: false, reason: 'failed' }
     kept.push(finished.value)
