@@ -9,6 +9,7 @@ import type { SlotClaim } from '../resolution/slots.js'
 import { BlockCache } from '../gateways/cache.js'
 import type { BlockMemory } from '../gateways/cache.js'
 import { failedAttempt, fetchAcrossGateways } from '../gateways/fetch-passes.js'
+import { plainFailure } from '../gateways/plain-failure.js'
 import { GatewayFailure, askGateway, readCapped } from '../gateways/gateways.js'
 import type { Fetch, GatewayPool } from '../gateways/gateways.js'
 import type { AttemptOutcome } from '../gateways/race.js'
@@ -92,7 +93,10 @@ async function fetchChunk<T> (address: string, accept: Acceptance<T>, deps: Chun
     const forger = forgerSittingOut(deps.pool, address)
     if (forger === undefined) throw error
     onRefusal({ source: forger, resource: address })
-    throw new ResolutionError('unverifiable', `${error.message}; ${forger} sent bytes that failed their address a moment ago`, true)
+    const kept = new ResolutionError('unverifiable', `${error.message}; ${forger} sent bytes that failed their address a moment ago`, true)
+    const plain = plainFailure('Swarm', deps.pool.sources(), [], `chunk ${address}`)
+    kept.plain = { page: plain.page, log: `${error.plain?.log ?? error.message}; ${forger} sent bytes that failed their address a moment ago` }
+    throw kept
   }
 }
 

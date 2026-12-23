@@ -65,7 +65,7 @@ describe('ChunkSource.get', () => {
     await expect(new ChunkSource(deps).get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
     const refusals: Refusal[] = []
     swarm.requests.length = 0
-    await expect(new ChunkSource(deps).get(one, signal, (r) => { refusals.push(r) })).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    await expect(new ChunkSource(deps).get(one, signal, (r) => { refusals.push(r) })).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true, plain: { page: expect.stringContaining('did not match it') } })
     expect(swarm.requests.some((url) => url.startsWith(A))).toBe(false)
     expect(refusals).toEqual([{ source: A, resource: one }])
     // A chunk it forged nothing about is only missing from the ones that were asked.
