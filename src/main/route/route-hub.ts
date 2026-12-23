@@ -101,6 +101,8 @@ export interface RouteHubOptions {
   readonly tunnelPrincipal?: (kind: TunnelKind) => string | undefined
   /** The name of the tunnel `kind` when an integration supplies it and it cannot be used now, which a refusal of the front says. Left out, none is. */
   readonly unavailableWords?: (kind: TunnelKind) => string | undefined
+  /** Whether the person switched their own SOCKS5 address off (`ThirdPartyTunnels.ownOff`). */
+  readonly ownOff?: () => boolean
   /**
    * Opens a host on the integration path through the tunnel a front leaves by, for the fronts of the shared identity and of the tunnel profiles: the sessions
    * the verifier can answer for, since a name's answer does not depend on which app asks. An app's front, and a temporary session's, never get it: they are given
@@ -215,7 +217,8 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const lookupEndpoints = options.lookupEndpoints ?? []
   const build = (key: string, target: RouteTarget): RouteProvider => options.providerFor?.(key, target) ?? createSocks5Provider({ host: target.host, port: target.port, credentials: credentials(key) })
   /** An unreadable list does not say which tunnel an origin picked: every origin goes through the default one, or through the build's while the default is the person's own address and none is set. Never direct, and an installed tunnel that is gone stays the default, which refuses. */
-  const unreadableKind = (fallback: TunnelKind): TunnelKind => fallback === 'socks5' && options.targetOf(fallback) === undefined ? defaultTunnelOfBuild() : fallback
+  // An address the person switched off stays the default, which refuses: the build's tunnel stands in only for one that was never set.
+  const unreadableKind = (fallback: TunnelKind): TunnelKind => fallback === 'socks5' && options.targetOf(fallback) === undefined && options.ownOff?.() !== true ? defaultTunnelOfBuild() : fallback
   /** The tunnel `origin` goes through when the default tunnel is `fallback` and the whole browser is `onEverywhere`, or undefined when it is not routed. */
   const kindWith = (origin: string, fallback: TunnelKind, onEverywhere: boolean): TunnelKind | undefined => {
     const own = keyOfProfileOrigin(origin)
