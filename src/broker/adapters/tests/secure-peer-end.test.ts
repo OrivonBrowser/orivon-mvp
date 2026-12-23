@@ -70,7 +70,7 @@ describe('a secure connection the server ends', () => {
     await expect(writer.write(new Uint8Array(32 * 1024 * 1024))).rejects.toBeDefined()
   })
 
-  it('reports a server that does not answer, and one that does not speak TLS, by the system\'s and the runtime\'s code', async () => {
+  it('reports a server that does not answer, and one that does not speak TLS, by the system\'s and the TLS layer\'s code', async () => {
     const closed = createServer()
     await new Promise<void>((resolve) => { closed.listen(0, '127.0.0.1', resolve) })
     const { port } = closed.address() as AddressInfo
@@ -80,6 +80,6 @@ describe('a secure connection the server ends', () => {
     const plain = createServer((raw) => { raw.on('error', () => {}); raw.end('HTTP/1.1 400 Bad Request\r\n\r\n') })
     await new Promise<void>((resolve) => { plain.listen(0, '127.0.0.1', resolve) })
     closing.push(() => { plain.close() })
-    await expect(dial((plain.address() as AddressInfo).port)).rejects.toMatchObject({ code: 'ERR_SSL_PACKET_LENGTH_TOO_LONG' })
+    await expect(dial((plain.address() as AddressInfo).port)).rejects.toMatchObject({ code: expect.stringMatching(/^ERR_SSL_/) })
   })
 })

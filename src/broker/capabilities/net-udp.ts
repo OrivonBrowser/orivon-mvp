@@ -86,6 +86,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
 
     const grant = ledger.currentGrant(key, 'udp.send')
     if (grant === undefined) return { sent: false, code: 'denied' }
+    // Asked again right before a datagram leaves: a proxy, a name or a route may have kept it waiting.
+    const stands = (): boolean => ledger.currentGrant(key, 'udp.send') === grant
 
     const live = deps.routeFor?.(key)
     const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
@@ -93,7 +95,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       // A route carries no packet's own lifetime, so one that asks for it is refused rather than sent without.
       if (routing === undefined || live === undefined || datagram.ttl !== undefined) return { sent: false, code: 'denied' }
       const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port)
-      return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data) : { sent: false, code: 'denied' }
+      return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data, stands) : { sent: false, code: 'denied' }
     }
 
     let decision: Awaited<ReturnType<typeof checkConnect>>
@@ -125,7 +127,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // Of the checked literals, one the socket can reach: IPv6 only for an IPv6
     // socket, else IPv4 first (a `localhost` answer holds one of each).
     const address = decision.addresses.find((one) => one.includes(':') === (family === 'ipv6')) ?? decision.addresses[0]
-    if (address === undefined) return { sent: false, code: 'denied' }
+    if (address === undefined || !stands()) return { sent: false, code: 'denied' }
     return await rawSend({ ...datagram, address })
   }
 
