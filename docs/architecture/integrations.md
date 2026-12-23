@@ -1165,7 +1165,7 @@ None of them needs anything Electron supplies, so an engine beneath Orivon witho
 
 An account or a payment integration often has something to show while a person confirms an
 operation: the steps on a hardware device, its options, a QR code. `panel` names that page. The
-browser draws the frame (who asks, the Web3 Score), the facts it decoded from the payload itself,
+browser draws the frame (who asks, the Web3 Score), the facts of the request as the installed Crypto read it,
 and the Reject and Confirm buttons; the panel fills the space between. It is sandboxed at the
 integration's own origin, it can reject, and it cannot confirm.
 
