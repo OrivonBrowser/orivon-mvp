@@ -205,7 +205,7 @@ describe('registerSiteInfoIpc -- openTunnelPage', () => {
   }
 
   it('opens the package page of a tunnel that has one, from its key alone', async () => {
-    expect(await opened({ type: 'openTunnelPage', kind: TOR_KEY, url: 'https://evil.example' })).toEqual([['integrations', '/GUI/com.example.tor']])
+    expect(await opened({ type: 'openTunnelPage', kind: TOR_KEY, url: 'https://evil.example' })).toEqual([['package-gui', '/GUI/com.example.tor']])
   })
 
   it('opens nothing for a tunnel with no page, for text that is no tunnel key, or for another sender', async () => {

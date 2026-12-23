@@ -317,6 +317,6 @@ describe('a tab\'s popup asked to open a tunnel\'s page', () => {
     await dispatch({ type: 'openTunnelPage', kind: TOR_KEY }, OTHER_FRAME)
     expect(openInternal).not.toHaveBeenCalled()
     await dispatch({ type: 'openTunnelPage', kind: TOR_KEY })
-    expect(openInternal.mock.calls).toEqual([['integrations', '/GUI/com.example.tor']])
+    expect(openInternal.mock.calls).toEqual([['package-gui', '/GUI/com.example.tor']])
   })
 })
