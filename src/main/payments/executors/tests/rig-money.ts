@@ -1,5 +1,5 @@
 // The money of the person's Cryptos over the fake nodes of a rig: the wallet package's own functions, asked the way the browser asks them, so that what a test says of a chain is read by the code
-// that reads the real one. A node answers here from the ports a rig fakes.
+// that reads the real one. A node answers here from the ports a rig fakes, and says of a receipt it does not have what the light client says.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
 import { SEPOLIA_CHAIN_ID } from '../../../../wallet/eth/tokens.js'
 import { createBtcMoney } from '../../../../packages/wallet/btc/money/index.js'
@@ -7,6 +7,7 @@ import { createChainPicker } from '../../../../packages/wallet/eth/chains.js'
 import { createEthMoney } from '../../../../packages/wallet/eth/money/index.js'
 import { createChainReader } from '../../../../packages/wallet/eth/net.js'
 import { BITCOIN_CODE } from '../../../../payments/assets.js'
+import { NO_RECEIPT_WORDS } from '../../../../packages/helios/integration/light-client/tests/recorded/transaction-answers.js'
 import type { AnsweredRead } from '../../../../standards/call-context.js'
 import { CRYPTO_REQUIRES } from '../../../wallet/builtins.js'
 import { createCryptoMoney } from '../../../wallet/crypto-money.js'
@@ -48,7 +49,8 @@ async function ethereum (eth: EthPort, code: string, fn: string, args: readonly 
     }
     case 'getTransactionReceipt': {
       const found = await eth.receipt(first as string, await chain(), signal)
-      return { value: found?.receipt ?? null, proven: found?.verified ?? true }
+      if (found === null) throw new Error(NO_RECEIPT_WORDS)
+      return { value: found.receipt, proven: found.verified }
     }
     case 'getTransaction': return await plain(eth.isKnown(first as string, signal).then((known) => known ? {} : null))
     default: throw new Error(`the rig's Ethereum node does not answer ${fn}`)

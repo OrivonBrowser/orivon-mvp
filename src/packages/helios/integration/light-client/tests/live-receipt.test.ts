@@ -7,6 +7,7 @@ import type { EthSource } from '../../eth-rpc.js'
 import { notYetInABlock } from '../helios-errors.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../protocol.js'
+import { NO_RECEIPT_WORDS, NO_TRANSACTION, TOO_OLD_WORDS } from './recorded/transaction-answers.js'
 
 // Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run src/packages/helios/integration/light-client/tests/live-receipt.test.ts
 // It contacts mainnet RPC and beacon endpoints, so no ordinary run does. It checks the words Helios gives for a transaction it cannot prove yet against
@@ -17,8 +18,8 @@ const nodeFetch = globalThis.fetch
 /** A full node, asked only for what Helios is checked against. */
 const NODE = ETHEREUM_ENDPOINTS.executionRpcs[2]
 
-async function node (method: string, params: readonly unknown[]): Promise<unknown> {
-  const response = await nodeFetch(NODE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+async function node (method: string, params: readonly unknown[], url: string = NODE): Promise<unknown> {
+  const response = await nodeFetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
   return ((await response.json()) as { result?: unknown }).result
 }
 
@@ -112,4 +113,28 @@ describe.skipIf(!LIVE)('a transaction read through the light client, live', () =
       expect(given, `the receipt of a transaction of block ${String(head)}, within 30 s`).toBe(true)
     }
   }, 240_000)
+
+  it('answers a transaction nobody has, and one of a block too old to prove, as the recording the payments are tested over says', async () => {
+    const unknown = `0x${'ab'.repeat(32)}`
+    const head = BigInt(await node('eth_blockNumber', []) as string)
+    // Not every server keeps blocks that old: the first that does names the transaction.
+    let old: string | undefined
+    for (const url of ETHEREUM_ENDPOINTS.executionRpcs) {
+      const block = await node('eth_getBlockByNumber', [`0x${(head - 20_000n).toString(16)}`, false], url).catch((): undefined => undefined) as { transactions?: string[] } | null | undefined
+      old ??= block?.transactions?.[0]
+    }
+    if (old === undefined) throw new Error('no server gave a block 20,000 blocks old')
+    // The numbers are those of the moment: what is held to the recording is the wording.
+    const said = async (method: string, hash: string): Promise<unknown> => {
+      const reply = await ask(method, [hash])
+      return reply.ok ? reply.result : reply.reason.replaceAll(/\d{8,}/g, 'N')
+    }
+    const wording = (recorded: unknown): unknown => typeof recorded === 'string' ? recorded.replaceAll(/\d{8,}/g, 'N') : recorded
+    const found = { unknown: { receipt: await said('eth_getTransactionReceipt', unknown), transaction: await said('eth_getTransactionByHash', unknown) }, old: { receipt: await said('eth_getTransactionReceipt', old), transaction: await said('eth_getTransactionByHash', old) } }
+    console.log(JSON.stringify(found))
+    expect(found).toEqual({
+      unknown: { receipt: wording(NO_RECEIPT_WORDS), transaction: NO_TRANSACTION },
+      old: { receipt: wording(TOO_OLD_WORDS), transaction: wording(TOO_OLD_WORDS) }
+    })
+  }, 120_000)
 })

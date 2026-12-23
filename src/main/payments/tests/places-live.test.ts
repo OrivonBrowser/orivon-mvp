@@ -5,20 +5,29 @@ import { cryptoOver, newAsked, sendMany } from '../../wallet/tests/many-support.
 import { ETH_ADDRESS_0, MINED, walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import type { SeriesProgress } from '../../wallet/series-store.js'
-import { createPlaceLedger } from '../executors/place-ledger.js'
+import { createPlaceLedger, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../executors/place-ledger.js'
+import type { After } from '../executors/place-ledger.js'
 import { keyOfLeg } from '../executors/place-holds.js'
-import { createSiteNonces } from '../site-nonces.js'
+import { NO_RECEIPT_WORDS } from '../../../packages/helios/integration/light-client/tests/recorded/transaction-answers.js'
+import { createSiteNonces, UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import { lineOf } from '../../wallet/site-nonces.js'
 import type { SiteNonces } from '../../wallet/site-nonces.js'
 
 const PAYEE = '0x1111111111111111111111111111111111111111'
 const KEY = keyOfLeg({ chainId: 1, from: ETH_ADDRESS_0 })
 
-async function world () {
-  const ledger = createPlaceLedger()
+/** The clock of the ledger, and the wait of a payment that asks the chain again after a moment, not for real time. */
+const quickly: After = (_ms, fire) => {
+  const timer = setTimeout(fire, 1)
+  return () => { clearTimeout(timer) }
+}
+
+async function world (clock?: () => number) {
+  const ledger = clock === undefined ? createPlaceLedger() : createPlaceLedger(clock, quickly)
   const door = createSiteNonces(ledger, { log: () => {} })
   /** Every number a signature was made at, in order, and each transaction's send told as soon as it is signed. */
   const signed: number[] = []
+  let sends = true
   const nonces: SiteNonces = {
     claim: async (request) => {
       const claim = await door.claim(request)
@@ -29,6 +38,7 @@ async function world () {
           const read = raw === undefined ? null : readSignedTransaction(raw)
           if (read === null || request.sendsLater === true) return
           signed.push(read.nonce)
+          if (!sends) return
           setTimeout(() => { door.sent(ETH_ADDRESS_0, raw as Uint8Array, 'sent') }, 5)
         }
       }
@@ -55,7 +65,7 @@ async function world () {
       return nonce
     })
   }
-  return { ledger, door, fixture, signed, site, payment }
+  return { ledger, door, fixture, signed, site, payment, sending: (on: boolean) => { sends = on } }
 }
 
 describe('two transactions of one address never take the same place', () => {
@@ -101,5 +111,27 @@ describe('a transaction the Crypto could not place', () => {
     expect(w.fixture.sheets).toHaveLength(0)
     await w.site(3)
     expect(w.signed).toEqual([7])
+  })
+})
+
+describe('a transaction a site had signed and that never reached the network', () => {
+  it('lets the address go a moment after the signature, and its place is given to the next payment', async () => {
+    let now = 1_000_000
+    const w = await world(() => now)
+    const base = w.fixture.reply.eth
+    // What the light client says of a transaction nobody has: no receipt to be read, and no transaction.
+    w.fixture.reply.eth = (fn, args) => {
+      if (fn === 'getTransactionReceipt') throw new Error(NO_RECEIPT_WORDS)
+      return fn === 'getTransaction' ? null : base(fn, args)
+    }
+    w.sending(false)
+    await w.site(2)
+    now += UNCONFIRMED_HOLD_MS + PROBE_EVERY_MS
+    const paid = w.payment()
+    // The wait a payment is given runs out unless the chain's answer lets the hold go.
+    const late = setTimeout(() => { now += HOLD_WAIT_MS }, 1_000)
+    await paid
+    clearTimeout(late)
+    expect(w.signed).toEqual([7, 7])
   })
 })
