@@ -7,7 +7,7 @@ import type { AgentMode } from '../../contracts/index.js'
 import { AUTO_ANSWERS, callVerdict, MODE_WORDS, staysHere } from '../../standards/agent-modes.js'
 import type { AnsweredByMode, AutoAnswer, CallVerdict, ModeWords } from '../../standards/agent-modes.js'
 
-// The modes, the rule that says what each does to a call and the words each is drawn with are shared with the built-in agent, which tells its model and its person the same: contracts/ names the modes, standards/ holds the rule and the words.
+// The modes, the rule that says what each does to a call and the words each is drawn with are shared with any agent that tells its model and its person the same: contracts/ names the modes, standards/ holds the rule and the words.
 export { AGENT_MODES, AUTO_ANSWERS, callVerdict, MODE_WORDS, staysHere }
 export type { AgentMode, AnsweredByMode, AutoAnswer, CallVerdict, ModeWords }
 

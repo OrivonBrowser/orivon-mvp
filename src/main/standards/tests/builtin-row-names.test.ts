@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { createPasswordsProvider } from '../../passwords/passwords-provider.js'
-import { createWalletProviders } from '../../wallet/code-providers.js'
+import { createWalletProviders } from '../../wallet/crypto-provider.js'
 import { WALLET_PROVIDER_BY_CODE } from '../../wallet/builtins.js'
 import type { CodeProvider } from '../standard-router.js'
 

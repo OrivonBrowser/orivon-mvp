@@ -167,9 +167,6 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       check(`the sheets ended one rejected and two allowed (${JSON.stringify(asks?.confirm)})`, asks?.confirm.declined?.['write'] === 1 && asks.confirm.accepted?.['write'] === 2)
       check(`the questions about an address the agent composed are counted by kind, one refused (${JSON.stringify(asks?.read)})`, JSON.stringify(asks?.read.declined) === JSON.stringify({ ipfs: 1 }) && Object.keys(asks?.read.accepted ?? {}).length === 0)
       check('the report holds no word of the calls and no address', !holdsAgentWords(JSON.stringify(reported)))
-      const report = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
-      check(`the report names the agent in use as an installed one (${String(reported.type)})`, reported.type === 'installed')
-      check('and says its conversation is never read, offering no task of it to include', await waitFor(async () => await report.locator('#report-agent-installed').isVisible(), 20_000) && !(await report.locator('#report-agent-task').isVisible()))
 
       // ---- 9. a site calling the same group keeps the rule it has: no card, no sheet ----
       const { site, view } = await openSite(app, chrome, 'floors-site', [{ code: CODE, groups: ['read', 'store'] }])

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { SECTIONS } from '../../../standards/floors.js'
 import type { Section } from '../../../standards/floors.js'
+import type { Integration } from '../../../contracts/index.js'
+import type { SofteningAnswer } from '../../consent/score-softening.js'
 import type { QuestionResult } from '../../shell/question/question-spec.js'
-import { ADD_TO_BROWSER, READS_START_ON_WORDS, describeInstall, readInstallAnswer } from '../install-prompt.js'
+import { ADD_TO_BROWSER, READS_START_ON_WORDS, describeInstall, readInstallAnswer, walletAndWebOf } from '../install-prompt.js'
 import type { PromptItem } from '../install-prompt.js'
-import { onlyReads } from '../planned-uses.js'
+import { onlyReads, plannedUses } from '../planned-uses.js'
 import type { PlannedGroup, PlannedUse, UseReach } from '../planned-uses.js'
+import { standardsWith, withUses } from './plan-support.js'
 
 const REACHES: readonly UseReach[] = ['free', 'sends', 'writes', 'unclassified']
 const group = (section: Section, reach: UseReach, id = `${section}-${reach}`): PlannedGroup => ({ id, words: `words of ${id}`, risk: 4, section, reach })
@@ -137,5 +140,35 @@ describe('the line that says which rows start off, and where to turn one on', ()
     const other = agent({ id: 'builtin:other', name: 'Other', type: 'search', uses: [FILES] })
     expect(said(agent({ readsStartOn: true }), other)).toBe(false)
     expect(said(agent({ readsStartOn: true }), agent({ id: 'builtin:second', name: 'Second', readsStartOn: true }))).toBe(true)
+  })
+})
+
+describe('the line that says an AI agent holds the wallet beside the web', () => {
+  const LINE = 'can read the web and ask you to sign or pay: every payment and signature still needs your press.'
+  const holding = (name: string, ...codes: string[]): PromptItem => {
+    const uses = plannedUses(withUses<Integration>({ type: 'ai-agent', id: name, name, entry: 'index.html', panel: 'panel.html' }, ...codes), standardsWith())
+    return agent({ id: name, name, uses, ...walletAndWebOf('ai-agent', uses) })
+  }
+  const facts = (score: SofteningAnswer, ...items: PromptItem[]): readonly string[] => describeInstall({ origin: 'https://agent.example', score, items }).question.facts ?? []
+  const NONE: SofteningAnswer = { level: undefined, badge: undefined }
+
+  it('is said of an agent that uses a code that reaches keys beside one that can send data out, before what the score says', () => {
+    expect(facts(NONE, holding('Helper', 'ETH_0_1', 'WEB_FETCH_0_1'))[0]).toBe(`It ${LINE}`)
+    expect(facts(NONE, holding('Helper', 'PAY_0_1@bisq.eth', 'IPFS_0_1'))[0]).toBe(`It ${LINE}`)
+  })
+
+  it('names the agent it is about among several', () => {
+    expect(facts(NONE, holding('Helper', 'ETH_0_1', 'WEB_FETCH_0_1'), holding('Reader', 'WEB_FETCH_0_1')).filter((fact) => fact.includes(LINE))).toEqual([`Helper ${LINE}`])
+  })
+
+  it('stands under a warning of a score provider, and is still one of the lines the panel keeps', () => {
+    const warned = facts({ level: undefined, badge: { level: 2, by: 'Attila' }, warnings: [{ by: 'Kann', kind: 'phishing' }] }, holding('Helper', 'ETH_0_1', 'WEB_FETCH_0_1'))
+    expect(warned.indexOf(`It ${LINE}`)).toBe(1)
+  })
+
+  it('is not said of an agent with only one of the two, nor of any other type', () => {
+    for (const codes of [['ETH_0_1'], ['WEB_FETCH_0_1', 'IPFS_0_1'], []]) expect(facts(NONE, holding('Helper', ...codes)).some((fact) => fact.includes(LINE))).toBe(false)
+    const uses = plannedUses(withUses<Integration>({ type: 'dashboard', id: 'd', name: 'D' } as Integration, 'ETH_0_1', 'WEB_FETCH_0_1'), standardsWith())
+    expect(walletAndWebOf('dashboard', uses)).toEqual({})
   })
 })

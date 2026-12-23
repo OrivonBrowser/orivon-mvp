@@ -6,7 +6,7 @@ import { withoutTraces } from './executors/log-labels.js'
 import { isEnded } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { eventForWatchedPhase, stepWatched } from './leg-states.js'
-import { isLatePaid, isTriedSend } from './payments-view.js'
+import { isLatePaid, isTriedSend, isUncheckedPaid } from './payments-view.js'
 
 /** Whether the leg failed as a Bitcoin send the network did not show, which may still be mined. */
 export const isUnresolved = (stored: StoredLeg): boolean => stored.state === 'failed' && stored.held !== undefined && isUnresolvedSend(stored.held)
@@ -48,10 +48,10 @@ export function roomFor (payments: readonly StoredPayment[], spared: (payment: S
 /**
  * What stays of a payment that ended. Nothing, when it moved nothing or was paid. Its record, until the person dismisses it, when it stopped after funds moved or a
  * transaction was sent, when it ended for want of an address or for an earlier send from it, and when it was paid after the site was told it failed (`late`): the site may
- * ask again, and only the record tells the person it was paid. `silent` is a payment whose stop is told by the log alone: its reason does not keep a record.
+ * ask again, and only the record tells the person it was paid. So is the record of one paid on a node's word that nobody could check (`unchecked`), which tells the person that. `silent` is a payment whose stop is told by the log alone: its reason does not keep a record.
  */
-export function recordAfterEnd (payment: StoredPayment, paid: boolean, silent = false): 'late' | 'kept' | 'none' {
-  if (paid) return payment.legs.some(isLatePaid) ? 'late' : 'none'
+export function recordAfterEnd (payment: StoredPayment, paid: boolean, silent = false): 'late' | 'unchecked' | 'kept' | 'none' {
+  if (paid) return payment.legs.some(isLatePaid) ? 'late' : payment.legs.some(isUncheckedPaid) ? 'unchecked' : 'none'
   const moved = payment.legs.some((leg) => leg.held !== undefined || leg.state === 'done' || leg.sent !== undefined)
   const told = !silent && payment.legs.some((leg) => leg.state === 'failed' && leg.stop !== undefined && TOLD_BY_RECORD.has(leg.stop))
   return moved || told ? 'kept' : 'none'

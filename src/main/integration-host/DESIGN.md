@@ -125,9 +125,7 @@ The rule holds off a tunnel only. A host on a route hands the name to the route 
 A dial the rule refuses says why once for each host in the report (`answer-refusal-line.ts`), and once more for an own-address refusal, whether a dial's or the closing of an open connection when a grant is replaced and this computer has come to hold its address, so that one said earlier does not hide it: the broker's own reason in words, never a host, an address or an origin, since the app is told `denied` and nothing more.
 
 
-## A host an install expects is answered by the networks its test brings
-
-`withCheckNetworks` (`check-networks.ts`) wraps the router and doors of the host an install tests: a code its test brought a network for is answered by that network, and every other code is left to the broker. A host with no row and no grant is otherwise given nothing for a code it uses. The Account's panel is found fresh from the registry; its page may ask on its own channel only for the context, a rejection, its height and `secrets`, checked by frame and address, and the keys it takes are Tab, which stays inside the panel, and Escape, which leaves it.
+The Account's panel is found fresh from the registry; its page may ask on its own channel only for the context, a rejection, its height and `secrets`, checked by frame and address, and the keys it takes are Tab, which stays inside the panel, and Escape, which leaves it.
 
 ## The host that tests an install or an update has a principal no declaration can name
 

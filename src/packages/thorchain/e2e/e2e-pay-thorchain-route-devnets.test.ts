@@ -7,7 +7,8 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { EthTransaction, PaymentPorts } from '../../../main/payments/executors/ports.js'
+import type { EthTransaction } from '../../../main/payments/executors/ports.js'
+import type { RigPorts as PaymentPorts } from '../../../main/payments/executors/tests/rig-nodes.js'
 import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
 import { directExecutor, TRANSFER_ID, transferFacilitator } from '../../wallet/transfer/tests/transfer-facilitator.js'
@@ -100,11 +101,12 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
       row: createSwapRow({ refusal: (reason: string) => Object.assign(new Error(reason), { code: 'invalid' }) }, { network: 'regtest' }),
       codes: { [THORNODE_CODE]: thornodeCode(node), [ETH_READ_CODE]: ethereumCode(rpc), [BTC_READ_CODE]: wallet.reads },
       ports,
+      bitcoinKey: wallet.publicKey,
       nonces
     })
     const facilitators = [
       swap.facilitator,
-      transferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
+      transferFacilitator({ payee: async () => 'payable', now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     ]
     const executors = {
       [swap.id]: swap.executor,

@@ -34,7 +34,7 @@ describe('the install question of a metered group', () => {
     expect(question.choices?.map((choice) => choice.amount)).toEqual([EMPTY_BOX, undefined])
   })
 
-  it('starts every kind of AI agent, the one that comes with the browser and one a site offers, empty with words that say empty is no limit', () => {
+  it('starts an AI agent empty with words that say empty is no limit', () => {
     expect(describeInstall(model([item('ai-agent')])).question.choices?.[0]?.amount).toEqual(EMPTY_BOX)
   })
 

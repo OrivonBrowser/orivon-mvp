@@ -25,7 +25,7 @@ const WORDS = 'Your account returned a signature that does not match its key.'
 
 afterEach(() => { setProblemNoter(() => undefined) })
 
-async function door (onePath = true): Promise<{ fixture: WalletFixture, call: (scheme: string, payloadType: string) => Promise<unknown> }> {
+async function door (): Promise<{ fixture: WalletFixture, call: (scheme: string, payloadType: string) => Promise<unknown> }> {
   const fixture = await walletFixture()
   fixture.auto.answer = 'confirm'
   fixture.newTab(7, SITE)
@@ -33,7 +33,6 @@ async function door (onePath = true): Promise<{ fixture: WalletFixture, call: (s
   grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId, label: 'Main account' }, duration: 'remembered' })
   const seat = createAccountSpecificSeat({
     grants,
-    onePath,
     running: (principal) => principal === PRINCIPAL ? RUNNING : undefined,
     service: {
       sources: async () => ({ accounts: [{ entryId: FIXTURE_ACCOUNT_ID, summary: { id: fixture.accountId, label: 'Main account', providerOrigin: 'builtin' } }] }) as never,

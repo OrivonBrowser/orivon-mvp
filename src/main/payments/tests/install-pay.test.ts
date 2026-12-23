@@ -10,6 +10,7 @@ import { sitePopups } from '../../site-settings/site-popups.js'
 import { SiteSettingsStore } from '../../site-settings/site-settings-store.js'
 import { TabInteraction } from '../../site-settings/tab-interaction.js'
 import { installPay } from '../install-pay.js'
+import { PAYEES } from './payees.js'
 import type { PaymentSheet } from '../pay-sheet.js'
 
 const SITE = 'https://shop.example'
@@ -42,7 +43,7 @@ function rig (over: { integrations?: unknown, sheet?: PaymentSheet, grant?: () =
   const ctx = { privateSession: false, ...(over.integrations === undefined ? {} : { integrations: over.integrations }) } as unknown as SubsystemContext
   const shell = { windows: { findTab: (sender: unknown) => sender === tab ? { window: { servedUnprotected: async (origin: string, id?: number) => { asked.push(id); return unprotectedOrigins.has(origin) } } } : null } }
   const sheet = (over.sheet ?? closingSheet()) as ReturnType<typeof closingSheet>
-  const requests = installPay(ctx, shell as never, vi.fn(async () => {}), sheet) as PayHost
+  const requests = installPay(ctx, shell as never, vi.fn(async () => {}), sheet, () => PAYEES) as PayHost
   const grant = vi.fn(over.grant ?? (async () => ({ signal: new AbortController().signal, release: vi.fn() })))
   const begin = async () => await requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: new AbortController().signal })
   return { tab, begin, grant, unprotectedOrigins, asked, sheet }
@@ -134,7 +135,7 @@ describe('installPay: the trust the window reads', () => {
     const ctx = { privateSession: false } as unknown as SubsystemContext
     const shell = { windows: { findTab: (sender: unknown) => sender === tab ? { window: {} } : null } }
     const sheet = closingSheet()
-    const requests = installPay(ctx, shell as never, vi.fn(async () => {}), sheet) as PayHost
+    const requests = installPay(ctx, shell as never, vi.fn(async () => {}), sheet, () => PAYEES) as PayHost
     const grant = vi.fn(async () => ({ signal: new AbortController().signal, release: vi.fn() }))
     sitePopups.watch(tab as never)
     tab.input()

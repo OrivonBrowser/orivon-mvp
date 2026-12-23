@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_PARAM_ROWS as PINNED_PARAM_ROWS } from '../../../../../../test/support/recorded-coin-pins.js'
+import { MAX_EXPLAINED_PARAMS } from '../../../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { AbiValue } from '../../../../../wallet/eth/abi-read.js'
 import { drawCall, drawValue, MAX_NAME_SHOWN, MAX_PARAM_ROWS, MAX_STRING_SHOWN } from '../explained-draw.js'
 import type { ExplainedCall, ExplainedValue } from '../explained-call.js'
@@ -147,5 +149,11 @@ describe('drawCall', () => {
   it('leaves the note out when the provider gave none', () => {
     const { note: _note, ...bare } = explained()
     expect('note' in drawCall(bare, OWNER)).toBe(false)
+  })
+})
+
+describe('the number of parameters', () => {
+  it('is what the confirmation sheet lists, and what the tests of core write down', () => {
+    expect([MAX_EXPLAINED_PARAMS, PINNED_PARAM_ROWS]).toEqual([MAX_PARAM_ROWS, MAX_PARAM_ROWS])
   })
 })

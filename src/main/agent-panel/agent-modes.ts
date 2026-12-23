@@ -8,7 +8,7 @@ import type { AgentModeReading } from '../diagnostics/agent-summary.js'
 import { holdsPrincipal } from '../integrations/held-principal.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 
-export type ModeRegistry = Pick<IntegrationsService, 'entries' | 'onChange' | 'unreadPrincipalsOf'>
+export type ModeRegistry = Pick<IntegrationsService, 'entries' | 'onChange' | 'unreadPrincipalsOf' | 'grants'>
 
 const isAgentRow = (integrations: Pick<IntegrationsService, 'entries'>, principal: Principal): boolean =>
   integrations.entries().some((row) => row.type === 'ai-agent' && row.principal === principal)
@@ -17,11 +17,13 @@ const isAgentRow = (integrations: Pick<IntegrationsService, 'entries'>, principa
  * The store of this profile's agent modes, with the entries of removed agents forgotten after every change to the registry. An agent a record this build
  * cannot read still holds is kept, since it may only be an agent a newer build knows.
  */
-export function startAgentModes (options: { readonly path: string, readonly privateSession: boolean, readonly integrations: ModeRegistry }): AgentModeStore {
+export function startAgentModes (options: { readonly path: string, readonly privateSession: boolean, readonly integrations: ModeRegistry, readonly awaited?: () => readonly Principal[] }): AgentModeStore {
   const { integrations } = options
   const store = createAgentModeStore({ path: options.path, privateSession: options.privateSession, isAgent: (principal) => isAgentRow(integrations, principal) })
   integrations.onChange(() => {
-    store.forgetUnless((principal) => isAgentRow(integrations, principal) || holdsPrincipal(integrations, principal))
+    // A mode still owed to a row that takes over an earlier agent (`../integrations/built-in-carry.ts`) is kept until it has moved.
+    const owed = new Set(options.awaited?.() ?? [])
+    store.forgetUnless((principal) => isAgentRow(integrations, principal) || holdsPrincipal(integrations, principal) || (owed.has(principal) && integrations.grants.get(principal) !== undefined))
   })
   return store
 }

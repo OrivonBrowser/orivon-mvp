@@ -60,6 +60,7 @@ import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
 import { forgetNameSchemes, forgetNodeData, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
+import { registerAgentPackage } from '../../packages/agent/main/index.js'
 import { registerSwarmPackage } from '../../packages/swarm/main/index.js'
 import { knownSiteOwners } from './known-site-owners.js'
 import { appDomain } from './app-domain.js'
@@ -162,6 +163,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const integrations = ctx.integrations
   const replaceUses = replaceUsesFor(ctx, integrations)
   const health = ctx.integrationHealth
+  registerAgentPackage({ isPrivate: services.profiles.isPrivate, folder: app.getPath('userData') })
   registerSwarmPackage({ isPrivate: services.profiles.isPrivate, folder: app.getPath('userData'), broker: () => ctx.broker, integrations, rowCarries: () => ctx.integrationInstall?.rowCarries ?? [], feedOwners: knownSiteOwners({ origins: () => ctx.broker?.app.grantedSitesSync() ?? [], integrations }) })
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings', 'package-gui']) }
   // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.

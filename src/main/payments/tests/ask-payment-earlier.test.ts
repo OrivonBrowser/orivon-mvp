@@ -8,9 +8,9 @@ import { needsTwoPresses } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentControl } from '../../shell/confirm-sheet/payment-body.js'
 import { createPaymentSheet } from '../ask-payment.js'
 import type { AskPaymentDeps } from '../ask-payment.js'
-import { readOffer } from '../pay-offer.js'
 import type { PaymentSheetInput } from '../pay-sheet.js'
 import type { PendingPayment } from '../pending-payments.js'
+import { goodOffer } from './payees.js'
 import type { BeginResult, ConfirmedPayment, PaymentRunner } from '../runner.js'
 
 const NOW = 1_800_000_000_000
@@ -35,6 +35,8 @@ const transfer: Facilitator = {
 }
 
 interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void }
+
+const READ = await goodOffer({ amount: { value: '0.0001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: PAYEE }] }, NOW)
 
 function rig (pending: readonly PendingPayment[], bitcoinFrom: string | null = ACCOUNT_B) {
   const opens: Opened[] = []
@@ -73,9 +75,7 @@ function rig (pending: readonly PendingPayment[], bitcoinFrom: string | null = A
     account: async () => 'Main account',
     log: () => {}
   }
-  const read = readOffer({ amount: { value: '0.0001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: PAYEE }] }, NOW)
-  if (!read.ok) throw new Error(read.message)
-  const input: PaymentSheetInput = { origin: SITE, tab: { id: 7 }, offer: read.offer, ask: read.ask, unprotected: false, signal: new AbortController().signal }
+  const input: PaymentSheetInput = { origin: SITE, tab: { id: 7 }, offer: READ.offer, ask: READ.ask, unprotected: false, signal: new AbortController().signal }
   const until = async (done: () => boolean): Promise<void> => { for (let turn = 0; turn < 200 && !done(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 2)) }
   return { show: async () => { const shown = createPaymentSheet(deps).show(input); await until(() => opens.length > 0); return shown }, opens, begun, until }
 }

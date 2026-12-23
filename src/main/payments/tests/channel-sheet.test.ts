@@ -10,6 +10,9 @@ import { AMOUNTS_CHANGED_WORDS, PRICE_CHANGED_WORDS } from '../ask-payment.js'
 import { createChannelFacilitator, createChannelMemory } from '../facilitator-channel.js'
 import { ATTACKER, channelRig, CONTRACT, DAI as DAI_CONTRACT, preparedFor, quoteFor, ROW, wireAsset } from '../executors/tests/channel-rig.js'
 import { ETH, hop, NOW, setup } from './ask-payment-rig.js'
+import { pricesOver } from './prices.js'
+import { PAYEES } from './payees.js'
+import { heldCoins } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import type { Ready } from './ask-payment-rig.js'
 
 const BTC = { code: 'BTC_0_1', asset: 'BTC' }
@@ -46,17 +49,18 @@ function deposits (prepare: (leg: Record<string, string>) => Record<string, unkn
         custody: 'network', whoCanStop: ['network'], ifItFails: 'The vault sends it back.', contracts: [], steps: 1, shape: 'deposit', memoBytes: 40, feeRate: 12
       }] }
     },
+    payee: PAYEES,
     memory: createChannelMemory(() => NOW),
     now: () => NOW,
     strike: (reason) => { world.strikes.push(reason) },
-    bitcoinFeeRate: async () => 4
+    price: pricesOver({ bitcoinFeeRate: async () => 4 })('https://shop.eth')
   })
   return { world, facilitator }
 }
 const depositAt = (leg: Record<string, unknown>, feeRate: number): Record<string, unknown> => ({ input: leg['input'], output: leg['output'], fee: leg['fee'], target: ADDRESS, steps: [{ kind: 'deposit', to: ADDRESS, amount: leg['input'], memo: '=:ETH.USDC:0xabc', feeRate }] })
 
 const sheetOf = (facilitators: Facilitator[], rules?: PaymentRules) => {
-  const made = setup({ held: [{ asset: ETH, balance: 10n ** 22n }, { asset: BTC, balance: 10n ** 8n }], only: () => facilitators })
+  const made = setup({ held: [{ asset: ETH, balance: 10n ** 22n }, heldCoins([10 ** 8])], only: () => facilitators })
   unpriced(made, rules)
   return made
 }

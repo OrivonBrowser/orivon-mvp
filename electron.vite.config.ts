@@ -10,10 +10,7 @@ import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build/build-commit.js'
 import { barePinned } from './scripts/build/bare-pinned.js'
-import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE, builtinAgentBundle } from './scripts/build/bundles/builtin-agent-bundle.js'
-import { embedBundle } from './scripts/build/bundles/embed-bundle-plugin.js'
 import { embedPreinstalled } from './scripts/build/bundles/preinstalled-sites-bundle.js'
-import { AGENT_DECLARATION_ID } from './src/packages/agent/integration/declaration.js'
 import { heliosChunk } from './scripts/build/bundles/helios-chunk.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
@@ -164,7 +161,6 @@ export function pageBufferPackage (): Plugin {
 /** The built-in integration whose files the main build embeds, in the one file that carries them (`embed-bundle-plugin.ts`), and the pre-installed sites, whose files it writes to the packet store and whose names and hashes it embeds. */
 function builtinBundles (): Plugin[] {
   return [
-    embedBundle(root, { name: 'builtin-agent', placeholder: '__ORIVON_BUILTIN_AGENT_BUNDLE__', hashPlaceholder: '__ORIVON_BUILTIN_AGENT_BUNDLE_HASH__', file: 'src/main/builtin-agent/embedded.ts', sources: [BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE], declarationId: AGENT_DECLARATION_ID, make: builtinAgentBundle }),
     embedPreinstalled(root)
   ]
 }

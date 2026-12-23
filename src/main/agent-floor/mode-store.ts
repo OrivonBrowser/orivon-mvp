@@ -43,6 +43,10 @@ export interface AgentModeStore {
   acceptAuto (principal: Principal): ModeResult
   /** Forgets the entry of every principal `held` says is gone, so an agent installed again under the same principal starts as a new one. Returns how many entries went. */
   forgetUnless (held: (principal: Principal) => boolean): number
+  /**
+   * Gives `now` the mode and the yes to Auto that `was` holds, unless `now` holds an entry of its own, and forgets `was`. False when it could not be written.
+   */
+  move (was: Principal, now: Principal): boolean
   /** The entries kept, for the report and the tests. */
   list (): readonly AgentModeEntry[]
   /** Told after every change of a mode, with the mode now. Returns the removal. */
@@ -145,6 +149,14 @@ export function createAgentModeStore (options: AgentModeStoreOptions): AgentMode
       if (!keep(entries.filter((entry) => held(entry.principal)))) return 0
       for (const entry of gone) if (entry.mode !== DEFAULT_AGENT_MODE) announce({ principal: entry.principal, mode: DEFAULT_AGENT_MODE })
       return gone.length
+    },
+    move (was, now) {
+      const held = find(was)
+      if (held === undefined) return true
+      const next = find(now) === undefined ? [...without(was), { ...held, principal: now }] : without(was)
+      if (!keep(next)) return false
+      announce({ principal: now, mode: modeOf(now) })
+      return true
     },
     list: () => entries,
     onChange (listener) {

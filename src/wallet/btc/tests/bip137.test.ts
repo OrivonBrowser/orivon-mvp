@@ -8,8 +8,6 @@ import { NETWORK, p2pkh, p2sh, p2wpkh, p2tr, TEST_NETWORK } from '@scure/btc-sig
 import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../../account.js'
 import type { Verdict } from '../../answer-verdict.js'
-import { answerCheckOf, answerKeysOf } from '../../answer-check.js'
-import type { AnswerKey } from '../../answer-check.js'
 import { PAYLOAD_HANDLERS } from '../../../packages/wallet/account/handlers.js'
 import { BTC_BIP137, BTC_PAYLOAD_TYPES, ECDSA_SCHEME, SCHNORR_SCHEME, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
 import { PAYLOAD_TYPES } from '../../sign-payloads/index.js'
@@ -80,11 +78,10 @@ const corePublicKey = (): Uint8Array => secp256k1.getPublicKey(coreKey(), true)
 const coreSigner = (): BtcSigner => ({ fingerprint: 0, privateKeyAt: (path) => (/^m\/(44|49|84)'\/1'\/0'\/0\/0$/.test(path) ? coreKey() : null) })
 
 describe('the BIP-137 payload type', () => {
-  it('is one of Bitcoin\'s own, listed once among the types an Account signs, with a handler and a check of the answer', () => {
+  it('is one of Bitcoin\'s own, listed once among the types an Account signs, with a handler', () => {
     expect(BTC_PAYLOAD_TYPES).toContain(BTC_BIP137)
     expect(PAYLOAD_TYPES.filter((type) => type === BTC_BIP137)).toHaveLength(1)
     expect(PAYLOAD_HANDLERS.get(BTC_BIP137)).toBeDefined()
-    expect(answerCheckOf(BTC_BIP137)).toBeDefined()
   })
 })
 
@@ -223,15 +220,5 @@ describe('the check of a BIP-137 answer', () => {
     const answer = answerFor('p2wpkh', 4)
     expect(blamed(bip137Answer(asked('p2wpkh', 4), () => undefined, answer))).toBe('request:key-not-pinned')
     expect(blamed(bip137Answer(asked('p2wpkh', 4), () => null, answer))).toBe('request:key-not-given')
-  })
-
-  it('is the check the wallet runs on an answer to the type, whoever the Crypto is, over the keys it pinned', async () => {
-    const answer = answerFor('p2sh', 4)
-    const key: AnswerKey = { publicKey: publicKeyAt(pathOf('p2sh', 4)), text: '', pinned }
-    const request: SignRequest = { ...asked('p2sh', 4), payloadType: BTC_BIP137, context }
-    expect(await answerCheckOf(BTC_BIP137)?.(request, key, answer)).toEqual({ ok: true, value: answer })
-    expect(blamed(await answerCheckOf(BTC_BIP137)?.(request, key, answerFor('p2sh', 5)) as Verdict<Uint8Array>)).toBe('answer:signature')
-    expect(blamed(await answerCheckOf(BTC_BIP137)?.(request, { ...key, pinned: () => null }, answer) as Verdict<Uint8Array>)).toBe('request:key-not-given')
-    expect(answerKeysOf({ ...request })).toEqual([{ scheme: ECDSA_SCHEME, path: pathOf('p2sh', 4) }])
   })
 })

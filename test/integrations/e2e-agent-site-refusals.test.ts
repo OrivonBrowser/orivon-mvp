@@ -9,6 +9,7 @@
 // uploaded or signed.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-refusals.test.ts
+import { reportedCounts } from '../../src/packages/agent/e2e/builtin-agent-support.js'
 import { afterAll, expect, it } from 'vitest'
 import { TITLE } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
@@ -16,12 +17,12 @@ import { confirmGone } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { reportedAgent } from './ai-agent-panel-support.js'
-import { callStep, startAgentWithout } from './builtin-agent-codes-support.js'
-import { finalStep, startAgent } from './builtin-agent-task-support.js'
+import { callStep, startAgentWithout } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import { finalStep, startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
 import {
   BEFORE_HEX, IPFS_WHY, KEEP_PLAN, NAME, NAME_WHY, SWARM_WHY, builtFiles, describedSite, keepAndPreview, PUBLISH_PLAN, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, publishStep, sendTask
-} from './builtin-agent-journey-support.js'
-import type { Journey, Sheet } from './builtin-agent-journey-support.js'
+} from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
+import type { Journey, Sheet } from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
 import { modelWhen } from './model-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
@@ -166,7 +167,7 @@ it('[app:builtin-ai-agent-declined-calls-read-as-the-persons-no] [app:builtin-ai
       check('and nothing was announced, uploaded or signed, and the name still points where it did', await quiet() && await nothingOut())
 
       // ---- 6. the report counts the refusals by how the calls ended, and says nothing of what they were ----
-      const counted = (await reportedAgent(app, run.chrome)).builtIn
+      const counted = (await reportedCounts(app, run.chrome))
       check(`the report counts the plans the person allowed and the one they did not, the calls they rejected or refused outside a plan as refused (the announce, and the first and the part of a folder the tool tried to keep), the calls they said no to at the browser's question as declined, the change of the name as failed, none of them as ok (${JSON.stringify([counted?.codes?.plans, counted?.codes?.calls['IPFS_0_2'], counted?.codes?.calls['SWARM_0_4'], counted?.codes?.calls['NAMES_0_2']])})`,
         JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 7, declined: 1, failed: 0 }) && JSON.stringify(counted?.codes?.calls['IPFS_0_2']) === JSON.stringify({ ok: 5, invalid: 0, denied: 3, failed: 0, declined: 1 }) &&
         JSON.stringify(counted?.codes?.calls['SWARM_0_4']) === JSON.stringify({ ok: 2, invalid: 0, denied: 0, failed: 0, declined: 1 }) && JSON.stringify(counted?.codes?.calls['NAMES_0_2']) === JSON.stringify({ ok: 0, invalid: 0, denied: 1, failed: 1, declined: 0 }))

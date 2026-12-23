@@ -4,6 +4,7 @@ import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
 import type { OwnSendCall } from '../../wallet/send-door.js'
 import { createOwnSends } from '../own-send.js'
 import type { InternalBegin, PayRequests } from '../pay-request.js'
+import { PAYEES } from './payees.js'
 import { offeredAssets } from '../../wallet/tests/send-asset-rows.js'
 
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
@@ -32,7 +33,7 @@ function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>
     })
   } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
   const showing = { on: true }
-  const door = createOwnSends({ requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 }, ethereumChain: async () => await Promise.resolve(1) })
+  const door = createOwnSends({ payee: () => PAYEES, requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 }, ethereumChain: async () => await Promise.resolve(1) })
   const call = (over: Partial<OwnSendCall> = {}): OwnSendCall => ({ tab, asset: asset('ETH'), amount: '0.5', account: TO, facts: FACTS, ends: new AbortController().signal, ...over })
   return { tab, door, begun, requests, waits, lines, showing, call }
 }

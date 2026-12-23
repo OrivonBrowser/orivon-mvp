@@ -36,7 +36,7 @@ function spendOf (funds: Coin, amount: bigint): { readonly txid: string, readonl
 const funds = coin(100_000)
 const mine = spendOf(funds, 50_000n)
 const other = spendOf(funds, 40_000n)
-const legOf = (sent: typeof mine): LegState => ({ executor: 'facilitator-channel', phase: 'signed', network: 'bitcoin', payer: 'https://shop.eth', from: funds.address, signedHex: hex.encode(sent.raw), txid: sent.txid, expected: { kind: 'bitcoin', to: PAYEE, amount: '50000' }, code: 'BTC_0_1', move: { kind: 'transfer', asset: 'BTC', to: PAYEE, amount: '50000' }, signedAt: NOW })
+const legOf = (sent: typeof mine): LegState => ({ executor: 'facilitator-channel', phase: 'signed', network: 'bitcoin', payer: 'https://shop.eth', from: funds.address, signedHex: hex.encode(sent.raw), txid: sent.txid, spends: [outpoint(funds)], expected: { kind: 'bitcoin', to: PAYEE, amount: '50000' }, code: 'BTC_0_1', move: { kind: 'transfer', asset: 'BTC', to: PAYEE, amount: '50000' }, signedAt: NOW })
 const COINS = legOf(mine)
 const PLACED: LegState = { ...COINS, network: 'ethereum', chainId: 11_155_111, nonce: 7, code: 'ETH_0_1', from: '0xpayer', expected: { kind: 'ether', to: 'payee', amount: '5' } }
 
@@ -130,6 +130,24 @@ describe('a Crypto that says nothing', () => {
       expect(await advanceTransfer(gone, leg, signal)).toBe(leg)
       expect(await abandonTransfer(gone, leg, signal)).toBeUndefined()
       expect((await advanceTransfer(r.deps, leg, signal)).phase).toBe('signed')
+    }
+  })
+
+  it('says of a block nobody checked how deep it is only beside a read a node proved, and the browser alone says how deep is enough', async () => {
+    const r = rig()
+    const seen = async (value: object): Promise<unknown> => {
+      r.says.look = { ok: true, value: { state: 'mined', proven: false, block: 7, ...value } }
+      return await r.deps.port.look(PLACED, signal)
+    }
+    expect(await seen({ have: 64, need: 1, partlyProven: true })).toEqual({ state: 'mined', proven: false, buried: 64 })
+    expect(await seen({ have: 64, need: 1 })).toEqual({ state: 'mined', proven: false })
+    const { move: _none, ...carried } = { ...PLACED, chainId: 1 }
+    const move = { kind: 'transfer', asset: 'ETH', to: '0x01', amount: '1' } as const
+    for (const [value, phase] of [[{ have: 64, need: 1, partlyProven: true }, 'done'], [{ have: 63, need: 1, partlyProven: true }, 'broadcast'], [{ have: 900, need: 1 }, 'broadcast']] as const) {
+      await seen(value)
+      expect(await advanceTransfer(r.deps, { ...carried, move }, signal, { send: false }), JSON.stringify(value)).toMatchObject({ phase })
+      // What a facilitator carries on is never paid on it.
+      expect((await advanceTransfer(r.deps, carried, signal, { send: false })).phase).toBe('broadcast')
     }
   })
 

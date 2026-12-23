@@ -12,6 +12,7 @@ import { encodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
 import { PINNED_TOKENS } from '../../../../wallet/eth/tokens.js'
 import { createChannelFacilitator, createChannelMemory, legKey, stepsKey } from '../../facilitator-channel.js'
 import type { ChannelCall } from '../../facilitator-channel.js'
+import { createPrices } from '../../network-cost.js'
 import { createChannelExecutor } from '../facilitator-channel.js'
 import type { ChannelExecutorDeps } from '../facilitator-channel.js'
 import { confirmedLeg } from '../executor.js'
@@ -20,7 +21,7 @@ import { btcWorld, ethWorld, NOW, PAYEE, PAYER, receiptOf } from './rig.js'
 import { rigSign, rigSource } from './rig-signer.js'
 import { rigMoney } from './rig-money.js'
 import { sendOver } from './send-over.js'
-import type { PaymentPorts } from '../ports.js'
+import type { RigPorts as PaymentPorts } from './rig-nodes.js'
 
 export const CONTRACT = '0x5555555555555555555555555555555555555555'
 export const ATTACKER = '0x6666666666666666666666666666666666666666'
@@ -157,7 +158,7 @@ export function channelRig (settings = { receiptsProvable: true }) {
     return world.status(args[0] as string)
   }
   let row: IntegrationEntry | undefined = ROW
-  const facilitator: Facilitator = createChannelFacilitator({ entry: () => row, call, memory, now: () => world.now, strike: (reason) => { world.strikes.push(reason) }, ethereumFees: async () => eth.world.fees })
+  const facilitator: Facilitator = createChannelFacilitator({ entry: () => row, call, memory, now: () => world.now, strike: (reason) => { world.strikes.push(reason) }, price: createPrices(rigMoney(() => ports), 15_000)(PAYER.origin) })
   const origins: string[] = []
   const deps = (over: Partial<ChannelExecutorDeps> = {}): ChannelExecutorDeps => ({
     now: () => world.now,

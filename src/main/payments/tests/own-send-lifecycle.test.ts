@@ -10,6 +10,7 @@ import { createOwnSends } from '../own-send.js'
 import { createPayRequests } from '../pay-request.js'
 import type { PayRequests } from '../pay-request.js'
 import type { PaymentEnd, PaymentSheetInput, PaymentSheetResult } from '../pay-sheet.js'
+import { PAYEES } from './payees.js'
 import { offeredAssets } from '../../wallet/tests/send-asset-rows.js'
 
 const NOW = 1_800_000_000_000
@@ -38,7 +39,7 @@ function wallet (requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>,
   const entries: SendEntry[] = []
   const lines: string[] = []
   const stats = createSendStats()
-  const door = createOwnSends({ requests, now: () => clock.now, stillOn: () => true, log: () => {}, unread, ethereumChain: async () => await Promise.resolve(1) })
+  const door = createOwnSends({ payee: () => PAYEES, requests, now: () => clock.now, stillOn: () => true, log: () => {}, unread, ethereumChain: async () => await Promise.resolve(1) })
   const sends = createSendBegin({
     book: () => ({ ...book, hold: (entry) => { entries.push(entry); return book.hold(entry) } }),
     door: () => door,
@@ -64,7 +65,7 @@ describe('a send the person pressed Pay on when its lookup runs out', () => {
     const notices: string[] = []
     const sheet = { input: undefined as PaymentSheetInput | undefined, confirm: deferred(), network: deferred(), completion: deferred<PaymentEnd>() }
     const requests = createPayRequests({
-      isTab: (sender) => sender === tab,
+payee: () => PAYEES,       isTab: (sender) => sender === tab,
       watchDocument: () => () => {},
       servedUnprotected: async () => false,
       showsWallet: () => true,
@@ -134,7 +135,7 @@ describe('a send whose sheet is up when the tab commits another document', () =>
     const tab = { name: 'wallet tab' }
     const listeners = new Set<() => void>()
     const requests = createPayRequests({
-      isTab: (sender) => sender === tab,
+payee: () => PAYEES,       isTab: (sender) => sender === tab,
       watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
       servedUnprotected: async () => false,
       showsWallet: () => true,

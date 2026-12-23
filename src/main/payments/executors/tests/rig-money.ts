@@ -1,29 +1,41 @@
 // The money of the person's Cryptos over the fake nodes of a rig: the wallet package's own functions, asked the way the browser asks them, so that what a test says of a chain is read by the code
-// that reads the real one. A node answers here from the ports a rig fakes.
+// that reads the real one. A node answers here from the ports a rig fakes, and says of a receipt it does not have what the light client says.
+import { decodeFunctionData, encodeFunctionResult, pad, parseAbi, toBytes, toHex } from 'viem'
+import type { Hex } from 'viem'
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
-import { SEPOLIA_CHAIN_ID } from '../../../../wallet/eth/tokens.js'
+import { MULTICALL3, SEPOLIA_CHAIN_ID } from '../../../../trust/payment-pins.js'
 import { createBtcMoney } from '../../../../packages/wallet/btc/money/index.js'
 import { createChainPicker } from '../../../../packages/wallet/eth/chains.js'
 import { createEthMoney } from '../../../../packages/wallet/eth/money/index.js'
 import { createChainReader } from '../../../../packages/wallet/eth/net.js'
 import { BITCOIN_CODE } from '../../../../payments/assets.js'
+import { NO_RECEIPT_WORDS } from '../../../../packages/helios/integration/light-client/tests/recorded/transaction-answers.js'
 import type { AnsweredRead } from '../../../../standards/call-context.js'
 import { CRYPTO_REQUIRES } from '../../../wallet/builtins.js'
 import { createCryptoMoney } from '../../../wallet/crypto-money.js'
 import type { CryptoMoney } from '../../../wallet/crypto-money.js'
 import type { MoneyFor } from '../crypto-port.js'
-import type { BtcPort, EthPort } from '../ports.js'
+import type { BtcNode, EthNode } from './rig-nodes.js'
 
-interface Nodes { readonly eth: EthPort, readonly btc: BtcPort }
+interface Nodes { readonly eth: EthNode, readonly btc: BtcNode }
 interface Said { readonly value: unknown, readonly proven: boolean }
 
 const signal = new AbortController().signal
 const hex = (value: bigint): string => `0x${value.toString(16)}`
 const plain = async (value: Promise<unknown>): Promise<Said> => ({ value: await value, proven: true })
-const wordOf = (value: bigint): Uint8Array => Uint8Array.from(Buffer.from(value.toString(16).padStart(64, '0'), 'hex'))
+const MULTICALL = parseAbi(['function aggregate3((address target, bool allowFailure, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[])'])
+
+/** The answer to the balance of a token a Crypto asks for, of one address, or of several in one call of Multicall3. */
+async function balancesOf (eth: EthNode, { to, data }: { readonly to: string, readonly data: Uint8Array }): Promise<Uint8Array> {
+  const one = async (token: string, call: string): Promise<Hex> => pad(toHex(await eth.tokenBalance(token, `0x${call.slice(-40)}`, signal)))
+  if (to !== MULTICALL3) return toBytes(await one(to, toHex(data)))
+  const { args: [calls] } = decodeFunctionData({ abi: MULTICALL, data: toHex(data) })
+  const result = await Promise.all(calls.map(async (call) => ({ success: true, returnData: await one(call.target, call.callData) })))
+  return toBytes(encodeFunctionResult({ abi: MULTICALL, functionName: 'aggregate3', result }))
+}
 
 /** What the Ethereum node of the rig answers: its fee is taken apart into the price and the tip the Crypto makes the same fee of. */
-async function ethereum (eth: EthPort, code: string, fn: string, args: readonly unknown[]): Promise<Said> {
+async function ethereum (eth: EthNode, code: string, fn: string, args: readonly unknown[]): Promise<Said> {
   const [first] = args
   // The nodes of a test network are on it, whatever chain the person's Ethereum nodes are on.
   const chain = async (): Promise<number> => code.startsWith('SEPOLIA_') ? SEPOLIA_CHAIN_ID : await eth.chainId(signal)
@@ -39,23 +51,25 @@ async function ethereum (eth: EthPort, code: string, fn: string, args: readonly 
     case 'gasPrice': return await plain(fees().then((read) => hex(read.price)))
     case 'maxPriorityFeePerGas': return await plain(fees().then((read) => hex(read.tip)))
     case 'getBalance': return await plain(eth.balance(first as string, signal).then(hex))
-    case 'call': return await plain(eth.tokenBalance((first as { readonly to: string }).to, `0x${Buffer.from((first as { readonly data: Uint8Array }).data).toString('hex').slice(-40)}`, signal).then((held) => ({ data: wordOf(held) })))
+    case 'call': return await plain(balancesOf(eth, first as { readonly to: string, readonly data: Uint8Array }).then((data) => ({ data })))
     case 'getTransactionCount': return await plain(eth.transactionCount(first as string, signal))
     case 'getCode': return await plain(eth.code(first as string, signal))
     case 'estimateGas': {
       const { value, ...call } = first as { readonly from: string, readonly to: string, readonly data?: Uint8Array, readonly value?: string }
       return await plain(eth.estimateGas({ ...call, ...(value === undefined ? {} : { value: BigInt(value) }) }, signal))
     }
+    case 'blockNumber': return await plain(Promise.resolve((eth as { readonly head?: number }).head ?? 1))
     case 'getTransactionReceipt': {
       const found = await eth.receipt(first as string, await chain(), signal)
-      return { value: found?.receipt ?? null, proven: found?.verified ?? true }
+      if (found === null) throw new Error(NO_RECEIPT_WORDS)
+      return { value: found.receipt, proven: found.verified }
     }
     case 'getTransaction': return await plain(eth.isKnown(first as string, signal).then((known) => known ? {} : null))
     default: throw new Error(`the rig's Ethereum node does not answer ${fn}`)
   }
 }
 
-async function bitcoin (btc: BtcPort, fn: string, args: readonly unknown[]): Promise<Said> {
+async function bitcoin (btc: BtcNode, fn: string, args: readonly unknown[]): Promise<Said> {
   const [first, second] = args
   switch (fn) {
     case 'estimateFees': return await plain(btc.feeRate(signal).then((fast) => ({ fast })))

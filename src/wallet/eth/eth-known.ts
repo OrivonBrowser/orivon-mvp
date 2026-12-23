@@ -35,6 +35,9 @@ export function chainTitle (chainId: number | bigint): string {
   return CHAINS.get(Number(chainId))?.name ?? `network ${chainId.toString()}`
 }
 
+/** The symbol of the network's coin, or undefined for a network this table does not name. */
+export const chainSymbol = (chainId: number | bigint): string | undefined => CHAINS.get(Number(chainId))?.symbol ?? undefined
+
 /** The significant digits a network fee is written in: enough to compare two fees, few enough to read at a glance. */
 const FEE_DIGITS = 3
 

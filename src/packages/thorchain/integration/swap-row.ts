@@ -5,7 +5,7 @@
 // node's, and answers the deposit. What the leg keeps is enough to follow it to its payout (`keep.ts`, `payout.ts`).
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { IntegrationCallContext, IntegrationImplementation, OrivonIntegrationHost } from '../../../contracts/index.js'
-import { MAX_BTC_FEE_RATE, APPROVAL_GAS, DEPOSIT_GAS_LIMIT, TOKEN_DEPOSIT_GAS } from '../../../payments/fees.js'
+import { MAX_QUOTED_FEE_RATE } from '../../../payments/fees.js'
 import type { AssetRef } from '../../../payments/types.js'
 import { isUnits } from '../../../payments/units.js'
 import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
@@ -28,6 +28,12 @@ export const QUOTE_LIFETIME_MS = 5 * 60_000
 export const MAX_QUOTE_CALLS = 3
 /** What the first call prices, in THORChain units: a few hundred dollars, only to learn the going rate. *Provisional*. */
 const PROBE_THOR: Readonly<Record<string, bigint>> = { 'BTC.BTC': 1_000_000n, 'ETH.ETH': 10_000_000n, USDC: 50_000_000_000n }
+/** The most gas a deposit of Ether to the router may be given, whatever the node estimates. */
+export const DEPOSIT_GAS_LIMIT = 250_000
+/** What a token deposit is given: the allowance it needs does not exist yet when the deposit would be estimated. */
+export const TOKEN_DEPOSIT_GAS = 250_000
+/** What the allowance that comes before a token deposit is given. */
+export const APPROVAL_GAS = 70_000
 /** Extra input over the straight-line estimate, in basis points, for the first and the second try: a bigger swap moves the price against itself. */
 const FIRST_MARGIN_BPS = 50n
 const SECOND_MARGIN_BPS = 150n
@@ -99,7 +105,7 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
     if ('refusal' in read) return undefined
     const feeRate = from.chain === 'BTC' ? rateOf(read.vault.gasRate) : undefined
     // A rate above what the browser pays leaves the leg out: a deposit at it would never be signed.
-    if (feeRate !== undefined && feeRate > MAX_BTC_FEE_RATE) return undefined
+    if (feeRate !== undefined && feeRate > MAX_QUOTED_FEE_RATE) return undefined
     const ask = async (spent: bigint): Promise<SwapQuote> => await reads.quote({ from: from.notation, to: to.notation, amount: spent })
     let spent = quantized(from, probeOf(from))
     let quote = await ask(spent)
@@ -137,7 +143,7 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
       target: router,
       contracts: token === undefined ? [router] : [token, router],
       steps: token === undefined ? 1 : 2,
-      gas: token === undefined ? [Number(DEPOSIT_GAS_LIMIT)] : [Number(APPROVAL_GAS), Number(TOKEN_DEPOSIT_GAS)]
+      gas: token === undefined ? [DEPOSIT_GAS_LIMIT] : [APPROVAL_GAS, TOKEN_DEPOSIT_GAS]
     }
   }
 
@@ -200,7 +206,7 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
       if (from.chain === 'BTC') {
         if (new TextEncoder().encode(memo).length > MAX_OP_RETURN_BYTES) return refuse('the memo does not fit in a Bitcoin data output')
         const feeRate = rateOf(vault.gasRate)
-        if (feeRate !== undefined && feeRate > MAX_BTC_FEE_RATE) return notNow('THORChain asks a fee rate above what Orivon pays')
+        if (feeRate !== undefined && feeRate > MAX_QUOTED_FEE_RATE) return notNow('THORChain asks a fee rate above what Orivon pays')
         return {
           ...answer,
           target: vault.address,

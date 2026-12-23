@@ -7,6 +7,7 @@ import type { PaymentStatus } from '../../contracts/index.js'
 import { isOwnSendEnd } from '../wallet/send-door.js'
 import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } from '../wallet/send-door.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
+import type { PayeeJudge } from '../../payments/types.js'
 import { readOffer } from './pay-offer.js'
 import type { UnitTable } from './pay-offer.js'
 import type { PaymentPorts } from './executors/ports.js'
@@ -14,6 +15,8 @@ import type { PayRequests } from './pay-request.js'
 
 export interface OwnSendsDeps {
   readonly requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
+  /** Who says, for the site at `origin`, whether an address can be paid. */
+  readonly payee: (origin: string) => PayeeJudge
   readonly now: () => number
   /** Whether the tab's top frame still shows the wallet page. */
   readonly stillOn: (tab: unknown) => boolean
@@ -99,7 +102,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
 
   return {
     async begin (call) {
-      const offer = readOffer(requestOf(call), deps.now(), unitsOf(call.asset))
+      const offer = await readOffer(requestOf(call), deps.now(), deps.payee(OWN_SEND_ORIGIN), unitsOf(call.asset))
       if (!offer.ok) {
         log(`[pay] a send was not read as a payment: ${offer.message}`)
         return { ok: false, reason: 'invalid' }

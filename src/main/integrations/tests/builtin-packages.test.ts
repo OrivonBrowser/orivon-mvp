@@ -64,7 +64,7 @@ describe('the packages this build ships', () => {
 
   it('gather the standards, the loaders of the web and the parts of Orivon\'s own in Orivon Components, with no package of their own', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
-    for (const id of ['builtin:socks5', 'builtin:orivon-agent', 'builtin:newtab', 'builtin:featured', 'builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:std-ETH_0_1']) expect(of(id), id).toBe('orivon.components')
+    for (const id of ['builtin:socks5', 'builtin:newtab', 'builtin:featured', 'builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:std-ETH_0_1']) expect(of(id), id).toBe('orivon.components')
     expect(rows.filter((row) => row.id.startsWith('builtin:std-')).length).toBeGreaterThan(10)
     expect(BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined).map((each) => each.name)).toEqual(['orivon.components'])
   })

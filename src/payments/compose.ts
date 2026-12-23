@@ -2,9 +2,9 @@ import type { DropReason, QuoteLimits } from './check-quote.js'
 import { checkQuotedLeg, DROP_REASONS } from './check-quote.js'
 import type { FacilitatorQuoter } from './facilitator.js'
 import { FeeUnreadable } from './facilitator.js'
-import type { AssetRef, FeeShortfall, Holding, Leg, LegRequest, PaymentAsk, Route, SupportedAsset, Unpriced } from './types.js'
+import type { AssetRef, FeeShortfall, Holding, Leg, LegRequest, PaymentAsk, Reach, Route, SupportedAsset, Unpriced } from './types.js'
 import { assetKey, paymentTypeOf, sameAsset } from './types.js'
-import { fundingOf } from './network-fee.js'
+import { fundingOf, reachesOf } from './network-fee.js'
 import { parseUnits } from './units.js'
 import { weakestLeg } from './weakest-leg.js'
 
@@ -41,6 +41,16 @@ export interface ComposeInput {
    * never the payer or the amount. Left out, it cannot be read.
    */
   readonly payeeHasCode?: (asset: AssetRef, signal?: AbortSignal) => Promise<boolean | null>
+  /**
+   * The most the network may charge a transfer of `asset` to the address that is paid in it, as the Crypto of the coin answers for that very address, or undefined when it answers none. Asked only of
+   * a route of one leg whose payee holds code or could not be read. Left out, or with no answer, that route is not offered, and `unpriced` says that its network fee could not be read.
+   */
+  readonly payeeCost?: (asset: AssetRef, signal?: AbortSignal) => Promise<bigint | undefined>
+  /**
+   * The most units one payment can carry, as the Crypto of its coin answers, or undefined when it answers none. Asked once every quote has returned, each question once and side by side, of the
+   * routes the holding can start. Left out, or with no answer, a route that needs one is not offered, and `unpriced` says that its network fee could not be read.
+   */
+  readonly most?: (asked: Reach, signal?: AbortSignal) => Promise<bigint | undefined>
 }
 
 export type AcceptRefusal = 'unsupported-asset' | 'malformed' | 'too-precise' | 'zero' | 'too-large' | 'too-many' | 'duplicate'
@@ -219,13 +229,16 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   const holdBack = (head: Leg, funding: Extract<ReturnType<typeof fundingOf>, { readonly kind: 'fee' }>): void => {
     heldBack.set(`${assetKey(head.from)}>${assetKey(funding.feeAsset)}`, { asset: head.from, feeAsset: funding.feeAsset })
   }
+  const most = await answersOf(reachesOf(nodes.map((node) => node.legs), input.holdings), input)
+  let unread = false
   // A route is first tried at what its quotes state, which is the least its legs can cost: what is short there is short whatever the payee turns out to be.
   for (const node of nodes) {
     const head = node.legs[0]
     if (head === undefined) continue
     const paymentType = paymentTypeOf(head.from)
     if (paymentType === undefined) continue
-    const funding = fundingOf(node.legs, input.holdings)
+    const funding = fundingOf(node.legs, input.holdings, most)
+    if (funding.kind === 'unread') unread = true
     if (funding.kind === 'fee') holdBack(head, funding)
     if (funding.kind !== 'funded') continue
     const route = buildRoute(node.legs, paymentType)
@@ -233,7 +246,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   }
   const ordered = [...byId.values()].sort(input.order ?? defaultOrder)
   const unpriced = new Set<Unpriced>()
-  if (unreadable.some((request) => couldBeFunded(request, input.holdings))) unpriced.add('fee-unreadable')
+  if (unread || unreadable.some((request) => couldBeFunded(request, input.holdings))) unpriced.add('fee-unreadable')
   const reserve = await payeeReserve(ordered, input)
   const kept: Route[] = []
   for (const route of ordered) {
@@ -242,7 +255,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
       unpriced.add(reserved.refused)
       continue
     }
-    const funding = fundingOf(reserved.legs, input.holdings)
+    const funding = fundingOf(reserved.legs, input.holdings, most)
     if (funding.kind === 'fee') holdBack(reserved.legs[0] as Leg, funding)
     if (funding.kind === 'funded') kept.push({ ...route, legs: reserved.legs })
   }
@@ -250,6 +263,18 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   const offeredFrom = new Set(routes.map((route) => assetKey((route.legs[0] as Leg).from)))
   const feeShort = [...heldBack.values()].filter((short) => !offeredFrom.has(assetKey(short.asset)))
   return { routes, calls, capped, refused, feeShort, unpriced: [...unpriced], dropped }
+}
+
+/** The answers to `asked`, by its keys. A question nobody answered has none. */
+async function answersOf (asked: ReturnType<typeof reachesOf>, input: ComposeInput): Promise<ReadonlyMap<string, bigint>> {
+  const answers = new Map<string, bigint>()
+  const { most } = input
+  if (most === undefined) return answers
+  await Promise.all([...asked].map(async ([key, reach]) => {
+    const answer = await untilAborted(most(reach, input.signal), input.signal).catch((): undefined => undefined)
+    if (answer !== undefined) answers.set(key, answer)
+  }))
+  return answers
 }
 
 /**
@@ -263,19 +288,19 @@ function couldBeFunded (request: LegRequest, holdings: readonly Holding[]): bool
   return !sameAsset(request.from, request.to) || held.balance >= request.amount
 }
 
-type Reserved = { readonly legs: readonly Leg[] } | { readonly refused: Extract<Unpriced, 'payee-contract' | 'payee-unreadable'> }
+type Reserved = { readonly legs: readonly Leg[] } | { readonly refused: Extract<Unpriced, 'payee-contract' | 'payee-unreadable' | 'fee-unreadable'> }
 
 /**
- * What each route's legs reserve once its payee is known. A leg that states what it costs when its payee is a contract (a plain transfer of Ether) reserves that for a
- * payee that is one, and the plain figure for a plain account. Only the last leg of a route pays the payee. A route of several legs is not offered to a payee that is a
+ * What each route's legs reserve once its payee is known. A leg whose cost depends on who is paid (a plain transfer of Ether) reserves what its quote said for a plain
+ * account, and for any other payee what the Crypto answers for that payee. Only the last leg of a route pays the payee. A route of several legs is not offered to a payee that is a
  * contract, or that cannot be read: the leg would be estimated after the earlier legs had moved the person's funds, and a payee that reverts or asks for more gas than
- * the cap could not be paid then. A route of one leg that cannot be read reserves the contract figure, since nothing has moved when it is estimated and refused.
+ * the cap could not be paid then. A route of one leg that cannot be read is priced for its payee all the same, since nothing has moved when it is estimated and refused.
  */
 async function payeeReserve (routes: readonly Route[], input: ComposeInput): Promise<(legs: readonly Leg[]) => Reserved> {
   const wanted = new Map<string, AssetRef>()
   for (const route of routes) {
     const last = route.legs[route.legs.length - 1]
-    if (last?.network?.kind === 'gas' && last.network.contractAmount !== undefined) wanted.set(assetKey(last.to), last.to)
+    if (last?.network?.kind === 'gas' && last.network.byPayee === true) wanted.set(assetKey(last.to), last.to)
   }
   const codes = new Map<string, boolean | null>()
   await Promise.all([...wanted].map(async ([key, asset]) => {
@@ -286,19 +311,26 @@ async function payeeReserve (routes: readonly Route[], input: ComposeInput): Pro
       codes.set(key, null)
     }
   }))
+  const costs = new Map<string, bigint>()
+  const single = routes.flatMap((route) => route.legs.length === 1 ? [assetKey((route.legs[0] as Leg).to)] : [])
+  await Promise.all([...wanted].filter(([key]) => codes.get(key) !== false && single.includes(key)).map(async ([key, asset]) => {
+    const cost = input.payeeCost === undefined ? undefined : await untilAborted(input.payeeCost(asset, input.signal), input.signal).catch((): undefined => undefined)
+    if (cost !== undefined) costs.set(key, cost)
+  }))
   return (legs) => {
     const last = legs[legs.length - 1] as Leg
-    const withheld = legs.map((leg): Leg => {
-      if (leg.network?.kind !== 'gas' || leg.network.contractAmount === undefined) return leg
-      const { contractAmount: _contract, ...rest } = leg.network
+    const plain = legs.map((leg): Leg => {
+      if (leg.network?.kind !== 'gas' || leg.network.byPayee === undefined) return leg
+      const { byPayee: _asked, ...rest } = leg.network
       return { ...leg, network: rest }
     })
     const cost = last.network
-    if (cost?.kind !== 'gas' || cost.contractAmount === undefined) return { legs: withheld }
+    if (cost?.kind !== 'gas' || cost.byPayee === undefined) return { legs: plain }
     const code = codes.get(assetKey(last.to)) ?? null
-    if (code === false) return { legs: withheld }
+    if (code === false) return { legs: plain }
     if (legs.length > 1) return { refused: code === true ? 'payee-contract' : 'payee-unreadable' }
-    return { legs: [{ ...last, network: { kind: 'gas', asset: cost.asset, amount: cost.contractAmount } }] }
+    const amount = costs.get(assetKey(last.to))
+    return amount === undefined ? { refused: 'fee-unreadable' } : { legs: [{ ...last, network: { kind: 'gas', asset: cost.asset, amount } }] }
   }
 }
 

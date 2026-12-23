@@ -30,6 +30,12 @@ describe('the key a request is signed at', () => {
   ])('may be %s: %#', async (_name, path, about, taken) => {
     expect(await asking(path, about)).toMatchObject({ asked: { ok: taken }, struck: taken ? 0 : 1 })
   })
+
+  it('is refused, and the Crypto counted, for a request under another scheme than the key\'s', async () => {
+    const { client, struck } = answering({ ok: true, kind: 'sign', request: { scheme: 'secp256k1-schnorr', path: OWN, payloadType: 'btc-psbt', payload: Uint8Array.of(1) } })
+    expect(await client.prepare(operation, from, null, { origin: 'https://a.example' })).toMatchObject({ ok: false })
+    expect(struck).toHaveLength(1)
+  })
 })
 
 describe('the words of a request', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ETH_FEE_PER_GAS } from '../../../../../payments/fees.js'
+import { MAX_ETH_FEE_PER_GAS } from '../fees.js'
 import { encodeTransfer } from '../../../../../wallet/eth/eth-token-calls.js'
 import { decodePlain } from '../../../../../wallet/plain-wire.js'
 import { parseUnsignedTransaction } from '../../../../../wallet/sign-payloads/eth-transaction.js'
@@ -75,6 +75,21 @@ describe('the transaction of a move', () => {
     expect(await build(chain({ getBalance: () => hex(need - 1n) }), ether)).toEqual({ ok: false, words: short, reason: 'fee-short' })
     expect(await build(tokenChain(24_999_999n), usdc)).toEqual({ ok: false, words: 'the paying address does not hold enough of what this payment pays', reason: 'input-short' })
     expect((await build(tokenChain(25_000_000n, { getBalance: () => '0x0' }), usdc)).reason).toBe('fee-short')
+  })
+
+  it('signs a step at a cap its address can pay, while that leaves a quarter of the base fee above the fee of now, and never a transfer', async () => {
+    const call = { kind: 'call', to: PAYEE, data: '0x095ea7b3', value: '7', gas: '150000' }
+    const over = (coin: bigint): Chain => chain({ estimateGas: () => 120_000, getBalance: () => hex(coin) })
+    // A base fee of 28 gwei and a tip of 2: the whole cap is 58, and the least that leaves the room is 37.
+    const gas = 150_000n
+    for (const [cap, signed] of [[58n, 58n], [45n, 45n], [37n, 37n]] as const) {
+      const built = await build(over(7n + gas * cap * GWEI), call)
+      expect(transactionOf(built)).toMatchObject({ maxFeePerGas: hex(signed * GWEI), maxPriorityFeePerGas: hex(2n * GWEI), gas: 150_000, value: '0x7' })
+      expect(built.fee).toBe((gas * signed * GWEI).toString())
+    }
+    expect((await build(over(7n + gas * 37n * GWEI - gas), call)).reason).toBe('fee-short')
+    expect((await build(over(6n), call)).reason).toBe('fee-short')
+    expect((await build(chain({ getBalance: () => hex(TENTH + 26_250n * 57n * GWEI) }), ether)).reason).toBe('fee-short')
   })
 
   it('refuses a move it cannot make, a payment with no place, and no amount', async () => {

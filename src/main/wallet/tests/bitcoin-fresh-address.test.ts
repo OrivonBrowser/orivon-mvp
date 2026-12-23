@@ -6,9 +6,17 @@ import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, ownIndexesOf, takeUnused
 import type { TriageState } from '../../../wallet/address-groups.js'
 import { OWN_INDEX_LABEL, cryptoPanels } from '../address-table.js'
 import { mainIndexes } from '../holdings.js'
-import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsRefundIndexes, paymentsSpendableAddresses, paymentsSpendableBitcoin } from '../bitcoin-own-coins.js'
+import { paymentsFreshAddress } from '../fresh-address.js'
+import { payingSource, spendingPlaces } from '../paying-source.js'
+import type { SpendingPlaces } from '../paying-source.js'
+import { mostOf, spendableAt } from '../../payments/holdings.js'
+import type { Spendable } from '../../payments/holdings.js'
+import { btcMoneyOver } from '../../../packages/wallet/btc/money/tests/held-coins.js'
+import type { WalletService } from '../wallet-service.js'
 
 import { BTC_ADDRESS_0, walletFixture } from './wallet-fixture.js'
+
+const paymentsFreshBitcoin = (service: Parameters<typeof paymentsFreshAddress>[0]): ReturnType<typeof paymentsFreshAddress> => paymentsFreshAddress(service, 'BTC_0_1', 'Bitcoin')
 
 const refusedAs = (reason: string): { ok: false, reason: string } => ({ ok: false, reason })
 const ACCEPT = (_candidate?: unknown): undefined => undefined
@@ -41,13 +49,13 @@ describe('a fresh Bitcoin address for a payment\'s refund', () => {
 
   it('says why in its own words when the wallet gave none, and an Account that cannot answer takes no index', async () => {
     const { service, triage } = await walletFixture()
-    const gave = (reason: 'no-index' | 'too-many' | 'exhausted' | 'unwritable') => paymentsFreshBitcoin({ freshAddress: async () => ({ ok: false, reason }), accountOf: service.accountOf })(ACCEPT, NEVER_STOPPED)
+    const gave = (reason: 'no-index' | 'too-many' | 'exhausted' | 'unwritable') => paymentsFreshBitcoin({ freshAddress: async () => ({ ok: false, reason }), speller: () => undefined, accountOf: service.accountOf })(ACCEPT, NEVER_STOPPED)
     expect(await gave('too-many')).toEqual(refusedAs(`the wallet already keeps ${String(MAX_OWN_INDEXES)} addresses of its own for refunds, the most its balance reads`))
     expect(await gave('exhausted')).toEqual(refusedAs('the wallet has no unused address index left'))
     expect(await gave('unwritable')).toEqual(refusedAs('the wallet could not save the address it was giving, so it gave none'))
     expect(await gave('no-index')).toEqual(refusedAs('the wallet has no address index it can give'))
     expect(triage.state().next).toEqual({})
-    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, accountOf: () => undefined })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the Account that answers for Bitcoin is not available'))
+    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, speller: service.speller, accountOf: () => undefined })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the Account that answers for Bitcoin is not available'))
     expect(triage.state().next).toEqual({ BTC_0_1: 1 })
   })
 
@@ -77,7 +85,7 @@ describe('an index is taken last, once the address is made and judged', () => {
   it('is not taken when the Account will not give the key, or the address cannot be spelled', async () => {
     const { service, triage } = await walletFixture()
     expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
-    const mute = (key: unknown) => paymentsFreshBitcoin({ freshAddress: service.freshAddress, accountOf: (entryId) => { const real = service.accountOf(entryId); return real === undefined ? undefined : { ...real, accountGetKey: async () => key as never } } })
+    const mute = (key: unknown) => paymentsFreshBitcoin({ freshAddress: service.freshAddress, speller: service.speller, accountOf: (entryId) => { const real = service.accountOf(entryId); return real === undefined ? undefined : { ...real, accountGetKey: async () => key as never } } })
     expect(await mute({ ok: false, reason: 'locked' })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the Account would not give the key of the new address'))
     expect(await mute({ ok: true, publicKey: new Uint8Array(3) })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the new address could not be spelled'))
     expect(taken(triage)).toEqual([])
@@ -93,7 +101,7 @@ describe('an index is taken last, once the address is made and judged', () => {
       return real === undefined ? undefined : { ...real, accountGetKey: async (id, request, scope) => { scopes.push(scope); return await real.accountGetKey(id, request, scope) } }
     }
     const request = new AbortController()
-    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, accountOf: watched })(ACCEPT, request.signal)).toMatchObject({ ok: true })
+    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, speller: service.speller, accountOf: watched })(ACCEPT, request.signal)).toMatchObject({ ok: true })
     expect(scopes.length).toBeGreaterThan(0)
     expect(scopes.every((scope) => scope?.signal === request.signal)).toBe(true)
   })
@@ -162,40 +170,48 @@ describe('the Addresses view', () => {
 })
 
 describe('what a payment can spend of the Bitcoin the person holds', () => {
-  const COIN = (sats: number) => ({ txid: 'ab'.repeat(32), index: 0, sats, height: 1 })
+  type Net = (fn: string, args: readonly unknown[]) => Promise<unknown>
+  const COIN = (sats: number, txid = 'ab') => ({ txid: txid.repeat(32), index: 0, sats, height: 1 })
+  const NONE: Net = async () => await Promise.resolve([])
+
+  async function placesOf (service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'ownIndexes' | 'speller'>, net: Net = NONE): Promise<SpendingPlaces | null> {
+    const source = await payingSource(service, 'BTC_0_1', async () => await Promise.resolve(BTC_ADDRESS_0), NEVER_STOPPED)
+    const speller = service.speller('BTC_0_1')
+    return source === null || speller === undefined ? null : await spendingPlaces(source, 'BTC', btcMoneyOver(net), speller)
+  }
+  const spendable = async (service: WalletService, net: Net): Promise<Spendable | undefined> => {
+    const places = await placesOf(service, net)
+    return places === null ? undefined : await spendableAt(btcMoneyOver(net), places, 'BTC', NEVER_STOPPED)
+  }
+  const every = async (service: WalletService): Promise<readonly string[] | undefined> => (await placesOf(service))?.every.map((place) => place.address)
 
   it('is the confirmed coins of the receive address the wallet pays from, of its change address and of the address a refund took, and not those of another address', async () => {
     const { service } = await walletFixture()
     const refund = await paymentsFreshBitcoin(service)(ACCEPT, NEVER_STOPPED)
-    const asked: string[] = []
-    const net = (origin: string) => origin === 'https://shop.example'
-      ? async (fn: string, args: readonly unknown[]): Promise<unknown> => {
-        asked.push(String(args[0]))
-        const address = String(args[0])
-        if (address === BTC_ADDRESS_0) return [COIN(40_000), { ...COIN(1_000), height: null }]
-        if (refund.ok && address === refund.address) return [COIN(900_000)]
-        return fn === 'getUTXOs' ? [COIN(7_000)] : []
-      }
-      : undefined
-    const spendable = paymentsSpendableBitcoin(service, net)
-    const found = await spendable('https://shop.example')
+    if (!refund.ok) throw new Error('no fresh address')
+    const asked = new Set<string>()
+    const net: Net = async (fn, args) => {
+      if (fn !== 'getUTXOs') return await Promise.resolve({ fast: 10 })
+      const address = String(args[0])
+      asked.add(address)
+      if (address === BTC_ADDRESS_0) return [COIN(40_000), { ...COIN(1_000, 'ac'), height: null }]
+      return address === refund.address ? [COIN(900_000, 'ad')] : [COIN(7_000, 'ae')]
+    }
+    const found = await spendable(service, net)
     expect(found?.units).toBe(947_000n)
-    expect(found?.coins.map((coin) => coin.sats).sort((a, b) => b - a)).toEqual([900_000, 40_000, 7_000])
-    expect(asked).toHaveLength(3)
-    expect(refund.ok && asked.includes(refund.address)).toBe(true)
-    expect(asked[0]).toBe(BTC_ADDRESS_0)
-    expect(await spendable('https://other.example')).toBeUndefined()
+    expect([...asked]).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), refund.address])
+    // What one payment of them all carries: 11 virtual bytes of frame, 43 of the largest payee and 68 for each of three inputs, at 10 satoshis each.
+    expect(found === undefined ? undefined : await mostOf(btcMoneyOver(net), { asset: { code: 'BTC_0_1', asset: 'BTC' }, sources: found.sources, feeRate: 10 })).toBe(947_000n - (11n + 43n + 3n * 68n) * 10n)
   })
 
-  it('lists the pair and then each refund address, the receive address first, and leaves the refund addresses out for a receive address that is not the one the payments are given', async () => {
+  it('lies at the pair and then each refund address, the receive address first', async () => {
     const { service } = await walletFixture()
     const first = await paymentsFreshBitcoin(service)(ACCEPT, NEVER_STOPPED)
     const second = await paymentsFreshBitcoin(service)(ACCEPT, NEVER_STOPPED)
     if (!first.ok || !second.ok) throw new Error('no fresh address')
-    const listed = await paymentsBitcoinAddresses(service)(BTC_ADDRESS_0)
-    expect(listed).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), first.address, second.address])
-    expect(await paymentsBitcoinAddresses(service)('bc1qother')).toEqual(['bc1qother'])
-    expect(await paymentsSpendableAddresses(service)()).toEqual(listed)
+    const places = await placesOf(service)
+    expect(places?.paying.map((place) => place.address)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh')])
+    expect(places?.every.map((place) => place.address)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), first.address, second.address])
   })
 
   it('leaves out an index a site holds of its own, even when the state lists it, and the indexes of an Account that is not the built-in one', async () => {
@@ -206,45 +222,41 @@ describe('what a payment can spend of the Bitcoin the person holds', () => {
     expect(held).toBe(MAX_ADDRESSES)
     expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: [held as number, 3] } } }))).toMatchObject({ ok: true })
     expect(service.ownIndexes('BTC_0_1')).toEqual([3])
-    expect(paymentsRefundIndexes(service)).toEqual([3])
-    expect(await paymentsBitcoinAddresses(service)(BTC_ADDRESS_0)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), ownAddress(BIP84(3), 'p2wpkh')])
+    expect(await every(service)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), ownAddress(BIP84(3), 'p2wpkh')])
   })
 
-  it('lists no address twice, and reads at most the pair and the most refund addresses a wallet keeps', async () => {
+  it('lists no address twice, and the most places a wallet keeps fit in one question', async () => {
     const { service, triage } = await walletFixture()
     expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
     expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: [0, 1, 1] } } }))).toMatchObject({ ok: true })
-    expect(await paymentsSpendableAddresses(service)()).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), ownAddress(BIP84(1), 'p2wpkh')])
-    const names = Array.from({ length: 200 }, (_, at) => `addr${String(at)}`)
-    const asked: string[] = []
-    await confirmedCoinsOf(names, async (_fn, args) => { asked.push(String(args[0])); return [] })
-    expect(asked).toHaveLength(MAX_OWN_INDEXES + 2)
-    expect(asked[0]).toBe('addr0')
+    expect(await every(service)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), ownAddress(BIP84(1), 'p2wpkh')])
+    const most = Array.from({ length: MAX_OWN_INDEXES + 2 }, (_, at) => ({ path: 'm', address: `addr${String(at)}` }))
+    expect(await btcMoneyOver(NONE).holdings(most, ['BTC'])).toMatchObject({ ok: true })
   })
 
-  it('still holds the coins of the paying address when there are more refund addresses than the node\'s bucket allows reads of, a limited read being an address that holds nothing', async () => {
+  it('still holds the coins of the paying address when there are more refund addresses than the node\'s bucket allows reads of, and is then asked of the paying places alone', async () => {
     const { service, triage } = await walletFixture()
     expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
     const indexes = Array.from({ length: 80 }, (_, at) => at + 1)
     expect(triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: indexes } } }))).toMatchObject({ ok: true })
     // The bucket of a paying site on the node: 64 reads at once, and 8 more each second.
     let tokens = 64
-    let asked = 0
-    const net = () => async (_fn: string, args: readonly unknown[]): Promise<unknown> => {
-      asked += 1
+    const net: Net = async (_fn, args) => {
       if (tokens < 1) throw Object.assign(new Error('too many calls'), { code: 'limit' })
       tokens -= 1
-      return args[0] === BTC_ADDRESS_0 ? [COIN(40_000)] : []
+      return await Promise.resolve(args[0] === BTC_ADDRESS_0 ? [COIN(40_000)] : [])
     }
-    expect((await paymentsSpendableBitcoin(service, net)('https://shop.example'))?.units).toBe(40_000n)
-    expect(asked).toBe(82)
+    const found = await spendable(service, net)
+    expect(found?.units).toBe(40_000n)
+    expect(found?.sources.map((source) => source.address)).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh')])
   })
 
   it('is undefined when the wallet cannot name the addresses, and a failed read is not zero', async () => {
     const { service } = await walletFixture()
-    const named = { siteAddress: async () => ({ ok: false, reason: 'no-account' }) as const, accountOf: service.accountOf, ownIndexes: service.ownIndexes }
-    expect(await paymentsSpendableBitcoin(named, () => async () => [])('https://shop.example')).toBeUndefined()
-    await expect(paymentsSpendableBitcoin(service, () => async () => { throw new Error('no node') })('https://shop.example')).rejects.toThrow('no node')
-    expect(await confirmedCoinsOf(['x'], async () => 'not a list')).toEqual([])
+    const named = { siteAddress: async () => ({ ok: false, reason: 'no-account' }) as const, accountOf: service.accountOf, ownIndexes: service.ownIndexes, speller: service.speller }
+    expect(await placesOf(named)).toBeNull()
+    expect(await placesOf({ ...named, siteAddress: service.siteAddress, speller: () => ({ addressFromKey: async () => null }) })).toBeNull()
+    expect(await spendable(service, async () => { throw new Error('no node') })).toBeUndefined()
+    expect(await spendable(service, async () => await Promise.resolve('not a list'))).toBeUndefined()
   })
 })

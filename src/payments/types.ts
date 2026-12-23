@@ -44,21 +44,36 @@ export interface SupportedAsset {
   readonly decimals: number
 }
 
-/** The coins a holding of Bitcoin is made of: how many a payment of an amount takes decides what the network charges for it. */
-export interface HeldCoins {
-  /** Satoshis of each coin one payment can be built from. */
-  readonly sats: readonly number[]
-  /** The kind of address they sit at, which decides the size of an input and of the change. */
-  readonly kind: 'p2wpkh' | 'p2tr'
+/** Where a holding lies, as the Crypto of its coin is told it. */
+export interface HeldAt {
+  readonly path: string
+  readonly address: string
+  readonly format?: string
 }
 
 /** What the person holds in one asset. It never reaches a facilitator. */
 export interface Holding {
   readonly asset: AssetRef
   readonly balance: bigint
-  /** For Bitcoin, the coins `balance` is the sum of. Absent, the holding is priced as one coin of the whole balance. */
-  readonly coins?: HeldCoins
+  /** For a coin whose Crypto says what a payment of it can carry, the addresses `balance` lies at. */
+  readonly sources?: readonly HeldAt[]
 }
+
+/** What the planner asks the Crypto of a coin: the most units one payment can carry from `sources`, its network fee paid. It names no payee, which the planner does not know. */
+export interface Reach {
+  readonly asset: AssetRef
+  readonly sources: readonly HeldAt[]
+  /** The least the facilitator says the payment must pay the network, in the coin's own measure of it: handed to the Crypto, never reckoned with. */
+  readonly feeRate?: number
+  /** The size of the memo the payment carries. */
+  readonly memoBytes?: number
+  /** For a payment made after others, the units the one before it delivers to `sources`: it is then priced at the margin of a later leg (`LATER_LEG_FEE_MARGIN_PERCENT`). */
+  readonly arriving?: bigint
+}
+
+/** What the active Crypto of a coin says of an address as a payee of it. `unjudged`: no Crypto of the coin is on, or it did not answer, so nobody can say. */
+export type PayeeVerdict = 'payable' | 'refused' | 'unjudged'
+export type PayeeJudge = (asset: AssetRef, to: string) => Promise<PayeeVerdict>
 
 /** One way the payee can be paid, with the amount in that asset's own unit as a decimal string. */
 export interface PaymentAskAccept {
@@ -109,14 +124,14 @@ export interface LegFee {
 
 /**
  * What the network charges for the transactions of a leg paid from the person's holding, on top of `input`: the planner keeps it back, so a leg is offered
- * only when the person holds the input and also covers this. `gas` is the most the transactions can cost, in the asset the chain is paid in; `bitcoin` is the
- * rate the payment is built at, and what it costs follows from the coins it takes; `dataBytes` is the size of the one data output (a memo) the payment carries
- * besides its payee. Only the browser's own facilitators state it. A plain transfer of Ether states `contractAmount` too: what the same leg reserves when its payee is a
- * contract, which the quote cannot know because it names no payee; the planner takes one or the other and the leg it plans carries only `amount`.
+ * only when the person holds the input and also covers this. Every amount is what the active Crypto of the coin answered (`cost`). `gas` is the most the transactions can cost, in the
+ * asset the chain is paid in. `coins` is a payment made of what its addresses hold, which pays the network out of the asset it moves: `amount` is what the person is shown, and what it
+ * takes from the holding follows from the coins, which the Crypto is asked (`Reach`) with the least the facilitator wants paid and the size of the memo. `byPayee` is on a transfer whose
+ * cost depends on who is paid, which the quote cannot know because it names no payee: the planner asks again with the payee when that is, or may be, a contract.
  */
 export type NetworkCost =
-  | { readonly kind: 'gas', readonly asset: AssetRef, readonly amount: bigint, readonly contractAmount?: bigint }
-  | { readonly kind: 'bitcoin', readonly rate: number, readonly dataBytes?: number }
+  | { readonly kind: 'gas', readonly asset: AssetRef, readonly amount: bigint, readonly byPayee?: true }
+  | { readonly kind: 'coins', readonly amount: bigint, readonly feeRate?: number, readonly memoBytes?: number }
 
 /** Why a way to pay that the holding covers is not offered, though nothing it holds is short: the network fee could not be read, or the payee cannot be reached by a payment of several steps from here. */
 export const UNPRICED_REASONS = ['fee-unreadable', 'payee-contract', 'payee-unreadable', 'invoice-lapses'] as const

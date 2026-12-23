@@ -1,11 +1,12 @@
 // A JSON-RPC endpoint with a fixed chain, for the suites that read Ethereum through the verifier host: what a light client
-// would prove is here only what a table says, and a signed transaction is answered by its raw bytes. `ethRpcHandler` is the endpoint without a socket; `startEthRpcFixture` serves it
+// would prove is here only what a table says, a receipt it does not have is refused in the light client's recorded words, and a signed transaction is answered by its raw bytes. `ethRpcHandler` is the endpoint without a socket; `startEthRpcFixture` serves it
 // on loopback together with a gateway for the one offchain lookup it knows, which `ORIVON_TEST_ETH_RPC` points a test build at.
 
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { encodeErrorResult, decodeAbiParameters, keccak256, parseAbi } from 'viem'
 import type { Hex } from 'viem'
+import { NO_RECEIPT_WORDS, NO_TRANSACTION } from '../../src/packages/helios/integration/light-client/tests/recorded/transaction-answers.js'
 
 export const CHAIN_ID = '0x1'
 export const HEAD = '0x100'
@@ -119,8 +120,11 @@ export function ethRpcHandler (call: RpcCall, gateway = 'https://gateway.example
     case 'eth_gasPrice': return { result: '0x3b9aca00' }
     case 'eth_maxPriorityFeePerGas': return { result: '0x59682f00' }
     case 'eth_feeHistory': return { result: { oldestBlock: '0xff', baseFeePerGas: ['0x1', '0x1'], gasUsedRatio: [0.5] } }
-    case 'eth_getTransactionByHash': return { result: null }
-    case 'eth_getTransactionReceipt': return { result: params[0] === hashOfRaw(SEND_MINED) ? { transactionHash: params[0], blockHash: BLOCK_HASH, blockNumber: HEAD, status: '0x1', gasUsed: '0x5208', effectiveGasPrice: '0x3b9aca00', contractAddress: null, logs: [] } : null }
+    case 'eth_getTransactionByHash': return { result: NO_TRANSACTION }
+    case 'eth_getTransactionReceipt':
+      if (params[0] === hashOfRaw(SEND_MINED)) return { result: { transactionHash: params[0], blockHash: BLOCK_HASH, blockNumber: HEAD, status: '0x1', gasUsed: '0x5208', effectiveGasPrice: '0x3b9aca00', contractAddress: null, logs: [] } }
+      // Asked by a send that was told its nonce is too low, which asks the server itself: a server answers null where the light client fails.
+      return params[0] === hashOfRaw(SEND_OUTRUN) ? { result: null } : { error: { code: -32000, message: NO_RECEIPT_WORDS } }
     case 'eth_sendRawTransaction': return answerSend(String(params[0]))
     case 'eth_getLogs': return { result: [] }
     case 'eth_getProof': return { result: { address: params[0], balance: BALANCE, nonce: NONCE, codeHash: ZERO_HASH, storageHash: ZERO_HASH, accountProof: [], storageProof: [] } }

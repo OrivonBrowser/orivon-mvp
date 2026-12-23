@@ -8,12 +8,11 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { advanceTransfer } from '../../../main/payments/executors/chain-transfer.js'
-import { createCoinsPort, signPayment } from '../../../main/payments/executors/coins-transfer.js'
-import { createGraces } from '../../../main/payments/executors/executor.js'
-import type { LegState } from '../../../main/payments/executors/executor.js'
+import { confirmedLeg } from '../../../main/payments/executors/executor.js'
+import type { ConfirmedLeg, LegExecutor } from '../../../main/payments/executors/executor.js'
 import { createPlaceLedger } from '../../../main/payments/executors/place-ledger.js'
 import { BITCOIN_ASSET, LIGHTNING } from '../../../payments/assets.js'
+import { checkQuotedLeg } from '../../../payments/check-quote.js'
 import { validInvoice } from '../../../payments/tests/invoice-builder.js'
 import type { PaymentAsk } from '../../../payments/types.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
@@ -27,11 +26,13 @@ import type { RegtestWallet } from '../../../../test/support/pay-route-bitcoin-s
 import { confirmedRoute, keptPayments, outcomeOf, plannedRoutes, routeRunner } from '../../../../test/support/pay-route-support.js'
 import type { KeptLeg } from '../../../../test/support/pay-route-support.js'
 import { hostSwap } from '../../../../test/support/pay-channel-support.js'
+import { directExecutor, transferFacilitator } from '../../wallet/transfer/tests/transfer-facilitator.js'
 import { BOLTZ_CODE, BTC_READ_CODE, SWAP_DECLARATION, SWAP_DECLARATION_ID } from '../integration/declaration.js'
 import { createSwapRow } from '../integration/swap-row.js'
 import { boltzCode, boltzPorts, startHonestBoltz, SWAP_BLOCKS } from './pay-route-boltz.test-helpers.js'
 import type { HonestBoltz, MadeSwap, RefundsSeen } from './pay-route-boltz.test-helpers.js'
 import { seedWallet } from './pay-route-own-coins-support.js'
+import type { SeedWallet } from './pay-route-own-coins-support.js'
 
 const DEVNETS = skipReason()
 if (DEVNETS !== undefined) console.log(`[devnets] e2e-pay-boltz-route-devnets is skipped: ${DEVNETS}`)
@@ -46,6 +47,16 @@ function runContext (dir: string, logged: readonly string[], more: () => string 
     try { kept = JSON.stringify(keptPayments(dir)) } catch { /* no file yet */ }
     return `The runner logged: ${logged.join(' | ')}. It keeps: ${kept}. ${more()}`
   }
+}
+
+/** A plain payment of `amount` satoshis to `payee`, as the person confirmed it. */
+async function directLeg (payee: string, amount: bigint, payer: { readonly origin: string }): Promise<ConfirmedLeg> {
+  const facilitator = transferFacilitator({ payee: async () => 'payable', now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => null, bitcoinFeeRate: async () => 2 })
+  const request = { from: BITCOIN_ASSET, to: BITCOIN_ASSET, amount }
+  const [quoted] = await facilitator.quote(request)
+  const checked = checkQuotedLeg(quoted, request, facilitator, Date.now(), { maxQuoteLifetimeMs: 300_000 })
+  if (!('leg' in checked)) throw new Error(`the quote was dropped: ${checked.drop}`)
+  return confirmedLeg({ leg: checked.leg, prepared: await facilitator.prepare(checked.leg, { destination: payee }), destination: payee, payer })
 }
 
 describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoin regtest', () => {
@@ -85,6 +96,7 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
       row: createSwapRow({ refusal: (words: string) => Object.assign(new Error(words), { code: 'invalid' }) }, { network: 'regtest' }),
       codes: { [BOLTZ_CODE]: boltzCode(boltz.api), [BTC_READ_CODE]: wallet.reads },
       ports: boltzPorts(wallet, FRESH, refunds),
+      bitcoinKey: wallet.publicKey,
       nonces: createPlaceLedger()
     })
     const facilitators = [swapHost.facilitator]
@@ -178,22 +190,21 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     const payee = regtestKey(91).address
     const payer = { origin: 'https://shop.example' }
     const owed = 50_000n
-    const graces = createGraces(Date.now, () => performance.now())
+    const paying = (from: SeedWallet): LegExecutor => directExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => from.ports, source: from.source })
+    const direct = await directLeg(payee, owed, payer)
     const without = seedWallet(wallet, [])
     expect(await without.ports.btc.coins(without.main, signal)).toEqual([])
-    await expect(signPayment({ now: Date.now, graces, ...without.ports }, { payer, destination: payee, amount: owed }, signal)).rejects.toThrow(/does not hold enough/)
+    await expect(paying(without).start(direct, signal)).rejects.toThrow(/does not hold enough/)
 
     const person = seedWallet(wallet, [index])
     expect((await person.ports.btc.coins(person.main, signal)).map((coin) => [coin.address, BigInt(coin.sats)])).toEqual([[FRESH.address, refund[0]]])
-    const deps = { now: Date.now, graces, ...person.ports }
-    const sender = { now: Date.now, graces, places: createPlaceLedger(), port: createCoinsPort(deps) }
-    const paid = await signPayment(deps, { payer, destination: payee, amount: owed }, signal)
+    const executor = paying(person)
+    let leg = await executor.start(direct, signal)
     expect(person.requests.map((request) => request.ownIndexes)).toEqual([[index]])
-    let leg: LegState = { executor: 'facilitator-channel', phase: 'signed', network: 'bitcoin', payer: payer.origin, from: paid.from, signedHex: bytesToHex(paid.raw), txid: paid.txid, expected: { kind: 'bitcoin', to: payee, amount: owed.toString() }, signedAt: Date.now() }
-    leg = await advanceTransfer(sender, leg, signal)
+    leg = await executor.advance(leg, signal)
     expect(leg.phase).toBe('confirming')
     await (bitcoin as BitcoindEsplora).mine(1)
-    leg = await advanceTransfer(sender, leg, signal)
+    leg = await executor.advance(leg, signal)
     expect(leg.phase).toBe('done')
     expect(await heldAt(payee)).toBe(owed)
     expect(await wallet.esplora.utxos(FRESH.address)).toEqual([])

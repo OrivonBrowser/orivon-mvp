@@ -40,6 +40,8 @@ export interface MoveOrder {
   readonly move: Move
   readonly source: PayingSource
   readonly payer: Payer
+  /** The most the network may ask for it: a move that would cost more is not signed. Left out, the Crypto's own bounds are all there is. */
+  readonly most?: bigint
   /** Asked once the signature is made: throws when it came too late to be used, and then the place is not taken. */
   readonly inTime?: () => void
 }
@@ -52,6 +54,9 @@ export interface Line {
 
 /** The lowest place free for the next signature of a sequence that holds one turn of the ledger: each signature moves it past the place it took. */
 export interface Turn { floor: number }
+
+/** The words of the refusal for a step whose network fee rose past the margin its payment was planned with. */
+export const FEE_RISEN_WORDS = 'the network now asks more for a step than this payment was planned with'
 
 const unanswered = (words: string): never => { throw new LegError('unavailable', words) }
 
@@ -77,17 +82,17 @@ export const answered = <T>(answer: Answer<T>): T => answer.ok ? answer.value : 
 /** The Crypto of the coin of a payment, made for the paying site. */
 export const moneyOf = (money: MoneyFor, code: string, payer: Payer, signal: AbortSignal): CryptoMoney => money(code, payer.origin, signal) ?? unanswered('no Crypto of this coin is on')
 
-/** The operation a payment is signed by: the signature of a transaction, and nothing else a wallet answers. */
-function operationOf (built: Built, by: CryptoMoney['by']): CryptoOperation {
+/** The operation a payment is signed by: the signature of a transaction, and nothing else a wallet answers. `fee` is the most it may cost, as the Crypto states it. */
+function transactionOf (built: Built, by: CryptoMoney['by']): { readonly operation: CryptoOperation, readonly fee?: bigint } {
   if (!built.ok) return refusedMove(built, by)
-  return built.operation.name === 'signTransaction' ? built.operation : refuse(`${by.name} built something other than a transaction to sign`)
+  return built.operation.name === 'signTransaction' ? built : refuse(`${by.name} built something other than a transaction to sign`)
 }
 
 /**
  * What moves cost now. Asked before a turn is waited for, so that a fee that cannot be read or is above what Orivon pays, and a network that is not the move's, end the payment at once.
  */
 export async function costOf (money: CryptoMoney, moves: readonly Move[], source: PayingSource): Promise<{ readonly fee: bigint, readonly reserve: bigint }> {
-  const cost = answered(await money.cost(moves, source))
+  const cost = answered(await money.cost(moves))
   return cost.ok ? cost : refusedMove(cost, money.by)
 }
 
@@ -101,7 +106,8 @@ export async function signInLine (deps: MoveSignerDeps, order: MoveOrder, line: 
   const next = answered(await money.place({ name: 'signTransaction', args: [{ chainId: line.chainId }] }, source))
   if (next?.key !== wire) return refuse('the wallet is not on the network of this payment')
   const place = deps.places.free(line.key, Math.max(next.next, turn.floor))
-  const operation = operationOf(answered(await money.build(order.move, source, { place, spent: [], receive: source.receive, key: source.key })), money.by)
+  const { operation, fee } = transactionOf(answered(await money.build(order.move, source, { place, spent: [], receive: source.receive, key: source.key })), money.by)
+  if (order.most !== undefined && (fee ?? (await costOf(money, [order.move], source)).reserve) > order.most) throw new FeeOutOfBounds('too-high', FEE_RISEN_WORDS)
   const taken = answered(await money.place(operation, source))
   if (taken?.key !== wire || taken.given !== place) return refuse('the transaction does not take the place in line it was given')
   checkCancelled(signal)
@@ -127,9 +133,11 @@ export async function signOverCoins (deps: MoveSignerDeps, order: MoveOrder, sig
     checkCancelled(signal)
     return answered(await money.build(order.move, source, { place: null, spent: [...new Set(held.flatMap((send) => send.outpoints))], receive: source.receive, key: source.key }))
   }
+  // A send whose coins nobody named (a record of a version that did not keep them) cannot be built over: it is looked at like one the Crypto cannot build over.
+  const over = async (sends: readonly HeldSend[]): Promise<Built | undefined> => sends.some((send) => send.outpoints.length === 0) ? undefined : await build(sends)
   let held = mayStill()
-  let built = await build(held)
-  if (!built.ok && built.reason === 'held') {
+  let built = await over(held)
+  if (built === undefined || (!built.ok && built.reason === 'held')) {
     let freed = false
     for (const send of held) {
       const seen = await deps.fate(send.leg, signal)
@@ -140,10 +148,11 @@ export async function signOverCoins (deps: MoveSignerDeps, order: MoveOrder, sig
     }
     if (freed) {
       held = mayStill()
-      built = await build(held)
+      built = await over(held)
     }
   }
-  const operation = operationOf(built, money.by)
+  if (built === undefined) throw new UnresolvedSendError(false, UNRESOLVED_REFUSAL)
+  const { operation } = transactionOf(built, money.by)
   checkCancelled(signal)
   const signed = await deps.sign(code, operation, payer, signal)
   if (!replacesEvery(held, signed.spends ?? [])) throw new UnresolvedSendError(false, NOT_REPLACING_REFUSAL)

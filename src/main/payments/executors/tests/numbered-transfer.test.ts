@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { ethereumAsset } from '../../../../payments/assets.js'
-import { MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
+import { MAX_ETH_FEE_PER_GAS } from '../../../../packages/wallet/eth/money/fees.js'
 import { encodeTransfer } from '../../../../wallet/eth/eth-token-calls.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
@@ -100,6 +100,32 @@ describe('an Ether transfer', () => {
     expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
     r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
     expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', delivered: ONE_TENTH.toString() })
+  })
+
+  it('is done on a receipt too old for any node to check once 64 blocks lie on it and the checked count of its address has passed its nonce, says that nobody checked it, and frees the address', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.advance(await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal), r.signal)
+    const receipt = receiptOf(state.txid, 1)
+    r.eth.world.receipts.set(state.txid, { receipt, verified: false })
+    const at = async (count: number, on: number): Promise<LegState> => {
+      r.eth.world.count = count
+      Object.assign(r.eth.port, { head: receipt.blockNumber + on })
+      return state = await executor.advance(state, r.signal)
+    }
+    expect((await at(6, 63)).phase).toBe('broadcast')
+    expect((await at(5, 64)).phase).toBe('broadcast')
+    expect(await waitsForAddress(async (signal) => await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), signal), () => r.eth.world.signs)).toBe(true)
+    expect(await at(6, 64)).toMatchObject({ phase: 'done', unchecked: true, delivered: ONE_TENTH.toString() })
+    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(6)
+    // The word of a node nobody checked never says that a payment failed: the person would pay again.
+    const other = rig()
+    const failing = other.executor()
+    const sent = await failing.advance(await failing.start(await other.confirm(ask(ETH, ONE_TENTH), PAYEE), other.signal), other.signal)
+    other.eth.world.receipts.set(sent.txid, { receipt: receiptOf(sent.txid, 0), verified: false })
+    other.eth.world.count = 6
+    Object.assign(other.eth.port, { head: receipt.blockNumber + 1_000 })
+    expect((await failing.advance(sent, other.signal)).phase).toBe('broadcast')
   })
 
   it('a status-0 receipt never resolves done', async () => {

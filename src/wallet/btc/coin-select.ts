@@ -41,7 +41,7 @@ interface Usable {
   readonly effective: number
 }
 
-function usable (params: SelectParams): Usable[] {
+function usable (params: Pick<SelectParams, 'candidates' | 'feeRate'>): Usable[] {
   return params.candidates
     .map((candidate, index) => ({ index, sats: candidate.sats, effective: candidate.sats - feeFor(candidate.inputVBytes, params.feeRate) }))
     .filter((entry) => entry.effective > 0)
@@ -80,6 +80,15 @@ function exactSearch (pool: readonly Usable[], target: number, window: number, m
   }
   visit(0, 0, false)
   return found.picked
+}
+
+/**
+ * The most satoshis the recipients can receive from `params.candidates`, or 0: what the inputs `selectCoins` may take are worth once each has paid for its own spend, less the fee of the rest. A
+ * target of this selects, and one a satoshi over does not, since the search never looks past the largest `maxInputs` and accumulation takes them all. The change plays no part: with none left there is none.
+ */
+export function mostSelectable (params: Pick<SelectParams, 'candidates' | 'feeRate' | 'baseVBytes' | 'maxInputs'>): number {
+  const worth = usable(params).slice(0, params.maxInputs).reduce((sum, entry) => sum + entry.effective, 0)
+  return Math.max(0, worth - feeFor(params.baseVBytes, params.feeRate))
 }
 
 export function selectCoins (params: SelectParams): Selection {

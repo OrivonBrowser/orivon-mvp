@@ -27,7 +27,7 @@ import { installedOrigins, putBackHeldForTest, putBackInstalled } from './put-ba
 import { createTurns } from '../integrations/turns.js'
 import { withFirstPassWrites } from '../preinstalled/first-pass-writes.js'
 import { completeCarried } from '../preinstalled/carried-block.js'
-import { addsOf, carriedPacketsOf, isOfferedOnly, listedSites, pairedNamesOf, readListed, rowCarriesOf, shelfPackagesOf } from '../preinstalled/listed.js'
+import { addsOf, builtInCarriesOf, carriedPacketsOf, isOfferedOnly, listedSites, pairedNamesOf, readListed, rowCarriesOf, shelfPackagesOf } from '../preinstalled/listed.js'
 import { listedIconOf } from '../preinstalled/listed-icon.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
 import { createServed, withServed } from '../preinstalled/served.js'
@@ -68,7 +68,6 @@ import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues } from '../verifier/verifier-subsystem.js'
-import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
@@ -76,7 +75,6 @@ import { installIntegrationInstallTestHook } from './integration-install-test-ho
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
-import { ONE_CRYPTO_PATH } from '../wallet/one-path.js'
 import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 
 // What the rest of the browser takes from `../preinstalled/`, which only this file imports: how long web pages wait for the packets, the origins the build lists and the names of the preference files its packets list, which only read,
@@ -144,14 +142,12 @@ export const integrationInstallSubsystem: Subsystem = {
       // Where the capability kinds an integration declares are granted, under its principal, as a site's are.
       broker,
       provider: { fetchJson: netFetchJson },
-      onePath: ONE_CRYPTO_PATH,
       decoders,
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
       // A protocol row for a scheme Orivon defines (web3) is held to the vectors of that scheme's file, as it is to its module's.
       extraConformance: schemeConformance,
       // The contracts a name resolver declares are read through the person's own node, and only a proven answer counts.
-      chain: { provenRead: createRoutedProvenRead(standards.router) },
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedProvidersOf(ctx, standards, hostedWiring).hub, storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told the integration level of the content a node runs from before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
@@ -320,7 +316,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const served = createServed({ install: installDeps, turns, userData: ctx.app.getPath('userData'), sites: listed.packets, widgets })
     const declarations = (await reading).declarations
     const firstPass = addPackets()
-    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, listedIcon: listedIconOf(listed.packets), resolverRows, rowCarries: rowCarriesOf(), carriedPacket: carriedPacketsOf(listed.packets), firstPass, putBack })
+    publishIntegrationInstall(ctx, { ...install, ...withServed(install, served), listedDeclarations: declarations, listedIcon: listedIconOf(listed.packets), resolverRows, rowCarries: rowCarriesOf(), builtInCarries: builtInCarriesOf(), carriedPacket: carriedPacketsOf(listed.packets), firstPass, putBack })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     // Nothing is released when putting back failed: what the rows and records say is then in doubt.

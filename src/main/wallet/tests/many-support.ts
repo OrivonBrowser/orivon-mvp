@@ -25,6 +25,8 @@ export interface Asked {
   readonly abouts: unknown[]
   readonly soFar: (string | null)[]
   readonly struck: string[]
+  /** The call or the site each asking for the money that numbers a transaction's place was made for. */
+  readonly served: unknown[]
 }
 
 /** Changes what the Crypto answers to one call, for a Crypto that lies or fails. */
@@ -43,7 +45,7 @@ export function cryptoOver (fixture: WalletFixture, asked: Asked, twist: Twist =
   return createCryptoClient({ code: 'ETH_0_1', by: { id: 'fixture-crypto', name: 'Fixture coin' }, requires: coinRequires('ETH_0_1'), call, strike: (reason) => { asked.struck.push(reason) } })
 }
 
-export const newAsked = (): Asked => ({ together: [], alone: [], abouts: [], soFar: [], struck: [] })
+export const newAsked = (): Asked => ({ together: [], alone: [], abouts: [], soFar: [], struck: [], served: [] })
 
 export function depsOf (fixture: WalletFixture, asked: Asked, parties: ServedParties): ManyCallDeps & SessionDeps {
   const readStep: ManyCallDeps['readStep'] = async ({ crypto, request, keys, about }) => {
@@ -55,7 +57,7 @@ export function depsOf (fixture: WalletFixture, asked: Asked, parties: ServedPar
   const money = ethMoneyOver((fn, args) => fixture.reply.eth(fn, args), (reason) => { asked.struck.push(reason) })
   return {
     ...fixture.providerDeps,
-    cryptos: { ...fixture.providerDeps.cryptos!, placesFor: () => money },
+    cryptos: { ...fixture.providerDeps.cryptos!, placesFor: (_code, serving) => { asked.served.push(serving); return money } },
     partiesOf: () => parties,
     readStep,
     rate: async () => 'not rated'

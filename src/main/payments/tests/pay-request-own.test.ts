@@ -6,7 +6,7 @@ import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
 import type { OwnSendFacts } from '../../wallet/send-door.js'
 import { createPayRequests } from '../pay-request.js'
 import type { InternalBegin } from '../pay-request.js'
-import { readOffer } from '../pay-offer.js'
+import { goodOffer, PAYEES } from './payees.js'
 import type { PaymentEnd, PaymentSheetResult } from '../pay-sheet.js'
 
 const SITE = 'https://shop.example'
@@ -15,6 +15,8 @@ const REQUEST: PaymentRequest = { amount: { value: '0.5', unit: 'ETH' }, accepts
 const FACTS: OwnSendFacts = { rows: [{ label: 'Account', value: TO }], cautions: [], token: 'send-token' }
 
 const tick = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)); await new Promise((resolve) => setImmediate(resolve)) }
+
+const READ = await goodOffer(REQUEST, 1_800_000_000_000)
 
 function setup (over: { showsWallet?: boolean } = {}) {
   const tab = { name: 'tab' }
@@ -26,7 +28,7 @@ function setup (over: { showsWallet?: boolean } = {}) {
   const listeners = new Set<() => void>()
   const wallet = { shows: over.showsWallet !== false }
   const requests = createPayRequests({
-    isTab: (sender) => sender === tab,
+payee: () => PAYEES,     isTab: (sender) => sender === tab,
     watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
     servedUnprotected: async () => { trust.reads += 1; return true },
     showsWallet: () => wallet.shows,
@@ -44,16 +46,14 @@ function setup (over: { showsWallet?: boolean } = {}) {
     randomId: () => 'pay_1',
     log: () => {}
   })
-  const read = readOffer(REQUEST, 1_800_000_000_000)
-  if (!read.ok) throw new Error(read.message)
   const grants: PayGrant[] = []
   const never = new AbortController().signal
   const own = (over: Partial<InternalBegin> = {}) => requests.beginInternal({
-    origin: OWN_SEND_ORIGIN, sender: tab, offer: read.offer, ask: read.ask, own: FACTS,
+    origin: OWN_SEND_ORIGIN, sender: tab, offer: READ.offer, ask: READ.ask, own: FACTS,
     grant: async () => { const grant = { signal: never, release: vi.fn() } satisfies PayGrant; grants.push(grant); return grant },
     abandoned: never, ...over
   })
-  return { tab, input, shown, opened, trust, notices, listeners, wallet, requests, own, read, grants, never }
+  return { tab, input, shown, opened, trust, notices, listeners, wallet, requests, own, read: READ, grants, never }
 }
 
 describe('an own send at the gate', () => {

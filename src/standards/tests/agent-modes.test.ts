@@ -1,4 +1,4 @@
-// The table of what each mode does to a call of an AI agent, as the browser's gate and the built-in agent both read it from here.
+// The table of what each mode does to a call of an AI agent, as the browser's gate and the agent's package both read it from here.
 import { describe, expect, it } from 'vitest'
 import { AGENT_MODES } from '../../contracts/index.js'
 import type { AgentMode } from '../../contracts/index.js'

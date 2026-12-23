@@ -3,7 +3,7 @@
 **What lives here.** The floors for every call an AI agent makes through a code: the core decides, from the section of the group a
 function belongs to and its effect, whether the person must press for the call, and the agent's own code never decides it. The person
 may put each agent in a mode that answers some of those questions for them (section Modes). An
-agent is an integration whose registry row is of type `ai-agent`; the built-in agent and an installed one are alike. A site that
+agent is an integration whose registry row is of type `ai-agent`, whoever made it. A site that
 calls the same group keeps the rules it has, so nothing here touches a call whose caller is not such an agent.
 
 | File | Job |
@@ -11,7 +11,7 @@ calls the same group keeps the rules it has, so nothing here touches a call whos
 | `gate.ts` | Pure over its dependencies: `declare` (the plan), `admit` (a call), `end` (Stop). Asks one question at a time per agent, refuses past four waiting, and turns every no into the same `denied` |
 | `plan.ts` | Pure: reads a declared plan (`readPlan`), keeps the accepted one per agent, says which call it covers and when it ends (`PLAN_VALID_MS`) |
 | `plan-card.ts` | Pure: the card drawn for a plan, or for a call outside the plan, as a question the shell draws; the card that ends Plan mode has three presses |
-| `modes.ts` | Pure: the four modes (`manual`, `edits`, `plan`, `auto`), their words, and the table of what each does to a plan card (`planCardShown`) and to a composed read (`composedReadAsks`); what each does to a call (`callVerdict`) is [`../../standards/agent-modes.ts`](../../standards/agent-modes.ts), which the built-in agent reads to word its tools, re-exported here |
+| `modes.ts` | Pure: the four modes (`manual`, `edits`, `plan`, `auto`), their words, and the table of what each does to a plan card (`planCardShown`) and to a composed read (`composedReadAsks`); what each does to a call (`callVerdict`) is [`../../standards/agent-modes.ts`](../../standards/agent-modes.ts), which an agent may read to word its tools, re-exported here |
 | `answered-by-mode.ts` | `answeredByMode`: the one place that says whether Auto answers a question about an agent's call (`AUTO_ANSWERS`), counted |
 | `mode-store.ts` | Each agent's mode, by principal, kept in the profile (`agent-modes.json`), bounded and validated; Manual for anything it cannot read |
 | `agent-confirm.ts` | Pure: the confirmation sheet for one call, with the decoder's facts or the arguments in the shape language's words, and the agent's reason apart |
@@ -73,7 +73,7 @@ and the mode stays Plan. A refusal in Plan is `denied` like every no.
 ## Design notes
 
 **A mode skips the agent's questions, never the Account's or the payment's.** The Account's signing sheet (`../wallet/sign-flow.ts`, through
-`../wallet/code-providers.ts`), the payment sheet (`../payments/ask-payment.ts`) and the grant of a group are outside this folder and ask whoever the caller
+`../wallet/crypto-provider.ts`), the payment sheet (`../payments/ask-payment.ts`) and the grant of a group are outside this folder and ask whoever the caller
 is, so Auto lets the call past the floor and those still ask. The page reader and the sheet of a function its standard marks confirm each call ask `answeredByMode` where they would question the person about an agent's call, and Auto answers both. The answer is kept nowhere, so Manual asks about the same website or folder; a stored refusal still refuses. A plan the person never saw is not kept as accepted, so a later switch to Manual asks for it again; a mode is read at a call's turn, so a switch applies to calls waiting in the line.
 
 **The reason the agent gives is a label, not a fact.** The plan carries a short reason for each step; the sheet shows it apart
@@ -96,7 +96,7 @@ A third-party provider the person placed ahead of a built-in one answers a read 
 **The floor table and the plan limits are provisional.** Practice tests with real tasks settle which sections tire the person and
 which miss something; the table in `floors.ts` says why each section is where it is.
 
-**A plan covers a call by the function the call is, whoever makes it.** The built-in agent's `keep_site` tool makes `importBegin`, `importChunk`
+**A plan covers a call by the function the call is, whoever makes it.** The `keep_site` tool of the agent package ([`../../packages/agent/`](../../packages/agent/README.md)) makes `importBegin`, `importChunk`
 and `importEnd` of `IPFS_0_2` on the agent's behalf, and the gate sees three ordinary calls of an agent: the plan the person accepted covers
 them when it names those three functions, and a call no accepted plan covers is put to the person as a call outside the plan, each time a
 different function is first called. The plan names the functions, not the tool, because the card is drawn from the code's own definition and

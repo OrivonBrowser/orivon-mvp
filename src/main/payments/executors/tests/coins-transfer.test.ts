@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { BITCOIN_ASSET } from '../../../../payments/assets.js'
-import { MAX_BTC_FEE_RATE } from '../../../../payments/fees.js'
+import { MAX_BTC_FEE_RATE } from '../../../../packages/wallet/btc/money/fees.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { LegExecutor, LegState } from '../executor.js'

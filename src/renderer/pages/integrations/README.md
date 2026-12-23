@@ -69,7 +69,7 @@ where to turn it on.
 
 **The daily budget of a metered group is set where the integration is held.** The page of an integration lists the metered groups it
 holds in 'Daily limits' (`views/sections/budgets.ts`): the words main made ("12,000 of 200,000 tokens used today", or "12,000 tokens used today
-(no limit)", the calls refused) and a box that sets the budget. On the row of the AI agent that comes with the browser the box is empty while
+(no limit)", the calls refused) and a box that sets the budget. On the row of an integration the box is empty while
 it has no limit and says "No limit" where a number would be; a cleared box is sent as no limit, and the row of any other holder never takes an empty box. The row and its box are the ones Settings draws for a site and the Uses page of the site-info popup draws under a site's metered group (`../shared/budget-row.ts`); a number that is not
 a whole number inside the bounds main sent is never asked for, and the page reads the integration again after main answers, so the row
 shows the budget main holds.

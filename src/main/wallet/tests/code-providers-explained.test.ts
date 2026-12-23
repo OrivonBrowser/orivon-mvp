@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import type { MixProvider } from '../../../trust/score-mix.js'
 import { needsTwoPresses } from '../../shell/confirm-sheet/confirm-spec.js'
+import { FIXTURE_CRYPTO_NAME } from './one-path-support.js'
+import { toldWorld } from './told-world-support.js'
 import { ETH_ADDRESS_0, nextSheet, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -35,12 +37,17 @@ async function sheetOf (fixture: WalletFixture, to: string, data: Uint8Array, va
   return (await nextSheet(fixture)).spec
 }
 
+/** A wallet whose installed Crypto reads what the providers say: the test sets their say of `CONTRACT`. */
+const toldFixture = async (): Promise<WalletFixture> => (await toldWorld({ entries: [], providers: () => [] })).fixture
+const note = (words: string): string => `[sheet-words] ${FIXTURE_CRYPTO_NAME}: ${words}`
+
 describe('the sheet of a call to a contract no reader of the wallet\'s own claimed', () => {
-  it('shows what the provider says the function does, with the values read from the data, and names the provider', async () => {
-    const fixture = await walletFixture()
+  it('draws the provider\'s words under the provider\'s name, with the values the Crypto read from the data, and logs the Crypto\'s note', async () => {
+    const fixture = await toldFixture()
     fixture.scores.set(id(CONTRACT), 3)
     fixture.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [REGISTER] }])
     const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA)
+    expect(spec.readBy).toEqual({ name: FIXTURE_CRYPTO_NAME, level: null, quoted: true })
     expect(spec.facts.headline).toBe('Contract call to 0x7777...7777')
     expect(spec.facts.rows.some((row) => row.label === 'Data')).toBe(false)
     expect(spec.explained).toMatchObject({
@@ -51,35 +58,28 @@ describe('the sheet of a call to a contract no reader of the wallet\'s own claim
       movesValue: true,
       grantsPower: false
     })
-    expect(fixture.said).toEqual(['[sheet-words] explained by Attila; risk medium by flag'])
+    expect(fixture.said).toEqual([note('explained by Attila; risk medium by flag')])
   })
 
-  it('says in the log that the words were found by the contract\'s code, and why a copy\'s code was not read', async () => {
-    const found = await walletFixture()
+  it('logs that the contract was rated by its code, and why a copy\'s code was not read', async () => {
+    const found = await toldFixture()
     found.scores.set(id(CONTRACT), 3)
-    found.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [REGISTER] }])
     found.codes.set(id(CONTRACT), 'by-code')
     await sheetOf(found, CONTRACT, REGISTER_DATA)
-    expect(found.said).toEqual(['[sheet-words] explained by Attila; risk medium by flag; by code'])
-    const unread = await walletFixture()
+    expect(found.said).toContain('[sheet-words] rated by its code')
+    const unread = await toldFixture()
     unread.codes.set(id(CONTRACT), 'not-proven')
     await sheetOf(unread, CONTRACT, REGISTER_DATA)
-    expect(unread.said).toEqual(['[sheet-words] not explained: none; risk high by no-provider; no code id: not-proven'])
+    expect(unread.said).toContain('[sheet-words] no code id: not-proven')
   })
 
-  it('shows the sheet it showed before when no provider explains the function', async () => {
-    const fixture = await walletFixture()
-    const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA)
-    expect(spec.explained).toBeUndefined()
-    expect(spec.facts.headline).toBe(`Contract call (unknown function ${REGISTER.selector})`)
-    expect(spec.facts.rows.some((row) => row.label === 'Data')).toBe(true)
-    expect(spec.facts.chips).toEqual([])
-    expect(spec.risk).toBe('high')
-    expect(fixture.said).toEqual(['[sheet-words] not explained: none; risk high by no-provider'])
-  })
-
-  it('shows no words and says why when the providers name different signatures for the function', async () => {
-    const fixture = await walletFixture()
+  it('shows no words for a function no provider explains, and draws the caution when the providers disagree', async () => {
+    const silent = await sheetOf(await toldFixture(), CONTRACT, REGISTER_DATA)
+    expect(silent.explained).toBeUndefined()
+    expect(silent.facts.headline).toBe(`Contract call (unknown function ${REGISTER.selector})`)
+    expect(silent.facts.chips).toEqual([])
+    expect(silent.risk).toBe('high')
+    const fixture = await toldFixture()
     fixture.scores.set(id(CONTRACT), 3)
     fixture.explains.set(id(CONTRACT), [
       { by: 'Attila', functions: [REGISTER] },
@@ -87,25 +87,12 @@ describe('the sheet of a call to a contract no reader of the wallet\'s own claim
     ])
     const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA)
     expect(spec.explained).toBeUndefined()
-    expect(spec.facts.headline).toBe(`Contract call (unknown function ${REGISTER.selector})`)
-    expect(spec.facts.chips).toEqual([{ kind: 'caution', text: 'Your Web3 Score providers disagree on what this function is' }])
+    expect(spec.facts.chips).toEqual([{ kind: 'caution', text: 'Your Web3 Score providers disagree on what this function is', quoted: true }])
     expect(spec.risk).toBe('high')
-    expect(fixture.said).toEqual(['[sheet-words] not explained: disagree; risk high by disagree'])
-  })
-
-  it('shows no words and says why when the data does not fit the function the provider names', async () => {
-    const fixture = await walletFixture()
-    fixture.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [REGISTER] }])
-    const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA.subarray(0, REGISTER_DATA.length - 8))
-    expect(spec.explained).toBeUndefined()
-    expect(spec.facts.chips).toEqual([{ kind: 'caution', text: 'The data does not fit the function Attila names' }])
-    expect(fixture.said).toHaveLength(1)
-    expect(spec.risk).toBe('high')
-    expect(fixture.said[0]).toMatch(/^\[sheet-words\] not explained: no-fit \([a-z-]+\); risk high by [a-z-]+$/)
   })
 
   it('shows the operation score the providers gave, beside the risk', async () => {
-    const fixture = await walletFixture()
+    const fixture = await toldFixture()
     fixture.scores.set(id(CONTRACT), 3)
     fixture.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [{ ...REGISTER, movesValue: false }] }])
     const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA)
@@ -115,87 +102,33 @@ describe('the sheet of a call to a contract no reader of the wallet\'s own claim
 
 describe('the risk of the sheet of an explained call', () => {
   const PLAIN: ScoreFunction = { ...REGISTER, movesValue: false }
-  const explainedAt = async (level: number | undefined, functions: readonly ScoreFunction[] = [PLAIN], value?: string) => {
-    const fixture = await walletFixture()
+  const explainedAt = async (level: number | undefined, voices?: readonly MixProvider[]) => {
+    const fixture = await toldFixture()
     if (level !== undefined) fixture.scores.set(id(CONTRACT), level)
-    fixture.explains.set(id(CONTRACT), [{ by: 'Attila', functions }])
-    const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA, value)
+    fixture.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [PLAIN] }])
+    if (voices !== undefined) fixture.voices.set(id(CONTRACT), voices)
+    const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA)
     return { fixture, spec }
   }
 
-  it('is Low, with one press, when the provider explains the function with no flag and its level is 3', async () => {
-    const { fixture, spec } = await explainedAt(3)
-    expect(spec.risk).toBe('low')
-    expect(needsTwoPresses(spec)).toBe(false)
-    expect(fixture.said).toEqual(['[sheet-words] explained by Attila; risk low by agreed'])
+  it('asks at the risk the Crypto says: one press for Low, two for High', async () => {
+    const low = await explainedAt(3)
+    expect(low.spec.risk).toBe('low')
+    expect(needsTwoPresses(low.spec)).toBe(false)
+    const high = await explainedAt(1)
+    expect(high.spec.risk).toBe('high')
+    expect(needsTwoPresses(high.spec)).toBe(true)
   })
 
-  it('is Medium, with one press, when the provider says the call moves value or grants power', async () => {
-    for (const flagged of [{ ...PLAIN, movesValue: true }, { ...PLAIN, grantsPower: true }]) {
-      const { fixture, spec } = await explainedAt(3, [flagged])
-      expect(spec.risk).toBe('medium')
-      expect(needsTwoPresses(spec)).toBe(false)
-      expect(fixture.said).toEqual(['[sheet-words] explained by Attila; risk medium by flag'])
-    }
-  })
-
-  it('is Medium when the transaction sends coin, although the provider flags nothing', async () => {
-    const { fixture, spec } = await explainedAt(3, [PLAIN], '0xde0b6b3a7640000')
-    expect(spec.risk).toBe('medium')
-    expect(fixture.said).toEqual(['[sheet-words] explained by Attila; risk medium by flag'])
-  })
-
-  it('is Medium at level 2, and when the entry holds a key this client does not know', async () => {
-    const low = await explainedAt(2)
-    expect(low.spec.risk).toBe('medium')
-    expect(low.fixture.said).toEqual(['[sheet-words] explained by Attila; risk medium by level-2'])
-    const unknown = await explainedAt(3, [{ ...PLAIN, unknownKey: true }])
-    expect(unknown.spec.risk).toBe('medium')
-    expect(unknown.fixture.said).toEqual(['[sheet-words] explained by Attila; risk medium by unknown-key'])
-  })
-
-  it('is High, with two presses, at level 1 and where the contract has no level', async () => {
-    const one = await explainedAt(1)
-    expect(one.spec.risk).toBe('high')
-    expect(needsTwoPresses(one.spec)).toBe(true)
-    expect(one.fixture.said).toEqual(['[sheet-words] explained by Attila; risk high by level-low'])
-    const none = await explainedAt(undefined)
-    expect(none.spec.risk).toBe('high')
-    expect(none.fixture.said).toEqual(['[sheet-words] explained by Attila; risk high by not-judged'])
-  })
-
-  it('is High when another provider was asked and has not answered, could not be reached, has no score, or does not explain the function', async () => {
+  it('hands the Crypto what each provider said of the contract, so one that has not judged it keeps the call High', async () => {
     const attila = { name: 'Attila', first: true, says: { level: 3 } }
     const cases: Array<[MixProvider['says'], string]> = [['asking', 'pending'], ['no-answer', 'unreachable'], ['not-judged', 'not-judged'], [{ level: 3 }, 'some-silent']]
     for (const [answer, row] of cases) {
-      const fixture = await walletFixture()
-      fixture.scores.set(id(CONTRACT), 3)
-      fixture.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [PLAIN] }])
-      fixture.voices.set(id(CONTRACT), [attila, { name: 'Kann', first: false, says: answer }])
-      const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA)
+      const { fixture, spec } = await explainedAt(3, [attila, { name: 'Kann', first: false, says: answer }])
       expect(spec.risk).toBe('high')
       expect(needsTwoPresses(spec)).toBe(true)
-      expect(fixture.said).toEqual([`[sheet-words] explained by Attila; risk high by ${row}`])
+      expect(fixture.said).toEqual([note(`explained by Attila; risk high by ${row}`)])
     }
-  })
-
-  it('is Low when both providers that were asked judged the contract and explain the function the same way', async () => {
-    const fixture = await walletFixture()
-    fixture.scores.set(id(CONTRACT), 3)
-    fixture.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [PLAIN] }, { by: 'Kann', functions: [{ ...PLAIN, does: 'Buys a name' }] }])
-    const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA)
-    expect(spec.risk).toBe('low')
-    expect(fixture.said).toEqual(['[sheet-words] explained by Attila; risk low by agreed'])
-  })
-
-  it('stays High for a call nobody explains, and for one the data does not fit', async () => {
-    const fixture = await walletFixture()
-    fixture.scores.set(id(CONTRACT), 5)
-    expect((await sheetOf(fixture, CONTRACT, REGISTER_DATA)).risk).toBe('high')
-    const short = await walletFixture()
-    short.scores.set(id(CONTRACT), 5)
-    short.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [PLAIN] }])
-    expect((await sheetOf(short, CONTRACT, REGISTER_DATA.subarray(0, REGISTER_DATA.length - 8))).risk).toBe('high')
   })
 })
 

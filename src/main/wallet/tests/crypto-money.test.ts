@@ -42,6 +42,40 @@ const accountKey = async (ask: { path: string }): Promise<Uint8Array> => publicK
 const context = { place: null, spent: [] as string[], receive: RECEIVE, key: accountKey }
 const pay = (amount: number) => ({ kind: 'transfer' as const, asset: 'BTC', to: BTC_PAYEE, amount: String(amount) })
 
+describe('what a payment can carry, and the keys it is built from, through the client', () => {
+  const sources = [{ path: BTC_FROM.path, address: BTC_FROM.address }]
+
+  it('is the Crypto\'s own number in the shape of the standard, now and for a later payment, and is not asked without a source', async () => {
+    const money = bitcoin(world([coin(100_000)]))
+    const deposit = { kind: 'deposit' as const, amount: '1', feeRate: '10' }
+    const most = async (from?: typeof sources, later?: { arriving: bigint, margin: number }) => { const cost = await money.cost([deposit], from, later); return cost.ok && cost.value.ok ? cost.value.most : 'refused' }
+    // 11 virtual bytes of frame, 43 of the largest payee, 68 for each input.
+    expect(await most(sources)).toBe(100_000n - (11n + 43n + 68n) * 10n)
+    expect(await most(sources, { arriving: 40_000n, margin: 50 })).toBe(140_000n - (11n + 43n + 2n * 68n) * 15n)
+    expect(await most()).toBeUndefined()
+  })
+
+  it('counts a most that is no number, or one nobody asked for, against the Crypto', async () => {
+    const strikes: string[] = []
+    const saying = (most: unknown) => client('BTC_0_1', async () => await Promise.resolve({ ok: true, fee: '1', reserve: '1', most }), strikes)
+    expect(await saying('-1').cost([pay(1)], sources)).toEqual({ ok: false, reason: 'failed' })
+    expect(await saying(5).cost([pay(1)], sources)).toEqual({ ok: false, reason: 'failed' })
+    expect(await saying('5').cost([pay(1)])).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toHaveLength(3)
+  })
+
+  it('names the keys the Crypto asks for before it reads a node, holds them to the lists of the code, and none for a Crypto that asks for none', async () => {
+    const w = world()
+    w.broken.add(BTC_FROM.address)
+    expect(await bitcoin(w).payingKeys('BTC', BTC_FROM)).toEqual({ ok: true, value: [{ scheme: 'secp256k1-ecdsa', path: BIP84(0) }, { scheme: 'secp256k1-ecdsa', path: BIP84(0, 1) }] })
+    const strikes: string[] = []
+    const answering = (reply: unknown) => client('BTC_0_1', async () => await Promise.resolve(reply), strikes)
+    expect(await answering({ ok: true, kind: 'keys', keys: [{ scheme: 'secp256k1-ecdsa', path: "m/44'/60'/0'/0/0" }] }).payingKeys('BTC', BTC_FROM)).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toHaveLength(1)
+    expect(await answering({ ok: false, reason: 'fee-short' }).payingKeys('BTC', BTC_FROM)).toEqual({ ok: true, value: [] })
+  })
+})
+
 describe('a Bitcoin payment built through the client', () => {
   it('spends a coin at the receive address of index 90, whose key the browser hands unasked with the ones the Crypto asks for', async () => {
     const far = coin(500_000, 90)
@@ -57,7 +91,7 @@ describe('a Bitcoin payment built through the client', () => {
     const built = await bitcoin(world([coin(1_000)])).build(pay(500_000), BTC_FROM, context)
     expect(built).toEqual({ ok: true, value: { ok: false, reason: 'fee-short', words: expect.stringContaining('does not hold enough') as string } })
     const saying = (reason: unknown) => createCryptoMoney({ code: 'BTC_0_1', by: { id: 'x', name: 'X' }, requires: BTC_REQUIRES, call: async () => ({ ok: false, reason }), strike: () => {} })
-    expect(await saying('held').cost([pay(1)], BTC_FROM)).toEqual({ ok: true, value: { ok: false, reason: 'held' } })
+    expect(await saying('held').cost([pay(1)])).toEqual({ ok: true, value: { ok: false, reason: 'held' } })
     for (const odd of ['dead', 7, undefined]) expect(await saying(odd).build(pay(1), BTC_FROM, context)).toEqual({ ok: true, value: { ok: false, reason: 'other' } })
   })
 
@@ -106,6 +140,19 @@ describe('the money of the Ethereum Crypto', () => {
   const proven: NodeRead = { code: 'ETH_NET_0_1', provider: 'n1', proof: true, proven: true }
   const source = [{ path: ETH_FROM.path, address: ETH_FROM.address }]
 
+  it('says beside an unproven look that some of its reads were proven only when the router saw one, whatever the Crypto says', async () => {
+    const of = async (reads: readonly NodeRead[], more: object = {}): Promise<unknown> => {
+      const money = client('ETH_0_1', async (_fn, _args, told) => { for (const read of reads) told?.({ ...read, depth: 2 }); return { state: 'mined', proven: false, have: 70, need: 64, ...more } }, [])
+      const seen = await money.look('0xab', '02', null)
+      return seen.ok ? seen.value.partlyProven : seen.reason
+    }
+    expect(await of([proven, { ...proven, proven: false }])).toBe(true)
+    expect(await of([{ ...proven, proven: false }])).toBeUndefined()
+    expect(await of([{ ...proven, proof: false }])).toBeUndefined()
+    expect(await of([])).toBeUndefined()
+    expect(await of([], { partlyProven: true })).not.toBe(true)
+  })
+
   it('labels a holding proven only when the router saw every proof-asked read proven', async () => {
     const of = async (reads: readonly NodeRead[]) => {
       const held = await ethereum(reads).holdings(source, ['ETH'])
@@ -121,7 +168,7 @@ describe('the money of the Ethereum Crypto', () => {
     expect(await eth.recipient('ETH', ETH_PAYEE)).toMatchObject({ ok: true, value: { ok: true, id: expect.stringContaining('caip10:eip155:1:') as string } })
     expect(await eth.recipient('ETH', 'name.eth')).toEqual({ ok: true, value: { ok: false } })
     const move = { kind: 'transfer' as const, asset: 'ETH', to: ETH_PAYEE, amount: '1' }
-    expect(await eth.cost([move], ETH_FROM)).toMatchObject({ ok: true, value: { ok: true } })
+    expect(await eth.cost([move])).toMatchObject({ ok: true, value: { ok: true } })
     expect(await eth.place({ name: 'signTransaction', args: [{ to: ETH_PAYEE }] }, ETH_FROM)).toEqual({ ok: true, value: { key: 'eip155:1', next: 5 } })
     expect(await eth.build(move, ETH_FROM, { place: 5, spent: [], receive: [], key: async () => null })).toMatchObject({ ok: true, value: { ok: true, operation: { name: 'signTransaction' } } })
   })
@@ -144,7 +191,7 @@ describe('an answer that is not one', () => {
     ['holdings of an asset not asked for', async (money) => await money.holdings([{ path: 'm', address: 'a' }], ['BTC']), [{ asset: 'ETH', units: '1', proven: false }]],
     ['holdings spendable above the balance', async (money) => await money.holdings([{ path: 'm', address: 'a' }], ['BTC']), [{ asset: 'BTC', units: '1', spendable: '2', proven: false }]],
     ['a negative amount', async (money) => await money.holdings([{ path: 'm', address: 'a' }], ['BTC']), [{ asset: 'BTC', units: '-1', proven: false }]],
-    ['a cost with no fee', async (money) => await money.cost([pay(1)], BTC_FROM), { ok: true }],
+    ['a cost with no fee', async (money) => await money.cost([pay(1)]), { ok: true }],
     ['a place with no next', async (money) => await money.place({ name: 'x', args: [] }, BTC_FROM), { key: 'a' }],
     ['a built operation that is not one', async (money) => await money.build(pay(1), BTC_FROM, context), { ok: true, operation: 'nonsense' }],
     ['a state it has not', async (money) => await money.look('a', '00', null), { state: 'dead', proven: false }]

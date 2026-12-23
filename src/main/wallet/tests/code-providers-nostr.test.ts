@@ -7,7 +7,7 @@ const event = (content: string, kind = 1, tags: string[][] = []) => ({ createdAt
 
 describe('the key of NOSTR_0_1', () => {
   it('answers the public key of the NIP-06 account in both spellings', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     const answer = await fixture.call('NOSTR_0_1', 'getPublicKey', [], { tab: fixture.newTab(1) }) as { hex: string, npub: string }
     expect(answer.hex).toMatch(/^[0-9a-f]{64}$/)
     expect(npubOf(Uint8Array.from(answer.hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16)))).toBe(answer.npub)
@@ -16,7 +16,7 @@ describe('the key of NOSTR_0_1', () => {
 
 describe('a Nostr event', () => {
   it('is asked every time, a routine note as low, and answered signed with the caller\'s key', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     const key = await fixture.call('NOSTR_0_1', 'getPublicKey', [], { tab }) as { hex: string }
@@ -30,7 +30,7 @@ describe('a Nostr event', () => {
   })
 
   it('logs nothing of a private chat message\'s text, signed or rejected', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     const tab = fixture.newTab(1)
     const chat = event('a line only the peer may read', 14)
     fixture.auto.answer = 'confirm'
@@ -43,14 +43,14 @@ describe('a Nostr event', () => {
   })
 
   it('is high when a note of a routine kind carries a delegation tag', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     await fixture.call('NOSTR_0_1', 'signEvent', [event('hello', 1, [['delegation', 'ab'.repeat(32), 'kind=1', 'cd'.repeat(32)]])], { tab: fixture.newTab(1) })
     expect(fixture.sheets[0]?.spec.risk).toBe('high')
   })
 
   it('is rejected, signing nothing, when the person rejects', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'reject'
     expect(await codeOf(fixture.call('NOSTR_0_1', 'signEvent', [event('hello')], { tab: fixture.newTab(1) }))).toBe('denied')
     expect(fixture.operate).not.toHaveBeenCalled()
@@ -59,7 +59,7 @@ describe('a Nostr event', () => {
 
 describe('a private message', () => {
   it('is encrypted by the Account after Confirm, and the log line holds neither text', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const secret = 'meet me at noon, tell nobody'
     const payload = await fixture.call('NOSTR_0_1', 'nip44Encrypt', [PEER, secret], { tab: fixture.newTab(1) }) as string
@@ -75,7 +75,7 @@ describe('a private message', () => {
   })
 
   it('is read by the Account after Confirm, as its own group of the module, with the sheet saying the text stays hidden', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     const payload = await fixture.call('NOSTR_0_1', 'nip44Encrypt', [PEER, 'a note to myself'], { tab }) as string
@@ -90,7 +90,7 @@ describe('a private message', () => {
   })
 
   it('asks every time and answers nothing when rejected', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'reject'
     expect(await codeOf(fixture.call('NOSTR_0_1', 'nip44Encrypt', [PEER, 'x'], { tab: fixture.newTab(1) }))).toBe('denied')
     expect(fixture.cipher).not.toHaveBeenCalled()

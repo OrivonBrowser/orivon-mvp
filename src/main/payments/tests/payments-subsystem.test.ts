@@ -12,8 +12,11 @@ import { mainIndexes } from '../../wallet/holdings.js'
 import { createDeriver } from '../../wallet/wallet-addresses.js'
 import { compatibleAccounts } from '../../../wallet/triage.js'
 import { lineOf, AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
-import { paymentsFreshBitcoin, paymentsSpendableAddresses } from '../../wallet/bitcoin-own-coins.js'
+import { paymentsFreshAddress } from '../../wallet/fresh-address.js'
+import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { btcMoneyOver, coinsAt, heldCoins, mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
+import { rigMoney } from '../executors/tests/rig-money.js'
 import { publishWalletReaders } from '../../wallet/wallet-readers.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
@@ -22,6 +25,8 @@ import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
 import { MULTICALL3 } from '../../../trust/payment-pins.js'
 import { PINNED_TOKENS } from '../../../../test/support/recorded-coin-pins.js'
+
+const paymentsFreshBitcoin = (service: Parameters<typeof paymentsFreshAddress>[0]): ReturnType<typeof paymentsFreshAddress> => paymentsFreshAddress(service, 'BTC_0_1', 'Bitcoin')
 
 const SITE = 'https://shop.eth'
 const ACCEPT = (): undefined => undefined
@@ -40,9 +45,6 @@ function services (over: Partial<PaymentsOptions> = {}) {
         return await (row[fn] as (...given: unknown[]) => Promise<unknown>)({ use: async () => ({ chainId: async () => 1 }) }, ...args)
       }
       if (fn === 'chainId') return 1
-      if (fn === 'gasPrice') return '0x77359400'
-      if (fn === 'maxPriorityFeePerGas') return '0x3b9aca00'
-      if (fn === 'estimateFees') return { fastest: 20, fast: 12, normal: 8, economy: 1 }
       throw fail('unavailable', 'no')
     }) as never,
     provenRead: () => undefined,
@@ -58,6 +60,14 @@ function services (over: Partial<PaymentsOptions> = {}) {
   }
   return { services: createPaymentsServices(options), asked }
 }
+
+/** The receive address the payments are given and its change address, and the wallet's own word for the first. */
+const PAYING = [ownAddress(BIP84(0), 'p2wpkh'), ownAddress(BIP84(0, 1), 'p2wpkh')] as const
+const walletAnswers = (async (_principal: string, _code: string, fn: string) => {
+  if (fn === 'getAddresses') return [PAYING[0]]
+  if (fn === 'getBalance') return '0x0'
+  throw fail('unavailable', 'no')
+}) as never
 
 /** The wallet's readers as the codes install publishes them; a payment's holdings ask the service alone. */
 const readersOf = (service: WalletReaders['service']) => ({ service, holdings: {} as never, assets: () => [], title: (code: string) => code })
@@ -89,15 +99,33 @@ describe('the payments services', () => {
     })
   })
 
-  it('offers the added transfer integration, whose quote reads the chain and the fees as the payments principal for the paying site', async () => {
-    const r = services()
+  /** The wallet package's own Cryptos over a node at 2 gwei with a tip of 1, and 12 satoshis per virtual byte, where every address of `contracts` holds code. */
+  const cryptos = (served: string[], contracts: readonly string[] = []): PaymentsOptions['money'] => rigMoney(() => ({
+    eth: { chainId: async () => 1, fees: async () => ({ maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }), code: async (address: string) => contracts.includes(address) ? Uint8Array.of(1) : new Uint8Array() },
+    btc: { feeRate: async () => 12 }
+  } as never), (_code, _fn, payer) => { served.push(payer) })
+
+  it('prices a transfer to an address by what is there, as the Crypto of the coin answers for the paying site, and says nothing while no Crypto of it is on', async () => {
+    const [account, contract] = ['0x1111111111111111111111111111111111111111', '0x2222222222222222222222222222222222222222']
+    const served: string[] = []
+    const { transferCost } = services({ money: cryptos(served, [contract]) }).services
+    expect(await transferCost(SITE, ETH_ASSET, account)).toBe(26_250n * 3_000_000_000n)
+    expect(await transferCost(SITE, ETH_ASSET, contract)).toBe(150_000n * 3_000_000_000n)
+    expect(served).toEqual([SITE, SITE])
+    expect(await services().services.transferCost(SITE, ETH_ASSET, account)).toBeUndefined()
+  })
+
+  it('offers the added transfer integration, whose quote reads the chain as the payments principal, and is priced by the coins\' Cryptos, for the paying site', async () => {
+    const served: string[] = []
+    const r = services({ money: cryptos(served) })
     const [facilitator] = r.services.facilitators(SITE)
     expect(facilitator?.id).toBe(TRANSFER_ID)
     const quoted = await facilitator?.quote({ from: { code: 'ETH_0_1', asset: 'ETH' }, to: { code: 'ETH_0_1', asset: 'ETH' }, amount: 10n ** 17n })
     expect(quoted).toHaveLength(1)
     const btc = await facilitator?.quote({ from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'BTC_0_1', asset: 'BTC' }, amount: 1000n })
     expect(btc).toHaveLength(1)
-    expect(r.asked.length).toBeGreaterThan(2)
+    expect(served).toEqual([SITE, SITE])
+    expect(r.asked.length).toBeGreaterThan(1)
     for (const call of r.asked) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })
     expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(r.services.executorFor(TRANSFER_ID)?.id).toBe('facilitator-channel')
@@ -178,24 +206,19 @@ describe('what the person holds for a payment, after a refund went to an address
     expect(await wallet.service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
     expect(wallet.triage.edit((state) => allocateGroup(state, { id: 'site', label: 'site', codes: ['BTC_0_1'] }))).toMatchObject({ ok: true })
     const refund = await paymentsFreshBitcoin(wallet.service)(ACCEPT, NEVER_STOPPED)
-    const own = await paymentsSpendableAddresses(wallet.service)()
-    if (!refund.ok || own === null) throw new Error('the wallet gave no addresses')
+    if (!refund.ok) throw new Error('the wallet gave no address')
     expect(refund.path).toBe("m/84'/0'/0'/0/21")
-    const coins = new Map<string, number>([[own[0] as string, 40_000], [own[1] as string, 7_000], [refund.address, 900_000]])
-    const callInternal = (async (_principal: string, code: string, fn: string, args: readonly unknown[]) => {
-      if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') {
-        const sats = coins.get(String(args[0]))
-        return sats === undefined ? [] : [{ txid: 'ab'.repeat(32), index: 0, sats, height: 1 }]
-      }
-      if (fn === 'getBalance') return '0x0'
-      throw fail('unavailable', 'no')
-    }) as never
+    const coins = new Map<string, number>([[PAYING[0], 40_000], [PAYING[1], 7_000], [refund.address, 900_000]])
+    const money = btcMoneyOver(async (_fn, args) => {
+      const at = [...coins.keys()].indexOf(String(args[0]))
+      return await Promise.resolve(at < 0 ? [] : [{ txid: String(at + 1).padStart(64, '0'), index: 0, sats: [...coins.values()][at], height: 1 }])
+    })
     const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
-      const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
+      const r = services({ readers: () => readers, callInternal: () => walletAnswers, money: () => money, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n, coins: { kind: 'p2wpkh', sats: [900_000, 40_000, 7_000] } }])
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 947_000n, sources: [{ path: BIP84(0), address: PAYING[0], format: 'p2wpkh' }, { path: BIP84(0, 1), address: PAYING[1], format: 'p2wpkh' }, { path: refund.path, address: refund.address, format: 'p2wpkh' }] }])
 
       // The popover's total reads the receive addresses, the refund's among them; the change address is spendable and is not one of them.
       const sources = await wallet.service.sources()
@@ -205,7 +228,7 @@ describe('what the person holds for a payment, after a refund went to an address
       const derive = createDeriver(sources, { entryId: offer.entryId, accountId: offer.summary.id }, account, wallet.service.speller)
       const read = await Promise.all(mainIndexes(wallet.triage.state(), 'BTC_0_1').map(async (index) => (await derive('BTC_0_1', index))?.address))
       expect(read).toContain(refund.address)
-      expect(read).not.toContain(own[1])
+      expect(read).not.toContain(PAYING[1])
 
       const route = (): ReturnType<typeof quoter> => quoter('thorchain', [pair(BTC_ASSET, USDC)], (request) => [quoted(request, { input: 100_000n })])
       const planned = async (holdings: typeof held) => (await composeRoutes({ ask: ASK, supported: SUPPORTED, now: PLAN_NOW, quoters: [route()], holdings })).routes
@@ -216,7 +239,7 @@ describe('what the person holds for a payment, after a refund went to an address
     }
   })
 
-  it('counts no more of thirty small refund coins than one payment can prove and fit, so no route is offered that the build would refuse, and gives each node read its own deadline', async () => {
+  it('counts no more of thirty small refund coins than one payment can prove and fit, so no route is offered that the build would refuse', async () => {
     const wallet = await walletFixture()
     expect(await wallet.service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
     const refunds: string[] = []
@@ -226,25 +249,18 @@ describe('what the person holds for a payment, after a refund went to an address
       refunds.push(fresh.address)
     }
     const sats = new Map(refunds.map((address, at) => [address, 10_000 + at * 100] as const))
-    const signals: AbortSignal[] = []
-    const callInternal = (async (_principal: string, code: string, fn: string, args: readonly unknown[], options: { signal?: AbortSignal }) => {
-      if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') {
-        if (options.signal !== undefined) signals.push(options.signal)
-        const found = sats.get(String(args[0]))
-        return found === undefined ? [] : [{ txid: String(refunds.indexOf(String(args[0])) + 1).padStart(64, '0'), index: 0, sats: found, height: 1 }]
-      }
-      if (fn === 'getBalance') return '0x0'
-      throw fail('unavailable', 'no')
-    }) as never
+    const money = btcMoneyOver(async (_fn, args) => {
+      const found = sats.get(String(args[0]))
+      return await Promise.resolve(found === undefined ? [] : [{ txid: String(refunds.indexOf(String(args[0])) + 1).padStart(64, '0'), index: 0, sats: found, height: 1 }])
+    })
     const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
-      const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state })
+      const r = services({ readers: () => readers, callInternal: () => walletAnswers, money: () => money, triage: wallet.triage.state })
       const held = await r.services.holdings(SITE)
       const largest = [...sats.values()].sort((a, b) => b - a).slice(0, 25).reduce((sum, value) => sum + BigInt(value), 0n)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: largest, coins: { kind: 'p2wpkh', sats: [...sats.values()].sort((a, b) => b - a).slice(0, 25) } }])
-      expect(new Set(signals).size).toBe(signals.length)
-      expect(signals.length).toBeGreaterThanOrEqual(32)
+      expect(held).toMatchObject([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: largest }])
+      expect(held[0]?.sources).toHaveLength(32)
 
       const route = (input: bigint): ReturnType<typeof quoter> => quoter('thorchain', [pair(BTC_ASSET, USDC)], (request) => [quoted(request, { input })])
       const planned = async (input: bigint) => (await composeRoutes({ ask: ASK, supported: SUPPORTED, now: PLAN_NOW, quoters: [route(input)], holdings: held })).routes
@@ -255,51 +271,32 @@ describe('what the person holds for a payment, after a refund went to an address
     }
   })
 
-  it('gives the whole read of the coins one budget: refund addresses that a slow node has not answered by then hold nothing, and the paying address\'s own coins are held', async () => {
+  it('gives the whole read of the coins one budget: when a slow node has not answered for every refund address by then they hold nothing, and the paying address\'s own coins are held', async () => {
     const wallet = await walletFixture()
     expect(await wallet.service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
     const indexes = Array.from({ length: 80 }, (_, at) => at + 1)
     expect(wallet.triage.edit((state) => ({ ok: true, state: { ...state, ownIndexes: { BTC_0_1: indexes } } }))).toMatchObject({ ok: true })
-    const paying = (await paymentsSpendableAddresses(wallet.service)())?.slice(0, 2)
-    if (paying === undefined) throw new Error('the wallet gave no addresses')
     let asked = 0
     let answered = 0
-    let askedAfterTheBudget = 0
-    const callInternal = (async (_principal: string, code: string, fn: string, args: readonly unknown[], options: { signal?: AbortSignal }) => {
-      if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') {
-        // The paying address and its change address answer at once; a refund address takes 100 ms, and gives up when the caller does.
-        const slow = !paying.includes(String(args[0]))
-        if (slow) {
-          asked += 1
-          if (options.signal?.aborted === true) {
-            askedAfterTheBudget += 1
-            throw fail('closed', 'stopped')
-          }
-          await new Promise<void>((resolve, reject) => {
-            const timer = setTimeout(resolve, 100)
-            options.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(fail('closed', 'stopped')) }, { once: true })
-          })
-          answered += 1
-          return []
-        }
-        return args[0] === paying[0] ? [{ txid: 'ab'.repeat(32), index: 0, sats: 40_000, height: 1 }] : []
-      }
-      if (fn === 'getBalance') return '0x0'
-      throw fail('unavailable', 'no')
-    }) as never
+    const money = btcMoneyOver(async (fn, args) => {
+      if (fn !== 'getUTXOs') return null
+      // The paying address and its change address answer at once; a refund address takes 100 ms.
+      if ((PAYING as readonly string[]).includes(String(args[0]))) return args[0] === PAYING[0] ? [{ txid: 'ab'.repeat(32), index: 0, sats: 40_000, height: 1 }] : []
+      asked += 1
+      await new Promise<void>((resolve) => { setTimeout(resolve, 100) })
+      answered += 1
+      return []
+    })
     const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
       // 80 refund addresses at 100 ms, four at a time, would take two seconds: the budget of the whole read is a quarter of that.
-      const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state, bitcoinReadMs: 500 })
+      const r = services({ readers: () => readers, callInternal: () => walletAnswers, money: () => money, triage: wallet.triage.state, bitcoinReadMs: 500 })
       const held = await r.services.holdings(SITE)
-      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n, coins: { kind: 'p2wpkh', sats: [40_000] } }])
-      // One budget for the whole read is told by what the read did, not by how long it took: with a budget of its own for each call, every refund read would be
-      // given a fresh signal and answered, and with the whole read's budget the reads that came after it ran out were asked with a signal already aborted.
-      // However slow the machine, the budget is spent before the 80 reads are done, and each of the reads is asked.
+      expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n, sources: [{ path: BIP84(0), address: PAYING[0], format: 'p2wpkh' }, { path: BIP84(0, 1), address: PAYING[1], format: 'p2wpkh' }] }])
+      // Told by what was read and not by how long it took: the holdings were given while the refund addresses were still being read.
       expect(asked).toBeGreaterThan(0)
       expect(answered).toBeLessThan(80)
-      expect(askedAfterTheBudget).toBeGreaterThan(0)
     } finally {
       publishWalletReaders(undefined)
     }
@@ -377,7 +374,6 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
 describe('what the person holds in Ether for a payment', () => {
   const PAYING = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
   const SECOND = '0x1111111111111111111111111111111111111111'
-  const USDC_CONTRACT = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
   const asked: Array<{ code: string, fn: string, args: readonly unknown[] }> = []
 
   /** A node that holds Ether and USDC at the two addresses it is told of, answers on the chain it is told, and shows the wallet the paying address first. */
@@ -387,23 +383,26 @@ describe('what the person holds in Ether for a payment', () => {
     if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') return []
     if (code !== 'ETH_NET_0_1_READONLY') throw fail('unavailable', 'no')
     if (fn === 'chainId') return held.chain ?? 1
-    if (fn === 'getBalance') return `0x${(held.ether[String(args[0])] ?? 0n).toString(16)}`
-    if (fn === 'call') {
-      const { data, to } = args[0] as { data: Uint8Array, to: string }
-      if (to.toLowerCase() !== USDC_CONTRACT.toLowerCase()) return { data: new Uint8Array(32) }
-      const holder = `0x${Array.from(data.slice(-20), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
-      const units = Object.entries(held.usdc ?? {}).find(([address]) => address.toLowerCase() === holder)?.[1] ?? 0n
-      return { data: Uint8Array.from({ length: 32 }, (_, at) => Number((units >> BigInt(8 * (31 - at))) & 0xffn)) }
-    }
     throw fail('unavailable', 'no')
   }) as never
 
-  async function held (answer: ReturnType<typeof node>, over: Partial<PaymentsOptions> = {}) {
+  type Holder = Parameters<typeof node>[0]
+  /** The coin's Crypto over the same node: what it counts at each address it is asked about. */
+  const cryptoOver = (held: Holder): PaymentsOptions['money'] => (code) => code !== 'ETH_0_1' ? undefined : ({
+    holdings: async (sources: ReadonlyArray<{ readonly address: string }>, assets: readonly string[]) => {
+      for (const { address } of sources) asked.push({ code, fn: 'holdings', args: [address, ...assets] })
+      const units = (asset: string): bigint => sources.reduce((sum, { address }) => sum + ((asset.startsWith('ETH') ? held.ether : asset.startsWith('USDC') ? held.usdc ?? {} : {})[address] ?? 0n), 0n)
+      return { ok: true, value: { reads: [], holdings: assets.map((asset) => ({ asset, units: units(asset), proven: true })) } }
+    }
+  }) as never
+
+  async function held (holder: Holder, over: Partial<PaymentsOptions> = {}) {
+    const answer = node(holder)
     const wallet = await walletFixture()
     const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
-      return await services({ readers: () => readers, callInternal: () => answer, triage: wallet.triage.state, ...over }).services.holdings(SITE)
+      return await services({ readers: () => readers, callInternal: () => answer, money: cryptoOver(holder), triage: wallet.triage.state, ...over }).services.holdings(SITE)
     } finally {
       publishWalletReaders(undefined)
     }
@@ -411,26 +410,25 @@ describe('what the person holds in Ether for a payment', () => {
 
   it('is the Ether and the tokens of the address every payment is paid from, and not the sum over the main addresses, which a payment cannot spend', async () => {
     asked.length = 0
-    const holdings = await held(node({ ether: { [PAYING]: 3n * 10n ** 15n, [SECOND]: 10n ** 18n }, usdc: { [PAYING]: 7_000_000n, [SECOND]: 90_000_000n } }))
+    const holdings = await held({ ether: { [PAYING]: 3n * 10n ** 15n, [SECOND]: 10n ** 18n }, usdc: { [PAYING]: 7_000_000n, [SECOND]: 90_000_000n } })
     expect(holdings).toEqual([
       { asset: { code: 'ETH_0_1', asset: 'ETH' }, balance: 3n * 10n ** 15n },
       { asset: { code: 'ETH_0_1', asset: 'USDC' }, balance: 7_000_000n }
     ])
-    // Only the paying address is asked, and by the reads an executor makes at its turn: one burst of a few reads, never the twenty addresses of the popover.
-    const balances = asked.filter((call) => call.fn === 'getBalance')
-    expect(balances.map((call) => call.args[0])).toEqual([PAYING])
+    // Only the paying address is asked about, and by the reads an executor makes at its turn: one burst of an asset each, never the twenty addresses of the popover.
+    expect(asked.filter((call) => call.fn === 'holdings').map((call) => call.args)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH'].map((asset) => [PAYING, asset]))
   })
 
   it('leaves out Ether that sits at another address of the person\'s only, so a route that needs it at the paying address is not offered', async () => {
     asked.length = 0
-    const holdings = await held(node({ ether: { [PAYING]: 0n, [SECOND]: 10n ** 16n } }))
+    const holdings = await held({ ether: { [PAYING]: 0n, [SECOND]: 10n ** 16n } })
     expect(holdings).toEqual([])
     // A route of Bitcoin into Ether and then the Ether to the payee needs the gas of its second leg at the paying address, where there is none.
-    const toEther = quoter('swap', [pair(BTC_ASSET, ETH_ASSET)], (request) => [quoted(request, { input: 100_000n, network: { kind: 'bitcoin', rate: 10 } })])
+    const toEther = quoter('swap', [pair(BTC_ASSET, ETH_ASSET)], (request) => [quoted(request, { input: 100_000n, network: coinsAt(10) })])
     const payment = quoter('pay', [pair(ETH_ASSET, ETH_ASSET)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount, network: { kind: 'gas', asset: ETH_ASSET, amount: 10n ** 15n } })], ['transfer'])
-    const plan = async (ether: readonly typeof holdings[number][]) => (await composeRoutes({ ask: { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH_ASSET, amount: '0.1' }] }, supported: SUPPORTED, now: PLAN_NOW, quoters: [toEther, payment], holdings: [hold(BTC_ASSET, 1_000_000n), ...ether], payeeHasCode: async () => false })).routes.map((route) => route.legs.length).sort()
+    const plan = async (ether: readonly typeof holdings[number][]) => (await composeRoutes({ ask: { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH_ASSET, amount: '0.1' }] }, supported: SUPPORTED, now: PLAN_NOW, most: mostHeld, quoters: [toEther, payment], holdings: [heldCoins([1_000_000]), ...ether], payeeHasCode: async () => false })).routes.map((route) => route.legs.length).sort()
     expect(await plan(holdings)).toEqual([1])
-    const paid = await held(node({ ether: { [PAYING]: 10n ** 16n, [SECOND]: 0n } }))
+    const paid = await held({ ether: { [PAYING]: 10n ** 16n, [SECOND]: 0n } })
     expect(await plan(paid)).toEqual([1, 2])
   })
 
@@ -444,13 +442,14 @@ describe('what the person holds in Ether for a payment', () => {
 
   it('counts what the wallet\'s own first address holds, so the address the holdings read and the address a payment signs from are one', async () => {
     const wallet = await walletFixture()
-    const nodeAnswer = node({ ether: { [PAYING]: 3n * 10n ** 15n, [SECOND]: 10n ** 18n } })
+    const holder = { ether: { [PAYING]: 3n * 10n ** 15n, [SECOND]: 10n ** 18n } }
+    const nodeAnswer = node(holder)
     const both = (async (principal: string, code: string, fn: string, args: readonly unknown[], options: unknown) =>
       code === 'ETH_0_1' ? await wallet.router.callInternal(principal, code, fn, args, options as never) : await (nodeAnswer as unknown as (...call: unknown[]) => Promise<unknown>)(principal, code, fn, args)) as never
     const readers = readersOf(wallet.service)
     publishWalletReaders(readers)
     try {
-      const holdings = await services({ readers: () => readers, callInternal: () => both, triage: wallet.triage.state }).services.holdings(SITE)
+      const holdings = await services({ readers: () => readers, callInternal: () => both, money: cryptoOver(holder), triage: wallet.triage.state }).services.holdings(SITE)
       expect(holdings).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH' }, balance: 3n * 10n ** 15n }])
     } finally {
       publishWalletReaders(undefined)
@@ -476,7 +475,7 @@ describe('what the person holds in Ether for a payment', () => {
   })
 
   it('holds no Ether when the wallet\'s Ethereum reads are on another chain than the network, since the balance read would be that chain\'s', async () => {
-    expect(await held(node({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } }))).toEqual([])
-    expect(await held(node({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } }), { testNetworks: () => true })).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH@sepolia' }, balance: 10n ** 18n }])
+    expect(await held({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } })).toEqual([])
+    expect(await held({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } }, { testNetworks: () => true })).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH@sepolia' }, balance: 10n ** 18n }])
   })
 })

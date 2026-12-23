@@ -19,7 +19,19 @@ export type Move =
   | { readonly kind: 'call', readonly to: string, readonly data?: string, readonly value?: string, readonly gas?: string }
   | { readonly kind: 'deposit', readonly to: string, readonly amount: string, readonly memo?: string, readonly feeRate?: string }
 
+/** A movement to price: the planner names no payee, since it knows none. */
+export type PricedMove = Move extends infer Each ? Each extends { readonly to: string } ? Omit<Each, 'to'> & { readonly to?: string } : never : never
+
 export type MoneySource = Pick<SigningSource, 'path' | 'scheme' | 'address'> & { readonly format?: string }
+
+/** Where money lies, as a Crypto is told it: the path and the address, and the list's format when it has one. */
+export type HeldSource = Pick<MoneySource, 'path' | 'address' | 'format'>
+
+/** What a payment made after others is priced with: the units one of them will have delivered to the sources by then, and how much dearer than now the network is taken to be, in percent. */
+export interface LaterPayment {
+  readonly arriving: bigint
+  readonly margin: number
+}
 
 /** A read of a chain node the Crypto made to answer one call. */
 export interface NodeRead {
@@ -58,7 +70,8 @@ export interface Refused {
   readonly words?: string
 }
 
-export type Cost = { readonly ok: true, readonly fee: bigint, readonly reserve: bigint } | Refused
+/** `most`: the most units the first move can carry from the sources that were named, its network fee paid; absent when none was named, or when the Crypto does not say. */
+export type Cost = { readonly ok: true, readonly fee: bigint, readonly reserve: bigint, readonly most?: bigint } | Refused
 
 export interface Place {
   readonly key: string
@@ -83,6 +96,8 @@ export interface Looked {
   readonly proven: boolean
   readonly have?: number
   readonly need?: number
+  /** Set beside `have` on an answer that is not proven when the router saw a proven read among those made for it: what the Crypto leans the rest on. Never the Crypto's claim. */
+  readonly partlyProven?: true
   readonly block?: number
   readonly delivered?: bigint
   readonly by?: string
@@ -94,8 +109,11 @@ export interface CryptoMoney {
   readonly by: { readonly id: string, readonly name: string }
   readonly recipient: (asset: string, text: string) => Promise<Answer<Recipient>>
   /** At most 128 sources and 64 assets in one call. */
-  readonly holdings: (sources: readonly { readonly path: string, readonly address: string, readonly format?: string }[], assets: readonly string[]) => Promise<Answer<Holdings>>
-  readonly cost: (moves: readonly Move[], from: MoneySource) => Promise<Answer<Cost>>
+  readonly holdings: (sources: readonly HeldSource[], assets: readonly string[]) => Promise<Answer<Holdings>>
+  /** What `moves` cost, a payee left out where it is not known yet; with `sources`, also the most the first of them can carry from there, now or as a `later` payment. */
+  readonly cost: (moves: readonly PricedMove[], sources?: readonly HeldSource[], later?: LaterPayment) => Promise<Answer<Cost>>
+  /** The keys a payment of `asset` from `from` is built with, as the Crypto asks for them when it is handed none: what else than the paying address its money lies at. None for a coin that asks for none. */
+  readonly payingKeys: (asset: string, from: MoneySource) => Promise<Answer<readonly KeyAsk[]>>
   /** A `null` value is a coin with no numbered place. */
   readonly place: (operation: CryptoOperation, from: MoneySource) => Promise<Answer<Place | null>>
   readonly build: (move: Move, from: MoneySource, context: BuildContext) => Promise<Answer<Built>>
@@ -118,6 +136,7 @@ const MAX_SOURCES = 128
 const MAX_ASSETS = 64
 const MAX_MOVES = 64
 const MAX_HOLDINGS = 256
+const BUILD_FIELDS: readonly string[] = ['ok', 'kind', 'keys', 'operation', 'fee', 'reason', 'words']
 const MAX_PLACE = 2_147_483_647
 const UNITS = /^(?:0|[1-9][0-9]{0,95})$/
 const USD = /^\d{1,12}(?:\.\d{1,18})?$/
@@ -132,6 +151,7 @@ const optional = <K extends string, V> (key: K, value: V | undefined): { [P in K
 const units = (value: unknown): bigint | undefined => typeof value === 'string' && UNITS.test(value) ? BigInt(value) : undefined
 const place = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= MAX_PLACE
 const wordsOf = (value: unknown): string | undefined => typeof value === 'string' && value.length <= 160 && cleanLine(value, 160) !== '' ? cleanLine(value, 160) : undefined
+const heldWire = ({ path, address, format }: HeldSource): Fields => ({ path, address, ...optional('format', format) })
 const sourceWire = (from: MoneySource): Fields => ({ path: from.path, scheme: from.scheme, address: from.address, ...optional('format', from.format) })
 
 /** Proven by what the router saw: a read asked with proof, and none of those left unproven. */
@@ -175,6 +195,14 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
   /** The same of a payment that cannot be priced or built, with why. */
   const refusedPayment = (reply: Fields): Answer<Refused> => ({ ok: true, value: { ok: false, reason: MONEY_REFUSALS.find((each) => each === reply['reason']) ?? 'other', ...optional('words', wordsOf(reply['words'])) } })
 
+  /** The keys a reply of `build` asks for, held to the lists of the code, or a strike. */
+  const asked = (reply: Fields, from: MoneySource): Answer<readonly KeyAsk[]> => {
+    const keys = keyAsksOf(reply['keys'])
+    if (keys === undefined || keys.length === 0) return malformed('build')
+    if (!keys.every((each) => each.path === from.path || keyListMatches(requires.keyList, each.path))) return struck('asked for a key outside the key lists of the code')
+    return { ok: true, value: keys }
+  }
+
   return {
     code,
     by: { id: deps.by.id, name: deps.by.name },
@@ -192,7 +220,7 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
 
     async holdings (sources, assets) {
       if (sources.length > MAX_SOURCES || assets.length > MAX_ASSETS) return failed
-      const given = await ask('holdings', [code, sources.map(({ path, address, format }) => ({ path, address, ...optional('format', format) })), [...assets]])
+      const given = await ask('holdings', [code, sources.map(heldWire), [...assets]])
       if (given === undefined) return unavailable
       const { reply, reads } = given
       if (!Array.isArray(reply) || reply.length > MAX_HOLDINGS) return malformed('holdings')
@@ -214,15 +242,26 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
       return { ok: true, value: { holdings, reads } }
     },
 
-    async cost (moves, from) {
-      if (moves.length === 0 || moves.length > MAX_MOVES) return failed
-      const got = await answer('cost', [code, moves.map((move) => ({ ...move })), sourceWire(from)], ['ok', 'fee', 'reserve', 'reason', 'words'])
+    async cost (moves, sources, later) {
+      if (moves.length === 0 || moves.length > MAX_MOVES || (sources !== undefined && sources.length > MAX_SOURCES)) return failed
+      const held = sources === undefined ? [] : [sources.map(heldWire), ...(later === undefined ? [] : [{ arriving: later.arriving.toString(), margin: later.margin }])]
+      const got = await answer('cost', [code, moves.map((move) => ({ ...move })), ...held], ['ok', 'fee', 'reserve', 'most', 'reason', 'words'])
       if (!got.ok) return got
       const { reply } = got.value
       if (reply['ok'] === false) return refusedPayment(reply)
       const fee = units(reply['fee'])
       const reserve = units(reply['reserve'])
-      return reply['ok'] === true && fee !== undefined && reserve !== undefined ? { ok: true, value: { ok: true, fee, reserve } } : malformed('cost')
+      const most = reply['most'] === undefined ? undefined : units(reply['most'])
+      if (reply['ok'] !== true || fee === undefined || reserve === undefined || (reply['most'] !== undefined && (most === undefined || sources === undefined))) return malformed('cost')
+      return { ok: true, value: { ok: true, fee, reserve, ...optional('most', most) } }
+    },
+
+    async payingKeys (asset, from) {
+      // The least payment there is, to the paying address itself: a Crypto that builds from more keys than it was handed asks for them, and nothing is made of any other answer.
+      const got = await answer('build', [code, { kind: 'transfer', asset, to: from.address, amount: '1' }, sourceWire(from), null, [], null], BUILD_FIELDS)
+      if (!got.ok) return got
+      const { reply } = got.value
+      return reply['ok'] === true && reply['kind'] === 'keys' ? asked(reply, from) : { ok: true, value: [] }
     },
 
     async place (operation, from) {
@@ -242,21 +281,20 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
       const source = sourceWire(from)
       const spent = [...context.spent]
       if (spent.length > 256) return failed
-      const asked = new Map<string, KeyAsk>()
+      const wantedKeys = new Map<string, KeyAsk>()
       let keys: { scheme: string, path: string, publicKey: Uint8Array }[] | null = null
       for (let round = 0; ; round += 1) {
-        const got = await answer('build', [code, { ...move }, source, context.place, spent, keys], ['ok', 'kind', 'keys', 'operation', 'fee', 'reason', 'words'])
+        const got = await answer('build', [code, { ...move }, source, context.place, spent, keys], BUILD_FIELDS)
         if (!got.ok) return got
         const { reply } = got.value
         if (reply['ok'] === false) return refusedPayment(reply)
         if (reply['ok'] !== true) return malformed('build')
         if (reply['kind'] === 'keys') {
-          const more = keyAsksOf(reply['keys'])
-          if (more === undefined || more.length === 0) return malformed('build')
-          if (!more.every((each) => each.path === from.path || keyListMatches(requires.keyList, each.path))) return struck('asked for a key outside the key lists of the code')
-          for (const each of more) asked.set(`${each.scheme}\n${each.path}`, each)
-          if (round === MAX_KEY_ROUNDS || asked.size > MAX_KEY_ASKS) return struck('asked for keys more often, or for more of them, than the browser gives')
-          const wanted = new Map(asked)
+          const more = asked(reply, from)
+          if (!more.ok) return more
+          for (const each of more.value) wantedKeys.set(`${each.scheme}\n${each.path}`, each)
+          if (round === MAX_KEY_ROUNDS || wantedKeys.size > MAX_KEY_ASKS) return struck('asked for keys more often, or for more of them, than the browser gives')
+          const wanted = new Map(wantedKeys)
           for (const each of context.receive) {
             if (wanted.size === MAX_KEY_ASKS) break
             wanted.set(`${each.scheme}\n${each.path}`, each)
@@ -289,7 +327,8 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
       return {
         ok: true,
         value: {
-          state: state as Looked['state'], proven: proven && provenBy(reads), ...optional('have', have as number | undefined), ...optional('need', need as number | undefined),
+          state: state as Looked['state'], proven: proven && provenBy(reads), ...optional('have', have as number | undefined),
+          ...(have !== undefined && !(proven && provenBy(reads)) && reads.some((read) => read.proof && read.proven) ? { partlyProven: true as const } : {}), ...optional('need', need as number | undefined),
           ...optional('block', block as number | undefined), ...optional('delivered', delivered), ...optional('by', by as string | undefined), ...optional('words', wordsOf(reply['words']))
         }
       }

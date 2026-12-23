@@ -1,7 +1,6 @@
 // The reason an integration gives for a code it uses is drawn in the install question and in the update question, under the row it explains,
 // led by the integration's name and quoted, so it never reads as the browser's words. Whatever the browser asks itself has none.
 import { afterEach, describe, expect, it } from 'vitest'
-import { firstRunQuestion } from '../../builtin-agent/first-run.js'
 import { describeInstall } from '../install-prompt.js'
 import type { PromptItem } from '../install-prompt.js'
 import { buildInstallPlan } from '../install-plan.js'
@@ -112,13 +111,5 @@ describe('the update question', () => {
     made.serve({ version: '2.0.0', integrations: [scoreDeclaration({ uses: [{ code: READ, why: 'It cannot work without it now.' }] })] })
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(linesOf(made.asked[0]?.choices?.[0]?.detail).at(-1)).toBe('Site score says: "It cannot work without it now."')
-  })
-})
-
-describe('what the browser asks itself', () => {
-  it('draws no reason in the first question of the agent that comes with it', () => {
-    const { question } = firstRunQuestion(standardsWith())
-    expect((question.choices ?? []).length).toBeGreaterThan(0)
-    expect(JSON.stringify(question.choices)).not.toContain('says:')
   })
 })

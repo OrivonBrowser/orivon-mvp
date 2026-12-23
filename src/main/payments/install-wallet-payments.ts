@@ -17,7 +17,7 @@ import { createDoorPay } from './door-pay.js'
 import { installPay } from './install-pay.js'
 import { createShellPaymentSheet } from './install-payment-sheet.js'
 import { createLinkPayer, createPaymentLinks } from './pay-link.js'
-import { providePaymentsEnvironment } from './payments-subsystem.js'
+import { payeeOf, providePaymentsEnvironment } from './payments-subsystem.js'
 import { receiptsProvableFrom } from './receipts-provable.js'
 
 /** The caller of a link's read: the browser's own, which names no page. */
@@ -47,7 +47,7 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   doorPayments = createDoorPay(payRequests)
   // A link the person follows, of a scheme whose active row opens payments, is read by that row and paid through the same gate and sheet.
   return createPaymentLinks({
-    pay: createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents }),
+    pay: createLinkPayer({ requests: payRequests, payee: payeeOf, now: Date.now, stillOn: places.places.stillOnContents }),
     tell: places.tell,
     read: async (entry, link) => {
       const router = ctx.standards?.router

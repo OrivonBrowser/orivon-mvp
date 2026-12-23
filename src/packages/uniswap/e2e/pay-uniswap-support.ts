@@ -3,7 +3,7 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex as viemHex } from 'viem'
 import type { PlaceLedger } from '../../../main/payments/executors/place-ledger.js'
-import type { PaymentPorts } from '../../../main/payments/executors/ports.js'
+import type { RigPorts as PaymentPorts } from '../../../main/payments/executors/tests/rig-nodes.js'
 import { hostSwap } from '../../../../test/support/pay-channel-support.js'
 import type { HostedSwap } from '../../../../test/support/pay-channel-support.js'
 import type { Rpc } from '../../../../test/support/pay-route-support.js'

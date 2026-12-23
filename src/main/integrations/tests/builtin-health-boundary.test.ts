@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 const MAIN = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /** Where a service that runs rows lives: what the files that draw every row the same way must not import. */
-const SERVICE_FOLDERS = ['route/', 'payments/', 'builtin-agent/', 'packages/agent/']
+const SERVICE_FOLDERS = ['route/', 'payments/', 'packages/agent/']
 
 const GENERIC = [
   'integrations/builtin-health.ts',

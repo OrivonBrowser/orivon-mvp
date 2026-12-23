@@ -8,7 +8,6 @@ import type { CodeNote, OperationMix, OperationNamed } from '../../trust/operati
 import type { MixProvider } from '../../trust/score-mix.js'
 import type { OperationTarget } from '../../trust/operation-subject.js'
 import { isScoreLevel } from '../../trust/website-level.js'
-import type { Screening } from '../../wallet/policy/sign-screening.js'
 import type { OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
 
 export type ScoreOf = (target: OperationTarget, origin?: string) => Promise<OperationMix>
@@ -31,19 +30,6 @@ export interface Rating {
   readonly code?: CodeNote
 }
 
-export async function rateOperationFully (screening: Pick<Screening, 'contract' | 'power'>, scoreOf: ScoreOf, origin?: string): Promise<Rating> {
-  const { contract, power } = screening
-  if (power === undefined) {
-    if (contract === undefined) return { score: 'not rated', functions: [], providers: [], spender: null }
-    const mix = await scoreOf(contract, origin)
-    return { score: shownOf(mix), functions: mix.functions, providers: mix.providers, spender: null, ...(mix.code === undefined ? {} : { code: mix.code }) }
-  }
-  const [spender, token] = await Promise.all([scoreOf(power, origin), contract === undefined ? NOT_RATED : scoreOf(contract, origin)])
-  const named = spender.named
-  if (spender.shown === null || (contract !== undefined && token.shown === null)) return { score: 'not rated', functions: [], providers: [], spender: named }
-  return { score: shownOf(token.shown !== null && token.shown.level < spender.shown.level ? token : spender), functions: [], providers: [], spender: named }
-}
-
 /**
  * The rating of the subjects a Crypto named, under the rule above for any number of them: the lowest level is shown, and one with no level leaves the request "not rated". A
  * provider's words and voices are taken only for a request whose one subject is the contract it calls, and the spender's name from the first subject that gains power.
@@ -58,8 +44,4 @@ export async function rateSubjects (subjects: readonly { readonly role: 'contrac
   if (mixes.some((mix) => mix.shown === null)) return { ...none, spender }
   const lowest = mixes.reduce((low, mix) => (mix.shown?.level ?? 0) < (low.shown?.level ?? 0) ? mix : low)
   return { ...none, score: shownOf(lowest), spender }
-}
-
-export async function rateOperation (screening: Pick<Screening, 'contract' | 'power'>, scoreOf: ScoreOf, origin?: string): Promise<OperationScore> {
-  return (await rateOperationFully(screening, scoreOf, origin)).score
 }

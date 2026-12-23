@@ -18,6 +18,7 @@ export interface Reply {
   readonly many?: readonly string[]
   readonly checks?: readonly string[]
   readonly record?: { readonly do: string, readonly id: string }
+  readonly network?: { readonly title: string, readonly coin?: string }
   readonly request?: { readonly scheme: string, readonly path: string, readonly payloadType: string, readonly payload: Uint8Array }
   readonly carry?: string
   readonly facts?: { readonly headline: string, readonly rows: readonly { readonly label: string, readonly value: string }[], readonly chips: readonly { readonly kind: string, readonly text: string }[] }

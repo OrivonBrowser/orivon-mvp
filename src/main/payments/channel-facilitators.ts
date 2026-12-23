@@ -10,8 +10,8 @@ import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import { isTestAsset } from '../../payments/facilitators/transfer.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import type { Facilitator, LegKey } from '../../payments/facilitator.js'
-import type { EthFees } from '../../payments/fees.js'
-import type { SupportedAsset } from '../../payments/types.js'
+import type { PriceMoves } from './network-cost.js'
+import type { PayeeJudge, SupportedAsset } from '../../payments/types.js'
 import { sameAsset } from '../../payments/types.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { createChannelFacilitator, createChannelMemory, declaredLegsOf, legKey, readNextStep, stepsKey } from './facilitator-channel.js'
@@ -28,10 +28,10 @@ export interface ChannelFacilitatorsDeps {
   readonly now: () => number
   /** Whether the browser can check a receipt: a route whose delivery it could never confirm is not offered, as the built-in ones are not. */
   readonly receiptsProvable: () => boolean
-  /** What the Ether node says a transaction should pay now for the site at `origin`, or null: the gas a leg needs beside its input is reserved at it. */
-  readonly ethereumFees?: (origin: string, signal: AbortSignal | undefined) => Promise<EthFees | null>
-  /** The same for a Bitcoin deposit, in satoshis per virtual byte. */
-  readonly bitcoinFeeRate?: (origin: string, signal: AbortSignal | undefined) => Promise<number | null>
+  /** What the moves of a leg cost now for the site at `origin`, as the Crypto of their coin prices them: what the network charges beside the leg's input is reserved at it. */
+  readonly price?: (origin: string) => PriceMoves
+  /** Who says, for the site at `origin`, whether the payee of a transfer can be paid. */
+  readonly payee?: (origin: string) => PayeeJudge
   /** Whether the person has test networks on. Left out, off: a route of a test network's asset is not offered. */
   readonly testNetworks?: () => boolean
   /** Makes the key of one leg for the paying site. Left out, a leg that asks for one is not offered. */
@@ -98,9 +98,9 @@ export function createChannelFacilitators (deps: ChannelFacilitatorsDeps): Chann
         now: deps.now,
         offers,
         strike: (reason) => { deps.strike(principal, reason) },
-        ...(deps.bitcoinFeeRate === undefined ? {} : { bitcoinFeeRate: async (signal: AbortSignal | undefined) => await deps.bitcoinFeeRate?.(origin, signal) ?? null }),
-        ...(deps.takeLegKey === undefined ? {} : { takeKey: async (signal: AbortSignal) => await (deps.takeLegKey as NonNullable<ChannelFacilitatorsDeps['takeLegKey']>)(origin, signal) }),
-        ...(deps.ethereumFees === undefined ? {} : { ethereumFees: async (signal: AbortSignal | undefined) => await deps.ethereumFees?.(origin, signal) ?? null })
+        ...(deps.price === undefined ? {} : { price: deps.price(origin) }),
+        ...(deps.payee === undefined ? {} : { payee: deps.payee(origin) }),
+        ...(deps.takeLegKey === undefined ? {} : { takeKey: async (signal: AbortSignal) => await (deps.takeLegKey as NonNullable<ChannelFacilitatorsDeps['takeLegKey']>)(origin, signal) })
       })
     },
     assets: (entry) => startingAssets(entry, offers),

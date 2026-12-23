@@ -3,7 +3,7 @@
 // groups hold again, as if it had been reached by valid edits.
 import { DEFAULTED_TYPES, ONE_LIST_TYPES, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf, statesOf } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
-import { add, move, setState } from '../../integrations/registry-edit.js'
+import { add, move, setPrivateWindows, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_ROWS, choiceOf } from './entry-codec.js'
@@ -49,6 +49,8 @@ export interface CarriedRow {
   /** The earlier row's id in the registry, when it was not a row of the load order. */
   readonly entry?: string
   readonly to: string
+  /** The earlier row's private windows choice goes with its mode (a `BuiltInCarry`); a row of the load order had none. */
+  readonly privateWindows?: true
   /** The retired setting that switched the row's service, when the earlier build had one (`RowCarry.setting`). */
   readonly setting?: CarriedSetting
 }
@@ -62,7 +64,7 @@ export interface EarlierMode {
 /** The type of the rows a kept load order names: `carriedModes` reads a kept choice by its id alone. */
 const EARLIER_ROW_TYPE = 'data-gathering'
 /** The types of the rows that take over from a built-in one. */
-const CARRIED_TYPES: ReadonlySet<IntegrationEntry['type']> = new Set([EARLIER_ROW_TYPE, 'payment'])
+const CARRIED_TYPES: ReadonlySet<IntegrationEntry['type']> = new Set([EARLIER_ROW_TYPE, 'payment', 'ai-agent'])
 
 /**
  * `remembered` with each of `kept` as the choice the person made for the earlier row it took over from, in place of any choice already kept for that row: an order the settings
@@ -88,13 +90,17 @@ export function carriedModes (rows: readonly IntegrationEntry[], remembered: Rea
   let next = rows
   let kept = remembered
   let carried = 0
-  for (const { from, entry: earlier = loadEntryId(from), to } of carries) {
+  for (const { from, entry: earlier = loadEntryId(from), to, privateWindows } of carries) {
     const choice = [...kept.values()].find((each) => each.id === earlier)
     const target = next.find((entry) => entry.id === to && !entry.builtIn && CARRIED_TYPES.has(entry.type))
     if (choice === undefined || target === undefined) continue
     const set = setState(next, target, choice.state)
     if (!set.ok) continue
     next = set.entries
+    if (privateWindows === true && choice.privateWindows !== undefined) {
+      const allowed = setPrivateWindows(next, to, choice.privateWindows)
+      if (allowed.ok) next = allowed.entries
+    }
     // A payment row's place is the order the facilitators are asked in, so it goes with the row; the other carried types keep no place.
     if (target.type === 'payment') {
       const placedAt = move(next, target, choice.order)

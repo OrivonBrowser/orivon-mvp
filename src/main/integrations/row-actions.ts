@@ -9,9 +9,9 @@ export interface RowAction {
   /** Whether the action is for this row. */
   readonly matches: (entry: IntegrationEntry) => boolean
   /** Deletes what the row keeps for itself; absent, the row has no such button. */
-  readonly clear?: () => Promise<void>
+  readonly clear?: (entry: IntegrationEntry) => Promise<void>
   /** Starts the row's node again; absent, the row has no such button. */
-  readonly restart?: () => Promise<void>
+  readonly restart?: (entry: IntegrationEntry) => Promise<void>
 }
 
 /** What the page asks by a row's id; a `Map` of the same shape answers it too. */
@@ -37,7 +37,7 @@ export function createRowActions (): RowActions {
       if (entry === undefined) return undefined
       for (const action of actions) {
         const run = action[kind]
-        if (run !== undefined && action.matches(entry)) return run
+        if (run !== undefined && action.matches(entry)) return async () => { await run(entry) }
       }
       return undefined
     }

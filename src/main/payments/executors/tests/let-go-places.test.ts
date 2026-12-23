@@ -90,17 +90,28 @@ describe('a direct payment after a transaction was let go', () => {
     expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'done' })
   })
 
-  it('is not dropped at a step that could not read the receipt, which sends its bytes again, and is paid at the next one that can', async () => {
+  it('is not dropped at a step that could read nothing of it, which sends its bytes again, and is paid at the next one that can', async () => {
     const { plain, executor, sent, state } = await letGoLeg()
     plain.eth.world.count = 7
     plain.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
-    const read = plain.eth.port.receipt
+    const { receipt, isKnown } = plain.eth.port
+    const tried = plain.eth.world.attempts.length
+    plain.eth.port.receipt = async () => { throw new PortError('unavailable') }
+    plain.eth.port.isKnown = async () => { throw new PortError('unavailable') }
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
+    expect(plain.eth.world.attempts.slice(tried).map((raw) => bytesToHex(raw))).toEqual([sent.signedHex])
+    Object.assign(plain.eth.port, { receipt, isKnown })
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'done' })
+  })
+
+  it('is not dropped at a step that could not read the receipt and finds the transaction, and nothing is sent', async () => {
+    const { plain, executor, sent, state } = await letGoLeg()
+    plain.eth.world.count = 7
+    plain.eth.world.known.add(state.txid)
     plain.eth.port.receipt = async () => { throw new PortError('unavailable') }
     const tried = plain.eth.world.attempts.length
     expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
-    expect(plain.eth.world.attempts.slice(tried).map((raw) => bytesToHex(raw))).toEqual([sent.signedHex])
-    plain.eth.port.receipt = read
-    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'done' })
+    expect(plain.eth.world.attempts).toHaveLength(tried)
   })
 
   it('ends as dropped once the chain\'s count has reached its nonce, the network refuses its bytes again and no server or receipt shows it, and the next payment takes its place', async () => {

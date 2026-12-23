@@ -16,7 +16,7 @@ import { goodDecoder, importingDecoder } from '../../standards/decoder-host/test
 import { checkNode, checkProvides, checkStandard, withSiteStandards } from '../conformance-at-install.js'
 import type { ConformanceDeps } from '../conformance-at-install.js'
 import { checkItem } from '../item-checks.js'
-import { FUNCTIONS, HOLDER, OTHER, REGISTRY, SIGNATURES, describing, nodeOver, plain, resolverOf } from './name-call-world.js'
+import { FUNCTIONS, HOLDER, SIGNATURES, describing, plain, resolverOf } from './name-call-world.js'
 
 const ORIGIN = 'https://site.example'
 const CODE = 'TRADE_0_1@site.example'
@@ -359,31 +359,18 @@ describe('an integration that declares the contracts of its name system', () => 
   const provider = { isDevEthName: () => false, fetchJson: async () => ({ kind: 'missing' as const }) }
   // A resolver is tested through a host of its own once its contracts are vetted; this one's page refuses what the standard says to refuse.
   const startNode: ConformanceDeps['startNode'] = async () => ({ ok: true, invokeFor: () => async () => { throw Object.assign(new Error('invalid'), { code: 'invalid' }) }, end: async () => undefined })
-  const install = async (declaration: Integration, world: Parameters<typeof nodeOver>[0]) =>
-    await checkItem(declaration, { provider, conformance: depsOver({}, { chain: { provenRead: nodeOver(world).read }, startNode } as Partial<ConformanceDeps>) })
+  const install = async (declaration: Integration) =>
+    await checkItem(declaration, { provider, conformance: depsOver({}, { startNode } as Partial<ConformanceDeps>) })
 
-  it('installs one whose code, address and signatures are the chain\'s', async () => {
+  it('installs one that claims only what it may', async () => {
     const held = plain()
-    expect(await install(resolverOf([describing(held)]), { [REGISTRY]: held })).toMatchObject({ ok: true })
-  })
-
-  it('refuses one whose code hash is the code of another address', async () => {
-    const held = plain()
-    const elsewhere = plain([...SIGNATURES, 'extra(bytes32)'])
-    const result = await install(resolverOf([describing(elsewhere)]), { [REGISTRY]: held, [OTHER]: elsewhere })
-    expect(result).toMatchObject({ ok: false, refusal: { code: 'contract-code', words: expect.stringContaining('its code is not the code it names') } })
-  })
-
-  it('refuses one whose signature is not in the code', async () => {
-    const held = plain(SIGNATURES.filter((signature) => signature !== 'claim(bytes32)'))
-    const result = await install(resolverOf([describing(held)]), { [REGISTRY]: held })
-    expect(result).toMatchObject({ ok: false, refusal: { code: 'contract-code', words: expect.stringContaining('a function it names is not in the code') } })
+    expect(await install(resolverOf([describing(held)]))).toMatchObject({ ok: true })
   })
 
   it('refuses one that claims transfer(address,uint256), a function the wallet reads itself, though its code and hash are true', async () => {
     const held = plain([...SIGNATURES, 'transfer(address,uint256)'])
     const claiming = { signature: 'transfer(address,uint256)', shape: 'give-name' as const, args: [{ role: 'account' as const }, { role: 'token' as const }], now: HOLDER }
-    const result = await install(resolverOf([describing(held, { functions: [...FUNCTIONS, claiming] })]), { [REGISTRY]: held })
+    const result = await install(resolverOf([describing(held, { functions: [...FUNCTIONS, claiming] })]))
     expect(result).toMatchObject({ ok: false, refusal: { code: 'contract-declaration', words: expect.stringContaining('it claims a function the wallet reads itself') } })
   })
 })

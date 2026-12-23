@@ -13,7 +13,7 @@ export interface OwnCoin {
 
 const PAYING_ADDRESSES = 2
 /** Reads of the node in flight at once, so one call leaves room for others on the code's own limit. */
-const READ_WIDTH = 4
+export const READ_WIDTH = 4
 
 export const outpointOf = (coin: { readonly txid: string, readonly index: number }): string => `${coin.txid}:${String(coin.index)}`
 

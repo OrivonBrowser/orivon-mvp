@@ -1,11 +1,8 @@
-// Whether a Crypto would give every site connected to its coin the address it has now. The build's own Crypto spells an address from a
-// public key; the installed one is asked for the same key and must spell it the same, or the person's sites would meet a new address. Where the installed Crypto alone reads and checks its coin
-// (`onePath`), the reference is the Crypto that answers the coin now, and a site it cannot spell the address of cannot be cleared.
+// Whether a Crypto would give every site connected to its coin the address it has now. The Crypto that answers the coin now spells an address from a public key; the other is
+// asked for the same key and must spell it the same, or the person's sites would meet a new address. A site the Crypto in place cannot spell the address of cannot be cleared.
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Connections } from './connections.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
-import { builtinCryptoFor } from './builtin-cryptos.js'
-import type { InstalledCryptos } from './installed-cryptos.js'
 import type { WalletService } from './wallet-service.js'
 import type { AddressRequest } from '../../wallet/crypto.js'
 
@@ -33,9 +30,8 @@ export interface AddressCheckDeps {
   readonly connections: Pick<Connections, 'list'>
   /** The callers that hold an address choice for a code, besides those connected. */
   readonly callersOf: (code: string) => readonly string[]
-  readonly cryptos: Pick<InstalledCryptos, 'candidate'>
-  /** Given, the Crypto is compared with the one that answers its coin now, not with the build's own. */
-  readonly onePath?: AgainstActive
+  /** The Crypto in place and how each spells an address. */
+  readonly against: AgainstActive
 }
 
 const hostOf = (principal: string): string => {
@@ -112,18 +108,10 @@ export function connectedAddresses (deps: ConnectedAddressDeps): (row: Integrati
 export function addressChecker (deps: AddressCheckDeps): (row: IntegrationEntry) => Promise<AddressProblem | undefined> {
   return async (row) => {
     const code = row.key
-    let reference: Speller | undefined
-    let candidate: Speller | undefined
-    if (deps.onePath !== undefined) {
-      const active = deps.onePath.activeRow(code)
-      reference = active === undefined ? undefined : deps.onePath.speller(active)
-      candidate = deps.onePath.speller(row)
-    } else {
-      const builtin = builtinCryptoFor(code)
-      reference = builtin
-      candidate = builtin === undefined ? undefined : deps.cryptos.candidate(row, builtin)
-    }
-    if (candidate === undefined || (reference === undefined && deps.onePath === undefined)) return { site: row.name, kind: 'moved' }
+    const active = deps.against.activeRow(code)
+    const reference = active === undefined ? undefined : deps.against.speller(active)
+    const candidate = deps.against.speller(row)
+    if (candidate === undefined) return { site: row.name, kind: 'moved' }
     const callers = callersOf(deps, code)
     if (callers.length > MAX_SITES) return { site: `${callers.length} sites`, kind: 'unchecked' }
     for (const principal of callers) {
@@ -134,9 +122,9 @@ export function addressChecker (deps: AddressCheckDeps): (row: IntegrationEntry)
       if (key?.ok !== true) return { site: hostOf(principal), kind: 'unchecked' }
       const request = { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }
       const own = reference === undefined ? null : await reference.addressFromKey(key.publicKey, request)
-      // The build's own Crypto cannot spell a key it cannot encode, so there is no address to move; the active one that answers nothing leaves it unknown.
-      if (own === null && deps.onePath !== undefined) return { site: hostOf(principal), kind: 'unchecked' }
-      if (own !== null && await candidate.addressFromKey(key.publicKey, request) !== own) return { site: hostOf(principal), kind: 'moved' }
+      // A Crypto in place that answers nothing leaves it unknown.
+      if (own === null) return { site: hostOf(principal), kind: 'unchecked' }
+      if (await candidate.addressFromKey(key.publicKey, request) !== own) return { site: hostOf(principal), kind: 'moved' }
     }
     return undefined
   }

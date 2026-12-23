@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { readReportPreview } from '../support/report-preview.js'
-import { reportPageOf } from './builtin-agent-report-support.js'
+import { reportPageOf } from '../../src/packages/agent/e2e/builtin-agent-report-support.js'
 import { launchNode, seam } from './channel-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 300_000

@@ -2,7 +2,7 @@
 // of the totals of a series, the words of its conditions and the facts of a storage plan are those of the readers they were read with, run on the Crypto.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { secp256k1 } from '@noble/curves/secp256k1'
-import { serializeTransaction } from 'viem'
+import { parseTransaction, serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { encodeUpload } from '../../../ethfs/integration/library/encoding.js'
@@ -44,6 +44,14 @@ const read = (balance: unknown = RICH) => rulesOver((fn) => { if (fn === 'getBal
 const readAll = async (payloads: readonly Uint8Array[], about: unknown = {}, balance: unknown = RICH): Promise<Reply> => await read(balance)('readMany', 'ETH_0_1', requests(payloads), KEYS, about, null)
 const rowsOf = (reply: Reply): Record<string, string> => Object.fromEntries((reply.facts?.rows ?? []).map((row) => [row.label, row.value]))
 const series = { checks: 'series' }
+
+describe('what readMany says of the network', () => {
+  it('names it and the coin its fees are in, and names no coin for a network it does not know', async () => {
+    expect((await readAll([payload(0)])).network).toEqual({ title: 'Ethereum', coin: 'ETH' })
+    expect((await readAll([payload(0, { chainId: 56 })])).network).toEqual({ title: 'BNB Smart Chain', coin: 'BNB' })
+    expect((await readAll([payload(0, { chainId: 999 })])).network).toEqual({ title: 'network 999' })
+  })
+})
 
 describe('the totals of a series', () => {
   it('sums the gas, the fee at each cap and the amounts, and says the most the series can cost', async () => {
@@ -233,6 +241,21 @@ describe('what prepare says of a series', () => {
       { name: 'signTransaction', args: [{ to: TO, gas: 75_000, chainId: 1, value: '0x1' }], estimated: true }
     ])
     expect(reply.checks).toHaveLength(2)
+  })
+
+  it('prepares each step as the transaction the site asked for, at the number the browser placed it at', async () => {
+    const reply = await prepare('sendSeries', ask, chain({ estimateGas: 50_000 }))
+    const net = chain({ gasPrice: '0x3b9aca00', maxPriorityFeePerGas: '0x1', feeHistory: null })
+    const built: unknown[] = []
+    for (const [at, text] of (reply.many ?? []).entries()) {
+      const step = await rulesOver(net)('prepare', 'ETH_0_1', text, SOURCE, null, { place: 7 + at })
+      const { to, data, value, gas, chainId, nonce } = parseTransaction(`0x${Buffer.from((step.request?.payload as Uint8Array).subarray(1)).toString('hex')}`)
+      built.push({ to, data, value: value ?? 0n, gas, chainId, nonce })
+    }
+    expect(built).toEqual([
+      { to: TO, data: '0x12345678', value: 0n, gas: 100_000n, chainId: 1, nonce: 7 },
+      { to: TO, data: undefined, value: 1n, gas: 75_000n, chainId: 1, nonce: 8 }
+    ])
   })
 
   it.each([

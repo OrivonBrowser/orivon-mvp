@@ -78,8 +78,7 @@ and [`../integration-host/`](../integration-host/) for a hosted integration's ch
 chain, and only code that holds the router can learn them. It gives the channel the context the call serves; the channel sends the integration the
 call's depth and deadline and, for a call that serves a site, the opaque stamp of its space (`hosted-partition.ts`), nothing else of the parties.
 
-**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/` but the pure decoder file of each coin that `builtin-decoders.ts` registers by id
-(`src/wallet/btc/btc-decoder.ts`, `src/wallet/eth/eth-decoder.ts`, `src/wallet/nostr/nostr-decoder.ts`), or anything that opens a connection.
+**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), a coin's reader under `src/wallet/`, or anything that opens a connection.
 
 **Owner stream.** `broker`.
 
@@ -136,11 +135,6 @@ which a provider cannot write to.
 **Core providers are listed apart.** The provider book keeps the browser's own providers in a list an
 integration's provider cannot join, so a coreAnswered code is never routed to an integration whatever order the
 person chose.
-
-**The wallet's decoders are registered here, by id.** `builtin-decoders.ts` imports each coin's decoder from its own folder under
-`src/wallet/` (`decodeBtc` for `btc-0-1`) and registers it beside the browser's own, so a module's `{ kind: 'builtin', id }` resolves
-in every process that builds the set. A wallet decoder is a pure function of the payload; what only the wallet knows (which outputs are
-the person's) reaches it through a setting the wallet installs, never through an argument this directory could forge.
 
 **The first resolver of an ending decides where a name is paid and who controls it, even when it cannot answer** (`NAMES_PAY_0_1.payTo`, `NAMES_OWNER_0_1.owner`): `registry-providers.ts` keeps its row as a stand-in that answers `unavailable`, and the router's call ends there. [`DESIGN.md`](DESIGN.md) says how.
 

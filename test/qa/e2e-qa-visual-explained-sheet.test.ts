@@ -11,11 +11,11 @@ import type { ScoreFunction } from '../../src/trust/operation-functions.js'
 import { afterAll, expect, it } from 'vitest'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 import { factsFromLine, withWarnings } from '../../src/main/wallet/confirm-facts.js'
-import { applyWords, wordsFor } from '../../src/main/wallet/explained-sheet.js'
+import { applyWords, wordsFor } from '../../src/packages/wallet/eth/told/call-words.js'
 import { decodeEth } from '../../src/wallet/eth/eth-decoder.js'
 import { shortAddress } from '../../src/wallet/eth/eth-facts.js'
 import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
-import { screenPayload } from '../../src/wallet/policy/sign-screening.js'
+import { screenEth } from '../../src/packages/wallet/eth/risk.js'
 import { askConfirm, finishConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
@@ -84,7 +84,8 @@ const MULTICALL_DATA = encodeFunctionData({
 function explainedSpec (to: string, data: string, functions: readonly ScoreFunction[]): ConfirmSpec {
   const transaction = serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 11_626, maxFeePerGas: 4_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, gas: 106_000n, to: to as `0x${string}`, data: data as `0x${string}` })
   const payload = ethPayload('eth-transaction', hexToBytes(transaction.slice(2)))
-  const screening = screenPayload({ payloadType: 'eth-transaction', payload, origin: ASKING })
+  const screening = screenEth('eth-transaction', payload, ASKING)
+  if (screening === null) throw new Error('the request was not read')
   if (screening.contract === undefined || screening.call === undefined) throw new Error('the transaction was not read as a call to an unclaimed contract')
   const words = wordsFor({ functions: [{ by: PROVIDER, functions }], contract: screening.contract.address, data: screening.call.data, signer: SIGNER })
   if (words.kind !== 'explained') throw new Error(`the provider's words were not used (${words.why})`)
