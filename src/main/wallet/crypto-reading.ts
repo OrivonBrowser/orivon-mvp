@@ -134,7 +134,7 @@ export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSou
   if (rating.code !== undefined) say(`[sheet-words] ${rating.code === 'by-code' ? 'rated by its code' : `no code id: ${rating.code}`}`)
   const power = subjects.find((subject) => subject.role === 'power')
   return {
-    facts: withinRows(withSpenderNamed(shell(withAsks(quoted(reading.facts), job.asks)), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id))),
+    facts: withinRows(shell(withAsks(withSpenderNamed(quoted(reading.facts), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id)), job.asks))),
     readBy: readByOf(deps, { ...crypto.by, browser: false }),
     risk: riskLevelOf(reading.risk ?? UNSAID_RISK),
     score: rating.score,
