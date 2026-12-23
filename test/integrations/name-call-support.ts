@@ -185,6 +185,9 @@ export interface StepSheet {
   /** The rows the shell wrote, and the rows that came from the request, each as "label: value". */
   readonly shellRows: string[]
   readonly payloadRows: string[]
+  /** The caption of the box of the step, and the flags an installed Crypto wrote, drawn in it as quoted lines. */
+  readonly caption: string
+  readonly said: string[]
 }
 
 export interface SeriesSheet extends ConfirmText {
@@ -199,7 +202,9 @@ const stepsOf = async (sheet: Page): Promise<StepSheet[]> => await sheet.evaluat
     chips: texts(item, '.cs-chip'),
     dangers: texts(item, '.cs-chip.danger'),
     shellRows: rows(item, 'dl.cs-rows:not(.cs-payload-rows)'),
-    payloadRows: rows(item, '.cs-payload-rows')
+    payloadRows: rows(item, '.cs-payload-rows'),
+    caption: (item.querySelector('.cs-payload-caption')?.textContent ?? '').trim(),
+    said: texts(item, '.cs-said-chips li.cs-quoted')
   }))
 })
 
