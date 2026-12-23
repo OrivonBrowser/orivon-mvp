@@ -342,12 +342,11 @@ export class GrantLedger {
    * this session. The settings list unions these with `persistedApps`. An integration's principal is a key of this
    * ledger but never an app of the list, so it is not named here. */
   registeredOrigins (): readonly string[] {
-    const found: string[] = []
-    for (const [origin, record] of this.#origins) {
-      if (record.manifest !== undefined && principalKind(origin) !== 'integration') found.push(origin)
-    }
-    return found
+    return [...this.#origins].filter(([origin, { manifest }]) => manifest !== undefined && principalKind(origin) !== 'integration').map(([origin]) => origin)
   }
+
+  /** Whether the disk holds a record of `origin` as an app, whatever it still grants. */
+  hasPersistedRecord (origin: string): boolean { return this.#storage?.readPersistedApp(origin) !== undefined }
 
   /**
    * The settings permissions list, for apps NOT opened this session -- read
@@ -360,11 +359,6 @@ export class GrantLedger {
    * the point -- the withdrawn first attempt made restored grants live and
    * checked them against a disk manifest, so both halves came off disk.
    */
-  /** Whether the disk holds a record of `origin` as an app, whatever it still grants. */
-  hasPersistedRecord (origin: string): boolean {
-    return this.#storage?.readPersistedApp(origin) !== undefined
-  }
-
   persistedApps (): readonly PersistedApp[] {
     if (this.#storage === undefined) return []
     const apps: PersistedApp[] = []

@@ -19,7 +19,7 @@ state of its own, only `GrantLedger` and `canonical`. UDP sends: [`DESIGN.md`](D
 
 Why some of it has its shape: [`DESIGN.md`](DESIGN.md).
 
-`folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end; `user-selected.ts` confines the folder and ties each watch to the folder's handle.
+`folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end.
 
 **Breaking an app.** What a working app relies on is a row of
 [`test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md), proven by an end-to-end spec, so a

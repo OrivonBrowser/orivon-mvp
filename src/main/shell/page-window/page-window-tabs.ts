@@ -1,6 +1,7 @@
 // The tabs of a page window: the one it was made with. Every other open goes to an ordinary window, a new one when
 // there is none, as a link in another browser's popup opens in its main window.
 import type { LoadURLOptions, WebContents, WebContentsView } from 'electron'
+import type { IntegrationDashboard } from '../../newtab/dashboard-choice.js'
 import type { InternalPageId } from '../../pages/internal-pages.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { TabManager } from '../tabs.js'
@@ -26,6 +27,11 @@ export class PageWindowTabs extends TabManager {
   override openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice): [string, WebContents] | undefined {
     const other = this.other()
     return other === undefined ? super.openTrusted(target, partition, tunnelChoice) : other.openTrusted(target, partition, tunnelChoice)
+  }
+
+  override openIntegrationPage (integration: IntegrationDashboard): [string, WebContents] | undefined {
+    const other = this.other()
+    return other === undefined ? super.openIntegrationPage(integration) : other.openIntegrationPage(integration)
   }
 
   override openInternal (page: InternalPageId, path = '/'): void {

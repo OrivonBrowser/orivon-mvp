@@ -47,7 +47,7 @@ interface Setup {
 async function setup (where: DnsWhere, overrides: Partial<CreateBrokerOptions> = {}, patterns: string[] = ['*:*'], dns: Partial<DnsResolveOptions> = {}): Promise<Setup> {
   const post = vi.fn<DnsResolveOptions['post']>(async (_url, query) => reply(query, zone('mail.example.net', 15)))
   const broker = createBroker(baseDeps({
-    dns: { where: () => where, post, systemServers: () => [fixture.server], servesName: (name) => name.endsWith('.eth'), ...dns },
+    dns: { where: () => where, post, systemServers: () => [fixture.server], servesName: (name) => name.endsWith('.eth') || name.endsWith('.tunnelled'), ...dns },
     ...overrides
   }))
   const manifest: Manifest = manifestWith({ net: { tcp: { connect: patterns } } })
@@ -74,7 +74,7 @@ describe('who may ask', () => {
     const { broker, post } = await setup(DOH)
     await expect(broker.net.resolve(APP, { hostname: 'mail.example.net', type: 255 })).rejects.toMatchObject({ code: 'invalid' })
     await expect(broker.net.resolve(APP, { hostname: '10.0.0.1', type: 'A' })).rejects.toMatchObject({ code: 'invalid' })
-    for (const hostname of ['printer.local', 'vitalik.eth', 'abc.onion']) {
+    for (const hostname of ['printer.local', 'vitalik.eth', 'abc.tunnelled']) {
       await expect(broker.net.resolve(APP, { hostname, type: 'A' })).rejects.toMatchObject({ code: 'unreachable', platformCode: 'ENOTFOUND' })
     }
     expect(post).not.toHaveBeenCalled()

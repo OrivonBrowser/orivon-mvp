@@ -18,4 +18,15 @@ describe('PageWindowTabs', () => {
     expect(tabs.createTab('https://a.example/')).toBe('tab-own')
     vi.restoreAllMocks()
   })
+
+  it('sends an integration\'s own page to an ordinary window', () => {
+    vi.spyOn(TabManager.prototype, 'tabCount', 'get').mockReturnValue(1)
+    const other = { openIntegrationPage: vi.fn(() => undefined) }
+    const tabs = Object.create(PageWindowTabs.prototype) as PageWindowTabs
+    tabs.elsewhere = () => other as unknown as TabManager
+    const page = { origin: 'https://agent.example' } as never
+    tabs.openIntegrationPage(page)
+    expect(other.openIntegrationPage).toHaveBeenCalledExactlyOnceWith(page)
+    vi.restoreAllMocks()
+  })
 })

@@ -478,9 +478,7 @@ export function boot (runtime: Runtime): void {
         const firstWindow = createFirstWindow(plan, { intro }, async () => await (await newsRead)?.() === true)
         afterWelcome.windowOpened(intro)
         // Registered as soon as the window exists: a macOS dock click before the tail has run opens a window of its own.
-        app.on('activate', () => {
-          if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell)
-        })
+        app.on('activate', () => { if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell) })
         return firstWindow
       })
       // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window. A facilitator's row may come from a package.

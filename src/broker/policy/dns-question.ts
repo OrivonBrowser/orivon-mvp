@@ -56,7 +56,7 @@ function reversedAddress (name: string): string | null | undefined {
 
 /** A name that is never put to a DNS server, and is answered as one that does not exist. */
 function keptLocal (name: string): boolean {
-  if (!name.includes('.') || name === 'onion' || name.endsWith('.onion')) return true
+  if (!name.includes('.')) return true
   if (LOCAL_SUFFIXES.some((suffix) => name === suffix || name.endsWith(`.${suffix}`))) return true
   const address = reversedAddress(name)
   return address !== undefined && (address === null || !isPublicUnicast(address))

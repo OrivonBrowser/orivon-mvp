@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { postDnsMessage, whereToAsk } from '../dns-doh.js'
+import { neverAsked, postDnsMessage, whereToAsk } from '../dns-doh.js'
 
 const QUAD9 = { kind: 'doh', url: 'https://dns.quad9.net/dns-query' }
 const CLOUDFLARE = { kind: 'doh', url: 'https://cloudflare-dns.com/dns-query' }
@@ -22,6 +22,18 @@ describe('whereToAsk', () => {
     expect(whereToAsk(true, 'cloudflare', 'cloudflare')).toEqual(CLOUDFLARE)
     expect(whereToAsk(true, 'off', 'system')).toEqual(SYSTEM)
     expect(whereToAsk(true, 'automatic', 'automatic')).toEqual(SYSTEM)
+  })
+})
+
+describe('neverAsked', () => {
+  const reads = { served: (name: string) => name.endsWith('.eth') || name === 'app.example.org', found: (name: string) => name.endsWith('.found.example.net') }
+
+  it('keeps back a name something else answers, and one under a domain the internet\'s DNS does not hold', () => {
+    for (const name of ['vitalik.eth', 'app.example.org', 'a.found.example.net', 'site.tunnelled', '_ldap._tcp.dc.mycompany']) expect(neverAsked(name, reads), name).toBe(true)
+  })
+
+  it('asks every other name, a service name and a reverse name included', () => {
+    for (const name of ['example.com', '_mongodb._tcp.db.example.com', '34.216.184.93.in-addr.arpa', 'xn--bcher-kva.example.org']) expect(neverAsked(name, reads), name).toBe(false)
   })
 })
 

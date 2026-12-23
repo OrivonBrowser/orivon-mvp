@@ -44,7 +44,7 @@ describe('checkQuestion', () => {
   it.each([
     '1.0.0.127.in-addr.arpa', '1.1.168.192.in-addr.arpa', '5.0.0.10.in-addr.arpa', '1.1.254.169.in-addr.arpa', '168.192.in-addr.arpa', 'in-addr.arpa', 'x.216.184.93.in-addr.arpa',
     `1.${'0.'.repeat(31)}ip6.arpa`, `1.${'0.'.repeat(28)}0.8.e.f.ip6.arpa`, 'd.f.ip6.arpa',
-    'printer.local', 'nas.home.arpa', 'home.arpa', 'a.localhost', 'svc.internal', 'router.lan', 'a.home', 'intra.corp', 'a.test', 'a.invalid', 'a.example', 'intranet', 'localhost', 'abc.onion', 'onion'
+    'printer.local', 'nas.home.arpa', 'home.arpa', 'a.localhost', 'svc.internal', 'router.lan', 'a.home', 'intra.corp', 'a.test', 'a.invalid', 'a.example', 'intranet', 'localhost'
   ])('never asks %s', (name) => {
     expect(ask(['*:*'], name, name.endsWith('.arpa') ? 12 : 1)).toEqual({ allowed: true, name, exists: false })
   })
