@@ -1,5 +1,5 @@
 // A profile that holds an earlier copy of the wallet package, one whose Cryptos declare no name for pages and answer in the shape of a caller that says nothing of itself, moves to the
-// build's copy at the first start of a browser that needs the new one, before anything is signed: the site keeps its address, `window.ethereum` is there, and a signature works.
+// build's copy at the first start of a browser that needs the new one, before anything is signed: the Account opens the phrase it sealed, the site keeps its address, `window.ethereum` is there, and a signature works.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/wallet/e2e/e2e-wallet-older-copy-moves.test.ts
 import { rmSync } from 'node:fs'
@@ -16,8 +16,8 @@ import { listFixtureSite, siteRecords, siteRows, writeListing } from '../../../.
 import { runCode } from '../../../../test/integrations/code-support.js'
 import { registerBareSite, startAppServer } from '../../../../test/integrations/use-support.js'
 import type { AppServer } from '../../../../test/integrations/use-support.js'
-import { PHRASE } from '../../../../test/integrations/wallet-package-support.js'
 import { pressConfirm, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
+import { startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, visit } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
@@ -29,15 +29,18 @@ import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 
 const ORIGIN = `https://${WALLET_ADDRESS}`
 const CODE = 'ETH_0_1'
-/** The published phrase, and the test build's stand-in for the OS keyring, so the Account a start sealed is the one the next start opens. */
-const WALLET = { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PASSWORD_KEYRING: '1' }
+/** No phrase is handed to the Account: it makes its own and seals it with the test build's stand-in for the OS keyring, so what the first start sealed is what the next one must open. */
+const WALLET = { ORIVON_TEST_WALLET_MNEMONIC: '', ORIVON_TEST_PASSWORD_KEYRING: '1' }
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The Ethereum Crypto as it was before it was told who asks: `prepare` and `read` drop what the browser says beside the call, and the later functions are not there. */
+/**
+ * The Ethereum Crypto as it was before it was told who asks: `prepare` and `read` of a signature drop what the browser says beside the call, and the later functions are not there. It answers
+ * `getAddresses` all the same, which an earlier browser answered itself, so that the first start can connect a site.
+ */
 const SURFACE = 'self.orivonIntegration'
 const AS_BEFORE = `
-const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from) => rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish });
+const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from, keys, about) => JSON.parse(operation).name === 'getAddresses' ? rules.prepare(c, coin, operation, from, keys, about) : rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish });
 const earlySurface = { provide: (code, rules) => { ${SURFACE}.provide(code, early(rules)) } };
 `
 
@@ -67,6 +70,7 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
   const servers: AppServer[] = []
   let app: ElectronApplication | undefined
   let chrome: Page
+  const rpc = await startEthRpcFixture()
   const connected = await startAppServer()
   const site = await startAppServer()
   servers.push(connected, site)
@@ -74,33 +78,34 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
     await registerBareSite(running, server.origin, server === site ? 'older-copy' : 'older-copy-connected')
     return { server, view: await visit(running, chrome, `${server.origin}/`) }
   }
-  const addressFor = async (where: Dapp, asked: boolean): Promise<string> => {
+  const addressFor = async (where: Dapp): Promise<string> => {
     const running = runCode(where.server, where.view, CODE, [{ fn: 'getAddresses', args: [] }])
-    if (asked) await allowOnThisSite(app as ElectronApplication)
+    // A page of a plain loopback address is asked about again at each start; the address the wallet keeps for it is not.
+    await allowOnThisSite(app as ElectronApplication)
     const step = (await running).steps[0] as { ok: boolean, value: string[] }
     expect(step.ok, JSON.stringify(step)).toBe(true)
     return step.value[0] as string
   }
   const present = async (where: Dapp): Promise<string> => await pageCall(where.server, where.view, async () => typeof (window as unknown as { ethereum?: unknown }).ethereum)
   try {
-    ({ app, chrome } = await launchShell({ env: { ...older.env, ...WALLET } }))
+    ({ app, chrome } = await launchShell({ env: { ...older.env, ...WALLET, ORIVON_TEST_ETH_RPC: rpc.url } }))
     const userData = profileOf(app)
     expect(await waitFor(() => siteRecords(userData, ORIGIN).length > 0, 120_000), 'the earlier copy is added').toBe(true)
     const before = { bundle: siteRecords(userData, ORIGIN)[0]?.bundleHash, rows: siteRows(userData, ORIGIN).map((row) => row.id) }
     await waitForEthereumProvider(app, chrome)
     const first = await open(app, connected)
     expect(await present(first), 'the earlier copy declares no name for pages').toBe('undefined')
-    const held = await addressFor(first, true)
+    const held = await addressFor(first)
     await closeElectron(app, { keepProfile: true })
     app = undefined
     // A profile an earlier build made holds no record of which copies it has been through.
     rmSync(join(userData, 'integrations', CARRIED_MOVES_FILE), { force: true });
 
-    ({ app, chrome } = await launchShell({ env: { ...WALLET }, reuseProfile: userData }))
+    ({ app, chrome } = await launchShell({ env: { ...WALLET, ORIVON_TEST_ETH_RPC: rpc.url }, reuseProfile: userData }))
     expect(await waitFor(() => siteRecords(userData, ORIGIN)[0]?.bundleHash !== before.bundle, 120_000), 'the copy is the build\'s').toBe(true)
     expect(siteRows(userData, ORIGIN).map((row) => row.id)).toEqual(before.rows)
     await waitForEthereumProvider(app, chrome)
-    expect(await addressFor(await open(app, connected), false), 'the connected site keeps its address').toBe(held)
+    expect(await addressFor(await open(app, connected)), 'the connected site keeps its address').toBe(held)
     const where = await open(app, site)
     expect(await present(where)).toBe('object')
     const connecting = request(where, 'eth_requestAccounts')
@@ -120,6 +125,7 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
   } finally {
     if (app !== undefined) await closeElectron(app)
     await Promise.all(servers.map(async (server) => { await server.close() }))
+    await rpc.close()
     older.dispose()
   }
 }, 600_000)
