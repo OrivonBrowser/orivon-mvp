@@ -187,8 +187,8 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
       const nodeState = await settings?.locator('#row-web3-ipfs-node .value').textContent().catch(() => undefined)
       console.log(`[ipfs-node live] Settings says: ${JSON.stringify(nodeState)}`)
       expect(nodeState).toMatch(/^Running/)
-      // Either the site loaded, or the node itself answered that it found no provider (a network whose resolver breaks a lookup service can do that): the page then names the node, never a gateway.
-      expect(/^Cannot /.test(title) ? /http:\/\/127\.0\.0\.1:\d+ answered (404|50\d)/.test(words) : true).toBe(true)
+      // Either the site loaded, or the node itself answered that it found no provider (a network whose resolver breaks a lookup service can do that): the page then speaks of the node, never of a gateway, in words.
+      expect(/^Cannot /.test(title) ? /IPFS node on this computer found nobody|could not find out what this address points to/.test(words) && !/127\.0\.0\.1|answered \d/.test(words) : true).toBe(true)
     } finally {
       await closeElectronApp(shell, APP_CLOSE_RACE_MS)
     }

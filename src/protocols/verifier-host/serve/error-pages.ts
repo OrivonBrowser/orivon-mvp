@@ -69,8 +69,11 @@ function offerWords (tunnelled: boolean): string {
 }
 const OFFER_SETTINGS = 'To read IPFS from public gateways every time, choose it in Settings under Web3 (IPFS source).'
 
-export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: GatewayOffer, reloadAfter?: number): { status: number, html: string } {
-  const { status, title, lead } = PAGES[page]
+/** A file the site gives Orivon to serve it by does not read: the site's fault, told apart from content Orivon cannot load. */
+export const SITE_FILE_PAGE = { status: 500, title: 'This site has a mistake in it', lead: 'A file this site uses to say how it should be served cannot be read, so this address cannot be answered.' } as const
+
+export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: GatewayOffer, reloadAfter?: number, siteFile = false): { status: number, html: string } {
+  const { status, title, lead } = siteFile ? SITE_FILE_PAGE : PAGES[page]
   // A meta refresh is a navigation to this very address, which the policy above allows and which adds no history entry.
   const reloads = reloadAfter !== undefined && MAY_PASS.has(page)
   const refresh = reloads ? `<meta http-equiv="refresh" content="${String(reloadAfter)}">` : ''

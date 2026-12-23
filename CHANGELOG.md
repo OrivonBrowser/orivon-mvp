@@ -50,6 +50,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Changed
 
+- An error page says in words what the IPFS or Swarm node or the gateways answered, and what happens next; the addresses and status codes are in the log and a bug report.
 - **A problem report says which DNS the nodes use**: for the IPFS node and the Swarm node, whose answer came last, how often that changed, how many of the computer's answers were dropped as wrong, and whether DNS over HTTPS is resting.
 - **The blocker's list updates wait for the first page**, 25 seconds at most, so a slow line brings the page before the lists.
 - **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not.
@@ -62,6 +63,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **IPFS and Swarm pages on a computer that uses a proxy**: on a company network, or with a VPN program in "system proxy" mode, Orivon's IPFS and Swarm nodes now connect through the proxy your settings or their script name, where they did not start before and every such page showed an error. Nothing goes around it, and no `.eth` name is shown to it. A proxy that asks for a sign-in stops the node, and the page says so.
 - **A Swarm page says when the network keeps Orivon's node from its peers**: on a network that lets out only web traffic it said, for ever, to try again in a moment.
 - **`.eth` names that read off chain, behind a proxy**: the check of such a name's server now works on a network where this computer has no DNS of its own for public names.
+- A site's `_redirects` file is followed on `ipfs://`, `ipns://` and `.eth` (IPFS Web Redirects File), so a deep link or reload of a single-page site opens; a Swarm site's error document is sent with its 404.
 - **A `.eth` page no longer takes a minute or more where the first beacon server cannot be reached.** A server that has sent nothing is asked alongside the next after 2 s, and one found unreachable is asked last for the next hour, a restart included.
 - On a network with only IPv6 and NAT64 (some mobile operators and offices), websites with no IPv6 address and most
   `.eth` sites now open: the default Secure DNS uses the network's own DNS there, and the IPFS and Swarm nodes reach
