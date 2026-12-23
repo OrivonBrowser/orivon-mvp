@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FolderWatch } from '../../../contracts/handles.js'
-import { installOrivon } from '../main-world-socket.js'
 import type { MainWorldWatchBridge, WatchBatch } from '../main-world-bridges.js'
-import { LIMITS, asPage, fakeBridge, fakeDirectoryBridgeResult, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeDirectoryBridgeResult, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // DirectoryHandle.watch as the page holds it: `changes` asks only when read.
 
