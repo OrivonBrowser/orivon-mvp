@@ -6,8 +6,8 @@ import type { AccountProvider } from '../../../wallet/account.js'
 import type { RunningOnTheFly } from '../account-specific-door.js'
 import { createAccountSpecificGrants } from '../account-specific-grant.js'
 
-const confirmAndSign = vi.fn()
-vi.mock('../sign-flow.js', () => ({ confirmAndSign }))
+const confirmAndSignAsGiven = vi.fn()
+vi.mock('../sign-flow.js', () => ({ confirmAndSignAsGiven }))
 
 const { UNREADABLE_COMMUNITY_FACTS, createAccountSpecificSeat } = await import('../account-specific-wiring.js')
 
@@ -49,7 +49,7 @@ function seatWith (options: { accounts?: Array<{ entryId: string, id: string, la
 const keyCall = (context: CallContext | undefined) => ({ principal: PRINCIPAL, fn: 'accountGetKey', args: ['', { scheme: 'secp256k1-ecdsa', path: PATH }], serves: context, signal: new AbortController().signal })
 const signCall = (payload = new Uint8Array(32).fill(7)) => ({ principal: PRINCIPAL, fn: 'accountOperate', args: ['', { scheme: 'secp256k1-ecdsa', path: PATH, payloadType: 'digest-ecdsa', payload }], serves: serves(), signal: new AbortController().signal })
 
-beforeEach(() => { confirmAndSign.mockReset() })
+beforeEach(() => { confirmAndSignAsGiven.mockReset() })
 
 describe('the Account door built from the wallet\'s parts', () => {
   it('offers the door to the integration a site runs for itself and to no other', () => {
@@ -120,23 +120,23 @@ describe('the Account door built from the wallet\'s parts', () => {
   it('asks the person to confirm a signature as unreadable, with the bytes shown, and answers the signature they confirmed', async () => {
     const { seat, grants } = seatWith()
     grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
-    confirmAndSign.mockResolvedValueOnce(new Uint8Array([1, 2, 3]))
+    confirmAndSignAsGiven.mockResolvedValueOnce(new Uint8Array([1, 2, 3]))
     const answer = await seat.call(signCall())
     expect(answer).toEqual({ ok: true, signature: new Uint8Array([1, 2, 3]) })
-    const [, job] = confirmAndSign.mock.calls[0] as [unknown, { session: { principal: string, root: string }, code: string, unreadable: unknown, notes: Array<{ label: string, value: string }> }]
+    const [, job] = confirmAndSignAsGiven.mock.calls[0] as [unknown, { session: { principal: string, root: string }, code: string, facts: unknown, notes: Array<{ label: string, value: string }> }]
     expect(job.session).toMatchObject({ principal: PRINCIPAL, root: SITE })
     expect(job.code).toBe(CODE)
-    expect(job.unreadable).toBe(UNREADABLE_COMMUNITY_FACTS)
+    expect(job.facts).toBe(UNREADABLE_COMMUNITY_FACTS)
     expect(job.notes).toEqual([{ label: 'Payload', value: '07'.repeat(32) }])
   })
 
   it('reads the key it signs with, and every key it reads for the sheet, in a scope the sheet\'s Cancel ends', async () => {
     const { seat, grants, providers } = seatWith()
     grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
-    confirmAndSign.mockResolvedValueOnce(new Uint8Array([1]))
+    confirmAndSignAsGiven.mockResolvedValueOnce(new Uint8Array([1]))
     const call = signCall()
     await seat.call(call)
-    const [, job] = confirmAndSign.mock.calls[0] as [unknown, { session: { scope?: { serving?: object, signal?: AbortSignal }, stop?: () => void, readKey: (scheme: string, path: string) => Promise<unknown> }, context: { signal: AbortSignal } }]
+    const [, job] = confirmAndSignAsGiven.mock.calls[0] as [unknown, { session: { scope?: { serving?: object, signal?: AbortSignal }, stop?: () => void, readKey: (scheme: string, path: string) => Promise<unknown> }, context: { signal: AbortSignal } }]
     const read = providers['builtin']?.accountGetKey.mock.calls ?? []
     expect(read.length, 'the key was read to sign with').toBeGreaterThan(0)
     const scope = job.session.scope
@@ -152,9 +152,9 @@ describe('the Account door built from the wallet\'s parts', () => {
   it('shortens a long payload on the sheet, and fails the call when the person rejects', async () => {
     const { seat, grants } = seatWith()
     grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
-    confirmAndSign.mockRejectedValueOnce(Object.assign(new Error('rejected'), { code: 'denied' }))
+    confirmAndSignAsGiven.mockRejectedValueOnce(Object.assign(new Error('rejected'), { code: 'denied' }))
     await expect(seat.call(signCall(new Uint8Array(1000).fill(255)))).rejects.toMatchObject({ code: 'denied' })
-    const [, job] = confirmAndSign.mock.calls[0] as [unknown, { notes: Array<{ value: string }> }]
+    const [, job] = confirmAndSignAsGiven.mock.calls[0] as [unknown, { notes: Array<{ value: string }> }]
     expect(job.notes[0]?.value.endsWith('...')).toBe(true)
     expect(job.notes[0]?.value.length).toBeLessThan(500)
   })

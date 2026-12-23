@@ -19,7 +19,6 @@ import { ACCOUNT_CODE, createIntegrationAccount } from './integration-account.js
 import type { AccountCall } from './integration-account.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
 import type { AccountSource } from './wallet-service.js'
-import { ONE_CRYPTO_PATH } from './one-path.js'
 
 /** An Account's list is read again after this long; a change inside it is seen at the next read. */
 export const LIST_TTL_MS = 3_000
@@ -247,7 +246,6 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
       entry: () => rowOf(row.id),
       call: deps.callFor(principal),
       strike: (reason) => { deps.strike(principal, reason) },
-      onePath: ONE_CRYPTO_PATH,
       ...(deps.pins === undefined ? {} : { pins: scopedPins(deps.pins, principal) })
     })
     const { list, ...parts } = listed(made, now, changed, () => following > 0, (line) => { deps.log?.(`[wallet] ${principal}: ${line}`) })

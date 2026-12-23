@@ -39,7 +39,7 @@ async function world () {
       door.sent(address, raw, outcome)
     }
   }
-  const fixture: Awaited<ReturnType<typeof walletFixture>> = await walletFixture({ onePath: { clientFor: () => cryptoOver(fixture, newAsked()) }, nonces })
+  const fixture: Awaited<ReturnType<typeof walletFixture>> = await walletFixture({ over: { clientFor: () => cryptoOver(fixture, newAsked()) }, nonces })
   fixture.auto.answer = 'confirm'
   const base = fixture.reply.eth
   fixture.reply.eth = (fn, args) => fn === 'getTransactionCount' ? 7 : fn === 'getTransactionReceipt' ? MINED : base(fn, args)

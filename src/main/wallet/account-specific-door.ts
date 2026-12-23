@@ -6,8 +6,7 @@
 //   Whether the person allowed it. The first use asks "Account (specific)" (or, in a window with no Account, shows the notice that none can
 //   answer and fails the call once it is closed); the answer is kept apart from every code grant (`account-specific-grant.ts`).
 //   What it may ask. A public key of any path of the account the person picked (the privacy cost the question names), and a signature only
-//   after the confirmation sheet, for a payload type and a path no coin of Orivon's builds or uses (`integration-crypto.ts`). Where the installed Crypto alone reads and checks its coin
-//   (`onePath`), that is a `digest-*` type at no key `coins.json` names for an official code.
+//   after the confirmation sheet, for a `digest-*` type at no key `coins.json` names for an official code (`site-coin-request.ts`).
 import { MAX_SIGN_PAYLOAD_BYTES } from '../../wallet/account.js'
 import { fail } from '../../broker/errors.js'
 import type { AccountProvider, SignRequest } from '../../wallet/account.js'
@@ -16,7 +15,6 @@ import type { CallContext } from '../../standards/call-context.js'
 import type { AccountSpecificAnswer } from '../consent/account-specific-prompt.js'
 import type { AccountOption } from '../consent/account-specific-words.js'
 import type { AccountSpecificGrant, AccountSpecificGrants, GrantedUnder } from './account-specific-grant.js'
-import { communityRequestRefusal } from './integration-crypto.js'
 import { siteCoinRequestRefusal } from './site-coin-request.js'
 
 /** The functions of the Account's module this door answers; an integration is told no others exist. */
@@ -84,8 +82,6 @@ export interface AccountSpecificDoorDeps {
   readonly confirmUse?: ((origin: string, principal: string, serves: CallContext, signal: AbortSignal) => Promise<boolean>) | undefined
   /** Counts against the integration; the reason is a fixed word of this file or the refusal's own words, never an answer's. */
   readonly strike: (principal: string, reason: string) => void
-  /** The installed Crypto alone reads and checks its coin: what a site's own coin may ask is read from `coins.json` alone. */
-  readonly onePath?: boolean
 }
 
 export interface DoorCall {
@@ -200,7 +196,7 @@ export function createAccountSpecificDoor (deps: AccountSpecificDoorDeps): Accou
     const key = fn === 'accountGetKey' ? keyRequestOf(request.args) : undefined
     const sign = fn === 'accountOperate' ? signRequestOf(request.args) : undefined
     if (sign !== undefined) {
-      const refusal = (deps.onePath === true ? siteCoinRequestRefusal : communityRequestRefusal)(sign)
+      const refusal = siteCoinRequestRefusal(sign)
       if (refusal !== undefined) {
         deps.strike(principal, refusal)
         throw denied(refusal)

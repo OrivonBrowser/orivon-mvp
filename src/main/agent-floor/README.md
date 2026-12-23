@@ -73,7 +73,7 @@ and the mode stays Plan. A refusal in Plan is `denied` like every no.
 ## Design notes
 
 **A mode skips the agent's questions, never the Account's or the payment's.** The Account's signing sheet (`../wallet/sign-flow.ts`, through
-`../wallet/code-providers.ts`), the payment sheet (`../payments/ask-payment.ts`) and the grant of a group are outside this folder and ask whoever the caller
+`../wallet/crypto-provider.ts`), the payment sheet (`../payments/ask-payment.ts`) and the grant of a group are outside this folder and ask whoever the caller
 is, so Auto lets the call past the floor and those still ask. The page reader and the sheet of a function its standard marks confirm each call ask `answeredByMode` where they would question the person about an agent's call, and Auto answers both. The answer is kept nowhere, so Manual asks about the same website or folder; a stored refusal still refuses. A plan the person never saw is not kept as accepted, so a later switch to Manual asks for it again; a mode is read at a call's turn, so a switch applies to calls waiting in the line.
 
 **The reason the agent gives is a label, not a fact.** The plan carries a short reason for each step; the sheet shows it apart

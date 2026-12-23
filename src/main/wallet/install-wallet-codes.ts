@@ -1,4 +1,4 @@
-// Gives the standards the providers of ETH_0_1, BTC_0_1 and NOSTR_0_1 (`code-providers.ts`) over the built-in wallet. A
+// Gives the standards the providers of ETH_0_1, BTC_0_1 and NOSTR_0_1 (`crypto-provider.ts`) over the built-in wallet. A
 // provider is in the book only while an Account can answer for the active Crypto of its code: with none (a private window whose
 // Allow in private windows switch is off for the built-in Account, a keyring that is locked, a phrase never made), the code has no provider
 // and a site that was allowed it reads `null`. The switch of each Crypto and of each list is the registry row's.
@@ -14,13 +14,11 @@ import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-
 import { hasOpenDocument } from '../shell/tab-origin-liveness.js'
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import { holdingsOverStandards } from './holdings-source.js'
-import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
-import type { WalletProvidersDeps } from './code-providers.js'
+import { createWalletCoreProviders, createWalletProviders } from './crypto-provider.js'
+import type { WalletProvidersDeps } from './crypto-provider.js'
 import { createDeclarations } from './crypto-told.js'
 import { copyBy, stepReader } from './crypto-reading.js'
 import type { ReadingSources } from './crypto-reading.js'
-import { createNameCalls } from './name-call-context.js'
-import { ONE_CRYPTO_PATH } from './one-path.js'
 import { rateSubjects } from './operation-rating.js'
 import { manyCall, recordCall } from './series-call.js'
 import { activeFor } from '../../integrations/registry-model.js'
@@ -126,7 +124,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     return readOnlyNetworksOf(rows.flatMap((row) => row.type === 'crypto' && activeFor(rows, 'crypto', row.key) === row && row.declaration !== undefined && 'uses' in row.declaration ? row.declaration.uses ?? [] : []))
   }
   const connecting = { service, triage: wallet.triage, connections: wallet.connections, also }
-  publishWallet({ connect: createWalletConnect({ ...connecting, ...(ONE_CRYPTO_PATH ? { readOnlyNetworks } : {}), accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
+  publishWallet({ connect: createWalletConnect({ ...connecting, readOnlyNetworks, accountsChanged: installedAccountsOf(ctx).follow, firstLists: { onTheirWay: installedAccountsOf(ctx).coldReadsOnTheirWay, end: installedAccountsOf(ctx).coldReadsEnd } }), site: createWalletSite(connecting) })
   const { scoreOf, scoreSubject } = createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: createRoutedProvenRead(standards.router), caller: WALLET_PRINCIPAL }) })
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => standards.view.lookup(code)),
@@ -162,13 +160,12 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   // Read at each call, as the services that publish start apart from the wallet.
   const published: PublishedAddresses = async (call) => await seatedPublishedAddresses()?.(call) ?? []
-  const nameCalls = createNameCalls({ ...declaring, chain: { provenRead: createRoutedProvenRead(standards.router) }, published })
   /** What the browser knows beside a request's bytes, for the Crypto's second reading of it. */
   const sources: ReadingSources = { declared: createDeclarations(declaring), published }
   // The grant of the series group a series was confirmed under is watched from the broker's own grants: one the person removes stops the series at the next step, and one that
   // ended with the site's last page does not (`series-grant.ts`). The shell's count of open pages tells the two apart: it is already zero when the broker is told the visit ended.
   const seriesGrants = (principal: string, root: string, group?: string) => watchSeriesGrant(seriesGrantPorts(ctx.broker, hasOpenDocument, group), principal, root)
-  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameCalls, sends, series: wallet.series, seriesGrants, ...sources }
+  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, sends, series: wallet.series, seriesGrants, ...sources }
   const several = { ...providerDeps, flow, readStep: stepReader(flow, sources) }
   const answering: WalletProvidersDeps = {
     ...providerDeps,
@@ -224,7 +221,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   seatWalletService(service)
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,
-    onePath: ONE_CRYPTO_PATH,
     running: (principal) => ctx.onTheFly?.runningOf(principal as never),
     service,
     flow,
@@ -244,8 +240,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   seatCryptoReplace(createCryptoReplace({
     service: integrations,
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,
-    onePath: ONE_CRYPTO_PATH,
-    changesAddressOf: addressChecker({ ...addresses, cryptos, ...(ONE_CRYPTO_PATH ? { onePath: { activeRow: (code) => activeFor(cryptos.effective(integrations.entries()), 'crypto', code), speller: addresses.speller } } : {}) }),
+    changesAddressOf: addressChecker({ ...addresses, against: { activeRow: (code) => activeFor(cryptos.effective(integrations.entries()), 'crypto', code), speller: addresses.speller } }),
     addressesKept: addressKeeper({
       ...addresses,
       pinned: pinnedKeysOf({ service, triage: () => wallet.triage.state(), entries: () => integrations.entries(), pins: accountKeyPinsOf(ctx) }),

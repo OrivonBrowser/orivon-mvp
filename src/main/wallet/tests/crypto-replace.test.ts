@@ -126,15 +126,11 @@ describe('replacing the Crypto of a coin', () => {
 
   it('refuses a Replace when a connected site would meet another address', async () => {
     const { replace, ask, asked, stateOf } = setup({ changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'moved' }) })
-    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'failed', detail: 'Test Nostr spells the address of bisq.eth differently from Orivon, so Orivon Nostr stays.' })
+    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'failed', detail: 'Test Nostr spells the address of bisq.eth differently from Orivon Nostr, so Orivon Nostr stays.' })
     expect(asked).toHaveLength(1)
     expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
   })
 
-  it('tells an address that would move against the Crypto being replaced where the installed one alone reads and checks its coin', async () => {
-    const { replace, ask } = setup({ onePath: true, changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'moved' }) })
-    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'failed', detail: 'Test Nostr spells the address of bisq.eth differently from Orivon Nostr, so Orivon Nostr stays.' })
-  })
 
   it('refuses a Replace when a site cannot be checked, and says to unlock', async () => {
     const { replace, ask, stateOf } = setup({ changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'unchecked' }) })
