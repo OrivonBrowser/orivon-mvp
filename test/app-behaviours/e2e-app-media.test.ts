@@ -1,6 +1,6 @@
 // An app's camera and microphone (catalogue: Consent and grants): a manifest that declares `media.camera` or
 // `media.microphone` is asked at the first `getUserMedia`, in the tab's own panel, and holds the answer; an app
-// that does not declare the kind is refused with no question. Fake devices stand in for hardware; the request
+// that does not declare the kind is asked as a website is. Fake devices stand in for hardware; the request
 // handler is the real one (never `--use-fake-ui-for-media-stream`, which would skip it).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-media.test.ts
@@ -10,6 +10,7 @@ import { appManifest, grantApp, startAppServer, type AppServer } from './app-beh
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { pressSitePrompt, sitePromptShown, waitSitePrompt } from '../support/site-prompt-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 
 const FAKE_DEVICES = '--use-fake-device-for-media-stream'
@@ -72,16 +73,22 @@ it('[app:app-media-declared-is-asked-once] a declared camera and microphone are 
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:app-media-undeclared-is-refused] an app that does not declare the camera or the microphone is refused them with no question', async () => {
+it('[app:app-media-undeclared-is-asked-as-a-website] an app that does not declare the camera or the microphone is asked for them as a website is, and a Block holds', async () => {
   const { app, chrome } = await launchShell({ args: [FAKE_DEVICES] })
   try {
     await runPhase('undeclared app media', async (check) => {
       await stubNativeDialogs(app)
       await grantApp(app, undeclared.origin, appManifest('media-undeclared', { fs: { quotaBytes: 1024 } }), [{ capability: 'fs', patterns: [] }])
       const view = await visit(app, chrome, `${undeclared.origin}/`)
-      check('[app:app-media-undeclared-is-refused] a camera request is refused with NotAllowedError', await request(view, { video: true }) === 'ERR:NotAllowedError')
-      check('[app:app-media-undeclared-is-refused] a microphone request is refused with NotAllowedError', await request(view, { audio: true }) === 'ERR:NotAllowedError')
-      check('[app:app-media-undeclared-is-refused] no question was raised for either', await questionGone(app))
+      const camera = request(view, { video: true })
+      const cameraPrompt = await waitSitePrompt(app)
+      check('[app:app-media-undeclared-is-asked-as-a-website] the camera is asked under the address bar', (await cameraPrompt.locator('.sp-text').innerText()) === 'wants to use your camera')
+      await pressSitePrompt(cameraPrompt, 'Block')
+      check('[app:app-media-undeclared-is-asked-as-a-website] on Block the page gets NotAllowedError', await camera === 'ERR:NotAllowedError', await camera)
+      check('[app:app-media-undeclared-is-asked-as-a-website] the block holds with no second question', await request(view, { video: true }) === 'ERR:NotAllowedError' && !await sitePromptShown(app))
+      const microphone = request(view, { audio: true })
+      await pressSitePrompt(await waitSitePrompt(app), 'Allow')
+      check('[app:app-media-undeclared-is-asked-as-a-website] on Allow the page gets a live audio track', await microphone === 'audio:live', await microphone)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     })
   } finally {

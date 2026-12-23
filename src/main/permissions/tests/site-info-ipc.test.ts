@@ -517,21 +517,21 @@ describe('registerSiteInfoIpc -- sitePermissions / setSitePermission', () => {
   }
 
   it('reads the permissions of the FIXED origin', async () => {
-    const access = { view: vi.fn((_origin: string) => VIEW), set: vi.fn((_origin: string, _kind: unknown, _value: unknown) => VIEW) }
+    const access = { view: vi.fn((_origin: string) => VIEW), set: vi.fn((_origin: string, _kind: unknown, _value: unknown) => VIEW), forgetAppAnswers: vi.fn() }
     registerWith(access)
     expect(await dispatch({ type: 'sitePermissions', origin: 'https://evil.test' })).toBe(VIEW)
     expect(access.view).toHaveBeenCalledWith(ORIGIN)
   })
 
   it('sets one answer for the fixed origin, whatever origin the command carries', async () => {
-    const access = { view: vi.fn((_origin: string) => VIEW), set: vi.fn((_origin: string, _kind: unknown, _value: unknown) => VIEW) }
+    const access = { view: vi.fn((_origin: string) => VIEW), set: vi.fn((_origin: string, _kind: unknown, _value: unknown) => VIEW), forgetAppAnswers: vi.fn() }
     registerWith(access)
     await dispatch({ type: 'setSitePermission', kind: 'camera', value: 'block', origin: 'https://evil.test' })
     expect(access.set).toHaveBeenCalledWith(ORIGIN, 'camera', 'block')
   })
 
   it('refuses a kind or a value that is not a string, and answers nothing from another frame', async () => {
-    const access = { view: vi.fn((_origin: string) => VIEW), set: vi.fn((_origin: string, _kind: unknown, _value: unknown) => VIEW) }
+    const access = { view: vi.fn((_origin: string) => VIEW), set: vi.fn((_origin: string, _kind: unknown, _value: unknown) => VIEW), forgetAppAnswers: vi.fn() }
     registerWith(access)
     expect(await dispatch({ type: 'setSitePermission', kind: 3, value: 'block' })).toBeNull()
     expect(await dispatch({ type: 'setSitePermission', kind: 'camera', value: { toString: 1 } })).toBeNull()

@@ -95,15 +95,18 @@ the origin it was made on, so a tab that commits another origin starts fresh.
 from a device request or a display request.
 
 **The asker is registered ahead of the per-site asker.** The registry answers with the first asker whose answer is
-not `undefined`, in registration order, and the per-site asker refuses every app origin. `shell-installers.ts` keeps
-`media-grants` before `site-permissions`, and its test pins the order. The display gate's asker registers before both (`addFirst`) and owns the `media` request that names no device; this asker answers `undefined` for that request, so the two never shadow each other. An asker that is not an app's falls through:
+not `undefined`, in registration order, and the per-site asker would ask a declared kind as a website's. `shell-installers.ts` keeps
+`media-grants` before `site-permissions`, and its test pins the order. The display gate's asker registers before both (`addFirst`) and owns the `media` request that names no device; this asker answers `undefined` for that request, so the two never shadow each other. A request that is not for a declared kind falls through:
 a website, an embed, a request with no device type and every other permission.
 
-**A registered app, not an app that holds a grant.** The asker's test for an app is "holds a grant or is served from
-the cache, or has a manifest registered". An app whose person declined everything at install holds no grant, and
-must not turn into a website that is asked per site. Site settings do show such an origin as a website, and let the
-person store a block for it: that block (the site's own, or the `sites.camera` and `sites.microphone` default) wins
-over the app branch, read before any grant is asked, and only for an origin that holds no grant. An origin that holds a grant is the manifest's, never the person's site rule.
+**The manifest's declaration decides which door a kind takes.** For a kind the app declares, the grant is the
+allow: the person's block (the site's own, or the `sites.camera` and `sites.microphone` default) is read first and
+wins, then the grant, and a refusal stays a refusal rather than turning into the website's question. A kind it does
+not declare, and every kind of an app that declares none, is a website's, asked and stored per site. A request for
+one declared and one undeclared kind asks the website's question for the second first, and is refused if either is.
+An app whose person declined everything at install still declares what it declares, so it does not turn into a
+website for those kinds. Reading "declares" from the registered manifest or the held grant means an app whose
+manifest is not registered yet is still the manifest's for what it holds.
 
 **A no is remembered per page load.** The request-grant flow does not record a deny, so a page calling
 `getUserMedia` in a loop would raise a question each time. The grants remember a refusal for the kind on the page

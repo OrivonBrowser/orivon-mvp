@@ -5,7 +5,7 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import type { HidApprovals } from './hid-approvals.js'
 import { filtersFromPatterns } from './hid-policy.js'
 
-type WatchedBroker = Pick<Broker, 'onGrantsChanged'> & { readonly app: Pick<Broker['app'], 'grantedPatternsSync' | 'heldSync' | 'isRegisteredSync' | 'persistedAppsSync'> }
+type WatchedBroker = Pick<Broker, 'onGrantsChanged'> & { readonly app: Pick<Broker['app'], 'declaresSync' | 'grantedPatternsSync' | 'heldSync' | 'isRegisteredSync' | 'persistedAppsSync'> }
 
 /**
  * Returns the unsubscribe. A website's devices are untouched: it has no grant to lose. A grant that is replaced by
@@ -18,6 +18,8 @@ export function forgetDevicesWhenGrantEnds (broker: WatchedBroker, approvals: Pi
     if (approved.length === 0) return
     const persisted = broker.app.persistedAppsSync().find((app) => app.origin === origin)
     if (!broker.app.isRegisteredSync(origin) && persisted === undefined) return
+    // An app whose manifest declares no HID uses it as a website does: it has no grant whose end forgets them.
+    if (broker.app.isRegisteredSync(origin) && !broker.app.declaresSync(origin, 'devices.hid') && persisted?.grants['devices.hid'] === undefined) return
     const patterns = broker.app.grantedPatternsSync(origin, 'devices.hid') ?? persisted?.grants['devices.hid']?.patterns
     if (patterns === undefined) {
       approvals.forgetOrigin(origin)

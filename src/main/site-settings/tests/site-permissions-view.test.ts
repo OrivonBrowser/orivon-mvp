@@ -12,7 +12,8 @@ function setup (requested: SiteKind[] = [], isPrivate = false): { access: Return
     store,
     notifications: { get: () => undefined, set: () => {}, forget: () => {}, clear: () => {}, entries: () => [], onChange: () => () => {} },
     defaultFor: (kind) => kind.values[0] ?? 'ask',
-    isApp: (origin) => origin === 'https://app.example'
+    isApp: (origin) => origin === 'https://app.example',
+    declared: () => false
   })
   return { access: sitePermissions({ controller, requested: () => requested, isPrivate }), store }
 }
@@ -35,9 +36,9 @@ describe('the popover\'s permissions', () => {
     expect(setup([], true).access.view(SHOP)?.isPrivate).toBe(true)
   })
 
-  it('has no view for an app or an address that is not a website', () => {
+  it('has a view for an app as for a website, and none for an address that is not one', () => {
     const { access } = setup()
-    expect(access.view('https://app.example')).toBeNull()
+    expect(access.view('https://app.example')?.rows).toEqual(access.view(SHOP)?.rows)
     expect(access.view('ipfs://bafy')).toBeNull()
   })
 
@@ -53,7 +54,15 @@ describe('the popover\'s permissions', () => {
     const { access, store } = setup()
     expect(access.set(SHOP, 'devices', 'allow')).toBeNull()
     expect(access.set(SHOP, 'camera', 'sometimes')).toBeNull()
-    expect(access.set('https://app.example', 'camera', 'allow')).toBeNull()
     expect(store.entries()).toEqual([])
+  })
+
+  it('forgets an app\'s answers with its data, and keeps a website\'s', () => {
+    const { access, store } = setup()
+    store.set('https://app.example', 'camera', 'block')
+    store.set(SHOP, 'camera', 'block')
+    access.forgetAppAnswers('https://app.example')
+    access.forgetAppAnswers(SHOP)
+    expect(store.entries().map((entry) => entry.origin)).toEqual([SHOP])
   })
 })

@@ -51,6 +51,7 @@ import { afterStart } from './startup/after-start.js'
 import { verifyDeferredTrees } from '../loader/electron/serve.js'
 import { endStart, startTail } from './startup/window-first.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
+import { quitHeld } from './shell/closing/quit-gate.js'
 import { configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
@@ -145,7 +146,7 @@ async function flushStoresBeforeQuit (): Promise<void> {
 let storesFlushed = false
 let quitFlush: Promise<void> | undefined
 app.on('before-quit', (event) => {
-  if (storesFlushed) return
+  if (storesFlushed || quitHeld()) return
   event.preventDefault()
   quitFlush ??= flushStoresBeforeQuit().then(() => {
     storesFlushed = true

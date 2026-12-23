@@ -25,7 +25,7 @@ interface Tab { id: string, url: string, displayUrl: string, title: string, isNe
 const tab = (id: string, extra: Partial<Tab> = {}): Tab => ({ id, url: `https://${id}.example/`, displayUrl: `https://${id}.example/`, title: id, isNewTab: false, isInternal: false, splitWith: null, pinned: false, muted: false, ...extra })
 
 function harness (tabs: Tab[], activeTabId: string | null, options: { kiosk?: boolean, homeUrl?: string } = {}): { target: ShellWindow, zoom: Record<'step' | 'reset', ReturnType<typeof vi.fn>>, devtools: Record<'toggle' | 'openConsole', ReturnType<typeof vi.fn>>, profiles: Record<'openPrivate' | 'openPrivateNym', ReturnType<typeof vi.fn>>, calls: Record<string, ReturnType<typeof vi.fn>>, bookmarks: Record<string, ReturnType<typeof vi.fn>>, deps: CommandDeps & { openWindow: ReturnType<typeof vi.fn<() => void>>, quit: ReturnType<typeof vi.fn<() => void>> }, send: ReturnType<typeof vi.fn> } {
-  const calls = Object.fromEntries(['createTab', 'navigate', 'closeTab', 'activateTab', 'back', 'forward', 'reload', 'openInternal', 'reloadIgnoringCache', 'stop', 'overlayShow', 'overlayToggle', 'moveTab', 'toggle', 'changed', 'setAudioMuted', 'focusOther', 'swap', 'rotate'].map((name) => [name, vi.fn()]))
+  const calls = Object.fromEntries(['createTab', 'navigate', 'closeTab', 'closeTabs', 'activateTab', 'back', 'forward', 'reload', 'openInternal', 'reloadIgnoringCache', 'stop', 'overlayShow', 'overlayToggle', 'moveTab', 'toggle', 'changed', 'setAudioMuted', 'focusOther', 'swap', 'rotate'].map((name) => [name, vi.fn()]))
   const send = vi.fn()
   const window = { close: vi.fn(), setFullScreen: vi.fn(), isFullScreen: vi.fn(() => false), isAlwaysOnTop: vi.fn(() => false), setAlwaysOnTop: vi.fn(), getBounds: vi.fn(() => ({ x: 10, y: 20, width: 800, height: 600 })) }
   const target = {
@@ -75,10 +75,10 @@ describe('the tab-state commands', () => {
     const strip = [tab('a', { pinned: true }), tab('b'), tab('c'), tab('d')]
     const others = harness(strip, 'c')
     runCommand('tab.closeOthers', others.target, others.deps)
-    expect(others.calls['closeTab']?.mock.calls.map(([id]) => id)).toEqual(['b', 'd'])
+    expect(others.calls['closeTabs']).toHaveBeenCalledWith(['b', 'd'])
     const right = harness(strip, 'b')
     runCommand('tab.closeRight', right.target, right.deps)
-    expect(right.calls['closeTab']?.mock.calls.map(([id]) => id)).toEqual(['c', 'd'])
+    expect(right.calls['closeTabs']).toHaveBeenCalledWith(['c', 'd'])
   })
 
   it('opens a copy of the tab in front beside it, and none for the new-tab page', () => {

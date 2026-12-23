@@ -26,6 +26,7 @@ import type { Loader, LoadResult } from '../loader/index.js'
 import type { GrantedWithoutInstall } from './install/grant-without-install.js'
 import type { DialogCaller } from './consent/request-grant.js'
 import type { SchemeHost } from '../broker/transport/ipc-validation.js'
+import type { TabSurfaceHost } from '../broker/transport/tab-surface.js'
 import type { CapabilityRequest, WebsiteScore } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
@@ -145,6 +146,8 @@ export interface SubsystemContext {
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
    */
   readonly schemeHost: SchemeHost | undefined
+  /** What an app's `orivon.app.setProgress`, `openDevTools` and badge reach (`./tab-marks/`): published once the shell exists. */
+  readonly tabSurface: TabSurfaceHost | undefined
   /**
    * The network route each app can have (`./route/`): which apps are routed through the person's proxy, the front their
    * Chromium sessions use and the route the broker and the loader read. Published by `routeSubsystem`, which is
@@ -218,6 +221,7 @@ const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?
 
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
+const tabSurfaceSlot = createPublishedSlot<TabSurfaceHost>('tabSurface', 'a second one would keep marks the first never clears')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
 
@@ -282,6 +286,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get schemeHost (): SchemeHost | undefined {
     return schemeHostSlot.get(this)
+  }
+
+  get tabSurface (): TabSurfaceHost | undefined {
+    return tabSurfaceSlot.get(this)
   }
 
   get routes (): RouteService | undefined {
@@ -370,6 +378,11 @@ export function publishSchemeHost (ctx: SubsystemContext, schemeHost: SchemeHost
   schemeHostSlot.publish(ctx, schemeHost)
 }
 
+/** The one sanctioned way to set `ctx.tabSurface` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishTabSurface (ctx: SubsystemContext, tabSurface: TabSurfaceHost): void {
+  tabSurfaceSlot.publish(ctx, tabSurface)
+}
+
 /** The one sanctioned way to set `ctx.routes` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishRoutes (ctx: SubsystemContext, routes: RouteService): void {
   routesSlot.publish(ctx, routes)
@@ -412,88 +425,4 @@ export interface SubsystemFailure {
   readonly critical: boolean
 }
 
-/** Told how long each hook took, in milliseconds, whether it returned or threw. */
-export type HookTimed = (name: string, phase: 'beforeReady' | 'afterReady' | 'afterWindow', ms: number) => void
-
-/**
- * Failures are collected and returned, never swallowed and never propagated.
- *
- * A subsystem that throws must not take down the browser, and must not
- * silently prevent the ones after it from registering. The caller reports
- * them loudly -- a subsystem that failed to start may be a capability
- * enforcing nothing, which is the one class of failure that must never be
- * quiet (handle-contracts.md's "What the shim must do" section, rule 2).
- */
-export function runBeforeReady (list: Subsystem[], onTimed?: HookTimed): SubsystemFailure[] {
-  const failures: SubsystemFailure[] = []
-  for (const subsystem of list) {
-    if (subsystem.beforeReady === undefined) continue
-    const started = performance.now()
-    try {
-      subsystem.beforeReady()
-    } catch (error) {
-      failures.push({ name: subsystem.name, phase: 'beforeReady', error, critical: subsystem.critical === true })
-    }
-    onTimed?.(subsystem.name, 'beforeReady', performance.now() - started)
-  }
-  return failures
-}
-
-/**
- * Sequential, not concurrent: a later subsystem may depend on an earlier one
- * having registered its IPC handlers or session partition. The try/catch covers
- * a synchronous throw as well as a rejection: the hooks may do either.
- */
-async function runSerial (phase: 'afterReady' | 'afterWindow', list: Subsystem[], ctx: SubsystemContext, onTimed?: HookTimed): Promise<SubsystemFailure[]> {
-  const failures: SubsystemFailure[] = []
-  for (const subsystem of list) {
-    const hook = subsystem[phase]
-    if (hook === undefined) continue
-    const started = performance.now()
-    try {
-      await hook(ctx)
-    } catch (error) {
-      failures.push({ name: subsystem.name, phase, error, critical: subsystem.critical === true })
-    }
-    onTimed?.(subsystem.name, phase, performance.now() - started)
-  }
-  return failures
-}
-
-/** Every subsystem's `afterReady`, in list order. */
-export const runAfterReady = async (list: Subsystem[], ctx: SubsystemContext, onTimed?: HookTimed): Promise<SubsystemFailure[]> => await runSerial('afterReady', list, ctx, onTimed)
-
-/** Every subsystem's `afterWindow`, in list order, started once `afterReady` has ended and awaited by the end of the start (startup/window-first.ts). */
-export const runAfterWindow = async (list: Subsystem[], ctx: SubsystemContext, onTimed?: HookTimed): Promise<SubsystemFailure[]> => await runSerial('afterWindow', list, ctx, onTimed)
-
-/** All `beforeQuit` hooks at once: the quit waits for the slowest, so they must not queue behind each other. Never rejects. */
-export async function runBeforeQuit (list: Subsystem[]): Promise<SubsystemFailure[]> {
-  const failures: SubsystemFailure[] = []
-  await Promise.all(list.map(async (subsystem) => {
-    if (subsystem.beforeQuit === undefined) return
-    try {
-      await subsystem.beforeQuit()
-    } catch (error) {
-      failures.push({ name: subsystem.name, phase: 'beforeQuit', error, critical: subsystem.critical === true })
-    }
-  }))
-  return failures
-}
-
-/**
- * A human-readable message naming every CRITICAL failure in `failures`, or
- * `null` if none of them were critical.
- *
- * Logging a critical subsystem's failure is not loud enough: nobody reads a
- * packaged app's main-process console, and the app would boot a normal-looking
- * window with every `orivon.*` call from every app silently unroutable
- * (open-questions.md A51). `main/index.ts` calls this with the failures of the
- * phases it has run and, if it returns non-null, fails startup instead of
- * opening that window.
- */
-export function criticalFailureMessage (failures: SubsystemFailure[]): string | null {
-  const critical = failures.filter((failure) => failure.critical)
-  if (critical.length === 0) return null
-  const lines = critical.map((failure) => `${failure.name} (${failure.phase}): ${String(failure.error)}`)
-  return `Orivon cannot start safely -- a critical subsystem failed:\n${lines.join('\n')}`
-}
+export * from './subsystem-runs.js'

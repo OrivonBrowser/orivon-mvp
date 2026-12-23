@@ -24,9 +24,11 @@ import { CONFINEMENT_ERROR_CODE, confinePath, fileNameOf } from '../policy/paths
 import { pickerBlockReason } from '../policy/picker-blocklist.js'
 import type { PickerGuardRoots } from '../policy/picker-blocklist.js'
 import { createFileHandleWrapper, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
+import { createFolderWatches } from './folder-watch.js'
+import type { BrokerFolderWatch } from './folder-watch.js'
 import { describeEntries, pickedFile, rmdirFailure, withoutMode } from './fs-entries.js'
 import type { HandleTable } from '../handles/handles.js'
-import type { Authorisation, FailableDirectoryHandle, FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
+import type { Authorisation, CloseReason, FailableDirectoryHandle, FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import type { PickedPathLedger } from '../grants/picked-path-ledger.js'
 import type { BrokerFsMethods, OpenedFile } from '../fs-contracts.js'
@@ -105,6 +107,7 @@ export function createUserSelectedCapability (
   // an unbounded map of its own: an origin with no picker open right now
   // has no entry here at all.
   const pending = new Set<string>()
+  const watches = createFolderWatches(deps.fs.watcher, deps.now)
 
   /** `confineForOrigin`'s own root-parametrised twin -- same `confinePath` call, a picked folder in place of `deps.fs.rootFor(origin)`. */
   function confineToRoot (root: string, path: string, options?: { allowRoot?: boolean }): string {
@@ -136,7 +139,7 @@ export function createUserSelectedCapability (
    * fd, but the argument is the same: nothing below re-resolves the root
    * itself, only paths relative to it).
    */
-  function toFailableDirectoryHandle (key: string, entry: HandleEntry, root: string): FailableDirectoryHandle {
+  function toFailableDirectoryHandle (key: string, entry: HandleEntry, root: string, watching: Set<BrokerFolderWatch>): FailableDirectoryHandle {
     /** `readdir`/`stat` alone may omit `path`, or give '.', to mean the root itself -- `handles.ts`'s own doc on `DirectoryHandle`. */
     function resolveOptional (path: string | undefined): string {
       return path === undefined ? root : confineToRoot(root, path, { allowRoot: true })
@@ -159,6 +162,21 @@ export function createUserSelectedCapability (
       fail: (code, platformCode) => { handleTable.fail(key, entry.id, code, platformCode) },
       onUnlink: (listener) => { handleTable.onUnlink(key, entry.id, listener) },
       readdir,
+      watch: async (opts) => {
+        const folder = opts?.path === undefined ? root : confineToRoot(root, opts.path, { allowRoot: true })
+        return await handleTable.run(key, { on: 'handle', handleId: entry.id }, async (signal) => {
+          if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked')
+          const watch = await watches.open(key, folder, opts?.recursive === true)
+          // The folder's handle may have gone while the folders below were being read.
+          if (signal.aborted) {
+            watch.close()
+            throw fail('revoked', 'the pick authorising this operation was revoked')
+          }
+          watching.add(watch)
+          watch.onForgotten(() => { watching.delete(watch) })
+          return watch
+        })
+      },
       rmdir: async (path) => await runDirIo(key, entry.id, async () => {
         const resolved = confineToRoot(root, path)
         try {
@@ -263,8 +281,11 @@ export function createUserSelectedCapability (
     const pick = pickedPaths.record(key, 'directory', root, deps.now(), appName)
     notifyGrantsChanged(key)
     const authorisedBy: Authorisation = { by: 'userSelected', pickId: pick.id }
-    const entry = handleTable.acquire({ origin: key, kind: 'file', authorisedBy, destroy: () => {} })
-    return toFailableDirectoryHandle(key, entry, root)
+    const watching = new Set<BrokerFolderWatch>()
+    // Run once however the folder's handle ends: closed, the pick taken back, or the session over.
+    const destroy = (reason: CloseReason): void => { for (const watch of watching) watch.finish(reason === 'revoked' ? 'revoked' : undefined) }
+    const entry = handleTable.acquire({ origin: key, kind: 'file', authorisedBy, destroy })
+    return toFailableDirectoryHandle(key, entry, root, watching)
   }
 
   async function pickFiles (key: string, multiple: boolean, appName: string | undefined): Promise<readonly FailableFileHandle[]> {

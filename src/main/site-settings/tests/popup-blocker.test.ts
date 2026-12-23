@@ -81,9 +81,16 @@ describe('the pop-up blocker', () => {
     expect(blocker.check(tab, PAGE, 'https://a.example/')).toBe(true)
   })
 
-  it('leaves a registered app and every page that is not a website alone', () => {
-    const { blocker, blocks, tab } = rig({ apps: ['https://app.example'] })
+  it('lets an app open a window with no click, until its own site is set to Block', () => {
+    const { blocker, store, tab } = rig({ apps: ['https://app.example'] })
     expect(blocker.check(tab, 'https://app.example/', 'https://a.example/')).toBe(false)
+    expect(blocker.check(tab, 'about:blank', 'https://x.example/', () => 'https://app.example/')).toBe(false)
+    store.set('https://app.example', 'popups', 'block')
+    expect(blocker.check(tab, 'https://app.example/', 'https://a.example/')).toBe(true)
+  })
+
+  it('leaves every page that is not a website alone', () => {
+    const { blocker, blocks, tab } = rig()
     for (const opener of ['orivon://settings/', 'chrome-extension://abc/p.html', 'file:///a.html']) {
       expect(blocker.check(tab, opener, 'https://a.example/')).toBe(false)
     }
@@ -122,9 +129,8 @@ describe('the pop-up blocker for a tab still at a blank or blob: address', () =>
     expect(open.blocker.check(open.tab, 'about:blank', 'https://ads.example/', () => undefined)).toBe(false)
   })
 
-  it('leaves an app\'s blank popup and an ordinary page as they were', () => {
-    const { blocker, tab } = rig({ apps: ['https://shop.example'] })
-    expect(blocker.check(tab, 'about:blank', 'https://x.example/', () => PAGE)).toBe(false)
+  it('leaves a blank popup of a shell page and an ordinary page as they were', () => {
+    const { blocker, tab } = rig()
     expect(blocker.check(tab, 'orivon://settings/', 'https://x.example/', () => undefined)).toBe(false)
     const ordinary = rig()
     expect(ordinary.blocker.check(ordinary.tab, 'https://other.example/', 'https://x.example/', () => 'https://shop.example/')).toBe(true)

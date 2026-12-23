@@ -46,6 +46,8 @@ export interface ClearDeps {
   readonly appSessions: () => Promise<ReadonlyArray<Pick<Session, 'clearData'>>>
   /** The origins of the allowed apps that run where websites run: their storage sits in the websites' sessions, and is the app's data, never the websites'. */
   readonly appOrigins?: () => readonly string[]
+  /** The notification answer of every app: it goes with the app's data, as it is that app the person removes. */
+  readonly forgetAppAnswers?: () => Promise<void>
   /** The network each `.eth` name was last found on: a record of the names visited, forgotten with the cache and with all history. */
   readonly forgetNameSchemes: () => Promise<void>
   /** The addresses the name relay's lookups kept, one cache for every relayed session: a name that answers at once is one asked for lately, so they go with any browsing data a person clears. */
@@ -117,6 +119,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.siteSettings) await attempt('siteSettings', () => { deps.siteSettings.resetAll() })
   if (request.appData) {
     await attempt('appData', async () => {
+      await deps.forgetAppAnswers?.()
       for (const session of await deps.appSessions()) await session.clearData()
       // An app that runs where websites run left its data in their sessions, under its origin: the shared one and each profile's.
       const apps = [...(deps.appOrigins?.() ?? [])]

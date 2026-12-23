@@ -16,6 +16,7 @@ import { childProcessName, isOrdinaryEnd, processName, rendererLine, shellPageNa
 import { exposeWindowSystemEnd } from './window-end-test-seam.js'
 import { isNetworkServiceEnd } from '../sessions/network-service-restart.js'
 import { isShellSchemeUrl } from '../shell/shell-session.js'
+import { quitHeld } from '../shell/closing/quit-gate.js'
 
 let service: DiagnosticsService | undefined
 let classify: (contents: WebContents) => { internalPage: string | undefined, isTab: boolean } = () => ({ internalPage: undefined, isTab: true })
@@ -76,7 +77,7 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     setInterval(() => { stallMonitor.tick() }, STALL_TICK_MS).unref()
     setCrashLookups({ page: (id) => started.crashOfPage(id)?.id, lastRun: () => started.lastRunCrash()?.id, lastRunReason: () => started.lastRunCrash()?.reason })
 
-    app.on('before-quit', () => { quitting = true })
+    app.on('before-quit', () => { if (!quitHeld()) quitting = true })
     // An orderly quit removes the marker; app.exit() and a crash do not reach will-quit, which is how the next start knows.
     app.once('will-quit', () => { started.end() })
     process.once('exit', () => { started.flush() })

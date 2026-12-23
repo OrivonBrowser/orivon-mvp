@@ -4,6 +4,7 @@
 // again after, so the page never shows a permission main no longer has. A
 // grant or revoke made elsewhere (the site-info popover, another Settings
 // window, install) arrives as `apps.changed` and reloads the same way.
+import type { SiteKind } from '../../../main/site-settings/kinds.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import { coalesce } from '../shared/coalesce.js'
 
@@ -14,6 +15,8 @@ export interface AppRow {
   readonly capabilityRows: ReadonlyArray<CapabilityRow>
   readonly pickedPathRows: ReadonlyArray<{ readonly pickId: string, readonly kind: string, readonly warning: boolean, readonly message: string }>
   readonly deviceRows: ReadonlyArray<{ readonly key: string, readonly label: string }>
+  /** What the person told the app about a website's permissions (location, notifications), each with a switch that takes it back. */
+  readonly siteRows: ReadonlyArray<{ readonly kind: SiteKind, readonly label: string, readonly value: string }>
   /** The kinds of link the person chose this app to open (`magnet`), each shown with a switch that takes it back. */
   readonly linkSchemes: readonly string[]
   readonly storage: { readonly filesBytes: number, readonly codeBytes: number }
@@ -103,6 +106,11 @@ export class AppsState {
 
   async revokePickedPath (origin: string, pickId: string): Promise<void> {
     await this.bridge.request('apps', { type: 'revokePickedPath', origin, pickId })
+    await this.load()
+  }
+
+  async forgetAnswer (origin: string, kind: SiteKind): Promise<void> {
+    await this.bridge.request('apps', { type: 'forgetAnswer', origin, kind })
     await this.load()
   }
 

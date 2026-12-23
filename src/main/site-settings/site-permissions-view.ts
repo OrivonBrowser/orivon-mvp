@@ -21,10 +21,12 @@ export interface SitePermissionsDeps {
 }
 
 export interface SitePermissionsAccess {
-  /** Null for an origin that has no per-site settings: an app, or an address that is not an ordinary website. */
+  /** Null for an address that is not a website's. */
   view: (origin: string) => SitePermissionsView | null
-  /** Null when the change was refused (an app, a kind that is not available, a value that is not a choice): nothing changed. */
+  /** Null when the change was refused (a kind the site is not offered, a value that is not a choice): nothing changed. */
   set: (origin: string, kind: unknown, value: unknown) => SitePermissionsView | null
+  /** The person removed an app's data: its answers go with it. A website keeps them, as its data is not its permissions. */
+  forgetAppAnswers: (origin: string) => void
 }
 
 export function sitePermissions (deps: SitePermissionsDeps): SitePermissionsAccess {
@@ -38,6 +40,9 @@ export function sitePermissions (deps: SitePermissionsDeps): SitePermissionsAcce
     view,
     set: (origin, kind, value) => {
       return deps.controller.set(origin, kind, value) ? view(origin) : null
+    },
+    forgetAppAnswers: (origin) => {
+      if (deps.controller.isApp(origin)) deps.controller.resetSite(origin)
     }
   }
 }

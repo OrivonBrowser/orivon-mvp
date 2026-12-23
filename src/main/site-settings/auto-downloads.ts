@@ -16,7 +16,7 @@ export interface AutoDownloadsDeps {
   readonly store: Pick<SiteSettingsStore, 'get' | 'set'>
   /** What a site gets when it has no answer of its own: `block` refuses without asking. */
   readonly defaultFor: () => 'ask' | 'block'
-  /** A registered app's origin: its downloads are its own business. */
+  /** An origin holding grants: it is not asked, and only a block stops it. */
   readonly isApp: (origin: string) => boolean
   /** An ordinary tab, as opposed to an embed, an extension's page or a shell view. */
   readonly isTab: (contents: WebContents) => boolean
@@ -91,7 +91,7 @@ export function createAutoDownloads (deps: AutoDownloadsDeps): (info: StartInfo)
     if (address === undefined) return
     // A blank or `blob:` page has no address of its own to ask about: the site that made it decides, and a download neither allowed nor refused by that site's answer or the default is refused unasked.
     const origin = address === 'unknown' ? null : originFromUrl(address)
-    if (origin !== null && deps.isApp(origin)) return
+    if (origin !== null && deps.isApp(origin) && (deps.store.get(origin, 'autoDownloads') ?? deps.defaultFor()) !== 'block') return
     if (address === 'unknown' || address !== pageUrl) {
       void decideWithoutAsking(item, contents, origin)
       return
