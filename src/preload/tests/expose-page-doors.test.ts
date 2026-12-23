@@ -15,7 +15,7 @@ vi.mock('../surface/control-call.js', async (importOriginal) => ({
 }))
 
 const { doorsOf, doorRequestBridge, doorWaitBridge } = await import('../expose-page-doors.js')
-const { pageDoorsArg, providePageDoors } = await import('../../main/shell/page-doors-arg.js')
+const { pageDoorsArg, providePageDoors } = await import('../../main/shell/page-doors-list.js')
 
 beforeEach(() => {
   sent.calls = []

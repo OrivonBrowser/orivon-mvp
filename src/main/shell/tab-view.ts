@@ -47,7 +47,7 @@ import { wireTabSignals } from './tab-signals.js'
 import { readableNow } from '../reader/reader-signal.js'
 import { APP_TAB_FLAG, appTabArgsFor, appTabFlagChanged, appTabOrigins, appTabViews, dashboardViews, partitionAfterFileBlock, partitionChanged, partitionChangedByPage, partitionForTab, prepareTabPartition } from './tab-partition.js'
 import { noteTabVisit } from './tab-tunnel-facts.js'
-import { noteDoorsOf, pageDoorsArg } from './page-doors-arg.js'
+import { noteDoorsOf, pageDoorsArg } from './page-doors-list.js'
 import { isWebsitePageOfApp } from './app-session.js'
 import { isWebContentReady } from '../startup/web-ready.js'
 

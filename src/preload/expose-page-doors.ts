@@ -1,11 +1,11 @@
-// Installs the page doors into an ordinary tab's main world (./surface/page-doors.ts), from the list the view was built with (`--orivon-page-doors=`, `main/shell/page-doors-arg.ts`),
+// Installs the page doors into an ordinary tab's main world (./surface/page-doors.ts), from the list the view was built with (`--orivon-page-doors=`, `main/shell/page-doors-list.ts`),
 // with the two closures they reach the main process through. Called from ./ordinary-tab.ts, after core's own names, so a door never takes one of them.
 import { contextBridge } from 'electron'
 import { call, TIMEOUT_MS } from './surface/control-call.js'
 import { installPageDoors } from './surface/page-doors.js'
 import type { DoorBridge, DoorPollReply, DoorReply, DrawnDoor } from './surface/page-doors.js'
 
-/** Spelled again from `main/shell/page-doors-arg.ts`: the preload imports no code of main but the channels. */
+/** Spelled again from `main/shell/page-doors-list.ts`: the preload imports no code of main but the channels. */
 const FLAG = '--orivon-page-doors='
 
 /** The doors of `argv`, or none. The list is main's, checked there; what cannot be read draws nothing. */

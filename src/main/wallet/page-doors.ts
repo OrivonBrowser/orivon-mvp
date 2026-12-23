@@ -8,7 +8,7 @@ import type { Integration, PageDoor, StandardCode } from '../../contracts/index.
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readPageDoors } from '../../loader/manifest/crypto-members.js'
-import type { DrawnDoor } from '../shell/page-doors-arg.js'
+import type { DrawnDoor } from '../shell/page-doors-list.js'
 import { INTEGRATIONS_DIR, PAGE_DOORS_FILE } from '../integrations/stored-file.js'
 
 /**

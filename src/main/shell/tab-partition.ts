@@ -11,7 +11,7 @@ import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import { ensureSiteSession, sitePartitionForTab } from '../route/site-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { storageMayCross } from './session-storage-snapshot.js'
-import { doorsStale } from './page-doors-arg.js'
+import { doorsStale } from './page-doors-list.js'
 
 /** The `additionalArguments` flag marking a registered app's tab. Spelled
  * again in preload/routed/fetch.ts rather than imported, for the reason

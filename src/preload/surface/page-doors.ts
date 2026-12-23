@@ -4,7 +4,7 @@
 //
 // SERIALISED, like `installOrivon`: `contextBridge.executeInMainWorld` takes this function's source and evaluates it fresh in the page's world, so every helper is declared inside the
 // body and nothing is read from this module's scope. It reads the page-caller check itself, once, at install time.
-import type { DrawnDoor } from '../../main/shell/page-doors-arg.js'
+import type { DrawnDoor } from '../../main/shell/page-doors-list.js'
 
 export type { DrawnDoor }
 
