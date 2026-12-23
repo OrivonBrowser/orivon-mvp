@@ -47,9 +47,9 @@ const series = { checks: 'series' }
 
 describe('what readMany says of the network', () => {
   it('names it and the coin its fees are in, and names no coin for a network it does not know', async () => {
-    expect((await readAll([payload(0)]))['network']).toEqual({ title: 'Ethereum', coin: 'ETH' })
-    expect((await readAll([payload(0, { chainId: 56 })]))['network']).toEqual({ title: 'BNB Smart Chain', coin: 'BNB' })
-    expect((await readAll([payload(0, { chainId: 999 })]))['network']).toEqual({ title: 'network 999' })
+    expect((await readAll([payload(0)])).network).toEqual({ title: 'Ethereum', coin: 'ETH' })
+    expect((await readAll([payload(0, { chainId: 56 })])).network).toEqual({ title: 'BNB Smart Chain', coin: 'BNB' })
+    expect((await readAll([payload(0, { chainId: 999 })])).network).toEqual({ title: 'network 999' })
   })
 })
 
