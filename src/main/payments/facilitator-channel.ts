@@ -8,7 +8,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
 import { isOrivonErrorLike } from '../../broker/errors.js'
-import { changesOnPrepare, FeeUnreadable, PayeeRefused } from '../../payments/facilitator.js'
+import { changesOnPrepare, FeeUnreadable, PayeeRefused, QuoteForgotten } from '../../payments/facilitator.js'
 import type { Facilitator, LegKey, PreparedLeg, PrepareDetails } from '../../payments/facilitator.js'
 import { checksumOf, readDeposit, readSteps } from '../../payments/facilitator-steps.js'
 import type { DepositRefusal, StepRefusal } from '../../payments/facilitator-steps.js'
@@ -257,7 +257,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       await quote({ from: leg.from, to: leg.to, amount: leg.output }, signal).catch((): undefined => undefined)
       memo = deps.memory.recall(key)
     }
-    if (memo === undefined) throw new Error('the facilitator no longer offers this leg')
+    if (memo === undefined) throw new QuoteForgotten('the facilitator no longer offers this leg')
     return memo
   }
 
