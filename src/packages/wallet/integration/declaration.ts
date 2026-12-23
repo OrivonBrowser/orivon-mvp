@@ -55,10 +55,11 @@ export const ETH_HOST_ENTRY = 'eth-host.js'
 export const ETH_READ_CODE = 'ETH_NET_0_1_READONLY'
 /** The code a transaction the person signed is sent through: the one function the read code lacks. */
 export const ETH_SEND_CODE = 'ETH_NET_0_1'
-/** The code a payment of the Sepolia test network is read and sent through. */
+/** The code a payment of the Sepolia test network is sent through. */
 export const SEPOLIA_CODE = 'SEPOLIA_NET_0_1'
-/** The code the Hoodi test network's coin is read through. */
-export const HOODI_CODE = 'HOODI_NET_0_1'
+/** The codes the test networks are read through: the read functions alone. */
+export const SEPOLIA_READ_CODE = 'SEPOLIA_NET_0_1_READONLY'
+export const HOODI_READ_CODE = 'HOODI_NET_0_1_READONLY'
 
 /** The Ethereum Crypto: a Worker that builds the requests an Account signs for ETH_0_1, reads them for the person, and reads, sends and follows payments of its assets. It declares no network of its own. */
 export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
@@ -73,9 +74,8 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   assets: [...ETH_ASSETS, ...ETH_VIEW_ASSETS],
   uses: [
     { code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' },
-    { code: ETH_SEND_CODE, optional: true, why: 'Sends a payment you confirmed, through your Ethereum nodes.' },
-    { code: SEPOLIA_CODE, optional: true, why: 'Reads and sends payments of the Sepolia test network, through your Sepolia nodes.' },
-    { code: HOODI_CODE, optional: true, why: 'Reads what your addresses hold on the Hoodi test network, through your Hoodi nodes.' },
+    { code: SEPOLIA_READ_CODE, optional: true, why: 'Reads the Sepolia test network, from your Sepolia nodes.' },
+    { code: HOODI_READ_CODE, optional: true, why: 'Reads what your addresses hold on the Hoodi test network, from your Hoodi nodes.' },
     { code: 'ETH_PRICE_0_1', optional: true, why: 'Shows what your ether is worth in dollars.' }
   ]
 }
@@ -87,7 +87,7 @@ export const BTC_HOST_SCRIPT_PATH = '/btc-host.js'
 export const BTC_HOST_ENTRY = 'btc-host.js'
 /** The code the Bitcoin Crypto reads the chain through: the read functions alone, so it can move no coin. */
 export const BTC_READ_CODE = 'BTC_NET_0_1_READONLY'
-/** The code the Bitcoin Crypto sends a signed transaction through. It can send what the person signed, no more. */
+/** The code a signed Bitcoin transaction is sent through. No Crypto declares it: beside an Account, a code that can send is what keeps its panel from being drawn (`main/integration-host/account-panel.ts`). */
 export const BTC_SEND_CODE = 'BTC_NET_0_1'
 /** The code the dollar figure of a holding is read from. */
 export const BTC_PRICE_CODE = 'BTC_PRICE_0_1'
@@ -105,7 +105,6 @@ export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
   assets: BTC_ASSETS,
   uses: [
     { code: BTC_READ_CODE, optional: true, why: 'Reads your coins, the fee rate and the transactions a payment spends from, from your Bitcoin nodes.' },
-    { code: BTC_SEND_CODE, optional: true, why: 'Sends a payment you have confirmed and signed to your Bitcoin nodes.' },
     { code: BTC_PRICE_CODE, optional: true, why: 'Shows what your bitcoin is worth in dollars.' }
   ]
 }

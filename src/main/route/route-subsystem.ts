@@ -62,7 +62,7 @@ import { createSiteSessions } from './site-sessions.js'
 import { holdSiteSession } from './site-session-hold.js'
 import { mergeOf } from './cookie-mirror/session-ready.js'
 import { kindOfProfile, profilePartition, profilePartitionFor } from './site-partition.js'
-import { tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
+import { onTabRoutesMoved, tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
 import type { SiteSession } from './site-sessions.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
@@ -399,6 +399,8 @@ export const routeSubsystem: Subsystem = {
         return mergeOf(target)
       }
     })
+    // Sockets a website opened before a tab took it through a tunnel are closed, as an app's are when its own route changes.
+    onTabRoutesMoved(() => { ctx.broker?.dropRerouted().catch((error: unknown) => { console.error('[route] closing the sockets a tab moved failed:', error) }) })
     // The verifier host reads whether a proxy applies once, when it starts, and fetches through the shared front when the whole browser is on the tunnel: it stops at once, with the local nodes, and starts again with the new setting when something asks for it, once the sessions follow.
     routes.hub.onChange((origin) => {
       if (origin === SHARED_ORIGIN) tunnelDefaultChanged()

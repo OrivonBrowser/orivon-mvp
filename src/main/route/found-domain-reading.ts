@@ -25,12 +25,18 @@ export function foundDomainReading (routes: Pick<RouteService, 'controller' | 't
   }
 }
 
-/** The judge of the ways out of an app that have no session, over the routes of the running browser: an integration's name is read as the origin that offers it, which is where its route goes. */
+/**
+ * The judge of the ways out of an app that have no session, over the routes of the running browser: a website's name is judged by the tunnel its sockets go through, that of a tab that shows it included, and an integration's as
+ * the origin that offers it, which is where its route goes.
+ */
 export function foundNameJudge (routes: Pick<RouteService, 'hub' | 'tunnelSupplier'>, options: Pick<FoundNameJudgeOptions, 'log' | 'clock'> = {}): FoundNameJudge {
   return createFoundNameJudge({
     ...options,
     found: foundDomains,
-    kindOf: (key) => routes.hub.kindOf(integrationOf(key)?.origin ?? key),
+    kindOf: (key) => {
+      const offering = integrationOf(key)?.origin
+      return offering === undefined ? routes.hub.socketKindOf(key) : routes.hub.kindOf(offering)
+    },
     principal: routes.tunnelSupplier
   })
 }

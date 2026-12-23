@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, BTC_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION_ID, BTC_PRICE_CODE, BTC_READ_CODE, BTC_SEND_CODE, ETH_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION_ID, ETH_READ_CODE, LINKS_DECLARATION, LINKS_DECLARATION_ID, NOSTR_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION_ID, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
+import type { Integration } from '../../../contracts/index.js'
+import { originAllowsPanel } from '../../../main/integration-host/account-panel.js'
+import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, BTC_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION_ID, BTC_PRICE_CODE, BTC_READ_CODE, ETH_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION_ID, ETH_READ_CODE, LINKS_DECLARATION, LINKS_DECLARATION_ID, NOSTR_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION_ID, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
 import { LIST_IDS } from '../integration/lists.js'
 import { HOST_PAGE, PANEL_PAGE } from '../integration/pages.js'
 import { WALLET_PACKET } from '../main/index.js'
@@ -21,15 +23,15 @@ describe('the wallet package\'s declaration', () => {
     expect(ACCOUNT_DESCRIPTORS.every((descriptor) => descriptor.key.held === 'here' && descriptor.key.transport === undefined)).toBe(true)
   })
 
-  it('declares the Ethereum Crypto as a Crypto run as a Worker, of ETH_0_1 that reads the chain through its read code, sends and prices only by optional codes, and holds no network of its own', () => {
+  it('declares the Ethereum Crypto as a Crypto run as a Worker, of ETH_0_1 that reads the chain through its read code and a price by an optional one, sends nothing, and holds no network of its own', () => {
     expect(ETH_CRYPTO_DECLARATION).toMatchObject({ type: 'crypto', id: ETH_CRYPTO_DECLARATION_ID, hosting: 'worker', entry: 'eth-host.js', codes: ['ETH_0_1'] })
-    expect(ETH_CRYPTO_DECLARATION.uses?.map((use) => [use.code, use.optional])).toEqual([[ETH_READ_CODE, undefined], ['ETH_NET_0_1', true], ['SEPOLIA_NET_0_1', true], ['HOODI_NET_0_1', true], ['ETH_PRICE_0_1', true]])
+    expect(ETH_CRYPTO_DECLARATION.uses?.map((use) => [use.code, use.optional])).toEqual([[ETH_READ_CODE, undefined], ['SEPOLIA_NET_0_1_READONLY', true], ['HOODI_NET_0_1_READONLY', true], ['ETH_PRICE_0_1', true]])
     for (const own of ['net', 'camera', 'capabilities', 'devices']) expect(ETH_CRYPTO_DECLARATION).not.toHaveProperty(own)
   })
 
   it('declares the Bitcoin Crypto as a Crypto run as a Worker, of BTC_0_1 whose codes are all optional, and holds no network of its own', () => {
     expect(BTC_CRYPTO_DECLARATION).toMatchObject({ type: 'crypto', id: BTC_CRYPTO_DECLARATION_ID, hosting: 'worker', entry: 'btc-host.js', codes: ['BTC_0_1'] })
-    expect(BTC_CRYPTO_DECLARATION.uses?.map((use) => [use.code, use.optional])).toEqual([[BTC_READ_CODE, true], [BTC_SEND_CODE, true], [BTC_PRICE_CODE, true]])
+    expect(BTC_CRYPTO_DECLARATION.uses?.map((use) => [use.code, use.optional])).toEqual([[BTC_READ_CODE, true], [BTC_PRICE_CODE, true]])
     expect(BTC_CRYPTO_DECLARATION.assets).toEqual([{ code: 'BTC_0_1', asset: 'BTC', title: 'Bitcoin', decimals: 8, coinType: 0 }])
     for (const own of ['net', 'camera', 'capabilities', 'devices']) expect(BTC_CRYPTO_DECLARATION).not.toHaveProperty(own)
   })
@@ -37,6 +39,13 @@ describe('the wallet package\'s declaration', () => {
   it('declares the Nostr Crypto as a Crypto run as a Worker, of NOSTR_0_1 that uses no code, holds no network and asks for no grant', () => {
     expect(NOSTR_CRYPTO_DECLARATION).toMatchObject({ type: 'crypto', id: NOSTR_CRYPTO_DECLARATION_ID, hosting: 'worker', entry: 'nostr-host.js', codes: ['NOSTR_0_1'] })
     for (const own of ['uses', 'net', 'camera', 'capabilities', 'devices']) expect(NOSTR_CRYPTO_DECLARATION).not.toHaveProperty(own)
+  })
+
+  it('leaves the Account its panel, where the recovery phrase is shown: no declaration of the manifest uses a code that can send', () => {
+    const { integrations } = JSON.parse(walletManifest([])) as { integrations: Integration[] }
+    expect(originAllowsPanel(ACCOUNT_DECLARATION, integrations, true)).toBe(true)
+    const sending = integrations.map((each) => each.id === ETH_CRYPTO_DECLARATION_ID ? { ...each, uses: [...each.uses ?? [], { code: 'ETH_NET_0_1', optional: true, why: 'Sends.' }] } as Integration : each)
+    expect(originAllowsPanel(ACCOUNT_DECLARATION, sending, true)).toBe(false)
   })
 
   it('names, in the packet\'s listing, the ids its manifest declares (the Account, the Ethereum, Bitcoin and Nostr Cryptos, the links row, then the Address lists), and a manifest that lists every file it is given but its entry', () => {

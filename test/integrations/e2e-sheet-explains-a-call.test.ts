@@ -215,8 +215,8 @@ it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider t
     shown: true,
     folded: []
   })
-  // The provider's note is on the sheet once, under its label: in the block where the Account draws its panel, else in the Details list.
-  expect([roomy.explain?.note ?? '', ...roomy.details].filter((text) => text.startsWith(`What ${FIRST} says`) && text.endsWith(NOTE)), JSON.stringify(roomy.details)).toHaveLength(1)
+  // The Account draws its panel in the sheet, which leaves no Details list: the provider's note goes in the block, under its label.
+  expect(roomy.explain?.note).toBe(`What ${FIRST} says ${NOTE}`)
   expect(roomy.shellRows.concat(roomy.payloadRows).some((row) => row.startsWith('Data:'))).toBe(false)
   expect(roomy.saidChips).toEqual([])
   expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk medium by flag`])

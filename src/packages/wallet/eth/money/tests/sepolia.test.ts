@@ -14,7 +14,7 @@ const sent = `0x${'ab'.repeat(32)}`
 /** Mainnet nodes beside Sepolia nodes, whose address has sent 40 transactions there. */
 function both (): Chain {
   const world = chain({ sendRawTransaction: () => sent, getTransactionReceipt: () => null, getTransaction: () => null })
-  world.of['SEPOLIA_NET_0_1'] = { ...world.answers, chainId: () => SEPOLIA, getTransactionCount: () => 40, getBalance: () => hex(7n * 10n ** 18n) }
+  world.of['SEPOLIA_NET_0_1_READONLY'] = { ...world.answers, chainId: () => SEPOLIA, getTransactionCount: () => 40, getBalance: () => hex(7n * 10n ** 18n) }
   return world
 }
 const signed = async (chainId: number): Promise<string> => (await privateKeyToAccount(`0x${'11'.repeat(32)}`).signTransaction({ type: 'eip1559', chainId, nonce: 40, to: PAYEE, value: 1000n, gas: 21_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n })).slice(2)
@@ -27,7 +27,7 @@ describe('a payment of a test asset', () => {
     const built = await moneyOver(world)('build', 'ETH_0_1', TEST_ETHER, FROM, 40, [], null) as { ok: boolean, operation: string }
     expect(built.ok).toBe(true)
     expect(decodePlain(built.operation, 262_144)).toMatchObject({ name: 'signTransaction', args: [{ chainId: SEPOLIA, nonce: 40, value: '0x3e8' }] })
-    for (const fn of ['estimateGas', 'getBalance', 'gasPrice']) expect(codesAsked(world, fn), fn).toEqual(['SEPOLIA_NET_0_1'])
+    for (const fn of ['estimateGas', 'getBalance', 'gasPrice']) expect(codesAsked(world, fn), fn).toEqual(['SEPOLIA_NET_0_1_READONLY'])
   })
 
   it('is priced, counted and placed there', async () => {
@@ -52,7 +52,7 @@ describe('a payment of a test asset', () => {
     const id = readSignedTransaction(Uint8Array.from(Buffer.from(raw, 'hex')))?.txid
     world.calls.length = 0
     expect(await ask('look', 'ETH_0_1', id, raw, TEST_ETHER)).toMatchObject({ state: 'none' })
-    expect(codesAsked(world, 'getTransactionReceipt')).toEqual(['SEPOLIA_NET_0_1'])
+    expect(codesAsked(world, 'getTransactionReceipt')).toEqual(['SEPOLIA_NET_0_1_READONLY'])
   })
 
   it('goes through the Ethereum nodes when they are on Sepolia', async () => {
