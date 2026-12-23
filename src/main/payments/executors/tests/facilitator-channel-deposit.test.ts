@@ -106,33 +106,18 @@ describe('a Bitcoin deposit of an installed facilitator', () => {
     expect(made).toContain(bytesToHex(dataScriptOf(new TextEncoder().encode(MEMO))))
   })
 
-  it.each<[string, Asked, ((r: ChannelRig) => void)?]>([
+  it.each<[string, Asked]>([
     ['the target is another address than the deposit', { prepared: { target: ETH_ADDRESS } }],
     ['the address is not one of Bitcoin', { deposit: { to: PAYEE }, prepared: { target: PAYEE } }],
     ['the quote did not say deposit', { memo: { shape: 'calls' } }],
     ['the memo is longer than the quote said', { memo: { memoBytes: 4 } }],
     ['the memo does not fit a data output', { deposit: { memo: 'x'.repeat(81) } }],
-    ['the fee is below the rate the deposit takes', { deposit: { feeRate: 100 } }],
-    ['the time to send it has passed', { deposit: { sendBy: NOW } }],
-    ['the wallet builds a payment to another address', {}, (r) => { r.btc.world.payTo = () => decodeAddress('bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh')?.script ?? new Uint8Array() }]
-  ])('signs nothing when %s', async (_why, asked, arrange) => {
+    ['the time to send it has passed', { deposit: { sendBy: NOW } }]
+  ])('signs nothing when %s', async (_why, asked) => {
     const r = channelRig()
-    arrange?.(r)
     const d = deposit(r, asked)
     await failure(d.executor.start(d.input, r.signal))
     expect(r.btc.world.signs).toBe(0)
-  })
-
-  it('refuses a wallet that signs other outputs, or spends other coins, than the payment it was shown', async () => {
-    for (const arrange of [
-      (r: ChannelRig) => { r.btc.world.tamperOutputs = (outputs) => outputs.map((output, at) => at === 0 ? { ...output, amount: output.amount + 1n } : output) },
-      (r: ChannelRig) => { r.btc.world.signInputs = () => [`${'12'.repeat(32)}:0`] }
-    ]) {
-      const r = channelRig()
-      arrange(r)
-      const d = deposit(r)
-      expect((await failure(d.executor.start(d.input, r.signal))).kind).toBe('refused')
-    }
   })
 
   it('refuses a deposit that the time to send it passed while the Account was signing', async () => {

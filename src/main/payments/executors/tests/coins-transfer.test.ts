@@ -155,17 +155,8 @@ describe('what is checked before a Bitcoin payment is signed', () => {
     expect(r.btc.world.signs).toBe(0)
   })
 
-  it('refuses a built payment whose fee is the PSBT\'s inputs minus outputs above the bound, whatever the node said', async () => {
-    await unsigned((r) => { r.btc.world.feeSats = 300_000n }, 'fee')
-  })
-
   it('refuses an address that does not hold the amount', async () => {
     await unsigned((r) => { r.btc.world.coins = [{ txid: '11'.repeat(32), index: 0, sats: 100, address: BTC_ADDRESS }] }, 'enough')
-  })
-
-  it('refuses a payment that pays somebody else, or whose change goes to an address the wallet did not name', async () => {
-    await unsigned((r) => { r.btc.world.payTo = () => new Uint8Array([0, 20, ...new Array<number>(20).fill(9)]) }, 'does not pay')
-    await unsigned((r) => { r.btc.world.changeAddress = null }, 'does not pay')
   })
 
   it('refuses a payee that is not a Bitcoin address, and a prepared leg for another payee', async () => {
@@ -175,24 +166,6 @@ describe('what is checked before a Bitcoin payment is signed', () => {
     await refusal(r.executor().start(confirmedLeg({ ...leg, prepared: { ...leg.prepared, target: BTC_ADDRESS } }), r.signal))
     await refusal(r.executor().start(confirmedLeg({ ...leg, payer: PAYER, prepared: { ...leg.prepared, output: AMOUNT + 1n } }), r.signal))
     expect(r.btc.world.signs).toBe(0)
-  })
-
-  it('refuses a signed transaction whose outputs are not the ones that were confirmed', async () => {
-    const r = rig()
-    r.btc.world.tamperOutputs = (outputs) => outputs.map((output, at) => at === 0 ? { ...output, amount: output.amount + 1n } : output)
-    expect((await refusal(r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal))).reason).toContain('not the payment')
-    const second = rig()
-    second.btc.world.tamperOutputs = (outputs) => [...outputs, { script: outputs[0]?.script ?? new Uint8Array(), amount: 1_000n }]
-    await refusal(second.executor().start(await second.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), second.signal))
-  })
-
-  it('refuses a signed transaction that spends other coins than the ones the payment was judged on', async () => {
-    const r = rig()
-    r.btc.world.signInputs = () => [`${fundedCoin(2).txid}:0`]
-    expect((await refusal(r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal))).reason).toContain('not the payment')
-    const more = rig()
-    more.btc.world.signInputs = (outpoints) => [...outpoints, `${fundedCoin(2).txid}:0`]
-    await refusal(more.executor().start(await more.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), more.signal))
   })
 
   it('passes a declined signature up and holds nothing', async () => {

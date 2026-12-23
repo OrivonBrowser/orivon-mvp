@@ -127,6 +127,17 @@ describe('the money of the Ethereum Crypto', () => {
   })
 })
 
+describe('an answer of none that names a transaction', () => {
+  it('is taken when it names the payment asked about, and is struck when it names another', async () => {
+    const strikes: string[] = []
+    const named = (by: string) => client('BTC_0_1', async () => ({ state: 'none', proven: false, by }), strikes)
+    expect(await named('a').look('a', '00', null)).toMatchObject({ ok: true, value: { state: 'none', by: 'a' } })
+    expect(strikes).toEqual([])
+    expect(await named('b').look('a', '00', null)).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toHaveLength(1)
+  })
+})
+
 describe('an answer that is not one', () => {
   const cases: readonly [string, (money: CryptoMoney) => Promise<unknown>, unknown][] = [
     ['recipient with no address', async (money) => await money.recipient('BTC', 'x'), { ok: true }],

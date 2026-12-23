@@ -10,8 +10,8 @@ import { createPlaceLedger } from '../place-ledger.js'
 import { createGraces, isUnresolvedSend, MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE } from '../executor.js'
 import type { LegState } from '../executor.js'
 import { PortError } from '../ports.js'
-import { NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
-import { ask, BTC_PAYEE, fundedCoin, NOW, rig, spenderOf } from './rig.js'
+import { NOT_REPLACING_REFUSAL } from '../unresolved-sends.js'
+import { ask, BTC_PAYEE, coinOf, fundedCoin, NOW, rig, spenderOf } from './rig.js'
 
 const AMOUNT = 250_000n
 
@@ -179,11 +179,12 @@ describe('a Bitcoin send the network did not show for three days', () => {
 })
 
 describe('a payment begun while an earlier send from the same address is unresolved', () => {
-  /** A send of the first coin that timed out, with a second coin the wallet would spend first if nothing held it back. */
+  /** A send of the first coin that timed out, with a larger coin beside it that a payment takes when nothing holds it back. */
   async function held () {
     const { r, executor, state } = await timedOut()
-    r.btc.world.coins = [fundedCoin(2), fundedCoin(1)]
-    return { r, executor, state }
+    const free = coinOf(r.btc.world, 7, 2_000_000)
+    r.btc.world.coins = [free, fundedCoin(1)]
+    return { r, executor, state, FREE: `${free.txid}:0` }
   }
   const second = async (r: ReturnType<typeof rig>, executor: ReturnType<ReturnType<typeof rig>['executor']>, amount = AMOUNT): Promise<LegState> => await executor.start(await r.confirm(ask(BITCOIN_ASSET, amount), BTC_PAYEE), r.signal)
 
@@ -194,47 +195,40 @@ describe('a payment begun while an earlier send from the same address is unresol
     expect(again.txid).not.toBe(state.txid)
   })
 
-  it('spends whatever the wallet picks once the first one is shown by a node, and once the person lets it go', async () => {
-    const { r, executor, state } = await held()
+  it('spends any coin once the first one is shown by a node, and once the person lets it go', async () => {
+    const { r, executor, state, FREE } = await held()
     r.btc.world.confirmations.set(state.txid, 0)
     await executor.advance(state, r.signal)
-    expect(spentBy(await second(r, executor))).toEqual([`${fundedCoin(2).txid}:0`])
+    expect(spentBy(await second(r, executor))).toEqual([FREE])
     r.btc.world.confirmations.delete(state.txid)
     r.btc.world.sendError = new PortError('unknown')
     const again = await executor.advance({ ...state, phase: 'signed' }, r.signal)
     expect(again.phase).toBe('signed')
     expect(spentBy(await second(r, executor))).toEqual(spentBy(state))
     executor.release?.(state, true)
-    expect(spentBy(await second(r, executor))).toEqual([`${fundedCoin(2).txid}:0`])
+    expect(spentBy(await second(r, executor))).toEqual([FREE])
   })
 
   it('keeps the coin of a send that was tried when the runner lets it go for a reason other than a dismissal, and lets it go when the person dismissed it', async () => {
-    const { r, executor, state } = await held()
+    const { r, executor, state, FREE } = await held()
     executor.release?.(state)
     expect(spentBy(await second(r, executor))).toEqual(spentBy(state))
     executor.release?.(state, true)
-    expect(spentBy(await second(r, executor))).toEqual([`${fundedCoin(2).txid}:0`])
+    expect(spentBy(await second(r, executor))).toEqual([FREE])
   })
 
-  it('is refused, with words that say why, when the coin of the first one cannot pay it', async () => {
-    const { r, executor } = await held()
-    // A wallet that spends the first coin of the pool alone: it is the coin of the first send that cannot pay, so the payment is built from another and does not replace the first.
-    r.btc.world.pick = (coins) => coins.slice(0, 1)
-    const error: unknown = await second(r, executor, 1_100_000n).then(() => undefined, (caught: unknown) => caught)
-    expect((error as Error).message).toBe(UNRESOLVED_REFUSAL)
-    expect(r.btc.world.signs).toBe(1)
-  })
-
-  it('is refused when what the wallet built does not spend the coin of the first one', async () => {
-    const { r, executor } = await held()
-    r.btc.world.salts.set(fundedCoin(1).txid, 2)
+  it('is refused when what was signed does not spend the coin of the first one', async () => {
+    const { r, executor, FREE } = await held()
+    r.btc.world.signInputs = () => [FREE]
     const error: unknown = await second(r, executor).then(() => undefined, (caught: unknown) => caught)
     expect((error as Error).message).toBe(NOT_REPLACING_REFUSAL)
-    expect(r.btc.world.signs).toBe(1)
+    // The signature is made and then dropped: only the first send ever reached a node.
+    expect(r.btc.world.signs).toBe(2)
+    expect(r.btc.world.attempts).toHaveLength(1)
   })
 
   it('is held back too by a send that was given up as one that may still arrive, until the person dismisses it', async () => {
-    const { r, executor, state } = await held()
+    const { r, executor, state, FREE } = await held()
     r.btc.world.sendError = new PortError('rejected')
     r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
     const given = await executor.advance(state, r.signal)
@@ -242,10 +236,10 @@ describe('a payment begun while an earlier send from the same address is unresol
     r.btc.world.sendError = null
     expect(spentBy(await second(r, executor))).toEqual(spentBy(state))
     const restarted = r.executor()
-    expect(spentBy(await second(r, restarted))).toEqual([`${fundedCoin(2).txid}:0`])
+    expect(spentBy(await second(r, restarted))).toEqual([FREE])
     restarted.adopt(given)
     expect(spentBy(await second(r, restarted))).toEqual(spentBy(state))
     restarted.release?.(given, true)
-    expect(spentBy(await second(r, restarted))).toEqual([`${fundedCoin(2).txid}:0`])
+    expect(spentBy(await second(r, restarted))).toEqual([FREE])
   })
 })

@@ -284,6 +284,8 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
       if (typeof state !== 'string' || !STATES.includes(state) || typeof proven !== 'boolean' || (shownOnly && state === 'replaced')) return malformed('look')
       if ((have !== undefined && !place(have)) || (need !== undefined && !place(need)) || (block !== undefined && !(Number.isSafeInteger(block) && (block as number) >= 0))) return malformed('look')
       if ((reply['delivered'] !== undefined && delivered === undefined) || (by !== undefined && !(typeof by === 'string' && PRINTABLE.test(by)))) return malformed('look')
+      // Beside `none`, `by` says only that the payment asked about spent its own coin.
+      if (state === 'none' && by !== undefined && by !== id) return malformed('look')
       return {
         ok: true,
         value: {
