@@ -81,7 +81,7 @@ every call: `chrome-ipc.ts`'s `isFromChrome` by frame identity and URL, `newtab-
 ## The rule that governs this directory
 
 **The raw `MessagePortMain` never crosses into the main world.** [`ports/`](ports/) holds it in
-the isolated world behind plain closures, and `surface/main-world-socket.ts` builds the page's
+the isolated world behind plain closures, and the installers in `surface/` build the page's
 streams over those closures. The threat and the measurement: [`ports/README.md`](ports/README.md).
 
 ## Design notes

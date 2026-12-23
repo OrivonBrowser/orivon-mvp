@@ -335,7 +335,7 @@ export function installWebSocketRoute (
       states.set(this, s)
       // Attribution runs SYNCHRONOUSLY, in the constructor -- the point this
       // class itself decides routed vs. native -- exactly like ../surface/
-      // main-world-socket.ts's `guarded`.
+      // main-world-attribution.ts's `guarded`.
       if (!core.routes(httpUrl) || !callerIsPage!(WebSocket as unknown as (...args: never[]) => unknown)) {
         attachNative(this, s, new NativeWebSocket(parsed.href, list))
         return

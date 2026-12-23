@@ -5,10 +5,9 @@
 // fixtures live in ./main-world-socket.test-helpers.ts.
 
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
 import type { MainWorldDatagram } from '../main-world-bridges.js'
 import type { SendRefusal } from '../../../contracts/handles.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, tick, installOrivon } from './main-world-socket.test-helpers.js'
 
 describe('installOrivon -- net.udpBind', () => {
   function bindTarget (udp = fakeUdpBridgeResult()): {
