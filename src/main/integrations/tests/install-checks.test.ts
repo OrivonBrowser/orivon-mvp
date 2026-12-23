@@ -5,6 +5,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { checkDeclaration, filesOf, runFilesOf } from '../install-plan.js'
 import { answersOthers } from '../reach-checks.js'
+import { REACH_CLASS_BY_TYPE, SECRET_HOLDERS } from '../reach-tables.js'
 import type { DeclarationContext } from '../install-plan.js'
 import type { RefusalCode } from '../install-refusals.js'
 import { SHA, standardsWith, withUses } from './plan-support.js'
@@ -572,6 +573,38 @@ describe('a code that reaches keys, beside a code that can send data out', () =>
     expect(refusedFor(withUses(resolverDeclaration('r', ['fix']), 'PAY_0_1@bisq.eth', 'IPFS_0_1'))).toContain('sends-out')
     expect(refusedFor(withUses({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
     expect(refusedFor(withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }, 'PAY_0_1@bisq.eth', 'IPFS_0_1'))).toContain('sends-out')
+  })
+
+  describe('for an AI agent, which may hold both', () => {
+    const agent = (id: string, ...uses: string[]): Integration => withUses<Integration>({ type: 'ai-agent', id, name: 'Helper', entry: 'index.html', panel: 'panel.html' }, ...uses)
+
+    it('refuses neither the wallet nor the reads and writes beside it, whichever site offers the agent', () => {
+      for (const origin of [ORIGIN, 'https://other.example']) {
+        expect(codesOf(agent('helper', 'ETH_0_1', 'BTC_0_1', 'WEB_FETCH_0_1', 'NAMES_0_3', 'IPFS_0_1', 'SWARM_0_4', 'ETH_NET_0_1'), { origin })).toEqual([])
+        expect(codesOf(agent('helper', 'PAY_0_1@bisq.eth', 'WEB_FETCH_0_1'), { origin })).toEqual([])
+      }
+    })
+
+    it('still refuses it the wallet when it declares a way out of its own, which no question of the browser sees', () => {
+      const own = { ...agent('helper', 'ETH_0_1', 'WEB_FETCH_0_1'), capabilities: { net: { https: { connect: ['*:443'] } } } } as Integration
+      expect(codesOf(own)).toEqual(['egress-keys'])
+    })
+  })
+
+  it('is refused to every other type that opens no connection of its own and acts as no site does', () => {
+    const kinds: readonly Integration[] = [
+      { type: 'network-node', id: 'n', name: 'N', codes: ['GNOSIS_NET_0_1'], entry: 'node.html' },
+      { type: 'name-resolution', id: 'r', name: 'R', namespaces: ['fix'], codes: ['NAMES_0_1'], entry: 'resolver.html' },
+      { type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'], entry: 'pay.html' },
+      { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], entry: 'tunnel.html' },
+      { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], entry: 'gather.html' },
+      { type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' },
+      { type: 'library', id: 'l', name: 'L', module: 'lib.wasm', hash: SHA, exports: [] },
+      { type: 'standard', id: 's', name: 'S', code: 'TRADE_0_1@site.example', module: 'std.json', hash: SHA }
+    ] as unknown as readonly Integration[]
+    const open = (Object.keys(REACH_CLASS_BY_TYPE) as Array<Integration['type']>).filter((type) => REACH_CLASS_BY_TYPE[type] === 'open' || SECRET_HOLDERS.has(type) || type === 'ai-agent')
+    expect([...kinds.map((kind) => kind.type), ...open].sort()).toEqual(Object.keys(REACH_CLASS_BY_TYPE).sort())
+    for (const kind of kinds) expect(wordsOf(withUses(kind, 'PAY_0_1@bisq.eth', 'WEB_FETCH_0_1')).some((words) => words.includes('while it uses your keys or payments (PAY_0_1@bisq.eth)')), kind.type).toBe(true)
   })
 
   it('is allowed beside nothing that can send data out: the wallet\'s code alone, with reads, or no keys at all', () => {

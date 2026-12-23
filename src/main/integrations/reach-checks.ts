@@ -1,6 +1,6 @@
 // The reach-class refusals: an integration that can carry data out of the browser gets no code that reaches the person's keys or payments, a type
-// that holds keys or addresses gets no code that can carry data out, and no type but those that act as a site does uses a code that reaches keys beside
-// another that can carry data out.
+// that holds keys or addresses gets no code that can carry data out, and no type but an AI agent and those that act as a site does uses a code that reaches keys
+// beside another that can carry data out.
 // What can carry data out of the browser is what the declaration asks for: a member of `NETWORK_CAPABILITIES`, whose `net` holds the socket kinds of a type's own
 // connections, so a type that declares none opens no connection of its own. A declaration also passes data on without one: a tab loads what it puts out
 // (the pages of a type of `TAB_PAGE_TYPES` and the answers it provides to a group for which `answerReachesTab` holds), and any principal but the browser may call
@@ -18,7 +18,7 @@ import { transportOf } from './account-checks.js'
 import { egressKeys, notOrivonsCode, programNotForAModel, sendsOut, sendsOutBesideKeys, unknownReach } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { PlannedUse } from './planned-uses.js'
-import { REACH_CLASS_BY_TYPE, SECRET_HOLDERS, TAB_PAGE_TYPES, answerReachesTab, isOfficialModule, listedChannels } from './reach-tables.js'
+import { HOLDS_WALLET_AND_WEB, REACH_CLASS_BY_TYPE, SECRET_HOLDERS, TAB_PAGE_TYPES, answerReachesTab, isOfficialModule, listedChannels } from './reach-tables.js'
 
 /** What the reach checks read of the browser's standards: the codes' definitions, the groups a code covers and who may call each group. */
 export type ReachView = Pick<StandardRegistryView, 'lookup' | 'groupsFor' | 'isBrowserOnly' | 'isCoreAnswered'>
@@ -78,9 +78,9 @@ function standingKnowledge (type: Integration['type'], uses: readonly PlannedUse
 
 /**
  * The codes that can send data out, used beside a different code that reaches keys, addresses or payments. A use that is both (a storage plan's group of the
- * wallet's own code) is not beside itself: the person confirms each thing it signs. Read from `CHANNEL_WORDS`, so no code is named here, and for every type
- * the person is not asked about as they are about a site: what one use shows an integration, another may place on a network through the browser. A declaration that
- * asks for a network has no key use at all (`network`).
+ * wallet's own code) is not beside itself: the person confirms each thing it signs. Read from `CHANNEL_WORDS`, so no code is named here: what one use shows an
+ * integration, another may place on a network through the browser. Refused to every type the person is not asked about as they are about a site, but an AI agent's
+ * (`HOLDS_WALLET_AND_WEB`). A declaration that asks for a network has no key use at all (`network`).
  */
 function keysBesideDataOut (type: Integration['type'], uses: readonly PlannedUse[]): readonly UseRefusal[] {
   return uses.flatMap((use): UseRefusal[] => {
@@ -89,6 +89,9 @@ function keysBesideDataOut (type: Integration['type'], uses: readonly PlannedUse
     return listedChannels(moduleCodeOf(use.code) ?? use.code, use.groups).map((channel) => ({ code: use.code, refusal: sendsOutBesideKeys(type, use.code, channel, key.code) }))
   })
 }
+
+/** Whether an AI agent holds what reaches the person's keys or payments beside what can send data out: the pair its install question names (`HOLDS_WALLET_AND_WEB`). */
+export const holdsWalletAndWeb = (type: Integration['type'], uses: readonly PlannedUse[]): boolean => HOLDS_WALLET_AND_WEB.has(type) && keysBesideDataOut(type, uses).length > 0
 
 /**
  * A program runs for an AI model only: a declaration that names one is refused unless every code it provides is a model node's and Orivon's own. What a code of a third
@@ -110,7 +113,7 @@ function reachVerdicts (declaration: Integration, uses: readonly PlannedUse[], v
   const keyUses = (): readonly UseRefusal[] => uses.filter((use) => use.reachesKeys || !use.defined).map((use) => ({ code: use.code, refusal: use.defined ? egressKeys(type, use.code) : unknownReach(type, use.code) }))
   if (!SECRET_HOLDERS.has(type)) {
     const network = declared ? keyUses() : tab || answersOthers(declaration, view) ? standingKnowledge(type, uses, view) : []
-    return [...programRefusals(declaration, view), ...network, ...(declared || REACH_CLASS_BY_TYPE[type] === 'open' ? [] : keysBesideDataOut(type, uses))]
+    return [...programRefusals(declaration, view), ...network, ...(declared || REACH_CLASS_BY_TYPE[type] === 'open' || HOLDS_WALLET_AND_WEB.has(type) ? [] : keysBesideDataOut(type, uses))]
   }
   return [...(declared || tab ? keyUses() : []), ...uses.flatMap((use): UseRefusal[] => {
     if (!use.official) return [{ code: use.code, refusal: notOrivonsCode(type, use.code) }]

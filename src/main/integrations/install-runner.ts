@@ -22,7 +22,7 @@ import { installCarried, isCarried } from './carried-extensions.js'
 import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
-import { describeInstall, fits, readInstallAnswer, readsStartOnOf } from './install-prompt.js'
+import { describeInstall, fits, readInstallAnswer, readsStartOnOf, walletAndWebOf } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem, PromptSource } from './install-prompt.js'
 import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -424,6 +424,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
       ...readsStartOnOf(item.declaration.type),
+      ...walletAndWebOf(item.declaration.type, item.uses),
       ...(item.declaration.type === 'network-node' ? { connection: connections.get(item.id) ?? 'not rated' } : {}),
       ...(item.declaration.type === 'name-resolution' ? { namespaces: item.declaration.namespaces } : {}),
       ...(icon === undefined ? {} : { icon })
