@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIMITS } from '../../../contracts/index.js'
+import { HandleTable } from '../handles.js'
 import {
   APP,
   FS_GRANT,
@@ -37,14 +37,14 @@ describe('the fs.userSelected exception', () => {
   })
 
   it('still counts a picker-authorised file against the file limit', () => {
-    const t = table()
-    for (let i = 0; i < LIMITS.concurrentFileHandles; i += 1) {
-      t.acquire({ origin: APP, kind: 'file', authorisedBy: { by: 'userSelected', pickId: 'pick-test' }, destroy: noop })
-    }
+    const t = new HandleTable({ openFileAllowance: () => 2 })
+    const open = (): unknown => t.acquire({ origin: APP, kind: 'file', authorisedBy: { by: 'userSelected', pickId: 'pick-test' }, destroy: noop })
+    open()
+    open()
 
     // The exception is to the revocation cascade only. An open fd is an open
     // fd however the user authorised it.
-    expect(thrown(() => t.acquire({ origin: APP, kind: 'file', authorisedBy: { by: 'userSelected', pickId: 'pick-test' }, destroy: noop })).code).toBe('limit')
+    expect(thrown(open).code).toBe('limit')
   })
 
   it('does not survive the session', async () => {

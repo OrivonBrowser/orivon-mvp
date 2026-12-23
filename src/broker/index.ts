@@ -29,6 +29,8 @@ import { HandleTable } from './handles/handles.js'
 import { errnoOf, fail } from './errors.js'
 import { GrantLedger } from './grants/grant-ledger.js'
 import { createGrantsChangeEmitter } from './grants/grant-events.js'
+import { filePoolFrom } from './handles/file-pool.js'
+import { resourceAllowance } from './policy/resource-pattern.js'
 import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
 import { isolationKeyFromUrl } from './policy/origin.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
@@ -55,7 +57,10 @@ import type {
 import type { Broker, CreateBrokerOptions } from './broker-contracts.js'
 
 export function createBroker (deps: CreateBrokerOptions): Broker {
-  const handleTable = new HandleTable()
+  const handleTable = new HandleTable({
+    filePool: filePoolFrom(deps.descriptorLimit),
+    openFileAllowance: (origin) => resourceAllowance(grantedPatternsSync(origin, 'resources'), 'openFiles')
+  })
   const ledger = new GrantLedger(deps.ledgerStorage)
   // The picked-path state D-0007 needs, kept apart from `ledger` the same
   // way `ledger` itself is kept apart from `handleTable` -- see

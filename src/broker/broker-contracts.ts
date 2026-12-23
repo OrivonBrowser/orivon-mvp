@@ -167,6 +167,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
   readonly now: () => number
   readonly fs: BrokerFs
+  /** This process's limit of open descriptors (./adapters/descriptor-limit.ts); absent, a small one is assumed. */
+  readonly descriptorLimit?: number | undefined
   readonly keychain: Keychain
   /** `orivon.fs.userSelected`'s real OS picker (see `PickPath`'s own doc). */
   readonly pickPath: PickPath

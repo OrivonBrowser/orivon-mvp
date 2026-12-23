@@ -27,6 +27,7 @@ import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { listenSecureTcp } from '../adapters/tls-listen-adapter.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
+import { readDescriptorLimit } from '../adapters/descriptor-limit.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
@@ -416,6 +417,7 @@ export const brokerIpcSubsystem: Subsystem = {
       bind: bindUdp,
       listen: listenTcp,
       listenSecure: listenSecureTcp,
+      descriptorLimit: readDescriptorLimit(),
       interfaces: () => networkInterfaces(),
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,

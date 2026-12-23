@@ -184,7 +184,7 @@ export async function dispatchFs (
       // `fs.userSelected`'s two cases (below) already close a handle
       // abandoned this way rather than leave it registered under an id the
       // caller will never learn -- this case and `fs.dirOpen`'s (further
-      // below) had no such check at all, so LIMITS.concurrentFileHandles
+      // below) had no such check at all, so an origin's whole file allowance
       // worth of timed-out opens permanently locked this origin out of
       // every future one.
       if (abandoned?.aborted === true) { await file.close(); return undefined }

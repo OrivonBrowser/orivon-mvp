@@ -101,7 +101,7 @@ the count (`ensureMeasured`), so nothing is persisted and nothing drifts across 
   charge every byte, so a rewrite in place is charged again; concurrent `writeFile`s to one
   path each charge their own growth.
 - **Under-counts, bounded.** A removed or replaced file still open through a handle keeps its
-  bytes on disk after they are given back, bounded by `LIMITS.concurrentFileHandles` and ending
+  bytes on disk after they are given back, bounded by the files the origin may hold open and ending
   when the handles close.
 - Files picked with `fs.userSelected` charge the same count but are outside the measurement.
 

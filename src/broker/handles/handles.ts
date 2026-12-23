@@ -34,11 +34,13 @@ import type {
 
 /** The per-origin handle table. One instance per browser session. */
 export class HandleTable {
-  readonly #registry = new OriginRegistry()
+  readonly #registry: OriginRegistry
   readonly #onFault: (fault: HandleTableFault) => void
+
 
   constructor (options: HandleTableOptions = {}) {
     this.#onFault = options.onFault ?? ((): void => {})
+    this.#registry = new OriginRegistry(options)
   }
 
   /**
@@ -56,7 +58,7 @@ export class HandleTable {
       const origin = this.#key(request.origin)
       const table = this.#table(origin)
       table.assertAcquirable(request.authorisedBy)
-      table.assertCapacity(request.kind, request.socketLimit, () => this.#registry.openFiles())
+      table.assertCapacity(request.kind, request.socketLimit, this.#registry.fileBound(origin))
       return table.insert(origin, request.kind, request.authorisedBy, null, request.destroy, request.stillCovered)
     } catch (error) {
       this.#releaseUnregistered(request.origin, request.destroy)
@@ -109,8 +111,7 @@ export class HandleTable {
    * 'denied' -- uniformly, with one message -- for everything else.
    */
   lookup (origin: string, handleId: string): HandleEntry {
-    // Deliberately does not create a table: a read must not allocate one per
-    // origin that merely asked.
+    // Deliberately does not create a table: a read must not allocate one per origin that merely asked.
     const table = this.#registry.existing(this.#key(origin))
     if (table === undefined) throw fail('denied', NOT_YOURS, handleId)
     return table.record(handleId).entry

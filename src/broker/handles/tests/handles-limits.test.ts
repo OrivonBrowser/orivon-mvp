@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../../contracts/index.js'
 import { IN_FLIGHT_QUEUE_LIMIT } from '../in-flight.js'
 import { HandleTable } from '../handles.js'
+import { CLOSED_ID_MEMORY } from '../tombstones.js'
 import { toWire } from '../handle-contracts.js'
 import {
   APP,
@@ -109,14 +110,27 @@ describe('per-origin limits (T11, T11b)', () => {
     expect(() => acquireWebContext(t, OTHER, WEB_GRANT)).not.toThrow()
   })
 
-  it('allows exactly LIMITS.concurrentFileHandles files and refuses the next', () => {
-    const t = table()
-    const open = (): unknown => t.acquire({ origin: APP, kind: 'file', authorisedBy: { by: 'grant', grantId: FS_GRANT }, destroy: noop })
-    for (let i = 0; i < LIMITS.concurrentFileHandles; i += 1) {
-      open()
-    }
+  const openFor = (t: HandleTable, origin: string): unknown =>
+    t.acquire({ origin, kind: 'file', authorisedBy: { by: 'grant', grantId: FS_GRANT }, destroy: noop })
 
-    expect(thrown(open).code).toBe('limit')
+  it('lets an origin with no grant for more hold the safe value of files, and refuses the next', () => {
+    const t = new HandleTable({ filePool: Number.POSITIVE_INFINITY })
+    for (let i = 0; i < LIMITS.undeclaredResources.openFiles; i += 1) openFor(t, APP)
+
+    expect(thrown(() => openFor(t, APP)).code).toBe('limit')
+    expect(t.counts(APP).files).toBe(LIMITS.undeclaredResources.openFiles)
+  })
+
+  it('bounds an origin by its own allowance, asked at each open, and no other origin by it', () => {
+    let allowance = 3
+    const t = new HandleTable({ filePool: 1000, openFileAllowance: (origin) => origin === APP ? allowance : 1 })
+    for (let i = 0; i < 3; i += 1) openFor(t, APP)
+    openFor(t, OTHER)
+
+    expect(thrown(() => openFor(t, APP)).code).toBe('limit')
+    expect(thrown(() => openFor(t, OTHER)).code).toBe('limit')
+    allowance = 4
+    expect(() => openFor(t, APP)).not.toThrow()
   })
 
   it('frees a slot when a handle closes', async () => {
@@ -182,28 +196,26 @@ describe('per-origin limits (T11, T11b)', () => {
     expect(t.counts(APP).inFlight).toBe(0)
   })
 
-  describe('the file handles every origin shares', () => {
-    const openFor = (t: HandleTable, origin: string): unknown =>
-      t.acquire({ origin, kind: 'file', authorisedBy: { by: 'grant', grantId: FS_GRANT }, destroy: noop })
-    const fill = (t: HandleTable): void => {
-      for (let n = 0; n < LIMITS.sharedFileHandles / LIMITS.concurrentFileHandles; n += 1) {
-        for (let i = 0; i < LIMITS.concurrentFileHandles; i += 1) openFor(t, `https://filler${String(n)}.example`)
-      }
+  describe('the files every origin shares', () => {
+    const pool = LIMITS.guaranteedFileHandles * 4
+    const filled = (): HandleTable => {
+      const t = new HandleTable({ filePool: pool })
+      for (let i = 0; i < pool; i += 1) openFor(t, 'https://filler.example')
+      return t
     }
 
-    it('leaves an origin what it is sure of when the pool is full, and no more', () => {
-      const t = table()
-      fill(t)
+    it('leaves an origin what it is sure of when the pool is full, and no more, as EMFILE', () => {
+      const t = filled()
       for (let i = 0; i < LIMITS.guaranteedFileHandles; i += 1) openFor(t, APP)
 
-      expect(thrown(() => openFor(t, APP)).code).toBe('limit')
+      const error = thrown(() => openFor(t, APP))
+      expect([error.code, error.platformCode]).toEqual(['limit', 'EMFILE'])
     })
 
     it('gives the pool back as handles close', async () => {
-      const t = table()
-      fill(t)
+      const t = filled()
       for (let i = 0; i < LIMITS.guaranteedFileHandles; i += 1) openFor(t, APP)
-      await t.dropOrigin('https://filler0.example')
+      await t.dropOrigin('https://filler.example')
 
       expect(() => openFor(t, APP)).not.toThrow()
     })
@@ -249,7 +261,7 @@ describe('close() is idempotent without qualification (SSCommon shape)', () => {
 
     // Churn past CLOSED_ID_MEMORY. A torrent client does this in seconds, and
     // the shim must present Node's socket.destroy(), which never throws.
-    for (let i = 0; i < LIMITS.concurrentSockets + LIMITS.concurrentFileHandles + 32; i += 1) {
+    for (let i = 0; i < CLOSED_ID_MEMORY + 32; i += 1) {
       const churn = acquireSocket(t)
       await t.release(APP, churn.id)
     }

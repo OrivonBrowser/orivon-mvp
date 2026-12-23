@@ -232,6 +232,10 @@ export interface HandleTableOptions {
    * user revoked is still open.
    */
   readonly onFault?: (fault: HandleTableFault) => void
+  /** How many files an origin may hold: its `resources` grant's number, else the safe value. */
+  readonly openFileAllowance?: (origin: string) => number
+  /** The files all origins share (./file-pool.ts). Omitted, the one an unread system limit gives. */
+  readonly filePool?: number
 }
 
 /**
