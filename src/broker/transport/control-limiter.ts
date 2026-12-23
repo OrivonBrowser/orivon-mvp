@@ -101,6 +101,13 @@ export async function admitControlCall (limiter: ControlLimiter | undefined, ori
   return limiter.tryConsume(origin, controlCost(method, payload))
 }
 
+/** Runs a call `admitControlCall` let through, at the price of its size when the limiter weighs calls. */
+export async function runAdmittedCall<T> (
+  limiter: ControlLimiter | undefined, origin: string, method: string, payload: unknown, abandoned: AbortSignal, work: () => Promise<T>
+): Promise<T> {
+  return limiter?.weigh === undefined ? await work() : await limiter.weigh(origin, method, payload, abandoned, work)
+}
+
 /** The production budgets: the shared control bucket, and the two pacing ones, for calls on a held handle and for path calls. */
 export function createControlLimiter (now: () => number): ControlLimiter {
   const control = createTokenBucketLimiter({ capacity: CONTROL_CAPACITY, refillPerSecond: CONTROL_REFILL_PER_SECOND, now })

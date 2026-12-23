@@ -131,7 +131,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
         "listen":  { "network": ["6881-6889"] }    // port ranges, split by who may reach them
                                                     // (ADR-0034): "local" (this device only) or
                                                     // "network" (the local network, and the
-                                                    // internet if forwarded); a "network" grant
+                                                    // internet if the router lets it in); a "network" grant
                                                     // also covers "local", so an app never needs
                                                     // both to get the wider reach
       },

@@ -38,7 +38,7 @@ import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
-import { admitControlCall, createControlLimiter } from './control-limiter.js'
+import { admitControlCall, createControlLimiter, runAdmittedCall } from './control-limiter.js'
 import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 import type { ControlLimiter } from './control-limiter.js'
 import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from './picker-guard-wiring.js'
@@ -296,11 +296,8 @@ export async function handleControlRequest (
 
     try {
       const result = await withTimeout(
-        async (abandoned) => {
-          const work = async (): Promise<unknown> => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)
-          if (limiter?.weigh === undefined) return await work()
-          return await limiter.weigh(origin, envelope.method, envelope.payload, abandoned, work)
-        },
+        async (abandoned) => await runAdmittedCall(limiter, origin, envelope.method, envelope.payload, abandoned,
+          async () => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)),
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }

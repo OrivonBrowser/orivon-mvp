@@ -62,10 +62,11 @@ export type {
   Pattern
 } from './manifest.js'
 
+export type { OrivonFs } from './fs.js'
+
 export type {
   Orivon,
   OrivonNet,
-  OrivonFs,
   OrivonId,
   OrivonWeb,
   EmbedPopup,
