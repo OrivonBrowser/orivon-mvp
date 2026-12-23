@@ -117,3 +117,32 @@ describe('cachingProxyProbe', () => {
     expect(resolveProxy).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('cachingProxyProbe when the system proxy changes', () => {
+  it('asks again instead of reusing the answer of before the change, so a tunnel started again does not dial around a proxy just set', async () => {
+    let answer = 'DIRECT'
+    let change!: () => void
+    const probe = cachingProxyProbe(async () => answer, undefined, (listener) => { change = listener })
+    expect(await probe(URL_A)).toBe(false)
+
+    answer = 'PROXY 127.0.0.1:8080'
+    change()
+
+    expect(await probe(URL_A)).toBe(true)
+  })
+
+  it('does not keep an answer asked before the change that arrives after it', async () => {
+    let settle!: (answer: string) => void
+    let change!: () => void
+    const resolve = vi.fn(async () => await new Promise<string>((done) => { settle = done }))
+    const probe = cachingProxyProbe(resolve, undefined, (listener) => { change = listener })
+    const stale = probe(URL_A)
+
+    change()
+    settle('DIRECT')
+    await stale
+    void probe(URL_A)
+
+    expect(resolve).toHaveBeenCalledTimes(2)
+  })
+})
