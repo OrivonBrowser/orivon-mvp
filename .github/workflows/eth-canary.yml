@@ -251,16 +251,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-2022, platform: win }
-          - { os: windows-2025, platform: win }
-          - { os: windows-11-arm, platform: win }
-          - { os: macos-14, platform: mac }
-          - { os: macos-15, platform: mac }
-          - { os: macos-15-intel, platform: mac }
-          - { os: macos-26, platform: mac }
-        exclude:
-          - platform: ${{ inputs.package_platform == 'win' && 'mac' || (inputs.package_platform == 'mac' && 'win' || 'none') }}
+        os: >-
+          ${{ fromJSON(inputs.package_platform == 'win' && '["windows-2022","windows-2025","windows-11-arm"]'
+          || inputs.package_platform == 'mac' && '["macos-14","macos-15","macos-15-intel","macos-26"]'
+          || '["windows-2022","windows-2025","windows-11-arm","macos-14","macos-15","macos-15-intel","macos-26"]') }}
+    env:
+      PLATFORM: ${{ startsWith(matrix.os, 'windows') && 'win' || 'mac' }}
     defaults:
       run:
         shell: bash
@@ -280,8 +276,8 @@ jobs:
           RUN: ${{ inputs.package_run }}
         run: |
           set -euo pipefail
-          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name orivon-${{ matrix.platform }} --dir "$RUNNER_TEMP/package"
-          echo "OLD=$(node scripts/ci/fetch-release-package.mjs v0.1.1 ${{ matrix.platform }} "$RUNNER_TEMP/release")" >> "$GITHUB_ENV"
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name orivon-$PLATFORM --dir "$RUNNER_TEMP/package"
+          echo "OLD=$(node scripts/ci/fetch-release-package.mjs v0.1.1 "$PLATFORM" "$RUNNER_TEMP/release")" >> "$GITHUB_ENV"
 
       # Its own profile, where the app itself puts it, which the update below must take over.
       - name: Install 0.1.1 and use it once
@@ -303,7 +299,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           folder="$RUNNER_TEMP/Użytkownik Ünï 用户/Applications"
-          if [ "${{ matrix.platform }}" = win ]; then folder="$(cygpath -w "$folder")\\Orivon"; fi
+          if [ "$PLATFORM" = win ]; then folder="$(cygpath -w "$folder")\\Orivon"; fi
           exe="$(node scripts/ci/install-package.mjs "$RUNNER_TEMP/package" "$folder")"
           node scripts/ci/eth-canary.mjs --package "$exe" --settings profile-non-ascii,clock-3m-behind,clock-5m-ahead,clock-2d-ahead,clock-2d-behind --out qa-artifacts/eth-installed/names-and-clocks
 
