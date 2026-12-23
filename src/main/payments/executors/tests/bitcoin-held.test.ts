@@ -9,7 +9,7 @@ import type { LegExecutor, LegState } from '../executor.js'
 import { isUnresolvedSend, NOT_SENT_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, UnresolvedSendError } from '../executor.js'
 import { forPayment } from '../payment-scope.js'
 import { PortError } from '../ports.js'
-import { ARRIVED_REFUSAL, createUnresolvedSends, NOT_REPLACING_REFUSAL, UNREADABLE_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
+import { ARRIVED_REFUSAL, createUnresolvedSends, NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
 import { ask, BTC_ADDRESS, BTC_PAYEE, coinOf, fundedCoin, NOW, pickAll, pickLargestFirst, rig, spenderOf } from './rig.js'
 
 const AMOUNT = 250_000n
@@ -76,9 +76,9 @@ describe('a payment begun when the coin of a send that may still arrive is not i
     r.btc.world.readDown = true
     r.btc.world.outspendDown = true
     const error = await refusal(r, executor)
-    expect(error?.message).toBe(UNREADABLE_REFUSAL)
+    expect(error?.message).toBe(UNRESOLVED_REFUSAL)
     expect(error?.arrived).toBe(false)
-    expect(UNREADABLE_REFUSAL).toMatch(/Dismiss/)
+    expect(UNRESOLVED_REFUSAL).toMatch(/Dismiss/)
     expect(r.btc.world.signs).toBe(1)
   })
 
@@ -86,7 +86,7 @@ describe('a payment begun when the coin of a send that may still arrive is not i
     const { r, executor } = await mayArrive()
     r.btc.world.coins = [fundedCoin(2)]
     r.btc.world.outspends.set(COIN, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS })
-    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
     expect(r.btc.world.signs).toBe(1)
   })
 
@@ -109,7 +109,7 @@ describe('a payment begun when the coin of a send that may still arrive is not i
     r.btc.world.coins = [fundedCoin(2)]
     const spender = make(r)
     r.btc.world.outspends.set(COIN, { spent: true, txid: spender.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
-    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
     expect(r.btc.world.signs).toBe(1)
   })
 
@@ -120,9 +120,9 @@ describe('a payment begun when the coin of a send that may still arrive is not i
     const stranger = spenderOf(r.btc.world, fundedCoin(1), { amount: 77_000n })
     r.btc.world.raws.set(spender.txid, stranger.raw)
     r.btc.world.outspends.set(COIN, { spent: true, txid: spender.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
-    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
     r.btc.world.raws.delete(spender.txid)
-    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
     expect(r.btc.world.signs).toBe(1)
   })
 
@@ -324,7 +324,7 @@ describe('an earlier transaction of this wallet that a node names as the spender
     const state = await giveUp(r, executor, await pay(r, executor))
     r.btc.world.coins = [fundedCoin(2)]
     r.btc.world.outspends.set(COIN, { spent: true, txid: other.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
-    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
     expect(r.btc.world.signs).toBe(2)
     r.clock.now += SPEND_READ_STEP_MS
     expect(await executor.watch?.(state, r.signal)).toEqual(state)
@@ -340,7 +340,7 @@ describe('an earlier transaction of this wallet that a node names as the spender
     r.btc.world.outspends.set(COIN, { spent: true, txid: stalled.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
     r.clock.now += SPEND_READ_STEP_MS
     expect(await executor.watch?.(state, r.signal)).toEqual(state)
-    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
   })
 
   it('does not end the send when the spender is a payment of this wallet that was tried and that no node shows', async () => {
@@ -356,7 +356,7 @@ describe('an earlier transaction of this wallet that a node names as the spender
     r.clock.now += SPEND_READ_STEP_MS
     // The provider's word that a payment no node has shown was mined is not believed: the send stays held, and a payment from other coins is refused.
     expect(await executor.watch?.(state, r.signal)).toEqual(state)
-    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
     expect(r.btc.world.signs).toBe(2)
   })
 
@@ -440,7 +440,7 @@ describe('a first send that the network answered as refused', () => {
     r.clock.now = NOW + REFUSAL_GRACE_MS + 1
     expect((await executor.advance(stamped, r.signal)).phase).toBe('signed')
     r.btc.world.coins = [fundedCoin(2)]
-    expect((await refusal(r, executor))?.message).toBe(UNREADABLE_REFUSAL)
+    expect((await refusal(r, executor))?.message).toBe(UNRESOLVED_REFUSAL)
     expect(r.btc.world.signs).toBe(1)
   })
 

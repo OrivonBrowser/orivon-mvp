@@ -7,9 +7,12 @@ import { confirmedCoinsOf } from '../../wallet/bitcoin-own-coins.js'
 import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { encodeBalanceOf } from '../../../wallet/eth/eth-token-calls.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
+import type { SignedAs } from '../../../standards/call-context.js'
+import { bytesOfHex } from '../../wallet/signed-bytes.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
 import { isUnreadableAnswer } from '../../standards/standard-router.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
+import type { SignOperation } from './move-signer.js'
 import type { PaymentPorts } from './ports.js'
 import { LegError } from './executor.js'
 import type { Payer } from './executor.js'
@@ -98,12 +101,39 @@ function networkOf (chainId: number): ProvenReadOptions['network'] | null {
   return chainId === SEPOLIA_CHAIN_ID ? 'sepolia' : null
 }
 
+/** Where the person is asked: the payer's tab, or the wallet's page when the payer has none. */
+const askedOn = (payer: Payer | undefined): { readonly sender?: number, readonly background?: true } => payer?.sender !== undefined ? { sender: payer.sender } : payer?.background === true ? { background: true } : {}
+
 /** A call as the payments principal on behalf of the site at `origin`, asked on the payer's tab, or over the wallet's page when the payer has none. */
 export function askAs (callInternal: RouterPortsDeps['callInternal'], origin: string): (code: string, fn: string, args: readonly unknown[], signal: AbortSignal, payer?: Payer) => Promise<unknown> {
   return async (code, fn, args, signal, payer) => {
-    const place = payer?.sender !== undefined ? { sender: payer.sender } : payer?.background === true ? { background: true as const } : {}
-    return await callInternal(PAYMENTS_PRINCIPAL, code, fn, args, { onBehalfOf: origin, signal, ...place })
+    return await callInternal(PAYMENTS_PRINCIPAL, code, fn, args, { onBehalfOf: origin, signal, ...askedOn(payer) })
   }
+}
+
+/** The transaction in the answer of a signature: its bytes, or the hex text a coin's own answer names `txHex`. */
+function transactionIn (answer: unknown): Uint8Array | undefined {
+  if (answer instanceof Uint8Array) return answer.length === 0 ? undefined : answer
+  return bytesOfHex((answer as { txHex?: unknown } | null | undefined)?.txHex)
+}
+
+/** Has the wallet show an operation to the person and the Account sign it, on the payer's tab. A transaction the Crypto gave no name is one nobody could follow, so it is not taken. */
+export function signOver (callInternal: RouterPortsDeps['callInternal']): SignOperation {
+  return async (code, operation, payer, signal) => {
+    let named: SignedAs | undefined
+    const answer = await callInternal(PAYMENTS_PRINCIPAL, code, operation.name, operation.args, { onBehalfOf: payer.origin, signal, ...askedOn(payer), signed: (as) => { named = as } }).catch((error: unknown) => { throw signFailed(error) })
+    const raw = transactionIn(answer)
+    if (raw === undefined || named === undefined) throw new LegError('refused', 'the wallet could not finish the transaction')
+    return { raw, txid: named.id, ...(named.spends === undefined ? {} : { spends: named.spends }) }
+  }
+}
+
+/** The address the wallet pays from, for this payer. */
+export async function payingAddress (callInternal: RouterPortsDeps['callInternal'], code: string, payer: Payer, signal: AbortSignal): Promise<string> {
+  const addresses = await askAs(callInternal, payer.origin)(code, 'getAddresses', [], signal, payer).catch(() => { throw readFailed() })
+  const first: unknown = Array.isArray(addresses) ? addresses[0] : undefined
+  if (typeof first !== 'string') throw unavailable()
+  return first
 }
 
 export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => PaymentPorts {

@@ -29,7 +29,7 @@ import { provideSiteNonces } from '../wallet/site-nonces.js'
 import type { SiteNonces } from '../wallet/site-nonces.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilitator-channel.js'
-import { createGraces } from './executors/executor.js'
+import { createGraces, LegError } from './executors/executor.js'
 import type { LegExecutor, LegState, Payer } from './executors/executor.js'
 import { createCryptoPort, followedStep, lineReads } from './executors/crypto-port.js'
 import type { MoneyFor } from './executors/crypto-port.js'
@@ -44,7 +44,9 @@ import type { PaymentPorts } from './executors/ports.js'
 import { createPlaceLedger } from './executors/place-ledger.js'
 import type { PlaceLedger } from './executors/place-ledger.js'
 import { createUnresolvedSends } from './executors/unresolved-sends.js'
-import { createRouterPorts } from './executors/router-ports.js'
+import type { SignOperation, SourceFor } from './executors/move-signer.js'
+import { payingSource } from '../wallet/paying-source.js'
+import { createRouterPorts, payingAddress, signOver } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createTakeLegKey } from './leg-key.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
@@ -186,13 +188,21 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const { broadcastSigned, money } = options
   // Every signed transaction of a payment goes out here: a leg's own, one it sends ahead of its own, and a later step.
   const send: SendSigned = async ({ payer, ...transaction }, signal) => await broadcastSigned()?.({ ...transaction, origin: payer, signal }) ?? 'unsent'
+  const source: SourceFor = async (code, payer, signal) => {
+    const readers = options.readers()
+    const { callInternal } = routerDeps()
+    const found = readers === undefined ? null : await payingSource(readers.service, code, async () => await payingAddress(callInternal, code, payer, signal), signal)
+    if (found === null) throw new LegError('unavailable', 'the wallet named no address to pay from')
+    return found
+  }
+  const sign: SignOperation = async (...asked) => await signOver(routerDeps().callInternal)(...asked)
   const channelExecutors = new Map<string, LegExecutor>()
   // A leg of an installed facilitator goes on whether or not its row is still there: what is signed is sent and followed, and what needs the page waits for it (`awayOf`).
   const channelExecutorFor = (facilitatorId: string): LegExecutor | undefined => {
     if (originOfFacilitator(facilitatorId) === undefined) return undefined
     const have = channelExecutors.get(facilitatorId)
     if (have !== undefined) return have
-    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, testNetworks: options.testNetworks, portsFor, send, money, nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
+    const made = createChannelExecutor({ now: options.now, monotonic: options.monotonic, receiptsProvable: options.receiptsProvable, testNetworks: options.testNetworks, portsFor, send, money, source, sign, nonces, unresolved, claims: payoutClaims, stepsOf: channel.stepsOf, statusOf: channel.statusOf }, facilitatorId)
     const executor: LegExecutor = {
       ...made,
       refund: createLaterStep({
