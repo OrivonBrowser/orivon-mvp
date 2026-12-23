@@ -129,7 +129,11 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(body['version']).toMatch(/^[0-9A-Za-z.+-]{1,32}$/)
     // The literal preview is what was sent: the diagnostics and the log of the moment the page asked.
     expect(body['diagnostics']).toEqual(full['diagnostics'])
-    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'integrationHosts', 'models', 'webFetch', 'packages', 'integrationReports', 'loads', 'startup', 'recentCrashes', 'problems'])
+    expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'tunnels', 'integrationScores', 'integrationHosts', 'webFetch', 'packages', 'integrationReports', 'loads', 'startup', 'recentCrashes', 'problems'])
+    // Where the tunnels stand: a word for each and counts of nothing else, so no address of the site a tunnel came from, and no key of it, is in the report.
+    const tunnels = (body['diagnostics'] as { tunnels: Array<Record<string, unknown>> }).tunnels
+    for (const tunnel of tunnels) expect(Object.keys(tunnel)).toEqual(['id', 'on', 'state', 'connections', 'strikes'])
+    expect(JSON.stringify(tunnels)).not.toMatch(/:\/\/|\.eth|[0-9a-f]{16}/)
     // The start-up record of this run: the launch's own marks, whole milliseconds, and the hooks that ran.
     const startup = (body['diagnostics'] as { startup: { complete: boolean, marks: Record<string, number | null>, hooks: Array<{ name: string, phase: string, ms: number }> } }).startup
     for (const name of ['entry', 'launched', 'bootStart', 'appReady', 'afterReadyDone', 'afterWindowDone', 'storesLoaded', 'firstWindowCreated']) expect(Number.isInteger(startup.marks[name])).toBe(true)
