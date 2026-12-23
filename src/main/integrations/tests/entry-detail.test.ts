@@ -492,7 +492,7 @@ describe('its grants', () => {
     const declared = resolverOf([describing(plain())])
     const held = grantFor(declared, ORIGIN, { grants: [{ id: 'name-resolution', risk: 6, optional: false, on: true }, { id: 'name-calls', risk: 3, optional: false, on: true }] })
     const words = detailOf(seeded(installed(declared, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)
-    expect(words).toEqual(['Looks up the records of names, and can make a node contact a server a name\'s contract chooses', 'Reads calls to 1 contract on the main network for .demo names, once your Web3 Score providers check it'])
+    expect(words).toEqual(['Looks up the records of names, and can make a node contact a server a name\'s contract chooses', 'Reads calls to 1 contract on the Ethereum network for .demo names, once your Web3 Score providers check it'])
     const bare = resolverOf(undefined)
     expect(detailOf(seeded(installed(bare, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)[1]).toBe('name-calls')
   })

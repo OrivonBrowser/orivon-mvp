@@ -62,8 +62,8 @@ export const addressOfCaip10 = (id: string): string | undefined => isCaip10(id) 
 const hexOf = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 /**
- * The `evmcode:` identifier of a contract whose code shape hashes to `codeShapeHash` (32 bytes: the Ethereum Crypto's hash
- * of the code's shape, or an account proof's code hash) and whose ERC-1967 implementation slot holds `slotWord`,
+ * The `evmcode:` identifier of a contract whose code shape hashes to `codeShapeHash` (32 bytes: a Crypto's hash of
+ * the code's shape, or an account proof's code hash) and whose ERC-1967 implementation slot holds `slotWord`,
  * or undefined when this build has none: a chain it does not name, a hash that is not a code's (none, or an account
  * without code), a slot word of another size, or one that is not an address. A zero slot leaves the implementation out.
  */
