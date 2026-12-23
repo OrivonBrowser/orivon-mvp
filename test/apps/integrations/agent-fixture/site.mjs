@@ -155,7 +155,7 @@ document.getElementById('save').addEventListener('click', () => {
  * @returns {Record<string, string>} path -> content
  */
 export function agentSiteFiles (options = {}) {
-  const { version = '1.0.0', appId = 'agent.site.example', agentId = 'helper', agentName = 'Helper agent', panel = 'panel.html', acting = false, optionalKeep = false } = options
+  const { version = '1.0.0', appId = 'agent.site.example', agentId = 'helper', agentName = 'Helper agent', panel = 'panel.html', acting = false, optionalKeep = false, walletAndWeb = false } = options
   const { '.well-known/orivon.json': _probeManifest, ...probe } = sealProbeFiles()
   const files = { ...probe, 'index.html': HOST_PAGE, 'host.js': acting ? `${HOST_JS}${ACT_JS}` : HOST_JS, 'panel.html': PANEL_PAGE, 'panel.js': PANEL_JS, 'panel.css': PANEL_CSS }
   return {
@@ -174,7 +174,7 @@ export function agentSiteFiles (options = {}) {
         name: agentName,
         entry: 'index.html',
         ...(panel === null ? {} : { panel }),
-        uses: [{ code: 'WEB3_SCORE_0_1', why: 'Reads how a site is rated.' }, ...(acting ? [{ code: 'IPFS_0_1', why: 'Keeps the notes it writes.' }] : optionalKeep ? [{ code: 'IPFS_0_1', why: 'Keeps the notes it writes.', optional: true }] : [])]
+        uses: [{ code: 'WEB3_SCORE_0_1', why: 'Reads how a site is rated.' }, ...(acting ? [{ code: 'IPFS_0_1', why: 'Keeps the notes it writes.' }] : optionalKeep ? [{ code: 'IPFS_0_1', why: 'Keeps the notes it writes.', optional: true }] : []), ...(walletAndWeb ? [{ code: 'ETH_0_1', why: 'Pays what you ask it to.', optional: true }, { code: 'WEB_FETCH_0_1', why: 'Reads the pages you name.', optional: true }] : [])]
       }]
     })
   }
