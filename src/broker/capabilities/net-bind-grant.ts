@@ -2,10 +2,10 @@
 // ./net-listen.ts and ./net-udp.ts: the two differ downstream of this and
 // nowhere upstream of it.
 
-import type { BindScope, Grant } from '../../contracts/index.js'
+import type { BindScope, Grant, IpFamily } from '../../contracts/index.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
-import { bindCapabilitiesFor, chooseBindGrant, isBindScope } from '../policy/bind-scope.js'
+import { bindCapabilitiesFor, chooseBindGrant, isBindScope, isIpFamily } from '../policy/bind-scope.js'
 import type { BindFamily, ChosenBind } from '../policy/bind-scope.js'
 
 /**
@@ -17,6 +17,23 @@ export function requestedScope (scope: unknown, method: string): BindScope {
   if (scope === undefined) return 'local'
   if (!isBindScope(scope)) throw fail('invalid', `${method}: scope must be 'local' or 'network'`)
   return scope
+}
+
+/** The IP family an app asked for, on `requestedScope`'s terms: omitted is `'ipv4'`. */
+export function requestedFamily (family: unknown, method: string): IpFamily {
+  if (family === undefined) return 'ipv4'
+  if (!isIpFamily(family)) throw fail('invalid', `${method}: family must be 'ipv4', 'ipv6' or 'both'`)
+  return family
+}
+
+/**
+ * `family` as the trailing arguments of the injected bind or listen: none for
+ * IPv4, which they take as their default, and for IPv6 alone also `ownsIpv4`,
+ * whether the origin itself holds a port on IPv4.
+ */
+export function familyArgument (family: IpFamily, ownsIpv4: (port: number) => boolean): [family?: IpFamily, ownsIpv4?: (port: number) => boolean] {
+  if (family === 'ipv4') return []
+  return family === 'ipv6' ? [family, ownsIpv4] : [family]
 }
 
 /**

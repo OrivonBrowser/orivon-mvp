@@ -73,6 +73,7 @@ export type {
   WebContextOptions,
   OrivonSecrets,
   ConnectOptions,
+  IpFamily,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope

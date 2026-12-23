@@ -323,12 +323,16 @@ orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket> 
                                           //   in the broker (ADR-0017) under the app's own
                                           //   Node TLS options; connect()'s handle plus the
                                           //   handshake; a SEPARATE grant (https.connect)
-orivon.net.listen({ port, scope })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
+orivon.net.listen({ port, scope, family })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
                                       //   scope: 'local' | 'network' (ADR-0034), default 'local'
-orivon.net.listenSecure({ port, scope, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
+orivon.net.listenSecure({ port, scope, family, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
                                       //   the broker (ADR-0120) under the app's own certificate and
                                       //   key; listen()'s grant, no capability of its own
-orivon.net.udpBind({ port, scope })  // => Promise<UdpSocket>   // same scope, same default
+orivon.net.udpBind({ port, scope, family })  // => Promise<UdpSocket>   // same scope, same default
+                                      //   family: 'ipv4' (default) | 'ipv6' | 'both'; a datagram
+                                      //   sent may carry ttl (1-255)
+orivon.net.localAddresses()          // => Promise<LookupAddress[]>  needs tcp.listen.network or
+                                      //   udp.bind.network; empty behind a proxy or tunnel
 
 // --- fs, rooted at the app's files directory ---
 orivon.fs.readFile(path)             // => Promise<Uint8Array>  byte-oriented, no encoding option (A12)

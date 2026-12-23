@@ -28,7 +28,8 @@ import type { CloseReason } from '../handles/handle-contracts.js'
 import type { AcceptedSecureDialed, ListenSecure, SecureListenTls, TlsServerFacts } from '../secure-listen-contracts.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import { probeCredentials } from './credential-probe.js'
-import { bindTcpServer, destroySocket, guardWaiting, resetIncoming } from './node-adapters.js'
+import { bindTcpServer, closeServer, destroySocket, guardWaiting, resetIncoming } from './node-adapters.js'
+import { withoutZone } from './family-bind.js'
 import { authorizationErrorOf } from './tls-adapter.js'
 import { toPeerCertificate } from './tls-peer-certificate.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
@@ -45,7 +46,7 @@ import { errnoOf, fail } from '../errors.js'
 export const MAX_HANDSHAKES_IN_PROGRESS = 16
 
 /**
- * How many connections from one remote address a listener holds that are waiting for a handshake slot or running one.
+ * How many connections from one remote address (`pendingKey`: a whole /64 over IPv6) a listener holds that are waiting for a handshake slot or running one.
  * A silent client holds its place for the whole `LIMITS.secureHandshakeMs`, so without this one address filled the
  * `LISTEN_ACCEPT_QUEUE_LIMIT` places of every other (security-model.md T11d). It does not count a connection that has
  * finished its handshake. A loopback client is not counted: every program on this computer shares that address, so the
@@ -62,6 +63,20 @@ LOOPBACK.addAddress('::1', 'ipv6')
 function isLoopbackPeer (address: string | undefined): boolean {
   if (address === undefined || address === '') return false
   return LOOPBACK.check(address, isIPv6(address) ? 'ipv6' : 'ipv4')
+}
+
+/**
+ * What `MAX_PENDING_PER_ADDRESS` counts a peer by: an IPv4 address whole, an
+ * IPv6 one by its first 64 bits, since one computer is given that many and can
+ * connect from any of them.
+ */
+export function pendingKey (address: string | undefined): string | undefined {
+  if (address === undefined || !isIPv6(withoutZone(address))) return address
+  const [head = '', tail] = withoutZone(address).split('::')
+  const before = head === '' ? [] : head.split(':')
+  const after = tail === undefined || tail === '' ? [] : tail.split(':')
+  const groups = [...before, ...Array<string>(Math.max(0, 8 - before.length - after.length)).fill('0'), ...after]
+  return groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16)).join(':')
 }
 
 /** Longest subject kept for the report: it is the app's own certificate, but a bound costs nothing. */
@@ -258,7 +273,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
   const maxPerAddress = tuning.maxPerAddress ?? MAX_PENDING_PER_ADDRESS
   const capsLoopback = tuning.capsLoopback === true
 
-  return async (ranges, signal, scope, tls) => {
+  return async (ranges, signal, scope, tls, family, ownsIpv4) => {
     // Before the main thread loads them: what takes longer than the deadline to decrypt never reaches it.
     const probe = await probeCredentials(tls, tuning.credentialMs === undefined ? {} : { deadlineMs: tuning.credentialMs })
     if (!probe.loads) throw credentialsRefusal(tls, { code: probe.code })
@@ -267,7 +282,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     // A boolean, so no handler below keeps `tls`, and with it the key and the passphrase, alive for the listener's life.
     const readCertificateFromHandshake = tls.cert === undefined
     // Paused: a byte read here, before the TLS layer owns the handle, would be one the handshake never sees.
-    const { server: bound, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true })
+    const { servers, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true }, family, ownsIpv4)
 
     const accepts = createAcceptQueue<Established, AcceptedSecureDialed>(wrapEstablished)
     const waiting: Socket[] = []
@@ -283,9 +298,10 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
 
     /** Connections from `address` that wait for a slot or run a handshake: at most 64 to look through (one destroyed before its address was read has none to match). */
     function pendingFrom (address: string | undefined): number {
+      const key = pendingKey(address)
       let count = 0
-      for (const raw of waiting) if (raw.remoteAddress === address) count += 1
-      for (const attempt of handshaking) if (attempt.raw.remoteAddress === address) count += 1
+      for (const raw of waiting) if (pendingKey(raw.remoteAddress) === key) count += 1
+      for (const attempt of handshaking) if (pendingKey(attempt.raw.remoteAddress) === key) count += 1
       return count
     }
 
@@ -308,7 +324,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     }
 
     function handshake (raw: Socket): void {
-      peers.set(raw, { remoteAddress: raw.remoteAddress ?? '', remotePort: raw.remotePort ?? 0, localAddress: raw.localAddress ?? '', localPort: raw.localPort ?? 0 })
+      peers.set(raw, { remoteAddress: withoutZone(raw.remoteAddress ?? ''), remotePort: raw.remotePort ?? 0, localAddress: withoutZone(raw.localAddress ?? ''), localPort: raw.localPort ?? 0 })
       let settled = false
       const attempt: Attempt = {
         raw,
@@ -356,7 +372,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       startWaiting()
     })
 
-    bound.on('connection', (raw) => {
+    const take = (raw: Socket): void => {
       if (accepts.ended) { resetIncoming(raw); return }
       if ((capsLoopback || !isLoopbackPeer(raw.remoteAddress)) && pendingFrom(raw.remoteAddress) >= maxPerAddress) {
         failed += 1
@@ -371,7 +387,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       })
       waiting.push(raw)
       startWaiting()
-    })
+    }
 
     /** Every connection still in the listener's hands: the plain listener's reset of what is queued, plus the handshakes. */
     function teardown (reason: CloseReason): void {
@@ -380,7 +396,10 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       for (const attempt of [...handshaking]) attempt.cancel()
       tlsServer.close()
     }
-    bound.on('error', () => { teardown('failed') })
+    for (const bound of servers) {
+      bound.on('connection', take)
+      bound.on('error', () => { teardown('failed') })
+    }
 
     return {
       localAddress: address.address,
@@ -389,7 +408,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       destroy: async (reason) => {
         // Not skipped once ended: a failure of the bound server ends the queue (`teardown`) and leaves the port listening.
         if (!accepts.ended) teardown(reason)
-        await new Promise<void>((resolve) => { bound.close(() => resolve()) })
+        await Promise.all(servers.map(closeServer))
       },
       facts: (): TlsServerFacts => {
         const subject = served ?? servedByHandshake

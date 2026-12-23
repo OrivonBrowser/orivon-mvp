@@ -16,7 +16,7 @@ import type { PortLike } from '../ports/socket.js'
 import { createServerPort } from '../ports/server.js'
 import type { AcceptedConnection } from '../ports/server.js'
 import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './main-world-bridges.js'
-import type { AcceptedHandshake, BindScope, LookupAddress, SecureConnectOptions, SecureHandshake, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, IpFamily, LookupAddress, SecureConnectOptions, SecureHandshake, SecureListenOptions } from '../../contracts/index.js'
 
 /**
  * What `net.connect`'s CONTROL_CHANNEL reply actually carries -- deliberately
@@ -134,15 +134,14 @@ function buildBridgeResult (descriptor: SocketDescriptor, port: PortLike): MainW
 
 /**
  * What `net.udpBind` and `net.listen` send: the app's argument, without a
- * `scope` key it left undefined, so the broker's own default applies to an
+ * `scope` or `family` key it left undefined, so the broker's own default applies to an
  * omitted one. Whatever else the app passed, including something that is not
  * an object at all, is forwarded as it is: the broker refuses a bad argument
  * or a scope that is neither 'local' nor 'network' as 'invalid'.
  */
 function bindPayload (opts: unknown): unknown {
-  if (typeof opts !== 'object' || opts === null || !('scope' in opts) || opts.scope !== undefined) return opts
-  const { scope: _omitted, ...rest } = opts
-  return rest
+  if (typeof opts !== 'object' || opts === null) return opts
+  return Object.fromEntries(Object.entries(opts).filter(([key, value]) => (key !== 'scope' && key !== 'family') || value !== undefined))
 }
 
 /**
@@ -150,7 +149,7 @@ function bindPayload (opts: unknown): unknown {
  * two channels the same way -- ../ports/socket-bridge.ts is kind-agnostic, so the
  * caller is what knows which kind of port it asked for.
  */
-export async function netUdpBindBridge (opts: { port: number, scope?: BindScope }): Promise<MainWorldUdpBridge> {
+export async function netUdpBindBridge (opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<MainWorldUdpBridge> {
   const descriptor = await call<UdpSocketDescriptor>('net.udpBind', bindPayload(opts), TIMEOUT_MS.net)
   try {
     return buildUdpBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))
@@ -191,7 +190,7 @@ function buildUdpBridgeResult (descriptor: UdpSocketDescriptor, port: PortLike):
  * that one, the "port" it correlates is not the socket's own bytes but the
  * SERVER's own accept-demand/AcceptedMessage channel (../ports/server.ts).
  */
-export async function netListenBridge (opts: { port: number, scope?: BindScope }): Promise<MainWorldServerBridge> {
+export async function netListenBridge (opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<MainWorldServerBridge> {
   const descriptor = await call<TcpServerDescriptor>('net.listen', bindPayload(opts), TIMEOUT_MS.net)
   try {
     return buildServerBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))
@@ -272,4 +271,9 @@ function buildServerBridgeResult (descriptor: TcpServerDescriptor, port: PortLik
  */
 export async function netLookupBridge (opts: { hostname: string }): Promise<readonly LookupAddress[]> {
   return await call('net.lookup', opts, TIMEOUT_MS.net)
+}
+
+/** `net.localAddresses`: plain data, as `net.lookup`. */
+export async function netLocalAddressesBridge (): Promise<readonly LookupAddress[]> {
+  return await call('net.localAddresses', {}, TIMEOUT_MS.net)
 }

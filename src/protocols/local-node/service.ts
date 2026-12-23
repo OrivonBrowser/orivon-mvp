@@ -174,7 +174,8 @@ function netFor (config: LocalNodeConfig, deps: NodeServiceDeps, trace: ((line: 
     if (deps.route === undefined) throw new Error('the node must run through a tunnel, and this process has no way to reach one')
     return createRoutedNetDeps(deps.route, config.dohEndpoints ?? [], undefined, trace)
   }
-  const bind6: typeof bindUdp = async (ranges, signal, scope) => await bindUdp(ranges, signal, scope, undefined, 'udp6')
+  // The node's own socket, so a port taken on IPv4 is no reason to pass it over (the check is for an app's listener).
+  const bind6: typeof bindUdp = async (ranges, signal, scope) => await bindUdp(ranges, signal, scope, 'ipv6', () => true)
   return { ...REAL, dial: throughNat64(REAL.dial), bind: bindThroughNat64(REAL.bind, bind6), lookup: createNodeLookup({ endpoints: config.dohEndpoints ?? [], fetch: deps.dohFetch ?? fetch, system: resolveLookup, certifies: certifiesName, log: (line) => { console.warn(`[local-node] ${line}`) }, report: (reading) => { deps.post({ type: 'dns', reading }) } }) }
 }
 

@@ -15,6 +15,7 @@
 // why. Only `brokerIpcSubsystem`, which nothing in ipc.test.ts calls,
 // touches the real `ipcMain`/`MessageChannelMain` value imports below.
 
+import { networkInterfaces } from 'node:os'
 import { ipcMain, MessageChannelMain, net } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
@@ -153,6 +154,7 @@ async function dispatch (
     case 'net.setKeepAlive':
     case 'net.lookup':
     case 'net.cancel':
+    case 'net.localAddresses':
       return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
     case 'web.openContext':
     case 'web.evaluate':
@@ -413,6 +415,7 @@ export const brokerIpcSubsystem: Subsystem = {
       bind: bindUdp,
       listen: listenTcp,
       listenSecure: listenSecureTcp,
+      interfaces: () => networkInterfaces(),
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.

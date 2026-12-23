@@ -169,7 +169,7 @@ describe('bindUdp -- the inbound window drops rather than grows', () => {
   const PAYLOAD = new Uint8Array(512)
 
   async function bindTiny (lo: number, hi: number): Promise<BoundUdpSocket> {
-    const socket = await bindUdp([{ lo, hi }], new AbortController().signal, 'network', TINY_WINDOW)
+    const socket = await bindUdp([{ lo, hi }], new AbortController().signal, 'network', 'ipv4', undefined, TINY_WINDOW)
     opened.push(socket)
     return socket
   }

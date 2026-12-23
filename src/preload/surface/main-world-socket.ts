@@ -6,7 +6,7 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
-import type { BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { BindScope, IpFamily, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type {
   CallSiteMethods, MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFile, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge, OrivonLimits
@@ -243,7 +243,7 @@ export function installOrivon (
     })
 
     return Object.freeze({
-      id: u.id, localAddress: u.localAddress, localPort: u.localPort, readable, writable, refusals,
+      id: u.id, localAddress: u.localAddress, localPort: u.localPort, datagramTtl: true as const, readable, writable, refusals,
       // GETTERS, not values copied once -- README.md's Design notes.
       get droppedInbound () { return droppedInbound },
       get droppedOutbound () { return droppedOutbound },
@@ -474,12 +474,12 @@ export function installOrivon (
       setEmbedScript: guarded(async (source: string) => { await callRevived(bridge.webSetEmbedScript(source)) })
     }),
     net: Object.freeze({
-      connect: guarded(netConnectImpl),
-      connectSecure: guarded(netConnectSecureImpl),
-      udpBind: guarded(async (opts: { port: number, scope?: BindScope }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
-      listen: guarded(async (opts: { port: number, scope?: BindScope }) => buildServer(await callRevived(bridge.netListen(opts)))),
+      connect: guarded(netConnectImpl), connectSecure: guarded(netConnectSecureImpl),
+      udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
+      listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildServer(await callRevived(bridge.netListen(opts)))),
       listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
-      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts)))
+      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
+      localAddresses: guarded(async () => await callRevived(bridge.netLocalAddresses()))
     })
   }
   // Not on the child host's object: it never meets a page, so there is no call to attribute.

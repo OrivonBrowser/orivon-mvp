@@ -26,10 +26,10 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
-import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
-export type { ConnectOptions, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
@@ -44,10 +44,11 @@ export type BindScope = 'local' | 'network'
 export interface OrivonNet {
   connect(opts: ConnectOptions): Promise<TcpSocket>
   connectSecure(opts: SecureConnectOptions): Promise<SecureTcpSocket>
-  listen(opts: { port: number, scope?: BindScope }): Promise<TcpServer>
+  listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
   listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
-  udpBind(opts: { port: number, scope?: BindScope }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
+  localAddresses(): Promise<readonly LookupAddress[]>
 }
 export interface OrivonFs {
   readFile(path: string): Promise<Uint8Array>
@@ -97,6 +98,20 @@ export interface OrivonSecrets {
   encrypt(plaintext: Uint8Array): Promise<Uint8Array>
   decrypt(ciphertext: Uint8Array): Promise<Uint8Array>
 }
+== datagram.ts
+import type { OrivonErrorCode } from './errors.js'
+export interface Datagram {
+  data: Uint8Array
+  address: string
+  port: number
+  family: 'IPv4' | 'IPv6'
+  ttl?: number
+}
+export interface SendRefusal {
+  readonly address: string
+  readonly port: number
+  readonly code: OrivonErrorCode
+}
 == devices.ts
 export interface HidDeviceFilter {
   readonly vendorId: number
@@ -128,6 +143,8 @@ export interface OrivonError extends Error {
 }
 == handles.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { Datagram, SendRefusal } from './datagram.js'
+export type { Datagram, SendRefusal }
 export interface Handle {
   readonly id: string
   readonly closed: Promise<void>
@@ -167,21 +184,11 @@ export interface TcpServer extends Handle {
   readonly localAddress: string
   readonly localPort: number
 }
-export interface Datagram {
-  data: Uint8Array
-  address: string
-  port: number
-  family: 'IPv4' | 'IPv6'
-}
-export interface SendRefusal {
-  readonly address: string
-  readonly port: number
-  readonly code: OrivonErrorCode
-}
 export interface UdpSocket extends Handle {
   readonly readable: ReadableStream<Datagram>
   readonly writable: WritableStream<Datagram>
   readonly localAddress: string
+  readonly datagramTtl?: true
   readonly localPort: number
   readonly droppedInbound: number
   readonly droppedOutbound: number
@@ -279,6 +286,7 @@ export type {
   WebContextOptions,
   OrivonSecrets,
   ConnectOptions,
+  IpFamily,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope
@@ -403,6 +411,7 @@ export interface SendMessage {
   readonly data: Uint8Array
   readonly address: string
   readonly port: number
+  readonly ttl?: number
 }
 export interface SendAckMessage {
   readonly kind: 'send-ack'
@@ -572,6 +581,7 @@ export type CapabilityKind =
   | 'devices.hid'
 == net-options.ts
 import type { BindScope } from './capability-api.js'
+export type IpFamily = 'ipv4' | 'ipv6' | 'both'
 export interface ConnectOptions {
   readonly host: string
   readonly port: number
@@ -593,6 +603,7 @@ export interface SecureConnectOptions {
 export interface SecureListenOptions {
   readonly port: number
   readonly scope?: BindScope
+  readonly family?: IpFamily
   readonly cert?: string
   readonly key?: string
   readonly pfx?: Uint8Array
