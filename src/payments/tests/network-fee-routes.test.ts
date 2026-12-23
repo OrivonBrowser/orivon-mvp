@@ -160,6 +160,38 @@ describe('what a route is short of', () => {
   })
 })
 
+describe('what a plan asks the Crypto of a coin', () => {
+  const ask = askOf(BITCOIN_ASSET, '0.0005')
+  const toBitcoin = swapper('swap', ETH, BITCOIN_ASSET, 10n ** 16n, gas(1_000_000_000_000n))
+  const compose = async (most: Parameters<typeof composeRoutes>[0]['most'], holdings: readonly Holding[], quoters: readonly FacilitatorQuoter[] = [direct()]) =>
+    await composeRoutes({ ask, holdings, quoters, supported: SUPPORTED, now: NOW, payeeHasCode: async () => false, ...(most === undefined ? {} : { most }) })
+
+  it('is each question once, a later payment with what the leg before it delivers', async () => {
+    const asked: string[] = []
+    const held = coins(1_000_000)
+    const twice = { ...direct(), id: 'twice' }
+    await compose(async (reach) => { asked.push(reachKey(reach)); return await mostHeld(reach) }, [held, { asset: ETH, balance: 10n ** 17n }], [direct(), twice, toBitcoin])
+    expect(asked.sort()).toEqual(['BTC_0_1:BTC|10||', 'BTC_0_1:BTC|10||50000'])
+  })
+
+  it('is nothing when the holding does not start the route', async () => {
+    const asked: string[] = []
+    await compose(async (reach) => { asked.push(reachKey(reach)); return await mostHeld(reach) }, [coins(49_999)])
+    expect(asked).toEqual([])
+  })
+
+  it.each<[string, Parameters<typeof composeRoutes>[0]['most']]>([
+    ['answers nothing', async () => await Promise.resolve(undefined)],
+    ['fails', async () => { throw new Error('stopped') }],
+    ['is not there', undefined]
+  ])('leaves the route out as one whose fee could not be read when the Crypto %s, and never offers it on a guess', async (_name, most) => {
+    const result = await compose(most, [coins(1_000_000)])
+    expect(result.routes).toEqual([])
+    expect(result.unpriced).toEqual(['fee-unreadable'])
+    expect(result.feeShort).toEqual([])
+  })
+})
+
 describe('a route to a payee that may be a contract', () => {
   const amount = 500_000_000_000_000_000n
   const ask = askOf(ETH, '0.5')

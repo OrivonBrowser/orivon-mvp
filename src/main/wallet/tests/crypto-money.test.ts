@@ -42,6 +42,40 @@ const accountKey = async (ask: { path: string }): Promise<Uint8Array> => publicK
 const context = { place: null, spent: [] as string[], receive: RECEIVE, key: accountKey }
 const pay = (amount: number) => ({ kind: 'transfer' as const, asset: 'BTC', to: BTC_PAYEE, amount: String(amount) })
 
+describe('what a payment can carry, and the keys it is built from, through the client', () => {
+  const sources = [{ path: BTC_FROM.path, address: BTC_FROM.address }]
+
+  it('is the Crypto\'s own number in the shape of the standard, now and for a later payment, and is not asked without a source', async () => {
+    const money = bitcoin(world([coin(100_000)]))
+    const deposit = { kind: 'deposit' as const, amount: '1', feeRate: '10' }
+    const most = async (from?: typeof sources, later?: { arriving: bigint, margin: number }) => { const cost = await money.cost([deposit], from, later); return cost.ok && cost.value.ok ? cost.value.most : 'refused' }
+    // 11 virtual bytes of frame, 43 of the largest payee, 68 for each input.
+    expect(await most(sources)).toBe(100_000n - (11n + 43n + 68n) * 10n)
+    expect(await most(sources, { arriving: 40_000n, margin: 50 })).toBe(140_000n - (11n + 43n + 2n * 68n) * 15n)
+    expect(await most()).toBeUndefined()
+  })
+
+  it('counts a most that is no number, or one nobody asked for, against the Crypto', async () => {
+    const strikes: string[] = []
+    const saying = (most: unknown) => client('BTC_0_1', async () => await Promise.resolve({ ok: true, fee: '1', reserve: '1', most }), strikes)
+    expect(await saying('-1').cost([pay(1)], sources)).toEqual({ ok: false, reason: 'failed' })
+    expect(await saying(5).cost([pay(1)], sources)).toEqual({ ok: false, reason: 'failed' })
+    expect(await saying('5').cost([pay(1)])).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toHaveLength(3)
+  })
+
+  it('names the keys the Crypto asks for before it reads a node, holds them to the lists of the code, and none for a Crypto that asks for none', async () => {
+    const w = world()
+    w.broken.add(BTC_FROM.address)
+    expect(await bitcoin(w).payingKeys('BTC', BTC_FROM)).toEqual({ ok: true, value: [{ scheme: 'secp256k1-ecdsa', path: BIP84(0) }, { scheme: 'secp256k1-ecdsa', path: BIP84(0, 1) }] })
+    const strikes: string[] = []
+    const answering = (reply: unknown) => client('BTC_0_1', async () => await Promise.resolve(reply), strikes)
+    expect(await answering({ ok: true, kind: 'keys', keys: [{ scheme: 'secp256k1-ecdsa', path: "m/44'/60'/0'/0/0" }] }).payingKeys('BTC', BTC_FROM)).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toHaveLength(1)
+    expect(await answering({ ok: false, reason: 'fee-short' }).payingKeys('BTC', BTC_FROM)).toEqual({ ok: true, value: [] })
+  })
+})
+
 describe('a Bitcoin payment built through the client', () => {
   it('spends a coin at the receive address of index 90, whose key the browser hands unasked with the ones the Crypto asks for', async () => {
     const far = coin(500_000, 90)
