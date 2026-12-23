@@ -1,5 +1,7 @@
 // Whether a caller of `orivon.fetch` has a route of its own, which a read made in a tab's session would leave outside of. Pure over the route hub it is handed.
 import type { RouteHub } from '../route/route-hub.js'
+import type { TunnelKind } from '../route/route-state.js'
+import { canTunnel, profileOfPartition } from '../route/site-partition.js'
 
 /**
  * An installed app that is routed (by an entry of its own or by the whole browser: its front and credentials are its own), or a website whose entry is a tunnel. A website that is
@@ -19,4 +21,14 @@ export function hasRouteOfItsOwn (hub: Pick<RouteHub, 'isApp' | 'isRouted' | 'pr
  */
 export function isOffItsRoute (hub: Pick<RouteHub, 'isApp' | 'isRouted'>, origin: string, pointed: () => boolean): boolean {
   return hub.isApp(origin) && hub.isRouted(origin) && !pointed()
+}
+
+/**
+ * Whether an address runs in a session outside `tunnel`, the one the page that reads it is in: an installed app has a session of its own, on its own route, in any tab. Read there, its name would be looked up
+ * on this computer for a page the person keeps in a tunnel. This computer's own addresses are no tunnel's to carry. `partition` is the session's name and `pointed` says whether it leaves by a front.
+ */
+export function isOutsideTunnelOfPage (tunnel: TunnelKind | undefined, partition: string | undefined, origin: string, pointed: () => boolean): boolean {
+  if (tunnel === undefined || !canTunnel(origin)) return false
+  const profile = profileOfPartition(partition)
+  return (profile === undefined || profile === 'direct') && !pointed()
 }

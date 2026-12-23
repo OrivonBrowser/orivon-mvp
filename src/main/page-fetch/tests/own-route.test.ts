@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createRouteHub } from '../../route/route-hub.js'
 import type { RouteHub } from '../../route/route-hub.js'
 import { RouteStore } from '../../route/route-store.js'
-import { hasRouteOfItsOwn, isOffItsRoute } from '../own-route.js'
+import { hasRouteOfItsOwn, isOffItsRoute, isOutsideTunnelOfPage } from '../own-route.js'
 
 const SITE = 'https://site.example'
 const OTHER_SITE = 'https://other.example'
@@ -80,5 +80,23 @@ describe('an installed app whose session is not pointed at its front', () => {
     expect(isOffItsRoute(hub, APP, () => { asked.push('app'); return false })).toBe(false)
     expect(isOffItsRoute(hub, SITE, () => { asked.push('site'); return false })).toBe(false)
     expect(asked).toEqual([])
+  })
+})
+
+describe('isOutsideTunnelOfPage', () => {
+  const direct = () => false
+
+  it('is an installed app\'s own session, the shared one or the direct profile\'s, for a page in a tunnel, until that session leaves by a front', () => {
+    for (const partition of ['persist:orivon-app-1', undefined, 'persist:direct-profile']) {
+      expect(isOutsideTunnelOfPage('socks5', partition, APP, direct), String(partition)).toBe(true)
+      expect(isOutsideTunnelOfPage('socks5', partition, APP, () => true), String(partition)).toBe(false)
+    }
+  })
+
+  it('is no profile of a tunnel, no address of this computer, and nothing at all for a page in no tunnel', () => {
+    expect(isOutsideTunnelOfPage('socks5', 'persist:proxy-profile', SITE, direct)).toBe(false)
+    expect(isOutsideTunnelOfPage('socks5', 'proxy-profile-memory', SITE, direct)).toBe(false)
+    expect(isOutsideTunnelOfPage('socks5', undefined, 'http://127.0.0.1:8080', direct)).toBe(false)
+    expect(isOutsideTunnelOfPage(undefined, 'persist:orivon-app-1', APP, direct)).toBe(false)
   })
 })

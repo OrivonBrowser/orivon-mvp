@@ -16,7 +16,7 @@ import { mainPinnedRoad } from '../route/public-read/main-pinned-road.js'
 import { fixtureAddress, fixtureConnects, fixtureOpensProxyRoad, fixturePorts } from '../route/public-read/public-read-test-seam.js'
 import { createReadRoute } from '../route/public-read/read-route.js'
 import { proxyAnswerOf, watchConnections } from '../route/public-read/session-ledger.js'
-import { choiceOfPage } from '../route/tab-tunnel.js'
+import { choiceOfPage, tunnelOfChoice } from '../route/tab-tunnel.js'
 import { publishPageFetch } from '../registry-page-fetch.js'
 import type { SubsystemContext } from '../registry.js'
 import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
@@ -29,7 +29,7 @@ import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import { decisionOnSession } from '../verifier/session-decision.js'
-import { hasRouteOfItsOwn, isOffItsRoute } from './own-route.js'
+import { hasRouteOfItsOwn, isOffItsRoute, isOutsideTunnelOfPage } from './own-route.js'
 import { createPageFetch } from './page-fetch.js'
 import { sessionRoute } from './session-route.js'
 import type { PageFetch } from '../../broker/transport/control-ctx.js'
@@ -60,7 +60,10 @@ export function installPageFetch (ctx: SubsystemContext, settings: GatewaySettin
     choiceOf: choiceOfPage,
     hasOwnRoute: (origin) => ctx.routes !== undefined && hasRouteOfItsOwn(ctx.routes.hub, origin),
     sessionFor: (url, choice) => tabSessionFor(url, choice, false),
-    offItsRoute: ({ session: target, url }) => ctx.routes !== undefined && isOffItsRoute(ctx.routes.hub, url.origin, () => ctx.routes?.controller.tunnelOf(target) !== undefined),
+    offItsRoute: ({ session: target, partition, url }, choice) => {
+      const pointed = (): boolean => ctx.routes?.controller.tunnelOf(target) !== undefined
+      return (ctx.routes !== undefined && isOffItsRoute(ctx.routes.hub, url.origin, pointed)) || isOutsideTunnelOfPage(tunnelOfChoice(choice), partition, url.origin, pointed)
+    },
     requestIn,
     decisionOf: (target, host) => decisionOnSession(NAME_ROUTER, askRouteOf, target, host),
     decideBeforeSend: async (target, host) => (await settledDecision(target, askRouteOf, host)).decision,

@@ -39,8 +39,8 @@ export interface PageFetchDeps<Session> {
   readonly choiceOf: (senderId: number) => TabTunnelChoice | undefined
   /** Whether `origin` has a route of its own (an app that is routed, a website with a tunnel entry of its own: `own-route.ts`): its read would leave outside that route. */
   readonly hasOwnRoute: (origin: string) => boolean
-  /** Whether the session of `hop` is an installed app's that is routed and not pointed at its front (`isOffItsRoute`): a request there would leave outside the app's route, so none is sent. */
-  readonly offItsRoute: (hop: Hop<Session>) => boolean
+  /** Whether the session of `hop` is an installed app's that is routed and not pointed at its front (`isOffItsRoute`): a request there would leave outside the app's route, so none is sent; or whether it is outside the tunnel of the page that asks, whose `choice` is given (`isOutsideTunnelOfPage`). */
+  readonly offItsRoute: (hop: Hop<Session>, choice: TabTunnelChoice | undefined) => boolean
   /** The session `url` runs in for a tab with `choice`, ready to use (`tabSessionFor`, with no view to wake). */
   readonly sessionFor: (url: string, choice: TabTunnelChoice | undefined) => Session
   /** A request in `session` that answers its front's sign-in, with no cookies and no redirect followed: `createRequestFetch` over the process's `net`. */
@@ -95,7 +95,7 @@ export function createPageFetch<Session> (deps: PageFetchDeps<Session>): PageFet
       const url = new URL(planned.url)
       const host = url.hostname
       const session = deps.sessionFor(planned.url, choice)
-      if (deps.offItsRoute({ session, partition: planned.partition, url })) throw fail('unavailable', WORDS.refused)
+      if (deps.offItsRoute({ session, partition: planned.partition, url }, choice)) throw fail('unavailable', WORDS.refused)
       const integration = ADDRESSES.onIntegrationPath(host)
       const headers: Record<string, string> = {}
       if (request.range !== undefined) headers.range = request.range

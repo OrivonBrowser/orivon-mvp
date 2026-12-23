@@ -515,7 +515,7 @@ down, off, removed or has no address, nothing goes another way.
 | `net.localAddresses` | Nothing is sent, and none is told | This computer's own addresses are what the tunnel hides. Another page of the website is told none either, while a tab shows it in a tunnel |
 | `net.listen`, `net.listenSecure`, `net.udpBind` for the network, in IPv4, IPv6 or both | Refused | A tunnel gives no address others can reach, and a global IPv6 address is this computer's own |
 | The same for this computer, and a socket to it | Never leaves this computer | No tunnel carries it |
-| `fetch(url)` | Tunnel | It is made in the session a tab of the page's tunnel would open the address in; an address of an app that has a route of its own is refused |
+| `fetch(url)` | Tunnel | It is made in the session a tab of the page's tunnel would open the address in. Refused for a website that has a tunnel of its own, and for the address of an installed app whose own session is in no tunnel |
 | `web.openContext` | Tunnel | Its requests take the way of the page that opened it, its sockets are cancelled, a page of another way runs no script in it, and it ends with that page and with any change of its route |
 | A shown page (`<webview>`, `web.embed`), and all the engine gives it | Tunnel | It runs in a session of that tunnel's; its names are not looked up here |
 | A child process: its script, `fetch`, `WebSocket`, every `orivon.*` call | Tunnel | Its requests are made in the profile's session, its host runs in a session of that tunnel's, and its calls carry its page's way |
