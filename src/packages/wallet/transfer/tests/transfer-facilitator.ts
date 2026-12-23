@@ -29,7 +29,7 @@ export interface TransferReads {
 
 export function transferFacilitator (reads: TransferReads, origin = 'https://shop.eth'): Facilitator {
   const row = createTransferRow(reads.now)
-  const context = { use: async () => ({ chainId: async () => ({ value: await reads.ethereumChain(), proven: false }) }) } as unknown as IntegrationCallContext
+  const context = { use: async () => ({ chainId: async () => await reads.ethereumChain() }) } as unknown as IntegrationCallContext
   const callInternal = (async (_who: unknown, _code: unknown, fn: string, args: readonly unknown[]) => await (row[fn] as (...given: unknown[]) => Promise<unknown>)(context, ...args)) as unknown as NonNullable<ReturnType<ChannelFacilitatorsDeps['callInternal']>>
   const made = createChannelFacilitators({
     entries: () => [TRANSFER_ENTRY_ROW],

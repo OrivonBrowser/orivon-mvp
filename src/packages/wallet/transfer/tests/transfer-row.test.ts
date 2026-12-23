@@ -27,7 +27,7 @@ function rig (chainId: number | null = 1) {
   const context = {
     use: async (code: string) => {
       used.push(code)
-      return chainId === null ? null : { chainId: async () => ({ value: chainId, proven: false }) }
+      return chainId === null ? null : { chainId: async () => chainId }
     }
   } as unknown as IntegrationCallContext
   const row: IntegrationImplementation = createTransferRow(() => NOW)

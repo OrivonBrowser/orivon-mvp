@@ -35,7 +35,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
       // The wallet's transfer integration answers in place of its Worker, over a node on mainnet.
       if (code === 'FACILITATOR_0_2') {
         const row = createTransferRow(() => 1_800_000_000_000)
-        return await (row[fn] as (...given: unknown[]) => Promise<unknown>)({ use: async () => ({ chainId: async () => ({ value: 1, proven: false }) }) }, ...args)
+        return await (row[fn] as (...given: unknown[]) => Promise<unknown>)({ use: async () => ({ chainId: async () => 1 }) }, ...args)
       }
       if (fn === 'chainId') return 1
       if (fn === 'gasPrice') return '0x77359400'
