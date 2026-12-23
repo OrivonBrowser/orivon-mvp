@@ -121,8 +121,8 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       const nodeSurface = await hostCall<Surface>(app, NODE, 'probeSurface')
       const siblingSurface = await hostCall<Surface>(app, RESOLVER, 'probeSurface')
       check(`only the node is handed net, and its fetch is the routed one (${JSON.stringify([nodeSurface, siblingSurface])})`,
-        nodeSurface.keys.join() === 'condition,limit,net,onForget,provide,refusal,router,secrets,unavailable,unsent,use,version' && nodeSurface.netKeys.join() === NET_KEYS && !nodeSurface.nativeFetch &&
-        siblingSurface.keys.join() === 'condition,limit,onForget,provide,refusal,secrets,unavailable,unsent,use,version' && siblingSurface.netKeys.length === 0 && siblingSurface.nativeFetch)
+        nodeSurface.keys.join() === 'condition,limit,net,onForget,provide,refusal,report,router,secrets,unavailable,unsent,use,version' && nodeSurface.netKeys.join() === NET_KEYS && !nodeSurface.nativeFetch &&
+        siblingSurface.keys.join() === 'condition,limit,onForget,provide,refusal,report,secrets,unavailable,unsent,use,version' && siblingSurface.netKeys.length === 0 && siblingSurface.nativeFetch)
       const asked = await hostCall<Attempt>(app, RESOLVER, 'probeNet', { kind: 'connect', host: EXPLORER, port: explorer.port })
       check(`the sibling has no way to ask for a socket (${JSON.stringify(asked)})`, !asked.ok)
 
