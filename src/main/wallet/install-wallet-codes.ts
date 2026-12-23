@@ -42,7 +42,9 @@ import { createNetReads, WALLET_PRINCIPAL } from './net-reads.js'
 import { nameChangeForgetter } from './name-change-forget.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
-import { addressChecker, addressKeeper, connectedAddresses } from './crypto-address-check.js'
+import { addressChecker, connectedAddresses } from './crypto-address-check.js'
+import { addressKeeper, pinnedKeysOf } from './carried-addresses.js'
+import { accountKeyPinsOf } from './account-key-pins.js'
 import { createCryptoReplace } from './crypto-replace.js'
 import { seatCryptoReplace } from './crypto-replace-seat.js'
 import { installedCryptosOf } from './installed-cryptos.js'
@@ -53,6 +55,7 @@ import { seatAccountDoor } from './account-door-seat.js'
 import { createAccountSpecificSeat } from './account-specific-wiring.js'
 import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.js'
 import { askCaller } from '../consent/ask-caller.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { softeningLookupFromContext } from '../consent/score-softening.js'
 import { exposeNameChangesForTests } from '../dev/dev-name-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
@@ -247,7 +250,18 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,
     onePath: ONE_CRYPTO_PATH,
     changesAddressOf: addressChecker({ ...addresses, cryptos, ...(ONE_CRYPTO_PATH ? { onePath: { activeRow: (code) => activeFor(cryptos.effective(integrations.entries()), 'crypto', code), speller: addresses.speller } } : {}) }),
-    addressesKept: addressKeeper(addresses),
+    addressesKept: addressKeeper({
+      ...addresses,
+      pinned: pinnedKeysOf({ service, triage: () => wallet.triage.state(), entries: () => integrations.entries(), pins: accountKeyPinsOf(ctx) }),
+      rowNow: (moved) => integrations.entries().find((entry) => entry.id === moved.id && entry.key === moved.key),
+      onChange: service.onChange,
+      tell: (row, site) => {
+        const words = `${row.name} spells the address of ${site} differently from the copy it took the place of. Look at the address ${site} shows you before you are paid to it.`
+        console.warn('[wallet] a connected site has another address since the browser moved a coin to its own copy')
+        noteProblem({ area: 'wallet', summary: 'A connected site has another address since this version of Orivon moved the coin support to its own copy.', code: 'carried-address-moved', detail: `${row.id}: ${site}` })
+        void askCaller(undefined, { kind: 'notice', title: 'An address changed', message: words, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[wallet] a changed address could not be told:', error) })
+      }
+    }),
     addressesHeld: connectedAddresses(addresses)
   }))
   return { service }

@@ -185,7 +185,7 @@ async function addressesBefore (deps: ApplyDeps, items: readonly UpdateItem[]): 
     for (const row of deps.integrations.entries()) {
       if (row.principal !== principal || row.type !== 'crypto' || row.state !== 'on') continue
       const { addresses, unchecked } = await deps.addressesHeld(row)
-      if (unchecked !== undefined) return { refusal: addressUnchecked(next.declaration.name, unchecked) }
+      if (unchecked?.[0] !== undefined) return { refusal: addressUnchecked(next.declaration.name, unchecked[0]) }
       byCode.set(row.key, addresses)
     }
     held.set(next.id, (code) => byCode.get(code) ?? [])

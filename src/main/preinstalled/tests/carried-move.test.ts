@@ -245,7 +245,7 @@ describe('a copy that provides the Crypto a coin uses', () => {
       pinned.push(await made.bundles.pinnedHash(ORIGIN))
       return async () => {
         pinned.push(await made.bundles.pinnedHash(ORIGIN))
-        return { site: 'dapp.example', kind: 'moved' as const }
+        return { moved: 'dapp.example', unchecked: [] }
       }
     })
     await laterStart(made, listed, extras({ addressesKept }))
@@ -255,28 +255,26 @@ describe('a copy that provides the Crypto a coin uses', () => {
     expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
   })
 
-  it('is not moved at all while a connected site\'s address cannot be compared, which is said and looked at again at the next start', async () => {
-    const { made, held, listed } = await activeCoin()
-    const unchecked = { site: 'dapp.example', kind: 'unchecked' as const }
-    const addressesKept = vi.fn(async (): Promise<typeof unchecked | (() => Promise<undefined>)> => unchecked)
-    await laterStart(made, listed, extras({ addressesKept }))
-    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(held)
-    expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
-    addressesKept.mockResolvedValue(async () => undefined)
-    await laterStart(made, listed, extras({ addressesKept }))
+  it('moves all the same when a connected site\'s address cannot be compared, names the site, and is not looked at again', async () => {
+    const { made, listed } = await activeCoin()
+    const addressesKept = vi.fn(async () => async () => ({ unchecked: ['dapp.example', 'other.example'] }))
+    expect(await laterStart(made, listed, extras({ addressesKept }))).toBe(true)
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
+    expect(noted).toEqual([expect.objectContaining({ code: 'carried-copy-uncompared', detail: `${ORIGIN}: dapp.example, other.example` })])
+    await laterStart(made, listed, extras({ addressesKept }))
+    expect(addressesKept).toHaveBeenCalledTimes(1)
   })
 
-  it('is put back when the copy after the move answers nothing for a connected site', async () => {
-    const { made, held, listed } = await activeCoin()
-    await laterStart(made, listed, extras({ addressesKept: async () => async () => ({ site: 'dapp.example', kind: 'unchecked' as const }) }))
-    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(held)
-    expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
+  it('moves when its own files cannot be read any more, and says it could not be put back when a site\'s address is another one', async () => {
+    const { made, listed } = await activeCoin()
+    vi.spyOn(made.deps.bundles, 'readFile').mockResolvedValue(undefined)
+    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => ({ moved: 'dapp.example', unchecked: [] }) }))).toBe(true)
+    expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example would change under this version\'s copy, and the earlier copy could not be put back')])
   })
 
   it('stays moved when every connected site keeps its address', async () => {
     const { made, listed } = await activeCoin()
-    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => undefined }))).toBe(true)
+    expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => ({ unchecked: [] }) }))).toBe(true)
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
   })
 

@@ -31,7 +31,7 @@ function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult =
       return { ok: true }
     }
   } as never
-  const replace = createCryptoReplace({ service, turnedOff: () => false, changesAddressOf: async () => undefined, addressesKept: async () => async () => undefined, addressesHeld: async () => ({ addresses: [] }), ...extra })
+  const replace = createCryptoReplace({ service, turnedOff: () => false, changesAddressOf: async () => undefined, addressesKept: async () => async () => ({ unchecked: [] }), addressesHeld: async () => ({ addresses: [] }), ...extra })
   const ask = async (spec: QuestionSpec): Promise<QuestionResult> => { asked.push(spec); return answer }
   const stateOf = (id: string, key: string): string | undefined => entries.find((row) => row.id === id && row.key === key)?.state
   return { replace, ask, asked, stateOf, set: (next: readonly IntegrationEntry[]) => { entries = next } }

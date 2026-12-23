@@ -54,7 +54,7 @@ describe('an update of the Crypto that answers a coin', () => {
   it.each([
     ['spells one differently', 'npub1elsewhere', { addresses: [SITE] }],
     ['spells nothing for one', null, { addresses: [SITE] }],
-    ['cannot be compared for one now', 'npub1shop', { addresses: [], unchecked: 'shop.example' }]
+    ['cannot be compared for one now', 'npub1shop', { addresses: [], unchecked: ['shop.example'] }]
   ] as const)('changes nothing and names the site when it %s', async (_name, spelled, held) => {
     const { outcome, first, after, version } = await updating(spelled, held)
     expect(outcome).toEqual({ outcome: 'refused', words: [expect.stringContaining('shop.example')], refusals: expect.any(Array) })

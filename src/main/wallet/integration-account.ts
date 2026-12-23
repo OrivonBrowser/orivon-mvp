@@ -19,7 +19,7 @@ import { isKeyScheme, isPublicKey, SCHNORR_SCHEME } from '../../wallet/keys/secp
 import { hasPayloadShape } from '../../wallet/nostr/nip44.js'
 import { isPayloadType } from '../../wallet/sign-payloads/index.js'
 import { isVaultDescriptor, PASSWORD_ENTRY } from '../passwords/vault-account.js'
-import { createAccountKeyPins, scopedPins } from './account-key-pins.js'
+import { createAccountKeyPins, pinName, scopedPins } from './account-key-pins.js'
 import type { KeyPins } from './account-key-pins.js'
 
 /** The code the wallet asks an Account through. */
@@ -168,7 +168,7 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
       deps.strike('answered a public key that is not one of its scheme')
       return refused('failed')
     }
-    const name = `${accountId}\n${scheme}\n${path}`
+    const name = pinName(accountId, scheme, path)
     const held = keys.get(name)
     if (held !== undefined && !sameBytes(held, publicKey)) {
       keys.changed?.()

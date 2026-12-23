@@ -48,69 +48,63 @@ const callersOf = (deps: Pick<AddressCheckDeps, 'connections' | 'callersOf'>, co
   [...new Set([...deps.connections.list().filter((record) => record.code === code).map((record) => record.principal), ...deps.callersOf(code)])]
 
 /** The address of a connected site as the Crypto in place spells it, with the key and the path it is spelled from. */
-export interface HeldAddress {
+export interface HeldAddress extends PlacedKey {
   readonly site: string
-  readonly publicKey: Uint8Array
-  readonly path: string
-  readonly format?: string
   readonly address: string
 }
 
-/** The address of every connected site of a coin, and the first site, if any, that could not be compared now. */
+/** A public key, and the place an address of it is spelled for. */
+export interface PlacedKey {
+  readonly publicKey: Uint8Array
+  readonly path: string
+  readonly format?: string
+}
+
+/** The address of every connected site of a coin, and the sites that could not be compared now. */
 export interface HeldAddresses {
   readonly addresses: readonly HeldAddress[]
-  readonly unchecked?: string
+  readonly unchecked?: readonly string[]
 }
 
 export interface ConnectedAddressDeps extends Pick<AddressCheckDeps, 'service' | 'connections' | 'callersOf'>, Pick<AgainstActive, 'speller'> {
   /** Whether the person has an Account that is on. With one, a connected site that has no address now has one that cannot be read (the Account is locked); with none, there is none to keep. */
   readonly accountOn?: () => boolean
+  /** The keys held for the places a site's address may be at, for a site whose Account gives no key now (`pinnedKeysOf`): undefined when they cannot be told, none for a site that was given no address. */
+  readonly pinned?: (principal: string, code: string) => Promise<readonly PlacedKey[] | undefined>
 }
 
-/** The addresses the Crypto of `row` spells now for the sites connected to its coin. A site whose key an Account does not give now is `unchecked`, and so is one the Crypto spells nothing for. */
+export const requestOf = ({ path, format }: Pick<PlacedKey, 'path' | 'format'>): AddressRequest => ({ path, ...(format === undefined ? {} : { format }) })
+
+/** The addresses the Crypto of `row` spells now for the sites connected to its coin. A site none of whose keys can be told now is `unchecked`, and so is one the Crypto spells nothing for. */
 export function connectedAddresses (deps: ConnectedAddressDeps): (row: IntegrationEntry) => Promise<HeldAddresses> {
-  return async (row) => {
-    const code = row.key
-    const speller = deps.speller(row)
-    const callers = callersOf(deps, code)
-    const addresses: HeldAddress[] = []
-    let unchecked: string | undefined = callers.length > MAX_SITES ? `${String(callers.length)} sites` : undefined
-    for (const principal of callers.slice(0, MAX_SITES)) {
-      const found = await deps.service.siteAddress(principal, code)
-      if (!found.ok) {
-        if (deps.accountOn?.() === true && (found.reason === 'no-account' || found.reason === 'account-unavailable')) unchecked ??= hostOf(principal)
-        continue
-      }
+  /** The key of the address `principal` has, as its Account gives it now, else those held for the places it may be at. */
+  async function keysOf (principal: string, code: string): Promise<readonly PlacedKey[] | undefined> {
+    const found = await deps.service.siteAddress(principal, code)
+    if (found.ok) {
       const { address } = found
       const key = await deps.service.accountOf(address.accountEntryId)?.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path })
-      const request = { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }
-      const text = key?.ok === true && speller !== undefined ? await speller.addressFromKey(key.publicKey, request) : null
-      if (key?.ok !== true || text === null) unchecked ??= hostOf(principal)
-      else addresses.push({ site: hostOf(principal), publicKey: key.publicKey, ...request, address: text })
-    }
-    return { addresses, ...(unchecked === undefined ? {} : { unchecked }) }
+      if (key?.ok === true) return [{ publicKey: key.publicKey, ...requestOf(address) }]
+    } else if (deps.accountOn?.() !== true || (found.reason !== 'no-account' && found.reason !== 'account-unavailable')) return []
+    return await deps.pinned?.(principal, code)
   }
-}
 
-/**
- * Whether every connected site keeps its address through a change of the files behind `row`: the addresses are spelled by the Crypto in place before the change, and the function answered
- * spells them again after it. A site that cannot be compared before the change is answered at once, in place of the function: nothing is moved to find out.
- */
-export function addressKeeper (deps: ConnectedAddressDeps): (row: IntegrationEntry) => Promise<AddressProblem | ((moved: IntegrationEntry) => Promise<AddressProblem | undefined>)> {
-  const read = connectedAddresses(deps)
   return async (row) => {
-    const held = await read(row)
-    if (held.unchecked !== undefined) return { site: held.unchecked, kind: 'unchecked' }
-    return async (moved) => {
-      const after = deps.speller(moved)
-      let unchecked: string | undefined
-      for (const { site, publicKey, path, format, address } of held.addresses) {
-        const now = after === undefined ? null : await after.addressFromKey(publicKey, { path, ...(format === undefined ? {} : { format }) })
-        if (now !== null && now !== address) return { site, kind: 'moved' }
-        if (now === null) unchecked ??= site
+    const speller = deps.speller(row)
+    const callers = callersOf(deps, row.key)
+    const addresses: HeldAddress[] = []
+    const unchecked = callers.length > MAX_SITES ? [`${String(callers.length)} sites`] : []
+    for (const principal of callers.slice(0, MAX_SITES)) {
+      const site = hostOf(principal)
+      const keys = await keysOf(principal, row.key)
+      const spelled: HeldAddress[] = []
+      for (const key of keys ?? []) {
+        const address = await speller?.addressFromKey(key.publicKey, requestOf(key)) ?? null
+        if (address !== null) spelled.push({ site, ...key, address })
       }
-      return unchecked === undefined ? undefined : { site: unchecked, kind: 'unchecked' }
+      addresses.push(...spelled)
+      if (spelled.length !== keys?.length) unchecked.push(site)
     }
+    return { addresses, ...(unchecked.length === 0 ? {} : { unchecked }) }
   }
 }
 
