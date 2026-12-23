@@ -40,6 +40,8 @@ describe('armFirstPageHold', () => {
   })
 
   it('waits for the blocker a new profile is given while the start runs, and for no other extension', () => {
+    // What the tests above expected and never loaded is still awaited.
+    firstPageHold.loadingEnded()
     registry.entries = []
     const installing = armFirstPageHold({ extensions: { on: () => {} } } as unknown as Session, '/profile', dir, true)
     installing({ ...(added(true) as object), source: { kind: 'site', declarationId: 'other', hash: 'a'.repeat(64) } } as never)
