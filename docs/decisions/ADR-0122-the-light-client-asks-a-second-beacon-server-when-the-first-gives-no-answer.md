@@ -1,6 +1,6 @@
 # ADR-0122: The light client asks a second beacon server when the first gives no answer
 
-- **Status:** accepted. Amends [`ADR-0031`](ADR-0031-helios-is-the-light-client.md)
+- **Status:** accepted. Amends [`ADR-0031`](ADR-0031-helios-is-the-light-client.md). Point 3 is amended by [`ADR-0127`](ADR-0127-a-silent-beacon-server-is-hedged-and-one-found-unreachable-is-held-back.md)
 - **Date:** 2026-12-21
 - **Type:** architecture
 - **Decided by:** AI recommendation accepted by default

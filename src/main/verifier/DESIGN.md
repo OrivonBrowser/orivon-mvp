@@ -18,3 +18,8 @@ the host was put to sleep, restarted or crashed under its load, reloads once for
 until a page loads. It acts only on a load that got no answer. A page of Orivon's own is an answer, and reloads by
 its own meta refresh (`serve/reload-schedule.ts` bounds that for content that does not arrive), so one failure is never
 reloaded by both; neither count restarts the other while one host stands. Only a `GET` is sent again. A subresource that was cut stays failed, as with any server.
+
+**A beacon server that sends nothing is not waited out.** The bootstrap a checkpoint must have is asked of the next
+server when the first has sent nothing for 2 s, and last of one that already gave no head. A first server found
+unreachable while another answered is remembered for an hour (`verifier-store.ts`), by the renewal and by the light
+client: it is then not waited for once the others have answered, and the light client asks it after them.
