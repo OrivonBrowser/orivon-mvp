@@ -53,7 +53,7 @@ describe('the network the code of a payee is read on', () => {
 
   it('is the network of the asset the payee is paid in, so a payee on a test network is read on that network and a payee on mainnet on mainnet', async () => {
     const reads: Array<{ address: string, network: string }> = []
-    const transfers = quoter('pay', [pair(ETH, ETH), pair(SEPOLIA, SEPOLIA)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount, network: { kind: 'gas', asset: request.from, amount: 1_000n, contractAmount: 5_000n } })], ['transfer'])
+    const transfers = quoter('pay', [pair(ETH, ETH), pair(SEPOLIA, SEPOLIA)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount, network: { kind: 'gas', asset: request.from, amount: 1_000n, byPayee: true } })], ['transfer'])
     const services: PlanServices = {
       facilitators: () => [transfers as unknown as Facilitator],
       supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: SEPOLIA, decimals: 18 }],

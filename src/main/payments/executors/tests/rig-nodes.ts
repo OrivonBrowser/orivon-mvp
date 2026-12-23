@@ -1,6 +1,7 @@
 // The nodes and the signer of a rig: what the browser's ports ask of them, and what else the fake Cryptos (`rig-money.ts`), the fake sending (`send-over.ts`) and the fake wallet (`rig-signer.ts`) do.
 import type { BtcPort, EthPort, PaymentPorts, SignPort } from '../ports.js'
 import type { Payer } from '../executor.js'
+import type { EthFees } from '../../../../packages/wallet/eth/money/fees.js'
 
 export interface Coin {
   readonly txid: string
@@ -13,6 +14,7 @@ export interface Coin {
 export type Outspend = { readonly spent: false } | { readonly spent: true, readonly txid: string, readonly confirmations: number }
 
 export interface EthNode extends EthPort {
+  fees: (signal: AbortSignal) => Promise<EthFees | null>
   balance: (address: string, signal: AbortSignal) => Promise<bigint>
   tokenBalance: (token: string, address: string, signal: AbortSignal) => Promise<bigint>
   /** Takes signed bytes once and returns the transaction id. */

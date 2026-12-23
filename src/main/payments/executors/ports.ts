@@ -1,7 +1,6 @@
 // What an executor reaches the world through besides the money of the coin's Crypto: what it reads of the chains itself, and the wallet. Each port is a few
 // functions, so an executor runs under plain tests with fakes, and the wiring (`router-ports.ts`) is the one place that names a code.
 
-import type { EthFees } from '../../../payments/fees.js'
 import type { Payer } from './executor.js'
 
 /** A port that could not do what was asked. `rejected`: the network read the request and refused it. `unknown`: a send whose outcome is not known. `unavailable`: nothing was done. */
@@ -50,7 +49,6 @@ export interface EthPort {
   chainId: (signal: AbortSignal) => Promise<number>
   /** The address the wallet pays from for this payer. */
   address: (payer: Payer, signal: AbortSignal) => Promise<string>
-  fees: (signal: AbortSignal) => Promise<EthFees | null>
   /** The receipt of a transaction on the chain, and whether the built-in light client checked it; null while it is not mined. */
   receipt: (txid: string, chainId: number, signal: AbortSignal) => Promise<{ readonly receipt: EthReceipt, readonly verified: boolean } | null>
   /** The input data of a transaction on the chain, read through the same light client as the receipt; null while the node does not know it. */

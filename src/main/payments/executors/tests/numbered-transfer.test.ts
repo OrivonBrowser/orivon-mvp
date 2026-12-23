@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { ethereumAsset } from '../../../../payments/assets.js'
-import { MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
+import { MAX_ETH_FEE_PER_GAS } from '../../../../packages/wallet/eth/money/fees.js'
 import { encodeTransfer } from '../../../../wallet/eth/eth-token-calls.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'

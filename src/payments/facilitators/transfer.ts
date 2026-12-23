@@ -5,36 +5,17 @@ import { isTokenContract } from '../../trust/payment-pins.js'
 import { parseAddress } from '../../trust/evm-address.js'
 import { BITCOIN_ASSET, ETHEREUM_CODE, NATIVE_SYMBOL, readDirectAsset } from '../assets.js'
 import type { DirectAsset } from '../assets.js'
-import { btcFeeOf, btcPricedRate, ethFeeOf, ETHER_TRANSFER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../fees.js'
-import type { EthFees } from '../fees.js'
-import { gasReserve } from '../gas-reserve.js'
-import type { AssetRef, LegFee, NetworkCost, PayeeJudge, QuotedLeg } from '../types.js'
+import type { AssetRef, NetworkCost, PayeeJudge, QuotedLeg } from '../types.js'
 
-export interface TransferCost {
-  readonly fee: LegFee
-  readonly network: NetworkCost
+/** What a Crypto answers for the price of moves: what the person is shown, and the most the transactions may cost. */
+export interface Priced {
+  readonly fee: bigint
+  readonly reserve: bigint
 }
 
 /** The coin a transfer of `asset` pays the network in. */
 export const transferFeeAsset = (asset: DirectAsset): AssetRef =>
   asset.kind === 'bitcoin' ? BITCOIN_ASSET : { code: ETHEREUM_CODE, asset: asset.network === 'mainnet' ? NATIVE_SYMBOL : `${NATIVE_SYMBOL}@${asset.network}` }
-
-/** A Bitcoin transfer at `rate` satoshis per virtual byte. */
-export function bitcoinTransferCost (rate: number): TransferCost {
-  return { fee: { asset: BITCOIN_ASSET, amount: btcFeeOf(rate) }, network: { kind: 'bitcoin', rate: btcPricedRate(rate) } }
-}
-
-/**
- * A transfer of Ether or of a token. The fee is what a plain transfer has; the network charge is the most gas the executor would sign for it: a payee that
- * is a contract can need more than an account does.
- */
-export function ethereumTransferCost (asset: Exclude<DirectAsset, { readonly kind: 'bitcoin' }>, fees: EthFees): TransferCost {
-  const gas = { kind: 'gas', asset: transferFeeAsset(asset) } as const
-  const network: NetworkCost = asset.kind === 'ether'
-    ? { ...gas, amount: gasReserve({ kind: 'ether-transfer', payee: 'account' }, fees), contractAmount: gasReserve({ kind: 'ether-transfer', payee: 'contract' }, fees) }
-    : { ...gas, amount: gasReserve({ kind: 'token-transfer' }, fees) }
-  return { fee: { asset: gas.asset, amount: ethFeeOf(asset.kind === 'ether' ? ETHER_TRANSFER_GAS : TOKEN_TRANSFER_GAS_ESTIMATE, fees) }, network }
-}
 
 export type TransferRefusalReason = 'destination' | 'lost-funds'
 
@@ -68,22 +49,17 @@ export const isTestAsset = (asset: AssetRef): boolean => {
   return read !== undefined && read.kind !== 'bitcoin' && read.test
 }
 
-/** Whether the network charge of a transfer of `asset` is read from the Bitcoin node's rate rather than the Ethereum node's fees. */
-export const paysByRate = (asset: AssetRef): boolean => asset.code === BITCOIN_ASSET.code
-
 /**
- * A transfer as the person is shown it: what the browser will do, priced from the going fee, which is the whole of its fee. Custody and who can stop it are facts of
- * the browser's own send, so none of them is the answer's. Undefined when the going fee for its coin was not read.
+ * A transfer as the person is shown it: what the browser will do, priced by the Crypto of its coin, which is the whole of its fee. Custody and who can stop it are facts of
+ * the browser's own send, so none of them is the answer's. Undefined for an asset no transfer moves.
  */
-export function transferLeg (leg: QuotedLeg, fees: EthFees | undefined, rate: number | undefined): QuotedLeg | undefined {
+export function transferLeg (leg: QuotedLeg, priced: Priced): QuotedLeg | undefined {
   const asset = readDirectAsset(leg.from)
   if (asset === undefined) return undefined
-  const cost = asset.kind === 'bitcoin'
-    ? rate === undefined ? undefined : bitcoinTransferCost(rate)
-    : fees === undefined ? undefined : ethereumTransferCost(asset, fees)
-  return cost === undefined
-    ? undefined
-    : { ...leg, fee: cost.fee, network: cost.network, custody: 'none', whoCanStop: ['nobody'], ...(asset.kind === 'token' ? { target: asset.token.contract } : {}) }
+  const paidIn = transferFeeAsset(asset)
+  // A payee that is a contract can cost more than an account when it is paid the chain's own coin.
+  const network: NetworkCost = asset.kind === 'bitcoin' ? { kind: 'coins', amount: priced.fee } : { kind: 'gas', asset: paidIn, amount: priced.reserve, ...(asset.kind === 'ether' ? { byPayee: true } : {}) }
+  return { ...leg, fee: { asset: paidIn, amount: priced.fee }, network, custody: 'none', whoCanStop: ['nobody'], ...(asset.kind === 'token' ? { target: asset.token.contract } : {}) }
 }
 
 /** `transferTarget` for a leg's asset; refused for an asset no transfer moves. */

@@ -12,6 +12,7 @@ import { sendOver } from '../../src/main/payments/executors/tests/send-over.js'
 import type { LegExecutor, LegState } from '../../src/main/payments/executors/executor.js'
 import type { PlaceLedger } from '../../src/main/payments/executors/place-ledger.js'
 import type { RigPorts as PaymentPorts } from '../../src/main/payments/executors/tests/rig-nodes.js'
+import { createPrices } from '../../src/main/payments/network-cost.js'
 import { createTakeLegKey } from '../../src/main/payments/leg-key.js'
 import type { Facilitator } from '../../src/payments/facilitator.js'
 
@@ -66,8 +67,7 @@ export function hostSwap (swap: PackageSwap): HostedSwap {
     strike: (_principal, reason) => { throw new Error(`struck: ${reason}`) },
     now: Date.now,
     receiptsProvable: () => true,
-    ethereumFees: async () => await swap.ports.eth.fees(new AbortController().signal),
-    bitcoinFeeRate: async () => await swap.ports.btc.feeRate(new AbortController().signal),
+    price: createPrices(rigMoney(() => swap.ports), 15_000),
     takeLegKey: createTakeLegKey({ portsFor: () => swap.ports })
   })
   const facilitator = channel.create(entry, 'https://shop.eth')

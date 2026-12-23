@@ -5,7 +5,7 @@
 import { checkQuotedLeg } from '../../payments/check-quote.js'
 import { DEFAULT_LIMITS, untilAborted } from '../../payments/compose.js'
 import type { Facilitator } from '../../payments/facilitator.js'
-import { laterLegRate, withLaterLegMargin } from '../../payments/fees.js'
+import { withLaterLegMargin } from '../../payments/fees.js'
 import { sameContracts } from '../../payments/types.js'
 import type { Leg, Route } from '../../payments/types.js'
 
@@ -13,9 +13,7 @@ import type { Leg, Route } from '../../payments/types.js'
 function risenPast (leg: Leg, fresh: Leg): boolean {
   const planned = leg.network
   const now = fresh.network
-  if (planned?.kind === 'gas' && now?.kind === 'gas') return now.amount > withLaterLegMargin(planned.amount)
-  if (planned?.kind === 'bitcoin' && now?.kind === 'bitcoin') return now.rate > laterLegRate(planned.rate)
-  return false
+  return planned !== undefined && now !== undefined && planned.kind === now.kind && now.amount > withLaterLegMargin(planned.amount)
 }
 
 /**

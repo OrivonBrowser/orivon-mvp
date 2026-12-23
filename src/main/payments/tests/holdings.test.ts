@@ -78,15 +78,18 @@ describe('what the person holds, for the planner', () => {
       const asked: unknown[] = []
       const cost = (answer: Awaited<ReturnType<CryptoMoney['cost']>>): Pick<CryptoMoney, 'cost'> => ({ cost: async (...given) => { asked.push(given); return await Promise.resolve(answer) } })
       const yes = cost({ ok: true, value: { ok: true, fee: 1n, reserve: 1n, most: 77n } })
-      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12, memoBytes: 3 })).toBe(77n)
-      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12, arriving: 500n })).toBe(77n)
+      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12, memoBytes: 3 })).toBe(77n)
+      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12, arriving: 500n })).toBe(77n)
       expect(asked).toEqual([
         [[{ kind: 'deposit', amount: '1', feeRate: '12', memo: 'xxx' }], SOURCES, undefined],
         [[{ kind: 'deposit', amount: '1', feeRate: '12' }], SOURCES, { arriving: 500n, margin: 50 }]
       ])
-      expect(await mostOf(cost({ ok: false, reason: 'unavailable' }), { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12 })).toBeUndefined()
-      expect(await mostOf(cost({ ok: true, value: { ok: false, reason: 'fee-unreadable' } }), { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12 })).toBeUndefined()
-      expect(await mostOf(cost({ ok: true, value: { ok: true, fee: 1n, reserve: 1n } }), { asset: BITCOIN_ASSET, sources: SOURCES, rate: 12 })).toBeUndefined()
+      asked.length = 0
+      expect(await mostOf(yes, { asset: BITCOIN_ASSET, sources: SOURCES })).toBe(77n)
+      expect(asked).toEqual([[[{ kind: 'deposit', amount: '1' }], SOURCES, undefined]])
+      expect(await mostOf(cost({ ok: false, reason: 'unavailable' }), { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12 })).toBeUndefined()
+      expect(await mostOf(cost({ ok: true, value: { ok: false, reason: 'fee-unreadable' } }), { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12 })).toBeUndefined()
+      expect(await mostOf(cost({ ok: true, value: { ok: true, fee: 1n, reserve: 1n } }), { asset: BITCOIN_ASSET, sources: SOURCES, feeRate: 12 })).toBeUndefined()
     })
   })
 

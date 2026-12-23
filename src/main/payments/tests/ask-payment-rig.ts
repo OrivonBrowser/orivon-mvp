@@ -68,7 +68,7 @@ export interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentC
 
 const READ = await goodOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }] }, NOW)
 
-export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, code?: boolean | null, only?: (prepared: PreparedRef) => Facilitator[], runner?: PaymentRunner, exclusiveHold?: boolean, ownAddress?: AskPaymentDeps['ownAddress'], origin?: string, own?: OwnSendFacts, onConfirm?: () => void } = {}) {
+export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, code?: boolean | null, payeeCost?: bigint, only?: (prepared: PreparedRef) => Facilitator[], runner?: PaymentRunner, exclusiveHold?: boolean, ownAddress?: AskPaymentDeps['ownAddress'], origin?: string, own?: OwnSendFacts, onConfirm?: () => void } = {}) {
   const prepared: PreparedRef = { current: undefined }
   const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
   const clock = options.now ?? { at: NOW }
@@ -79,6 +79,7 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
     facilitators: () => { if (state.facilitatorsDown) throw new Error('facilitator down'); return options.only !== undefined ? options.only(prepared) : pairs.map((pair) => swapper(pair, prepared)) },
     supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
     most: async (_origin, asked) => await mostHeld(asked),
+    transferCost: async () => await Promise.resolve(options.payeeCost),
     holdings: async () => options.held ?? [{ asset: ETH, balance: options.holdings ?? 10n ** 18n }],
     rules: () => ({ rules: () => rules, ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n }) }),
     scores: { rate: async (routes) => routes },

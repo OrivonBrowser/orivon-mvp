@@ -16,6 +16,7 @@ import { spendingPlaces } from '../wallet/paying-source.js'
 import type { PayingSource, SpendingPlaces } from '../wallet/paying-source.js'
 import type { WalletService } from '../wallet/wallet-service.js'
 import type { EthPort } from './executors/ports.js'
+import { depositMove } from './network-cost.js'
 
 /** What the address a payment is paid from holds, by symbol: `ETH` and each pinned token it could be read for. A symbol that could not be read is absent, never zero. */
 export type PayingBalances = Readonly<Record<string, bigint>>
@@ -110,12 +111,11 @@ export async function readSpendable (reads: SpendableReads, { code, asset }: Ass
 
 /**
  * The most units one payment can carry, as `money` answers `asked`, or undefined when it answers none. A payment made after others is priced at the margin a later leg is reserved at, which the Crypto
- * puts on the rate it reads. The memo is told by its size: a text of that many bytes stands for it.
+ * puts on the rate it reads.
  */
 export async function mostOf (money: Pick<CryptoMoney, 'cost'>, asked: Reach): Promise<bigint | undefined> {
-  const { asset, sources, rate, memoBytes, arriving } = asked
-  const move = { kind: 'deposit', amount: '1', feeRate: String(rate), ...(memoBytes === undefined ? {} : { memo: 'x'.repeat(memoBytes) }) } as const
-  const answer = await money.cost([move], sources, arriving === undefined ? undefined : { arriving, margin: Number(LATER_LEG_FEE_MARGIN_PERCENT) })
+  const { asset, sources, arriving } = asked
+  const answer = await money.cost([depositMove(asked)], sources, arriving === undefined ? undefined : { arriving, margin: Number(LATER_LEG_FEE_MARGIN_PERCENT) })
   if (!answer.ok || !answer.value.ok) {
     console.warn(`[payments] what a payment of ${asset.code} can carry was not answered`)
     return undefined

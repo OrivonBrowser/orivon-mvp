@@ -36,8 +36,6 @@ describe('the ports over the standards', () => {
     const r = rig(({ fn }) => {
       switch (fn) {
         case 'chainId': return 1
-        case 'gasPrice': return '0x77359400'
-        case 'maxPriorityFeePerGas': return '0x3b9aca00'
         case 'getAddresses': return [ADDRESS]
         default: return null
       }
@@ -45,21 +43,13 @@ describe('the ports over the standards', () => {
     const { eth } = r.ports
     expect(await eth.chainId(signal)).toBe(1)
     expect(await eth.address(PAYER, signal)).toBe(ADDRESS)
-    expect(await eth.fees(signal)).not.toBeNull()
-    expect(r.seen.length).toBeGreaterThan(3)
+    expect(r.seen.length).toBe(2)
     for (const call of r.seen) {
       expect(call.principal).toBe(PAYMENTS_PRINCIPAL)
       expect(call.options.onBehalfOf).toBe(SITE)
     }
     expect(r.seen.find((call) => call.fn === 'getAddresses')?.options.sender).toBe(7)
     expect(r.seen.filter((call) => call.fn !== 'getAddresses').every((call) => call.code === 'ETH_NET_0_1_READONLY')).toBe(true)
-  })
-
-  it('puts a fee cap of twice the base fee and the tip, from the node\'s price and tip', async () => {
-    const r = rig(({ fn }) => fn === 'gasPrice' ? '0x6fc23ac00' : '0x3b9aca00')
-    expect(await r.ports.eth.fees(signal)).toEqual({ maxFeePerGas: 2n * (30_000_000_000n - 1_000_000_000n) + 1_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n })
-    expect(await rig(() => failing('unavailable')).ports.eth.fees(signal)).toBeNull()
-    expect(await rig(() => 'not a number').ports.eth.fees(signal)).toBeNull()
   })
 
   it('reads the receipt through the light client for the chain, and says whether it proved it', async () => {

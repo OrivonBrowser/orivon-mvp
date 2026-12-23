@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
-import { MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
+import { MAX_BTC_FEE_RATE } from '../../../../packages/wallet/btc/money/fees.js'
+import { MAX_ETH_FEE_PER_GAS } from '../../../../packages/wallet/eth/money/fees.js'
 import { FEE_NOT_COVERED_WORDS, FEE_TOO_HIGH_WORDS, FEE_UNREADABLE_WORDS, FeeNotCovered, FeeOutOfBounds, INPUT_SHORT_WORDS } from '../executor.js'
 import { channelRig } from './channel-rig.js'
 import { ask, BTC_PAYEE, ETH_ADDRESS, FEES, PAYEE, rig } from './rig.js'

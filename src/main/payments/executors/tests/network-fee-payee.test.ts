@@ -200,7 +200,7 @@ describe('a Bitcoin holding made of coins of both kinds', () => {
 
   it('is no holding a payment can use: the planner prices none of it, and the wallet\'s own build refuses it', async () => {
     const money = btcMoneyOver(async (fn, args) => await Promise.resolve(fn === 'estimateFees' ? { fast: 10 } : [{ txid: String(args[0]) === taproot ? 'aa'.repeat(32) : 'bb'.repeat(32), index: 0, sats, height: 1 }]))
-    const most = async (...addresses: string[]): Promise<bigint | undefined> => await mostOf(money, { asset: BITCOIN_ASSET, rate: 10, sources: addresses.map((address) => ({ path: 'm', address })) })
+    const most = async (...addresses: string[]): Promise<bigint | undefined> => await mostOf(money, { asset: BITCOIN_ASSET, feeRate: 10, sources: addresses.map((address) => ({ path: 'm', address })) })
     expect(await most(segwit, taproot)).toBeUndefined()
     expect(await most(segwit)).toBe(BigInt(sats - (11 + 43 + 68) * 10))
 

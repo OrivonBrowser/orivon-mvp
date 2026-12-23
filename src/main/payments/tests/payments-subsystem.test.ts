@@ -14,7 +14,7 @@ import { compatibleAccounts } from '../../../wallet/triage.js'
 import { lineOf, AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import { paymentsFreshAddress } from '../../wallet/fresh-address.js'
 import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
-import { btcMoneyOver, heldCoins, mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
+import { btcMoneyOver, coinsAt, heldCoins, mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import { publishWalletReaders } from '../../wallet/wallet-readers.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
@@ -408,7 +408,7 @@ describe('what the person holds in Ether for a payment', () => {
     const holdings = await held({ ether: { [PAYING]: 0n, [SECOND]: 10n ** 16n } })
     expect(holdings).toEqual([])
     // A route of Bitcoin into Ether and then the Ether to the payee needs the gas of its second leg at the paying address, where there is none.
-    const toEther = quoter('swap', [pair(BTC_ASSET, ETH_ASSET)], (request) => [quoted(request, { input: 100_000n, network: { kind: 'bitcoin', rate: 10 } })])
+    const toEther = quoter('swap', [pair(BTC_ASSET, ETH_ASSET)], (request) => [quoted(request, { input: 100_000n, network: coinsAt(10) })])
     const payment = quoter('pay', [pair(ETH_ASSET, ETH_ASSET)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount, network: { kind: 'gas', asset: ETH_ASSET, amount: 10n ** 15n } })], ['transfer'])
     const plan = async (ether: readonly typeof holdings[number][]) => (await composeRoutes({ ask: { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH_ASSET, amount: '0.1' }] }, supported: SUPPORTED, now: PLAN_NOW, most: mostHeld, quoters: [toEther, payment], holdings: [heldCoins([1_000_000]), ...ether], payeeHasCode: async () => false })).routes.map((route) => route.legs.length).sort()
     expect(await plan(holdings)).toEqual([1])

@@ -46,13 +46,6 @@ export function signFailed (error: unknown): LegError {
   return new LegError('unavailable', 'the wallet could not ask for the signature')
 }
 
-const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
-
-function quantity (value: unknown): bigint {
-  if (typeof value !== 'string' || !QUANTITY.test(value)) throw unavailable()
-  return BigInt(value)
-}
-
 function integer (value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw unavailable()
   return value
@@ -130,17 +123,6 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         const first = Array.isArray(addresses) ? addresses[0] : undefined
         if (typeof first !== 'string') throw unavailable()
         return first
-      },
-      async fees (signal) {
-        try {
-          const [price, tip] = await Promise.all([read(ETH_READ, 'gasPrice', [], signal), read(ETH_READ, 'maxPriorityFeePerGas', [], signal)])
-          const priority = quantity(tip)
-          const base = quantity(price) > priority ? quantity(price) - priority : 0n
-          // Room for the base fee to double before the block lands, as wallets leave it.
-          return { maxFeePerGas: base * 2n + priority, maxPriorityFeePerGas: priority }
-        } catch {
-          return null
-        }
       },
       async receipt (txid, chainId, signal) {
         const network = networkOf(chainId)

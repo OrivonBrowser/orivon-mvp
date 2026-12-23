@@ -81,7 +81,7 @@ function reads (chain: number | null): ReturnType<typeof createRouterPorts> {
 function planning (chain: number | null): PlanServices {
   const ports = reads(chain)(OWN_SEND_ORIGIN)
   const cancel = new AbortController().signal
-  const direct = transferFacilitator({ now: () => NOW, testNetworks: () => true, receiptsProvable: () => true, ethereumChain: async () => await ports.eth.chainId(cancel).catch((): null => null), ethereumFees: async () => await ports.eth.fees(cancel), bitcoinFeeRate: async () => await ports.btc.feeRate(cancel) }, OWN_SEND_ORIGIN)
+  const direct = transferFacilitator({ now: () => NOW, testNetworks: () => true, receiptsProvable: () => true, ethereumChain: async () => await ports.eth.chainId(cancel).catch((): null => null), ethereumFees: async () => ({ maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }), bitcoinFeeRate: async () => await ports.btc.feeRate(cancel) }, OWN_SEND_ORIGIN)
   const supported = directSupportedAssets(true)
   return {
     facilitators: () => [direct],

@@ -8,7 +8,8 @@ import { createChannelFacilitator, createChannelMemory } from '../../../../main/
 import { ethereumAsset } from '../../../../payments/assets.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../../../payments/declared-legs.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
-import { ethFeeOf, ETHER_TRANSFER_GAS } from '../../../../payments/fees.js'
+import { pricesOver } from '../../../../main/payments/tests/prices.js'
+import { ETHER_TRANSFER_GAS } from '../../eth/money/fees.js'
 import type { AssetRef, Leg } from '../../../../payments/types.js'
 import { createOfficialRegistry } from '../../../../standards/official/index.js'
 import { BTC_ASSETS } from '../../btc/money/assets.js'
@@ -51,8 +52,7 @@ function rig (chainId: number | null = 1) {
     memory: createChannelMemory(() => NOW),
     now: () => NOW,
     strike: (reason) => { throw new Error(reason) },
-    ethereumFees: async () => FEES,
-    bitcoinFeeRate: async () => 5
+    price: pricesOver({ ethereumFees: async () => FEES, bitcoinFeeRate: async () => 5 })('https://shop.eth')
   })
   return { used, call, facilitator }
 }
@@ -87,7 +87,7 @@ describe('a transfer, read by the browser as any facilitator\'s leg', () => {
     const r = rig()
     const ether = ethereumAsset('mainnet', 'ETH')
     const leg = await legFrom(r.facilitator, ether, 1000n)
-    expect(leg).toMatchObject({ mechanism: 'transfer', input: 1000n, output: 1000n, custody: 'none', whoCanStop: ['nobody'], expiresAt: NOW + QUOTE_LIFETIME_MS, fee: { asset: ether, amount: ethFeeOf(ETHER_TRANSFER_GAS, FEES) }, network: { kind: 'gas' } })
+    expect(leg).toMatchObject({ mechanism: 'transfer', input: 1000n, output: 1000n, custody: 'none', whoCanStop: ['nobody'], expiresAt: NOW + QUOTE_LIFETIME_MS, fee: { asset: ether, amount: ETHER_TRANSFER_GAS * FEES.maxFeePerGas }, network: { kind: 'gas' } })
     expect(leg.networkFee).toBeUndefined()
     expect(await r.facilitator.checkDestination?.(leg, PAYEE)).toBeUndefined()
     expect(await r.facilitator.prepare(leg, { destination: PAYEE }, undefined)).toEqual({ input: 1000n, output: 1000n, fee: leg.fee, target: PAYEE })
@@ -103,7 +103,7 @@ describe('a transfer, read by the browser as any facilitator\'s leg', () => {
     const bitcoin = { code: 'BTC_0_1', asset: 'BTC' }
     const sats = await legFrom(r.facilitator, bitcoin, 50_000n)
     expect(sats.fee.asset).toEqual(bitcoin)
-    expect(sats.network).toMatchObject({ kind: 'bitcoin' })
+    expect(sats.network).toEqual({ kind: 'coins', amount: 1_000n })
     expect(r.used).toEqual([])
     expect(await r.facilitator.prepare(sats, { destination: BTC_PAYEE }, undefined)).toMatchObject({ target: BTC_PAYEE })
   })
