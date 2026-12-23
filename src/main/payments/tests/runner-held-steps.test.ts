@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { AddressHeldError, LegError } from '../executors/executor.js'
@@ -44,7 +43,7 @@ interface Made {
 }
 
 /** A runner over `executors` on a folder, whose polling payments take a turn of the clock between steps. */
-function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<PlaceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[], after?: (ms: number, fire: () => void) => () => void, now?: () => number } = {}): Made {
+function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<PlaceLedger, 'holdOn' | 'letGo'>, logs?: string[], known?: readonly string[], adoptStep?: (step: PendingStep, payer: string) => void, after?: (ms: number, fire: () => void) => () => void, now?: () => number } = {}): Made {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'orivon-held-steps-'))
   const facilitator = fakeFacilitator()
   const runner = createPaymentRunner({
@@ -59,6 +58,7 @@ function runnerOf (executors: Fake[], options: { dir?: string, holds?: Pick<Plac
     now: options.now ?? (() => NOW),
     delay: async () => { await new Promise((resolve) => setTimeout(resolve, 1)) },
     ...options.holds === undefined ? {} : { holds: options.holds },
+    ...options.adoptStep === undefined ? {} : { adoptStep: options.adoptStep },
     ...options.after === undefined ? {} : { after: options.after },
     log: (message) => { options.logs?.push(message) }
   })
@@ -108,15 +108,13 @@ describe('a transaction a leg sent ahead of its own that no block has shown', ()
     expect(second.runner.view().items).toHaveLength(1)
   })
 
-  it('is taken up again at the next launch through the direct transfer\'s executor when the executor of its own facilitator is gone', async () => {
+  it('is taken up again at the next launch through the chain reads alone when the executor of its own facilitator is gone', async () => {
     const first = runnerOf([fakeExecutor('fake', { start: (input) => { input.sent?.('allowance', PENDING); unavailable() } })])
     first.runner.begin(planOf([legOf(true)]))
     await first.runner.settled()
 
-    const direct = fakeExecutor(DIRECT_TRANSFER_ID)
     const taken: Array<[PendingStep, string]> = []
-    direct.adoptStep = (step, payer) => { taken.push([step, payer]) }
-    const second = runnerOf([direct], { dir: first.dir, known: ['fake'] })
+    const second = runnerOf([], { dir: first.dir, known: ['fake'], adoptStep: (step, payer) => { taken.push([step, payer]) } })
     second.runner.resume()
     await second.runner.settled()
     expect(taken).toEqual([[PENDING, SITE]])

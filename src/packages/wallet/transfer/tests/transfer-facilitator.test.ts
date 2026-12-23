@@ -1,12 +1,15 @@
+// A plain transfer as the browser's payments offer it: the wallet's `transfer` integration behind the browser's channel facilitator. What is quoted and refused, and that
+// preparing a leg asks no node.
 import { describe, expect, it, vi } from 'vitest'
-import { checkQuotedLeg } from '../../check-quote.js'
-import { composeRoutes } from '../../compose.js'
-import type { Leg, LegRequest } from '../../types.js'
-import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset, readDirectAsset } from '../../assets.js'
-import { btcFeeOf, ethFeeOf, ETHER_TRANSFER_GAS, MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE, TOKEN_TRANSFER_GAS_LIMIT } from '../../fees.js'
-import { changesOnPrepare, FeeUnreadable } from '../../facilitator.js'
-import { DIRECT_TRANSFER_ID, DIRECT_TRANSFER_ORIGIN, DirectTransferRefusal, QUOTE_LIFETIME_MS, createDirectTransferFacilitator } from '../direct-transfer.js'
-import type { DirectTransferDeps } from '../direct-transfer.js'
+import { checkQuotedLeg } from '../../../../payments/check-quote.js'
+import { composeRoutes } from '../../../../payments/compose.js'
+import type { Leg, LegRequest } from '../../../../payments/types.js'
+import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../../../../payments/assets.js'
+import { btcFeeOf, ethFeeOf, ETHER_TRANSFER_GAS, MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE, TOKEN_TRANSFER_GAS_LIMIT } from '../../../../payments/fees.js'
+import { changesOnPrepare, FeeUnreadable, PayeeRefused } from '../../../../payments/facilitator.js'
+import { QUOTE_LIFETIME_MS } from '../transfer-row.js'
+import { TRANSFER_ID, TRANSFER_ORIGIN, transferFacilitator } from './transfer-facilitator.js'
+import type { TransferReads } from './transfer-facilitator.js'
 
 const NOW = 1_800_000_000_000
 const LIMITS = { maxQuoteLifetimeMs: 300_000 }
@@ -15,9 +18,9 @@ const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const SEPOLIA_USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
 const FEES = { maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }
 
-function rig (over: Partial<DirectTransferDeps> = {}) {
+function rig (over: Partial<TransferReads> = {}) {
   const calls = { chain: 0, fees: 0, rate: 0 }
-  const deps: DirectTransferDeps = {
+  const reads: TransferReads = {
     now: () => NOW,
     testNetworks: () => false,
     receiptsProvable: () => true,
@@ -26,7 +29,7 @@ function rig (over: Partial<DirectTransferDeps> = {}) {
     bitcoinFeeRate: async () => { calls.rate += 1; return 12.4 },
     ...over
   }
-  return { facilitator: createDirectTransferFacilitator(deps), calls }
+  return { facilitator: transferFacilitator(reads), calls }
 }
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -41,38 +44,6 @@ async function legOf (facilitator: ReturnType<typeof rig>['facilitator'], reques
   if (!('leg' in checked)) throw new Error(`the quote was dropped: ${checked.drop}`)
   return checked.leg
 }
-
-describe('the assets a direct transfer moves', () => {
-  it('reads a coin or a pinned token by symbol, and nothing else', () => {
-    expect(readDirectAsset(ETH)).toMatchObject({ kind: 'ether', chainId: 1, test: false })
-    expect(readDirectAsset(USDC_ASSET)).toMatchObject({ kind: 'token', chainId: 1 })
-    expect(readDirectAsset(SEPOLIA_USDC_ASSET)).toMatchObject({ kind: 'token', chainId: 11155111, test: true })
-    expect(readDirectAsset(BITCOIN_ASSET)).toEqual({ kind: 'bitcoin' })
-  })
-
-  it.each([
-    ['a contract address', { code: 'ETH_0_1', asset: USDC }],
-    ['a lower-case symbol', { code: 'ETH_0_1', asset: 'usdc' }],
-    ['a symbol with a space', { code: 'ETH_0_1', asset: 'USDC ' }],
-    ['a token of another network', { code: 'ETH_0_1', asset: 'USDT@sepolia' }],
-    ['an unknown network', { code: 'ETH_0_1', asset: 'USDC@polygon' }],
-    ['mainnet spelled out', { code: 'ETH_0_1', asset: 'USDC@mainnet' }],
-    ['a token that is not pinned', { code: 'ETH_0_1', asset: 'SHIB' }],
-    ['a Bitcoin that is not BTC', { code: 'BTC_0_1', asset: 'USDC' }],
-    ['Lightning', { code: 'LN_0_1', asset: 'BTC' }]
-  ])('reads %s as no asset', (_name, asset) => {
-    expect(readDirectAsset(asset)).toBeUndefined()
-  })
-
-  it('lists a test network\'s assets only while test networks are on', () => {
-    const off = directSupportedAssets(false).map((entry) => entry.asset.asset)
-    const on = directSupportedAssets(true).map((entry) => entry.asset.asset)
-    expect(off).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
-    expect(on).toEqual([...off.slice(0, 5), 'ETH@sepolia', 'USDC@sepolia', 'BTC'])
-    expect(directSupportedAssets(true).find((entry) => entry.asset.asset === 'USDC')?.decimals).toBe(6)
-    expect(directSupportedAssets(true).find((entry) => entry.asset.asset === 'BTC')?.decimals).toBe(8)
-  })
-})
 
 describe('which pairs it serves', () => {
   it('serves the same asset to itself, and no pair of two assets', () => {
@@ -116,7 +87,7 @@ describe('what it quotes', () => {
   it('quotes Ether at the going fee with no target, and a token at its pinned contract', async () => {
     const { facilitator } = rig()
     const ether = await legOf(facilitator, ask(ETH, 10n ** 17n))
-    expect(ether).toMatchObject({ mechanism: 'transfer', custody: 'none', input: 10n ** 17n, output: 10n ** 17n, facilitator: DIRECT_TRANSFER_ID, provider: DIRECT_TRANSFER_ORIGIN, expiresAt: NOW + QUOTE_LIFETIME_MS })
+    expect(ether).toMatchObject({ mechanism: 'transfer', custody: 'none', input: 10n ** 17n, output: 10n ** 17n, facilitator: TRANSFER_ID, provider: TRANSFER_ORIGIN, expiresAt: NOW + QUOTE_LIFETIME_MS })
     expect(ether.fee).toEqual({ asset: ETH, amount: ethFeeOf(ETHER_TRANSFER_GAS, FEES) })
     expect(ether.target).toBeUndefined()
     const token = await legOf(facilitator, ask(USDC_ASSET))
@@ -215,7 +186,7 @@ describe('prepare', () => {
     const token = await legOf(facilitator, ask(USDC_ASSET))
     for (const destination of ['0x0000000000000000000000000000000000000000', USDC, USDC.toLowerCase(), SEPOLIA_USDC, '0xdAC17F958D2ee523a2206206994597C13D831ec7']) {
       for (const leg of [ether, token]) {
-        await expect(facilitator.prepare(leg, { destination })).rejects.toMatchObject({ reason: 'lost-funds' })
+        await expect(facilitator.prepare(leg, { destination })).rejects.toBeInstanceOf(PayeeRefused)
       }
     }
   })
@@ -225,7 +196,7 @@ describe('prepare', () => {
     const ether = await legOf(facilitator, ask(ETH))
     const wrongCase = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB49'.replace('c', 'C')
     for (const destination of ['', 'shop.eth', '0x12', `${PAYEE}00`, wrongCase, 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq']) {
-      await expect(facilitator.prepare(ether, { destination })).rejects.toBeInstanceOf(DirectTransferRefusal)
+      await expect(facilitator.prepare(ether, { destination })).rejects.toBeInstanceOf(PayeeRefused)
     }
   })
 
@@ -234,14 +205,14 @@ describe('prepare', () => {
     const leg = await legOf(facilitator, ask(BITCOIN_ASSET, 50_000n))
     const address = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
     expect((await facilitator.prepare(leg, { destination: address })).target).toBe(address)
-    await expect(facilitator.prepare(leg, { destination: PAYEE })).rejects.toMatchObject({ reason: 'destination' })
+    await expect(facilitator.prepare(leg, { destination: PAYEE })).rejects.toBeInstanceOf(PayeeRefused)
   })
 
   it('refuses a leg that is not its own', async () => {
     const { facilitator } = rig()
     const ether = await legOf(facilitator, ask(ETH))
-    await expect(facilitator.prepare({ ...ether, to: USDC_ASSET }, { destination: PAYEE })).rejects.toMatchObject({ reason: 'leg' })
-    await expect(facilitator.prepare({ ...ether, output: ether.output - 1n }, { destination: PAYEE })).rejects.toMatchObject({ reason: 'amount' })
+    await expect(facilitator.prepare({ ...ether, to: USDC_ASSET }, { destination: PAYEE })).rejects.toThrow('the facilitator no longer offers this leg')
+    await expect(facilitator.prepare({ ...ether, output: ether.output - 1n }, { destination: PAYEE })).rejects.toThrow('the facilitator no longer offers this leg')
   })
 
   it('sends nothing: prepare asks no node', async () => {
@@ -259,7 +230,7 @@ describe('in the planner', () => {
     const ask = { unit: { symbol: 'USDC', decimals: 6 }, accepts: [{ asset: USDC_ASSET, amount: '25.00' }] }
     const result = await composeRoutes({ ask, holdings: [{ asset: USDC_ASSET, balance: 100_000_000n }, { asset: ETH, balance: 10n ** 17n }], quoters: [facilitator], supported: directSupportedAssets(false), now: NOW })
     expect(result.routes).toHaveLength(1)
-    expect(result.routes[0]?.legs[0]).toMatchObject({ facilitator: DIRECT_TRANSFER_ID, input: 25_000_000n, output: 25_000_000n, mechanism: 'transfer' })
+    expect(result.routes[0]?.legs[0]).toMatchObject({ facilitator: TRANSFER_ID, input: 25_000_000n, output: 25_000_000n, mechanism: 'transfer' })
     expect(result.refused).toEqual([])
   })
 

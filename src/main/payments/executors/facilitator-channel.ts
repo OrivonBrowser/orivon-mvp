@@ -19,7 +19,7 @@ import type { AssetRef, Leg } from '../../../payments/types.js'
 import { sameAsset } from '../../../payments/types.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
-import { isPinnedContract } from '../../../wallet/eth/tokens.js'
+import { isPinnedContract, MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { isPinnedContract as isContractOfTheBrowser } from '../../../wallet/eth/claimed-selectors.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { StepsMemo } from '../facilitator-channel.js'
@@ -28,12 +28,11 @@ import type { TransferDeps } from './chain-transfer.js'
 import { createCoinsPort, signDeposit, startBitcoin } from './coins-transfer.js'
 import type { BitcoinDeps } from './coins-transfer.js'
 import { transferNames } from '../leg-names.js'
-import { isTestLeg } from './direct-transfer.js'
-import type { PaymentPorts } from './direct-transfer.js'
+import type { PaymentPorts } from './ports.js'
 import { createNumberedPort, startEthereum } from './numbered-transfer.js'
 import type { EthereumDeps } from './numbered-transfer.js'
 import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, PendingStep, SentReport } from './executor.js'
-import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, refuseFeeBounds, reportSent, sendRecorded, undelivered } from './executor.js'
+import { createGraces, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, refuseFeeBounds, reportSent, sendRecorded, undelivered } from './executor.js'
 import { adoptStep, holdLeg, holdStep, releaseHold, settleHold, stepHeld, unholdStep } from './place-holds.js'
 import type { PlaceLedger } from './place-ledger.js'
 import { createPlaceLedger } from './place-ledger.js'
@@ -233,6 +232,9 @@ async function checkKey (ports: PaymentPorts, prepared: PreparedLeg, payer: Paye
   if (key === undefined) return
   if (bytesToHex(await ports.btc.legKey(key.index, payer, signal)) !== key.publicKey) throw new RefundAccountError(key.account)
 }
+
+/** Whether the transaction of a leg is of a test network, whose blocks no node proves. */
+const isTestLeg = (state: LegState): boolean => state.chainId !== undefined && state.chainId !== MAINNET_CHAIN_ID
 
 const tooLate = (now: number, sendBy: number | undefined): boolean => sendBy !== undefined && now >= sendBy
 

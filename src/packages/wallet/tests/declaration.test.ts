@@ -3,6 +3,7 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, BTC_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION_ID, BTC_PRICE_CODE, BTC_READ_CODE, BTC_SEND_CODE, ETH_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION_ID, ETH_READ_CODE, LINKS_DECLARATION, LINKS_DECLARATION_ID, NOSTR_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION_ID, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
 import { LIST_IDS } from '../integration/lists.js'
 import { HOST_PAGE, PANEL_PAGE } from '../integration/pages.js'
+import { PREINSTALLED_PACKETS } from '../../preinstalled.js'
 import { WALLET_PACKET } from '../main/index.js'
 import { packet } from '../packet.js'
 
@@ -39,11 +40,11 @@ describe('the wallet package\'s declaration', () => {
     for (const own of ['uses', 'net', 'camera', 'capabilities', 'devices']) expect(NOSTR_CRYPTO_DECLARATION).not.toHaveProperty(own)
   })
 
-  it('names, in the packet\'s listing, the ids its manifest declares (the Account, the Ethereum, Bitcoin and Nostr Cryptos, the links row, then the Address lists), and a manifest that lists every file it is given but its entry', () => {
+  it('names, in the packet\'s listing, the ids its manifest declares (the Account, the Ethereum, Bitcoin and Nostr Cryptos, the links row, then the Address lists and the transfer), and a manifest that lists every file it is given but its entry', () => {
     expect(WALLET_PACKET).toMatchObject({ name: 'wallet', address: 'wallet.orivon.eth' })
-    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', LINKS_DECLARATION_ID, ...LIST_IDS])
-    const manifest = JSON.parse(walletManifest(['index.html', 'panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js'])) as { id: string, entry: string, assets: string[], integrations: Array<{ id: string }>, capabilities: object }
-    expect(manifest).toMatchObject({ id: 'orivon.wallet', entry: 'index.html', assets: ['panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js'], capabilities: {} })
+    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', LINKS_DECLARATION_ID, ...LIST_IDS, 'transfer'])
+    const manifest = JSON.parse(walletManifest(['index.html', 'panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js', 'transfer.js'])) as { id: string, entry: string, assets: string[], integrations: Array<{ id: string }>, capabilities: object }
+    expect(manifest).toMatchObject({ id: 'orivon.wallet', entry: 'index.html', assets: ['panel.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js', 'transfer.js'], capabilities: {} })
     expect(manifest.integrations.map((each) => each.id)).toEqual(WALLET_PACKET.ids)
   })
 
@@ -54,10 +55,18 @@ describe('the wallet package\'s declaration', () => {
 
   it('serves the Account\'s two documents each loading its script from the bundle and nothing from outside it, and no page for what runs as a Worker or is data', () => {
     expect(Object.keys(packet.pages).sort()).toEqual(['/index.html', '/panel.html'])
-    expect(Object.keys(packet.scripts).sort()).toEqual(['/btc-host.js', '/eth-host.js', '/host.js', '/links.js', '/nostr-host.js', '/panel.js'])
+    expect(Object.keys(packet.scripts).sort()).toEqual(['/btc-host.js', '/eth-host.js', '/host.js', '/links.js', '/nostr-host.js', '/panel.js', '/transfer.js'])
     for (const page of [HOST_PAGE, PANEL_PAGE]) {
       expect(page).not.toMatch(/https?:|\/\/[a-z]/i)
       expect(page.match(/<script src="([^"]+)"><\/script>/g)).toHaveLength(1)
     }
+  })
+})
+
+describe('where the plain transfer stands among the facilitators of a new profile', () => {
+  it('is added before every swap service\'s, since facilitators are asked in the order their rows were added', () => {
+    const paying = PREINSTALLED_PACKETS.filter((each) => each === WALLET_PACKET || ['boltz', 'thorchain', 'uniswap'].includes(each.name))
+    expect(paying[0]).toBe(WALLET_PACKET)
+    expect(paying).toHaveLength(4)
   })
 })

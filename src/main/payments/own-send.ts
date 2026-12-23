@@ -9,7 +9,7 @@ import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } f
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
 import { readOffer } from './pay-offer.js'
 import type { UnitTable } from './pay-offer.js'
-import type { PaymentPorts } from './executors/direct-transfer.js'
+import type { PaymentPorts } from './executors/ports.js'
 import type { PayRequests } from './pay-request.js'
 
 export interface OwnSendsDeps {

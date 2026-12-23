@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ethereumAsset } from '../../../payments/assets.js'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import { REFUSAL_GRACE_MS } from '../executors/executor.js'
 import type { LegExecutor } from '../executors/executor.js'
@@ -25,7 +25,7 @@ function runnerOver (executor: LegExecutor, dir: string, now: () => number, tick
   const runner: PaymentRunner = createPaymentRunner({
     dir,
     privateSession: false,
-    executorFor: (facilitatorId) => facilitatorId === DIRECT_TRANSFER_ID ? executor : undefined,
+    executorFor: (facilitatorId) => facilitatorId === TRANSFER_ID ? executor : undefined,
     knownExecutors: new Set([executor.id]),
     facilitatorFor: () => undefined,
     rules: () => NO_RULES,

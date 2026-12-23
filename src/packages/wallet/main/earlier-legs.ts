@@ -5,12 +5,12 @@ import type { PaymentCarry } from '../../../main/shipped-bundle/packet.js'
 import { BTC_ASSET } from '../btc/money/assets.js'
 import { ethAsset } from '../eth/money/assets.js'
 import { WALLET_ADDRESS } from '../integration/declaration.js'
+import { TRANSFER_DECLARATION_ID } from '../transfer/declaration.js'
 import { chainNamesOf, renamedHeld } from './held-names.js'
 import type { TransferMove } from './held-names.js'
 
 export const EARLIER_PAYMENT_ID = 'builtin:direct-transfer'
 export const EARLIER_EXECUTOR_ID = 'direct-transfer'
-export const TRANSFER_DECLARATION_ID = 'transfer'
 const EXECUTOR = 'facilitator-channel'
 const ORIGIN = `https://${WALLET_ADDRESS}`
 const ID = `${ORIGIN}#${TRANSFER_DECLARATION_ID}`
@@ -55,6 +55,7 @@ export const DIRECT_TRANSFER_PAYMENT_CARRY: PaymentCarry = {
   payment: EARLIER_PAYMENT_ID,
   declaration: TRANSFER_DECLARATION_ID,
   executor: EARLIER_EXECUTOR_ID,
+  keepsUnread: true,
   leg: carry,
   earlier: chainNamesOf
 }

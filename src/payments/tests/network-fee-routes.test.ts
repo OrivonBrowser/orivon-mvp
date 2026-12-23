@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../assets.js'
 import { composeRoutes } from '../compose.js'
-import { createDirectTransferFacilitator } from '../facilitators/direct-transfer.js'
+import { transferFacilitator } from '../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { FacilitatorQuoter } from '../facilitator.js'
 import type { AssetRef, Holding, NetworkCost, PaymentAsk, SupportedAsset } from '../types.js'
 import { LATER_LEG_FEE_MARGIN_PERCENT } from '../fees.js'
@@ -21,7 +21,7 @@ const later = (gas: bigint): bigint => (gas * (100n + LATER_LEG_FEE_MARGIN_PERCE
 const LATER_ETHER_GAS = later(ETHER_GAS)
 const LATER_TOKEN_GAS = later(TOKEN_GAS)
 
-const direct = (over: { readonly rate?: number | null, readonly fees?: { maxFeePerGas: bigint, maxPriorityFeePerGas: bigint } | null } = {}): FacilitatorQuoter => createDirectTransferFacilitator({
+const direct = (over: { readonly rate?: number | null, readonly fees?: { maxFeePerGas: bigint, maxPriorityFeePerGas: bigint } | null } = {}): FacilitatorQuoter => transferFacilitator({
   now: () => NOW,
   testNetworks: () => false,
   receiptsProvable: () => true,

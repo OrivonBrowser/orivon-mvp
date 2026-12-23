@@ -31,6 +31,8 @@ export interface RunnerDeps {
   readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
   /** The integration a facilitator's row came from, when that integration is off or gone; undefined while its page can be asked, and for a row of the browser's own. */
   readonly awayOf?: (facilitatorId: string) => AwayIntegration | undefined
+  /** Takes up the transaction a leg sent ahead of its own, for a leg that no executor runs: it holds its address again. */
+  readonly adoptStep?: LegExecutor['adoptStep']
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
   /** Whether the tab with this web contents id is alive and its page is still on `origin`. */

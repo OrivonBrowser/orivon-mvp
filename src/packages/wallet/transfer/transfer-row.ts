@@ -19,8 +19,9 @@ interface WireAsset { readonly standard: string, readonly asset: string }
 /** The chain the person's Ethereum node is on, or null when none answers. */
 async function chainOf (context: IntegrationCallContext): Promise<unknown> {
   const handle: CodeHandle | null = await context.use(TRANSFER_CHAIN_CODE).catch(() => null)
-  const read = handle?.['chainId'] as (() => Promise<{ value?: unknown } | undefined>) | undefined
-  return (await read?.().catch(() => undefined))?.value ?? null
+  // The handle is asked for no proof, so a read answers the bare chain id.
+  const read = handle?.['chainId'] as (() => Promise<unknown>) | undefined
+  return await read?.().catch(() => undefined) ?? null
 }
 
 export function createTransferRow (now: () => number = Date.now): IntegrationImplementation {
@@ -33,14 +34,14 @@ export function createTransferRow (now: () => number = Date.now): IntegrationImp
       if (!bitcoin && (ether === undefined || await chainOf(context) !== ether.chainId)) return { legs: [] }
       return {
         legs: [{
-          from,
-          to,
+          from: { ...from },
+          to: { ...to },
           mechanism: 'transfer',
           shape: 'transfer',
           input: amount,
           output: amount,
-          // The browser states the fee of its own send; this one is replaced.
-          fee: { asset: from, amount: '0' },
+          // The browser states the fee of its own send; this one is replaced. Every asset is a copy: a reply that holds one object twice is refused.
+          fee: { asset: { ...from }, amount: '0' },
           expiresAt: now() + QUOTE_LIFETIME_MS,
           duration: bitcoin ? BITCOIN_DURATION : ETHEREUM_DURATION,
           custody: 'none',

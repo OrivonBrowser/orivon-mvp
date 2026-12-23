@@ -3,7 +3,7 @@
 // gap that strands every later payment) and a balance is never read that a payment sent and not mined has still to take (a transfer the chain mines as a revert).
 import { describe, expect, it } from 'vitest'
 import { ethereumAsset } from '../../../../payments/assets.js'
-import { createDirectTransferExecutor } from '../direct-transfer.js'
+import { directExecutor } from './rig.js'
 import { REFUSAL_GRACE_MS } from '../executor.js'
 import type { LegExecutor, LegState } from '../executor.js'
 import { createPlaceLedger } from '../place-ledger.js'
@@ -56,7 +56,7 @@ function minedBy (eth: { readonly world: EthWorld }) {
 function direct (asset: typeof ETH, amount: bigint): () => Promise<World> {
   return async () => {
     const plain = rig()
-    const make = (nonces: PlaceLedger): LegExecutor => createDirectTransferExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    const make = (nonces: PlaceLedger): LegExecutor => directExecutor({ now: () => plain.clock.now, monotonic: () => plain.clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
     const nonces = createPlaceLedger(() => plain.clock.now)
     const executor = make(nonces)
     return {

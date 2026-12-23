@@ -1,7 +1,7 @@
 // The two spellings of a stored leg, for a service nobody knows any more: both are read, both hold their place in line, and each is written back as it was.
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ethereumAsset } from '../../../payments/assets.js'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { LegState } from '../executors/executor.js'
 import { createPlaceLedger } from '../executors/place-ledger.js'
 import { ask, ETH_ADDRESS, PAYEE, receiptOf, rig, waitsForAddress } from '../executors/tests/rig.js'
@@ -19,7 +19,7 @@ const LINE = `1:${ETH_ADDRESS.toLowerCase()}`
 let sent: Json
 beforeAll(async () => {
   const r = rig()
-  const { code: _code, move: _move, ...held } = await transferExecutor(r, DIRECT_TRANSFER_ID).start(await r.confirm(ask(ETH, 1_000n), PAYEE), r.signal)
+  const { code: _code, move: _move, ...held } = await transferExecutor(r, TRANSFER_ID).start(await r.confirm(ask(ETH, 1_000n), PAYEE), r.signal)
   sent = { ...held, phase: 'broadcast', broadcastAt: held.signedAt } as unknown as Json
 })
 const respelled = (move: boolean): Json => {
@@ -41,7 +41,7 @@ describe('a stored leg of a service that is gone', () => {
     const executor = transferExecutor(r, GONE, [], { nonces })
     executor.adopt(held)
     const next = await r.confirm(ask(ETH, 2_000n), PAYEE)
-    const begin = async (signal: AbortSignal): Promise<LegState> => await transferExecutor(r, DIRECT_TRANSFER_ID, [], { nonces }).start(next, signal)
+    const begin = async (signal: AbortSignal): Promise<LegState> => await transferExecutor(r, TRANSFER_ID, [], { nonces }).start(next, signal)
     expect(await waitsForAddress(begin, () => r.eth.world.signs)).toBe(true)
     // A block has the first; the node's count has not moved yet.
     nonces.unhold(LINE, 5, held.txid)

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { TRANSFER_ENTRY_ROW, TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
+import { createTransferRow } from '../../../packages/wallet/transfer/transfer-row.js'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { composeRoutes } from '../../../payments/compose.js'
 import { ASK, BTC as BTC_ASSET, ETH as ETH_ASSET, hold, NOW as PLAN_NOW, pair, quoted, quoter, SUPPORTED, USDC } from '../../../payments/tests/fixtures.js'
@@ -23,14 +24,19 @@ import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js
 const SITE = 'https://shop.eth'
 const ACCEPT = (): undefined => undefined
 const NEVER_STOPPED = new AbortController().signal
-const direct: IntegrationEntry = { id: DIRECT_TRANSFER_ID, type: 'payment', key: PAYMENT_KEY, builtIn: true, name: 'Direct transfer (built in)', scope: 'browser', state: 'on', order: 0, installedAt: 0 }
+const direct: IntegrationEntry = TRANSFER_ENTRY_ROW
 function services (over: Partial<PaymentsOptions> = {}) {
   const asked: Array<{ principal: string, code: string, fn: string, onBehalfOf?: string }> = []
   const options: PaymentsOptions = {
     privateSession: false,
     entries: () => [direct],
-    callInternal: () => (async (principal: string, code: string, fn: string, _args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
+    callInternal: () => (async (principal: string, code: string, fn: string, args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
       asked.push({ principal, code, fn, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
+      // The wallet's transfer integration answers in place of its Worker, over a node on mainnet.
+      if (code === 'FACILITATOR_0_2') {
+        const row = createTransferRow(() => 1_800_000_000_000)
+        return await (row[fn] as (...given: unknown[]) => Promise<unknown>)({ use: async () => ({ chainId: async () => 1 }) }, ...args)
+      }
       if (fn === 'chainId') return 1
       if (fn === 'gasPrice') return '0x77359400'
       if (fn === 'maxPriorityFeePerGas') return '0x3b9aca00'
@@ -50,10 +56,8 @@ function services (over: Partial<PaymentsOptions> = {}) {
 }
 
 describe('the payments services', () => {
-  it('ships the direct transfer as the one built-in row of the payment type, on from the first start', () => {
-    const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
-    // The exact codes it uses are held in payment-row-uses.test.ts.
-    expect(rows).toEqual([{ builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0, icon: 'orivon', uses: expect.any(Array) }])
+  it('ships no built-in row of the payment type: every payment integration is added as a stranger\'s is', () => {
+    expect(describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')).toEqual([])
   })
 
   describe('a leg of an installed facilitator', () => {
@@ -74,14 +78,14 @@ describe('the payments services', () => {
       expect(services({ entries: () => [direct, row] }).services.awayOf(ID)).toBeUndefined()
       expect(services({ entries: () => [direct, { ...row, state: 'off' }] }).services.awayOf(ID)).toEqual({ site: 'boltz.orivon.eth', off: true })
       expect(services().services.awayOf(ID)).toEqual({ site: 'boltz.orivon.eth', off: false })
-      expect(services().services.awayOf(DIRECT_TRANSFER_ID)).toBeUndefined()
+      expect(services().services.awayOf(TRANSFER_ID)).toBeUndefined()
     })
   })
 
-  it('offers the direct transfer, whose quote reads the chain and the fees as the payments principal for the paying site', async () => {
+  it('offers the added transfer integration, whose quote reads the chain and the fees as the payments principal for the paying site', async () => {
     const r = services()
     const [facilitator] = r.services.facilitators(SITE)
-    expect(facilitator?.id).toBe(DIRECT_TRANSFER_ID)
+    expect(facilitator?.id).toBe(TRANSFER_ID)
     const quoted = await facilitator?.quote({ from: { code: 'ETH_0_1', asset: 'ETH' }, to: { code: 'ETH_0_1', asset: 'ETH' }, amount: 10n ** 17n })
     expect(quoted).toHaveLength(1)
     const btc = await facilitator?.quote({ from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'BTC_0_1', asset: 'BTC' }, amount: 1000n })
@@ -89,14 +93,15 @@ describe('the payments services', () => {
     expect(r.asked.length).toBeGreaterThan(2)
     for (const call of r.asked) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })
     expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
-    expect(r.services.executorFor(DIRECT_TRANSFER_ID)?.id).toBe('direct-transfer')
+    expect(r.services.executorFor(TRANSFER_ID)?.id).toBe('facilitator-channel')
     expect(r.services.executorFor('builtin:other')).toBeUndefined()
   })
 
-  it('offers no route while the standards have not started: the quote is empty and nothing is asked', async () => {
+  it('offers no route while the standards have not started: the quote fails and nothing is asked', async () => {
     const r = services({ callInternal: () => undefined })
     const [facilitator] = r.services.facilitators(SITE)
-    await expect(facilitator?.quote({ from: { code: 'ETH_0_1', asset: 'ETH' }, to: { code: 'ETH_0_1', asset: 'ETH' }, amount: 1n })).resolves.toEqual([])
+    await expect(facilitator?.quote({ from: { code: 'ETH_0_1', asset: 'ETH' }, to: { code: 'ETH_0_1', asset: 'ETH' }, amount: 1n })).rejects.toThrow('the standards have not started')
+    expect(r.asked).toEqual([])
   })
 
   it('offers the Sepolia assets only while test networks are on', () => {
@@ -112,17 +117,17 @@ describe('the payments services', () => {
     expect(r.services.facilitators(SITE)).toEqual([])
     expect(r.services.supportedAssets()).toEqual([])
     expect(await r.services.holdings(SITE)).toEqual([])
-    expect(r.services.executorFor(DIRECT_TRANSFER_ID)).toBeUndefined()
+    expect(r.services.executorFor(TRANSFER_ID)).toBeUndefined()
     expect(r.asked).toEqual([])
   })
 
   it('names the executors a stored leg may hold, and hands the ports of a site its own', () => {
     const r = services()
-    expect([...r.services.executorIds()].sort()).toEqual(['direct-transfer', 'facilitator-channel'])
+    expect([...r.services.executorIds()].sort()).toEqual(['facilitator-channel'])
     expect(r.services.portsFor(SITE)).not.toBe(r.services.portsFor('https://other.eth'))
   })
 
-  it('has no route when the person turned the direct transfer off', () => {
+  it('has no route when the person turned the transfer integration off', () => {
     const r = services({ entries: () => [{ ...direct, state: 'off' }] })
     expect(r.services.facilitators(SITE)).toEqual([])
   })

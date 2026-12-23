@@ -4,6 +4,7 @@ import type { PacketContent } from '../../main/shipped-bundle/packet.js'
 import { BTC_HOST_SCRIPT_PATH, ETH_HOST_SCRIPT_PATH, HOST_ENTRY, HOST_SCRIPT_PATH, LINKS_SCRIPT_PATH, NOSTR_HOST_SCRIPT_PATH, PANEL_ENTRY, PANEL_SCRIPT_PATH, walletManifest } from './integration/declaration.js'
 import { MARK_PATHS } from './integration/marks.js'
 import { HOST_PAGE, PANEL_PAGE } from './integration/pages.js'
+import { TRANSFER_SCRIPT_PATH } from './transfer/declaration.js'
 
 export const packet: PacketContent = {
   pages: {
@@ -16,7 +17,8 @@ export const packet: PacketContent = {
     [ETH_HOST_SCRIPT_PATH]: 'src/packages/wallet/eth/host.ts',
     [BTC_HOST_SCRIPT_PATH]: 'src/packages/wallet/btc/host.ts',
     [NOSTR_HOST_SCRIPT_PATH]: 'src/packages/wallet/nostr/host.ts',
-    [LINKS_SCRIPT_PATH]: 'src/packages/wallet/links/host.ts'
+    [LINKS_SCRIPT_PATH]: 'src/packages/wallet/links/host.ts',
+    [TRANSFER_SCRIPT_PATH]: 'src/packages/wallet/transfer/host.ts'
   },
   files: Object.fromEntries(MARK_PATHS.map((path) => [`/${path}`, `src/packages/wallet/${path}`])),
   manifest: walletManifest
