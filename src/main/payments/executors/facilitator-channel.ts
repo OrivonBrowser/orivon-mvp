@@ -8,17 +8,13 @@
 
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { NATIVE_SYMBOL, readDirectAsset } from '../../../payments/assets.js'
-import { decodeBolt11 } from '../../../payments/bolt11.js'
 import type { PreparedLeg } from '../../../payments/facilitator.js'
 import { readSteps } from '../../../payments/facilitator-steps.js'
 import { STEP_GAS_LIMIT } from '../../../payments/fees.js'
-import type { AssetRef, Leg, PayeeJudge } from '../../../payments/types.js'
+import type { Leg } from '../../../payments/types.js'
 import { sameAsset } from '../../../payments/types.js'
-import { isPinnedContract } from '../../../trust/claimed-calls.js'
-import { parseAddress, toChecksumAddress } from '../../../trust/evm-address.js'
-import { isTokenContract, MAINNET_CHAIN_ID } from '../../../trust/payment-pins.js'
+import { MAINNET_CHAIN_ID } from '../../../trust/payment-pins.js'
 import { unitsAt } from '../holdings.js'
-import { payeeJudge } from '../payee-judge.js'
 import type { StepsMemo } from '../facilitator-channel.js'
 import { createCryptoPort, followedStep, lineReads } from './crypto-port.js'
 import type { CryptoPort, MoneyFor } from './crypto-port.js'
@@ -36,6 +32,7 @@ import type { ConfirmedLeg, Expected, Graces, LegExecutor, LegState, Payer, Pend
 import { createGraces, isAbsorbing, isConfirmedLeg, LegError, refuse, RefundAccountError, refuseFee, reportSent, sendRecorded, undelivered } from './executor.js'
 import { callOf, isFeeRefusal, LATER_STEP_TRIES, plannedSteps } from './planned-steps.js'
 import type { PlannedStep } from './planned-steps.js'
+import { expectedOf, payableAddress } from './expected-payout.js'
 import { adoptStep, holdLeg, keyOfLeg, holdStep, releaseHold, settleHold, stepHeld, unholdStep } from './place-holds.js'
 import type { PlaceLedger } from './place-ledger.js'
 import { createPlaceLedger } from './place-ledger.js'
@@ -180,54 +177,6 @@ async function sendAndWait (run: Run, turn: Turn, step: PlannedStep): Promise<vo
   throw new LegError('unavailable', 'a transaction the payment needs was not mined before the quote ended')
 }
 
-/** A Lightning invoice is a destination of its own kind: nothing the browser reads shows it paid. */
-const isInvoice = (asset: AssetRef): boolean => asset.code === 'LN_0_1' && asset.asset === 'BTC'
-
-/** The payee as an address, or why funds sent there could not be taken back: not an address, the zero address, or a contract the browser pins (a token, a router, a stand-in a router reads). */
-function readPayee (destination: string): { readonly address: string } | { readonly refused: string } {
-  const bytes = parseAddress(destination)
-  if (bytes === null) return { refused: 'not an Ethereum address' }
-  if (bytes.every((byte) => byte === 0)) return { refused: 'the zero address cannot give funds back' }
-  if (isPinnedContract(destination)) return { refused: 'that address is a contract that cannot give funds back' }
-  return { address: toChecksumAddress(bytes) }
-}
-
-/** The payee of a payment, EIP-55, or a refusal when funds sent there could not be taken back. */
-function payableAddress (destination: string): string {
-  const payee = readPayee(destination)
-  return 'refused' in payee ? refuse(`the payee is not one that can be paid: ${payee.refused}`) : payee.address
-}
-
-/** Who says whether an address of a coin can be paid, for this payer: the active Crypto of the coin. */
-const judgeFor = (deps: ChannelExecutorDeps, payer: Payer): PayeeJudge => payeeJudge((code, signal) => deps.money(code, payer.origin, signal))
-
-/** The payee of a payout in a coin whose addresses the browser does not read, as its Crypto judges it. A Crypto that does not answer has said nothing of it. */
-async function judgedPayee (judge: PayeeJudge, asset: AssetRef, destination: string): Promise<string> {
-  const verdict = await judge(asset, destination)
-  if (verdict === 'unjudged') throw new LegError('unavailable', 'no Crypto of the coin said whether the payee can be paid')
-  return verdict === 'refused' ? refuse('the payee is not a Bitcoin address') : destination
-}
-
-/** What the leg must pay out, from its output asset and destination; an invoice is kept by its payment hash. */
-async function expectedOf (judge: PayeeJudge, leg: Leg, destination: string, inputChain: number | undefined, contracts: readonly string[]): Promise<Expected> {
-  const amount = leg.output.toString()
-  if (isInvoice(leg.to)) {
-    try {
-      return { kind: 'bitcoin', to: bytesToHex(decodeBolt11(destination).paymentHash), amount }
-    } catch {
-      return refuse('the invoice cannot be read')
-    }
-  }
-  const out = readDirectAsset(leg.to)
-  if (out === undefined) return refuse('the leg is not between assets that can be carried out here')
-  if (out.kind === 'bitcoin') return { kind: 'bitcoin', to: await judgedPayee(judge, leg.to, destination), amount }
-  if (out.test || (inputChain !== undefined && out.chainId !== inputChain)) return refuse('the leg is not between assets that can be carried out here')
-  const payee = payableAddress(destination)
-  if (out.kind === 'ether') return { kind: 'ether', to: payee, amount }
-  // A token the quote named (the one that goes in, for its approval) is never a contract whose Transfer pays out. A deposit's quote names no contract at all, and then none is asked of the sender.
-  return { kind: 'token', to: payee, amount, token: out.token.contract, ...(contracts.length === 0 ? {} : { senders: contracts.filter((named) => !isTokenContract(named)) }) }
-}
-
 /** The key of the leg must still be the one the main Account gives at its index: nothing is signed with another Account. */
 async function checkKey (ports: PaymentPorts, prepared: PreparedLeg, payer: Payer, signal: AbortSignal): Promise<void> {
   const { key } = prepared
@@ -260,7 +209,7 @@ async function beginDeposit (deps: ChannelExecutorDeps, signer: MoveSignerDeps, 
   if (memo === undefined && sendBy === undefined) return refuse('the steps of this payment are no longer at hand; ask for the payment again')
   if (memo !== undefined && memo.shape !== 'deposit') return refuse('the quote did not say this leg is paid by a deposit')
   if (memo?.memoBytes !== undefined && new TextEncoder().encode(deposit.memo ?? '').length > memo.memoBytes) return refuse('the deposit memo is longer than the quote said')
-  const expected = await expectedOf(judgeFor(deps, payer), leg, input.destination, undefined, memo?.contracts ?? [])
+  const expected = await expectedOf(deps.money, payer, leg, input.destination, undefined, memo?.contracts ?? [])
   if (expected.kind !== 'bitcoin' && !deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   if (tooLate(deps.now(), sendBy)) return refuse('the time to send this deposit has passed')
   const checkLeft = (): void => { if (sendBy === undefined) checkTime({ deps, leg, signal }); else checkCancelled(signal) }
@@ -352,7 +301,7 @@ async function begin (deps: ChannelExecutorDeps, port: CryptoPort, signer: MoveS
   if (!deps.receiptsProvable()) return refuse('the payment could not be checked: Helios, the Ethereum light client, is off')
   const memo = deps.stepsOf(facilitator, leg, input.destination)
   if (memo === undefined) return refuse('the steps of this payment are no longer at hand; ask for the payment again')
-  const expected = await expectedOf(judgeFor(deps, payer), leg, input.destination, asset.chainId, memo.contracts)
+  const expected = await expectedOf(deps.money, payer, leg, input.destination, asset.chainId, memo.contracts)
   const read = readSteps(memo.steps, { from: leg.from, input: leg.input, contracts: memo.contracts, signs: memo.signs, until: leg.expiresAt })
   if (!read.ok) return refuse('the steps of this payment are not within what its quote allowed')
 

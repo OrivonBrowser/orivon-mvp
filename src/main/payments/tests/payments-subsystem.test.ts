@@ -16,6 +16,7 @@ import { paymentsFreshAddress } from '../../wallet/fresh-address.js'
 import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { btcMoneyOver, coinsAt, heldCoins, mostHeld } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import { walletFixture } from '../../wallet/tests/wallet-fixture.js'
+import { rigMoney } from '../executors/tests/rig-money.js'
 import { publishWalletReaders } from '../../wallet/wallet-readers.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
@@ -44,9 +45,6 @@ function services (over: Partial<PaymentsOptions> = {}) {
         return await (row[fn] as (...given: unknown[]) => Promise<unknown>)({ use: async () => ({ chainId: async () => 1 }) }, ...args)
       }
       if (fn === 'chainId') return 1
-      if (fn === 'gasPrice') return '0x77359400'
-      if (fn === 'maxPriorityFeePerGas') return '0x3b9aca00'
-      if (fn === 'estimateFees') return { fastest: 20, fast: 12, normal: 8, economy: 1 }
       throw fail('unavailable', 'no')
     }) as never,
     provenRead: () => undefined,
@@ -101,15 +99,33 @@ describe('the payments services', () => {
     })
   })
 
-  it('offers the added transfer integration, whose quote reads the chain and the fees as the payments principal for the paying site', async () => {
-    const r = services()
+  /** The wallet package's own Cryptos over a node at 2 gwei with a tip of 1, and 12 satoshis per virtual byte, where every address of `contracts` holds code. */
+  const cryptos = (served: string[], contracts: readonly string[] = []): PaymentsOptions['money'] => rigMoney(() => ({
+    eth: { chainId: async () => 1, fees: async () => ({ maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }), code: async (address: string) => contracts.includes(address) ? Uint8Array.of(1) : new Uint8Array() },
+    btc: { feeRate: async () => 12 }
+  } as never), (_code, _fn, payer) => { served.push(payer) })
+
+  it('prices a transfer to an address by what is there, as the Crypto of the coin answers for the paying site, and says nothing while no Crypto of it is on', async () => {
+    const [account, contract] = ['0x1111111111111111111111111111111111111111', '0x2222222222222222222222222222222222222222']
+    const served: string[] = []
+    const { transferCost } = services({ money: cryptos(served, [contract]) }).services
+    expect(await transferCost(SITE, ETH_ASSET, account)).toBe(26_250n * 3_000_000_000n)
+    expect(await transferCost(SITE, ETH_ASSET, contract)).toBe(150_000n * 3_000_000_000n)
+    expect(served).toEqual([SITE, SITE])
+    expect(await services().services.transferCost(SITE, ETH_ASSET, account)).toBeUndefined()
+  })
+
+  it('offers the added transfer integration, whose quote reads the chain as the payments principal, and is priced by the coins\' Cryptos, for the paying site', async () => {
+    const served: string[] = []
+    const r = services({ money: cryptos(served) })
     const [facilitator] = r.services.facilitators(SITE)
     expect(facilitator?.id).toBe(TRANSFER_ID)
     const quoted = await facilitator?.quote({ from: { code: 'ETH_0_1', asset: 'ETH' }, to: { code: 'ETH_0_1', asset: 'ETH' }, amount: 10n ** 17n })
     expect(quoted).toHaveLength(1)
     const btc = await facilitator?.quote({ from: { code: 'BTC_0_1', asset: 'BTC' }, to: { code: 'BTC_0_1', asset: 'BTC' }, amount: 1000n })
     expect(btc).toHaveLength(1)
-    expect(r.asked.length).toBeGreaterThan(2)
+    expect(served).toEqual([SITE, SITE])
+    expect(r.asked.length).toBeGreaterThan(1)
     for (const call of r.asked) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })
     expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(r.services.executorFor(TRANSFER_ID)?.id).toBe('facilitator-channel')

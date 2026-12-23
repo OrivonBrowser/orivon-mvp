@@ -141,7 +141,7 @@ describe('every asset of the send form', () => {
       if ('refused' in through) throw new Error(`the door refused ${asset.id}: ${through.refused}`)
       expect(through.offer.accepts).toHaveLength(1)
       expect(through.offer.accepts[0]?.asset).toEqual(asset.ref)
-      const planned = await planRoutes(planning(chain), OWN_SEND_ORIGIN, through.ask, new AbortController().signal)
+      const planned = await planRoutes(planning(chain), OWN_SEND_ORIGIN, through.ask, new AbortController().signal, () => TO)
       expect(planned.routes.map((route) => route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset]))).toEqual(offered ? [[[TRANSFER_ID, 'transfer', asset.ref.asset, asset.ref.asset]]] : [])
     })
   })
