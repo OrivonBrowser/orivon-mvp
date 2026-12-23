@@ -104,7 +104,8 @@ describe('a plan of storage asked for by an integration', () => {
     const spec = sheet?.spec
     expect(spec?.asker).toEqual({ kind: 'internal', label: 'The integration from https://attila.example' })
     expect(spec?.onBehalfOf).toBe(SITE)
-    expect(spec?.verb).toBe('store 2 files on Ethereum (EthFS)')
+    expect(spec?.verb).toBe('send 4 transactions, one after another')
+    expect(rowOf(spec?.facts.rows ?? [], 'Asks you to')).toBe('store 2 files on Ethereum (EthFS)')
     expect(spec?.confirmLabel).toBe('Sign and send')
     expect(spec?.facts.headline).toBe('Store 2 files on EthFS with 4 transactions')
     expect(rowOf(spec?.facts.rows ?? [], 'Sent')).toContain('one after another')
@@ -189,14 +190,16 @@ describe('a plan of storage asked for by an integration', () => {
     expect((await untilEnds(fixture, progress.id, `${SITE}\n${SITE}`)).state).toBe('done')
   })
 
-  it('reads the chain once for the whole plan, not once for each transaction', async () => {
+  it('reads the chain for the whole plan, not once for each transaction', async () => {
     const fixture = await walletFixture({ newPath: true })
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     watched(fixture)
-    await untilEnds(fixture, (await askFor(fixture, planOf(await storage(3)))).id)
+    const ended = await untilEnds(fixture, (await askFor(fixture, planOf(await storage(3)))).id)
+    expect(ended.steps.length).toBeGreaterThan(2)
     const count = (fn: string): number => fixture.netCalls.filter((entry) => entry.fn === fn).length
-    expect(count('getTransactionCount')).toBe(1)
+    // Two for the whole plan: the Crypto names the line of the address, and says its next number once the address is free.
+    expect(count('getTransactionCount')).toBe(2)
     // The wallet reads the chain id once to place the transaction and the Crypto once to prepare: two for the whole plan, never one each.
     expect(count('chainId')).toBeLessThanOrEqual(2)
   })
