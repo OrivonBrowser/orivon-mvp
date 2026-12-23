@@ -2,7 +2,7 @@
 // a program counts on besides `on` and `emit`. `events.on` as an async iterator that ends on an `AbortSignal`, a `close` event
 // or an `'error'` event, `EventEmitterAsyncResource`, `getEventListeners`, `getMaxListeners` and `setMaxListeners`,
 // `addAbortListener`, `errorMonitor`, `captureRejections` and `captureRejectionSymbol`, and `listenerCount`. Run under Node
-// 24 itself this file gives the same answers to every case but the ones marked Orivon's below, so the expected values in the
+// 24 itself this file gives the same answers to every case, so the expected values in the
 // spec are Node's own.
 
 import { AsyncLocalStorage, AsyncResource } from 'async_hooks'
@@ -223,7 +223,6 @@ async function listeners (): Promise<NonNullable<EventsResults['listeners']>> {
   const warning = await warned
   return {
     emitter: { count: listed.length, sameFunctions: listed[0] === onListener && listed[1] === onceListener, unknownEvent: getEventListeners(emitter, 'nothing').length },
-    // Orivon's: a platform `EventTarget` keeps its listeners where a page cannot read them, so the list is empty (Node's has the one listener).
     eventTarget: { listed: getEventListeners(target, 'x').length },
     maxListeners: {
       emitterDefault,

@@ -19,6 +19,8 @@ export interface PrivacyStatus {
   readonly history: HistoryStatus
   /** How many sites have a zoom level of their own. */
   readonly zoomSites: number
+  /** Whether Secure DNS is on its fallback because Quad9 does not answer. */
+  readonly quad9Silent: boolean
 }
 
 export type ClearOutcome =

@@ -33,6 +33,17 @@ describe('certificateDates', () => {
     expect(dates.dateLooksWrong()).toBe(false)
   })
 
+  it('names a program in the servers\' place only when two are refused as signed by nobody trusted', async () => {
+    const dates = certificateDates()
+    const stranger = new Error('net::ERR_CERT_AUTHORITY_INVALID')
+    const fetch = dates.watch(answering({ 'https://a.example': stranger, 'https://b.example': stranger }))
+    await expect(fetch('https://a.example/')).rejects.toBe(stranger)
+    expect(dates.signerUntrusted()).toBe(false)
+    await expect(fetch('https://b.example/')).rejects.toBe(stranger)
+    expect(dates.signerUntrusted()).toBe(true)
+    expect(dates.dateLooksWrong()).toBe(false)
+  })
+
   it('says the date the computer shows', () => {
     expect(wrongDateReason(new Date(2026, 0, 5, 12))).toContain("this computer's date looks wrong (it says 5 January 2026)")
   })

@@ -161,7 +161,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
         // Before the bind, as a listener's (./net-listen.ts): an origin at its allowance opens no socket it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
-        bound = await deps.bind(ranges, signal, scope, taken)
+        const bindWith = deps.nodeWay?.applies(key) === true ? deps.nodeWay.bind : deps.bind
+        bound = await bindWith(ranges, signal, scope, taken)
       } catch (error) {
         throw mapIoError(error, 'net')
       }

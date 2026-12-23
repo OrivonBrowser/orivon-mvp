@@ -9,6 +9,8 @@ import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { IPFS_PACKET } from '../listing.js'
+import { EXTRA_ROOTS_VALUE } from '../extra-roots-offer.js'
+import { systemRoots } from '../../../protocols/system-roots.js'
 import { createPinningSection } from './pinning/pinning-section.js'
 import { relayOptions } from '../node/relay.js'
 import { followIpfsRows } from './node-follows-row.js'
@@ -80,7 +82,13 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   const report = installNodeReport({ settings: () => settings, publishing, ...(node !== null && { withdrawRouter: async () => { await ctx.broker?.revokePersisted(node, 'tcp.router') } }) })
   if (node !== null) lendHostReport(node, report.take)
   // The node's page and the reader's page judge records by the time the browser was told, and the node's own clock is moved by it.
-  if (node !== null) lendHostValues(node, clockLeadValues)
+  // It also checks certificates against its own list, so it is lent the roots this computer's store adds (`../extra-roots-offer.ts`).
+  if (node !== null) {
+    let extraRoots = ''
+    const readRoots = (): void => { void systemRoots.extra().then((roots) => { extraRoots = roots.join('\n') }) } // orivon:floating-ok -- the read catches its own failure and answers no roots
+    readRoots()
+    lendHostValues(node, () => { readRoots(); return { ...clockLeadValues(), [EXTRA_ROOTS_VALUE]: extraRoots } })
+  }
   // The reader's page asks a name service for an IPNS record only while the person's lookup-service switch is on: it reads the switch from the values its host is lent, which is what the node's page last reported.
   const reader = integrationPrincipal(originOf(IPFS_PACKET), IPFS_DECLARATION_ID)
   if (reader !== null) lendHostValues(reader, () => ({ [LOOKUP_SERVICE_VALUE]: settings.lookupService() ? LOOKUP_ON : LOOKUP_OFF, ...clockLeadValues() }))

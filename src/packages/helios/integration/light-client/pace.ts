@@ -17,6 +17,8 @@ export interface LightClientPace {
   readonly rpcAttemptTimeoutMs: number
   /** How long a beacon server may send nothing before the next is asked. */
   readonly beaconSilenceMs: number
+  /** How long a beacon server may send nothing at all before the next is asked beside it. */
+  readonly beaconHedgeMs: number
   /** The longest wait between two tries after a failed start; `MAX_RETRY_MS` when absent. */
   readonly maxRetryMs?: number
 }
@@ -32,6 +34,8 @@ export const RPC_HEDGE_MS = 1_000
 export const RPC_ATTEMPT_TIMEOUT_MS = 10_000
 /** How long a beacon server may send nothing, before its headers or in its body, before it may be given up on. */
 export const BEACON_SILENCE_MS = 5_000
+/** Past what a healthy server takes to begin on a new connection with round trips of 600 ms, so that it stays rare. */
+export const BEACON_HEDGE_MS = 2_000
 /** How long the endpoints are left alone between a pass that found no usable answer and the one more pass that follows it: a load-balanced server may answer the same request from another backend, and a rate limit has a moment to ease. The same on every route, since it waits for no network. */
 export const RPC_AGAIN_MS = 300
 /** The longest one request waits, in all, for execution servers that rate limited it to be ready again, when the caller's own signal does not end it sooner: a page's read is given 30 s. The same on every route, as the pause above is. */
@@ -52,7 +56,8 @@ export function lightClientPaceOn (route: RoutePace): LightClientPace {
     rpcHedgeMs: route.wait(RPC_HEDGE_MS),
     rpcAttemptTimeoutMs: route.wait(RPC_ATTEMPT_TIMEOUT_MS),
     // The first sync may be what brings a tunnel up.
-    beaconSilenceMs: route.firstWait(BEACON_SILENCE_MS)
+    beaconSilenceMs: route.firstWait(BEACON_SILENCE_MS),
+    beaconHedgeMs: route.firstWait(BEACON_HEDGE_MS)
   }
 }
 

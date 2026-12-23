@@ -9,6 +9,8 @@ import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './rela
 
 export const PROGRAM_NAME = 'ipfs-node'
 export const DATABASE_FILE = 'blocks.db'
+/** The file the node reads the computer's extra trusted roots from, as PEM (`./extra-roots.ts`). */
+export const EXTRA_ROOTS_FILE = 'extra-roots.pem'
 /** The directory SQLite takes beside the database as its lock. */
 export const LOCK_DIRECTORY = `${DATABASE_FILE}.lock`
 /** The sealed IPNS keys and node identity of a node that keeps keys, beside the cache and not part of it: clearing cached data leaves this file. */
