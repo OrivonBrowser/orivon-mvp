@@ -55,18 +55,23 @@ export interface NativeDoor {
   wait: (id: unknown) => Promise<NativeEnd>
   /** Ends each program the grant, the declaration or the integration's state no longer allows. */
   recheck: () => Promise<void>
-  /** Ends every program and takes no other. */
-  closeAll: () => Promise<void>
+  /** Ends every program, each within `graceMs` of the polite signal (`KILL_GRACE_MS` when not given), and takes no other. */
+  closeAll: (graceMs?: number) => Promise<void>
 }
 
 export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
   const open = new Map<string, Open>()
   let next = 0
   let shut = false
+  /** The wait `closeAll` was given, for a program whose start it came in the middle of. */
+  let shutGraceMs: number | undefined
   const same = (a: NativeProgram, b: NativeProgram): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-  const allowed = async (program: NativeProgram): Promise<boolean> =>
-    !shut && deps.runs() && deps.programs().some((each) => same(each, program)) && (await deps.granted()).includes(program.name)
+  /** The grant is waited for first, so what is asked beside it is as it stands when the answer is used: a door shut meanwhile allows nothing. */
+  const allowed = async (program: NativeProgram): Promise<boolean> => {
+    const granted = await deps.granted()
+    return !shut && deps.runs() && deps.programs().some((each) => same(each, program)) && granted.includes(program.name)
+  }
 
   const denied = (name: string): never => {
     noteRefused(name, 'denied')
@@ -115,7 +120,7 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
     })
     // A door shut, or a grant taken back, while the program started ends it here.
     if (!await allowed(program)) {
-      await connection.close()
+      await connection.close(shutGraceMs)
       open.delete(id)
       denied(program.name)
     }
@@ -156,9 +161,10 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
         }
       }
     },
-    closeAll: async () => {
+    closeAll: async (graceMs) => {
       shut = true
-      await Promise.all([...open.values()].map(async ({ connection }) => { await connection.close() }))
+      shutGraceMs = graceMs ?? shutGraceMs
+      await Promise.all([...open.values()].map(async ({ connection }) => { await connection.close(graceMs) }))
       open.clear()
     }
   }
