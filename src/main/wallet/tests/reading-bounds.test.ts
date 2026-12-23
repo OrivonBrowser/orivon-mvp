@@ -37,7 +37,7 @@ describe('the longest row of a reading', () => {
     const { bytes, tabs } = longestSignIn()
     const shapes: boolean[] = []
     const crypto = fixtureCrypto({ read: async (_args, own) => { const answer = await own(); shapes.push(checkResult(rules['read'] as FunctionSpec, answer).ok); return answer } })
-    const fixture = await walletFixture({ onePath: { clientFor: crypto.clientFor } })
+    const fixture = await walletFixture({ over: { clientFor: crypto.clientFor } })
     fixture.auto.answer = 'reject'
     await fixture.call('ETH_0_1', 'signMessage', [bytes], { tab: fixture.newTab(1) }).catch(() => undefined)
     expect(shapes).toEqual([true])
