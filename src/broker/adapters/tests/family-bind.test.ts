@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bindFamilies } from '../family-bind.js'
+import type { BindScope } from '../../../contracts/index.js'
 
 // The pairing rule under `family: 'both'`, against a fake opener: the two
 // cases a real machine cannot be made to produce on demand (no IPv6, a port
@@ -102,7 +103,7 @@ describe('bindFamilies', () => {
 
   it("this origin's own IPv4 socket on every interface excuses a taken 127.0.0.1 only where it keeps others off that address", async () => {
     const taken = (): ReturnType<typeof fake> => fake((address) => address === '127.0.0.1' ? 'EADDRINUSE' : undefined)
-    const asked = { ranges: [{ lo: 5000, hi: 5000 }], family: 'ipv6', scope: 'network', signal: never, ownsIpv4: () => 'network' } as const
+    const asked = { ranges: [{ lo: 5000, hi: 5000 }], family: 'ipv6', scope: 'network', signal: never, ownsIpv4: (): BindScope => 'network' } as const
     expect((await bindFamilies({ ...asked, anyKeepsLoopback: true, ...taken() })).port).toBe(5000)
     await expect(bindFamilies({ ...asked, anyKeepsLoopback: false, ...taken() })).rejects.toMatchObject({ code: 'limit', platformCode: 'EADDRINUSE' })
   })

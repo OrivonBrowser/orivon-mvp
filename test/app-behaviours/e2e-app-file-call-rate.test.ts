@@ -54,8 +54,11 @@ it('[app:file-calls-past-the-rate-wait] a burst of file calls past the rate is a
     // A page that leaves while its opens wait: its files are closed once, as it goes, so none may be opened after that.
     await pageCall(server, view, async () => {
       const fs = (window as unknown as { orivon: { fs: { open: (path: string, flags: string) => Promise<unknown> } } }).orivon.fs
-      for (let i = 0; i < 1_800; i++) void fs.open('d/a', 'r').catch(() => {})
-      setTimeout(() => { location.href = 'about:blank' }, 200)
+      // Started after this call has answered, which the page leaving would end.
+      setTimeout(() => {
+        for (let i = 0; i < 1_800; i++) void fs.open('d/a', 'r').catch(() => {})
+        setTimeout(() => { location.href = 'about:blank' }, 100)
+      }, 500)
       return true
     })
     await expect.poll(() => view.url(), { timeout: 10_000 }).toBe('about:blank')

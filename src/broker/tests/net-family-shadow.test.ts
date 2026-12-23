@@ -98,7 +98,7 @@ describe("an ipv6 bind on a port another program holds on 127.0.0.1", () => {
     for (const family of ['ipv4', 'ipv6', 'both'] as const) await expect(broker.net.listen(APP, { port, family })).rejects.toMatchObject(TAKEN)
     await expect(broker.net.listen(APP, { port, scope: 'network' })).rejects.toMatchObject(TAKEN)
     await expect(broker.net.listenSecure(APP, { port, cert: tls.leafCert, key: tls.leafKey })).rejects.toMatchObject(TAKEN)
-    expect(broker.web.holdsListenerSync(APP, port)).toBe(false)
+    expect(broker.embed.holdsListenerSync(APP, port)).toBe(false)
 
     await six.close()
     const four = await broker.net.listen(APP, { port })
