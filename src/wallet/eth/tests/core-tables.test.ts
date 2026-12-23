@@ -2,10 +2,18 @@
 // or moved without its row in core fails.
 import { describe, expect, it } from 'vitest'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import * as pins from '../../../../test/support/recorded-coin-pins.js'
+import { MAX_EXPLAINED_PARAMS } from '../../../main/shell/confirm-sheet/confirm-spec.js'
+import { MAX_DATA_BYTES as CORE_DATA_BYTES } from '../../../payments/check-quote.js'
 import { CLAIMED_SELECTORS as CORE_SELECTORS, PINNED_CONTRACTS as CORE_PINS } from '../../../trust/claimed-calls.js'
 import * as evm from '../../../trust/evm-address.js'
 import * as core from '../../../trust/payment-pins.js'
 import { parseAddress, toChecksumAddress } from '../../sign-payloads/eth-address.js'
+import { MAX_DATA_BYTES } from '../../btc/btc-build.js'
+import { HASH_TYPE_REFUSAL_WORDS } from '../../btc/psbt-inspect.js'
+import { MAX_MESSAGE_BYTES } from '../../sign-payloads/eth.js'
+import { MAX_RESOURCES, SIGN_IN_BOUNDS } from '../eth-siwe.js'
+import { MAX_PARAM_ROWS } from '../explained-draw.js'
 import { CLAIMED_SELECTORS, PINNED_CONTRACTS } from '../claimed-selectors.js'
 import { PERMIT2 } from '../eth-known.js'
 import { MULTICALL3, TRANSFER_TOPIC } from '../eth-token-calls.js'
@@ -25,6 +33,17 @@ describe('the lists core holds as literals', () => {
     expect([core.PERMIT2, core.MULTICALL3, core.TRANSFER_TOPIC]).toEqual([PERMIT2, MULTICALL3, TRANSFER_TOPIC])
     expect([core.MAINNET_CHAIN_ID, core.SEPOLIA_CHAIN_ID, core.HOODI_CHAIN_ID]).toEqual([MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID, HOODI_CHAIN_ID])
     expect([...core.TOKEN_CONTRACTS].sort()).toEqual([...new Set(PINNED_TOKENS.map((token) => token.contract.toLowerCase()))].sort())
+  })
+
+  it('pins the tokens the library names, chain by chain, and the bytes a data output carries', () => {
+    expect(core.PINNED_TOKENS).toEqual(PINNED_TOKENS.map(({ chainId, contract, symbol, decimals }) => ({ chainId, contract, symbol, decimals })))
+    expect(CORE_DATA_BYTES).toBe(MAX_DATA_BYTES)
+  })
+
+  it('holds the bounds and words the tests of core write down as the library does, and lists as many parameters on the sheet as the drawing gives', () => {
+    expect([pins.MAX_PARAM_ROWS, pins.MAX_RESOURCES, pins.MAX_MESSAGE_BYTES, pins.HASH_TYPE_REFUSAL_WORDS]).toEqual([MAX_PARAM_ROWS, MAX_RESOURCES, MAX_MESSAGE_BYTES, HASH_TYPE_REFUSAL_WORDS])
+    expect(pins.SIGN_IN_BOUNDS).toEqual(SIGN_IN_BOUNDS)
+    expect(MAX_EXPLAINED_PARAMS).toBe(MAX_PARAM_ROWS)
   })
 
   it('reads an approval as the library does', () => {
