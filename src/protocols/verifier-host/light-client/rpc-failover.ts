@@ -277,9 +277,10 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         if (inTurn || started < order.length || (order.length > 1 && (running === 1 || kind.silence !== undefined))) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
         else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
       }
-      // With an update in hand that can be used, a server silent last time gets only the hedge's time to better it.
+      // A server silent last time is given the hedge's time where there is something better to do: an update in hand that can be used, or another that only asked to be waited for.
+      const suspect = silences.has(endpoint) || options.heldBack?.(endpoint) === true
       const usable = last !== undefined && (kind.settled?.(last.said) ?? false)
-      timer = setTimeout(giveUpIfItPays, usable && silences.has(endpoint) ? Math.min(attemptTimeoutMs, timing.hedgeAfterMs) : attemptTimeoutMs)
+      timer = setTimeout(giveUpIfItPays, kind.silence !== undefined && (usable || limited.size > 0) && suspect ? Math.min(attemptTimeoutMs, timing.hedgeAfterMs) : attemptTimeoutMs)
       const heard = kind.silence === undefined
         ? undefined
         : (): void => {

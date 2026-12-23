@@ -1,6 +1,6 @@
 import { runInThisContext } from 'node:vm'
-import { afterEach, describe, expect, it } from 'vitest'
-import { HELIOS_FRAME, MAX_BROAD_LEAD_MS, MAX_LEAD_MS, clockJump, clockLead, correctedNow, heliosClockLead, installHeliosClock, judgeClock, measureClockLead, operatorOf, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CLOCK_GRACE_MS, HELIOS_FRAME, MAX_BROAD_LEAD_MS, MAX_LEAD_MS, clockJump, clockLead, correctedNow, heliosClockLead, installHeliosClock, judgeClock, measureClockLead, operatorOf, readClocks, resetHeliosClock, setHeliosClockLead } from '../clock.js'
 import type { ClockReading } from '../clock.js'
 
 afterEach(() => { resetHeliosClock() })
@@ -278,6 +278,22 @@ describe('clockJump', () => {
     } finally {
       resetHeliosClock()
       Date.now = real
+    }
+  })
+})
+
+describe('readClocks with a server that says nothing', () => {
+  const answer = (): Response => new Response(null, { headers: { date: new Date().toUTCString() } })
+
+  it('leaves it out a grace after most have answered, and still counts it as asked', async () => {
+    vi.useFakeTimers()
+    try {
+      const reading = readClocks(['https://a.example', 'https://b.example', 'https://c.example'], async (url) => url.startsWith('https://c.') ? await new Promise<Response>(() => {}) : answer())
+      await vi.advanceTimersByTimeAsync(CLOCK_GRACE_MS)
+      const { readings, asked } = await reading
+      expect([readings.length, asked]).toEqual([2, 3])
+    } finally {
+      vi.useRealTimers()
     }
   })
 })
