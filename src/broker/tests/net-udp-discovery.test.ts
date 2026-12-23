@@ -121,7 +121,7 @@ describe('udp.discovery', () => {
     const [first, second] = [await open(broker), await open(broker)]
     for (let i = 0; i < 100; i++) expect(await send(i % 2 === 0 ? first : second, to('224.0.0.251'))).toEqual({ sent: true })
     expect(await send(first, to('224.0.0.251'))).toMatchObject({ code: 'limit' })
-    expect(await send(await broker.net.udpBind(OTHER, { port: 8100, scope: 'network' }), to('224.0.0.251'))).toEqual({ sent: true })
+    expect(await send(await broker.net.udpBind(OTHER, { port: 5353, scope: 'network' }), to('224.0.0.251'))).toEqual({ sent: true })
     now += 1_000
     for (let i = 0; i < 50; i++) expect(await send(second, to('224.0.0.251'))).toEqual({ sent: true })
     expect(await send(second, to('224.0.0.251'))).toMatchObject({ code: 'limit' })
