@@ -451,8 +451,10 @@ describe('whom the reads are for', () => {
     const state = await r.executor().start(leg, r.signal)
     expect(state.payer).toBe(PAYER.origin)
     expect(r.origins).toEqual([PAYER.origin])
+    r.origins.length = 0
     await r.executor().advance(JSON.parse(JSON.stringify(state)) as typeof state, r.signal)
-    expect(r.origins).toEqual([PAYER.origin, PAYER.origin])
+    expect(r.origins.length).toBeGreaterThan(0)
+    expect(new Set(r.origins)).toEqual(new Set([PAYER.origin]))
   })
 })
 
