@@ -385,6 +385,14 @@ describe('a held send whose fate the Crypto tells', () => {
     expect(await overCoins(w)).toMatchObject({ txid: 'signed' })
   })
 
+  it('has arrived when a node says it spent its own coin, though no node lists it: nothing is signed from other coins', async () => {
+    const w = told(answer({ state: 'none', proven: false, by: A.txid }))
+    expect(await caught(overCoins(w))).toMatchObject({ arrived: true, reason: ARRIVED_REFUSAL })
+    expect(w.signs).toEqual([])
+    expect(w.builds).toHaveLength(1)
+    expect(heldIds(w)).toEqual([A.txid])
+  })
+
   it('has said nothing of itself when it does not answer, or names no spender', async () => {
     for (const looked of [...SILENT, answer({ state: 'replaced', proven: false } as const), answer({ state: 'none', proven: false } as const)]) {
       const w = told(looked)

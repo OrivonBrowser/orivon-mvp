@@ -17,6 +17,7 @@ import { checkQuotedLeg } from '../../src/payments/check-quote.js'
 import type { LegRequest } from '../../src/payments/types.js'
 import { confirmedLeg, LegError } from '../../src/main/payments/executors/executor.js'
 import type { ConfirmedLeg, LegState } from '../../src/main/payments/executors/executor.js'
+import { rigSource } from '../../src/main/payments/executors/tests/rig-signer.js'
 import { PortError } from '../../src/main/payments/executors/ports.js'
 import type { BtcPort, EthPort, EthReceipt, PaymentPorts } from '../../src/main/payments/executors/ports.js'
 import { createEsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
@@ -163,7 +164,7 @@ const ports: PaymentPorts = {
 }
 
 const facilitator = transferFacilitator({ now: NOW, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await ethPorts.fees(signal), bitcoinFeeRate: async () => 2 })
-const executor = (): ReturnType<typeof directExecutor> => directExecutor({ now: NOW, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports })
+const executor = (): ReturnType<typeof directExecutor> => directExecutor({ now: NOW, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, source: rigSource(() => ports, secp256k1.getPublicKey(key, true)) })
 
 async function confirm (request: LegRequest, destination: string): Promise<ConfirmedLeg> {
   const [quoted] = await facilitator.quote(request)
