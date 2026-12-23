@@ -233,6 +233,26 @@ deb:
   # not a guess -- "net" would be the wrong adjacent category (network clients/tools
   # generally, not browsers specifically).
 
+  # electron-builder's own list, plus libgbm1 and libasound2, which Electron links and neither GTK nor NSS brings in:
+  # without them the program does not start on a system that does not have them already. libglib2.0-bin holds
+  # `gsettings`, which reads a GNOME desktop's proxy: unread, no `.eth` page opens.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libgbm1
+    - libasound2t64 | libasound2
+    - libglib2.0-bin
+
+  # electron-builder's script, except that the sandbox helper is always setuid root (build/linux/after-install.tpl).
+  afterInstall: build/linux/after-install.tpl
+
   # The installed entry's right-click menu in a dock or taskbar (a freedesktop "desktop action").
   # Under `deb`, never `linux`: a `linux.desktop` is shared by reference with every target's options, so the
   # actions would also land in the AppImage's entry, whose `Exec` is AppRun, and an action naming /opt/Orivon
