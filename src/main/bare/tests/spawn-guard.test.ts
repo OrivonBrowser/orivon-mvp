@@ -23,6 +23,9 @@ const MAY_START_PROGRAMS = [
   'bare/bare-process.ts', // the Bare worker's process, the one that runs an app's code
   'launch/peer-spawn.ts', // a second Orivon of the same install
   'launch/private-session.ts', // a private window's own Orivon
+  'native/process-kill.ts', // the system's tool that ends a declared program and its children
+  'native/refuse-while.ts', // the system's tool that reads whether a managed policy refuses a declared program
+  'native/start-program.ts', // a program an integration declared and the person allowed, found and judged first
   'network/default-gateway.ts', // the system's tool that prints the routing table
   'os/default-browser-runner.ts', // the system's tool that sets the default browser
   'os/linux-link-handler.ts', // the system's tool that names the program a link scheme opens
