@@ -113,6 +113,3 @@ describe('the update question', () => {
     expect(linesOf(made.asked[0]?.choices?.[0]?.detail).at(-1)).toBe('Site score says: "It cannot work without it now."')
   })
 })
-
-describe('what the browser asks itself', () => {
-})
