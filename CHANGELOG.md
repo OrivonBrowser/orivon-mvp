@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- On Windows computers whose policy blocks the registry editing tools, `.eth` names never opened: the proxy settings are now read through PowerShell there.
 - A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
 
 ### Changed for apps
