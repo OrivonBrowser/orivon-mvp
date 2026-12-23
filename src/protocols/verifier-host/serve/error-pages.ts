@@ -226,6 +226,24 @@ export interface IntegrationSays {
 
 const SOON_SECONDS = 61
 
+/** What a page that may pass says instead while the system's proxy asks for a sign-in nobody has given: nothing Orivon asks the network for gets through. */
+export const PROXY_ASKS_PAGE = { title: 'Your proxy asks for a sign-in', lead: 'This computer reaches the internet through a proxy that wants a username and password, and Orivon has none for it. Until you sign in, Orivon cannot get what it needs to check this site, so nothing from it is shown.' } as const
+
+/** The page for a failure while the proxy asks, or undefined for one that a sign-in would not change. No reload of its own: the shell loads the page again once the person has signed in, and its button is a load that has them asked again. */
+export function renderProxyAsksPage (page: ErrorPage, shown: string): { status: number, html: string } | undefined {
+  if (!MAY_PASS.has(page)) return undefined
+  const { title, lead } = PROXY_ASKS_PAGE
+  return { status: PAGES[page].status, html: document(title, '', `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p><a class="retry" id="sign-in-to-proxy" href="">Sign in to the proxy</a></p>`) }
+}
+
+function document (title: string, head: string, body: string): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">${head}<title>${escapeHtml(title)}</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;overflow-wrap:anywhere}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.says q{font-style:normal}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
+<body>${body}</body></html>
+`
+}
+
 export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = [], says?: IntegrationSays, installed?: InstalledRows, reloadAfter?: number): { status: number, html: string } {
   const { status, title } = PAGES[page]
   const lead = page === 'unsupported' ? unsupportedLead(records, installed) ?? PAGES[page].lead : PAGES[page].lead
@@ -243,10 +261,6 @@ export function renderErrorPage (page: ErrorPage, shown: string, detail: string,
   // Its name, its site and its words are text the integration chose, so each is escaped and none can be taken for the browser's own lead.
   const from = says?.site === undefined ? '' : ` from <strong>${escapeHtml(says.site)}</strong>`
   const said = says === undefined ? '' : `<p class="says">The integration <strong>${escapeHtml(says.name)}</strong>${from} says: <q>${escapeHtml(says.said)}</q></p>`
-  const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">${refresh}<title>${escapeHtml(title)}</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;overflow-wrap:anywhere}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.says q{font-style:normal}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
-<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${said}${listed}${sources}${waits}${retry}</body></html>
-`
-  return { status, html }
+  const body = `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${said}${listed}${sources}${waits}${retry}`
+  return { status, html: document(title, refresh, body) }
 }

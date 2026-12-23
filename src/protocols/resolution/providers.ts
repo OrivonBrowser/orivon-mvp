@@ -80,6 +80,12 @@ export interface GatheredFile {
   readonly contentType?: string
   /** The body is a listing the protocol made of a directory's entries, not bytes of a file: served whole, in full or not at all, under a policy that forbids script and loads. With `servedPath` ending in `/`, a request for the form without the slash is only redirected, and `body` may be empty. */
   readonly listing?: true
+  /** An answer a site's own rule or error page asks for (a redirect's 3xx, a 404, 410 or 451 with its page) instead of 200. */
+  readonly status?: number
+  /** Where a redirect leads: a path of this site, or the full address its rule names. With a 3xx `status`, and an empty body. */
+  readonly location?: string
+  /** The site's own rule chose this file for another path: the address stays as asked, so no slash redirect follows from `servedPath`. */
+  readonly rewritten?: true
   /** Only bytes that were checked against their hash before being yielded, unless the site's `ddoc()` reports `unchecked`: then the bytes are the source's word. */
   readonly body: AsyncIterable<Uint8Array>
   /** The status the content answers with, for a protocol whose pages say it (a 404 page of its own, a redirect). Absent: 200. Any other than 200 is served whole, with no range. */

@@ -16,7 +16,7 @@ import type { IpfsLimits } from '../library/limits.js'
 import { memorySequenceStore } from '../library/ipns.js'
 import type { SequenceStore } from '../library/ipns.js'
 import type { DataGatherer, GatheredFile } from '../../../protocols/resolution/providers.js'
-import { ResolutionError } from '../../../protocols/resolution/records.js'
+import { ResolutionError, SiteFileError } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { addressPointer, addressSpelling, addressTarget } from '../reader/address-resolver.js'
@@ -107,14 +107,21 @@ const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupport
 function problemOf (error: unknown): unknown {
   const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
   if (problem === undefined) throw error
-  return { mountId: null, identity: null, problem, detail: clip((error as ResolutionError).message) }
+  return { mountId: null, identity: null, problem, detail: clip(wordsFor(error as ResolutionError)) }
+}
+
+/** A failure as the person is told it; what each source answered goes to the log. */
+function wordsFor (error: ResolutionError): string {
+  if (error.plain === undefined) return error.message
+  console.warn(`[ipfs] a load failed: ${error.plain.log}`)
+  return error.plain.page
 }
 
 /** A read that asks for no bytes: nothing is held but the answer's entry, when there is one. */
 const bare = (status: number): { status: number, headers: never[], size: null, bytes: Uint8Array, end: true } => ({ status, headers: [], size: null, bytes: new Uint8Array(), end: true })
 
 /** What a read answers when the bytes it read fail their check: no byte, a 502, and the words of what failed. */
-const lied = (error: ResolutionError): unknown => ({ ...bare(502), problem: 'unverifiable', detail: clip(error.message) })
+const lied = (error: ResolutionError): unknown => ({ ...bare(502), problem: 'unverifiable', detail: clip(wordsFor(error)) })
 
 /** The entries of a folder, or what a path is, as the contract words them. */
 const entryOfFolder = (found: FolderEntries): unknown => ({ kind: found.kind, entries: found.entries.map(({ name, kind, size }) => ({ name, kind, size })), more: found.more })
@@ -218,7 +225,9 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const nodeFailure = (error: unknown, signal: AbortSignal): unknown => {
     if (signal.aborted) return new ResolutionError('unavailable', `${NODE_NAME} did not find this site in time`)
     if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') return error
-    return new ResolutionError('unavailable', `${NODE_NAME} could not load this site: ${error.message}`)
+    const failed = new ResolutionError('unavailable', `${NODE_NAME} could not load this site: ${error.message}`)
+    if (error.plain !== undefined) failed.plain = { page: `${NODE_NAME} could not load this site. ${error.plain.page}`, log: error.plain.log }
+    return failed
   }
 
   const pins = createKeptPins({ fetch, endpoint: options.node ?? NODE_ENDPOINT })
@@ -270,6 +279,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         return await answerOf(file, where, String(query), from, count, held.sizes, key)
       } catch (error) {
         if (!(error instanceof ResolutionError)) throw error
+        if (error instanceof SiteFileError) return siteFilePage(error, from, count)
         if (error.failure === 'unverifiable') return lied(error)
         if (error.failure !== 'not-found') throw error
         // A path the content does not hold is a bare 404: the words a page reads of a missing file are the browser's, never bytes that look like content.
@@ -372,14 +382,35 @@ async function collect (body: AsyncIterable<Uint8Array>, limit: number): Promise
   return joined.length > limit ? joined.subarray(0, limit) : joined
 }
 
+/** Where a site's own redirect sends a read: the request's query goes with it, the person's values over the rule's (the specification's precedence). */
+function redirectTarget (location: string, query: string): string {
+  const relative = location.startsWith('/')
+  const to = new URL(location, 'https://site.invalid')
+  const asked = new URLSearchParams(query)
+  for (const key of new Set(asked.keys())) {
+    to.searchParams.delete(key)
+    for (const value of asked.getAll(key)) to.searchParams.append(key, value)
+  }
+  return relative ? `${to.pathname}${to.search}${to.hash}` : to.href
+}
+
+/** The page a read answers when a file the site gives to say how it is served does not read: the site's fault, never taken for content. */
+function siteFilePage (error: SiteFileError, offset: number, count: number): unknown {
+  const text = (value: string): string => value.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
+  const whole = new TextEncoder().encode(`<!doctype html><meta charset="utf-8"><title>This site has a mistake in it</title><h1>This site has a mistake in it</h1><p>A file this site uses to say how it should be served cannot be read, so this address cannot be answered.</p><p>${text(error.message)}</p>`)
+  const bytes = whole.subarray(offset, offset + count)
+  return { status: 500, headers: [{ name: 'content-type', value: 'text/html; charset=utf-8' }, { name: 'content-security-policy', value: "default-src 'none'" }], size: whole.length, bytes, end: offset + bytes.length >= whole.length }
+}
+
 /** One read's answer from a gathered file: a slice of a sized file; a listing, a redirect or any other status whole. */
 async function answerOf (file: GatheredFile, path: string, query: string, offset: number, count: number, sizes: Map<string, number>, key: string): Promise<unknown> {
   const status = file.status ?? 200
+  if (file.location !== undefined) return { status, headers: [{ name: 'location', value: redirectTarget(file.location, query) }], size: 0, bytes: new Uint8Array(), end: true }
   const type = file.headers?.['content-type'] ?? file.contentType ?? (file.listing === true ? 'text/html; charset=utf-8' : contentTypeFor(file.servedPath))
   const headers = [{ name: 'content-type', value: type }, ...Object.entries(file.headers ?? {}).filter(([name]) => name !== 'content-type').map(([name, value]) => ({ name, value }))]
   if (file.listing === true) {
     // The form of a folder's address without its closing slash is only redirected; its listing carries no script and loads nothing.
-    if (file.servedPath.endsWith('/') && !path.endsWith('/')) return { status: 301, headers: [{ name: 'location', value: `${path}/${query === '' ? '' : `?${query}`}` }], size: 0, bytes: new Uint8Array(), end: true, listing: true }
+    if (file.rewritten !== true && file.servedPath.endsWith('/') && !path.endsWith('/')) return { status: 301, headers: [{ name: 'location', value: `${path}/${query === '' ? '' : `?${query}`}` }], size: 0, bytes: new Uint8Array(), end: true, listing: true }
     headers.push({ name: 'content-security-policy', value: "default-src 'none'" })
   }
   if (file.listing === true || status !== 200) {

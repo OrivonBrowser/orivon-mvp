@@ -74,7 +74,14 @@ function randomId (): string {
 const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused' | 'unverifiable'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'unverifiable', 'invalid-name': 'refused' }
 
 /** What a read answers when the chunks it read fail their address: no byte, a 502, and the words of what failed, never a thrown error. */
-const lied = (error: ResolutionError): object => ({ status: 502, headers: [], size: null, bytes: new Uint8Array(), end: true, problem: 'unverifiable', detail: clip(error.message) })
+const lied = (error: ResolutionError): object => ({ status: 502, headers: [], size: null, bytes: new Uint8Array(), end: true, problem: 'unverifiable', detail: clip(wordsFor(error)) })
+
+/** A failure as the person is told it; what each source answered goes to the log. */
+function wordsFor (error: ResolutionError): string {
+  if (error.plain === undefined) return error.message
+  console.warn(`[swarm] a load failed: ${error.plain.log}`)
+  return error.plain.page
+}
 
 interface Mounted {
   readonly site: SwarmSite
@@ -139,7 +146,9 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
   const nodeFailure = (error: unknown, signal: AbortSignal): unknown => {
     if (signal.aborted) return new ResolutionError('unavailable', `${SWARM_SOURCE_NAME} did not find this site in time`)
     if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') return error
-    return new ResolutionError('unavailable', `${SWARM_SOURCE_NAME} could not load this site: ${error.message}`)
+    const failed = new ResolutionError('unavailable', `${SWARM_SOURCE_NAME} could not load this site: ${error.message}`)
+    if (error.plain !== undefined) failed.plain = { page: `${SWARM_SOURCE_NAME} could not load this site. ${error.plain.page}`, log: error.plain.log }
+    return failed
   }
 
   return {
@@ -170,7 +179,7 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
       } catch (error) {
         const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
         if (problem === undefined) throw error
-        return { mountId: null, identity: null, problem, detail: clip((error as ResolutionError).message) }
+        return { mountId: null, identity: null, problem, detail: clip(wordsFor(error as ResolutionError)) }
       }
     },
 
