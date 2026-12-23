@@ -73,7 +73,7 @@ nothing, and knows nothing of how a name is resolved or read from an address.
 `functions` follows the reasoning of `parseNames`: a form a provider adds later must not hide the level from an older client, so a function this
 reader cannot read leaves that function unexplained and every other function and the level as they were, and a list that is not a list, or holds more
 than 64, is ignored whole. Each skip is returned as a fixed word, which the client logs with the provider's name and nothing the provider sent. This folder
-imports no hashing, so whether a selector is the hash of its signature is checked where a call is decoded (`../packages/coin-lib/eth/`); what is checked here
+has no hashing, so whether a selector is the hash of its signature is checked by the decoder (`../packages/coin-lib/eth/`); what is checked here
 is the shape, which is also why the signature grammar is read here in full: the sentence's placeholders and the one name for each top-level type depend on it.
 Two entries that list one selector are both skipped, whether or not the other can be read, because a provider that lists a form this reader cannot read may mean
 the same function twice. An entry with a key the reader does not know is kept and marked (`unknownKey`) rather than skipped: it still explains, but the
@@ -91,7 +91,7 @@ A provider that judged and does not list the hash is `unconfirmed` even while an
 reads the list (`riskOfCall` takes the answers alone); a test of each pins that, so a later reader of a confirmed declaration cannot lower a risk through this field.
 
 **`evmcodeFor` takes the code-shape hash, never the code** ([`operation-subject.ts`](operation-subject.ts)). The identifier of a per-person copy is the keccak-256 of
-the 45 bytes of the minimal proxy a copy starts with, or of the whole code of any other contract. This folder imports no hashing, so
+the 45 bytes of the minimal proxy a copy starts with, or of the whole code of any other contract. This folder has no hashing, so
 [`code-shape.ts`](../packages/wallet/eth/told/code-shape.ts) holds the proxy rule and the hash, and a plain contract's account-proof code hash serves as it is, with
 no need to fetch the code. `evmcodeFor` is pure over that hash and the 32-byte word of the implementation slot, and fails closed: no identifier for a hash that
 is no code's (none, the hash of no code, zero), for a word that is not an address, or for a chain this build has no subject for.

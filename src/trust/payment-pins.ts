@@ -5,7 +5,7 @@ export const MAINNET_CHAIN_ID = 1
 export const SEPOLIA_CHAIN_ID = 11155111
 export const HOODI_CHAIN_ID = 560_048
 
-const CHAIN_TITLES: ReadonlyMap<number, string> = new Map([[MAINNET_CHAIN_ID, 'Ethereum'], [SEPOLIA_CHAIN_ID, 'Sepolia (test network)'], [HOODI_CHAIN_ID, 'Hoodi (test network)']])
+const CHAIN_TITLES: ReadonlyMap<number, string> = new Map([[MAINNET_CHAIN_ID, 'the main network'], [SEPOLIA_CHAIN_ID, 'the Sepolia test network'], [HOODI_CHAIN_ID, 'the Hoodi test network']])
 
 /** A network core runs a node for, as a sentence names it; `network <id>` for any other. */
 export const chainTitle = (chainId: number): string => CHAIN_TITLES.get(chainId) ?? `network ${String(chainId)}`
