@@ -23,7 +23,7 @@ function world () {
     store, savedProxy: '', savedKind: 'nym', isolationSecret: new Uint8Array(32).fill(7),
     systemProxyApplies: () => proxied,
     onSystemProxyChange: (listener) => { changed.push(listener); return () => {} },
-    integrationBroker: () => ({ revokeIntegrations: async (match) => { revoked.push(match) } }),
+    integrationBroker: () => ({ revokeIntegrations: async (match) => { if (match !== undefined) revoked.push(match) } }),
     electron: { isApp: () => false, broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
   })
   closers.push(async () => { await routes.hub.dispose() })
