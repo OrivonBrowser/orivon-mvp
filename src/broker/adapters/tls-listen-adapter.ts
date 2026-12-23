@@ -28,7 +28,8 @@ import type { CloseReason } from '../handles/handle-contracts.js'
 import type { AcceptedSecureDialed, ListenSecure, SecureListenTls, TlsServerFacts } from '../secure-listen-contracts.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import { probeCredentials } from './credential-probe.js'
-import { bindTcpServer, destroySocket, guardWaiting, resetIncoming } from './node-adapters.js'
+import { bindTcpServer, closeServer, destroySocket, guardWaiting, resetIncoming } from './node-adapters.js'
+import { withoutZone } from './family-bind.js'
 import { authorizationErrorOf } from './tls-adapter.js'
 import { toPeerCertificate } from './tls-peer-certificate.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
@@ -258,7 +259,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
   const maxPerAddress = tuning.maxPerAddress ?? MAX_PENDING_PER_ADDRESS
   const capsLoopback = tuning.capsLoopback === true
 
-  return async (ranges, signal, scope, tls) => {
+  return async (ranges, signal, scope, tls, family) => {
     // Before the main thread loads them: what takes longer than the deadline to decrypt never reaches it.
     const probe = await probeCredentials(tls, tuning.credentialMs === undefined ? {} : { deadlineMs: tuning.credentialMs })
     if (!probe.loads) throw credentialsRefusal(tls, { code: probe.code })
@@ -267,7 +268,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     // A boolean, so no handler below keeps `tls`, and with it the key and the passphrase, alive for the listener's life.
     const readCertificateFromHandshake = tls.cert === undefined
     // Paused: a byte read here, before the TLS layer owns the handle, would be one the handshake never sees.
-    const { server: bound, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true })
+    const { servers, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true }, family)
 
     const accepts = createAcceptQueue<Established, AcceptedSecureDialed>(wrapEstablished)
     const waiting: Socket[] = []
@@ -308,7 +309,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     }
 
     function handshake (raw: Socket): void {
-      peers.set(raw, { remoteAddress: raw.remoteAddress ?? '', remotePort: raw.remotePort ?? 0, localAddress: raw.localAddress ?? '', localPort: raw.localPort ?? 0 })
+      peers.set(raw, { remoteAddress: withoutZone(raw.remoteAddress ?? ''), remotePort: raw.remotePort ?? 0, localAddress: withoutZone(raw.localAddress ?? ''), localPort: raw.localPort ?? 0 })
       let settled = false
       const attempt: Attempt = {
         raw,
@@ -356,7 +357,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       startWaiting()
     })
 
-    bound.on('connection', (raw) => {
+    const take = (raw: Socket): void => {
       if (accepts.ended) { resetIncoming(raw); return }
       if ((capsLoopback || !isLoopbackPeer(raw.remoteAddress)) && pendingFrom(raw.remoteAddress) >= maxPerAddress) {
         failed += 1
@@ -371,7 +372,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       })
       waiting.push(raw)
       startWaiting()
-    })
+    }
 
     /** Every connection still in the listener's hands: the plain listener's reset of what is queued, plus the handshakes. */
     function teardown (reason: CloseReason): void {
@@ -380,7 +381,10 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       for (const attempt of [...handshaking]) attempt.cancel()
       tlsServer.close()
     }
-    bound.on('error', () => { teardown('failed') })
+    for (const bound of servers) {
+      bound.on('connection', take)
+      bound.on('error', () => { teardown('failed') })
+    }
 
     return {
       localAddress: address.address,
@@ -389,7 +393,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       destroy: async (reason) => {
         // Not skipped once ended: a failure of the bound server ends the queue (`teardown`) and leaves the port listening.
         if (!accepts.ended) teardown(reason)
-        await new Promise<void>((resolve) => { bound.close(() => resolve()) })
+        await Promise.all(servers.map(closeServer))
       },
       facts: (): TlsServerFacts => {
         const subject = served ?? servedByHandshake

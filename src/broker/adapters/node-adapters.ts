@@ -12,12 +12,11 @@ import type { AddressInfo, Server, ServerOpts, Socket } from 'node:net'
 import type { CloseReason } from '../handles/handle-contracts.js'
 import type { Dial, DialedSocket, Listen } from '../broker-contracts.js'
 import type { PortRange } from '../policy/bind.js'
-import { bindAddressFor } from '../policy/bind-scope.js'
-import { countPorts, portAt, randomStart } from './port-pick.js'
+import { bindFamilies, withoutZone } from './family-bind.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import type { Resolver } from '../policy/connect.js'
 import { fail, isOrivonErrorLike } from '../errors.js'
-import type { BindScope, LookupAddress } from '../../contracts/index.js'
+import type { BindScope, IpFamily, LookupAddress } from '../../contracts/index.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
 import { raceAddresses } from './staggered-dial.js'
 
@@ -213,9 +212,6 @@ export const dialTcp: Dial = async (addresses, port, signal) => await raceAddres
   }
 )
 
-/** How many ports to try inside the granted ranges before giving up. Matches bindUdp's own bound. */
-const LISTEN_BIND_ATTEMPTS = 64
-
 /**
  * Wraps a just-accepted raw socket the same way `dialOne` wraps a dialled
  * one -- same ./socket-streams.ts construction, same `destroySocket` close
@@ -229,9 +225,9 @@ export function wrapAccepted (socket: Socket): DialedSocket {
   return {
     readable: socketReadable(socket),
     writable: socketWritable(socket),
-    remoteAddress: socket.remoteAddress ?? '',
+    remoteAddress: withoutZone(socket.remoteAddress ?? ''),
     remotePort: socket.remotePort ?? 0,
-    localAddress: socket.localAddress ?? '',
+    localAddress: withoutZone(socket.localAddress ?? ''),
     localPort: socket.localPort ?? 0,
     setNoDelay: async (on) => { socket.setNoDelay(on) },
     setKeepAlive: async (on, initialDelayMs) => { socket.setKeepAlive(on, initialDelayMs) },
@@ -255,66 +251,45 @@ function listenOne (server: Server, port: number, address: string): Promise<void
     const cleanup = (): void => { server.removeListener('error', onError) }
     const onError = (error: Error): void => { cleanup(); reject(error) }
     server.once('error', onError)
-    server.listen(port, address, () => { cleanup(); resolve() })
+    const listening = (): void => { cleanup(); resolve() }
+    if (address.includes(':')) server.listen({ port, host: address, ipv6Only: true }, listening)
+    else server.listen(port, address, listening)
   })
 }
 
 /**
- * Binds a listening socket inside `ranges` and nowhere else, picking the
- * port at random within them for the same reason `bindUdp` does (A88).
- * `scope` picks the interface (`bindAddressFor`): `'local'` is `127.0.0.1`
- * and only `'network'` is `0.0.0.0`. Shared by `listenTcp` and
+ * Binds listening sockets inside `ranges` and nowhere else, on one port for
+ * every address `scope` and `family` name (./family-bind.ts), with the same
+ * meanings `bindUdp` gives them. `servers` holds one, or two under `'both'`;
+ * the caller takes connections from each. Shared by `listenTcp` and
  * ./tls-listen-adapter.ts's secure listener, which differ only in what they
  * do with each connection.
- *
- * IPv4 ONLY IN v0, matching `bindUdp`'s own scope note: nothing in the
- * corpus specifies dual-stack for a listening socket either, and IPv4
- * keeps this half of `net.*` consistent with the other.
  */
 export async function bindTcpServer (
   ranges: readonly PortRange[],
   signal: AbortSignal,
   scope: BindScope,
-  serverOptions: ServerOpts = {}
-): Promise<{ readonly server: Server, readonly address: AddressInfo }> {
-  if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
-  const total = countPorts(ranges)
-  if (total === 0) throw fail('internal', 'no granted port ranges to listen within')
-  const bindAddress = bindAddressFor(scope)
+  serverOptions: ServerOpts = {},
+  family: IpFamily = 'ipv4'
+): Promise<{ readonly servers: readonly Server[], readonly address: Pick<AddressInfo, 'address' | 'port'> }> {
+  const { sockets, address, port } = await bindFamilies<Server>({
+    ranges,
+    family,
+    scope,
+    signal,
+    open: async (at, chosen) => {
+      const server = createServer(serverOptions)
+      await listenOne(server, chosen, at)
+      return server
+    },
+    close: closeServer
+  })
+  return { servers: sockets, address: { address, port } }
+}
 
-  let server: Server | undefined
-  let lastError: unknown
-  const start = randomStart(total)
-  const attempts = Math.min(LISTEN_BIND_ATTEMPTS, total)
-  for (let attempt = 0; attempt < attempts && !signal.aborted; attempt += 1) {
-    const candidate = createServer(serverOptions)
-    try {
-      await listenOne(candidate, portAt(ranges, (start + attempt) % total), bindAddress)
-      server = candidate
-      lastError = undefined
-      break
-    } catch (error) {
-      lastError = error
-    }
-  }
-
-  if (signal.aborted) {
-    if (server !== undefined) await new Promise<void>((resolve) => { server!.close(() => resolve()) })
-    throw fail('revoked', 'the grant authorising this listen was withdrawn')
-  }
-  if (server === undefined) {
-    // 'limit', not 'unreachable': every port the grant covers is taken,
-    // which is a resource exhaustion the app can act on -- matching
-    // bindUdp's own reasoning for the UDP sibling of this failure.
-    throw fail('limit', 'no free port in the granted range', undefined, errnoCode(lastError))
-  }
-
-  const address = server.address()
-  if (address === null || typeof address === 'string') {
-    server.close()
-    throw fail('internal', 'a listening TCP server reported no address')
-  }
-  return { server, address }
+/** Stops `server` listening; a server already closed counts as stopped. */
+export async function closeServer (server: Server): Promise<void> {
+  await new Promise<void>((resolve) => { server.close(() => resolve()) })
 }
 
 /**
@@ -357,23 +332,25 @@ export function guardWaiting (socket: Socket, onClose: () => void): void {
  * `Listen` over real TCP: `bindTcpServer`'s listener, each connection
  * queued raw for the app's next read.
  */
-export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope) => {
-  const { server: bound, address } = await bindTcpServer(ranges, signal, scope)
+export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, family) => {
+  const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, family)
   const accepts = createAcceptQueue<Socket, DialedSocket>(wrapAccepted)
 
-  bound.on('connection', (socket) => {
-    // A read already waiting takes it at once, with no queue to bound.
-    if (accepts.ended || (!accepts.reading && accepts.size >= LISTEN_ACCEPT_QUEUE_LIMIT)) { resetIncoming(socket); return }
-    if (!accepts.reading) guardWaiting(socket, () => { accepts.drop(socket) })
-    accepts.push(socket)
-  })
-  // The listening socket itself dying underneath us (EMFILE on a later
-  // accept, for instance) must not vanish silently -- every waiter, and
-  // every future accept(), is failed the same way an explicit destroy()
-  // would fail them, per outcomeFor('failed').
-  bound.on('error', () => {
-    for (const queued of accepts.end('failed')) resetIncoming(queued)
-  })
+  for (const bound of servers) {
+    bound.on('connection', (socket) => {
+      // A read already waiting takes it at once, with no queue to bound.
+      if (accepts.ended || (!accepts.reading && accepts.size >= LISTEN_ACCEPT_QUEUE_LIMIT)) { resetIncoming(socket); return }
+      if (!accepts.reading) guardWaiting(socket, () => { accepts.drop(socket) })
+      accepts.push(socket)
+    })
+    // A listening socket dying underneath us (EMFILE on a later accept, for
+    // instance) must not vanish silently -- every waiter, and every future
+    // accept(), is failed the same way an explicit destroy() would fail them,
+    // per outcomeFor('failed').
+    bound.on('error', () => {
+      for (const queued of accepts.end('failed')) resetIncoming(queued)
+    })
+  }
 
   async function destroy (reason: CloseReason): Promise<void> {
     // Never delivered to the app as a handle, so there is nothing here a
@@ -382,7 +359,7 @@ export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, sc
     // raw connection is reset regardless of `reason`.
     for (const socket of accepts.end(reason)) resetIncoming(socket)
     // Closed even when the queue had already ended: the server's own failure ends it and leaves the port listening.
-    await new Promise<void>((resolve) => { bound.close(() => resolve()) })
+    await Promise.all(servers.map(closeServer))
   }
 
   return { localAddress: address.address, localPort: address.port, accept: accepts.accept, destroy }

@@ -1,0 +1,90 @@
+// Picking one port and opening it on every IP version a bind asked for, for
+// the UDP and TCP adapters alike. `'both'` is two sockets on one port, each of
+// one version (IPv6 ones are IPv6-only), never one dual-stack socket: an IPv4
+// peer then arrives on an IPv4 socket under its ordinary address, and no
+// mapped `::ffff:` form reaches a rule written for IPv4.
+
+import type { BindScope, IpFamily } from '../../contracts/index.js'
+import { bindAddressesFor } from '../policy/bind-scope.js'
+import type { PortRange } from '../policy/bind.js'
+import { errnoOf, fail } from '../errors.js'
+import { countPorts, portAt, randomStart } from './port-pick.js'
+
+/** How many ports to try inside the granted ranges before giving up. */
+export const BIND_ATTEMPTS = 64
+
+/** What a bind of an IPv6 address answers on a machine that has no IPv6. */
+const NO_IPV6: ReadonlySet<string> = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT'])
+
+export interface FamilyBind<S> {
+  readonly ranges: readonly PortRange[]
+  readonly family: IpFamily
+  readonly scope: BindScope
+  readonly signal: AbortSignal
+  /** Opens one socket on `address`:`port`; rejects with the system's error, holding nothing. */
+  readonly open: (address: string, port: number) => Promise<S>
+  readonly close: (socket: S) => Promise<void>
+}
+
+export interface FamilyBound<S> {
+  /** One or two, IPv4 first. */
+  readonly sockets: readonly S[]
+  /** The IPv6 address when one was bound, else the IPv4 one: what a handle reports. */
+  readonly address: string
+  readonly port: number
+}
+
+function revoked (): Error {
+  return fail('revoked', 'the grant authorising this bind was withdrawn')
+}
+
+/**
+ * THE PORT IS PICKED AT RANDOM within the ranges, not sequentially: a
+ * sequential pick gives an app the same port on every run, a cheap
+ * cross-session fingerprint (open-questions.md A88).
+ *
+ * Never returns with only part of what was asked for, except that `'both'` on
+ * a machine without IPv6 is IPv4 alone.
+ */
+export async function bindFamilies<S> ({ ranges, family, scope, signal, open, close }: FamilyBind<S>): Promise<FamilyBound<S>> {
+  if (signal.aborted) throw revoked()
+  const total = countPorts(ranges)
+  if (total === 0) throw fail('internal', 'no granted port ranges to bind within')
+  const addresses = bindAddressesFor(scope, family)
+
+  let lastError: unknown
+  const start = randomStart(total)
+  for (let attempt = 0; attempt < Math.min(BIND_ATTEMPTS, total); attempt += 1) {
+    const port = portAt(ranges, (start + attempt) % total)
+    const sockets: S[] = []
+    let bound = ''
+    let failed = false
+    for (const address of addresses) {
+      try {
+        sockets.push(await open(address, port))
+        bound = address
+      } catch (error) {
+        const code = errnoOf(error)
+        const noIpv6 = address.includes(':') && code !== undefined && NO_IPV6.has(code)
+        if (noIpv6 && family === 'both') continue
+        lastError = error
+        failed = true
+        // No port would do better: say why, rather than "no free port".
+        if (noIpv6 && !signal.aborted) throw fail('unreachable', 'this computer has no IPv6 address to bind', undefined, code)
+      }
+      if (failed || signal.aborted) break
+    }
+    if (!failed && !signal.aborted) return { sockets, address: bound, port }
+    for (const socket of sockets) await close(socket)
+    if (signal.aborted) throw revoked()
+  }
+  // 'limit', not 'unreachable': every port the grant covers is taken, which is
+  // a resource exhaustion the app can act on.
+  throw fail('limit', 'no free port in the granted range', undefined, errnoOf(lastError))
+}
+
+/** An address without the `%zone` the system appends to a link-local one: the zone is a network card's name, which no app is told. */
+export function withoutZone (address: string): string {
+  const zone = address.indexOf('%')
+  return zone === -1 ? address : address.slice(0, zone)
+}

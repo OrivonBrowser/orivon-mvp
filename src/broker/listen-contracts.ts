@@ -1,7 +1,7 @@
 // `orivon.net.listen`'s own broker vocabulary: the listener it injects. Split out of ./broker-contracts.ts by
 // subsystem, as ./secure-dial-contracts.ts was, and re-exported from there. No runtime code.
 
-import type { BindScope } from '../contracts/index.js'
+import type { BindScope, IpFamily } from '../contracts/index.js'
 import type { DestroyResource } from './handles/handle-contracts.js'
 import type { PortRange } from './policy/bind.js'
 import type { DialedSocket } from './broker-contracts.js'
@@ -40,9 +40,10 @@ export interface ListenedServer {
  * header has always anticipated this second caller). An implementation MUST
  * NOT listen outside them, and MUST fail with 'limit' rather than widening
  * when every port in them is taken. `scope` is the interface, as for `Bind`
- * above: `'local'` is loopback only, `'network'` every interface.
+ * above: `'local'` is loopback only, `'network'` every interface; `family`
+ * as for `Bind` too.
  *
  * `signal` fires the instant the grant authorising this listen is revoked
  * while the bind is still in flight, exactly as `Dial`'s and `Bind`'s do.
  */
-export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope) => Promise<ListenedServer>
+export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily) => Promise<ListenedServer>

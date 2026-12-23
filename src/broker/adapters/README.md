@@ -13,7 +13,7 @@ through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp
 **What it depends on.** `node:net`, `node:tls`, `node:worker_threads`, `node:dgram`, `node:dns/promises`, `node:fs`,
 `node:fs/promises`, `node:stream`, [`../broker-contracts.ts`](../broker-contracts.ts),
 [`../policy/connect.ts`](../policy/connect.ts) and
-[`../policy/bind-scope.ts`](../policy/bind-scope.ts), for the address a scope binds.
+[`../policy/bind-scope.ts`](../policy/bind-scope.ts), for the addresses a scope and family bind.
 
 **What it must never import.** `electron`; this layer is the *Node* seam, not the Electron one
 ([`../transport/`](../transport/) is where Electron lives). Nothing here may make a policy
@@ -49,8 +49,16 @@ per-datagram floor enforces both the byte and the count bound (A86). `send` reso
 (A87). The code comments have the arithmetic.
 
 **The interface a bind opens follows its scope, and only `'network'` widens.** `listenTcp` and
-`bindUdp` take the scope the broker chose: `'local'` binds `127.0.0.1`, `'network'` binds
-`0.0.0.0`, and any other value binds loopback. `localAddress` reports what was actually bound.
+`bindUdp` take the scope the broker chose: `'local'` binds `127.0.0.1` or `::1`, `'network'`
+binds `0.0.0.0` or `::`, and any other value binds loopback. `localAddress` reports what was
+actually bound.
+
+**`'both'` is two sockets, one per version, on one port, never one dual-stack socket**
+(`family-bind.ts`). Loopback needs two anyway, and an IPv4 peer then keeps its IPv4 address. One
+handle holds both and counts once against the socket limit.
+
+**A datagram with its own `ttl` is sent alone** (`udp-hop-limit.ts`): the option is per socket
+and read when the packet leaves, after Node's address lookup and any queue.
 
 **Clean closes.** `destroySocket`'s drain deadline and the reason a file's `destroy` has none:
 `CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `node-fs-adapter.ts`'s `openFile` doc.

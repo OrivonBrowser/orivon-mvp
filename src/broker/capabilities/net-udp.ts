@@ -4,7 +4,7 @@
 // (./net-bind-grant.ts). Takes the broker's own state, like ./net.ts, and
 // holds none.
 
-import type { BindScope, Datagram } from '../../contracts/index.js'
+import type { BindScope, Datagram, IpFamily } from '../../contracts/index.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { FailableUdpSocket } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
@@ -14,7 +14,7 @@ import { checkBind } from '../policy/bind.js'
 import { checkConnect } from '../policy/connect.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
-import { bindGrantFor, requestedScope } from './net-bind-grant.js'
+import { bindGrantFor, familyArgument, requestedFamily, requestedScope } from './net-bind-grant.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
 import type { BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
@@ -27,7 +27,7 @@ export interface UdpBindOptions {
   readonly socketAllowance: (origin: string) => number
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<FailableUdpSocket> {
   /**
    * Authorises ONE outbound datagram, then sends it.
    *
@@ -62,6 +62,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     key: string,
     rawSend: BoundUdpSocket['send'],
     datagram: Datagram,
+    family: IpFamily,
     routing: RoutedUdpBinding | undefined
   ): Promise<SendOutcome> {
     const grant = ledger.currentGrant(key, 'udp.send')
@@ -70,7 +71,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const live = deps.routeFor?.(key)
     const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
     if (!direct) {
-      if (routing === undefined || live === undefined) return { sent: false, code: 'denied' }
+      // A route carries no packet's own lifetime, so one that asks for it is refused rather than sent without.
+      if (routing === undefined || live === undefined || datagram.ttl !== undefined) return { sent: false, code: 'denied' }
       const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port)
       return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data) : { sent: false, code: 'denied' }
     }
@@ -101,7 +103,9 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // sending to the name a second time would be a second resolution that
     // could answer differently from the one just checked (policy/connect.ts's
     // header -- the same T12 rule dial() follows).
-    const [address] = decision.addresses
+    // Of the checked literals, one the socket can reach: IPv6 only for an IPv6
+    // socket, else IPv4 first (a `localhost` answer holds one of each).
+    const address = decision.addresses.find((one) => one.includes(':') === (family === 'ipv6')) ?? decision.addresses[0]
     if (address === undefined) return { sent: false, code: 'denied' }
     return await rawSend({ ...datagram, address })
   }
@@ -117,6 +121,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     // The scope picks which grants may authorise the call and which interface
     // `deps.bind` opens (./net-bind-grant.ts).
     const scope = requestedScope(opts.scope, 'net.udpBind')
+    const family = requestedFamily(opts.family, 'net.udpBind')
     // Read once per bind. A route gives no address others can reach, so a
     // routed app binds loopback only.
     const route = deps.routeFor?.(key)
@@ -134,7 +139,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
-        bound = await deps.bind(ranges, signal, scope)
+        bound = await deps.bind(ranges, signal, scope, ...familyArgument(family))
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -168,7 +173,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         localAddress: socket.localAddress,
         localPort: socket.localPort,
         get droppedInbound () { return socket.droppedInbound },
-        send: async (datagram: Datagram) => await authorisedSend(key, socket.send, datagram, routing),
+        send: async (datagram: Datagram) => await authorisedSend(key, socket.send, datagram, family, routing),
         id: entry.id,
         closed: entry.closed,
         close: async (): Promise<void> => { await handleTable.release(key, entry.id) },

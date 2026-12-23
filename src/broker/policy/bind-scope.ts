@@ -1,7 +1,7 @@
 // Which grant may authorise a bind at a given scope, and which interface that
 // scope binds (ADR-0034). Sibling of ./bind.ts, which decides only whether
 // ONE grant's ports cover a port; this decides which grants get asked.
-import type { BindScope, CapabilityKind, Pattern } from '../../contracts/index.js'
+import type { BindScope, CapabilityKind, IpFamily, Pattern } from '../../contracts/index.js'
 import { checkBind } from './bind.js'
 import type { PortRange } from './bind.js'
 
@@ -12,19 +12,31 @@ export type BindFamily = 'tcp.listen' | 'udp.bind'
 export const LOOPBACK_ADDRESS = '127.0.0.1'
 /** The interface a `'network'` bind opens: every one. */
 export const ANY_ADDRESS = '0.0.0.0'
+/** The same two for IPv6. */
+export const LOOPBACK_ADDRESS_6 = '::1'
+export const ANY_ADDRESS_6 = '::'
 
 /** True for exactly `'local'` and `'network'`: a wire value is untrusted, and anything else is refused, never coerced. */
 export function isBindScope (value: unknown): value is BindScope {
   return value === 'local' || value === 'network'
 }
 
+/** True for exactly the three `IpFamily` values, on `isBindScope`'s terms. */
+export function isIpFamily (value: unknown): value is IpFamily {
+  return value === 'ipv4' || value === 'ipv6' || value === 'both'
+}
+
 /**
- * The address to bind for `scope`. ONLY `'network'` widens: any other value,
- * including one a caller typed wrongly, gets loopback, so a mistake here can
- * only ever narrow a socket.
+ * The addresses to bind for `scope` and `family`, IPv4 first. ONLY `'network'`
+ * widens and only `'ipv6'` or `'both'` adds IPv6: any other value, including
+ * one a caller typed wrongly, gets IPv4 loopback, so a mistake here can only
+ * ever narrow a socket. The app names neither address.
  */
-export function bindAddressFor (scope: BindScope): string {
-  return scope === 'network' ? ANY_ADDRESS : LOOPBACK_ADDRESS
+export function bindAddressesFor (scope: BindScope, family: IpFamily = 'ipv4'): readonly string[] {
+  const v4 = scope === 'network' ? ANY_ADDRESS : LOOPBACK_ADDRESS
+  const v6 = scope === 'network' ? ANY_ADDRESS_6 : LOOPBACK_ADDRESS_6
+  if (family === 'ipv6') return [v6]
+  return family === 'both' ? [v4, v6] : [v4]
 }
 
 /**
