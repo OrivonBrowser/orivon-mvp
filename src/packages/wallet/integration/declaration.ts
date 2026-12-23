@@ -67,7 +67,6 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   assets: ETH_ASSETS,
   uses: [
     { code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' },
-    { code: 'ETH_NET_0_1', optional: true, why: 'Sends a payment you confirmed, through your Ethereum nodes.' },
     { code: 'ETH_PRICE_0_1', optional: true, why: 'Shows what your ether is worth in dollars.' }
   ]
 }
@@ -79,7 +78,7 @@ export const BTC_HOST_SCRIPT_PATH = '/btc-host.js'
 export const BTC_HOST_ENTRY = 'btc-host.js'
 /** The code the Bitcoin Crypto reads the chain through: the read functions alone, so it can move no coin. */
 export const BTC_READ_CODE = 'BTC_NET_0_1_READONLY'
-/** The code the Bitcoin Crypto sends a signed transaction through. It can send what the person signed, no more. */
+/** The code a signed Bitcoin transaction is sent through. No Crypto declares it: beside an Account, a code that can send is what keeps its panel from being drawn (`main/integration-host/account-panel.ts`). */
 export const BTC_SEND_CODE = 'BTC_NET_0_1'
 /** The code the dollar figure of a holding is read from. */
 export const BTC_PRICE_CODE = 'BTC_PRICE_0_1'
@@ -97,7 +96,6 @@ export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
   assets: BTC_ASSETS,
   uses: [
     { code: BTC_READ_CODE, optional: true, why: 'Reads your coins, the fee rate and the transactions a payment spends from, from your Bitcoin nodes.' },
-    { code: BTC_SEND_CODE, optional: true, why: 'Sends a payment you have confirmed and signed to your Bitcoin nodes.' },
     { code: BTC_PRICE_CODE, optional: true, why: 'Shows what your bitcoin is worth in dollars.' }
   ]
 }

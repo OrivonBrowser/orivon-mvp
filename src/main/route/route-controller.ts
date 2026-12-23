@@ -30,6 +30,11 @@ export interface RouteController {
   appSessionRegistered: (origin: string, session: RouteSession) => Promise<void>
   /** A website's session of its own: pointed at its front while the website is routed (waiting for it), at the system's proxy while it is not. */
   prepareSite: (origin: string, session: RouteSession) => Promise<void>
+  /**
+   * The session of the pages a website shows inside its own goes under `identity`, and under no other from then on: pointed at its front while it is routed, put back on the system's proxy while it is not, and on a rule that
+   * reaches nothing for undefined, or when it cannot be pointed (which rejects). Its pages take the WebRTC policy of the way, and what they had open ends.
+   */
+  prepareGuest: (identity: string | undefined, session: RouteSession) => Promise<void>
   /** A rule that reaches nothing, for a website's session that could not be pointed: a request there fails, it is never sent direct. */
   confineSite: (session: RouteSession) => Promise<void>
   /** A session in memory pointed at the app's front, for the lookups made about a routed app; undefined when the app is not routed. */
@@ -265,6 +270,42 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     if (origin === SHARED_ORIGIN) appRequests.stop()
   }
 
+  /** Holds WebRTC in `pages` to the proxy while they leave by a route, and lets go of the ones held here once they do not. */
+  function confinePages (pages: readonly RouteContents[], routed: boolean): void {
+    for (const contents of pages) {
+      if (routed) {
+        confined.add(contents)
+        relayPages.routed(contents)
+        contents.setWebRTCIPHandlingPolicy(CONFINED)
+      } else if (confined.has(contents)) {
+        confined.delete(contents)
+        contents.setWebRTCIPHandlingPolicy('default')
+      }
+    }
+  }
+
+  async function prepareGuest (identity: string | undefined, session: RouteSession): Promise<void> {
+    const routed = identity === undefined || hub.isRouted(identity)
+    const pages = (): RouteContents[] => deps.allContents().filter((contents) => !contents.isDestroyed() && contents.session === session)
+    if (routed) confinePages(pages(), true)
+    // The identity it leaves must not point it again when that one's own tunnel moves.
+    for (const sessions of known.values()) sessions.delete(session)
+    claimed.delete(session)
+    try {
+      if (identity !== undefined) await prepare(identity, session)
+    } catch (error) {
+      await confine(session)
+      throw error
+    }
+    if (identity === undefined) {
+      claimed.add(session)
+      await confine(session)
+    }
+    if (!routed) confinePages(pages(), false)
+    relayPages.sync()
+    await within(session.closeAllConnections(), callMs)
+  }
+
   async function apply (origin: string, routed: boolean, cause: RouteChangeCause): Promise<void> {
     // A later change of the same origin is queued behind this one and applies what the setting says now.
     if (hub.isRouted(origin) !== routed) return
@@ -286,16 +327,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
       // What the setting says now, not when this change was queued: a flip back on meanwhile must not be undone.
       await appRequests.point(hub.isRouted(SHARED_ORIGIN))
     }
-    for (const contents of contentsIn(origin, true)) {
-      if (routed) {
-        confined.add(contents)
-        relayPages.routed(contents)
-        contents.setWebRTCIPHandlingPolicy(CONFINED)
-      } else if (confined.has(contents)) {
-        confined.delete(contents)
-        contents.setWebRTCIPHandlingPolicy('default')
-      }
-    }
+    confinePages(contentsIn(origin, true), routed)
     // A session an app's route let go of follows the system again, on the relay's config while it has one.
     relayPages.sync()
     // What was opened before the switch is on the old route (or none), whatever the proxy now says. The sessions are
@@ -362,6 +394,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
       }
     },
     prepareSite: async (origin, session) => { await prepare(origin, session) },
+    prepareGuest,
     confineSite: confine,
     // The session that follows the system is stopped for an instant when it is made (before its maker has marked it), but it sends as the system does, so it is never reported as held.
     tunnelOf: (session) => deps.followsSystem?.(session as RouteSession) === true ? undefined : pointedVia.get(session as RouteSession) ?? (deps.ownProxy?.(session as RouteSession) === true ? 'held' : undefined),

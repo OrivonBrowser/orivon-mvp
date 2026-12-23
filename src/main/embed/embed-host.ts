@@ -20,6 +20,8 @@ import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { requestPartition, withLoadChoice, withoutVerifierMarks, withPartition } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { refusesOwnPort } from '../sessions/own-port-question.js'
+import { decisionOnSession } from '../verifier/session-decision.js'
+import type { AskRouteOf } from '../verifier/session-decision.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
 import { holdUntilSessionSet } from '../route/session-hold.js'
@@ -103,6 +105,21 @@ function resolveViaSession (embedSession: Session): (host: string, url: string) 
   }
 }
 
+/** Resolves once the embed session of an origin leaves the way that origin does (`route/guest-routes.ts`). */
+type FollowEmbedder = (appOrigin: string, embedSession: Session) => Promise<void>
+
+/** How the pages an origin shows leave, read at each request. */
+export interface EmbedRoute {
+  /** Whether the origin's traffic goes by a route: a name is then not looked up on this computer, and the system's proxy is not asked about it. */
+  readonly isRouted: (appOrigin: string) => boolean
+  readonly follow: FollowEmbedder
+  /** The route the front that carries an embed session files its decisions under (`RouteController.askRouteOf`). */
+  readonly askRouteOf: AskRouteOf<Session>
+}
+
+/** An origin on no route, whose embed session follows the system. */
+const NO_ROUTE: EmbedRoute = { isRouted: () => false, follow: async () => {}, askRouteOf: () => ({ route: undefined }) }
+
 /** Tells the app showing guest `guestId` of a window its page asked for or a download it started. */
 interface AppNotifier {
   popup: (guestId: number, detail: EmbedPopup) => void
@@ -118,7 +135,7 @@ interface AppNotifier {
  * listener, except for devices: its device handler answers from the origin
  * alone, so a shown page at the app's origin would be given a device a tab was.
  */
-function configureEmbedSession (embedSession: Session, appOrigin: string, broker: Broker, notify: AppNotifier, isRouted: (appOrigin: string) => boolean, foundNameFence: FoundNameFence): void {
+function configureEmbedSession (embedSession: Session, appOrigin: string, broker: Broker, notify: AppNotifier, { isRouted, follow, askRouteOf }: EmbedRoute, foundNameFence: FoundNameFence): void {
   embedSession.setDevicePermissionHandler(() => false)
   embedSession.on('will-download', (event, item, guest) => {
     // The item is gone from the next tick once cancelled: read it first.
@@ -135,8 +152,9 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
     if (refusesOwnPort(details.url)) { callback({ cancel: true }); return }
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md) and for its own first proxy setting (route/session-hold.ts): before the guard, which looks a named host up.
+    // Then until the session leaves the way the website showing the page does (`route/guest-routes.ts`).
     // A name under a found domain this session does not carry is cancelled once the session is pointed and before the guard, whatever the grant says.
-    holdWhileNetworkServiceRestarts().then(async () => { await holdUntilSessionSet(embedSession) }).then(async () => !(await foundNameFence(embedSession, details)) && await guestRequestAllowed(
+    holdWhileNetworkServiceRestarts().then(async () => { await holdUntilSessionSet(embedSession) }).then(async () => { await follow(appOrigin, embedSession) }).then(async () => !(await foundNameFence(embedSession, details)) && await guestRequestAllowed(
       details.url,
       details.resourceType,
       broker.embed.originsSync(appOrigin),
@@ -168,9 +186,9 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
   embedSession.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, callback) => {
     const host = new URL(details.url).hostname
     if (!ADDRESSES.onIntegrationPath(host)) { callback({ requestHeaders: details.requestHeaders }); return }
-    // This session's front is the name front for an app on no route, which files its decisions on the host's own road, and an app's route's front for a routed app, which files none:
+    // The decision is the one this session's own front filed: the name front's or the shared one's on the host's own road, a tunnel profile's on its tunnel, and none for a routed app's front:
     // a host the front answered with an address or for the engine is a third party's server, and carries none of the verifier's marks.
-    if (!ADDRESSES.mayCarryVerifierMarks(host, isRouted(appOrigin) ? undefined : NAME_ROUTER.touch(host, undefined))) { callback({ requestHeaders: withoutVerifierMarks(details.requestHeaders) }); return }
+    if (!ADDRESSES.mayCarryVerifierMarks(host, decisionOnSession(NAME_ROUTER, askRouteOf, embedSession, host))) { callback({ requestHeaders: withoutVerifierMarks(details.requestHeaders) }); return }
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame
@@ -185,7 +203,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
 }
 
 /** Installs the host: `will-attach-webview` and `did-attach-webview` on every WebContents from now on. */
-export function installEmbedHost (broker: Broker, preloadPath = join(import.meta.dirname, '../preload/embed.js'), isRouted: (appOrigin: string) => boolean = () => false, foundNameFence: FoundNameFence = REFUSES_EVERY_FOUND_NAME): EmbedHost {
+export function installEmbedHost (broker: Broker, preloadPath = join(import.meta.dirname, '../preload/embed.js'), route: EmbedRoute = NO_ROUTE, foundNameFence: FoundNameFence = REFUSES_EVERY_FOUND_NAME): EmbedHost {
   const owners = new Map<number, string>()
   const guests = new Map<number, WebContents>()
   /** Guest id -> the page that holds its `<webview>`, where a notice for the guest is sent, and how many more this second. */
@@ -214,7 +232,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
       configured.add(partition)
       const embedSession = electronSession.fromPartition(partition)
       embedSessionOrigins.set(embedSession, appOrigin)
-      configureEmbedSession(embedSession, appOrigin, broker, notify, isRouted, foundNameFence)
+      configureEmbedSession(embedSession, appOrigin, broker, notify, route, foundNameFence)
     }
     return partition
   }

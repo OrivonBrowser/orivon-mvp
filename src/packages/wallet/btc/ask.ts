@@ -33,7 +33,7 @@ export type Asked =
   | { readonly ok: true, readonly kind: 'sign', readonly request: SignRequest, readonly carry: PlainValue, readonly asks: string, readonly keys: readonly KeyAsk[] }
 
 /** The most keys one call may name, the standard's bound; two are the request's own receive and change keys. */
-const MAX_KEYS = 64
+const MAX_KEYS = 128
 const MAX_OWN_ASKED = MAX_KEYS - 2
 const MAX_INDEX = 0x7fffffff
 
@@ -101,15 +101,15 @@ export function createBtcAsk (deps: BtcCryptoDeps) {
   }
 
   /** A spend of a lockup through its refund leaf, signed by the key of the leg's index: the only key outside the address the call was made for that a request here names. */
-  async function leafSpend (args: readonly PlainValue[], from: SigningSource, keys: readonly AnsweredKey[], network: BtcNetwork): Promise<Asked> {
-    const [, index, payeePath] = args
+  async function leafSpend (operation: CryptoOperation, from: SigningSource, keys: readonly AnsweredKey[], network: BtcNetwork): Promise<Asked> {
+    const [, index, payeePath] = operation.args
     if (!isIndex(index) || (payeePath !== undefined && typeof payeePath !== 'string')) return refuse('bad-arguments')
     const parts = parseBtcPath(payeePath ?? from.path)
     if (parts === null) return refuse('bad-arguments')
     const asks: KeyAsk[] = [{ scheme: ECDSA_SCHEME, path: swapRefundPath(network, index) }, { scheme: schemeOfPurpose(parts.purpose), path: btcPath(parts) }]
     if (missing(keys, asks).length > 0) return needs(asks)
     const refunder = createSwapRefundCrypto({ publicKey: async (scheme, path) => keyOf(keys, { scheme, path }) ?? null })
-    const made = await refunder.prepare({ name: 'signSwapRefund', args }, from)
+    const made = await refunder.prepare(operation, from)
     if (!made.ok) return refuse(made.reason)
     const { scheme, path, payload } = made.request
     return { ok: true, kind: 'sign', request: made.request, carry: { v: 2, network, scheme, path, payload, refundKey: keyOf(keys, asks[0] as KeyAsk) as Uint8Array }, asks: LEAF, keys: asks }
@@ -133,7 +133,7 @@ export function createBtcAsk (deps: BtcCryptoDeps) {
       case 'buildTransaction': return await build(args, from, keys, about)
       case 'signTransaction': return await payment(operation, from, keys, about, network)
       case 'signMessage': return await message(operation, from, network)
-      case 'signLeafSpend': return await leafSpend(args, from, keys, network)
+      case 'signLeafSpend': return await leafSpend(operation, from, keys, network)
       default: return refuse('unsupported-operation')
     }
   }

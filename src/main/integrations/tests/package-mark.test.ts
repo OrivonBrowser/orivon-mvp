@@ -137,7 +137,7 @@ describe('the card of a package', () => {
     expect(installing.install(installed(cryptoDeclaration('xmr'), 'XMR_0_1', PRICES)).ok).toBe(true)
     const list = over(installing, (entry) => entry.id === `${PRICES}#xmr` ? judged(2, 'Lowest') : judged(4))
     expect(list.find((each) => each.origin === PRICES)).not.toHaveProperty('levelMark')
-    expect(named(list, 'orivon.nym')?.levelMark).toEqual(judged(4))
+    expect(named(list, 'orivon.sqlite')?.levelMark).toEqual(judged(4))
     const allWeb3 = over(installing, () => judged(4))
     expect(allWeb3.find((each) => each.origin === PRICES)?.levelMark).toEqual(judged(4))
   })
@@ -148,10 +148,10 @@ describe('the card of a package', () => {
     const { handle } = packageCommands(installing, { names: createPackageNames({ userData: undefined }) }, { markOf: (entry) => entry.builtIn ? judged(4) : unjudged('no-score') })
     const listed = await handle({ type: 'packages' }) as PackagesReply
     const cards = listed.ok ? listed.packages : []
-    expect(cards.find((card) => card.name === 'orivon.nym')?.levelMark).toEqual(judged(4))
+    expect(cards.find((card) => card.name === 'orivon.sqlite')?.levelMark).toEqual(judged(4))
     expect(cards.find((card) => card.origin === PRICES)).not.toHaveProperty('levelMark')
     expect(cards.find((card) => card.origin === PRICES)?.members.every((member) => member.levelMark?.level === null)).toBe(true)
-    const info = await handle({ type: 'package', name: 'orivon.nym' }) as { readonly ok: boolean, readonly package?: PackageDetail }
+    const info = await handle({ type: 'package', name: 'orivon.sqlite' }) as { readonly ok: boolean, readonly package?: PackageDetail }
     expect(info.package?.levelMark).toEqual(judged(4))
   })
 

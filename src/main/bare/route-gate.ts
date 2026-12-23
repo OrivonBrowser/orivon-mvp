@@ -3,7 +3,7 @@
 // show the person's own address. Electron-free: `main` supplies the three facts.
 
 export interface RouteFacts {
-  /** Whether the app or website at `origin` goes through a tunnel (its own switch, the whole browser's, or a route list that cannot be read). */
+  /** Whether the app or website at `origin` goes through a tunnel (its own switch, the whole browser's, a tab that shows it, or a route list that cannot be read). */
   readonly isRouted: (origin: string) => boolean
   /** Whether the whole browser is on a tunnel, which holds for a page on this computer too. */
   readonly everywhere: () => boolean
