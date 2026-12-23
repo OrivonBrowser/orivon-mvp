@@ -17,7 +17,7 @@ const sign = async (fixture: WalletFixture, options: { onBehalfOf?: string, send
 
 describe('a payment signing through the wallet', () => {
   it('signs for the main address and asks on the tab of the site it pays, naming that site and not the browser', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(4)
     const signed = await sign(fixture, { sender: 4 }) as Uint8Array
@@ -32,7 +32,7 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('marks the sheet as the payment\'s own, which a site\'s request is not', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     await sign(fixture, { sender: 4 })
@@ -41,7 +41,7 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('signs nothing without the person: Reject answers denied and the Account is not used', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'reject'
     fixture.newTab(4)
     expect(await codeOf(sign(fixture, { sender: 4 }))).toBe('denied')
@@ -49,7 +49,7 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('asks nowhere when nothing says how to ask: no tab and no background mark, or a tab that is not one', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     expect(await codeOf(sign(fixture))).toBe('closed')
     expect(await codeOf(sign(fixture, { sender: 99 }))).toBe('closed')
@@ -58,7 +58,7 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('asks a background leg on the wallet\'s page, as the browser\'s own work naming the site it pays, and signs only on Confirm', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const signed = await sign(fixture, { background: true }) as Uint8Array
     expect(signed.length).toBeGreaterThan(100)
@@ -70,7 +70,7 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('does not sign a background leg the person rejected or closed', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'reject'
     expect(await codeOf(sign(fixture, { background: true }))).toBe('denied')
     fixture.auto.answer = 'cancelled'
@@ -79,7 +79,7 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('asks nowhere when the tab has left the paying site', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(4)
     tab.origin = 'https://elsewhere.example'
@@ -89,7 +89,7 @@ describe('a payment signing through the wallet', () => {
 
   it('tells the Crypto a call is the browser\'s own only for the payments, never for a site\'s', async () => {
     const crypto = fixtureCrypto()
-    const fixture = await walletFixture({ newPath: true, onePath: { clientFor: crypto.clientFor } })
+    const fixture = await walletFixture({ onePath: { clientFor: crypto.clientFor } })
     fixture.auto.answer = 'reject'
     const toldInternal = (): unknown[] => crypto.asked.filter((each) => each.fn === 'prepare').map((each) => (each.args[4] as { internal?: boolean }).internal)
 
@@ -101,7 +101,7 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('does not answer the payments name when a call merely carries it, through the page door', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(4)
     expect(await codeOf(fixture.call('ETH_0_1', 'signTransaction', [payment], { caller: PAYMENTS_PRINCIPAL, tab }))).toBe('denied')
@@ -112,7 +112,7 @@ describe('a payment signing through the wallet', () => {
   })
 
   it('refuses a transaction for another chain than the wallet reads, before any sheet', async () => {
-    const fixture = await walletFixture({ newPath: true })
+    const fixture = await walletFixture({})
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     expect(await codeOf(fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'signTransaction', [{ ...payment, chainId: 11155111 }], { onBehalfOf: SITE, sender: 4 }))).toBe('invalid')

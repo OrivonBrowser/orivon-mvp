@@ -44,13 +44,14 @@ import { createWalletDecoder } from '../wallet-decode.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { sleepOrAbort } from '../../../protocols/resolution/timing.js'
-import { btcPackageCrypto, btcTestCryptoOffer, btcTestCryptoRow } from './btc-package-support.js'
-import { ethPackageCrypto, ethTestCryptoOffer, ethTestCryptoRow } from './eth-package-support.js'
-import { nostrPackageCrypto, nostrTestCryptoOffer, nostrTestCryptoRow } from './nostr-package-support.js'
+import { btcTestCryptoOffer, btcTestCryptoRow } from './btc-package-support.js'
+import { ethTestCryptoOffer, ethTestCryptoRow } from './eth-package-support.js'
+import { nostrTestCryptoOffer, nostrTestCryptoRow } from './nostr-package-support.js'
 import { PHRASE_A } from './phrases.js'
 import { FIXTURE_ACCOUNT_ID, fixtureAccount, installFixtureAccount } from './test-account.js'
 import { seriesGrantFake } from './series-grant-fake.js'
 import { fixtureCrypto } from './one-path-support.js'
+import type { Replaced } from './one-path-support.js'
 
 /** What spells a key in these tests: the browser's own spelling of the coin, standing in for the installed Crypto's `addressFromKey`. */
 export const testSpeller = (code: string): ReturnType<typeof builtinCryptoFor> => builtinCryptoFor(code as StandardCode)
@@ -118,12 +119,10 @@ export interface FixtureOptions {
   readonly grantUnread?: boolean
   /** The records of the series sites send; the wallet's own over the fixture's node when left out, and none at all when `null`. */
   readonly series?: SeriesStore | null
-  /** The Crypto the person installed in place of the build's, when the registry's active Crypto of a code is one. */
-  readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
-  /** The wallet package's three Cryptos behind the client core asks an installed Crypto through, as the browser runs; left out, the providers read with the build's own. */
-  readonly newPath?: boolean
-  /** Turns on the one path of the crypto codes, over these installed Cryptos; left out, the providers of `code-providers.ts` answer. */
-  readonly onePath?: Pick<InstalledCryptos, 'clientFor'> & Pick<WalletProvidersDeps, 'many' | 'record' | 'declared' | 'published'>
+  /** Functions of the fixture Crypto a test replaces, to answer what a wrong or hostile Crypto would (`one-path-support.ts`). */
+  readonly replace?: Readonly<Record<string, Replaced>>
+  /** The installed Cryptos the providers ask in place of the fixture Crypto, with what install gives them beside. */
+  readonly over?: Pick<InstalledCryptos, 'clientFor'> & Pick<WalletProvidersDeps, 'many' | 'record' | 'declared' | 'published'>
   /** The clock the wallet counts a site's reads by; the real one when left out. */
   readonly now?: () => number
 }
@@ -252,37 +251,28 @@ export async function walletFixture (options: FixtureOptions = {}) {
     ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
     ...(options.sends === undefined ? {} : { sends: options.sends }),
     ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
-    // The Ethereum, Bitcoin and Nostr Cryptos are the package's, in-process: a test that stands in for the Crypto of a code is handed it as the build's own (its `built` argument) to wrap.
+    // The Ethereum, Bitcoin and Nostr Cryptos are the package's, in-process, behind the client core asks an installed Crypto through.
     cryptos: {
-      // On the one path the active Crypto holds and pays, so a transaction takes its place as it says.
-      ...(options.onePath === undefined && options.newPath !== true ? {} : {
-        clientFor: (options.onePath ?? fixtureCrypto({}, (code, fn, args) => {
-          netCalls.push({ code, fn })
-          return code === 'BTC_NET_0_1' ? reply.btc(fn, args) : reply.eth(fn, args)
-        })).clientFor,
-        placesFor: (code: string) => code === 'ETH_0_1' ? ethMoneyOver((fn, args) => reply.eth(fn, args)) : undefined
-      }),
-      cryptoFor: (code, builtin, serving) => {
-        const own = code === 'ETH_0_1'
-          ? ethPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'ETH_NET_0_1', fn }); return reply.eth(fn, args) }, builtin: builtinCryptoFor('ETH_0_1') ?? builtin })
-          : code === 'BTC_0_1' ? btcPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'BTC_NET_0_1', fn }); return reply.btc(fn, args) }, builtin: builtinCryptoFor('BTC_0_1') ?? builtin })
-            : code === 'NOSTR_0_1' ? nostrPackageCrypto({ builtin: builtinCryptoFor('NOSTR_0_1') ?? builtin }) : undefined
-        return options.cryptos?.cryptoFor(code, own ?? builtin, serving) ?? own
-      }
+      clientFor: (options.over ?? fixtureCrypto(options.replace ?? {}, (code, fn, args) => {
+        netCalls.push({ code, fn })
+        return code === 'BTC_NET_0_1' ? reply.btc(fn, args) : reply.eth(fn, args)
+      })).clientFor,
+      // The active Crypto holds and pays, so a transaction takes its place as it says.
+      placesFor: (code: string) => code === 'ETH_0_1' ? ethMoneyOver((fn, args) => reply.eth(fn, args)) : undefined,
+      cryptoFor: (_code, builtin) => builtin
     },
     ...(series === undefined ? {} : { series }),
-    onePath: options.newPath === true || options.onePath !== undefined,
-    ...options.onePath,
+    ...options.over,
     ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
   }
   // The two answers install gives the providers (`install-wallet-codes.ts`): several signatures at once, and a finished request set down.
-  const sources = { ...(options.onePath?.declared === undefined ? {} : { declared: options.onePath.declared }), ...(options.onePath?.published === undefined ? {} : { published: options.onePath.published }) }
+  const sources = { ...(options.over?.declared === undefined ? {} : { declared: options.over.declared }), ...(options.over?.published === undefined ? {} : { published: options.over.published }) }
   const rate = async (subjects: Parameters<typeof rateSubjects>[0]): Promise<OperationScore> => (await rateSubjects(subjects, async (id) => {
     const address = addressOfCaip10(id)
     const chainId = evmChainNumber(id.split(':').slice(1, 3).join(':'))
     return address === undefined || chainId === undefined ? NOT_RATED : await flow.scoreOf({ chainId, address }, SITE)
   })).score
-  const answering: WalletProvidersDeps = options.newPath !== true ? providerDeps : {
+  const answering: WalletProvidersDeps = {
     many: async (job) => await manyCall({ ...providerDeps, flow, readStep: stepReader(flow, sources), rate }, job),
     record: async (job) => recordCall(providerDeps, job),
     ...providerDeps
