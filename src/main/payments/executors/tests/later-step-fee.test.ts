@@ -2,7 +2,7 @@
 // and then the leg ends with the first step recorded. The transactions are built by the wallet package's own functions.
 import { describe, expect, it } from 'vitest'
 import { withLaterLegMargin } from '../../../../payments/fees.js'
-import { readSignedTransaction } from '../../../../packages/coin-lib/eth/eth-signed.js'
+import { readSignedTransaction } from '../../../../../test/support/signed-transactions.js'
 import { FeeNotCovered, FeeOutOfBounds, LegError } from '../executor.js'
 import { MIN_LEFT_MS, POLL_MS } from '../facilitator-channel.js'
 import { FEE_RISEN_WORDS } from '../move-signer.js'

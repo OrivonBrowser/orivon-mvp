@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { BITCOIN_ASSET } from '../../../../payments/assets.js'
 import { MAX_BTC_FEE_RATE } from '../../../../packages/wallet/btc/money/fees.js'
-import { readSignedBitcoinTransaction } from '../../../../packages/coin-lib/btc/btc-signed.js'
+import { readSpendingTransaction } from '../../../../../test/support/signed-transactions.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { LegExecutor, LegState } from '../executor.js'
 import { MEMPOOL_GIVE_UP_MS, SEEN_STEP_MS } from '../chain-transfer.js'
@@ -25,7 +25,7 @@ describe('a Bitcoin transfer', () => {
     const state = await r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
     expect(state).toMatchObject({ phase: 'signed', network: 'bitcoin', from: BTC_ADDRESS, expected: { kind: 'bitcoin', to: BTC_PAYEE, amount: AMOUNT.toString() } })
     expect(state.txid).toMatch(/^[0-9a-f]{64}$/)
-    expect(readSignedBitcoinTransaction(Uint8Array.from(Buffer.from(state.signedHex, 'hex')))?.txid).toBe(state.txid)
+    expect(readSpendingTransaction(Uint8Array.from(Buffer.from(state.signedHex, 'hex')))?.txid).toBe(state.txid)
     expect(r.btc.world.signs).toBe(1)
     expect(r.btc.world.sent).toHaveLength(0)
   })
@@ -33,7 +33,7 @@ describe('a Bitcoin transfer', () => {
   it('is not signed when its transaction costs more than the leg may, and is at just that', async () => {
     const r = rig()
     const leg = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE)
-    const free = readSignedBitcoinTransaction(Uint8Array.from(Buffer.from((await r.executor().start(leg, r.signal)).signedHex, 'hex')))
+    const free = readSpendingTransaction(Uint8Array.from(Buffer.from((await r.executor().start(leg, r.signal)).signedHex, 'hex')))
     const paid = BigInt(r.btc.world.coins.reduce((sum, coin) => sum + coin.sats, 0)) - (free?.outputs.reduce((sum, output) => sum + output.amount, 0n) ?? 0n)
     expect(paid).toBeGreaterThan(0n)
     await expect(r.executor().start(confirmedLeg({ ...leg, most: paid - 1n }), r.signal)).rejects.toMatchObject({ problem: 'too-high' })
