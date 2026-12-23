@@ -89,8 +89,8 @@ describe('the pre-install of the sites a build lists cannot be asked for from ou
     const wiring = readFileSync(join(ROOT, WIRING), 'utf8')
     expect(wiring.match(/\btestHosts\s*:/g)).toHaveLength(1)
     expect(wiring.match(/\bnotForCarried\(/g)).toHaveLength(2)
-    // What the start adds is what the build carries, without the packets the person adds.
-    expect(wiring).toMatch(/const startPackets = listed\.packets\.filter\(\(packet\) => !isOfferedOnly\(packet\)\)/)
+    // A start adds the listed packets but those a person adds themselves, and no other list.
+    expect(wiring).toContain('const startPackets = listed.packets.filter((packet) => !isOfferedOnly(packet))')
     expect(wiring).toMatch(/startPreinstalls\(notForCarried\(startPackets\)\)/)
     expect(wiring).toMatch(/retryPreinstalls\(notForCarried\(\[\.\.\.listed\.packets, \.\.\.listed\.sites\]\)/)
     // The Try again, and the vendored sites' start, are made with the deps as they stand.

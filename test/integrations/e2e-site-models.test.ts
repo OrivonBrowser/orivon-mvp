@@ -1,6 +1,6 @@
 // The models a Web3site is offered, in the real shell. Two scripted nodes say which model one of theirs is (`known`), so a site reads one entry for it. The person
-// also connects an API key (a fixture behind the name the browser has for the service) and their own Claude Code (the fixture program of
-// test/integrations/claude-code-fixture.mjs), which say nothing of theirs. A site granted LLM_0_1 calls `models()` and `respond` from its page: a call is answered
+// also connects an API key (a fixture behind the name the browser has for the service) and adds the Claude Code package, whose program is a fixture
+// (src/packages/claude-code/e2e/claude-package-support.ts); HOME is an empty folder, so the person's own Claude Code is never found. A site granted LLM_0_1 calls `models()` and `respond` from its page: a call is answered
 // by the connection first in the person's order, and neither the list, an answer nor a refusal says which connection that was or how it is paid for. An
 // integration the person installed keeps the ids its connection lists.
 //
@@ -10,28 +10,27 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import type { ModelEntry } from '../../src/main/standards/model-providers/model-types.js'
-import { CLAUDE_CODE_ID } from '../../src/main/standards/claude-code/limits.js'
+import type { ModelEntry } from '../../src/standards/llm/model-types.js'
+import { CLAUDE_ORIGIN, CLAUDE_ROW_ID, CLAUDE_SITE, claudeFixture } from '../../src/packages/claude-code/e2e/claude-package-support.js'
+import type { ClaudeFixture } from '../../src/packages/claude-code/e2e/claude-package-support.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { selfSigned } from '../support/self-signed.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { answeringWith } from '../support/question-support.js'
+import { drawnPage, openPackagePage } from '../support/package-gui-support.js'
+import { answerQuestion, answeringWith, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
-import { claudeHook, fixtureFiles } from './claude-code-support.js'
-import type { FixtureFiles } from './claude-code-support.js'
 import { openSite } from './code-support.js'
-import { seam } from './install-seam-support.js'
+import { outcome, outcomes, seam, startInstall } from './install-seam-support.js'
 import { FIXTURE_KEY, KEYRING_ENV, addConnection } from './model-provider-support.js'
 import { MODELS_ROW_ID } from '../../src/packages/models/e2e/models-package-support.js'
 import { startModelServer } from './model-server.js'
 import type { ModelServer } from './model-server.js'
 import { ASK_CODE, MODEL_CODE, ORIGIN, launchModels, modelWhen, principalOf } from './model-support.js'
 import type { ModelRun } from './model-support.js'
-import { buttonsOf, healthOf, openModels, rowNames, rowOf, textWhen } from './models-page-support.js'
 import { FORBIDDEN_WORDS, asking, besideText, siteRespond, textOf } from './site-models-support.js'
 import { callCode } from './use-support.js'
 
@@ -42,28 +41,33 @@ const MAKER = { id: 'maker-small-1', name: 'Maker Small 1' }
 const SHARED = MAKER.id
 const BUDGET = 20_000
 const KEY_NAME = 'Work Anthropic'
-const PLAN_NAME = 'Claude Code'
 const OPAQUE = /^m-[0-9a-f]{24}$/
 
 let dir: string
-let fixture: FixtureFiles
+let fixture: ClaudeFixture
 let anthropic: ModelServer
 let run: ModelRun
 let askers = 0
 let site: Awaited<ReturnType<typeof openSite>>
-let models: Page
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-site-models-e2e-'))
-  fixture = fixtureFiles(dir)
+  fixture = claudeFixture()
   const certificate = selfSigned(dir, ['api.anthropic.com'])
   anthropic = await startModelServer({ flavor: 'anthropic', key: FIXTURE_KEY, tls: certificate, models: [KEYED] })
-  run = await launchModels({ env: { ...KEYRING_ENV, ...fixture.env }, standIns: { dir, certificate, hosts: { 'api.anthropic.com': anthropic.port } } })
+  run = await launchModels({ env: { ...KEYRING_ENV, ...fixture.env }, sites: { [CLAUDE_SITE]: await fixture.site() }, standIns: { dir, certificate, hosts: { 'api.anthropic.com': anthropic.port } } })
   const key = await addConnection(run.app, { kind: 'anthropic', name: KEY_NAME, key: FIXTURE_KEY })
-  const connected = await claudeHook<{ ok: boolean }>(run.app, 'connect')
-  if (!connected.ok) throw new Error(`the Claude Code fixture was not connected: ${JSON.stringify(connected)}`)
+  await stubNativeDialogs(run.app)
+  // The scripted site's standard and pages were the first two installs of this launch.
+  const before = (await outcomes(run.app)).length
+  await startInstall(run.app, CLAUDE_ORIGIN)
+  const question = await waitQuestion(run.app, 90_000)
+  await question.waitForSelector('.q:not(.arming)')
+  await answerQuestion(run.app, 'Add to browser')
+  const added = await outcome(run.app, before + 1)
+  if (added.outcome !== 'installed') throw new Error(`the Claude Code package was not added: ${JSON.stringify(added)}`)
   expect(key.kind).toBe('anthropic')
-  for (const [row, index] of [[MODELS_ROW_ID, 0], [`builtin:${CLAUDE_CODE_ID}`, 1]] as const) {
+  for (const [row, index] of [[MODELS_ROW_ID, 0], [CLAUDE_ROW_ID, 1]] as const) {
     const placed = await seam<{ ok: boolean, reason?: string }>(run.app, 'place', row, 'LLM_0_1', index)
     if (!placed.ok) throw new Error(`${row} was not placed: ${JSON.stringify(placed)}`)
   }
@@ -76,9 +80,19 @@ afterAll(async () => {
   await run?.close().catch(() => {})
   await anthropic?.close().catch(() => {})
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true })
+  fixture?.dispose()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** "Check again" on the package's own page, which ends the plan's rest and reads the sign-in again. */
+async function checkAgain (): Promise<void> {
+  await openPackagePage(run.app, run.chrome, 'example.claude-code')
+  let page: Page | undefined
+  await waitFor(() => { page = drawnPage(run.app, `${CLAUDE_ORIGIN}/gui.html`); return page !== undefined }, 30_000)
+  if (page === undefined) throw new Error('the page of the Claude Code package was not drawn')
+  await page.locator('#check').click()
+  await waitFor(async () => (await (page as Page).locator('#status').textContent())?.startsWith('Signed in') === true, 30_000)
+}
 const posts = (): number => anthropic.requests.filter((request) => request.method === 'POST').length
 const started = (): number => fixture.starts().length
 const listed = async (): Promise<ModelEntry[]> => (await callCode(site.site, site.view, MODEL_CODE, 'models', []) as { value: ModelEntry[] }).value
@@ -90,7 +104,7 @@ async function first (id: 'a' | 'b'): Promise<void> {
   const placed = await seam<{ ok: boolean, reason?: string }>(run.app, 'place', row, key, 0)
   if (!placed.ok) throw new Error(`${row} was not placed: ${JSON.stringify(placed)}`)
 }
-/** The page of the site in the tab in front again: a page opened after it, an integration's or the Models page, took the tab. */
+/** The page of the site in the tab in front again: a page opened after it, an integration's or a package's, took the tab. */
 const backOnSite = async (): Promise<void> => { site = { ...site, view: await visit(run.app, run.chrome, `${site.site.origin}/`) } }
 /** The ids an integration of the person's reads from `models()`, called from a site of its own; the site of the spec is in front again after. */
 async function idsOfAsker (): Promise<string[]> {
@@ -123,7 +137,7 @@ it('[app:llm-0-1-integration-keeps-the-ids-of-its-connection] an integration the
   expect(await idsOfAsker()).toEqual([KEYED])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:llm-0-1-site-call-follows-the-persons-order] a site\'s respond is answered by the first connection in the order and, after the person moves the other first on the Models page, by the other, and the site reads the same besides the text', async () => {
+it('[app:llm-0-1-site-call-follows-the-persons-order] a site\'s respond is answered by the first connection in the order and, after the person moves the other first, by the other, and the site reads the same besides the text', async () => {
   anthropic.requests.length = 0
   fixture.forget()
   const before = await ask()
@@ -134,11 +148,7 @@ it('[app:llm-0-1-site-call-follows-the-persons-order] a site\'s respond is answe
   expect(started(), 'the program was not asked').toBe(0)
   expect(anthropic.requests.at(-1)?.model, 'it was asked by the id it lists').toBe(KEYED)
 
-  models = await openModels(run)
-  expect(await rowNames(models)).toEqual([PLAN_NAME])
-  await rowOf(models, PLAN_NAME).locator('button.model-move.up').click()
-  await expect.poll(async () => (await run.app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations: { entries: () => Array<{ id: string, key: string, order: number }> } }).__orivonDevIntegrations.entries().filter((row) => row.key === 'LLM_0_1').sort((a, b) => a.order - b.order).map((row) => row.id)))[0]).toBe(`builtin:${CLAUDE_CODE_ID}`)
-  await backOnSite()
+  expect((await seam<{ ok: boolean }>(run.app, 'place', CLAUDE_ROW_ID, MODEL_CODE, 0)).ok).toBe(true)
 
   anthropic.requests.length = 0
   fixture.forget()
@@ -170,6 +180,8 @@ it('[app:llm-0-1-site-call-follows-the-persons-order] a call that names a model 
 }, QA_TEST_TIMEOUT_MS)
 
 const REFUSED = { code: 'unavailable', message: 'no provider can answer this call now' }
+// Paying per request is off: a plan that cannot answer ends the call at a limit, in words that name no plan, so no connection that bills takes it over.
+const HELD = { code: 'limit', message: 'too many calls' }
 const nothing = { items: [], final: null }
 
 it('[app:llm-0-1-site-refusals-name-no-provider] a plan\'s usage limit, a model nobody offers and an id that only a connection knows each reach the site as the code of the refusal and words that name no service, plan, program, key or computer, and a spent plan is not replaced by a connection paid per request', async () => {
@@ -177,7 +189,7 @@ it('[app:llm-0-1-site-refusals-name-no-provider] a plan\'s usage limit, a model 
   for (const node of ['a', 'b'] as const) await run.setMode(node, 'refuse')
   anthropic.requests.length = 0
   const spent = await ask('script:plan-limit')
-  expect(spent).toEqual({ ...nothing, error: REFUSED })
+  expect(spent).toEqual({ ...nothing, error: HELD })
   expect(posts(), 'the person did not allow a connection paid per request to take over a plan that is spent').toBe(0)
 
   const gone = await ask('script:plain', 'no-such-model-1')
@@ -190,23 +202,20 @@ it('[app:llm-0-1-site-refusals-name-no-provider] a plan\'s usage limit, a model 
   expect(choosing, 'the request of the code has no field that names a connection').toEqual({ ...nothing, error: { code: 'invalid', message: 'respond: request.provider: not a field of this object' } })
 
   fixture.forget()
-  expect(await ask(), 'a plan that is spent rests: the next call is refused in the same words').toEqual({ ...nothing, error: REFUSED })
+  expect(await ask(), 'a plan that is spent rests: the next call is refused in the same words').toEqual({ ...nothing, error: HELD })
   expect(started(), 'and the program is not started for it').toBe(0)
   expect(posts(), 'nor a connection paid per request asked in its place').toBe(0)
-  await claudeHook<void>(run.app, 'resume')
+  await checkAgain()
+  await backOnSite()
   expect(textOf(await ask()), 'the plan is asked again once the person asks').toBe('Hello, world')
   expect(started()).toBeGreaterThan(0)
 }, QA_TEST_TIMEOUT_MS)
 
-it('a plan that has to be signed in again reaches the site as the same words as every other refusal, while the Models page tells the person what to do', async () => {
+it('a plan that has to be signed in again reaches the site as the same words as a spent plan', async () => {
   const signedOut = await ask('script:signed-out')
-  expect(signedOut).toEqual({ ...nothing, error: REFUSED })
+  expect(signedOut).toEqual({ ...nothing, error: HELD })
   expect(JSON.stringify(signedOut.error)).not.toMatch(FORBIDDEN_WORDS)
-  models = await openModels(run)
-  expect(await healthOf(models, PLAN_NAME)).toBe('Needs sign-in: the provider did not accept the sign-in or the key')
-  expect(await buttonsOf(models, PLAN_NAME)).toEqual(['Check again', 'Disconnect'])
-  await rowOf(models, PLAN_NAME).locator('button', { hasText: 'Check again' }).click()
-  await textWhen(async () => await healthOf(models, PLAN_NAME), /^Connected$/)
+  await checkAgain()
   await backOnSite()
 }, QA_TEST_TIMEOUT_MS)
 
@@ -240,22 +249,4 @@ it('[app:llm-0-1-site-row-shows-use-against-its-budget] the row of a site in the
   expect(await spent.locator('.budget-use').textContent()).toBe('14 of 3 tokens used today')
   expect(await spent.locator('.budget-refused').textContent()).toBe('1 call refused today for the limit')
   expect(await settings.locator('li.w3s-site').allTextContents().then((texts) => texts.join(' '))).not.toMatch(/Work Anthropic|Claude Code|anthropic|subscription/i)
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:llm-0-1-report-counts-the-calls-of-sites] orivon://report states how the calls of sites ended for each kind of connection, in counts, and names no site, model or word', async () => {
-  await run.chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
-  expect(await waitFor(() => run.app.windows().some((window) => window.url().startsWith('orivon://report') && !window.isClosed()))).toBe(true)
-  const page = run.app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
-  await page.waitForSelector('#report-what')
-  let readings: Array<Record<string, unknown>> = []
-  expect(await waitFor(async () => {
-    const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { models?: Array<Record<string, unknown>> } | null }
-    readings = report.diagnostics?.models ?? []
-    return readings.length > 0
-  })).toBe(true)
-  const byKind = Object.fromEntries(readings.map((reading) => [reading['kind'] as string, reading]))
-  // The package's connections are in the package's own section of the report; the browser states the calls it made itself.
-  expect(byKind['anthropic']).toBeUndefined()
-  expect(byKind['claude-code']).toMatchObject({ billing: 'subscription', local: true, siteCalls: { end: 3, 'usage-limit': 2, auth: 1 } })
-  expect(JSON.stringify(readings), 'counts and fixed words only').not.toMatch(/model-site|model-poor|127\.0\.0\.1|script:|Hello|claude-sonnet|sonnet/)
 }, QA_TEST_TIMEOUT_MS)

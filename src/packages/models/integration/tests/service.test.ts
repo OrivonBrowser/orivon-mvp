@@ -1,7 +1,12 @@
 import { createModelService } from '../service.js'
+import { reportLeftKeys } from '../condition.js'
+import { keyName } from '../key-store.js'
+import { createRemovals } from '../removals.js'
+import { startModels } from '../start.js'
+import { modelsState } from '../view.js'
 import { describe, expect, it, vi } from 'vitest'
 import { REFRESH_MS, RETRY_MS } from '../service.js'
-import { fakePlan, fakeSecrets, model, rig } from './support.js'
+import { errors, fakePlan, fakeSecrets, memoryText, model, rig } from './support.js'
 
 const KEY = 'sk-service-key-0123456789'
 const HOSTED = { kind: 'openai', name: 'My service', key: KEY } as const
@@ -73,7 +78,42 @@ describe('adding a connection', () => {
   })
 })
 
+/** Storage that keeps a key and says it could not, and cannot delete one while `stuck`. */
+const halfKept = (kept: ReturnType<typeof memoryText>, stuck: () => boolean): ReturnType<typeof memoryText> => ({
+  ...kept,
+  set: (name, value) => { kept.set(name, value); if (stuck() && name.startsWith('key:')) throw new Error('storage is busy') },
+  remove: (name) => { if (stuck() && name.startsWith('key:')) throw new Error('storage is busy'); kept.remove(name) }
+})
+
 describe('removing a connection', () => {
+  it('keeps the id of a key that could not be deleted, says so, and deletes it at the next start', async () => {
+    const kept = memoryText()
+    let stuck = true
+    // The key is written and then the write reports a failure, so the add is taken back; deleting it fails too.
+    const failing = halfKept(kept, () => stuck)
+    const r = rig({ kept: failing })
+    expect(await r.service.add(HOSTED)).toMatchObject({ reason: 'not-kept' })
+    const id = [...kept.held.keys()].find((name) => name.startsWith('key:'))?.slice('key:'.length) ?? ''
+    expect([r.store.list(), kept.held.has(keyName(id)), r.removals.count()]).toEqual([[], true, 1])
+
+    stuck = false
+    const conditions: Array<[string, string | undefined]> = []
+    startModels({ surface: { ...errors, secrets: fakeSecrets(), provide: () => {}, condition: (name: string, words?: string) => { conditions.push([name, words]) } } as unknown as Parameters<typeof startModels>[0]['surface'], engine: r.engine, kept: failing, fetchFor: () => async () => new Response('{}'), channel: { postMessage: () => {}, addEventListener: () => {} } })
+    await vi.waitFor(() => { expect(kept.held.has(keyName(id))).toBe(false) })
+    expect(createRemovals({ kept, keys: r.keys, listed: () => false }).count()).toBe(0)
+    await vi.waitFor(() => { expect(conditions).toContainEqual(['keys-left', undefined]) })
+  })
+
+  it('tells the page and the browser while a key is still kept', async () => {
+    const kept = memoryText()
+    const r = rig({ kept: halfKept(kept, () => true) })
+    await r.service.add(HOSTED)
+    expect((await modelsState(r.shared, r.service, { status: 'none' })).keysLeft).toBe(1)
+    const told: Array<string | undefined> = []
+    reportLeftKeys(r.removals.count(), (_name, words) => { told.push(words) })
+    expect(told).toEqual([expect.stringContaining('could not be deleted')])
+  })
+
   it('takes the key, the description, the health and the usage with it, and revokes a plan first', async () => {
     const plan = fakePlan()
     const r = rig({ plan })
@@ -93,7 +133,7 @@ describe('removing a connection', () => {
   it('forgets the thinking its models signed and the sign-in of a plan, and only that connection\'s', async () => {
     const forgotten: string[] = []
     const signIns: string[] = []
-    const r = rig({ plan: fakePlan({ forget: (id) => { signIns.push(id) } }) })
+    const r = rig({ plan: fakePlan({ forget: async (id) => { signIns.push(id) } }) })
     r.engine.forget = (id) => { forgotten.push(id) }
     const gone = await r.add()
     await r.local()

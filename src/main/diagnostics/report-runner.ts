@@ -41,7 +41,6 @@ import { nameRouterReading } from './name-router-hook.js'
 import { sendReading } from './send-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
 import { tunnelReadings, tunnelWord } from './tunnel-hook.js'
-import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { integrationHostsReading } from './integration-hosts-hook.js'
 import { packageSections } from './package-sections.js'
@@ -183,7 +182,6 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     tunnels: tunnelReadings(),
     integrationScores: integrationScoreReadings(),
     integrationHosts: integrationHostsReading(),
-    models: modelReadings(),
     webFetch: webFetchReading(),
     packages: packageSections(),
     integrationReports: integrationReports(),

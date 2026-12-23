@@ -72,7 +72,6 @@ export const FACTS: DiagnosticsFacts = {
     lastSlept: { kind: 'page', freeMb: 410, lineMb: 1638 },
     owes: { hosts: 2, spaces: 5 }
   },
-  models: [],
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: {} },
   packages: { example: { calls: { answered: 3, failed: 1 }, state: 'ready' } },
   integrationReports: [{ name: 'Example integration', facts: { 'calls.answered': 3, ready: true, route: 'own' } }],

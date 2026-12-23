@@ -1,11 +1,10 @@
 // The agent's block of a report: its fields and no others, so a reader that knows more cannot put it in a report. The questions the
-// browser asked the person about an agent's plans and calls are counts by section, and its model calls counts by kind, model and ending: never a call, an
+// browser asked the person about an agent's plans and calls are counts by section: never a call, an
 // argument, an address or a word the person or the agent wrote. The mode each agent is in is one of four fixed words.
 import { SECTIONS } from '../../standards/floors.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { AGENT_MODES, AUTO_ANSWERS, isAgentMode, MODE_ORIGINS } from '../agent-floor/modes.js'
 import type { AgentMode, AutoAnswer, ModeOrigin } from '../agent-floor/modes.js'
-import { modelCallsStated } from './agent-model-calls.js'
 import { builtInStated } from './builtin-agent-reading.js'
 import type { AgentReading } from './diagnostics-facts.js'
 
@@ -118,14 +117,13 @@ function modesStated (modes: readonly AgentModeReading[]): AgentModeReading[] {
 }
 
 export function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, type, panelOpen, lastEnd, modelCalls, builtIn, asks, modes } = reading
+  const { switchOn, inUse, type, panelOpen, lastEnd, builtIn, asks, modes } = reading
   return {
     switchOn,
     inUse,
     ...(type === 'built-in' || type === 'installed' ? { type } : {}),
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(modelCalls === undefined ? {} : { modelCalls: modelCallsStated(modelCalls) }),
     ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) }),
     ...(modes === undefined ? {} : { modes: modesStated(modes) }),
     ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: readAsksOf(asks.read) }), ...(asks.byMode === undefined ? {} : { byMode: byModeStated(asks.byMode) }), ...(asks.modeChanges === undefined ? {} : { modeChanges: modeChangesStated(asks.modeChanges) }), ...(asks.autoAnswers === undefined ? {} : { autoAnswers: autoAnswersStated(asks.autoAnswers) }) } })

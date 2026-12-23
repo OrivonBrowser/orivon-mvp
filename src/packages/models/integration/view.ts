@@ -10,6 +10,7 @@ import { choiceView } from './model-choice.js'
 import type { ModelHealth } from './model-health.js'
 import type { MoveRecord } from './move-notes.js'
 import type { PlanPort } from './plan-port.js'
+import type { Removals } from './removals.js'
 import type { ModelService } from './service.js'
 import type { UsageRecord } from './usage-record.js'
 
@@ -17,6 +18,7 @@ export interface ViewDeps {
   readonly engine: ModelEngine
   readonly store: ConnectionStore
   readonly keys: KeyStore
+  readonly removals: Removals
   readonly health: ModelHealth
   readonly usage: UsageRecord
   readonly plan?: PlanPort
@@ -74,6 +76,7 @@ export async function modelsState (deps: ViewDeps, service: Pick<ModelService, '
     full: rows.length >= MAX_CONNECTIONS,
     paid: deps.store.paid(),
     keysPersist: await deps.keys.persistent(),
+    keysLeft: deps.removals.count(),
     signIn
   }
 }

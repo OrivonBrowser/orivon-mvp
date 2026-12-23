@@ -3,14 +3,11 @@
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import type { X11Reading } from '../graphics/x11-vulkan.js'
-import type { AgentModelCall } from './agent-model-calls.js'
 import { agentSummary } from './agent-summary.js'
 import type { AgentAsksReading, AgentModeReading } from './agent-summary.js'
 import { tunnelWord } from './tunnel-hook.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
-import { modelReadingStated } from './model-reading.js'
-import type { ModelReading } from './model-reading.js'
 import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import type { RestartCounts } from '../sessions/network-service-restart.js'
 import type { CookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
@@ -212,8 +209,6 @@ export interface AgentReading {
   readonly type?: AgentType
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
-  /** The model calls the agents made, by the kind of connection, the model and how each ended, with their tokens: counts only. */
-  readonly modelCalls?: readonly AgentModelCall[]
   readonly builtIn?: BuiltInAgentReading
   /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
   readonly asks?: AgentAsksReading
@@ -306,7 +301,6 @@ export interface DiagnosticsFacts {
   readonly tunnels: readonly TunnelReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly integrationHosts: IntegrationHostsReading
-  readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
   /** The sections the packages that ship with the browser add under their own names, as they stood when the report was made (`package-sections.ts`). */
   readonly packages: Readonly<Record<string, ReportSection>>
@@ -344,8 +338,6 @@ export interface Diagnostics {
   readonly integrationScores: readonly IntegrationScoreReading[]
   /** The hosts integrations run in when the report was made: each one's kind, pool and cost in MB against its pool's budget, and the last start refused and host put to sleep for room. */
   readonly integrationHosts: IntegrationHostsReading
-  /** Where each model connection stood when the report was made, and how its calls ended. */
-  readonly models: readonly ModelReading[]
   /** The pages read for integrations: which websites, by whom, how each read ended and how many bytes. */
   readonly webFetch: WebFetchReading
   /** What each package that adds a section says of itself, by package name in order: counts, switches and fixed words, never an address, a name or a site's data. Absent for a package that has none or whose section could not be read. */
@@ -436,7 +428,6 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     tunnels: facts.tunnels.map(({ id, on, state, connections, strikes }) => ({ id, on, state, connections, strikes })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),
-    models: facts.models.map(modelReadingStated),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
     packages: statedSections(facts.packages),
     integrationReports: facts.integrationReports.map(({ name, facts: stated }) => ({ name, facts: { ...stated } })),

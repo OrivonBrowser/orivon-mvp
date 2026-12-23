@@ -26,7 +26,6 @@ import { abandonedAs, wordsFor } from './router-words.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
 import { startMetering, type MeteredCall, unspentIfRefused } from './use-metering.js'
-import { paymentWalk } from './who-pays.js'
 import { isKnownTunnel } from '../route/tunnel-keys.js'
 import { createTunnelLackLine } from './tunnel-lack-line.js'
 import { answersGroup, createCandidates, type Declared } from './router-candidates.js'
@@ -205,7 +204,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       code,
       waitWords: module.waitWords
     })
-    const payment = paymentWalk()
     const alone = answersAlone(found.moduleCode, fn)
     const judge = followsNoOffchain?.()
     const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
@@ -216,7 +214,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
+        if (outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
         const asked = lookup.reached(now())
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
@@ -237,7 +235,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           unspentIfRefused(metered, unreachable(error))
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
-          payment.missed(provider)
           if (alone || isEndedUnsent(error)) break // an integration's write that sent nothing ends here as `alone` does: the asker is told its words
           continue
         }
@@ -250,7 +247,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           // With `only`, an answer that is not proven is the answer of a provider that could not answer this call: no strike, and the walk goes on.
           if (proof === 'only' && !mark.proven) {
             metered?.unspent()
-            payment.missed(provider)
             if (alone) break
             continue
           }
@@ -315,12 +311,11 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     let handedOver = false
-    const payment = paymentWalk()
     try {
       for (const provider of list) {
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
+        if (outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
         metered?.begin(provider.meterOverhead)
         const { handed, controller } = handOut(context, endAt, internal, provider)
@@ -343,7 +338,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         } catch (error) {
           afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
           metered?.unspent()
-          payment.missed(provider)
           continue
         }
         outcomes?.()?.answered(provider.id)

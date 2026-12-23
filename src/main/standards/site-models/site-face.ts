@@ -5,8 +5,6 @@ import { fail } from '../../../broker/errors.js'
 import { parsePrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { CodeProvider, ProviderContext, ProviderTable } from '../standard-router.js'
-import { paymentWalk } from '../who-pays.js'
-import type { PaymentWalk } from '../who-pays.js'
 import { listFor, rawIdOf } from './site-listing.js'
 import type { Listed, SiteScope } from './site-listing.js'
 
@@ -23,11 +21,10 @@ export interface FaceDeps {
   readonly key: () => Promise<Uint8Array>
 }
 
-/** What one call of a site shares among the providers it walks: who asks, the rule about who pays, and what each provider has listed. */
+/** What one call of a site shares among the providers it walks: who asks, and what each provider has listed. */
 interface Round {
   readonly caller: Principal
   readonly providers: readonly CodeProvider[]
-  readonly walk: PaymentWalk
   readonly lists: Map<string, Promise<readonly unknown[] | typeof LATE | undefined>>
   scope?: Promise<SiteScope>
   listing?: Promise<readonly Listed[]>
@@ -40,7 +37,6 @@ function isOwnCaller (caller: Principal): boolean {
 }
 
 const refusal = (): Error => fail('unavailable', 'no model here can answer this')
-const isUnavailable = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'unavailable'
 
 export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable {
   function scopeOf (round: Round): Promise<SiteScope> {
@@ -96,53 +92,17 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
     const entries = await rawList(round, provider, context)
     // It may offer the model and be paid by a plan, and how a provider is paid is not said to the browser: the call ends here, and is not moved to one that may bill for it.
     if (entries === LATE) throw fail('limit', 'a provider did not say in time which models it offers')
-    if (entries === undefined) {
-      round.walk.missed(provider)
-      return undefined
-    }
+    if (entries === undefined) return undefined
     const scope = await scopeOf(round).catch(() => undefined)
     if (scope === undefined) return undefined
     const own = rawIdOf(listFor(scope, [{ id: provider.id, entries }]).find(({ entry }) => entry.id === request.model), provider.id)
     return own === undefined ? undefined : [{ ...request, model: own }, ...args.slice(1)]
   }
 
-  /** The provider's stream, watched for a failure before its first item, which is a miss for the rule about who pays. */
-  function watched (answer: unknown, miss: () => void): unknown {
-    const method = typeof answer === 'object' && answer !== null ? (answer as Partial<AsyncIterable<unknown>>)[Symbol.asyncIterator] : undefined
-    if (typeof method !== 'function') return answer
-    const iterator = method.call(answer) as AsyncIterator<unknown, unknown, undefined>
-    let yielded = false
-    const stream: AsyncIterableIterator<unknown, unknown, undefined> = {
-      [Symbol.asyncIterator]: () => stream,
-      async next () {
-        try {
-          const step = await iterator.next()
-          if (step.done !== true) yielded = true
-          return step
-        } catch (error) {
-          if (!yielded && isUnavailable(error)) miss()
-          throw error
-        }
-      },
-      return: async (value?: unknown) => iterator.return === undefined ? { done: true, value } : await iterator.return(value)
-    }
-    return stream
-  }
-
   async function respond (round: Round, provider: CodeProvider, args: readonly unknown[], context: ProviderContext): Promise<unknown> {
-    // The rule about who pays is the router's own (`who-pays.ts`), kept here because the router sees one wrapper in place of each provider and must not count a
-    // provider that does not offer the model as a plan that missed.
-    if (!round.walk.passes(provider)) throw refusal()
     const routed = await translated(round, provider, args, context)
     if (routed === undefined) throw refusal()
-    let answer: unknown
-    try {
-      answer = await provider.call(MODEL_CODE, 'respond', routed, context)
-    } catch (error) {
-      if (isUnavailable(error)) round.walk.missed(provider)
-      throw error
-    }
-    return watched(answer, () => { round.walk.missed(provider) })
+    return await provider.call(MODEL_CODE, 'respond', routed, context)
   }
 
   function facing (provider: CodeProvider, round: Round): CodeProvider {
@@ -167,7 +127,7 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
     providersFor (code, caller) {
       const providers = inner.providersFor(code, caller)
       if (code !== MODEL_CODE || caller === undefined || isOwnCaller(caller)) return providers
-      const round: Round = { caller, providers, walk: paymentWalk(), lists: new Map() }
+      const round: Round = { caller, providers, lists: new Map() }
       return providers.map((provider) => facing(provider, round))
     }
   }

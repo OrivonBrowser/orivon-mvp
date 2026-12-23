@@ -19,30 +19,12 @@ describe('buildDiagnostics: the AI agent', () => {
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
   })
 
-  it('states the kind of agent in use and its model calls by kind of connection, model and ending, and leaves out what a reader added', () => {
-    const call = { provider: 'ollama', model: 'llama3:8b', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90, caller: 'integration:https://agent.orivon.invalid#agent', prompt: 'my secret plan' }
-    const reading = { switchOn: true, inUse: 'agent', type: 'built-in' as const, panelOpen: false, lastEnd: null, modelCalls: [call, { ...call, provider: 'model-0123456789ab', model: 'https://leak.example/v1' }] }
+  it('states the kind of agent in use and leaves out what a reader added, a record of model calls among it', () => {
+    const reading = { switchOn: true, inUse: 'agent', type: 'built-in' as const, panelOpen: false, lastEnd: null, modelCalls: [{ provider: 'ollama', caller: 'integration:https://agent.orivon.invalid#agent', prompt: 'my secret plan' }] }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
     expect(report.browser.aiAgent.type).toBe('built-in')
-    expect(report.browser.aiAgent.modelCalls).toEqual([
-      { provider: 'ollama', model: 'llama3:8b', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90 },
-      { provider: 'other', model: 'other', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90 }
-    ])
-    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/orivon\.invalid|my secret plan|leak\.example|0123456789ab/)
-    expect(Object.keys(report.browser.aiAgent)).toEqual(['switchOn', 'inUse', 'type', 'panelOpen', 'lastEnd', 'modelCalls'])
-  })
-
-  it('states the model of each kind as the kind allows: a hosted id kept, a server\'s private tag and an unlisted ask as the words other and unlisted', () => {
-    const call = { calls: 1, outcomes: { end: 1 }, inputTokens: 10, outputTokens: 2 }
-    const modelCalls = [
-      { ...call, provider: 'anthropic', model: 'claude-sonnet-4' },
-      { ...call, provider: 'ollama', model: 'alice/llama3-diary-ft:latest' },
-      { ...call, provider: 'openai-compatible', model: 'prod-gpt4-eu' },
-      { ...call, provider: 'openai', model: 'unlisted', outcomes: { 'model-unavailable': 1 } }
-    ]
-    const stated = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { switchOn: true, inUse: 'agent', type: 'built-in' as const, panelOpen: false, lastEnd: null, modelCalls } } }).browser.aiAgent.modelCalls
-    expect(stated?.map((each) => [each.provider, each.model])).toEqual([['anthropic', 'claude-sonnet-4'], ['ollama', 'other'], ['openai-compatible', 'other'], ['openai', 'unlisted']])
-    expect(JSON.stringify(stated)).not.toMatch(/alice|diary|prod-gpt4/)
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/orivon\.invalid|my secret plan|ollama/)
+    expect(Object.keys(report.browser.aiAgent)).toEqual(['switchOn', 'inUse', 'type', 'panelOpen', 'lastEnd'])
   })
 
   it('writes no kind of agent a reader invented, and none when the reader gave none', () => {

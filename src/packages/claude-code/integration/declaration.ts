@@ -11,6 +11,12 @@ export const CLAUDE_CODE_APP_ID = 'orivon.claude-code'
 export const CLAUDE_CODE_APP_NAME = 'Claude Code'
 export const CLAUDE_CODE_SUMMARY = 'Answers AI calls with the Claude Code on this computer, paid by your Claude plan.'
 
+/** Shown on the package's Info page, where the person adds it: whose terms apply when Claude Code answers. */
+export const CLAUDE_CODE_DESCRIPTION = [
+  'Orivon uses your own Claude Code, under your plan’s terms. It starts the program you installed and signed in, with fixed settings, as you would run it yourself. It never reads, copies or keeps its sign-in, and what it answers counts against your plan’s limits.',
+  'Anthropic says it does not permit third-party developers to route requests through plan credentials on behalf of their users, and that this does not prevent an end user from signing in to the unmodified Claude Code with their own subscription. The responsibility for how you use your plan is yours.'
+].join('\n')
+
 export const MODEL_CODE = 'LLM_0_1'
 export const CLAUDE_CODE_DECLARATION_ID = 'claude-code'
 export const CLAUDE_CODE_NAME = 'Claude'
@@ -57,7 +63,7 @@ export const CLAUDE_CODE_DECLARATION: NetworkNodeIntegration = {
   capabilities: { native: { programs: [PROGRAM] } }
 }
 
-export const CLAUDE_CODE_PACKAGE_INFO: PackageInfo = { summary: CLAUDE_CODE_SUMMARY, picture: CLAUDE_CODE_ICON, gui: CLAUDE_CODE_GUI, guiHost: CLAUDE_CODE_DECLARATION_ID }
+export const CLAUDE_CODE_PACKAGE_INFO: PackageInfo = { summary: CLAUDE_CODE_SUMMARY, description: CLAUDE_CODE_DESCRIPTION, picture: CLAUDE_CODE_ICON, gui: CLAUDE_CODE_GUI, guiHost: CLAUDE_CODE_DECLARATION_ID }
 
 /** The manifest of the packet: `assets` lists every file but the entry and the manifest, as a site's does. */
 export function claudeCodeManifest (paths: readonly string[]): string {

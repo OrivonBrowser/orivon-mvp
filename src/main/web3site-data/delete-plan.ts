@@ -16,7 +16,6 @@ export interface DeleteParts {
   readonly confirmedGrants: DeleteStep
   readonly accountSpecific: DeleteStep
   readonly onTheFly: DeleteStep
-  readonly modelCalls: DeleteStep
   readonly extensions: DeleteStep
   readonly browserStorage: DeleteStep
   readonly files: DeleteStep
@@ -58,8 +57,6 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     integration.packagesTold,
     // After the removal: a dashboard that stays installed and in use is given back the list its site's grants held.
     integration.keptDashboard,
-    // After the integrations are removed: the record of calls to the person's AI models names the site and its integrations.
-    parts.modelCalls,
     // The extensions the site carried that the person ticked, through the removal the Extensions view uses.
     parts.extensions,
     parts.browserStorage,

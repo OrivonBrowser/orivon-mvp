@@ -27,7 +27,7 @@ function moreView (providers: TileProviders): HTMLElement {
 
 function tile (link: IndexLink, ctx: PageContext, last: boolean): HTMLElement {
   const address = addressOfRest(link.rest)
-  const providers = providersOf(providesOf(link.place), ctx.packages.cards, ctx.snapshot.rows, ctx.packages.icons)
+  const providers = providersOf(providesOf(link.place), ctx.packages.cards, ctx.packages.icons)
   const heading = h('span', { className: 'pwo-tn cond' }, h('span', { className: 'index-label', textContent: link.label }),
     link.count === null ? null : h('span', { className: 'index-count pwo-bdg', textContent: String(link.count) }))
   const top = h('span', { className: 'pwo-tt' },

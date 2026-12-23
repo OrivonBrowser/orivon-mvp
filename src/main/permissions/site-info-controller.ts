@@ -8,7 +8,6 @@
 import type { Manifest } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
-import { modelCallsSlot } from '../registry-models.js'
 import { extensionsPath, integrationEntryPath } from '../pages/internal-pages.js'
 import { webFetchSlot } from '../registry-web-fetch.js'
 import { buildSiteInfo, emptySiteInfo } from './site-info.js'
@@ -343,10 +342,6 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const broker = ctx.broker
       if (broker === undefined) return
       await broker.revokeUserSelectedPath(origin, pickId)
-    },
-
-    forgetModelCalls (origin) {
-      modelCallsSlot.get(ctx)?.forgetCallsOf(origin)
     },
 
     forgetWebReads (origin) {
