@@ -161,12 +161,12 @@ describe('who pays', () => {
     const free = rig()
     await free.add()
     await free.local()
-    expect((await call(free, ASK, { passedOver: true })).final.stopReason).toBe('end')
+    expect((await call(free, ASK, { passedOver: true })).final?.stopReason).toBe('end')
     expect(free.engine.calls.map((each) => each.connection.name)).toEqual(['Home'])
     const allowed = rig()
     await allowed.add()
     allowed.store.setPaid(true)
-    expect((await call(allowed, ASK, { passedOver: true })).final.stopReason).toBe('end')
+    expect((await call(allowed, ASK, { passedOver: true })).final?.stopReason).toBe('end')
   })
 
   it('goes on to a connection paid per request when the person turned that on', async () => {
