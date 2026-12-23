@@ -76,7 +76,7 @@ it('lists the facilitators with the direct transfer first, and moves one by the 
     expect(await indexCount(page, 'Payments')).toBe(String(names.length))
     await openFromIndex(page, 'Payments')
     expect(await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Facilitators' }) }).locator('.irow .row-pos').allTextContents()).toEqual(names.map((_, at) => String(at + 1)))
-    expect(await row(page, DIRECT).locator('.row-origin').textContent()).toBe('Built in')
+    expect(await row(page, DIRECT).locator('.row-origin').textContent()).toBe('wallet.orivon.eth')
     expect(await row(page, DIRECT).locator('.switch input').getAttribute('aria-label')).toBe(`${DIRECT} is on`)
     expect(await row(page, DIRECT).locator('.default-badge, button:has-text("Make default")').count()).toBe(0)
 
