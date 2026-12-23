@@ -43,8 +43,7 @@ export const NOT_YOURS = 'no such handle for this origin'
  * caps nowhere.
  *
  * NOT IN THE SPECIFICATION, and flagged as an AI decision. An unbounded row
- * count is T11 whatever the row holds. Derived rather than invented: an origin
- * gets as many identities as files, which is already absurdly generous -- the
+ * count is T11 whatever the row holds. 64 is already absurdly generous -- the
  * v0 surface has one identity kind ('nostr') and a real app holds one.
  *
  * A PER-KIND budget, not a cap on total rows. A total-row backstop has the
@@ -54,7 +53,7 @@ export const NOT_YOURS = 'no such handle for this origin'
  * sockets. A backstop that lets the uncapped kind consume the capped
  * kinds' budgets is not a backstop.
  */
-const MAX_IDENTITY_HANDLES = LIMITS.concurrentFileHandles
+const MAX_IDENTITY_HANDLES = 64
 
 /**
  * Kinds that consume the socket budget.
@@ -200,7 +199,12 @@ export class OriginTable {
     }
   }
 
-  assertCapacity (kind: HandleKind, socketLimit: number = LIMITS.concurrentSockets): void {
+  /** How many file handles this origin holds, for the pool every origin shares. */
+  openFiles (): number {
+    return this.#census().files
+  }
+
+  assertCapacity (kind: HandleKind, socketLimit: number = LIMITS.concurrentSockets, filesEverywhere: () => number = () => 0): void {
     const counts = this.#census()
 
     // The app's own declared allowance when the caller knows it, the platform
@@ -213,6 +217,10 @@ export class OriginTable {
     // the revocation cascade, not to the limits. An open fd is an open fd.
     if (kind === 'file' && counts.files >= LIMITS.concurrentFileHandles) {
       throw fail('limit', `origin holds ${String(LIMITS.concurrentFileHandles)} file handles`)
+    }
+    // Each open file is a descriptor in the browser's own process, so origins share a pool above what each is sure of.
+    if (kind === 'file' && counts.files >= LIMITS.guaranteedFileHandles && filesEverywhere() >= LIMITS.sharedFileHandles) {
+      throw fail('limit', `every origin together holds ${String(LIMITS.sharedFileHandles)} file handles`)
     }
     if (kind === 'identity' && counts.identities >= MAX_IDENTITY_HANDLES) {
       throw fail('limit', `origin holds ${String(MAX_IDENTITY_HANDLES)} identity handles`)
