@@ -52,6 +52,28 @@ describe('the one path', () => {
     expect(crypto.asked[1]?.args[4]).toMatchObject({ origin: 'https://shop.example' })
   })
 
+  it('says in the browser\'s own words what the person is asked to do, and draws what the Crypto calls it among the Crypto\'s', async () => {
+    const { fixture, sign } = await ready({ prepare: also({ asks: 'sign in. Orivon checked it: nothing can be lost', confirm: 'Continue safely' }) })
+    await sign()
+    const spec = fixture.sheets[0]?.spec
+    expect(spec?.verb).toBe('sign with your account')
+    expect(spec?.confirmLabel).toBeUndefined()
+    expect(spec?.facts.rows[0]).toEqual({ label: 'Asks you to', value: 'sign in. Orivon checked it: nothing can be lost', payload: true })
+  })
+
+  it('draws every row of a reading beside the browser\'s own, up to what the sheet holds, and says how many it leaves out', async () => {
+    const rows = (count: number) => ({ read: changed((reply) => ({ ...reply, facts: { ...reply.facts, rows: Array.from({ length: count }, (_, at) => ({ label: `Field ${String(at)}`, value: 'x' })) } })) })
+    const shown = async (count: number) => {
+      const { fixture, sign } = await ready(rows(count))
+      await sign()
+      return fixture.sheets[0]?.spec.facts.rows ?? []
+    }
+    expect((await shown(60)).filter((row) => row.label.startsWith('Field '))).toHaveLength(60)
+    const full = await shown(80)
+    expect(full).toHaveLength(80)
+    expect(full.at(-1)).toEqual({ label: 'Not shown', value: '2 more lines of this request', shell: true })
+  })
+
   it('asks at the risk the Crypto says, and at High when it says none', async () => {
     const low = await ready({ read: also({ risk: 2 }) })
     await low.sign()

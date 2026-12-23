@@ -10,13 +10,14 @@ import { riskLevelOf } from '../consent/risk-scale.js'
 import { cleanLine } from '../shell/confirm-sheet/clean-line.js'
 import type { ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { originOf } from './asking-place.js'
-import { UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed } from './confirm-facts.js'
+import { UNREADABLE_FACTS, withAsks, withCautions, withNotes, withRows, withSpenderNamed, withinRows } from './confirm-facts.js'
 import type { About, CryptoClient, Reading, Told } from './crypto-client.js'
 import { toldOf } from './crypto-told.js'
 import type { Declared } from './crypto-told.js'
 import { rateSubjects } from './operation-rating.js'
 import type { PublishedAddresses } from './published-seat.js'
 import { tellNamesChanged } from './name-change-forget.js'
+import { providersOwnWords } from './provider-words.js'
 import { quoted, readByOf } from './read-facts.js'
 import type { RequestReading, SignFlowDeps } from './sign-flow.js'
 import { mustBeWanted } from './wallet-session.js'
@@ -44,6 +45,8 @@ export interface ReadingJob {
   readonly request: SignRequest
   readonly keys: readonly AnsweredKey[]
   readonly about: About
+  /** What the Crypto says the person is asked to do, drawn among its own words. */
+  readonly asks?: string
   readonly rows?: readonly ConfirmRow[]
   readonly notes?: readonly ConfirmRow[]
   readonly cautions?: readonly string[]
@@ -87,9 +90,6 @@ async function publishedFor (sources: ReadingSources, job: ReadingJob): Promise<
   return await Promise.race([asked.catch((): readonly string[] => []), late])
 }
 
-/** Whether a provider block is one the browser handed over: a Crypto draws no words under the name of a provider that gave none. */
-const saidBy = (told: Told | null, by: string): boolean => told?.providers.some((provider) => provider.by === by && provider.functions !== undefined) === true
-
 export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSources, job: ReadingJob): Promise<CryptoRequestReading> {
   const { session, context, crypto, request, keys, about } = job
   const say = deps.say ?? ((line: string) => { console.warn(line) })
@@ -109,8 +109,8 @@ export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSou
     reading = await read(told)
     mustBeWanted(context)
   }
-  if (reading?.explained !== undefined && !saidBy(told, reading.explained.by)) {
-    crypto.strike('explained a call in the name of a provider that gave it no words')
+  if (reading?.explained !== undefined && !providersOwnWords(told, reading.explained)) {
+    crypto.strike('explained a call in words the provider it names did not give')
     reading = null
   }
   if (reading === null) return { facts: shell(UNREADABLE_FACTS), risk: 'severe', score: rating.score, names: [], conditions: [], unread: true }
@@ -119,7 +119,7 @@ export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSou
   if (rating.code !== undefined) say(`[sheet-words] ${rating.code === 'by-code' ? 'rated by its code' : `no code id: ${rating.code}`}`)
   const power = subjects.find((subject) => subject.role === 'power')
   return {
-    facts: withSpenderNamed(shell(quoted(reading.facts)), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id)),
+    facts: withinRows(withSpenderNamed(shell(withAsks(quoted(reading.facts), job.asks)), rating.spender, power === undefined ? undefined : addressOfCaip10(power.id))),
     readBy: readByOf(deps, { ...crypto.by, browser: false }),
     risk: riskLevelOf(reading.risk ?? UNSAID_RISK),
     score: rating.score,

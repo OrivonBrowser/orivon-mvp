@@ -51,13 +51,13 @@ export interface ConfirmFacts {
   readonly shellHeadline?: true
 }
 
-/** A piece of a provider's sentence: its own words, or a value Orivon read from the call's data. */
+/** A piece of a provider's sentence: its own words, or a value read from the call's data. */
 export type ConfirmSentencePart = { readonly text: string } | { readonly value: string }
 
 /**
  * What a Web3 Score provider says a contract call does, drawn apart from the shell's own lines as the provider's (`by` names it). The
- * words are the provider's; every `value` is Orivon's own reading of the call's data, never the provider's, and a string among them is the
- * data's own text. Set by main, for a call to a contract none of the wallet's own readers claimed, and for no other request.
+ * words are the provider's, which main holds to what that provider gave (`../../wallet/provider-words.ts`); every `value` is the reading of the call's data by whoever the sheet names as
+ * its reader, never the provider's, and a string among them is the data's own text. Set by main, for a call to a contract none of the wallet's own readers claimed, and for no other request.
  */
 export interface ConfirmExplained {
   readonly by: string

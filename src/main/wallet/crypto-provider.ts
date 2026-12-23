@@ -34,7 +34,9 @@ import type { Session } from './wallet-session.js'
 const MAX_KEY_ROUNDS = 2
 /** The name of the provider while no Crypto answers its code. */
 const UNNAMED_PROVIDER = 'Orivon wallet'
-const UNNAMED_VERB = 'sign something with your account'
+/** What the person is asked to do, in the browser's words, by the kind of the request alone; what the Crypto calls it is drawn among the Crypto's own words. */
+const SIGN_VERB = 'sign with your account'
+const CIPHER_WORDS = { encrypt: { verb: 'encrypt a private message', confirmLabel: 'Encrypt' }, decrypt: { verb: 'read a private message', confirmLabel: 'Read' } } as const
 /** The group whose functions write and read private messages. A page is granted it apart from the group that signs, so the Account is asked for one kind of work in each. */
 const MESSAGES_GROUP = 'encrypt'
 const REFUSED_LINE = 'wallet: a Crypto refused a request before any sheet, in words of its own'
@@ -187,8 +189,8 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
   const send = ownSendOf(deps, parties, code, request, owns)
   const checks = sendChecks(deps, send)
   const rows = [...placed?.rows ?? [], ...send?.rows ?? []]
-  const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request, keys, about, rows, ...(checks.cautions === undefined ? {} : { cautions: checks.cautions }) })
-  const common = { session, context, code, verb: ready.asks ?? UNNAMED_VERB, ...(ready.confirm === undefined ? {} : { confirmLabel: ready.confirm }) }
+  const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request, keys, about, rows, ...(ready.asks === undefined ? {} : { asks: ready.asks }), ...(checks.cautions === undefined ? {} : { cautions: checks.cautions }) })
+  const common = { session, context, code, verb: SIGN_VERB }
   const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
   const finish = finishingBy(crypto, operation, ready.carry, keys, 'signature')
   const signed = await confirmed<PlainValue>(deps.flow, {
@@ -216,8 +218,8 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
 /** A private message: the Crypto's request is what is read, its cipher call is what the Account does, and its `finish` turns the Account's bytes into the answer. */
 async function cipher (deps: WalletProvidersDeps, call: Call, session: Session, operation: CryptoOperation, about: About, ready: Cipher): Promise<PlainValue> {
   const { code, context, crypto } = call
-  const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request: ready.request, keys: [], about })
-  const common = { session, context, code, verb: ready.asks ?? UNNAMED_VERB, ...(ready.confirm === undefined ? {} : { confirmLabel: ready.confirm }) }
+  const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request: ready.request, keys: [], about, ...(ready.asks === undefined ? {} : { asks: ready.asks }) })
+  const common = { session, context, code, ...CIPHER_WORDS[ready.cipher.direction] }
   const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, undefined, reading.readBy)
   const finish = finishingBy(crypto, operation, undefined, [], 'message')
   return await confirmed<PlainValue>(deps.flow, {
@@ -311,7 +313,7 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
     }
     allowed(call, 'write')
     if (deps.many === undefined) return unavailable()
-    return await deps.many({ session, context, parties, crypto, group: call.group, many: asked.many, checks: asked.checks ?? [], about, ...(asked.asks === undefined ? {} : { asks: asked.asks }), ...(asked.confirm === undefined ? {} : { confirm: asked.confirm }) })
+    return await deps.many({ session, context, parties, crypto, group: call.group, many: asked.many, checks: asked.checks ?? [], about, ...(asked.asks === undefined ? {} : { asks: asked.asks }) })
   } catch (error) {
     placed?.unsigned()
     throw error

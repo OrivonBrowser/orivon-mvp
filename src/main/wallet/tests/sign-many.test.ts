@@ -69,7 +69,7 @@ describe('a series signed over what the Crypto answered', () => {
     const body = fixture.sheets[0]?.spec.body
     expect(body).toMatchObject({ kind: 'series', title: 'Join the pool' })
     expect(body?.kind === 'series' ? body.steps.map((step) => step.gas) : []).toEqual(['21,000', expect.stringMatching(/ \(estimated\)$/), '100,000'])
-    expect(fixture.sheets[0]?.spec).toMatchObject({ verb: 'send 3 transactions, one after another', confirmLabel: 'Send all', readBy: { name: 'Fixture coin', quoted: true } })
+    expect(fixture.sheets[0]?.spec).toMatchObject({ verb: 'send 3 transactions, one after another', confirmLabel: 'Sign and send', readBy: { name: 'Fixture coin', quoted: true } })
     expect(fixture.sheets[0]?.spec.facts.headline).toBe('Send 3 transactions in a row')
     expect(raws.map(nonceOf)).toEqual([0, 1, 2])
     expect(door.signed.map((raw) => raw !== undefined)).toEqual([true, true, true])

@@ -1,6 +1,7 @@
 // What the wallet adds to the question `orivon.use` asks for a wallet code, and what it keeps when the question is answered. It
 // decides one thing before the question is drawn: whether the question is drawn at all (`connectDecision`). Everything else here is
 // computed in main from the triage and the Account's public keys, so the page that asked learns none of it.
+import { providerNameShown } from '../../trust/provider-name.js'
 import { createHash } from 'node:crypto'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { connectDecision, isWalletConnectCode, onlyWalletRows } from '../../wallet/policy/connect-policy.js'
@@ -153,7 +154,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       }
       return {
         silent,
-        lines: accounts === undefined ? [...views.flatMap((view) => bitcoin.get(view) ?? [lineOf(view, views.length === 1)]), ...views.flatMap((view) => (deps.also?.lines(principal, view.code) ?? []).map((line) => `${line.label}: ${shortAddress(line.address)} (${line.by})`))] : [],
+        lines: accounts === undefined ? [...views.flatMap((view) => bitcoin.get(view) ?? [lineOf(view, views.length === 1)]), ...views.flatMap((view) => (deps.also?.lines(principal, view.code) ?? []).map((line) => `${providerNameShown(line.by, [])} adds ${line.label}: ${shortAddress(line.address)}`))] : [],
         separateLabel: SEPARATE_LABEL,
         ...(lists === undefined ? {} : { lists }),
         ...(accounts === undefined ? {} : { accounts }),

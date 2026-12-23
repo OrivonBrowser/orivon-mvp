@@ -27,7 +27,7 @@ import { pinKeysFor } from './answer-finish.js'
 import type { AnswerOf, Finish, Judged } from './answer-finish.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
-import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings, withinRows } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
 import { readFacts } from './read-facts.js'
 import { applyWords, readCall, sayWords } from './explained-sheet.js'
@@ -423,7 +423,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
   const readBy = given?.readBy
-  const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address)
+  const facts = withinRows(withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address))
   return {
     facts,
     ...(readBy === undefined ? {} : { readBy }),

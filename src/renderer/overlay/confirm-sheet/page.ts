@@ -337,7 +337,7 @@ export const confirmSheetPage: OverlayPage = {
       if (view.body.kind === 'payment') {
         replaceChildren(root, ...top(), paymentBody(view, view.body, payState, paymentActions), footer(view, view.phase, view.failure))
       } else if (view.body.kind === 'series' && !setup && panel === undefined) {
-        replaceChildren(root, ...top(), seriesBody(view.body), footer(view, view.phase, view.failure))
+        replaceChildren(root, ...top(), seriesBody(view.body, view.readBy), footer(view, view.phase, view.failure))
       } else if (setup && panel === undefined) {
         // The panel has no room or went away: the title and Close stay, and the words say so.
         replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))
@@ -356,7 +356,7 @@ export const confirmSheetPage: OverlayPage = {
         stripHost = h('div', { className: 'cs-strip-host' })
         // The steps of a series are drawn in the band over the panel, which scrolls as long facts do.
         replaceChildren(root,
-          h('div', { className: 'cs-top' }, ...top(), ...(view.body.kind === 'series' ? [seriesBody(view.body)] : [])),
+          h('div', { className: 'cs-top' }, ...top(), ...(view.body.kind === 'series' ? [seriesBody(view.body, view.readBy)] : [])),
           band,
           panelBody(view, slot, stripHost),
           footer(view, view.phase, view.failure))
