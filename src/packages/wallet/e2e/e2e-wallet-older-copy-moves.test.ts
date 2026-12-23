@@ -24,9 +24,9 @@ import { profileOf } from '../../../../test/web3/app-update-support.js'
 import { CARRIED_MOVES_FILE } from '../../../main/preinstalled/carried-move.js'
 import { ETH_HOST_SCRIPT_PATH, WALLET_ADDRESS } from '../integration/declaration.js'
 import { WALLET_PACKET } from '../main/index.js'
+import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 
 const ORIGIN = `https://${WALLET_ADDRESS}`
-const MANIFEST = '/orivon.json'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -43,14 +43,14 @@ async function earlierCopy (): ReturnType<typeof listFixtureSite> {
   const [built] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
   if (built === undefined) throw new Error('the build made no wallet packet')
   const files = Object.fromEntries([...built.files].map(([path, bytes]) => [path.slice(1), new TextDecoder().decode(bytes)]))
-  const manifest = JSON.parse(files[MANIFEST.slice(1)] as string) as { integrations: Array<Record<string, unknown>> }
+  const manifest = JSON.parse(files[MANIFEST_PATH.slice(1)] as string) as { integrations: Array<Record<string, unknown>> }
   for (const each of manifest.integrations) {
     if (each['type'] !== 'crypto') continue
     delete each['page']
     delete each['assets']
     if (Array.isArray(each['uses'])) each['uses'] = (each['uses'] as Array<{ optional?: boolean }>).filter((use) => use.optional !== true)
   }
-  files[MANIFEST.slice(1)] = JSON.stringify(manifest)
+  files[MANIFEST_PATH.slice(1)] = JSON.stringify(manifest)
   files[ETH_HOST_SCRIPT_PATH.slice(1)] = `${AS_BEFORE}${files[ETH_HOST_SCRIPT_PATH.slice(1)] as string}`
   return await listFixtureSite(WALLET_PACKET.address, WALLET_PACKET.ids, files, WALLET_PACKET.publisher, WALLET_PACKET.name)
 }

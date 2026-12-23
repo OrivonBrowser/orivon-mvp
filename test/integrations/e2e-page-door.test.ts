@@ -77,7 +77,7 @@ it('[app:page-door-sign] signs through the door only after the press on the shee
   const pending = door(site, 'sign', 'signed through a door')
   await allowOnThisSite(rig.app)
   const sheet = await waitConfirm(rig.app)
-  expect((await readConfirm(sheet)).readBy).toContain(NOSTR_CRYPTO_READ_BY)
+  expect((await readConfirm(sheet)).readBy).toMatch(NOSTR_CRYPTO_READ_BY)
   await pressConfirm(sheet)
   const reply = await pending
   expect(reply.ok, JSON.stringify(reply)).toBe(true)

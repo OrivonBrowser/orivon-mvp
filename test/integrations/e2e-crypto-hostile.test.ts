@@ -70,7 +70,7 @@ it('[app:crypto-hostile-reading] draws a wrong reading as the Crypto own words u
   const sheet = await waitConfirm(rig.app)
   const shown = await readConfirm(sheet)
   expect(shown.headline).toContain('Test Nostr reads a log in to a site')
-  expect(shown.readBy).toContain(NOSTR_CRYPTO_READ_BY)
+  expect(shown.readBy).toMatch(NOSTR_CRYPTO_READ_BY)
   expect((await nostrCryptoState(rig.app)).readPayloads.at(-1)).toBe(signedBytes)
   await pressConfirm(sheet)
   const reply = await pending
