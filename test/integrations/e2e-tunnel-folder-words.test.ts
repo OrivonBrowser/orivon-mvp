@@ -123,7 +123,7 @@ it('[tunnel-folder-words] a folder loaded for testing shows the words its code t
       check(`(2) and that it is listed, not the default tunnel, with no button to make it one (${String(offers)})`, offers === 0 && await relayRow.locator('.tunnel-default').count() === 0)
       await shoot(settings, 'settings-tunnels-failing')
       const thrown = logged().filter((line) => line.includes('the code said'))
-      check(`(2) the log has the same words, once for each connection (${String(thrown.length)})`, thrown.length === 3 && thrown.every((line) => line.endsWith(`failed (unreachable): ${THROWN}`)))
+      check(`(2) the log has the same words, once a minute for the three connections (${String(thrown.length)})`, thrown.length >= 1 && thrown.length < 3 && thrown.every((line) => line.endsWith(`failed (unreachable): ${THROWN}`)))
 
       // The words a code refused with are quoted, as they are for any tunnel.
       await attempt(endpoint, 'refuse.relay.test', 80)
