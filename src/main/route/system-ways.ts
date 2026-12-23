@@ -11,7 +11,9 @@ import { connectUrls } from './front.js'
 import { answerForConnection, onAnonymityPort } from './name-relay/proxy-answer.js'
 import { BASE_CANARIES } from './proxy-mirror/canaries.js'
 import { mirrorStatus } from './proxy-mirror/mirror-status.js'
+import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import type { MirrorPass } from './proxy-mirror/proxy-mirror.js'
+import { settingsMayRunCode } from './system-code.js'
 import { systemProxyFor } from './system-proxy.js'
 import { within } from './within.js'
 
@@ -41,13 +43,15 @@ export async function systemWayTo (host: string, port: number, ask: Ask = system
   }
 }
 
-/** What the system's proxy came to when it was last known: no proxy, or a word that moves when the proxy does. Undefined before that. */
+/** What the system's proxy came to when it was last known: no proxy, or a word that moves when the proxy or its settings do. Undefined before that. */
 let known: string | undefined
 const NONE = 'none'
-const SCRIPT = 'script'
+/** The mirror's own count of the changes of the settings, as of its last pass. */
+let revision = 0
+let refresh: (() => Promise<void>) | undefined
 const listeners = new Set<() => void>()
 
-type Mode = MirrorPass['status']['mode']
+type Mode = MirrorStatus['mode']
 /** Settings that may send one address one way and the next another, so ordinary addresses going direct says nothing of a peer's. */
 const BY_ADDRESS: ReadonlySet<Mode> = new Set<Mode>(['manual', 'script', 'unsupported'])
 
@@ -55,24 +59,32 @@ const BY_ADDRESS: ReadonlySet<Mode> = new Set<Mode>(['manual', 'script', 'unsupp
 function note (answers: readonly string[], mode: Mode): void {
   const before = known ?? NONE
   // A read that failed says nothing against the script the last one found.
-  if (before === SCRIPT && (mode === 'unreadable' || mode === 'unknown')) return
+  if (before.startsWith('script') && (mode === 'unreadable' || mode === 'unknown')) return
   const direct = answers.every((answer) => answer === 'DIRECT')
-  known = mode === 'script' ? SCRIPT : direct && !BY_ADDRESS.has(mode) ? NONE : answers.join('\n')
+  // A script may answer an ordinary address otherwise each time, so its own answers are no part of the word.
+  known = direct && !BY_ADDRESS.has(mode) ? NONE : [mode === 'script' ? 'script' : answers.join('\n'), String(BY_ADDRESS.has(mode) ? revision : 0)].join(' ')
   if (known === before) return
   for (const listener of [...listeners]) listener()
 }
 
-/** Whether the system may send a connection through a proxy. What cannot be told in time counts as one, and so do settings nobody has read yet: ordinary addresses going direct says nothing of a script. */
+/** Whether the settings could be a script nobody has seen: not read yet, a read that failed, a script in the environment a desktop leaves to Chromium. Detection is judged by its answers. */
+function mayHideScript (status: MirrorStatus): boolean {
+  return !BY_ADDRESS.has(status.mode) && status.mode !== 'detect' && settingsMayRunCode(status, process.env)
+}
+
+/** Whether the system may send a connection through a proxy. What cannot be told, or not in time, counts as one: each connection is then asked about. */
 export async function systemUsesProxy (ask: Ask = systemProxyFor): Promise<boolean> {
-  const { mode, reason } = mirrorStatus()
-  if (mode === 'unknown' && reason === 'starting') return true
+  if (mayHideScript(mirrorStatus())) return true
   try {
     const answers = await within(Promise.all(BASE_CANARIES.map(async (url) => (await ask(url)).trim())), PROXY_ASK_MS, 'the system did not say whether it has a proxy')
     note(answers, mirrorStatus().mode)
-    return known !== NONE
   } catch {
     return true
   }
+  if (known !== NONE) return true
+  // The settings are read every thirty seconds, and a script that leaves ordinary addresses alone shows nowhere else: they are read now, and whoever hears of a move acts on it.
+  refresh?.().catch(() => {})
+  return false
 }
 
 /** Whether the system is known to have a proxy, for what a card says; false until something said so. */
@@ -80,14 +92,22 @@ export function systemProxyKnown (): boolean {
   return known !== undefined && known !== NONE
 }
 
-/** What a pass of the mirror saw. A question it got no answer to says nothing, so a busy moment ends no node's connections. */
+/** What a pass of the mirror saw. A question it got no answer to says nothing, so a busy moment ends no node's connections; a script counts whatever was answered. */
 export function noteSystemPass (pass: MirrorPass): void {
-  if (!pass.answers.includes('unanswered')) note(pass.answers, pass.status.mode)
+  revision = pass.revision
+  if (pass.status.mode === 'script' || !pass.answers.includes('unanswered')) note(pass.answers, pass.status.mode)
+}
+
+/** How the mirror is asked to read the settings now. Called once at start by whoever runs it. */
+export function setSystemRefresh (next: (() => Promise<void>) | undefined): void {
+  refresh = next
 }
 
 /** Forgets what was known, for a test. */
 export function forgetSystemProxy (): void {
   known = undefined
+  revision = 0
+  refresh = undefined
 }
 
 /** Called when the system's proxy came, went or moved. Returns the unsubscribe. */

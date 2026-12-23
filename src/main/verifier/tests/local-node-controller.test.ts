@@ -715,6 +715,22 @@ describe('a node while the system has a proxy', () => {
     expect(h.nodes[0]?.sent).toContainEqual({ type: 'way', id: 3, way: PROXY })
   })
 
+  it('asks again when the proxy moved while the system was answering, so an old answer is never followed', async () => {
+    const answers: Array<(way: SystemWay) => void> = []
+    let moved: () => void = () => {}
+    const h = harness(undefined, undefined, { proxy: { applies: async () => true, wayTo: async () => await new Promise<SystemWay>((resolve) => { answers.push(resolve) }), onMoved: (listener) => { moved = listener; return () => {} } } })
+    await running(h)
+    h.nodes[0]?.say({ type: 'way-ask', id: 5, host: '8.8.8.8', port: 4001 })
+    await settle()
+    moved()
+    answers[0]?.({ kind: 'direct' })
+    await settle()
+    expect(h.nodes[0]?.sent.filter((message) => (message as { type: string }).type === 'way')).toEqual([])
+    answers[1]?.(PROXY)
+    await settle()
+    expect(h.nodes[0]?.sent).toContainEqual({ type: 'way', id: 5, way: PROXY })
+  })
+
   it('refuses the ask of a node that was started direct, without asking the system', async () => {
     const h = harness()
     await running(h)

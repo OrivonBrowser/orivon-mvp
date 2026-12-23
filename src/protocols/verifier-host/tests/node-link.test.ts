@@ -68,6 +68,10 @@ describe('the verifier host\'s link to the Swarm node', () => {
     link.notice({ type: 'node', node: 'swarm-node', state: 'starting', reason: 'none of its peers answered' })
     await vi.advanceTimersByTimeAsync(20_001)
     await settled
+    // Main said it once; the next try, which hears nothing new, says it too.
+    const again = expect(link.ensure(idle())).rejects.toMatchObject({ message: expect.stringContaining('none of its peers answered') as string })
+    await vi.advanceTimersByTimeAsync(20_001)
+    await again
   })
 
   it('does not take an earlier answer for this ask: an off it was told is waited out again', async () => {

@@ -10,7 +10,7 @@ import type { ConnectionOptions } from 'node:tls'
 import { createNat64, translated } from '../../broker/adapters/nat64.js'
 import { listenTcp, resolveLookup } from '../../broker/adapters/node-adapters.js'
 import { fail } from '../../broker/errors.js'
-import { connectDirect, connectThroughProxy, UpstreamFailure } from '../../broker/route/proxy-upstream.js'
+import { abandoned, connectDirect, connectThroughProxy, UpstreamFailure } from '../../broker/route/proxy-upstream.js'
 import type { ProxyEntry } from '../../broker/route/proxy-upstream.js'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import { dnsOverHttpsBind } from './dns-datagrams.js'
@@ -57,7 +57,8 @@ export function createProxyRoute (ask: AskWay, options: ProxiedOptions = {}): Pr
   const refusals = new Map<number, { times: number, restingUntil: number }>()
   // A proxy that keeps connections apart by their sign-in gives the node circuits no page of the person's shares.
   const own = { userId: randomBytes(16).toString('hex'), password: randomBytes(16).toString('hex') }
-  let generation = 0
+  /** Ends every connection opened, or being opened, under the answers of now; replaced when the proxy moves. */
+  let current = new AbortController()
 
   function refused (port: number): Error {
     return fail('unreachable', `the system's proxy does not carry connections to port ${String(port)}`, undefined, 'ECONNREFUSED')
@@ -67,7 +68,7 @@ export function createProxyRoute (ask: AskWay, options: ProxiedOptions = {}): Pr
     if (port === HTTPS_PORT) return
     const times = (refusals.get(port)?.times ?? 0) + 1
     const resting = times >= REFUSALS_BEFORE_REST
-    if (resting) options.log?.(`the system's proxy refuses connections to port ${String(port)}, so it is not asked for that port for a while`)
+    if (times === REFUSALS_BEFORE_REST) options.log?.(`the system's proxy refuses connections to port ${String(port)}, so it is not asked for that port for a while`)
     refusals.set(port, { times, restingUntil: resting ? now() + PORT_REST_MS : 0 })
   }
 
@@ -92,24 +93,27 @@ export function createProxyRoute (ask: AskWay, options: ProxiedOptions = {}): Pr
 
   return {
     connect: async (host, port, signal) => {
-      const began = generation
+      const under = AbortSignal.any([signal, current.signal])
       const way = await ask(host, port)
-      signal.throwIfAborted()
+      under.throwIfAborted()
       if (way.kind === 'refused') throw fail('unreachable', 'the system gave no way to the address')
       if (way.kind === 'proxies' && (refusals.get(port)?.restingUntil ?? 0) > now()) throw refused(port)
+      const target = way.kind === 'direct' && isIP(host) !== 0 ? translated(host, await prefixNow()) : host
+      under.throwIfAborted()
       const socket = way.kind === 'direct'
-        ? await connectDirect(isIP(host) === 0 ? host : translated(host, await prefixNow()), port, signal)
-        : await through(way.proxies, way.isolate === true, host, port, signal)
-      if (began !== generation) {
+        ? await connectDirect(target, port, under)
+        : await through(way.proxies, way.isolate === true, host, port, under)
+      if (under.aborted) {
         socket.destroy()
-        throw fail('unreachable', 'the system\'s proxy changed while the connection was opened')
+        throw abandoned()
       }
       open.add(socket)
       socket.once('close', () => { open.delete(socket) })
       return socket
     },
     reset: () => {
-      generation += 1
+      current.abort()
+      current = new AbortController()
       refusals.clear()
       for (const socket of [...open]) socket.destroy()
     }
@@ -132,7 +136,12 @@ export function createProxiedNetDeps (ask: AskWay, dohEndpoints: readonly string
   const overProxy = createNodeLookup(shared)
   // For a name the system sends outside any proxy, which is then looked up as a node with no proxy looks it up.
   const goesDirect = async (host: string): Promise<boolean> => (await ask(host, HTTPS_PORT).catch(() => undefined))?.kind === 'direct'
-  const outside = createNodeLookup({ ...shared, system: resolveLookup, certifies: async (address, hostname) => await goesDirect(address) ? await certifiesName(address, hostname) : undefined })
+  const own = async (hostname: string): ReturnType<typeof resolveLookup> => {
+    // Asked again: DNS-over-HTTPS was tried first, and the proxy may have been turned on meanwhile.
+    if (!await goesDirect(hostname)) throw fail('unreachable', 'names are looked up through the system\'s proxy')
+    return await resolveLookup(hostname)
+  }
+  const outside = createNodeLookup({ ...shared, system: own, certifies: async (address, hostname) => await goesDirect(address) ? await certifiesName(address, hostname) : undefined })
   return {
     deps: {
       dial: routedDial(source, options.trace, PROXY_DIALS),

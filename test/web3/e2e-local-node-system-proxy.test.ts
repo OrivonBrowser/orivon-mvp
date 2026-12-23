@@ -34,8 +34,8 @@ describe.skipIf(!fetched || process.platform !== 'linux')('the IPFS node on a co
   let app: ElectronApplication | undefined
   let chrome: Page
 
-  async function launch (env: Record<string, string>): Promise<void> {
-    const launched = await launchWithoutDesktop(async () => await launchShell({ env: { ORIVON_IPFS_NODE_LOG: '1', ...env } }))
+  async function launch (env: Record<string, string>, args: string[] = []): Promise<void> {
+    const launched = await launchWithoutDesktop(async () => await launchShell({ args, env: { ORIVON_IPFS_NODE_LOG: '1', ...env } }))
     app = launched.app
     chrome = launched.chrome
   }
@@ -87,6 +87,16 @@ describe.skipIf(!fetched || process.platform !== 'linux')('the IPFS node on a co
     expect(await straySockets(), 'no socket that leaves this computer').toEqual([])
     expect(await cardNote()).toContain('through your system\'s proxy')
     expect(verifierNames(proxy.seen), 'no name the verifier serves was put to the proxy').toEqual([])
+  }, 240_000)
+
+  it('[local-node-through-a-proxy-switch] asks the proxy that the command line names, which the system knows nothing of', async () => {
+    const desktop = gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port)
+    desktop.off()
+    const asked = byAddress(proxy).length
+    await launch(desktop.env, [`--proxy-server=127.0.0.1:${String(proxy.port)}`])
+    await clickAddressBarRetrying(chrome, `ipfs://${CID}/`)
+    expect(await waitFor(() => byAddress(proxy).length >= asked + 2, 120_000), 'the node asked the proxy for its peers').toBe(true)
+    expect(await straySockets()).toEqual([])
   }, 240_000)
 
   it('[local-node-stops-when-a-proxy-appears] stops when a proxy is turned on while it runs without one, and starts again through it', async () => {

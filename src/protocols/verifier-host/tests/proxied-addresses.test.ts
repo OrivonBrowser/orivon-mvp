@@ -21,9 +21,21 @@ describe('the addresses a CCIP-Read host is judged by behind a proxy', () => {
     expect(await addressesBehindProxy(async () => [], ENDPOINTS, doh.fetch)('gateway.example')).toEqual(['8.8.8.8', '192.168.0.1'])
   })
 
-  it('do not wait for a resolver whose questions are dropped', async () => {
+  it('do not wait long for a resolver whose questions are dropped', async () => {
     const doh = answering('8.8.8.8')
-    expect(await addressesBehindProxy(async () => await new Promise(() => {}), ENDPOINTS, doh.fetch, 10)('gateway.example')).toEqual(['8.8.8.8'])
+    expect(await addressesBehindProxy(async () => await new Promise(() => {}), ENDPOINTS, doh.fetch, { alone: 5, limit: 20 })('gateway.example')).toEqual(['8.8.8.8'])
+  })
+
+  it('are this computer\'s own when it answers late, whatever DNS-over-HTTPS said before it: a private one still refuses the host', async () => {
+    const doh = answering('8.8.8.8')
+    const slow = async (): Promise<string[]> => await new Promise((resolve) => { setTimeout(() => { resolve(['10.1.2.3']) }, 60) })
+    expect(await addressesBehindProxy(slow, ENDPOINTS, doh.fetch, { alone: 5, limit: 5_000 })('gateway.corp')).toEqual(['10.1.2.3'])
+    expect(doh.asked.length).toBeGreaterThan(0)
+  })
+
+  it('are none when one family was not answered for', async () => {
+    const half: WebFetch = async (url) => url.includes('type=AAAA') ? new Response('no', { status: 503 }) : new Response(JSON.stringify({ Status: 0, Answer: [{ type: 1, data: '8.8.8.8', TTL: 60 }] }))
+    await expect(addressesBehindProxy(async () => [], ENDPOINTS, half)('gateway.example')).rejects.toThrow('half')
   })
 
   it('are none when neither answers', async () => {

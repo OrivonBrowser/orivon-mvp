@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isOnionHost, isOnionUrl, ONION_NEEDS_TOR } from '../onion.js'
 
 describe('which names are onion addresses (RFC 7686)', () => {
-  it('is any name under the onion top-level domain, in any case, with or without the root dot', () => {
+  it('is any name under the onion top-level domain, in any case, with any number of root dots', () => {
     for (const host of ['abc.onion', 'ABC.Onion', 'abc.onion.', 'a.b.c.onion', 'onion', 'onion.', 'abc\u3002onion']) expect(isOnionHost(host), host).toBe(true)
   })
 

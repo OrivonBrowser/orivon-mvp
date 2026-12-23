@@ -380,7 +380,12 @@ export class LocalNodeController {
   /** Which way a proxied node's connection goes, answered only to the process that asked, and only while it is the system's to say. */
   private async answerWay (id: number, host: string, port: number): Promise<void> {
     const asker = this.starts
-    const way = this.leaves === 'proxy' && this.deps.route?.required() !== true ? await this.deps.proxy.wayTo(host, port) : { kind: 'refused' as const }
+    let way: SystemWay = { kind: 'refused' }
+    for (let moves = -1; moves !== this.proxyMoves && asker === this.starts;) {
+      moves = this.proxyMoves
+      // An answer from before the proxy moved is no answer: it is asked again.
+      way = this.leaves === 'proxy' && this.deps.route?.required() !== true ? await this.deps.proxy.wayTo(host, port) : { kind: 'refused' }
+    }
     if (asker === this.starts) this.supervisor.send({ type: 'way', id, way })
   }
 

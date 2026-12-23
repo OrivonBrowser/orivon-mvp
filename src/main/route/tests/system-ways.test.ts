@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import { setMirrorStatusSource } from '../proxy-mirror/mirror-status.js'
-import { forgetSystemProxy, noteSystemPass, onSystemProxyMoved, systemProxyKnown, systemUsesProxy, systemWayTo } from '../system-ways.js'
+import type { MirrorPass } from '../proxy-mirror/proxy-mirror.js'
+import { forgetSystemProxy, noteSystemPass, onSystemProxyMoved, setSystemRefresh, systemProxyKnown, systemUsesProxy, systemWayTo } from '../system-ways.js'
 
 const status = (mode: MirrorStatus['mode']): MirrorStatus => ({ source: 'gnome', mode, state: 'system', reason: 'no-proxy' })
+const pass = (mode: MirrorStatus['mode'], answers: readonly string[], revision = 1): MirrorPass => ({ status: status(mode), answers, revision })
 const DIRECT = ['DIRECT', 'DIRECT']
 const PROXY = ['PROXY proxy.test:3128', 'PROXY proxy.test:3128']
 
@@ -82,12 +84,21 @@ describe('whether the system has a proxy', () => {
     expect(await systemUsesProxy(system({}).ask)).toBe(true)
   })
 
-  it('counts as one while nobody has read the settings yet, whatever ordinary addresses do', async () => {
-    setMirrorStatusSource(undefined)
+  it.each([['nobody has read the settings yet', undefined], ['the read of them failed', status('unreadable')]])('counts as one while %s, whatever ordinary addresses do', async (_why, read) => {
+    setMirrorStatusSource(read === undefined ? undefined : () => read)
     const { ask, asked } = system({})
     expect(await systemUsesProxy(ask)).toBe(true)
     expect(asked).toEqual([])
     expect(systemProxyKnown()).toBe(false)
+  })
+
+  it('has the settings read again before a node that runs without one goes on, and is told when that finds a script', async () => {
+    let moves = 0
+    const stop = onSystemProxyMoved(() => { moves += 1 })
+    setSystemRefresh(async () => { noteSystemPass(pass('script', DIRECT)) })
+    expect(await systemUsesProxy(system({}).ask)).toBe(false)
+    expect(moves).toBe(1)
+    stop()
   })
 
   it('counts as one when it cannot be told, and says nothing of what is known', async () => {
@@ -105,23 +116,23 @@ describe('a proxy that comes, goes or moves', () => {
 
   it('is said once for each change and never for a pass that saw the same', () => {
     const moves = heard()
-    noteSystemPass({ status: status('none'), answers: DIRECT })
+    noteSystemPass(pass('none', DIRECT))
     expect(moves.count()).toBe(0)
-    noteSystemPass({ status: status('manual'), answers: PROXY })
-    noteSystemPass({ status: status('manual'), answers: PROXY })
+    noteSystemPass(pass('manual', PROXY))
+    noteSystemPass(pass('manual', PROXY))
     expect(moves.count()).toBe(1)
-    noteSystemPass({ status: status('manual'), answers: ['PROXY other.test:3128', 'PROXY other.test:3128'] })
+    noteSystemPass(pass('manual', ['PROXY other.test:3128', 'PROXY other.test:3128']))
     expect(moves.count()).toBe(2)
-    noteSystemPass({ status: status('none'), answers: DIRECT })
+    noteSystemPass(pass('none', DIRECT))
     expect(moves.count()).toBe(3)
     moves.stop()
-    noteSystemPass({ status: status('manual'), answers: PROXY })
+    noteSystemPass(pass('manual', PROXY))
     expect(moves.count()).toBe(3)
   })
 
   it('is heard when a node\'s own question is the first to find it', async () => {
     const moves = heard()
-    noteSystemPass({ status: status('none'), answers: DIRECT })
+    noteSystemPass(pass('none', DIRECT))
     await systemUsesProxy(system({}, 'PROXY proxy.test:3128').ask)
     expect(moves.count()).toBe(1)
     moves.stop()
@@ -129,11 +140,30 @@ describe('a proxy that comes, goes or moves', () => {
 
   it('is not said for a question that got no answer, a failed read of a script, or a script that answers otherwise each time', () => {
     const moves = heard()
-    noteSystemPass({ status: status('script'), answers: PROXY })
+    noteSystemPass(pass('script', PROXY))
     expect(moves.count()).toBe(1)
-    noteSystemPass({ status: status('script'), answers: ['unanswered', 'DIRECT'] })
-    noteSystemPass({ status: status('unreadable'), answers: PROXY })
-    noteSystemPass({ status: status('script'), answers: DIRECT })
+    noteSystemPass(pass('script', ['unanswered', 'DIRECT']))
+    noteSystemPass(pass('unreadable', PROXY))
+    noteSystemPass(pass('script', DIRECT))
+    expect(moves.count()).toBe(1)
+    moves.stop()
+  })
+
+  it('is said when the exceptions of a proxy, or the text or address of a script, changed and ordinary addresses go as before', () => {
+    for (const mode of ['manual', 'script'] as const) {
+      forgetSystemProxy()
+      const moves = heard()
+      noteSystemPass(pass(mode, PROXY, 1))
+      noteSystemPass(pass(mode, PROXY, 1))
+      noteSystemPass(pass(mode, PROXY, 2))
+      expect(moves.count()).toBe(2)
+      moves.stop()
+    }
+  })
+
+  it('is said for a script although the ordinary addresses got no answer', () => {
+    const moves = heard()
+    noteSystemPass(pass('script', ['unanswered', 'unanswered']))
     expect(moves.count()).toBe(1)
     moves.stop()
   })

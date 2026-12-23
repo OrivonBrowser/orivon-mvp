@@ -7,28 +7,40 @@ import { dohHostAddresses } from '../gateways/doh-query.js'
 import { allowlisted } from '../gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
 
-/** How long this computer's resolver is waited for alone: a network that drops its questions leaves them unanswered for many seconds. */
+/** How long this computer's resolver has before DNS-over-HTTPS is asked beside it, so that its answer is there when it is needed. */
 export const OWN_ALONE_MS = 1_500
+/** How long it has in all: on a network that drops its questions the system waits far longer, and the request itself is given up after ten seconds. */
+export const OWN_LIMIT_MS = 5_000
 const QUERY_TIMEOUT_MS = 5_000
 
 type Addresses = readonly string[]
 
-export function addressesBehindProxy (own: (host: string) => Promise<Addresses>, endpoints: readonly string[], fetch: WebFetch, ownAloneMs = OWN_ALONE_MS): (host: string) => Promise<Addresses> {
+export function addressesBehindProxy (own: (host: string) => Promise<Addresses>, endpoints: readonly string[], fetch: WebFetch, waits = { alone: OWN_ALONE_MS, limit: OWN_LIMIT_MS }): (host: string) => Promise<Addresses> {
   const send = allowlisted(endpoints, fetch, 'DNS-over-HTTPS')
+  const throughProxy = async (host: string): Promise<Addresses> => {
+    const { addresses, complete } = await dohHostAddresses(endpoints, send, host, new AbortController().signal, QUERY_TIMEOUT_MS)
+    // The family nobody answered for may hold a private address, which refuses the host.
+    if (!complete) throw new Error(`${host} was only half looked up`)
+    // Every address as the provider wrote it, the private ones too: the caller refuses a name that has one.
+    return addresses.map(({ address }) => address)
+  }
   return async (host) => {
-    const found = async (): Promise<Addresses> => {
-      const addresses = await own(host)
+    let asked: Promise<Addresses> | undefined
+    const timers: Array<ReturnType<typeof setTimeout>> = []
+    const mine = own(host).then((addresses) => {
       if (addresses.length === 0) throw new Error(`${host} has no address here`)
       return addresses
+    })
+    const late = new Promise<never>((_resolve, reject) => {
+      timers.push(setTimeout(() => { asked = throughProxy(host); asked.catch(() => {}) }, waits.alone), setTimeout(() => { reject(new Error('this computer\'s resolver did not answer')) }, waits.limit))
+    })
+    try {
+      // This computer's word comes first however late: a name of the network's own is private here and may be public elsewhere.
+      return await Promise.race([mine, late])
+    } catch {
+      return await (asked ?? throughProxy(host))
+    } finally {
+      for (const timer of timers) clearTimeout(timer)
     }
-    const mine = found()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const waited = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, ownAloneMs) })
-    const first = await Promise.race([mine.catch(() => undefined), waited])
-    clearTimeout(timer)
-    if (first !== undefined) return first
-    // Every address as the provider wrote it, the private ones too: the caller refuses a name that has one.
-    const asked = dohHostAddresses(endpoints, send, host, new AbortController().signal, QUERY_TIMEOUT_MS).then(({ addresses }) => addresses.map(({ address }) => address))
-    return await Promise.any([mine, asked])
   }
 }

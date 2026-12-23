@@ -12,7 +12,7 @@ import { LocalNodeController } from './local-node-controller.js'
 import { locateArtifact } from './local-node-artifact.js'
 import type { LocalNodeManifest } from './local-node-artifact.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import { onOwnNodeRouteMoved, ownNodeEndpoint } from '../route/own-requests.js'
+import { onOwnNodeRouteMoved, ownNodeEndpoint, ownRequestsTunnelled } from '../route/own-requests.js'
 import { onSystemProxyMoved, systemUsesProxy, systemWayTo } from '../route/system-ways.js'
 import { nodesRunThroughTunnel } from './node-route.js'
 import { nodeClockLead, onNodeClockLead } from './node-clock.js'
@@ -30,6 +30,10 @@ export interface LocalNodeSpec {
   readonly options?: () => Readonly<Record<string, string>>
 }
 
+/** Chromium's own proxy switches, which it follows before the system's settings; the session that asks the system does not see them. */
+const PROXY_SWITCHES = ['proxy-server', 'proxy-pac-url', 'proxy-auto-detect'] as const
+const proxyOnCommandLine = (): boolean => !ownRequestsTunnelled() && PROXY_SWITCHES.some((name) => app.commandLine.hasSwitch(name))
+
 /** The controller of a node, stopped when the app quits. The process is forked the first time something asks for the node. */
 export function createLocalNodeController (spec: LocalNodeSpec): LocalNodeController {
   const made = new LocalNodeController({
@@ -39,7 +43,11 @@ export function createLocalNodeController (spec: LocalNodeSpec): LocalNodeContro
     // A node that dials around a proxy would show a person's address to its peers that the proxy was set to hide (T20), so it goes the way the
     // system sends each connection. The question is put to the session that follows the system alone, never to the default one, which answers
     // with the tunnel's front while the whole browser is on it: a node beside that tunnel still goes through a proxy the system sets.
-    proxy: { applies: async () => await systemUsesProxy(), wayTo: async (host, port) => await systemWayTo(host, port), onMoved: onSystemProxyMoved },
+    proxy: {
+      applies: async () => proxyOnCommandLine() || await systemUsesProxy(),
+      wayTo: async (host, port) => await systemWayTo(host, port, proxyOnCommandLine() ? async (url) => await app.resolveProxy(url) : undefined),
+      onMoved: onSystemProxyMoved
+    },
     route: { required: nodesRunThroughTunnel, endpoint: async () => await ownNodeEndpoint(spec.kind.name), onMoved: onOwnNodeRouteMoved },
     ...(spec.disabled === undefined ? {} : { disabled: spec.disabled }),
     ...(spec.options === undefined ? {} : { options: spec.options }),

@@ -31,10 +31,13 @@ connection that way itself:
 - **Datagrams.** None leaves. The one kind a node sends, a DNS question to port 53, is asked over DNS-over-HTTPS in the same bytes
   and answered to the node as if the resolver it named had.
 - **No proxy at all.** The node runs as it always did and asks nothing. The question is Chromium's answer for two ordinary
-  addresses; settings that decide by address (a script, a manual proxy with exceptions, settings Orivon cannot read exactly) count
-  as a proxy whatever that answer is.
+  addresses; settings that decide by address (a script, a manual proxy with exceptions, settings Orivon cannot carry), and settings
+  not read yet or that could not be read, count as a proxy whatever that answer is.
 - **A proxy that comes, goes or moves**, as the mirror of the system's settings sees it: a node that runs without one is stopped, and
-  its next ask starts it with one; a node that asks about each connection ends every connection it has open and goes on.
+  its next ask starts it with one; a node that asks about each connection ends every connection it has open, or is opening, and goes
+  on. An edit of the exceptions, and another script or another text of it, count as a move.
+- **A proxy given to Chromium on the command line** (`--proxy-server` and its kin) carries the nodes too, unless the whole browser is on
+  the tunnel.
 - **A proxy that refuses.** A refused `CONNECT` is a refused connection at once. A port other than 443 that is refused three times in a
   row is not asked for again for five minutes, so a proxy that carries the web alone is not asked for hundreds of peers' ports.
 - **A proxy that asks for a sign-in** stops the node, with that as the reason its card and the page give.
@@ -68,12 +71,14 @@ and the nodes alike.
 ## Consequences
 
 - Peers see the proxy's address, or the exit behind it, and the proxy sees the addresses of the node's peers and of the servers it
-  reads from. It does not see content identifiers, which travel inside encrypted connections. It can read the names of peers the IPFS
-  node's own resolver asks `1.1.1.1` about, in plain text over TCP.
+  reads from. It does not see content identifiers, which travel inside encrypted connections.
 - Behind a proxy that carries port 443 alone the IPFS node reads from servers on 443 and finds no peer. The Swarm node needs
   peers on other ports, so Swarm pages do not open there.
 - A script is run with the addresses a node dials and with its servers' and peers' host names, as every page load runs it with a site's.
-- For about two seconds after a proxy is turned on, until the mirror sees it, a node that runs without one keeps its connections.
+- For about two seconds after a proxy is turned on, until the mirror sees it, a node that runs without one keeps its connections. For a
+  script that leaves ordinary addresses alone it is until the settings are read again, thirty seconds at most, and the script is
+  fetched. They are also read as each node starts without a proxy.
+- The IPFS node's own resolver may ask `1.1.1.1`, through the proxy and in plain text, for a host a peer's record names, whatever it is.
 
 ## Reversibility
 

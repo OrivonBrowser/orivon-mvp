@@ -22,7 +22,7 @@ export const MAX_ANSWERS = 64
 export const DNS_PORT = 53
 const REFUSAL_QUEUE = 16
 /** How long after its first dial of a peer a node that reached none says so: before a page that waits for it gives up, and long enough for a slow line. */
-export const NO_PEER_AFTER_MS = 15_000
+export const NO_PEER_AFTER_MS = 10_000
 /** The ports of the web and of DNS: a connection there is a server's, not a peer's. */
 const SERVER_PORTS: ReadonlySet<number> = new Set([53, 80, 443])
 

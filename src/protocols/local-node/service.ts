@@ -105,7 +105,7 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
   try {
     imports = componentImports({
       fs: await createConfinedFs(config.dataDir),
-      net: createNodeNet(config.apiPort, deps.net ?? netFor(config, deps, deps.onLog), { apiPortTaken: () => { portTaken = true }, noPeerReached: () => { post({ type: 'no-peer-reached' }) } }),
+      net: createNodeNet(config.apiPort, deps.net ?? netFor(config, deps, deps.onLog), { apiPortTaken: () => { portTaken = true }, ...(config.routed === true ? {} : { noPeerReached: () => { post({ type: 'no-peer-reached' }) } }) }),
       preopens: { [GUEST_DATA_DIR]: '/orivon/app' },
       args: kind.arguments(config),
       env: {},

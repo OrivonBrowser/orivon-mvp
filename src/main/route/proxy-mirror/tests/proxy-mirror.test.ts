@@ -613,7 +613,7 @@ describe('a listener of the passes', () => {
     mirror.onPass((pass) => { heard.push(pass) })
 
     await mirror.start()
-    expect(heard).toEqual([{ status: { source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' }, answers: HTTPS_AND_HTTP }])
+    expect(heard).toEqual([{ status: { source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' }, answers: HTTPS_AND_HTTP, revision: 1 }])
 
     await vi.advanceTimersByTimeAsync(READ_EVERY_MS)
     expect(heard).toHaveLength(2)
@@ -631,7 +631,22 @@ describe('a listener of the passes', () => {
     world.truth = { kind: 'none' }
     await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
 
-    expect(heard.at(-1)).toEqual({ status: { source: 'gnome', mode: 'none', state: 'system', reason: 'no-proxy' }, answers: ['DIRECT', 'DIRECT'] })
+    expect(heard.at(-1)).toEqual({ status: { source: 'gnome', mode: 'none', state: 'system', reason: 'no-proxy' }, answers: ['DIRECT', 'DIRECT'], revision: 2 })
+    mirror.stop()
+  })
+
+  it('moves the revision for an edit no ordinary address shows, and for no failed read', async () => {
+    const { mirror, world } = setup()
+    const heard: MirrorPass[] = []
+    mirror.onPass((pass) => { heard.push(pass) })
+    await mirror.start()
+    world.nextReads = [{ kind: 'unreadable' }]
+    await mirror.refresh()
+    expect(heard.at(-1)?.revision).toBe(1)
+    world.settings = EDITED
+    world.truth = EDITED
+    await mirror.refresh()
+    expect(heard.at(-1)).toMatchObject({ answers: HTTPS_AND_HTTP, revision: 2 })
     mirror.stop()
   })
 

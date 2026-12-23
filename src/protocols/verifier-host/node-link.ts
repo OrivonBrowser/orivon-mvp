@@ -109,7 +109,8 @@ export function createNodeLink (post: (message: FromHost) => void, identity: Nod
     signal.throwIfAborted()
     // The notice each waiter reads is the one in `current`, which a later ask does not clear for it.
     if (notices > seen && current?.state === 'ready') return
-    throw unavailable(identity, words, notices > seen ? current : undefined)
+    // Main tells every change, so what keeps a node that is still starting stands until it says otherwise.
+    throw unavailable(identity, words, notices > seen || current?.state === 'starting' ? current : undefined)
   }
 
   const link: NodeLink = {

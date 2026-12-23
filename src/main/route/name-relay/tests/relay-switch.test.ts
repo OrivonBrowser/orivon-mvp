@@ -13,7 +13,7 @@ import type { RelayListener, RelaySwitch, RelaySwitchDeps } from '../relay-switc
 const NONE = Object.fromEntries(REFUSAL_WORDS.map((word) => [word, 0])) as Record<RefusalWord, number>
 const COPIED: MirrorStatus = { source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' }
 const PLAIN: MirrorStatus = { source: 'gnome', mode: 'none', state: 'system', reason: 'no-proxy' }
-const pass = (status: MirrorStatus, answers: readonly string[] = ['DIRECT', 'DIRECT']): MirrorPass => ({ status, answers })
+const pass = (status: MirrorStatus, answers: readonly string[] = ['DIRECT', 'DIRECT']): MirrorPass => ({ status, answers, revision: 1 })
 
 interface Rig {
   readonly relay: RelaySwitch
