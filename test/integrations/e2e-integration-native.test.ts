@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { KILL_GRACE_MS } from '../../src/main/native/limits.js'
 import { PROGRAM_FILE, nativeNodeBundle } from '../apps/integrations/native-node/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -129,9 +130,14 @@ it('[app:integration-native-program] a node the person added runs its declared p
       const browser = app.process()
       const left = new Promise<void>((resolve) => { browser.once('exit', () => { resolve() }) })
       // Not awaited: the quit takes this call's own target with it. The browser leaves by itself, since the harness would end a process tree it had to kill.
+      const asked = Date.now()
       void app.evaluate(({ app: electron }) => { electron.quit() }).catch(() => {})
+      const ended = await gone(deaf)
+      const endedIn = Date.now() - asked
+      // The ordinary grace is as long as a quit waits in all, so a program killed after it is killed only if the browser happens to be late.
+      check(`a program that ignores the polite signal is ended with its child early in the quit (${String(endedIn)} ms)`, ended && endedIn < KILL_GRACE_MS)
       await left
-      check(`a program that ignores the polite signal is gone with its child once the browser has quit (${JSON.stringify(deaf.map(alive))})`, await gone(deaf, 1_000))
+      check('and the browser quits', !deaf.some(alive))
     } finally {
       if (app !== undefined) await closeElectron(app)
       for (const pid of started) if (alive(pid)) process.kill(pid, 'SIGKILL')
