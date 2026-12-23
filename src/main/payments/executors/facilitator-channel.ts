@@ -381,8 +381,8 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
   const stepping = async (state: LegState, signal: AbortSignal, step: () => Promise<LegState>): Promise<LegState> =>
     state.network === 'bitcoin' ? await step() : await stepHeld({ nonces, now: deps.now, eth: lineReads(port, state) }, state, step, signal)
 
-  /** The step of a plain transfer: the chain alone says what became of it. */
-  const stepTransfer = async (state: LegState, signal: AbortSignal): Promise<LegState> => await stepping(state, signal, async () => tracked(await advanceTransfer(sender, state, signal), signal))
+  /** The step of a plain transfer: the chain alone says what became of it. Past its time the bytes are never sent, nor sent again. */
+  const stepTransfer = async (state: LegState, signal: AbortSignal): Promise<LegState> => await stepping(state, signal, async () => tracked(await advanceTransfer(sender, state, signal, tooLate(deps.now(), state.sendBy) ? { send: false } : {}), signal))
 
   /**
    * The step of a leg a facilitator carries on. The sender is shown it as a plain send of nothing, so that a transaction a block has is all it judges, and what the leg is for is judged here, from

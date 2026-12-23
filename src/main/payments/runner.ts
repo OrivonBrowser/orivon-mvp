@@ -298,6 +298,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         return 'next'
       }
     }
+    // Past the site's deadline the executor sends nothing no node has shown, first or again: it reads the deadline as the leg's `sendBy`, whatever the leg was kept with.
+    if (payment.deadlineAt !== undefined) held = { ...held, sendBy: Math.min(held.sendBy ?? payment.deadlineAt, payment.deadlineAt) }
     // A payment the person let go of while it waited behind a missing transaction is followed all the same, and told as let go if the network drops it.
     const wasLetGo = deps.holds?.holdOn(held.txid)?.letGo !== undefined
     // The intent to send is on disk before the first send of a Bitcoin leg is tried: a launch that finds a leg with an intent and no stamp of a send cannot tell that nothing left.
