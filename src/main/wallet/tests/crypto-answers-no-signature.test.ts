@@ -1,4 +1,5 @@
 // What a Crypto may answer in place of a signature: nothing. Each function that uses a key ends in a sheet, a press and the Crypto's `finish`, or gives its caller nothing.
+import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -74,5 +75,51 @@ describe('a function that uses a key', () => {
     expect(await codeOf(called(fixture, each))).toBe('unavailable')
     expect(struck).toHaveLength(1)
     expect(fixture.sheets).toEqual([])
+  })
+})
+
+describe('the group a page was granted', () => {
+  it('for signatures never reads a private message', async () => {
+    const peer = hexToBytes(PEER)
+    const struck: string[] = []
+    const clientFor = (code: string): CryptoClient => createCryptoClient({
+      code,
+      by: { id: 'test', name: 'Fixture Crypto' },
+      requires: CRYPTO_REQUIRES[code] as CryptoClient['requires'],
+      call: async (fn, args) => {
+        if (fn === 'addressFromKey') return 'an-address'
+        const { path } = args[2] as { path: string }
+        const request = { scheme: 'nip44-v2', path, payloadType: 'nip44-v2', payload: Uint8Array.of(2, ...peer, ...bytes), context: {} }
+        return await Promise.resolve(fn === 'prepare' ? { ok: true, kind: 'cipher', request, cipher: { direction: 'decrypt', path, peer, payload: bytes } } : { ok: true, facts: { headline: 'Sign an event', rows: [], chips: [] } })
+      },
+      strike: (reason) => { struck.push(reason) }
+    })
+    const fixture = await walletFixture({ onePath: { clientFor } })
+    fixture.auto.answer = 'confirm'
+    expect(await codeOf(fixture.call('NOSTR_0_1', 'signEvent', [EVENT], { tab: fixture.newTab(1) }))).toBe('unavailable')
+    expect(struck).toHaveLength(1)
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.cipher).not.toHaveBeenCalled()
+  })
+
+  it('for private messages never signs', async () => {
+    const struck: string[] = []
+    const clientFor = (code: string): CryptoClient => createCryptoClient({
+      code,
+      by: { id: 'test', name: 'Fixture Crypto' },
+      requires: CRYPTO_REQUIRES[code] as CryptoClient['requires'],
+      call: async (fn, args) => {
+        if (fn === 'addressFromKey') return 'an-address'
+        const { path, scheme } = args[2] as { path: string, scheme: string }
+        return await Promise.resolve(fn === 'prepare' ? { ok: true, kind: 'sign', request: { scheme, path, payloadType: 'nostr-event', payload: bytes, context: {} } } : { ok: true, facts: { headline: 'Encrypt a message', rows: [], chips: [] } })
+      },
+      strike: (reason) => { struck.push(reason) }
+    })
+    const fixture = await walletFixture({ onePath: { clientFor } })
+    fixture.auto.answer = 'confirm'
+    expect(await codeOf(fixture.call('NOSTR_0_1', 'nip44Encrypt', [PEER, 'hello'], { tab: fixture.newTab(1) }))).toBe('unavailable')
+    expect(struck).toEqual(['answered a call with something its function never gives'])
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
   })
 })

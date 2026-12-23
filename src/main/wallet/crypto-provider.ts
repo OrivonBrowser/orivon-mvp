@@ -33,6 +33,8 @@ const MAX_KEY_ROUNDS = 2
 /** The name of the provider while no Crypto answers its code. */
 const UNNAMED_PROVIDER = 'Orivon wallet'
 const UNNAMED_VERB = 'sign something with your account'
+/** The group whose functions write and read private messages. A page is granted it apart from the group that signs, so the Account is asked for one kind of work in each. */
+const MESSAGES_GROUP = 'encrypt'
 const REFUSED_LINE = 'wallet: a Crypto refused a request before any sheet, in words of its own'
 
 export interface RecordJob {
@@ -137,11 +139,19 @@ function refused (deps: WalletProvidersDeps, call: Call, asked: Extract<Asked, {
   return unavailable()
 }
 
-/** Refuses a kind of answer the function's section does not allow, and counts it against the Crypto. */
-function allowed (call: Call, ...sections: ReadonlyArray<'account' | 'addresses' | 'write'>): void {
-  if (sections.some((section) => call.section === section)) return
+function neverGiven (call: Call): never {
   call.crypto.strike('answered a call with something its function never gives')
-  unavailable()
+  return unavailable()
+}
+
+/** Refuses a kind of answer the function's section does not allow, and counts it against the Crypto. */
+function allowed (call: Call, ...sections: ReadonlyArray<'addresses' | 'write'>): void {
+  if (!sections.some((section) => call.section === section)) neverGiven(call)
+}
+
+/** Refuses the use of a key the function's own group does not name: a page granted signatures alone has no message read, and one granted messages alone has nothing signed. */
+function usesKey (call: Call, kind: 'sign' | 'cipher'): void {
+  if (call.section !== 'account' || (kind === 'cipher') !== (call.group === MESSAGES_GROUP)) neverGiven(call)
 }
 
 async function sign (deps: WalletProvidersDeps, call: Call, session: Session, operation: CryptoOperation, about: About, ready: Sign, asks: Map<string, KeyAsk>, placed: Placed): Promise<PlainValue> {
@@ -256,7 +266,7 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
     const { asked, asks } = await prepare(call, session, sent, about)
     if (!asked.ok) return refused(deps, call, asked)
     if (asked.kind === 'sign') {
-      allowed(call, 'account')
+      usesKey(call, 'sign')
       const result = await sign(deps, call, session, sent, about, asked, asks, placed)
       // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
       if (context.signal.aborted) placed?.unsigned()
@@ -273,7 +283,7 @@ async function answer (deps: WalletProvidersDeps, code: string, fn: string, args
     // Neither is a signature the wallet page's own send could be matched to.
     if (isOwnSend(parties)) throw fail('denied', 'this call is not allowed')
     if (asked.kind === 'cipher') {
-      allowed(call, 'account')
+      usesKey(call, 'cipher')
       return await cipher(deps, call, session, sent, about, asked)
     }
     allowed(call, 'write')
