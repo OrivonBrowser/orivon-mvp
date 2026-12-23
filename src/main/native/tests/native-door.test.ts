@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, existsSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { KILL_GRACE_MS, QUIT_GRACE_MS } from '../limits.js'
+import { KILL_GRACE_MS, MAX_RUNNING, QUIT_GRACE_MS } from '../limits.js'
 import { forgetNativeReading, nativeReading } from '../report.js'
 import { alive, doorOf, eventually, fixture, readAll } from './support.js'
 import type { Fixture } from './support.js'
@@ -191,6 +191,33 @@ describe.skipIf(!posix)('a door to the declared programs', () => {
     await asked
     expect(held.logs).toEqual([])
     expect(existsSync(fx.workRoot)).toBe(false)
+  })
+
+  it('runs a few programs at once and refuses one more, however they are asked for, until one has ended', async () => {
+    const held = doorOf(fx)
+    const echo = { program: 'fixture', command: 'echo' }
+    const asked = await Promise.allSettled(Array.from({ length: MAX_RUNNING + 2 }, async () => await held.door.connect(echo)))
+    const ids = asked.flatMap((each) => each.status === 'fulfilled' ? [each.value.id] : [])
+    expect(ids).toHaveLength(MAX_RUNNING)
+    expect(asked.flatMap((each) => each.status === 'rejected' ? [each.reason] : [])).toEqual([expect.objectContaining({ code: 'limit' }), expect.objectContaining({ code: 'limit' })])
+    expect(nativeReading()).toEqual([{ program: 'fixture', running: MAX_RUNNING, refused: 'limit' }])
+    await expect(held.door.connect(echo)).rejects.toMatchObject({ code: 'limit', message: expect.stringContaining(String(MAX_RUNNING)) })
+    await held.door.close(ids[0])
+    await expect(held.door.connect(echo)).resolves.toHaveProperty('id')
+    await held.door.closeAll()
+  })
+
+  it('counts neither a program that ended by itself, its lines unread, nor a start that was refused', async () => {
+    const held = doorOf(fx)
+    for (let at = 0; at < MAX_RUNNING; at += 1) {
+      const { id } = await held.door.connect({ program: 'fixture', command: 'fail' })
+      await held.door.wait(id)
+    }
+    held.state.granted = []
+    for (let at = 0; at < MAX_RUNNING; at += 1) await expect(held.door.connect({ program: 'fixture', command: 'echo' })).rejects.toMatchObject({ code: 'denied' })
+    held.state.granted = ['fixture']
+    await expect(held.door.connect({ program: 'fixture', command: 'echo' })).resolves.toHaveProperty('id')
+    await held.door.closeAll()
   })
 
   it('takes no new program once it is shut', async () => {

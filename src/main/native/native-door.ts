@@ -10,6 +10,7 @@ import { readCommandLine } from './command-line.js'
 import type { CommandLine } from './command-line.js'
 import { findProgram } from './find-program.js'
 import type { FinderDeps, ProgramRefusalCode } from './find-program.js'
+import { MAX_RUNNING } from './limits.js'
 import { connectionOf } from './native-connection.js'
 import type { NativeConnectionHandle, NativeEnd, NativeRead } from './native-connection.js'
 import { refusedHere } from './refuse-while.js'
@@ -62,6 +63,8 @@ export interface NativeDoor {
 export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
   const open = new Map<string, Open>()
   let next = 0
+  /** Starts that were let through and are not in `open` yet, so that several asked for at once are held to the bound together. */
+  let starting = 0
   let shut = false
   /** The wait `closeAll` was given, for a program whose start it came in the middle of. */
   let shutGraceMs: number | undefined
@@ -84,9 +87,11 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
     throw fail(kind, REFUSAL_WORDS[code], undefined, code)
   }
 
-  const start = async (line: CommandLine): Promise<{ readonly id: string }> => {
+  const running = (): number => [...open.values()].filter(({ connection }) => connection.running()).length
+
+  /** The program of `line`, started, in a folder of its own that is removed once it is gone. */
+  const launch = async (line: CommandLine): Promise<{ readonly connection: NativeConnectionHandle, readonly clean: () => void }> => {
     const { program } = line
-    if (!await allowed(program)) denied(program.name)
     if (await refusedHere(program.refuseWhile ?? [], deps.finder)) refuse(program, 'refused-here')
     const found = findProgram(program.file, program.places ?? [], deps.finder)
     if (!found.ok) return refuse(program, found.code)
@@ -94,22 +99,39 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
     if (!await allowed(program)) denied(program.name)
     const dir = workFolderIn(deps.workRoot)
     const clean = (): void => { rmSync(dir, { recursive: true, force: true }) }
-    let connection: NativeConnectionHandle
     try {
       const env = childEnvironment(deps.finder.env, deps.finder.platform, program.env)
       const child = startProgram(found.program.real, line.args, { env, cwd: dir })
-      connection = connectionOf(child)
+      const connection = connectionOf(child)
       await new Promise<void>((resolve, reject) => {
         child.once('spawn', () => { resolve() })
         child.once('error', reject)
       })
+      return { connection, clean }
     } catch (error) {
       clean()
       deps.log(`[native] ${deps.label}: ${program.name} could not be started: ${String((error as NodeJS.ErrnoException).code ?? 'unknown')}`)
       return refuse(program, 'not-runnable')
     }
+  }
+
+  const start = async (line: CommandLine): Promise<{ readonly id: string }> => {
+    const { program } = line
+    if (!await allowed(program)) denied(program.name)
+    if (running() + starting >= MAX_RUNNING) {
+      noteRefused(program.name, 'limit')
+      throw fail('limit', `this integration already runs ${String(MAX_RUNNING)} programs at once; end one first`)
+    }
     const id = `native-${String(next += 1)}`
-    open.set(id, { program, connection })
+    starting += 1
+    let launched: Awaited<ReturnType<typeof launch>>
+    try {
+      launched = await launch(line)
+      open.set(id, { program, connection: launched.connection })
+    } finally {
+      starting -= 1
+    }
+    const { connection, clean } = launched
     const stopped = noteStarted(program.name)
     deps.log(`[native] ${deps.label}: ${program.name} started`)
     void connection.ended.then((end) => { // orivon:floating-ok -- ended never rejects

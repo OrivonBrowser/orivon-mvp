@@ -1,5 +1,7 @@
 // The bounds of a program run for an integration. Provisional: a longer exchange measured with a real program would settle each.
 
+/** Programs one host may run at once. Claude Code needs seven: four sessions, and the three questions its page asks of the program when it opens. */
+export const MAX_RUNNING = 8
 /** The longest line, either way, in bytes. A line past it ends the connection. */
 export const MAX_LINE_BYTES = 8 * 1024 * 1024
 /** The end of the program's error output that is kept, in characters. */
