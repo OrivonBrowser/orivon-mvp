@@ -36,7 +36,7 @@ const EDGE = 8
 const CORNER_RADIUS = 10
 /** How long a page that has not told its height yet keeps its popup off the screen: past it the popup shows as it is. */
 const UNDRAWN_MS = 3_000
-/** How long a popup built ahead of a click that never came is kept. */
+/** How long a popup built ahead of a click that never came is kept, its window's closing included. */
 const AHEAD_MS = 5_000
 
 /** Where a popup's toolbar icon is, in the chrome view's own client
@@ -328,8 +328,6 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
       if (tab !== undefined && !tab.isDestroyed()) tab.focus()
     }
   }
-
-  win.on('closed', dropAhead)
 
   return {
     toggle (anchor, open = {}, pressedAt) {
