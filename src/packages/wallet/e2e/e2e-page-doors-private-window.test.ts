@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { pageCall } from '../../../../test/app-behaviours/app-behaviour-support.js'
 import { waitForEthereumProvider } from '../../../../test/integrations/ethereum-support.js'
 import { startAppServer } from '../../../../test/integrations/use-support.js'
 import type { AppServer } from '../../../../test/integrations/use-support.js'
@@ -67,9 +68,9 @@ async function launch (more: Parameters<typeof launchShell>[0]): Promise<{ app: 
   return launched
 }
 
-/** Everything a page nobody connected can read of the doors, in the order it asks. */
+/** Everything a page nobody connected can read of the doors, in the order it asks, from a script of its own. */
 async function readBy (view: Page): Promise<unknown> {
-  return await view.evaluate(async ({ calls, names }) => {
+  return await pageCall(server, view, async (calls: readonly Call[], names: readonly string[]): Promise<unknown> => {
     const at = (path: string): any => path.split('.').reduce((found: any, part) => found?.[part], window)
     const shape = (value: any): unknown => value === undefined ? null : Object.keys(value).map((key) => [key, typeof value[key], typeof value[key] === 'object' && value[key] !== null ? Object.keys(value[key]) : []])
     const answers = []
@@ -86,7 +87,7 @@ async function readBy (view: Page): Promise<unknown> {
       }
     }
     return { doors: names.map((name) => [name, shape(at(name))]), listed: (window as any).btc_providers, announced: (window as any).__announced, constant: at('ethereum').isConnected(), answers }
-  }, { calls: CALLS, names: DOORS.map((door) => door.name) })
+  }, CALLS, DOORS.map((door) => door.name))
 }
 
 it('[app:page-door-reads-the-same-in-a-private-window] reads every name, announcement and answer that asks nothing the same in a private window, where no Crypto answers', async () => {
@@ -122,7 +123,7 @@ it('[app:page-door-reads-the-same-in-a-private-window] reads every name, announc
   expect((said as { answers: unknown[] }).answers).toContainEqual({ door: 'ethereum', fn: 'request', args: [{ method: 'eth_accounts' }], resolved: [] })
 
   // No Crypto is there to ask: a request that connects draws the notice of a private window.
-  const connecting = view.evaluate(async () => await (window as any).ethereum.request({ method: 'eth_requestAccounts' }).catch((error: { code?: unknown }) => error.code))
+  const connecting = pageCall(server, view, async (): Promise<unknown> => await (window as any).ethereum.request({ method: 'eth_requestAccounts' }).catch((error: { code?: unknown }) => error.code))
   expect((await readQuestion(await waitQuestion(hidden.app))).message).toContain('private window')
   await answerQuestion(hidden.app, 'Close')
   expect(await connecting).toBe(4001)

@@ -103,6 +103,6 @@ export const WEBLN_DOOR: PageDoor = {
   absent: { code: -32000, message: 'not supported' },
   quiet: {
     answers: { enable: {} },
-    malformed: { code: -32000, message: 'This invoice cannot be paid here: it is not a valid one, it expired, or it names no whole amount of satoshis.' }
+    malformed: { code: -32000, message: 'This invoice cannot be paid here: it is not a valid BOLT 11 invoice, it has expired, it is for another network, or it names no amount of whole satoshis.' }
   }
 }
