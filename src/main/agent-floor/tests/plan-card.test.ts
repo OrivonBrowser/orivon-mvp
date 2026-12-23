@@ -32,6 +32,12 @@ describe('planCardSpec', () => {
     expect(changed.message).not.toContain(agent)
   })
 
+  it('says in the Agent fact the site the agent came from, whole, beside a name cut to its room', () => {
+    expect(planCardSpec(card({ site: 'agent.example' })).facts?.[0]).toBe('Agent: Helper from agent.example')
+    const long = planCardSpec(card({ agent: 'N'.repeat(200), site: 'agent.example', changed: true }))
+    expect(long.facts?.[0]).toMatch(/^Agent: N+\.\.\. from agent\.example$/)
+  })
+
   describe('the count of steps, read as words', () => {
     const asking = (askers: number, others: number): string => {
       const steps = [...Array.from({ length: askers }, () => step({ asks: true })), ...Array.from({ length: others }, () => step({ asks: false }))]

@@ -1,10 +1,10 @@
-// How a report reads the calls that change the names a name system holds, without importing the code that makes them: the wallet counts what became of each request whose
+// How a report reads what became of declared calls (a contract call an installed name system declares) without importing the code that makes them: the wallet counts each request whose
 // declarations it told the Crypto (`../wallet/crypto-reading.ts`), and whether a signed change was seen to land (`../wallet/name-change-forget.ts`). Counts only: a name, an
 // address, a value, a contract, a site or a transaction has no place in a report. The words are of what the browser itself sees; the answering integration's account of what it
 // did is its own.
 
 /** What became of a request with declared calls on its contracts. */
-export const NAME_CHANGE_OUTCOMES = [
+export const DECLARED_CALL_OUTCOMES = [
   /** The declarations were told to the Crypto for one request. */
   'told',
   /** Its reading named what the call changes. */
@@ -15,27 +15,27 @@ export const NAME_CHANGE_OUTCOMES = [
   'refused'
 ] as const
 
-export type NameChangeOutcome = typeof NAME_CHANGE_OUTCOMES[number]
+export type DeclaredCallOutcome = typeof DECLARED_CALL_OUTCOMES[number]
 
-export type NameChanges = Readonly<Record<NameChangeOutcome, number>>
+export type DeclaredCalls = Readonly<Record<DeclaredCallOutcome, number>>
 
-const zeroChanges = (): NameChanges => Object.fromEntries(NAME_CHANGE_OUTCOMES.map((outcome) => [outcome, 0])) as NameChanges
+const zeroCalls = (): DeclaredCalls => Object.fromEntries(DECLARED_CALL_OUTCOMES.map((outcome) => [outcome, 0])) as DeclaredCalls
 
-let changes: Record<NameChangeOutcome, number> = { ...zeroChanges() }
+let outcomes: Record<DeclaredCallOutcome, number> = { ...zeroCalls() }
 
 /** Counts one call whose reading ended as `outcome`. */
-export function countNameChange (outcome: NameChangeOutcome): void {
-  changes[outcome] += 1
+export function countDeclaredCall (outcome: DeclaredCallOutcome): void {
+  outcomes[outcome] += 1
 }
 
 /** The endings as of now, for the `browser` block of a report: a copy, in the order above. */
-export function nameChangeReading (): NameChanges {
-  return { ...changes }
+export function declaredCallReading (): DeclaredCalls {
+  return { ...outcomes }
 }
 
 /** The reading restated outcome by outcome: a reader that knows more cannot put it in a report. */
-export function nameChangesStated (reading: NameChanges): NameChanges {
-  return Object.fromEntries(NAME_CHANGE_OUTCOMES.map((outcome) => [outcome, reading[outcome]])) as NameChanges
+export function declaredCallsStated (reading: DeclaredCalls): DeclaredCalls {
+  return Object.fromEntries(DECLARED_CALL_OUTCOMES.map((outcome) => [outcome, reading[outcome]])) as DeclaredCalls
 }
 
 /** What was seen after a signed call, as fixed words in groups: the report counts each word and never a name behind it. */
@@ -67,8 +67,8 @@ export function nameJudgementReading (): NameJudgements {
 }
 
 /** Sets every count back to zero: a test starts from nothing. */
-export function resetNameCalls (): void {
-  changes = { ...zeroChanges() }
+export function resetDeclaredCalls (): void {
+  outcomes = { ...zeroCalls() }
   judgements = noJudgements() as unknown as Record<string, Record<string, number>>
 }
 

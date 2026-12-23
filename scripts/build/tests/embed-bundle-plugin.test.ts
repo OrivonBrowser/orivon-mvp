@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { Plugin } from 'vite'
 import { WEB3_DECLARATION } from '../../../src/packages/web3/integration/declaration.js'
 import { seeded } from '../../../src/integrations/tests/fixtures.js'
-import type { NewBuiltIn } from '../../../src/integrations/registry-edit.js'
+import type { NewInstalled } from '../../../src/integrations/registry-edit.js'
+import type { IntegrationGrant } from '../../../src/integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../src/integrations/registry-model.js'
 import { declarationHashOf } from '../../../src/loader/manifest/integrations.js'
 import { identityOfEntry } from '../../../src/main/integrations/integration-verdicts.js'
@@ -32,17 +33,12 @@ async function buildCode (made: Made, source = SOURCE): Promise<{ code: string, 
 describe('what the build leaves for a provider to read about a shipped integration', () => {
   it('is the identifier the browser asks the providers about when that integration serves a page', () => {
     const hash = `sha256:${HASH}`
-    const row: NewBuiltIn = {
-      builtIn: true,
-      id: 'builtin:sample-protocol',
-      type: 'protocol',
-      key: 'web3',
-      name: 'Sample protocol',
-      hosted: { origin: 'https://sample.orivon.invalid', declaration: WEB3_DECLARATION, declarationHash: declarationHashOf(WEB3_DECLARATION), bundleHash: hash },
-      installedAt: 0
-    }
+    const declarationHash = declarationHashOf(WEB3_DECLARATION)
+    const row: NewInstalled = { builtIn: false, key: 'web3', origin: 'https://sample.example', declaration: WEB3_DECLARATION, declarationHash, installedAt: 0 }
     const entry = seeded(row)[0] as IntegrationEntry
-    const identity = identityOfEntry(entry, () => undefined)
+    // The record the install of the shipped files writes is what says which files the row runs.
+    const grant = { type: 'protocol', declarationId: WEB3_DECLARATION.id, declarationHash, bundleHash: hash } as unknown as IntegrationGrant
+    const identity = identityOfEntry(entry, () => grant)
     expect(identity === undefined ? undefined : integrationIdOf(identity)).toBe(shippedRecord('builtin-sample', WEB3_DECLARATION.id, bundle(hash)).id)
   })
 

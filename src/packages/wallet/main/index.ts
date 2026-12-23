@@ -14,5 +14,6 @@ export const WALLET_PACKET: PacketListing = {
   later: [TRANSFER_DECLARATION_ID],
   carries: [DIRECT_TRANSFER_PAYMENT_CARRY],
   starts: { ...LIST_STARTS, [LINKS_DECLARATION_ID]: { active: true } },
+  ownWallet: true,
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
 }

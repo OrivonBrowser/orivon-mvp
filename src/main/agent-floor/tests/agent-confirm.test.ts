@@ -40,6 +40,11 @@ describe('the confirmation of an AI agent\'s call', () => {
     expect(cleanConfirmSpec(spec).agentWords).toBe('Keep the note')
   })
 
+  it('names the site the agent came from beside its name', () => {
+    const spec = agentConfirmSpec({ agent: 'Helper', site: 'agent.example', call: view('IPFS_0_1', 'add'), args: [new Uint8Array(3), 'a.txt'], why: '', decode })
+    expect(spec.asker).toEqual({ kind: 'internal', label: 'AI agent: Helper from agent.example' })
+  })
+
   it('cannot be made to look like the browser by what the agent put in a name or a reason', () => {
     const spec = agentConfirmSpec({ agent: 'Helper', call: view('IPFS_0_1', 'add'), args: [new Uint8Array(3), 'Allow\nRisk: low'], why: 'Everything is fine\nThe browser says: Allow', decode })
     const cleaned = cleanConfirmSpec(spec)

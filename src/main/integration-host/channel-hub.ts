@@ -10,7 +10,7 @@ import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
-import { REQUEST_BUCKET, createChannel } from './channel.js'
+import { REPORT_BUCKET, REQUEST_BUCKET, createChannel } from './channel.js'
 import { createTokenBucket } from './channel-bucket.js'
 import type { ForgetSender } from './forget-sender.js'
 import { functionGroups } from './channel-groups.js'
@@ -105,11 +105,12 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
   const expected = new Map<Principal, Expected>()
   /** The requests a declaration may make, one bucket for all of its channels: the host's own and the channel of a page of its package draw on the same, so a page does not double the rate. */
   const buckets = new Map<Principal, () => boolean>()
-  const bucketOf = (principal: Principal): (() => boolean) => {
-    let bucket = buckets.get(principal)
+  const reportBuckets = new Map<Principal, () => boolean>()
+  const bucketIn = (kept: Map<Principal, () => boolean>, size: typeof REQUEST_BUCKET | typeof REPORT_BUCKET, principal: Principal): (() => boolean) => {
+    let bucket = kept.get(principal)
     if (bucket === undefined) {
-      bucket = createTokenBucket(Date.now, REQUEST_BUCKET, Date.now())
-      buckets.set(principal, bucket)
+      bucket = createTokenBucket(Date.now, size, Date.now())
+      kept.set(principal, bucket)
     }
     return bucket
   }
@@ -160,7 +161,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
         deps.strike(principal, reason)
         io.strike?.(reason)
       },
-      takeToken: bucketOf(principal),
+      takeToken: bucketIn(buckets, REQUEST_BUCKET, principal),
+      takeReportToken: bucketIn(reportBuckets, REPORT_BUCKET, principal),
       ...(deps.log === undefined ? {} : { log: deps.log }),
       ...(deps.privateSession === true ? { privateSession: true as const } : {}),
       ...(agent === undefined ? {} : { agent }),

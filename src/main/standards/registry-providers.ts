@@ -140,7 +140,6 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
 
   /** The provider of a hosted row, made once for the declaration the person accepted and the standards held: an update the person accepted, or a standard installed or removed, makes a new one. */
   function hostedFor (entry: IntegrationEntry): CodeProvider | undefined {
-    // A built-in that runs a bundle of the browser's own (`NewBuiltIn.hosted`) has a principal and a declaration, and is a hosted row like an installed one.
     if (hosted === undefined || entry.principal === undefined) return undefined
     const kept = hostedKept.get(entry.principal)
     if (kept !== undefined && kept.hash === entry.declarationHash) return kept.provider

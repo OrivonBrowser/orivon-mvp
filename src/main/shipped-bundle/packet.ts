@@ -169,6 +169,11 @@ export interface PacketListing {
   readonly later?: readonly string[]
   /** How the rows of some of those declarations start, by declaration id; a declaration left out starts as any added row does. */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
+  /**
+   * The packet is the build's own wallet: the answer the build gives its install question may give the person's keys, addresses or payments. Without it, a packet that would be given any is not added, and
+   * the person adds it (`../integrations/build-answer.ts`). The mark is read from the compiled list alone, never from a packet's files.
+   */
+  readonly ownWallet?: true
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */
   readonly publisher: Publisher
   /**

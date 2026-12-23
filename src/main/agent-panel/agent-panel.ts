@@ -105,10 +105,10 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
   }
 
   /** Auto's first question for an agent, over the window the choice was made in: true only for the person's press on Turn on Auto. Never asked where there is no tab to hang it from. */
-  async function askAuto (window: ShellWindow, agent: string): Promise<boolean> {
+  async function askAuto (window: ShellWindow, { name, site }: Shown['who']): Promise<boolean> {
     const tabId = window.window.isDestroyed() ? undefined : window.tabs.getState().activeTabId
     if (tabId === undefined || tabId === null) return false
-    const result = await askQuestion({ window, tabId }, autoQuestionSpec(agent))
+    const result = await askQuestion({ window, tabId }, autoQuestionSpec(name, site))
     return result.clicked === true && result.response === TURN_ON
   }
 
@@ -178,7 +178,7 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
         title: AGENT_TITLE,
         view: panel.view,
         frame: frameOf(entry),
-        pickMode: (mode) => { background(choice.choose(entry.principal, mode, async () => await askAuto(window, entry.who.name)).then(() => {})) },
+        pickMode: (mode) => { background(choice.choose(entry.principal, mode, async () => await askAuto(window, entry.who)).then(() => {})) },
         stop: () => { background(stop()) },
         closed: () => { closePanelOf(window, entry) }
       })

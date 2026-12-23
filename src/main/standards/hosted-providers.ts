@@ -1,6 +1,7 @@
 // Wires the providers of integrations that run in a host of their own, as a page or as a component: one channel hub over the
 // integration host's pool, the broker's doors for an integration's principal and the router, and the factory the registry's table
 // asks for the provider of an installed row.
+import { offeringSite } from '../../integrations/claimed-schemes.js'
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
@@ -259,7 +260,12 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   const counts = createAgentCounts()
   const gate = createAgentGate({
     view: standards.view,
-    agentNamed: (principal) => rows(principal).find((entry) => entry.type === 'ai-agent')?.name,
+    agentNamed: (principal) => {
+      const row = rows(principal).find((entry) => entry.type === 'ai-agent')
+      if (row === undefined) return undefined
+      const site = offeringSite(row)
+      return { name: row.name, ...(site === undefined ? {} : { site }) }
+    },
     asks: agentAsks,
     now: Date.now,
     decode: (decoder, payload) => decodeFacts(decoder, payload),

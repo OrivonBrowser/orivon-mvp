@@ -7,7 +7,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/agent/e2e/e2e-builtin-ai-agent-codes.test.ts
 import { afterAll, expect, it } from 'vitest'
-import { AGENT_NAME } from '../integration/declaration.js'
+import { AGENT_NAME, AGENT_ADDRESS } from '../integration/declaration.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../../../../test/support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
@@ -120,7 +120,7 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       check(`the plan is a card that names the agent and the step in the group's own words (${JSON.stringify([first.title, first.detail])})`, first.title === `${AGENT_NAME} plans these steps` && first.detail.includes('Keep files on this computer through IPFS (add), asks you each time'))
       check('and shows the agent\'s reason as its own words, with Not now first and Go ahead second', first.detail.includes(`The agent says: "${WHY}"`) && first.buttons.join() === 'Not now,Go ahead')
       check(`the message says what the card is and names no agent, and the facts count the steps in words (${JSON.stringify([first.message, first.facts])})`,
-        first.message === PLAN_MESSAGE && first.facts.join('|') === `Agent: ${AGENT_NAME}|Steps: 1, and it asks you each time`)
+        first.message === PLAN_MESSAGE && first.facts.join('|') === `Agent: ${AGENT_NAME} from ${AGENT_ADDRESS}|Steps: 1, and it asks you each time`)
       await answerQuestion(app, 'Go ahead')
       const sheet = await waitConfirm(app)
       const facts = await readConfirm(sheet)

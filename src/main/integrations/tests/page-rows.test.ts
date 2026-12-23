@@ -274,12 +274,12 @@ describe('pageList', () => {
   })
 
   it('sends what a search row is to the address bar, on a row of the search type alone', () => {
-    const web3 = builtIn('search-web3-x', 'search', 'search', { hosted: { origin: 'https://search.orivon.invalid', declaration: { type: 'search', id: 'x', name: 'X', url: 'ipfs://x.eth/?q=%s', mode: 'web3' }, declarationHash: 'a'.repeat(64) } })
+    const web3 = installed({ type: 'search', id: 'x', name: 'X', url: 'ipfs://x.eth/?q=%s', mode: 'web3' }, 'search', 'https://engines.example')
     // The address is sent once the address bar can open its scheme, which a row of the package that serves it claims; with no row claiming it none is sent.
     const rows = pageList(seeded(web3, builtIn('plain', 'network-node', 'IPFS_0_1'), installed(IPFS_DECLARATION, 'ipfs')), MODULES).rows
-    expect(rows.find((row) => row.type === 'search')?.search).toEqual({ mode: 'web3', engine: 'builtin:search-web3-x', address: 'ipfs://x.eth/?q=%s' })
+    expect(rows.find((row) => row.type === 'search')?.search).toEqual({ mode: 'web3', engine: 'https://engines.example#x', address: 'ipfs://x.eth/?q=%s' })
     expect(rows.find((row) => row.type === 'network-node')).not.toHaveProperty('search')
-    expect(pageList(seeded(web3), MODULES).rows.find((row) => row.type === 'search')?.search).toEqual({ mode: 'web3', engine: 'builtin:search-web3-x' })
+    expect(pageList(seeded(web3), MODULES).rows.find((row) => row.type === 'search')?.search).toEqual({ mode: 'web3', engine: 'https://engines.example#x' })
   })
 
   it('does not send a mark an installed row somehow holds', () => {

@@ -42,7 +42,7 @@ function build (options: { seated?: boolean, now?: () => number, view?: PlanView
   let seated = options.seated !== false
   const gate = createAgentGate({
     view: options.view ?? registry,
-    agentNamed: (principal) => principal === AGENT ? 'Helper' : undefined,
+    agentNamed: (principal) => principal === AGENT ? { name: 'Helper' } : undefined,
     asks: () => seated ? asks : undefined,
     now: options.now ?? (() => 0),
     decode: (decoder, payload) => decodeFacts(decoder, payload),

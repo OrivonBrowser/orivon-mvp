@@ -37,6 +37,8 @@ export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, HostLogSink, Inboun
 export const MAX_IN_FLIGHT = 32
 /** The requests (`use` and `call-code`) the integration may make: a burst, then a steady rate. */
 export const REQUEST_BUCKET = { capacity: 128, perSecond: 64 } as const
+/** How often the report facts a document states are taken, apart from its requests, so a burst of calls never drops what a bug report states. Past it the newest waits for room. */
+export const REPORT_BUCKET = { capacity: 16, perSecond: 4 } as const
 /** How long a call waits, after the host came up (its port connected), for the document to provide the code. */
 export const PROVIDE_WAIT_MS = 3_000
 
@@ -55,6 +57,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   let closed = false
   const provisions = createProvisions(deps, now, opened, deps.provideWaitMs ?? PROVIDE_WAIT_MS, () => closed)
   const takeToken = deps.takeToken ?? createTokenBucket(now, REQUEST_BUCKET, opened)
+  const takeReportToken = deps.takeReportToken ?? createTokenBucket(now, REPORT_BUCKET, opened)
 
   const send = (message: ToIntegration): boolean => {
     if (closed) return false
@@ -156,12 +159,26 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     deps.condition?.(message.id, message.words, message.standing)
   }
 
-  function onFacts (message: Extract<FromIntegration, { type: 'report' }>): void {
-    if (!takeToken()) {
-      failures.note('report', 'limit', 'too many requests, so these report facts were dropped')
+  /** The newest statement waiting for room in the report bucket. Each one takes the place of the one before, so only the newest is owed. */
+  let heldFacts: Extract<FromIntegration, { type: 'report' }> | undefined
+  let factsTimer: ReturnType<typeof setTimeout> | undefined
+
+  function passFacts (): void {
+    factsTimer = undefined
+    if (heldFacts === undefined) return
+    if (!closed && !takeReportToken()) {
+      factsTimer = setTimeout(passFacts, 1_000 / REPORT_BUCKET.perSecond)
+      factsTimer.unref?.()
       return
     }
-    deps.report?.(message.facts, message.detail)
+    const { facts, detail } = heldFacts
+    heldFacts = undefined
+    deps.report?.(facts, detail)
+  }
+
+  function onFacts (message: Extract<FromIntegration, { type: 'report' }>): void {
+    heldFacts = message
+    if (factsTimer === undefined) passFacts()
   }
 
   function onReply (message: Extract<FromIntegration, { type: 'reply' }>): void {
@@ -425,6 +442,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (closed) return
       closed = true
       closing.abort()
+      clearTimeout(factsTimer)
+      passFacts()
       for (const heard of [...forgetting.values()]) heard(false)
       forgetting.clear()
       outStreams.closeAll()
