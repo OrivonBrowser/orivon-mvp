@@ -1,5 +1,5 @@
 // The coin files Orivon holds, one entry of `coins.json` for each crypto code, read by the wallet for every Crypto of the code, however it is
-// installed. Each entry is validated when this module loads, and no payload type belongs to two coins.
+// installed. Each entry is validated when this module loads, and no payload type and no name of a page's window belongs to two coins.
 
 import coins from './coins.json'
 import { validateCoin } from './coin.js'
@@ -23,6 +23,9 @@ for (const file of COIN_FILES) {
   }
 }
 
+const named = COIN_FILES.flatMap((file) => [...file.names, ...file.lists])
+if (new Set(named).size !== named.length) throw new Error('two coin files name the same name of a page\'s window')
+
 /** The file of `code`, or undefined for a code with none. */
 export function coinFile (code: string): CoinFile | undefined {
   return COIN_FILES.find((file) => file.code === code)
@@ -45,6 +48,12 @@ export function coinPayloadTypes (): readonly string[] {
 export function formatsOf (code: string): readonly string[] {
   return coinFile(code)?.formats ?? []
 }
+
+/** The one-word names of a page's window a Crypto of `codes` may be found under. */
+export const windowNamesOf = (codes: readonly string[]): readonly string[] => codes.flatMap((code) => coinFile(code)?.names ?? [])
+
+/** The lists of a page's window a Crypto of `codes` may add an entry to. */
+export const windowListsOf = (codes: readonly string[]): readonly string[] => codes.flatMap((code) => coinFile(code)?.lists ?? [])
 
 /** The keys a Crypto of `code` asks for, or undefined for a code with no file. */
 export function requiresOf (code: string): CoinRequires | undefined {

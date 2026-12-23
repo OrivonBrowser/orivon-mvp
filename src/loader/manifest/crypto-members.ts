@@ -4,6 +4,7 @@
 import { checkStandardCode, compact, optionalText, present, requiredText, skip, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
+import { windowListsOf, windowNamesOf } from '../../standards/coins/index.js'
 
 const MAX_DOORS = 4
 const MAX_METHODS = 32
@@ -23,6 +24,10 @@ const LISTENER_MEMBERS: readonly string[] = ['on', 'off', 'addListener', 'remove
 /** An event name, a method of a request and an entry of a list: `namespace:announce`, `wallet_connect`. */
 const WORD = /^[A-Za-z0-9_$][A-Za-z0-9_$.:-]{0,63}$/
 const RDNS = /^[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,7}$/
+/** `<Word>Providers.<Word>`: a member of an object that says it holds providers, which no page of the web keeps anything else in. */
+const PROVIDERS_NAME = /^[A-Z][A-Za-z0-9]{0,31}Providers\.[A-Z][A-Za-z0-9]{0,63}$/
+/** The event a door is announced with, and the one a page asks for the announcement with: names no document and no library dispatches for anything else. */
+const ANNOUNCES = /^([a-z][a-z0-9-]{0,31}):announceProvider$/
 /** A symbol, and after `@` the test network it is on. */
 const ASSET = /^[A-Za-z0-9][A-Za-z0-9.+$-]{0,31}(?:@[a-z0-9-]{1,32})?$/
 
@@ -30,6 +35,14 @@ const ASSET = /^[A-Za-z0-9][A-Za-z0-9.+$-]{0,31}(?:@[a-z0-9-]{1,32})?$/
 function checkDotted (name: string, at: string): void {
   const parts = name.split('.')
   if (parts.length > 2 || parts.some((part) => !PART.test(part) || FORBIDDEN.includes(part))) reject(`${at} must be a name such as name or object.name, got ${describeValue(name)}`)
+}
+
+/**
+ * A name of the page's window a door may be drawn under. Every call a page makes of it goes to the Crypto, so a free choice would give a Crypto what the pages of the web hand to a name of
+ * their own (an analytics queue), or break the scripts that look for one: the names are the ones the coin file of a code of the declaration lists, or of the form `CoinProviders.Coin`.
+ */
+function checkDoorName (name: string, at: string, codes: readonly string[]): void {
+  if (!PROVIDERS_NAME.test(name) && !windowNamesOf(codes).includes(name)) reject(`${at} must be a name pages know the coin by, or of the form CoinProviders.Coin, got ${describeValue(name)}`)
 }
 
 function checkWord (value: string, at: string): void {
@@ -76,21 +89,21 @@ function readConstants (raw: Fields, path: string): Fields | undefined {
   }))
 }
 
-function readAnnounce (raw: Fields, path: string): Fields | undefined {
+function readAnnounce (raw: Fields, path: string, codes: readonly string[]): Fields | undefined {
   const value = present(raw, 'announce')
   if (value === undefined) return undefined
   const at = `${path}.announce`
   if (isRecord(value) && present(value, 'list') !== undefined) {
     const list = requiredText(objectWith(value, at, ['list']), at, 'list', 64)
-    checkDotted(list, `${at}.list`)
+    if (!windowListsOf(codes).includes(list)) reject(`${at}.list must be a list pages look for the coin in, got ${describeValue(list)}`)
     return { list }
   }
   const announce = objectWith(value, at, ['event', 'asks', 'rdns'])
   const event = requiredText(announce, at, 'event', 64)
   const asks = requiredText(announce, at, 'asks', 64)
   const rdns = requiredText(announce, at, 'rdns', 253)
-  checkWord(event, `${at}.event`)
-  checkWord(asks, `${at}.asks`)
+  const space = ANNOUNCES.exec(event)?.[1]
+  if (space === undefined || asks !== `${space}:requestProvider`) reject(`${at} must be an event such as space:announceProvider and its question, space:requestProvider, got ${describeValue(event)} and ${describeValue(asks)}`)
   if (!RDNS.test(rdns)) reject(`${at}.rdns must be a reversed domain name such as app.orivon, got ${describeValue(rdns)}`)
   return { event, asks, rdns }
 }
@@ -102,12 +115,12 @@ function checkMembers (names: readonly string[], at: string): void {
   }
 }
 
-function readPageDoor (value: unknown, path: string): Fields {
+function readPageDoor (value: unknown, path: string, codes: readonly string[]): Fields {
   const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'accountless', 'declined', 'absent'])
   const { accountless } = door
   if (accountless !== undefined && accountless !== true) reject(`${path}.accountless must be true when it is there`)
   const name = requiredText(door, path, 'name', 129)
-  checkDotted(name, `${path}.name`)
+  checkDoorName(name, `${path}.name`, codes)
   const methods = stringList(door, path, 'methods', checkDotted, true, MAX_METHODS) ?? []
   const constants = readConstants(door, path)
   const events = stringList(door, path, 'events', checkWord, false, MAX_EVENTS)
@@ -121,7 +134,7 @@ function readPageDoor (value: unknown, path: string): Fields {
     constants,
     events,
     failure,
-    announce: readAnnounce(door, path),
+    announce: readAnnounce(door, path, codes),
     asks: stringList(door, path, 'asks', checkWord, true, MAX_ASKS),
     ...(accountless === undefined ? {} : { accountless }),
     declined: readError(door, path, 'declined'),
@@ -129,8 +142,9 @@ function readPageDoor (value: unknown, path: string): Fields {
   })
 }
 
-export function readPageDoors (raw: Fields, path: string): readonly Fields[] | undefined {
-  const doors = arrayOf(raw, path, 'page', MAX_DOORS)?.map((value, index) => readPageDoor(value, `${path}.page[${String(index)}]`))
+/** The doors of a Crypto of `codes`, which say the names it may take. */
+export function readPageDoors (raw: Fields, path: string, codes: readonly string[]): readonly Fields[] | undefined {
+  const doors = arrayOf(raw, path, 'page', MAX_DOORS)?.map((value, index) => readPageDoor(value, `${path}.page[${String(index)}]`, codes))
   const names = (doors ?? []).map((door) => door['name'])
   if (new Set(names).size !== names.length) reject(`${path}.page takes the same name twice`)
   return doors

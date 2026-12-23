@@ -1,4 +1,4 @@
-// A door an installed Crypto declares, in the real shell, with the fixture Account and the fixture Nostr Crypto and its door `testCoin`. A call of it is answered one step of the Crypto at a
+// A door an installed Crypto declares, in the real shell, with the fixture Account and the fixture Nostr Crypto and its door `TestProviders.CoinProvider`. A call of it is answered one step of the Crypto at a
 // time while the browser keeps the question and the sheet: a site that says no is told so, a signature needs the press, a step that asks for a code the Crypto does not declare ends the call,
 // a page that leaves gets no further step, and a request takes at most 64 steps. The Crypto is struck for each broken step and stops at the third, so those come last.
 //
@@ -34,10 +34,10 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** The page's own `window.testCoin.request`, settled as a client library would read it. */
+/** The page's own `window.TestProviders.CoinProvider.request`, settled as a client library would read it. */
 async function door (where: Where, method: string, value: unknown = null): Promise<DoorReply> {
   return await pageCall(where.server, where.view, async (name: string, given: unknown): Promise<DoorReply> => {
-    const coin = (window as unknown as { testCoin: { request: (name: string, value: unknown) => Promise<unknown> } }).testCoin
+    const coin = (window as unknown as { TestProviders: { CoinProvider: { request: (name: string, value: unknown) => Promise<unknown> } } }).TestProviders.CoinProvider
     try {
       return { ok: true, result: await coin.request(name, given) }
     } catch (error) {
@@ -89,7 +89,7 @@ it('[app:page-door-sign] signs through the door only after the press on the shee
 it('[app:page-door-left] gives no further step to a request whose page left', async () => {
   const before = await nostrCryptoState(rig.app)
   await pageCall(site.server, site.view, async (): Promise<boolean> => {
-    void (window as unknown as { testCoin: { request: (name: string, value: unknown) => Promise<unknown> } }).testCoin.request('wait', 3_000).catch(() => {})
+    void (window as unknown as { TestProviders: { CoinProvider: { request: (name: string, value: unknown) => Promise<unknown> } } }).TestProviders.CoinProvider.request('wait', 3_000).catch(() => {})
     return true
   })
   await delay(1_000)

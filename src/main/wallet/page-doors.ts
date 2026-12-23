@@ -25,10 +25,10 @@ export interface HeldDoor {
   readonly codes: readonly StandardCode[]
 }
 
-/** The door of `value`, or undefined when it is not one the manifest reader would take: names, counts and plain text. */
-export function checkedDoor (value: unknown): PageDoor | undefined {
+/** The door of `value` for a Crypto of `codes`, or undefined when it is not one the manifest reader would take: names, counts and plain text. */
+export function checkedDoor (value: unknown, codes: readonly StandardCode[]): PageDoor | undefined {
   try {
-    return readPageDoors({ page: [value] }, 'door')?.[0] as PageDoor | undefined
+    return readPageDoors({ page: [value] }, 'door', codes)?.[0] as PageDoor | undefined
   } catch {
     return undefined
   }
@@ -71,8 +71,8 @@ export function declaredDoors (entries: readonly IntegrationEntry[], iconFor: (i
     if (row.type !== 'crypto' || row.builtIn || row.declaration?.type !== 'crypto' || activeFor(entries, 'crypto', row.key) !== row) continue
     const { codes, page } = row.declaration
     for (const each of page ?? []) {
-      const door = checkedDoor(each)
-      if (door !== undefined && isCodes(codes)) found.push({ door, icon: iconOf(iconFor(row.id)), codes })
+      const door = isCodes(codes) ? checkedDoor(each, codes) : undefined
+      if (door !== undefined) found.push({ door, icon: iconOf(iconFor(row.id)), codes })
     }
   }
   return bounded(found)
@@ -83,7 +83,7 @@ function doorsOfDeclarations (declarations: readonly Integration[]): HeldDoor[] 
   return bounded(declarations.flatMap((each): HeldDoor[] => {
     if (each.type !== 'crypto' || !isCodes(each.codes)) return []
     return (each.page ?? []).flatMap((page): HeldDoor[] => {
-      const door = checkedDoor(page)
+      const door = checkedDoor(page, each.codes)
       return door === undefined ? [] : [{ door, icon: '', codes: each.codes }]
     })
   }))
@@ -100,7 +100,7 @@ export function readDoorFile (userData: string): HeldDoor[] | undefined {
     if (stored.version !== 1 || !Array.isArray(stored.doors)) return undefined
     return bounded(stored.doors.flatMap((entry: unknown): HeldDoor[] => {
       const { door, icon, codes } = (typeof entry === 'object' && entry !== null ? entry : {}) as { door?: unknown, icon?: unknown, codes?: unknown }
-      const checked = checkedDoor(door)
+      const checked = isCodes(codes) ? checkedDoor(door, codes) : undefined
       return checked === undefined || !isCodes(codes) ? [] : [{ door: checked, icon: iconOf(icon), codes }]
     }))
   } catch {

@@ -6,13 +6,13 @@
 // Asked with an `about` (as the one provider of the crypto codes asks), it answers the calls of the code by their kind: the public key itself, a private message as a cipher call, the signing
 // request with its words, a risk with each reading, and `bad-signature` for a signature that is not the Account's. Asked without one, it answers as the wallet asks today.
 // More ways to lie, for the specs that hold the browser to what a Crypto may not do: `wrongReading` words a note as something it is not, `foreignWords` explains a call under the name of a
-// score provider that gave it none, `latePrepareMs` and `lateFinishMs` make it answer late. `testCoin` is a door of its own (`page`), whose requests walk into the browser's limits.
+// score provider that gave it none, `latePrepareMs` and `lateFinishMs` make it answer late. `TestProviders.CoinProvider` is a door of its own (`page`), whose requests walk into the browser's limits.
 // `window.fixturePage` (handed in by a spec) answers the pages of `window.nostr` as the browser's own Crypto of the code does.
 const COIN = 'NOSTR_0_1'
 const SCHEME = 'secp256k1-schnorr'
 const EVENT_TYPE = 'nostr-event'
 const CIPHER_TYPE = 'nip44-v2'
-const DOOR = 'testCoin'
+const DOOR = 'TestProviders.CoinProvider'
 
 const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, pageCalls: 0, readPayloads: [], behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, chips: false, wrongReading: false, foreignWords: false, latePrepareMs: 0, lateFinishMs: 0, ...(window.cryptoDefaults ?? {}) } }
 window.cryptoState = () => state
@@ -147,7 +147,7 @@ function cipherOf (call, from) {
 
 const answer = (value) => ({ ok: true, kind: 'answer', value: JSON.stringify(value) })
 
-// The door `testCoin`: a request is a method name and one value. `connect` asks to see the public key and answers it; `sign` asks to sign a note with that text and answers the event;
+// The door `TestProviders.CoinProvider`: a request is a method name and one value. `connect` asks to see the public key and answers it; `sign` asks to sign a note with that text and answers the event;
 // `walk` takes that many steps one after another before it answers, so a request of more steps than the browser takes can be asked; `spin` never answers;
 // `forbidden` asks for a code this Crypto does not declare; `wait` sleeps that many milliseconds before its next step, so the page can leave meanwhile.
 const PUBLIC_KEY_ROW = { code: COIN, group: 'public-key' }

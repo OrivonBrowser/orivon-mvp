@@ -9,7 +9,7 @@ describe('a call of a door', () => {
   it('hands the Crypto the method, the parameters and the origin the transport derived, and answers its value', async () => {
     const w = world(() => answer('0xabc'))
     expect(await w.host.request(ORIGIN, request('request', [connect]), toolsOf())).toEqual({ ok: true, result: '0xabc' })
-    expect(w.seen).toEqual([{ code: 'COIN_0_1', name: 'fixture', event: { kind: 'request', method: 'request', args: [connect], origin: ORIGIN, holds: [] } }])
+    expect(w.seen).toEqual([{ code: 'COIN_0_1', name: FIXTURE_DOOR.name, event: { kind: 'request', method: 'request', args: [connect], origin: ORIGIN, holds: [] } }])
   })
 
   it('words a refusal of the Crypto, and strikes a Crypto whose answer is no step', async () => {
@@ -140,7 +140,7 @@ describe('what feeds a page\'s events', () => {
       return { do: 'events', value: wire(gone ? [{ name: 'accountsChanged', value: [] }, { name: 'unlisted', value: 1 }] : []), state: wire(gone ? { accounts: 0 } : { accounts: 1 }) }
     })
     const tools = toolsOf()
-    const wait = (origin = ORIGIN) => w.host.wait(origin, { door: 'fixture', frame: null }, tools)
+    const wait = (origin = ORIGIN) => w.host.wait(origin, { door: FIXTURE_DOOR.name, frame: null }, tools)
     return { w, state, wait }
   }
   const shortly = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 30)) }
@@ -171,6 +171,6 @@ describe('what feeds a page\'s events', () => {
   it('answers no wait for a door with no events, or a caller that is no tab', async () => {
     const { w } = connected()
     expect(await w.host.wait(ORIGIN, { door: 'other', frame: null }, toolsOf())).toBeNull()
-    expect(await w.host.wait(ORIGIN, { door: 'fixture', frame: null }, toolsOf({ caller: { window: () => undefined, stillOn: () => true } }))).toBeNull()
+    expect(await w.host.wait(ORIGIN, { door: FIXTURE_DOOR.name, frame: null }, toolsOf({ caller: { window: () => undefined, stillOn: () => true } }))).toBeNull()
   })
 })

@@ -15,7 +15,7 @@ export const CODE = 'COIN_0_1' as StandardCode
 export const PRINCIPAL = 'https://coin.example#coin'
 
 export const FIXTURE_DOOR: PageDoor = {
-  name: 'fixture',
+  name: 'FixtureProviders.Coin',
   title: 'Fixture Wallet',
   methods: ['request', 'sign', 'bit.send'],
   constants: { version: 2 },
@@ -89,4 +89,4 @@ export function world (page: PageFn, more: Partial<PageDoorDeps> = {}, door: Pag
   return { host, entries, doors, events, seen: events_, strike, notice, disconnected }
 }
 
-export const request = (method: string, args: unknown[] = []) => ({ door: 'fixture', method, args })
+export const request = (method: string, args: unknown[] = []) => ({ door: FIXTURE_DOOR.name, method, args })

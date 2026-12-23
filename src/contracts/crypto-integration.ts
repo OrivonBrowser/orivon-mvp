@@ -15,7 +15,10 @@ export interface CryptoIntegration extends IntegrationBase {
 
 /** One name a Crypto's coin is found under in a page. The browser draws it from this data; no code of the Crypto runs in the page. */
 export interface PageDoor {
-  /** A member of the page's window, or a member of an object of its own (`Object.member`). A name the page's window already has is not taken. */
+  /**
+   * A member of the page's window that pages already know the coin by, which Orivon's file of the coin lists, or for any coin a member of an object of providers (`CoinProviders.Coin`). Another
+   * name is refused at install. A name the page's window already has is not taken.
+   */
   readonly name: string
   /** What pages list it as: `Orivon`. Its picture is the declaration's icon. */
   readonly title: string
@@ -27,7 +30,10 @@ export interface PageDoor {
   readonly events?: readonly string[]
   /** How a failure reaches the page: an error with `code` and `data`, or a JSON-RPC response. */
   readonly failure: 'throws' | 'json-rpc'
-  /** Tells pages it is there: an event with `{ info, provider }`, sent at load and whenever the page sends `asks`; or an entry added to a list. */
+  /**
+   * Tells pages it is there: an event with `{ info, provider }`, sent at load and whenever the page sends `asks` (`space:announceProvider` and `space:requestProvider`); or an entry added to a list of
+   * the page's window that Orivon's file of the coin names.
+   */
   readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
   /**
    * Requests that ask the person something. With no Account or no Crypto able to answer, these show the notice and end with `declined`. Every other request is still the

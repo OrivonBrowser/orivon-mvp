@@ -27,8 +27,8 @@ describe('the doors of the active Cryptos', () => {
   })
 
   it('answers a call with the Crypto active now, not with the one the list was made from', () => {
-    expect(holderOf([row()], 'fixture', ['COIN_0_1' as never])?.code).toBe('COIN_0_1')
-    expect(holderOf([row(FIXTURE_DOOR, { state: 'off' })], 'fixture', ['COIN_0_1' as never])).toBeUndefined()
+    expect(holderOf([row()], FIXTURE_DOOR.name, ['COIN_0_1' as never])?.code).toBe('COIN_0_1')
+    expect(holderOf([row(FIXTURE_DOOR, { state: 'off' })], FIXTURE_DOOR.name, ['COIN_0_1' as never])).toBeUndefined()
     expect(holderOf([row()], 'other', ['COIN_0_1' as never])).toBeUndefined()
   })
 })
@@ -36,7 +36,7 @@ describe('the doors of the active Cryptos', () => {
 describe('the file of a profile', () => {
   it('holds only doors the manifest reader would take', () => {
     stored([{ door: FIXTURE_DOOR, icon: ICON, codes: ['COIN_0_1'] }, { door: { ...FIXTURE_DOOR, name: '__proto__' }, codes: ['COIN_0_1'] }, { door: { name: 'x' }, codes: ['COIN_0_1'] }, { door: FIXTURE_DOOR, codes: 'COIN_0_1' }, null])
-    expect(readDoorFile(userData)?.map((each) => each.door.name)).toEqual(['fixture'])
+    expect(readDoorFile(userData)?.map((each) => each.door.name)).toEqual([FIXTURE_DOOR.name])
     writeFileSync(file(), '{ not json')
     expect(readDoorFile(userData)).toBeUndefined()
   })
@@ -46,14 +46,14 @@ describe('the file of a profile', () => {
     const before = readFileSync(file(), 'utf8')
     const book = createDoorBook({ userData, isPrivate: true, entries: () => [] })
     await book.refresh()
-    expect(book.doors().map((each) => each.door.name)).toEqual(['fixture'])
+    expect(book.doors().map((each) => each.door.name)).toEqual([FIXTURE_DOOR.name])
     expect(readFileSync(file(), 'utf8')).toBe(before)
   })
 
   it('offers the doors of the packages the build carries in a private session with no profile behind it, as a first normal window does', () => {
     const carried = [row().declaration as Integration]
     const names = (isPrivate: boolean): string[] => createDoorBook({ userData, isPrivate, entries: () => isPrivate ? [] : [row()], carried: () => carried }).doors().map((each) => each.door.name)
-    expect(names(true)).toEqual(['fixture'])
+    expect(names(true)).toEqual([FIXTURE_DOOR.name])
     expect(names(true)).toEqual(names(false))
   })
 
