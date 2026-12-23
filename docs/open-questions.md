@@ -526,7 +526,7 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Question:** A `FileHandle`'s `write` and `writable()` charge every byte, so a rewrite counts
   twice until the next session reconciles; a file removed while open is released early.
 - **Why it matters:** An app rewriting a large file near its quota is refused early. The under-count
-  is bounded by `LIMITS.concurrentFileHandles`.
+  is bounded by the files the origin may hold open.
 - **Options:** charge a handle write as growth of the file's end (rec.).
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing

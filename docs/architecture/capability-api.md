@@ -158,6 +158,8 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
     "devices": {                                      // ADR-0068; USB HID devices, used through navigator.hid
       "hid": [{ "vendorId": 11415 }]                  // each filter needs a vendorId (0..65535); 16 filters at most
     },
+    "resources": { "openFiles": 200000, "threads": 1000 }, // above the safe values only the person allows it;
+                                       // openFiles, programs, threads, sharedMemoryBytes; no ceiling
     "protocols": ["magnet"]            // shell routes magnet: links to this app
                                        // (first registrant is default; conflicts → user chooses)
   },
@@ -314,6 +316,7 @@ orivon.app.requestGrant(cap)         // => Promise<boolean>  (may prompt the use
 orivon.app.onOpenUrl(fn)             // => () => void  (a link the person sent to this app; manifest `protocols`)
 orivon.app.requestSchemeHandler(s)   // => Promise<boolean>  (asks to be the default for a scheme; needs a click)
 orivon.app.isSchemeHandler(s)        // => Promise<boolean>
+orivon.app.undeclaredResources       // => { openFiles, programs, threads, sharedMemoryBytes }: the safe values
 
 // --- net ---
 orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
