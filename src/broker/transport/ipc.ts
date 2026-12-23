@@ -37,7 +37,6 @@ import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
-import type { RateLimiter } from './token-bucket.js'
 import { admitControlCall, createControlLimiter } from './control-limiter.js'
 import type { ControlLimiter } from './control-limiter.js'
 import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from './picker-guard-wiring.js'
@@ -290,7 +289,11 @@ export async function handleControlRequest (
 
     try {
       const result = await withTimeout(
-        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender),
+        async (abandoned) => {
+          const work = async (): Promise<unknown> => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)
+          if (limiter?.weigh === undefined) return await work()
+          return await limiter.weigh(origin, envelope.method, envelope.payload, abandoned, work)
+        },
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }
@@ -339,7 +342,7 @@ export interface IpcMainOnLike {
 }
 
 /** Thin wiring over `handleSyncFsRequest`, sharing `limiter` with `registerBrokerIpc` so this channel cannot be used to dodge CONTROL_CHANNEL's rate limit. */
-export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: RateLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
+export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: ControlLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
   ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
     event.returnValue = handleSyncFsRequest(policy, event, payload, limiter, attributed)
   })
