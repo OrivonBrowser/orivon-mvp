@@ -109,7 +109,7 @@ uninformative.
 > control-channel dispatch and real `MessageChannelMain` port, `src/broker/transport/relay/port-pump.ts`'s
 > read-side credit pump and `port-sink.ts`'s write side. Reachable from a real page as
 > `window.orivon.net.connect`, whose `readable`/`writable` are built in the main world by
-> `src/preload/surface/main-world-socket.ts`; e2e-verified. TCP only; `net.connectSecure` returns the same
+> `src/preload/surface/main-world-sockets.ts`; e2e-verified. TCP only; `net.connectSecure` returns the same
 > shape over broker-terminated TLS (`ADR-0017`), plus what its handshake established
 > (`SecureTcpSocket`, below).
 
@@ -413,7 +413,7 @@ interface SecureTcpServer extends TcpServer {
 > `udp.bind` policy: `src/broker/policy/bind.ts`. The `node:dgram` adapter: `src/broker/adapters/
 > udp-adapter.ts`. The relay pumping datagrams between the OS socket and the renderer's dedicated
 > port: `src/broker/transport/relay/datagram.ts`. Reachable from a real page as
-> `window.orivon.net.udpBind`, built in the main world by `src/preload/surface/main-world-socket.ts`'s
+> `window.orivon.net.udpBind`, built in the main world by `src/preload/surface/main-world-sockets.ts`'s
 > `buildUdpSocket` and wired through `src/broker/index.ts`'s `udpBind`. Reachable does not mean
 > granted: a page's call answers `'denied'` unless its origin holds a `udp.bind` grant.
 
@@ -480,7 +480,7 @@ interface UdpSocket extends Handle {
 > handle-scoped control cases in `src/broker/transport/dispatch/fs.ts`. **A page's
 > `readable()`/`writable()` are not those streams**: no port carries a file's bytes the way
 > `net.connect`'s byte pump does for `TcpSocket`, so the page builds both from its handle's
-> positional `read` and `write` (`src/preload/surface/main-world-socket.ts`).
+> positional `read` and `write` (`src/preload/surface/main-world-files.ts`).
 >
 > The FOLDER shape, a `DirectoryHandle` (described in `src/contracts/handles.ts`'s own doc
 > comment, not repeated as a section here), reaches a page over nine `fs.dir*` control-channel

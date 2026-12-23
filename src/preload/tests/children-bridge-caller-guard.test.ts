@@ -5,9 +5,8 @@ import vm from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import { installChildrenBridge } from '../expose-child-host-connect.js'
 import type { ChildrenPageBridge } from '../expose-child-host-connect.js'
-import { installOrivon } from '../surface/main-world-socket.js'
 import { releaseRoutedSlot } from '../routed/core.js'
-import { LIMITS, fakeBridge, fakeSocketBridgeResult } from '../surface/tests/main-world-socket.test-helpers.js'
+import { LIMITS, fakeBridge, fakeSocketBridgeResult, installOrivon } from '../surface/tests/main-world-socket.test-helpers.js'
 
 function frameNamed (filename: string): <T>(fn: () => T) => T {
   return new vm.Script('(fn) => fn()', { filename }).runInThisContext() as <T>(fn: () => T) => T
