@@ -292,11 +292,11 @@ jobs:
           ORIVON_ETH_LIVE_OUT=qa-artifacts/eth-installed/update ORIVON_ETH_LIVE_DEFAULT_PROFILE=1 node scripts/ci/eth-canary-packaged.mjs "$exe"
 
       - name: Fresh profiles, as installed and behind a system proxy
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.EXE != '' }}
         run: node scripts/ci/eth-canary.mjs --package "$EXE" --settings default,system-proxy --out qa-artifacts/eth-installed/plain
 
       - name: Installed under a name outside ASCII, and wrong clocks
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.EXE != '' }}
         run: |
           folder="$RUNNER_TEMP/Użytkownik Ünï 用户/Applications"
           if [ "$PLATFORM" = win ]; then folder="$(cygpath -w "$folder")\\Orivon"; fi
