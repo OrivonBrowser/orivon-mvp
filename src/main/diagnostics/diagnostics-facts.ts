@@ -277,9 +277,9 @@ export interface DiagnosticsFacts {
     /** The Bare workers: which run (a listed key or a page on this computer, never an address), the runtime's pin state, the allow-list's state and the last refusals with their gate. */
     readonly bareWorkers: BareWorkersReading
     readonly settings: Readonly<Record<string, string | boolean | number>>
-    /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
+    /** What became of the requests whose declared calls the wallet told a Crypto in this run: counts only, never a name, an address, a site or a transaction. */
     readonly nameChanges: NameChanges
-    /** What the judgement of a name found when a change was asked: counts of fixed words, never a name, an address or a resolver. */
+    /** Whether signed name changes were seen on chain: counts of fixed words, never a name, an address or a resolver. */
     readonly nameJudgements: NameJudgements
     /** How the lookups of a name ended in this run: counts only, never a name, a record or a gateway. */
     readonly nameLookups: NameLookups

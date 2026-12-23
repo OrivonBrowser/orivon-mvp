@@ -3,10 +3,6 @@
 // at once and then on a back-off, each time after reading what the declared `now` answers, until it answers what the call sets. The drop that follows that read drops what a load before it kept; one more
 // follows a step later, for a walk that read through another node than the landing read did (an integration may name the node for its own calls) and so kept the old record after it. A call whose
 // result the browser cannot spell is dropped on the same back-off with nothing to read. Electron-free.
-import { originOf } from './asking-place.js'
-import { NAME_CALL_SHEET_MS } from './name-call-context.js'
-import type { NameCallCandidate, NameCallLanding, NameCallStart } from './name-call-context.js'
-
 /** How long after the signature the names are dropped and the change is read for the first time. Each wait after it doubles. */
 export const NAME_CHANGE_FIRST_MS = 5_000
 /** The longest wait between two reads. */
@@ -16,7 +12,8 @@ export const NAME_CHANGE_CAP_MS = 15 * 60_000
 /** The most names one call drops: a call carries a few. */
 const MAX_NAMES = 8
 
-export type NameLanding = NameCallLanding
+/** What one more read after a signed call found: the record the call leaves, still another, or no answer. */
+export type NameLanding = 'landed' | 'pending' | 'unread'
 
 /** One read of what the declared `now` answers now, ended by the signal. It never throws. */
 export type NameLandingRead = (signal: AbortSignal) => Promise<NameLanding>
@@ -81,18 +78,7 @@ export function nameChangeForgetter (forgetting: NameForgetting): (names: readon
   }
 }
 
-/** How the sign flow reads a signed call once more: through the call's own declared `now`, for the site root's route; undefined when the call does not let the browser spell what it leaves. */
-export function landingOf (candidate: NameCallCandidate, root: string): NameLandingRead | undefined {
-  const { landed } = candidate
-  return landed === undefined ? undefined : async (signal) => await landed({ origin: originOf(root), signal, deadlineMs: NAME_CALL_SHEET_MS })
-}
-
 /** Tells the names a signed request changes, as its Crypto read them, with the Crypto's own look at whether the chain shows it yet. */
 export function tellNamesChanged (told: ((names: readonly string[], landing: NameLandingRead | undefined) => void) | undefined, names: readonly string[], landed: () => Promise<NameLanding>): void {
   if (told !== undefined && names.length > 0) told(names, async () => await landed())
-}
-
-/** Tells what a signed name call changed to `told` (`SignFlowDeps.nameChanged`): nothing for a call that is no declared call, and nothing is read here that the confirmed signature did not make. */
-export function tellNameChange (told: ((names: readonly string[], landing: NameLandingRead | undefined) => void) | undefined, start: NameCallStart | undefined, root: string): void {
-  if (told !== undefined && start?.kind === 'candidate') told(start.candidate.changes, landingOf(start.candidate, root))
 }
