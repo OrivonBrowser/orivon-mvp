@@ -1,5 +1,5 @@
 // `orivon.net`'s entry points -- connect, connectSecure, udpBind, listen,
-// listenSecure, lookup, localAddresses; udpBind and the listeners live in
+// listenSecure, lookup, resolve, localAddresses; udpBind and the listeners live in
 // ./net-udp.ts and ./net-listen.ts. Split
 // from ../index.ts along Rule 2's seam (README.md's Design notes). SAME
 // DEPENDENCY SHAPE AS ../index.ts ITSELF: the HandleTable, GrantLedger and
@@ -17,6 +17,7 @@ import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorise
 import { dialThroughRoute } from '../route/routed-socket.js'
 import { checkLookup } from '../policy/lookup.js'
 import { createConnectSecure } from './net-connect-secure.js'
+import { createResolve } from './net-resolve.js'
 import { createLocalAddresses } from './net-local-addresses.js'
 import { createListen } from './net-listen.js'
 import { createUdpBind } from './net-udp.js'
@@ -293,5 +294,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
 
   const localAddresses = createLocalAddresses({ deps, ledger, canonical })
 
-  return { connect, connectSecure, udpBind, listen, listenSecure, lookup, localAddresses }
+  const resolve = createResolve({ deps, handleTable, ledger, canonical, outbound: OUTBOUND_CAPABILITIES })
+
+  return { connect, connectSecure, udpBind, listen, listenSecure, lookup, resolve, localAddresses }
 }

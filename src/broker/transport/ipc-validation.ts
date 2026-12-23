@@ -10,10 +10,12 @@
 // trusted because the preload is well-behaved -- not the payload, and not
 // the envelope carrying it.
 
+import type { DnsRecordType } from '../../contracts/index.js'
 import type { BindScope, CapabilityRequest, IpFamily, Pattern, RequestEnvelope, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import { isBindScope, isIpFamily } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
+import type { TabSurfaceCtx } from './tab-surface.js'
 
 /**
  * The wired control operations. Anything else is 'invalid'.
@@ -29,22 +31,22 @@ import { MAX_PATTERNS } from '../policy/connect.js'
  * the correct reuse, not a second mechanism).
  */
 export type ControlMethod =
-  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'fs.readFile' | 'fs.writeFile'
+  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.setProgress' | 'app.setBadge' | 'app.openDevTools' | 'fs.readFile' | 'fs.writeFile'
   | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes' | 'fs.chmod'
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
   | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
-  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir'
+  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir' | 'fs.dirWatch' | 'fs.watchNext'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
-  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel' | 'net.localAddresses'
+  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.resolve' | 'net.cancel' | 'net.localAddresses'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
 
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
-    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' ||
+    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' || method === 'app.setProgress' || method === 'app.setBadge' || method === 'app.openDevTools' ||
     method === 'fs.readFile' || method === 'fs.writeFile' ||
     method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
     method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' || method === 'fs.chmod' ||
@@ -54,11 +56,12 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'fs.dirReaddir' || method === 'fs.dirStat' || method === 'fs.dirMkdir' ||
     method === 'fs.dirRm' || method === 'fs.dirRename' || method === 'fs.dirReadFile' ||
     method === 'fs.dirWriteFile' || method === 'fs.dirOpen' || method === 'fs.dirRmdir' ||
+    method === 'fs.dirWatch' || method === 'fs.watchNext' ||
     method === 'id.publicKey' || method === 'id.sign' ||
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
     method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
-    method === 'net.lookup' || method === 'net.cancel' || method === 'net.localAddresses' ||
+    method === 'net.lookup' || method === 'net.resolve' || method === 'net.cancel' || method === 'net.localAddresses' ||
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
@@ -150,6 +153,8 @@ export interface RequestGrantCaller {
   readonly id?: unknown
   /** The calling tab's `WebContents`, opaque here: `../../main/consent/request-grant.js`'s `DialogCaller.contents`. */
   readonly contents?: () => unknown
+  /** Whether the calling frame is the tab's own top document. */
+  readonly topFrame?: () => boolean
 }
 
 /**
@@ -199,7 +204,7 @@ export interface SchemeCtx {
 }
 
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & TabSurfaceCtx
 
 /** A URI scheme name, lower case as the manifest holds it (RFC 3986), short enough that no honest caller is refused. */
 export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams {
@@ -416,6 +421,13 @@ export function isNetCancelParams (payload: unknown): payload is NetCancelParams
 export function isNetLookupParams (payload: unknown): payload is NetLookupParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { hostname?: unknown }).hostname === 'string'
+}
+
+/** `net.resolve`: shape only; which names and types can be asked is the broker's to decide. */
+export function isNetResolveParams (payload: unknown): payload is { readonly hostname: string, readonly type: DnsRecordType } {
+  if (!isNetLookupParams(payload)) return false
+  const { type } = payload as { type?: unknown }
+  return typeof type === 'string' || typeof type === 'number'
 }
 
 /**

@@ -16,7 +16,7 @@ import type { PortLike } from '../ports/socket.js'
 import { createServerPort } from '../ports/server.js'
 import type { AcceptedConnection } from '../ports/server.js'
 import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './main-world-bridges.js'
-import type { AcceptedHandshake, BindScope, IpFamily, LookupAddress, SecureConnectOptions, SecureHandshake, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, DnsRecord, DnsRecordType, IpFamily, LookupAddress, SecureConnectOptions, SecureHandshake, SecureListenOptions } from '../../contracts/index.js'
 
 /**
  * What `net.connect`'s CONTROL_CHANNEL reply actually carries -- deliberately
@@ -271,6 +271,11 @@ function buildServerBridgeResult (descriptor: TcpServerDescriptor, port: PortLik
  */
 export async function netLookupBridge (opts: { hostname: string }): Promise<readonly LookupAddress[]> {
   return await call('net.lookup', opts, TIMEOUT_MS.net)
+}
+
+/** `net.resolve`: plain data too, with `connect`'s way of abandoning the call. */
+export async function netResolveBridge (opts: { hostname: string, type: DnsRecordType }, onAbandon?: OnAbandon): Promise<readonly DnsRecord[]> {
+  return await call('net.resolve', opts, TIMEOUT_MS.net, onAbandon)
 }
 
 /** `net.localAddresses`: plain data, as `net.lookup`. */

@@ -11,7 +11,7 @@ import { noteResolverCall } from '../sessions/network-service-test-seam.js'
 
 export type SecureDnsValue = 'quad9Fallback' | 'off' | 'automatic' | 'cloudflare' | 'quad9'
 
-const PROVIDERS: Readonly<Record<'cloudflare' | 'quad9', string>> = {
+export const PROVIDERS: Readonly<Record<'cloudflare' | 'quad9', string>> = {
   cloudflare: 'https://cloudflare-dns.com/dns-query',
   quad9: 'https://dns.quad9.net/dns-query'
 }

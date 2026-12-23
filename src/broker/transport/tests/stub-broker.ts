@@ -65,6 +65,7 @@ export function stubBroker (
     /** SYNCHRONOUS, like `socketAllowanceSync`: `Broker.app.tlsListenersSync` has no CONTROL_CHANNEL method (diagnostics' own call), but the stub satisfies `Broker`'s shape. */
     tlsListenersSync: Broker['app']['tlsListenersSync']
     lookup: (origin: string, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+    resolve: (origin: string, opts: { hostname: string, type: unknown }) => Promise<readonly never[]>
     readFile: (origin: string, path: string) => Promise<Uint8Array>
     writeFile: (origin: string, path: string, data: Uint8Array) => Promise<void>
     /** SYNCHRONOUS, unlike every other override here (ADR-0016's Broker.fs.confineSync) -- no test in this suite calls it via handleControlRequest, since it has no CONTROL_CHANNEL method of its own (sync-fs.ts's own channel), but the stub still needs to satisfy Broker's shape. */
@@ -129,6 +130,7 @@ export function stubBroker (
         return overrides.hasGrantsSync?.(origin) ?? false
       },
       heldSync: () => false,
+      declaresSync: () => false,
       grantedPatternsSync: () => undefined,
       tlsListenersSync: (origin) => overrides.tlsListenersSync?.(origin) ?? [],
       socketAllowanceSync: (origin) => {
@@ -178,6 +180,10 @@ export function stubBroker (
       // Satisfies `Broker`; exercised by whichever suite drives net.lookup
       // through `overrides.lookup` -- unused elsewhere the same way udpBind
       // and listen were before their own control methods landed.
+      resolve: async (origin, opts) => {
+        calls.push({ method: 'net.resolve', origin, args: opts })
+        return await (overrides.resolve?.(origin, opts) ?? notStubbed())
+      },
       lookup: async (origin, opts) => {
         calls.push({ method: 'net.lookup', origin, args: opts })
         return await (overrides.lookup?.(origin, opts) ?? notStubbed())

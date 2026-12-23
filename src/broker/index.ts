@@ -33,6 +33,7 @@ import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
 import { isolationKeyFromUrl } from './policy/origin.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
+import { patternSetFromCapabilities } from './policy/manifest-patterns.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
 import { createNetCapability } from './capabilities/net.js'
 import { createIdCapability } from './capabilities/id.js'
@@ -210,6 +211,14 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   }
 
   const heldSync = (origin: string, capability: CapabilityKind): boolean => grantedPatternsSync(origin, capability) !== undefined
+
+  function declaresSync (origin: string, capability: CapabilityKind): boolean {
+    const key = isolationKeyFromUrl(origin)
+    if (key === null) return false
+    const manifest = registeredManifest(key)
+    // Not registered yet: the disk keeps no manifest, so an app on record is left to its grant, never asked as a website.
+    return heldSync(origin, capability) || (manifest === undefined ? ledger.hasPersistedRecord(key) : patternSetFromCapabilities(manifest.capabilities)[capability] !== undefined)
+  }
 
   /** A200: `Broker.app.socketAllowanceSync`, ./socket-usage.ts's `socketAllowanceOf`. */
   function socketAllowanceSync (origin: string): number {
@@ -465,7 +474,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, grantsChanged })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
     net,
     id,
     web,

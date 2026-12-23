@@ -1,6 +1,6 @@
 # ADR-0068: An app may declare USB HID devices, and each device is still asked
 
-- **Status:** accepted
+- **Status:** accepted; amended by [`ADR-0133`](ADR-0133-an-orivon-permission-takes-no-ordinary-web-function-away.md): an app is asked for an ordinary web function as a website is
 - **Date:** 2026-10-08
 - **Type:** security
 - **Decided by:** owner (apps get a hardware grant, and the browser asks again for each specific

@@ -19,6 +19,7 @@ import type { Manifest } from '../../src/contracts/index.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { answerAndRead, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { activeTabInfo, delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { serveApp } from '../node-runtime/pinned-app.js'
 
@@ -80,6 +81,7 @@ beforeAll(async () => {
   })
   app = launched.app
   chrome = launched.chrome
+  await stubNativeDialogs(app)
 
   const manifest: Manifest = { orivonApiVersion: 0, id: 'app.orivon.behaviour.tunnel-hardening', name: 'Behaviour tunnel-hardening', version: '1.0.0', entry: 'index.html', capabilities: { net: { tcp: { connect: ['127.0.0.1:1'] } } } }
   const served = await serveApp(app, APP_ORIGIN, manifest, 'tcp.connect', { '/index.html': new TextEncoder().encode(leaving('app page', '<script src="/app.js"></script>')), '/app.js': new TextEncoder().encode(behaviour()) }, ['127.0.0.1:1'], [])
@@ -102,9 +104,16 @@ async function open (url: string, title: string): Promise<Page> {
 }
 
 /** Presses `selector` in the page and waits for the ordinary website to be asked of the tunnel, then checks nothing reached its decoy. */
-async function leaveBy (page: Page, selector: string): Promise<void> {
+async function leaveBy (page: Page, selector: string, asksFirst = false): Promise<void> {
   const before = asked()
   await page.click(selector)
+  if (asksFirst) {
+    // A Web3site's sized popup waits for the person, and nothing of it leaves before the answer.
+    await waitQuestion(app)
+    expect(asked(), `${selector}: nothing was asked for before the answer`).toBe(before)
+    expect(hosts.plainDecoy.hits).toBe(0)
+    await answerAndRead(app, 'Open')
+  }
   expect(await waitFor(() => asked() > before, 30_000), `${selector}: the website was asked of the tunnel`).toBe(true)
   await delay(1000)
   expect(hosts.plainDecoy.hits, `${selector}: the first request never reached the website directly`).toBe(0)
@@ -149,5 +158,5 @@ it('[app:tunnel-hardening-app-set-to-off-leaves-through-the-tunnel] the same thr
   expect(await waitFor(async () => await tabTitle() === 'tunnelled', 30_000)).toBe(true)
 
   page = await open(`${APP_ORIGIN}/`, 'app page')
-  await leaveBy(page, '#pop')
+  await leaveBy(page, '#pop', true)
 }, 6 * QA_TEST_TIMEOUT_MS)

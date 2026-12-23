@@ -1,5 +1,5 @@
 // An app's screen sharing (catalogue: Consent and grants): `media.screen` declared and not yet held is asked in the
-// tab's panel, then Orivon's picker opens; an app that does not declare it is refused with no picker. The Electron
+// tab's panel, then Orivon's picker opens; an app that does not declare it shares as a website does. The Electron
 // shim's `desktopCapturer.getSources` runs that same picker and serves the one source it returns through the legacy
 // `chromeMediaSource: 'desktop'` call. The picker is the stand-in the e2e build offers (the real one is proved in
 // test/sites/e2e-screen-share.test.ts); the gate and the grant are the real ones.
@@ -140,7 +140,7 @@ it('[app:app-screen-declared-shows-the-picker] a declared media.screen is asked 
   }
 }, QA_TEST_TIMEOUT_MS * 3)
 
-it('[app:app-screen-undeclared-is-refused] an app that does not declare media.screen is refused with no question and no picker', async () => {
+it('[app:app-screen-undeclared-shows-the-picker] an app that does not declare media.screen shares as a website does: the picker opens with no question', async () => {
   const { app, chrome } = await launchShell()
   try {
     await runPhase('undeclared app screen', async (check) => {
@@ -149,9 +149,10 @@ it('[app:app-screen-undeclared-is-refused] an app that does not declare media.sc
       await useChooser(app, { kind: 'screen' })
       await grantApp(app, undeclared.origin, appManifest('screen-undeclared', { fs: { quotaBytes: 1024 } }), [{ capability: 'fs', patterns: [] }])
       const view = await visit(app, chrome, `${undeclared.origin}/`)
-      await clickDoing(view, 'share', 'refused', { video: true })
-      check('[app:app-screen-undeclared-is-refused] the page gets NotAllowedError', await result(view, 'refused') === 'ERR:NotAllowedError')
-      check('[app:app-screen-undeclared-is-refused] the picker was never opened and no question was raised', (await chooserCalls(app)).length === 0 && await questionGone(app))
+      await clickDoing(view, 'share', 'shared', { video: true })
+      const shared = await result(view, 'shared')
+      check('[app:app-screen-undeclared-shows-the-picker] the picker opened and the page got a live video track', (shared as { tracks?: number }).tracks === 1 && (await chooserCalls(app)).length === 1, JSON.stringify(shared))
+      check('[app:app-screen-undeclared-shows-the-picker] no question was raised', await questionGone(app))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     })
   } finally {

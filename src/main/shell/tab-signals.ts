@@ -11,6 +11,7 @@ import { crashedSignal } from './signals/crashed.js'
 import { findSignal } from './signals/find.js'
 import { groupSignal } from '../tab-groups/group-signal.js'
 import { linkStatusSignal } from '../link-status/link-status-signal.js'
+import { marksSignal } from '../tab-marks/marks-signal.js'
 import { pendingAddressSignal } from './signals/pending-address.js'
 import { readerSignal } from '../reader/reader-signal.js'
 import { stopKeySignal } from './signals/stop-key.js'
@@ -47,6 +48,7 @@ export const TAB_SIGNALS: readonly TabSignal[] = [
   findSignal,
   groupSignal,
   linkStatusSignal,
+  marksSignal,
   pendingAddressSignal,
   readerSignal,
   restoredTitle,

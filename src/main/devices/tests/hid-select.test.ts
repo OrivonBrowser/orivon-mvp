@@ -15,7 +15,7 @@ function setup (options: { origin?: string | null, patterns?: readonly string[],
   const order: string[] = []
   const gate = createHidGate({
     approvals: { has: () => false },
-    isApp: (origin) => origin === APP,
+    declaresHid: (origin) => origin === APP,
     appPatterns: (origin) => origin === APP ? options.patterns : undefined,
     siteBlocked: () => options.blocked === true,
     requestAsk: () => {}

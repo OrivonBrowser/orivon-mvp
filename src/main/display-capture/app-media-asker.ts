@@ -1,8 +1,7 @@
-// The permission gate's answer for the camera and the microphone on a registered app's page (ADR-0032): the app's
-// grant decides, asked at run time when the manifest declares the kind and none is held, and never a per-site
-// prompt. It answers `undefined` for everything else, so a website, an embed and a request with no device type (a
-// screen or tab capture, which the display gate owns) reach the askers and rules behind it. Pure over its
-// dependencies.
+// The permission gate's answer for a camera or microphone kind a page's manifest declares (ADR-0032, ADR-0133): the
+// app's grant decides, asked at run time when none is held, and never a per-site prompt. A kind the manifest does not
+// declare is a website's: this asker answers `undefined` for it, as for an embed and a request with no device type (a
+// screen or tab capture, which the display gate owns). Pure over its dependencies.
 import type { WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { SiteAsker } from '../sessions/site-asks.js'
@@ -12,14 +11,12 @@ export interface AppMediaAskerDeps {
   /** An ordinary tab, as opposed to an embed, an extension's page or a shell view. */
   isTab: (contents: WebContents) => boolean
   urlOf: (tab: WebContents) => string
-  /** A registered app's origin, held grants or not: a declined install leaves an app with none. */
-  isApp: (origin: string) => boolean
-  /**
-   * The person's stored or default block for the kind applies to this origin: true only where their site rules still
-   * apply (a registered origin that holds no grant and is not served from the cache, which site settings show as a
-   * website). It wins over the app's grant.
-   */
+  /** The manifest declares the kind, or the origin holds it: the grant decides it and no per-site question does. */
+  declares: (origin: string, kind: AppMediaKind) => boolean
+  /** The person's block for the site, or Block as the default in Settings. It wins over the app's grant. */
   blocked: (origin: string, kind: AppMediaKind) => boolean
+  /** What a website is told for `details`, which names only kinds the manifest does not declare. */
+  asWebsite: (tab: WebContents, details: unknown) => Promise<boolean>
   grants: AppMediaGrants
 }
 
@@ -58,9 +55,17 @@ export function createAppMediaAsker (deps: AppMediaAskerDeps): SiteAsker {
     if (details.isMainFrame !== true) return false
     if (asOrigin(details.securityOrigin ?? details.requestingUrl) !== origin) return false
     // The person's block is read before any question is asked: a page wanting a blocked kind is asked about none.
-    if (kinds.some((kind) => deps.blocked(origin, kind))) return false
+    const declared = kinds.filter((kind) => deps.declares(origin, kind))
+    if (declared.some((kind) => deps.blocked(origin, kind))) return false
+    // What the manifest does not declare is a website's to ask, and goes first: its block ends the request unasked.
+    const others = kinds.filter((kind) => !declared.includes(kind))
+    if (others.length > 0) {
+      const mediaTypes = others.map((kind) => kind === 'media.camera' ? 'video' : 'audio')
+      if (!await deps.asWebsite(tab, { ...details, mediaTypes })) return false
+      if (tabOrigin(tab) !== origin) return false
+    }
     // One at a time, and none after a no: a page that wants both and is refused the first has its answer.
-    for (const kind of kinds) {
+    for (const kind of declared) {
       if (!await deps.grants.request(tab, origin, kind)) return false
       if (tabOrigin(tab) !== origin) return false
     }
@@ -75,7 +80,7 @@ export function createAppMediaAsker (deps: AppMediaAskerDeps): SiteAsker {
       const kinds = requestedKinds(given.mediaTypes)
       if (kinds === undefined || !deps.isTab(contents)) return undefined
       const origin = tabOrigin(contents)
-      if (origin === null || !deps.isApp(origin)) return undefined
+      if (origin === null || !kinds.some((kind) => deps.declares(origin, kind))) return undefined
       return decide(contents, origin, kinds, given)
     },
     check (contents, permission, requestingOrigin, details) {
@@ -83,14 +88,21 @@ export function createAppMediaAsker (deps: AppMediaAskerDeps): SiteAsker {
       const given = asDetails(details)
       const kind = checkedKind(given.mediaType)
       const origin = originFromUrl(requestingOrigin)
-      if (origin === null || !deps.isApp(origin)) return undefined
-      // A check about a capture or an unknown type is not this asker's; the site asker refuses it for an app.
-      if (kind === undefined) return undefined
+      // A check about a capture or an unknown type is not this asker's.
+      if (origin === null || kind === undefined || !deps.declares(origin, kind)) return undefined
       if (given.isMainFrame !== true) return false
       if (given.embeddingOrigin !== undefined && asOrigin(given.embeddingOrigin) !== origin) return false
       if (given.securityOrigin !== undefined && asOrigin(given.securityOrigin) !== origin) return false
       if (tabOrigin(contents) !== origin) return false
       return !deps.blocked(origin, kind) && deps.grants.held(origin, kind)
+    },
+    query (contents, permission, frameOrigin) {
+      const kind = permission === 'camera' ? 'media.camera' : permission === 'microphone' ? 'media.microphone' : undefined
+      const origin = originFromUrl(frameOrigin)
+      if (kind === undefined || origin === null || !deps.isTab(contents) || tabOrigin(contents) !== origin || !deps.declares(origin, kind)) return undefined
+      if (deps.blocked(origin, kind)) return 'denied'
+      // A kind declared and not held is asked for when the page requests it.
+      return deps.grants.held(origin, kind) ? 'granted' : 'prompt'
     }
   }
 }

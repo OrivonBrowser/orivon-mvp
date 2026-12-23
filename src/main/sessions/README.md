@@ -151,8 +151,8 @@ tab's preload: remove that and a tab behind another keeps the screen on.
 **Names a per-site asker owns.** `media` (camera and microphone, one question for both),
 `clipboard-read` and `deprecated-sync-clipboard-read`, `geolocation`, `midi` and `midiSysex`,
 `idle-detection` and `window-management` are answered first by the asker
-[`../site-settings/`](../site-settings/) registers, and only for an ordinary tab on an `http(s)`
-site that holds no grants. A main frame asks once per site and the answer is remembered; a
+[`../site-settings/`](../site-settings/) registers, for an ordinary tab on an `http(s)`
+page, an app's too ([why](./DESIGN.md)). A main frame asks once per site; a
 frame never asks and gets only its own page's stored allow; the check handler reads the stored
 answers and never asks. Anything the asker does not own, or any contents that is not a tab (an
 extension's page, a shell view, an embed), falls through to this table, where none of these names

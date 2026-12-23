@@ -184,6 +184,15 @@ describe('clearing browsing data', () => {
     expect(websites.clearData).not.toHaveBeenCalled()
   })
 
+  it('forgets every app\'s notification answer with the apps\' data, and only then', async () => {
+    const { deps } = setup()
+    const forgetAppAnswers = vi.fn(async () => {})
+    await clearBrowsingData({ ...NOTHING, siteData: true, cache: true, history: 'all' }, { ...deps, forgetAppAnswers })
+    expect(forgetAppAnswers).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, appData: true }, { ...deps, forgetAppAnswers })
+    expect(forgetAppAnswers).toHaveBeenCalledTimes(1)
+  })
+
   describe('an allowed app that runs where websites run', () => {
     const KEPT = 'https://kept.eth'
     const OTHER = 'https://other.eth'

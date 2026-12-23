@@ -113,7 +113,11 @@ export function createTabSearch (win: OverlayWindow): OverlayHandler {
     const owner = ownerOf(id)
     if (owner === undefined) return
     closingFromList = true
-    try { owner.tabs.closeTab(id) } finally { closingFromList = false }
+    // A page that is asked first leaves the strip later: the list stays open until it has.
+    const asking = owner.tabs.closeTabAsked(id)
+    if (asking === undefined) closingFromList = false
+    // orivon:floating-ok -- the promise is closeAsking's, which logs its own failure and never rejects
+    else void asking.finally(() => { closingFromList = false })
   }
 
   function reopen (entryId: number): void {

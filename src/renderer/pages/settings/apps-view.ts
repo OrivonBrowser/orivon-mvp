@@ -8,6 +8,7 @@ import { h } from '../shared/dom.js'
 import { globeIcon } from '../shared/globe-icon.js'
 import { grantIcon } from '../shared/grant-icons.js'
 import type { GrantIconKind } from '../shared/grant-icons.js'
+import { SITE_KIND_ICONS } from '../shared/site-kind-icons.js'
 import type { AppRow, AppTunnel, CapabilityRow } from './apps-state.js'
 import type { SettingsState } from './state.js'
 
@@ -86,6 +87,11 @@ export function capabilityFailure (on: boolean): string {
     : 'Orivon could not turn that off. Try again.'
 }
 
+/** What the person told an app about one of a website's permissions. Switching the row off has it asked again. */
+export function answerWords (row: AppRow['siteRows'][number]): string {
+  return `${row.label}: you chose ${row.value === 'allow' ? 'Allow' : 'Block'}.`
+}
+
 /** One row of a card: what the permission is, in words, and the switch that gives or takes it. */
 function switchRow (icon: SVGSVGElement, message: string, options: { on: boolean, disabled: boolean, busy?: boolean, warning: boolean, focusKey: string, note?: string, problem?: string }, change: (on: boolean) => void): HTMLElement {
   const input = h('input', { type: 'checkbox', checked: options.on, disabled: options.disabled })
@@ -126,6 +132,7 @@ function card (app: AppRow, state: SettingsState): HTMLElement {
     ...app.capabilityRows.map((row) => capabilityRow(app, row, state)),
     ...app.pickedPathRows.map((row) => switchRow(grantIcon(row.kind === 'directory' ? 'directory' : 'file'), row.message, { on: true, disabled: false, warning: row.warning, focusKey: `${app.origin}|pick|${row.pickId}` }, () => { void state.apps.revokePickedPath(app.origin, row.pickId) })),
     ...app.deviceRows.map((row) => switchRow(grantIcon('devices.hid'), `Can use ${row.label}.`, { on: true, disabled: false, warning: false, focusKey: `${app.origin}|device|${row.key}` }, () => { void state.apps.forgetDevice(app.origin, row.key) })),
+    ...app.siteRows.map((row) => switchRow(SITE_KIND_ICONS[row.kind](), answerWords(row), { on: true, disabled: false, warning: false, focusKey: `${app.origin}|answer|${row.kind}` }, () => { void state.apps.forgetAnswer(app.origin, row.kind) })),
     ...app.linkSchemes.map((scheme) => switchRow(globeIcon(), `Opens ${scheme} links.`, { on: true, disabled: false, warning: false, focusKey: `${app.origin}|link|${scheme}` }, () => { void state.apps.forgetLink(app.origin, scheme) }))
   ]
   const stored = `Stores ${sizeWords(app.storage.filesBytes)} of files and ${sizeWords(app.storage.codeBytes)} of its own code.`

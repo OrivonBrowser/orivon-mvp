@@ -132,7 +132,7 @@ function renderCurrent (): void {
   tunnelsSection.hidden = page !== 'tunnels'
 
   if (page === 'main' && info !== null) {
-    const permissions = sitePermissions === null ? null : { view: sitePermissions, touched: touchedKinds, moreOpen: permissionsMoreOpen, changed: permissionsChanged }
+    const permissions = sitePermissions === null ? null : { view: sitePermissions, touched: touchedKinds, moreOpen: permissionsMoreOpen, changed: permissionsChanged, joined: info.capabilityRows.length > 0 }
     renderMainPage(mainSection, info, trust, staged, pendingStaleCapabilities, showReloadBanner, permissions, {
       onToggle: (capability, next) => {
         pendingStaleCapabilities.delete(capability)

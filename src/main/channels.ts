@@ -197,6 +197,8 @@ export const EMBED_EVENT_CHANNEL = 'orivon-embed:event'
 
 /** A page's `alert`, `confirm` or `prompt`, from the wrapper a tab's preload puts over them: a synchronous send from any frame of the tab, answered by main once the person has. */
 export const PAGE_DIALOG_CHANNEL = 'orivon-page-dialog'
+/** A page's `window.print()`, asking synchronously whether it may print: a page held for a window may not. */
+export const PAGE_PRINT_CHANNEL = 'orivon-page-print'
 
 /** A top frame's preload -> main, `ipcRenderer.invoke`: `{ name }`, the name a page gave `navigator.permissions.query` when the engine read it as denied. Main answers `granted`, `denied`, `prompt` or null from the sender's own frame (src/main/sessions/permission-query-ipc.ts). */
 export const PERMISSION_QUERY_CHANNEL = 'orivon-permission-query'
@@ -236,3 +238,6 @@ export const STORAGE_CARRY_PORT_MESSAGE = 'orivon-storage-carry-port:'
 
 /** Ordinary tab's top frame -> main: a service worker controls the document that just began, so the shell can tell a page its worker answered from one nothing answered. See ./sessions/worker-control.ts. */
 export const WORKER_CONTROL_CHANNEL = 'orivon-worker-control:report'
+
+/** A tab's page asks to come to the front after a click on its notification (preload/notification-focus.ts). */
+export const NOTIFICATION_FOCUS_CHANNEL = 'orivon-notification:focus'
