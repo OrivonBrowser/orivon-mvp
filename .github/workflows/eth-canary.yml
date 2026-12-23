@@ -253,8 +253,8 @@ jobs:
       matrix:
         os: >-
           ${{ fromJSON(inputs.package_platform == 'win' && '["windows-2022","windows-2025","windows-11-arm"]'
-          || inputs.package_platform == 'mac' && '["macos-14","macos-15","macos-15-intel","macos-26"]'
-          || '["windows-2022","windows-2025","windows-11-arm","macos-14","macos-15","macos-15-intel","macos-26"]') }}
+          || inputs.package_platform == 'mac' && '["macos-15","macos-15-intel","macos-26"]'
+          || '["windows-2022","windows-2025","windows-11-arm","macos-15","macos-15-intel","macos-26"]') }}
     env:
       PLATFORM: ${{ startsWith(matrix.os, 'windows') && 'win' || 'mac' }}
     defaults:
