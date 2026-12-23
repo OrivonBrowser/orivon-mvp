@@ -103,6 +103,25 @@ describe('a build\'s update of a package whose use the person turned off', () =>
     expect(record(made)['WEB_FETCH_0_1']).toEqual(['read'])
   })
 
+  it('moves a required use whose newer code has a group the earlier one did not, which no person can have turned off', async () => {
+    const made = await firstStart([BASE, ['SWARM_0_3', false]])
+    const had = record(made)['SWARM_0_3']!
+    expect(had).not.toContain('keep')
+    expect(await laterStart(made, [BASE, ['SWARM_0_4', false]])).toBe(true)
+    expect(record(made)['SWARM_0_4']).toEqual(expect.arrayContaining([...had]))
+    expect(kept()).toEqual([])
+  })
+
+  it('leaves one group of an optional use off under the newer code, and the rest on', async () => {
+    const made = await firstStart([BASE, ['IPFS_0_2', true]])
+    turnOff(made, 'IPFS_0_2', ['preview'])
+    expect(record(made)['IPFS_0_2']).toContain('read')
+    expect(await laterStart(made, [BASE, ['IPFS_0_3', true]])).toBe(true)
+    expect(record(made)['IPFS_0_3']).toContain('read')
+    expect(record(made)['IPFS_0_3']).not.toContain('preview')
+    expect(ledger(made, 'IPFS_0_3')).not.toContain('preview')
+  })
+
   it('keeps the daily limit the person set, through the newer code', async () => {
     const made = await firstStart([['LLM_0_1', true]])
     const metered = made.use.grantedPrincipal(helper as never).find((row) => row.code === 'LLM_0_1')!
@@ -127,6 +146,6 @@ describe('the answer a build\'s update takes from the record', () => {
 
   it('puts the daily limit the person set under an earlier version in place of the drawn one', () => {
     const limits = (() => [{ code: 'LLM_0_1', group: 'respond', dailyBudget: 77 }]) as unknown as BrokerUseMethods['grantedPrincipal']
-    expect(answeredFromRecord(update, answers, record, { grantedPrincipal: limits }).get('helper')?.budgets).toEqual([{ code: 'LLM_0_2', group: 'respond', dailyBudget: 77 }])
+    expect(answeredFromRecord(update, answers, record, { grantedPrincipal: limits }, rig().deps.standards).get('helper')?.budgets).toEqual([{ code: 'LLM_0_2', group: 'respond', dailyBudget: 77 }])
   })
 })

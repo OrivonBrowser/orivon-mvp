@@ -1,6 +1,6 @@
 // What the person's record says of the uses of a package a build's update moves. The update is answered with nobody there, so of a use the held
-// declaration already named, the same code or the same but for its version, it gives no group the record lacks: what the person turned off, or
-// never had on, stays off. A use the held declaration did not name is new, and is answered as drawn.
+// declaration already named, the same code or the same but for its version, it gives no group that was there and the record lacks: what the
+// person turned off, or never had on, stays off. A use the held declaration did not name, and a group no version it named had, is new, and is answered as drawn.
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
@@ -25,7 +25,18 @@ const groupsHeld = (record: IntegrationGrant | undefined, codes: readonly Standa
   new Set((record?.uses ?? []).flatMap((use) => codes.includes(use.code) ? use.groups : []))
 
 /**
- * The first use `next` cannot do without that the update would ask about and the record does not hold whole, or undefined. A required use is a
+ * Whether a group of a use the held declaration named as `named` was left off: the held version had it and the record lacks it. A use with nothing on is off as a whole, its new groups too,
+ * and so is every group the record lacks when this build has no definition of the held version to say which it had.
+ */
+function leftOff (held: Integration, named: readonly StandardCode[], record: IntegrationGrant | undefined, standards: StandardsRead): (group: string) => boolean {
+  const on = groupsHeld(record, named)
+  const before = plannedUses(held, standards).filter((use) => named.includes(use.code))
+  const had = on.size > 0 && before.every((use) => use.defined) ? new Set(before.flatMap((use) => use.groups.map((group) => group.id))) : undefined
+  return (group) => !on.has(group) && (had === undefined || had.has(group))
+}
+
+/**
+ * The first use `next` cannot do without that the update would ask about and the record holds only a part of, or undefined. A required use is a
  * label nobody can switch, so a record that holds less of one is none the person could have made, and such a package is not moved.
  */
 export function requiredUseLeftOff (held: Integration, next: Integration, record: IntegrationGrant | undefined, standards: StandardsRead): StandardCode | undefined {
@@ -34,13 +45,13 @@ export function requiredUseLeftOff (held: Integration, next: Integration, record
     if (named.length === 0) return false
     // Required before under the same code and type: the update asks nothing of it and gives nothing new.
     if (held.type === next.type && (held.uses ?? []).some((each) => each.code === use.code && each.optional !== true)) return false
-    const on = groupsHeld(record, named)
-    return use.groups.some((group) => !on.has(group.id))
+    const off = leftOff(held, named, record, standards)
+    return use.groups.some((group) => off(group.id))
   })?.code
 }
 
 /** `answers`, the update's question as drawn, with the person's record answering each use the held declaration named, and the daily limits they set in place of the drawn ones. */
-export function answeredFromRecord (update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, recordOf: (principal: string) => IntegrationGrant | undefined, use: Pick<BrokerUseMethods, 'grantedPrincipal'>): ReadonlyMap<string, ItemAnswer> {
+export function answeredFromRecord (update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, recordOf: (principal: string) => IntegrationGrant | undefined, use: Pick<BrokerUseMethods, 'grantedPrincipal'>, standards: StandardsRead): ReadonlyMap<string, ItemAnswer> {
   return new Map([...answers].map(([id, given]) => {
     const item = update.items.find((each) => each.id === id)
     if (item === undefined) return [id, given]
@@ -50,8 +61,8 @@ export function answeredFromRecord (update: UpdatePlan, answers: ReadonlyMap<str
     const uses = given.uses.flatMap(({ code, groups }) => {
       const named = namedAs(item.installed, code)
       if (named.length === 0) return [{ code, groups }]
-      const on = groupsHeld(record, named)
-      const kept = groups.filter((group) => on.has(group))
+      const off = leftOff(item.installed, named, record, standards)
+      const kept = groups.filter((group) => !off(group))
       for (const group of kept) {
         const limit = limits.find((row) => row.group === group && named.some((each) => unversioned(each) === unversioned(row.code)))?.dailyBudget
         if (limit === undefined) continue

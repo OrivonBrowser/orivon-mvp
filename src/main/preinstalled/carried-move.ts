@@ -106,7 +106,7 @@ async function moveTo (deps: CarriedMoveDeps, listed: ListedSite, origin: string
     ...overFiles(base, deps.userData, origin, files),
     ...deps.vouched(listed, origin, files),
     ask: async (_caller, spec) => answerUpdate(spec),
-    answered: (update, answers) => answeredFromRecord(update, answers, (principal) => base.integrations.grants.get(principal), base.use),
+    answered: (update, answers) => answeredFromRecord(update, answers, (principal) => base.integrations.grants.get(principal), base.use, base.standards),
     publisher: async () => ({ ok: true, publisher: listed.site.publisher }),
     hosts: deps.moves.hosts,
     relaunch: deps.moves.relaunch,
