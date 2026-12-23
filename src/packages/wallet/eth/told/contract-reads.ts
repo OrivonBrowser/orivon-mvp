@@ -55,7 +55,7 @@ export async function readContract (entry: NameCallContract, reading: Reading): 
 }
 
 /** What the contract answers to a view call at the newest block, with the offchain lookup left unfollowed; undefined for a revert, a lookup, a read that was not made in time. */
-export async function callContract (entry: NameCallContract, data: Uint8Array, reading: Reading): Promise<{ readonly data: Uint8Array, readonly proven: boolean } | undefined> {
+export async function callContract (entry: Pick<NameCallContract, 'address'>, data: Uint8Array, reading: Reading): Promise<{ readonly data: Uint8Array, readonly proven: boolean } | undefined> {
   const answer = await reading.ask('call', [{ to: entry.address, data }, 'latest', { ccipRead: false }])
   const value = answer?.value as { readonly data?: unknown } | null | undefined
   return answer !== undefined && value?.data instanceof Uint8Array ? { data: value.data, proven: answer.proven === true } : undefined

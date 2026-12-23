@@ -1,6 +1,7 @@
 // What the Crypto does with a call to a contract a name system declared: finds the declaration of the integration the router asks, reads the chain for the code and for what the
 // call changes, and words the call from the declaration only when every provider the person uses confirms it and the code is the code that was checked. A call it does not read is
 // the unknown call it is without a declaration. The browser hands over the declaration and the providers' word (`Told`); every read is the Crypto's own.
+// (A change of a name at a resolver no declaration names is read by the shape of its call instead, `resolver-call.ts`.)
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { NameCallContract, NameCallFunction } from '../../../../contracts/index.js'
 import { shortName } from '../../../../trust/mix-words.js'
@@ -18,6 +19,8 @@ import { callContract, readContract } from './contract-reads.js'
 import { withAdded } from './facts-fit.js'
 import { MAYBE_INHERITED_WORDS, NAME_CALL_CODE_CHANGED, nameCallCodeChanged, planNameCall, readNameCall } from './name-calls.js'
 import type { NameCallAnswer, NameCallContext, NameCallPlan } from './name-calls.js'
+import { nowIn, readOfNow, readResolverCall, resolverCall } from './resolver-call.js'
+import type { ResolverCall } from './resolver-call.js'
 import { confirmedBy } from './pick-words.js'
 import type { Told, ToldDeclared } from './told-input.js'
 
@@ -155,15 +158,46 @@ export function nameReading (payload: Uint8Array, context: NameCallContext | und
   return nameCallCodeChanged(plain.contract, tx.chainId, tx.data, tx.value, context) ? { ...plain, warnings: [NAME_CALL_CODE_CHANGED, ...plain.warnings] } : plain
 }
 
+/** What the contract called answers it holds for the name, or undefined when the node was not asked or did not answer with a contenthash. */
+async function heldNow (call: ChainCall, chainId: number, address: string, found: ResolverCall): Promise<Uint8Array | undefined> {
+  const data = found.name === undefined ? undefined : readOfNow(found.wire, found.name)
+  if (data === undefined) return undefined
+  const reading = openChain(call, chainId, NAME_CALL_READ_MS, 'with')
+  try {
+    const got = await callContract({ address }, data, reading)
+    return got === undefined ? undefined : nowIn(got.data)
+  } catch {
+    return undefined
+  } finally {
+    reading.close()
+  }
+}
+
+/** A change of a name at a resolver no declaration names, read by the shape of its call; undefined for any other call. */
+async function readByShape (call: ChainCall, input: NameCallInput, tx: EthTransaction & { readonly address: string }): Promise<NameCallRead | undefined> {
+  const found = resolverCall(tx.data, tx.value)
+  const plain = found === undefined ? null : readEthPayload(input.payload)
+  if (found === undefined || plain?.contract === undefined) return undefined
+  const now = await heldNow(call, Number(tx.chainId), tx.address, found)
+  const fee = plain.rows.find((row) => row.label === 'Fee') ?? { label: 'Fee', value: '' }
+  const reading = readResolverCall({ contract: plain.contract, chainId: tx.chainId, call: found, now, published: input.told.published ?? [], fee })
+  // A record is written, and nothing here knows whether the name's other records are inherited.
+  const rows = found.name === undefined ? [] : [{ label: OTHER_RECORDS_LABEL, value: MAYBE_INHERITED_WORDS }]
+  return {
+    reading: { ...reading, warnings: [...reading.warnings, ...plain.warnings], ...(plain.chainId === undefined ? {} : { chainId: plain.chainId }) },
+    rows, changed: false, names: [], line: `${LOG_TAG} set-record read by its shape`
+  }
+}
+
 /**
- * The declared call a payload makes, or undefined for one no declaration the browser handed over describes. `fee` is the row the transaction's fee goes in. The node is asked only
+ * The declared call a payload makes, or else the one read by its shape, or undefined for any other. `fee` is the row the transaction's fee goes in. The node is asked only
  * once the providers confirm the declaration.
  */
 export async function readNameSystemCall (call: ChainCall, input: NameCallInput): Promise<NameCallRead | undefined> {
   const tx = callOf(input.payload)
   if (tx === undefined) return undefined
   const claims = claimsOn(input.told.declared, tx.chainId, tx.address, `0x${bytesToHex(tx.data.subarray(0, 4))}`)
-  if (claims.length === 0) return undefined
+  if (claims.length === 0) return await readByShape(call, input, tx)
   const nothing = (why: NameCallNotRead, names: readonly string[] = [], landing?: LandingCheck, changed = false): NameCallRead =>
     ({ rows: [], changed, names, line: `${LOG_TAG} not read: ${why}`, ...(landing === undefined ? {} : { landing }) })
   // The integration answers for the name only while the router would ask it, which the browser says: a row that is off, or another than the one asked, does not.
