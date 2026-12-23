@@ -27,3 +27,10 @@ it.each([
   const outcome = await fetchAgreedCheckpoint(get, [HONEST, B!], HONEST, slotTimestamp(SLOT) + 3600, { rootOnly: [C!], bootstrapFallbacks: [B!], laggards: new Set(laggards) })
   expect(outcome).toMatchObject({ ok: false, problem: 'disagree' })
 })
+
+it('refuses a root it contradicts at the epoch\'s first slot, though its head is the one the others gave', async () => {
+  const HEAD_ROOT = `0x${'e'.repeat(64)}`
+  const sameHead = async (url: string): Promise<unknown> => url.endsWith('/finalized') ? { finalized: true, data: { root: HEAD_ROOT, canonical: true, header: { message: { slot: String(SLOT + 5) } } } } : await get(url)
+  const outcome = await fetchAgreedCheckpoint(sameHead, [HONEST, B!], HONEST, slotTimestamp(SLOT) + 3600, { rootOnly: [C!], bootstrapFallbacks: [B!], laggards: new Set([HONEST]) })
+  expect(outcome).toMatchObject({ ok: false, problem: 'disagree' })
+})

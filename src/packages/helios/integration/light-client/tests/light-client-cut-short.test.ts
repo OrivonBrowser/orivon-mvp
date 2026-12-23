@@ -31,6 +31,10 @@ describe('startHeliosLightClient -- a network that stops every long answer part 
     expect(said).toBeUndefined()
     await vi.advanceTimersByTimeAsync(2_000)
     expect(said).toMatchObject({ failure: 'not-synced', message: CUT_SHORT_REASON })
+    let next: unknown
+    client.provider.request({ method: 'eth_chainId' }).catch((error: unknown) => { next = error })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(next).toMatchObject({ message: CUT_SHORT_REASON })
     await client.stop?.()
   })
 
