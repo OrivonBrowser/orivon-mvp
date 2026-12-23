@@ -8,9 +8,9 @@
 // presented by orivon-node-shim one layer ABOVE this one, not here.
 //
 // ReadableStream, WritableStream and Uint8Array are ambient globals, available
-// via tsconfig.json's lib: ["ES2023", "DOM", "DOM.Iterable"]. The only import
-// below is OrivonErrorCode from ./errors.js -- a sibling, which
-// scripts/guards/contracts-pure.mjs treats as fine and necessary.
+// via tsconfig.json's lib: ["ES2023", "DOM", "DOM.Iterable"]. The imports
+// below are types from siblings, which scripts/guards/contracts-pure.mjs
+// treats as fine and necessary.
 //
 // FOUR RULES THAT APPLY TO EVERYTHING BELOW. Each is a contract a future
 // implementer will otherwise violate:
@@ -39,7 +39,10 @@
 //    "connecting" state -- the resolution of the acquisition promise IS the
 //    connect event. The shim reconciles this by buffering.
 
+import type { Datagram, SendRefusal } from './datagram.js'
 import type { OrivonErrorCode } from './errors.js'
+
+export type { Datagram, SendRefusal }
 
 /** The base every handle returned by `orivon.*` shares. */
 export interface Handle {
@@ -189,32 +192,6 @@ export interface TcpServer extends Handle {
    */
   readonly localAddress: string
   readonly localPort: number
-}
-
-/** One UDP packet. The broker never splits or coalesces a datagram. */
-export interface Datagram {
-  data: Uint8Array
-  address: string
-  port: number
-  family: 'IPv4' | 'IPv6'
-}
-
-/**
- * One outbound datagram the broker did not send, delivered on
- * `UdpSocket.refusals` (open-questions.md A87).
- *
- * `address` and `port` are exactly what the app passed to the write that
- * produced this refusal -- never a resolved form, and never anything about
- * WHICH granted pattern excluded it. Handing back more would let an app map
- * the shape of its own grant by probing addresses and reading the reason,
- * which is the same hazard `errors.ts` already avoids by keeping every
- * 'denied' uniform. `code` is that same closed enum, so 'denied' here never
- * carries a `platformCode` either.
- */
-export interface SendRefusal {
-  readonly address: string
-  readonly port: number
-  readonly code: OrivonErrorCode
 }
 
 /**

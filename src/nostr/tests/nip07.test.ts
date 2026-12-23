@@ -32,7 +32,8 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
       listen: notImplemented('net.listen'),
       listenSecure: notImplemented('net.listenSecure'),
       udpBind: notImplemented('net.udpBind'),
-      lookup: notImplemented('net.lookup')
+      lookup: notImplemented('net.lookup'),
+      localAddresses: notImplemented('net.localAddresses')
     },
     fs: {
       readFile: notImplemented('fs.readFile'),
