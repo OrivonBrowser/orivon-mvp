@@ -75,7 +75,8 @@ Background: [`.claude/skills/orivon-electron/SKILL.md`](../../.claude/skills/ori
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Runs the app with hot reload, on a fresh profile each launch (below). This is the one you want |
+| `npm run dev` | Runs the app in developer mode, on a fresh profile each launch (below), building first only when something the build reads has changed. This is the one you want |
+| `npm run dev -- --hot` | The same with hot reload of `src/renderer/` from a dev server, for editing a page. It starts slower and every page and popup opens slower, because the server sends each module on its own |
 | `npm run build` | Builds `main`, `preload` and `renderer` into `out/` |
 | `npm start` | Runs the built output, without the dev server, on your real profile, as a packaged build does |
 | `node scripts/run/launch-from-source.mjs install` | Linux: adds "Orivon (source)" to the dock and the app list (below); `remove` takes it away |
@@ -179,7 +180,7 @@ private bus on CI too, refusing to run if it cannot have one. The launches pass
 `--password-store=basic`, so no suite needs the desktop keyring, as on CI. The notification phase
 of `test/sites/e2e-site-permissions.test.ts` runs only on a private bus.
 
-### `npm run dev` deliberately does not pass `--watch`
+### `npm run dev -- --hot` deliberately does not pass `--watch`
 
 `electron-vite dev` only rebuilds the main process and the preloads when `-w`/`--watch` is
 passed (confirmed in `node_modules/electron-vite/dist/cli.js`, which sets a build `watch`
@@ -192,7 +193,7 @@ server is running, that is a window popping back onto the owner's desktop every 
 The convenience is not worth the interruption.
 
 What this costs you, and the failure it looks like: **a main-process or preload edit does not
-show up until you restart `npm run dev`.** The renderer still hot-reloads, so a change that
+show up until you restart it.** The renderer still hot-reloads, so a change that
 spans both halves goes half-applied: the 2026-09-15 collapsing bookmarks bar rendered as a
 dead 28px band of chrome, because the renderer had hidden the row while main was still
 reserving space for it. That reads as a bug in the feature. Restart before believing it.
