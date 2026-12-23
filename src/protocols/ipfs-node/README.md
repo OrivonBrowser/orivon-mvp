@@ -70,6 +70,11 @@ asked for a block it is still being asked for, and of two servers asked at once 
 headers. A lookup that did not finish is not "nobody has it": the node answers 503 with `Retry-After: 1`, as it does for a
 block still arriving after 35 seconds, and the transfer goes on for the next request to join.
 
+**Every directory's answer counts.** Two directories and the network's own table are asked who has a block, and they do not know
+the same hosts. A lookup ends at the first answer that names one this build can dial, which a WebSocket or QUIC address is not.
+When the named hosts say nothing for 8 seconds the directories are asked again beside them, and when all have failed every
+directory and the network are asked, and whoever was not tried yet is, before the block is given up.
+
 **The computer's own trusted roots.** The node checks certificates against the list compiled into it. Where an antivirus or a
 company proxy inspects HTTPS, every certificate chains to a root only the operating system holds, so the host writes the
 system's extra roots to `extra-roots.pem` in the data directory before each start, and the node trusts those as well.
