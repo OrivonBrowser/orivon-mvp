@@ -65,7 +65,7 @@ export interface Common {
 
 type Sheet = Confirmation | AnchoredConfirmation
 
-type LogHeader = Pick<SigningLogEntry, 'kind' | 'operation' | 'scheme' | 'path' | 'headline'>
+type LogHeader = Pick<SigningLogEntry, 'kind' | 'operation' | 'scheme' | 'path' | 'headline' | 'readBy'>
 
 export interface AsGivenJob extends Common {
   readonly request: SignRequest

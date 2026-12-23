@@ -225,7 +225,7 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
     context,
     spec,
     place,
-    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: reading.facts.headline },
+    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: reading.facts.headline, ...(reading.readBy === undefined ? {} : { readBy: reading.readBy.name }) },
     ...(checks.recheck === undefined ? {} : { recheck: checks.recheck }),
     ...(checks.rechecking === undefined ? {} : { rechecking: checks.rechecking }),
     ...(checks.stillHeld === undefined ? {} : { stillHeld: checks.stillHeld }),
