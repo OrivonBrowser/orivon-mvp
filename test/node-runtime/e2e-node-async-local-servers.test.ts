@@ -136,7 +136,7 @@ it('[app:node-net-local-socket-server-in-worker] a net server a worker_threads W
   })
 })
 
-it('[app:node-net-local-socket-server-on-page] a net server the page listens on by path serves a worker_threads Worker whose only work is the connection, a megabyte arriving whole each way, address() answers the path, a path in the app\'s files has a socket entry there until the server closes, a taken path is EADDRINUSE and a path nothing listens on is ENOENT', () => {
+it('[app:node-net-local-socket-server-on-page] a net server the page listens on by path serves a worker_threads Worker whose only work is the connection, a megabyte arriving whole each way, address() answers the path, a path in the app\'s files has a socket entry there until the server closes, a taken path is EADDRINUSE, a path nothing listens on is ENOENT and a connect made in the turn that listens is served', () => {
   const page = results.sockets as LocalSocketResults
   const detail = JSON.stringify(page)
   expect(page.error, detail).toBeUndefined()
@@ -149,6 +149,7 @@ it('[app:node-net-local-socket-server-on-page] a net server the page listens on 
     after: { exists: false, connect: 'ENOENT' },
     neverListened: 'ENOENT'
   })
+  expect(page.sameTurn, detail).toBe('served')
 })
 
 it('[app:node-http2-server-and-client] an http2 server and client of the app\'s own exchange request headers, status, response headers and bodies, several streams at once on one session, 200 KiB whole in each direction, both in the clear and, with a self-signed certificate passed as ca, over TLS with ALPN h2 and the request and response objects of a secure server, and the session and server close', () => {
