@@ -200,7 +200,7 @@ export async function startRowProxy ({ row, folder, sudo, sh }) {
         for (const { address } of await lookup(host, { all: true }).catch(() => [])) names.set(address, host)
       }))
       const said = proxySaid(asked, entries, direct === true, (address) => names.get(address) ?? address)
-      return asked.some((entry) => entry.via !== 'script') || system === 'environment' || said.leak !== undefined
+      return asked.some((entry) => entry.via !== 'script')
         ? said
         : { ...said, unasked: 'the proxy was asked for nothing: the system\'s setting was not read' }
     }

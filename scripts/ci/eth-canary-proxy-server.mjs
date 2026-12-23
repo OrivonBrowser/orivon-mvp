@@ -51,7 +51,8 @@ export async function startProxy ({ listen, port, socksPort, scriptPort, connect
       client.pipe(far).pipe(client)
     })
     client.once('close', () => far.destroy())
-    far.once('close', () => client.destroy())
+    // Ended, not destroyed: a refusal written just before must still arrive.
+    far.once('close', () => client.end())
   }
 
   const http = createHttp((request, response) => {
