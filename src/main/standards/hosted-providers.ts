@@ -10,7 +10,8 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import type { TunnelKind } from '../route/route-state.js'
-import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
+import { choiceOfPage, tabKindShowing, tunnelForTab } from '../route/tab-tunnel.js'
+import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { hostedSiteOf, keepsThrough, unowedPartitionOf } from './hosted-partition.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import { fileLedger } from '../integration-host/forget-ledger.js'
@@ -113,12 +114,23 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
   }
 }
 
-/** What the checks of a call read: the route hub, and the registry's rows to tell a network node's host from any other. */
-type RouteReads = Pick<SubsystemContext, 'routes'> & Partial<Pick<SubsystemContext, 'integrations'>>
+/** What the checks of a call read: the route hub, the registry's rows to tell a network node's host from any other, and the integrations a site runs for itself. */
+type RouteReads = Pick<SubsystemContext, 'routes'> & Partial<Pick<SubsystemContext, 'integrations' | 'onTheFly'>>
 
-/** The checks of a call that serves `parties`: a tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so they follow the tab the call serves. */
+/**
+ * The tunnel choice a call follows: that of the page it serves. What a site's own integration asks with no page behind it follows the tunnel its site is shown or was last opened through (`tabKindShowing`): it is
+ * the site's code, running for the site's open pages alone, and would otherwise ask directly for a site that is only open in a tunnel. An installed integration has a route of its own.
+ */
+function choiceServed (ctx: RouteReads, parties: ServedParties): TabTunnelChoice | undefined {
+  if (parties.sender !== undefined) return allowedTabChoice(choiceOfPage(parties.sender))
+  const root = (parties.onBehalfOf ?? parties.caller) as Principal
+  const site = ctx.onTheFly?.runningOf(root)?.origin
+  return site === undefined ? undefined : tabKindShowing(site)
+}
+
+/** The checks of a call that serves `parties`: a page in a tunnel is served through it, whatever entry the website has of its own and whatever its tab shows by now, so they follow the page the call serves. */
 function callChecks (ctx: RouteReads, ownTunnel: ServeCheckDeps['ownTunnel'], parties: ServedParties, mustBeGated?: ServeCheckDeps['mustBeGated']): ServeCheckDeps {
-  const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
+  const choice = choiceServed(ctx, parties)
   return { ...servedByRoutes(ctx), ownTunnel, ...(mustBeGated === undefined ? {} : { mustBeGated }), siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)), nodeRoute: (principal) => nodeRouteOf(ctx, principal) }
 }
 

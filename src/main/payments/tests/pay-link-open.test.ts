@@ -24,6 +24,7 @@ function ready (options: Setup = {}) {
   const told: Told[] = []
   const asked: Asked[] = []
   const read: Array<{ readonly row: IntegrationEntry, readonly link: string }> = []
+  const readFor: unknown[] = []
   const strikes: string[] = []
   const logged: string[] = []
   const payer: LinkPayer = async (from, request, readBy) => {
@@ -35,7 +36,7 @@ function ready (options: Setup = {}) {
     pay: payer,
     takeInput: () => ({ fresh: true, giveBack: () => {} }),
     tell: async (target, origin, notice) => { told.push({ tab: target, origin, notice }) },
-    read: async (row, link) => { read.push({ row, link }); return options.reads === undefined ? options.answer ?? { request: REQUEST, says: null } : await options.reads() },
+    read: async (row, link, from) => { read.push({ row, link }); readFor.push(from); return options.reads === undefined ? options.answer ?? { request: REQUEST, says: null } : await options.reads() },
     current: () => 'current' in options ? options.current : ROW,
     strike: (principal, reason) => { strikes.push(`${principal}: ${reason}`) },
     stillOn: () => options.framed !== true,
@@ -44,16 +45,17 @@ function ready (options: Setup = {}) {
   })
   const settled = async (): Promise<void> => { for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setTimeout(resolve, 2)) }
   const click = async (url: string, on: object = tab): Promise<void> => { links.open(ROW, url, { tab: on as unknown as BuiltInLinkSource['tab'], origin: ORIGIN }); await settled() }
-  return { tab, told, asked, read, strikes, logged, click }
+  return { tab, told, asked, read, readFor, strikes, logged, click }
 }
 
 const LINK = `bitcoin:${MERCHANT}?amount=0.001&label=Order&message=1042`
 
 describe('a payment link read by the row of its scheme', () => {
   it('asks the row with the link alone, and opens the sheet on the tab that held the link with the request it answered', async () => {
-    const { tab, click, asked, read, told } = ready()
+    const { tab, click, asked, read, readFor, told } = ready()
     await click(LINK)
     expect(read).toEqual([{ row: ROW, link: LINK }])
+    expect(readFor, 'by the way of the page that held it').toEqual([tab])
     expect(asked).toHaveLength(1)
     expect(asked[0]?.from).toEqual({ tab, origin: ORIGIN })
     expect(asked[0]?.request).toEqual({ amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to: MERCHANT }], reference: 'Order: 1042' })

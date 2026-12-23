@@ -344,7 +344,7 @@ describe('a call the tunnel of its party cannot carry', () => {
     })
 
     it('is answered by an instance when the tunnel the own host leaves by is the whole browser\'s and a tab\'s choice puts the website on it', async () => {
-      setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+      setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: (id) => id === 7 ? 'nym' : undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
       try {
         expect(await asked({ kinds: { [ORIGIN]: 'nym' } }, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 }, 'local-node')).toEqual({ reached: true, outcome: 'answered' })
         expect(routeAsked).toBe('nym')
@@ -474,7 +474,7 @@ describe('a call the tunnel of its party cannot carry', () => {
   })
 
   it('is answered by an instance on the tunnel of a tab\'s choice for a website that has no tunnel of its own, and by the own host for a tab with no choice', async () => {
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: (id) => id === 7 ? 'nym' : undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
     try {
       expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 })).toEqual({ reached: true, outcome: 'answered' })
       expect(routeAsked).toBe('nym')
@@ -601,7 +601,7 @@ describe('a call the tunnel of its party cannot carry', () => {
   }
 
   it('is refused by a site\'s own resolver, before its host is asked, for a call in a tab the person tunnelled when its host leaves by another route, so the walk goes on to a provider that has an instance: nothing it opens leaves directly', async () => {
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: (id) => id === 7 ? 'nym' : undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
     try {
       const refused = await askedSiteOwn(undefined, {}, { sender: 7 })
       expect(refused.outcome).toBe('unavailable')
@@ -617,8 +617,30 @@ describe('a call the tunnel of its party cannot carry', () => {
     }
   })
 
+  it('looks at what a site\'s own integration asks by itself, with no page behind it, as at its site: through the tunnel the site is shown in, and an installed integration\'s by its own route', () => {
+    const own = integrationPrincipal(SHOP, 'own') as Principal
+    const callee = integrationPrincipal(ORIGIN, 'mine') as Principal
+    const ctx = {
+      routes: { hub: { isApp: () => false, isRouted: () => false, profileFor: () => undefined, hostKindBySetting: () => undefined } },
+      onTheFly: { runningOf: (principal: Principal) => principal === own ? { origin: SHOP, declarationHash: '', name: 'own', code: '' } : undefined }
+    } as unknown as SubsystemContext
+    const { serves } = ownRouteOnly(ctx, callee, () => false, () => {})
+    const outcome = (caller: string, onBehalfOf?: string): string => {
+      try { return serves?.({ caller: caller as Principal, ...(onBehalfOf === undefined ? {} : { onBehalfOf }) }) ?? 'the own host' } catch (error) { return (error as { code: string }).code }
+    }
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, readFor: () => {}, kindShowing: (origin) => origin === SHOP ? 'nym' : undefined, choiceShowing: () => undefined })
+    try {
+      expect(outcome(own), 'it would leave from this computer').toBe('unavailable')
+      expect(outcome(callee, own), 'nor inside a call it made').toBe('unavailable')
+      expect(outcome(integrationPrincipal(SHOP, 'installed') as string)).toBe('the own host')
+    } finally {
+      setTabTunnelSource(undefined)
+    }
+    expect(outcome(own), 'its site is in no tunnel').toBe('the own host')
+  })
+
   it('is refused by a site\'s own integration whose declaration reaches a program on this computer, for the tunnel its own host leaves by, while the nodes do not run through that tunnel: it has no instance whose loopback is gated', async () => {
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: (id) => id === 7 ? 'nym' : undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
     try {
       const leavesByNym: Routes = { profiles: { [SHOP]: 'nym' } }
       expect(await askedSiteOwn('nym', leavesByNym, { sender: 7 }), 'it reaches no program: its host leaves by the tab\'s tunnel and its site\'s entry says so too').toMatchObject({ outcome: 'answered', reached: [undefined] })

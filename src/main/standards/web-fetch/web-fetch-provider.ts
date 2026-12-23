@@ -32,8 +32,8 @@ export type PersonsAnswer = 'allow' | 'refuse' | 'refuse-all' | 'dismissed'
 
 /** What the browser gives the provider: the route a request leaves by, how the names on it are judged, and a way to ask the person. */
 export interface WebFetchHost {
-  /** `road` says which road the last request of the read took, for the report's counts; a route that does not say counts nowhere. */
-  readonly route: (routeOrigin: string | undefined) => { readonly fence: FenceHost, readonly send: OwnFetch, readonly road?: () => ReadRoad | undefined }
+  /** A read for the page in the web contents `sender` leaves as that page does, any other as `routeOrigin`. `road` says which road the last request of the read took, for the report's counts; a route that does not say counts nowhere. */
+  readonly route: (routeOrigin: string | undefined, sender?: number) => { readonly fence: FenceHost, readonly send: OwnFetch, readonly road?: () => ReadRoad | undefined }
   readonly ask: (question: ReadQuestion, signal: AbortSignal) => Promise<PersonsAnswer>
   /** Whether the person's mode answers the question about a website with a yes, so it is not asked. Asked only where the question would be drawn; absent, none is answered. */
   readonly answeredByMode?: AnsweredByMode
@@ -142,7 +142,7 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
       if (fn !== 'fetchText') throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedBy(env, context)
       const { caller } = parties
-      const route = host.route(routeOriginOf(parties))
+      const route = host.route(routeOriginOf(parties), parties.sender)
       const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(env, context))])
       const at = env.now()
       const where = parties.sender === undefined ? {} : { sender: parties.sender }

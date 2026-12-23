@@ -82,8 +82,8 @@ export interface PaymentLinksDeps {
   readonly takeInput: (tab: unknown) => TakenInput
   /** Tells the person something on the tab the link came from, with a Close; settles when they closed it. */
   readonly tell: (tab: unknown, origin: string, notice: LinkNotice) => Promise<void>
-  /** Asks the row `entry` what `link` asks to be paid, as the browser's own call, with the link alone. Rejects when the row could not answer. */
-  readonly read: (entry: IntegrationEntry, link: string) => Promise<unknown>
+  /** Asks the row `entry` what `link` asks to be paid, as the browser's own call, with the link alone; `tab` only says by which way it is read, and the row is never told of it. Rejects when the row could not answer. */
+  readonly read: (entry: IntegrationEntry, link: string, tab: unknown) => Promise<unknown>
   /** `row` as the registry holds it now, when it is switched on and Orivon has not turned it off; read at the moment of the ask, so a row switched off or removed since the link was followed is asked nothing. */
   readonly current: (row: IntegrationEntry) => IntegrationEntry | undefined
   /** Counts an answer the standard does not allow against the integration behind `principal`. */
@@ -128,7 +128,7 @@ export function createPaymentLinks (deps: PaymentLinksDeps): PaymentLinks {
     const stop = async (words: string): Promise<void> => { input.giveBack(); await tell(words) }
     let answer: unknown
     try {
-      answer = await deps.read(asked, url)
+      answer = await deps.read(asked, url, from.tab)
     } catch (error) {
       log(`[pay] a payment link was not read: ${String(error)}`)
       await stop(UNREADABLE_WORDS)

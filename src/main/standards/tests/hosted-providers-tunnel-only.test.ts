@@ -69,13 +69,13 @@ describe('a node that answers only a call that serves a tunnel', () => {
   })
 
   it('is answered by its instance on the tunnel of a tab the person set to one, and refused a tab with no choice', async () => {
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: (id) => id === 7 ? 'nym' : undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
     expect(await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 }, true)).toMatchObject({ reached: true, outcome: 'answered', route: 'nym' })
     expect(await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 8 }, true)).toMatchObject({ reached: false, outcome: 'unavailable', started: 0 })
   })
 
   it('is refused, and never answered by its own host, when the tunnel of the tab cannot start an instance of it (a tunnel with no address to carry it)', async () => {
-    setTabTunnelSource({ choiceOfContents: () => 'nym', kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => 'nym', readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
     const refused = await walk({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 }, true, true)
     expect(refused).toMatchObject({ reached: false, outcome: 'unavailable' })
     expect(refused.routes.length, 'the tunnel was asked for an instance').toBeGreaterThan(0)

@@ -6,6 +6,7 @@ import type { WebContents } from 'electron'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { verifierCanonical } from '../verifier/verifier-subsystem.js'
 import { publishInstallHost } from '../registry-browser-reads.js'
+import { noteReadFor } from '../route/tab-tunnel.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { sitePopups } from '../site-settings/site-popups.js'
 import { showInstalledBubble } from './install-bubble-overlay.js'
@@ -37,7 +38,8 @@ export const installPageInstall: ShellInstaller = {
       },
       ask: askInstallSheet,
       tell: showInstalledBubble,
-      spell: verifierCanonical
+      spell: verifierCanonical,
+      readFor: (origin, sender) => { noteReadFor(origin, (sender as WebContents).id) }
     }))
   }
 }

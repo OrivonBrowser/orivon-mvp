@@ -40,6 +40,8 @@ interface Setup {
   readonly tell: ReturnType<typeof vi.fn<PageInstallDeps['tell']>>
   readonly leave: Array<() => void>
   readonly log: ReturnType<typeof vi.fn>
+  /** What was said of whom the files are read for, and the install itself, as they came. */
+  readonly order: ReadonlyArray<readonly [string, ...unknown[]]>
   /** What the integrations were asked to spell. */
   readonly spelled: Spelling['asked']
 }
@@ -50,6 +52,7 @@ function setup (over: { answer?: SheetAnswer, offered?: PageSheetAsk, result?: (
   const installs: InstallRunRequest[] = []
   const leave: Array<() => void> = []
   const log = vi.fn()
+  const order: Array<readonly [string, ...unknown[]]> = []
   const spelling = spellingOfThePackages()
   const ask = vi.fn<PageInstallDeps['ask']>(async () => over.answer ?? 'add')
   const tell = vi.fn<PageInstallDeps['tell']>()
@@ -62,6 +65,7 @@ function setup (over: { answer?: SheetAnswer, offered?: PageSheetAsk, result?: (
     installer: () => ({
       install: async (request) => {
         installs.push(request)
+        order.push(['install', request.hintedUrl])
         if (over.result !== undefined) return await over.result(request)
         const yes = await request.page?.sheet(over.offered ?? added)
         return yes === true ? { outcome: 'installed', ids: [], bundleHash: undefined } : { outcome: 'cancelled' }
@@ -72,10 +76,11 @@ function setup (over: { answer?: SheetAnswer, offered?: PageSheetAsk, result?: (
     ask,
     tell,
     spell: spelling.spell,
+    readFor: (origin, sender) => { order.push(['readFor', origin, sender]) },
     log,
     ...over.deps
   }
-  return { deps, host: createPageInstallHost(deps), spent, gaveBack, installs, ask, tell, leave, log, spelled: spelling.asked }
+  return { deps, host: createPageInstallHost(deps), spent, gaveBack, installs, ask, tell, leave, log, order, spelled: spelling.asked }
 }
 
 function call (over: Partial<InstallBegin> & { address?: string, sha256?: string, package?: string } = {}): InstallBegin {
@@ -94,6 +99,13 @@ describe('a request to install, in main', () => {
     expect(s.tell).toHaveBeenCalledWith(expect.anything(), { name: 'Example package', picture: undefined, did: 'added', package: 'com.example.pkg', hasGui: false })
     expect(s.spent).toHaveBeenCalledTimes(1)
     expect(s.gaveBack).not.toHaveBeenCalled()
+  })
+
+  it('reads the files as the page that asked leaves: it is said for whom before anything is read', async () => {
+    const s = setup()
+    const sender = {}
+    await s.host.begin(call({ sender }))
+    expect(s.order).toEqual([['readFor', `https://${CID}.ipfs.orivon`, sender], ['install', `https://${CID}.ipfs.orivon/`]])
   })
 
   it('updates, for a package whose held version the page asked for, and the bubble says it was updated', async () => {

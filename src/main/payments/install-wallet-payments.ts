@@ -2,11 +2,13 @@
 // Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the
 // asking tab, and `orivon.pay`, a link the active row of its scheme reads as a payment and `window.webln.sendPayment` all pay through
 // one gate and one sheet on that tab. Called by `index.ts`. Tied to Electron through what it is given.
+import type { WebContents } from 'electron'
 import { fail } from '../../broker/errors.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { SubsystemContext } from '../registry.js'
 import { LINK_PAYMENT_CODE } from '../../integrations/dependency-graph.js'
 import type { InPlaceLinks } from '../scheme-routing/in-place-links.js'
+import { tunnelOfContents } from '../sessions/page-way.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { paymentsTestNetwork } from '../verifier/test-seam.js'
 import { verifierNameForget } from '../verifier/verifier-subsystem.js'
@@ -50,10 +52,12 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
     pay: createLinkPayer({ requests: payRequests, payee: payeeOf, now: Date.now, stillOn: places.places.stillOnContents }),
     takeInput: (tab) => payRequests.takeInput(tab),
     tell: places.tell,
-    read: async (entry, link) => {
+    read: async (entry, link, tab) => {
       const router = ctx.standards?.router
       if (router === undefined || entry.principal === undefined) throw new Error('the standards have not started')
-      return await router.callInternal(LINK_CALLER, LINK_PAYMENT_CODE, 'read', [link], { provider: entry.principal })
+      // A row may ask a server the link names, which the page chose: for a page in a tunnel that goes through it.
+      const tunnel = tunnelOfContents((tab as WebContents).id)
+      return await router.callInternal(LINK_CALLER, LINK_PAYMENT_CODE, 'read', [link], { provider: entry.principal, ...(tunnel === undefined ? {} : { tunnel }) })
     },
     current: (row) => {
       const live = ctx.integrations?.entries().find((entry) => entry.id === row.id && entry.key === row.key && entry.state === 'on')

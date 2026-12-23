@@ -21,8 +21,9 @@ function setup (parties: (ctx: ProviderContext) => ServedParties | undefined = (
   const web: FakeWeb = fakeWeb()
   const questions: ReadQuestion[] = []
   const routes: Array<string | undefined> = []
+  const senders: Array<number | undefined> = []
   const host: WebFetchHost = {
-    route: (routeOrigin) => { routes.push(routeOrigin); return { fence: web.host.fence, send: web.host.send } },
+    route: (routeOrigin, sender) => { routes.push(routeOrigin); senders.push(sender); return { fence: web.host.fence, send: web.host.send } },
     ask: async (question, signal) => {
       questions.push(question)
       return typeof answer === 'function' ? await answer(question, signal) : answer
@@ -31,7 +32,7 @@ function setup (parties: (ctx: ProviderContext) => ServedParties | undefined = (
   const env: BuiltinEnvironment = { now: () => NOW, partiesOf: parties, routedApp: () => false }
   const fetcher = createWebFetch({ env, host })
   const call = async (url: unknown, ctx: ProviderContext = context()): Promise<unknown> => await fetcher.provider.call(WEB_FETCH_CODE, 'fetchText', [url], ctx)
-  return { web, questions, routes, fetcher, call }
+  return { web, questions, routes, senders, fetcher, call }
 }
 
 async function codeOf (promise: Promise<unknown>): Promise<string> {
@@ -95,6 +96,16 @@ describe('WEB_FETCH_0_1 answered by the browser', () => {
     expect(questions[0]!.url.href).toBe('https://pages.example/a?q=1')
     expect(answer).toMatchObject({ url: 'https://pages.example/a?q=1', status: 200, truncated: false, trust: 'untrusted' })
     expect(registry.checkResult(WEB_FETCH_CODE, 'fetchText', answer).ok).toBe(true)
+  })
+
+  it('takes the route of the page the call came from, and of the caller alone when no page did', async () => {
+    let sender: number | undefined = 7
+    const { web, senders, call } = setup(() => ({ caller: AGENT, ...(sender === undefined ? {} : { sender }) }))
+    web.serve('https://pages.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } })
+    await call('https://pages.example/a')
+    sender = undefined
+    await call('https://pages.example/a')
+    expect(senders).toEqual([7, undefined])
   })
 
   it('does not ask again for the same website by the same caller, and asks for another website, or another caller', async () => {
