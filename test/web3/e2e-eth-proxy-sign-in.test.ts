@@ -200,8 +200,10 @@ describe.skipIf(process.platform !== 'linux')('a computer whose proxy asks for a
     await delay(ABSENCE_SETTLE_MS)
     expect(await overlayShown(running(), 'auth-sheet')).toBe(false)
 
-    await safely(shown.click('#sign-in-to-proxy'))
+    // Not waited for: the press ends when the page it loads does, which is after the answer.
+    const pressed = safely(shown.click('#sign-in-to-proxy'))
     await answer(ANN)
+    await pressed
     expect((await waitForTab(chrome, { title: TITLE }, 60_000)).ok, 'the page opened by itself').toBe(true)
   }, TIMEOUT_MS)
 
