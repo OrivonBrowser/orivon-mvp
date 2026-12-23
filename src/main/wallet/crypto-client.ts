@@ -60,6 +60,13 @@ export interface Reading {
   readonly conditions: readonly string[]
   readonly note?: string
   readonly soFar?: string
+  readonly network?: ReadNetwork
+}
+
+/** The network the requests of a series are for, as the Crypto names it and the coin its fees are in; `coin` is absent for a network whose coin it does not name. */
+export interface ReadNetwork {
+  readonly title: string
+  readonly coin?: string
 }
 
 /** What another party said of the request, handed to the second `read`; every string is data and none of it is Orivon's. */
@@ -119,6 +126,9 @@ const MAX_SPELLED = 1_024
 const MAX_MANY = 256
 const MAX_SUBJECTS = 4
 const MAX_NAMES = 64
+/** The longest name of a network and symbol of its coin that a series' record keeps. */
+const MAX_NETWORK_TITLE = 64
+const MAX_COIN_SYMBOL = 12
 const MAX_NAME = 256
 const DEFAULT_WORDS = 160
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$/
@@ -221,9 +231,18 @@ function explainedOf (value: unknown): ConfirmExplained | undefined {
 }
 
 /** A reading of `read` or `readMany`, or undefined for an answer that is not one. */
+function networkOf (value: unknown): ReadNetwork | undefined {
+  const network = record(value)
+  if (network === undefined || !onlyKeys(network, ['title', 'coin'])) return undefined
+  const title = line(network['title'], MAX_NETWORK_TITLE)
+  const coin = line(network['coin'], MAX_COIN_SYMBOL)
+  if (title === undefined || (network['coin'] !== undefined && coin === undefined)) return undefined
+  return { title, ...optional('coin', coin) }
+}
+
 export function readingOf (value: unknown): Reading | undefined {
   const reply = record(value)
-  if (reply === undefined || reply['ok'] !== true || !onlyKeys(reply, ['ok', 'facts', 'risk', 'subjects', 'more', 'explained', 'names', 'conditions', 'note', 'soFar'])) return undefined
+  if (reply === undefined || reply['ok'] !== true || !onlyKeys(reply, ['ok', 'facts', 'risk', 'subjects', 'more', 'explained', 'names', 'conditions', 'note', 'soFar', 'network'])) return undefined
   const facts = factsOf(reply['facts'])
   const { risk, subjects = [], more, names = [], conditions = [], note, soFar } = reply
   if (facts === undefined || (risk !== undefined && !(Number.isInteger(risk) && (risk as number) >= 1 && (risk as number) <= 10))) return undefined
@@ -238,9 +257,11 @@ export function readingOf (value: unknown): Reading | undefined {
   // Words the sheet would cut are no words of a condition: each fits its line whole.
   if (!list(conditions, MAX_STEP_CHECKS) || !conditions.every((each): each is string => text(each, MAX_CHECK) && cleanLine(each, MAX_CHECK) !== '')) return undefined
   if ((note !== undefined && !text(note, 80)) || (soFar !== undefined && !text(soFar, MAX_RULES_TEXT))) return undefined
+  const network = reply['network'] === undefined ? undefined : networkOf(reply['network'])
+  if (reply['network'] !== undefined && network === undefined) return undefined
   const explained = reply['explained'] === undefined ? undefined : explainedOf(reply['explained'])
   if (reply['explained'] !== undefined && explained === undefined) return undefined
-  return { ok: true, facts, ...optional('risk', risk as number | undefined), subjects: rated, more: more === true, ...optional('explained', explained), names, conditions, ...optional('note', note as string | undefined), ...optional('soFar', soFar as string | undefined) }
+  return { ok: true, facts, ...optional('risk', risk as number | undefined), subjects: rated, more: more === true, ...optional('explained', explained), names, conditions, ...optional('note', note as string | undefined), ...optional('soFar', soFar as string | undefined), ...optional('network', network) }
 }
 
 export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {

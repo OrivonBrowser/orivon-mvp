@@ -14,12 +14,15 @@ function overview (states: readonly SeriesStepState[], options: {
   readonly costs?: readonly bigint[]
   readonly chainId?: number
   readonly mineMinutes?: number
+  /** What the Crypto said of the network; `null` for a record kept with none. */
+  readonly network?: SeriesOverview['network'] | null
 } = {}): SeriesOverview {
   const costs = options.costs ?? []
   return {
     id: options.id ?? 'series-1',
     site: options.site ?? 'https://shop.example',
     stoppedBy: options.stoppedBy,
+    ...(options.network === null ? {} : { network: options.network ?? { title: 'Ethereum', coin: 'ETH' } }),
     mineMinutes: options.mineMinutes ?? 15,
     progress: {
       id: options.id ?? 'series-1',
@@ -82,8 +85,19 @@ describe('the row of a series being sent', () => {
   })
 
   it('names a network by what the browser knows of its id, and the coin of the cost with it', () => {
-    expect(seriesItemOf(overview(['mined'], { state: 'done', costs: [21_000n], chainId: 8453 })).then).toBe('Fees paid: 0.000021 ETH.')
-    expect(seriesItemOf(overview(['mined'], { state: 'done', costs: [21_000n], chainId: 56 })).then).toBe('Fees paid: 0.000021 BNB.')
+    expect(seriesItemOf(overview(['mined'], { state: 'done', costs: [21_000n], chainId: 8453, network: { title: 'Base', coin: 'ETH' } })).then).toBe('Fees paid: 0.000021 ETH.')
+    expect(seriesItemOf(overview(['mined'], { state: 'done', costs: [21_000n], chainId: 56, network: { title: 'BNB Smart Chain', coin: 'BNB' } })).then).toBe('Fees paid: 0.000021 BNB.')
+  })
+
+  it('names the network and the coin of its fees by the words the Crypto kept in the record, and by the number it was asked under when it kept none', () => {
+    const changed = (options: Parameters<typeof overview>[1]) => seriesItemOf(overview(['mined', 'failed'], { state: 'failed', reasons: { 1: 'network-changed' }, costs: [21_000n], chainId: 56, ...options }))
+    expect(changed({ network: { title: 'BNB Smart Chain', coin: 'BNB' } })).toMatchObject({ now: expect.stringContaining('mined on BNB Smart Chain.'), then: 'Fees paid: 0.000021 BNB.' })
+    expect(changed({ network: null })).toMatchObject({ now: expect.stringContaining('mined on network 56.'), then: "Fees paid: 0.000021 of the network's own coin." })
+    expect(changed({ network: { title: 'network 999' } }).then).toBe("Fees paid: 0.000021 of the network's own coin.")
+  })
+
+  it('writes a fee rounded up to three significant digits, never below what was paid', () => {
+    expect(seriesItemOf(overview(['mined'], { state: 'done', costs: [68_959n] })).then).toBe('Fees paid: 0.000069 ETH.')
   })
 
   const reasons: ReadonlyArray<readonly [string, readonly SeriesStepState[], SeriesStepReason, string, string]> = [

@@ -45,6 +45,14 @@ const readAll = async (payloads: readonly Uint8Array[], about: unknown = {}, bal
 const rowsOf = (reply: Reply): Record<string, string> => Object.fromEntries((reply.facts?.rows ?? []).map((row) => [row.label, row.value]))
 const series = { checks: 'series' }
 
+describe('what readMany says of the network', () => {
+  it('names it and the coin its fees are in, and names no coin for a network it does not know', async () => {
+    expect((await readAll([payload(0)]))['network']).toEqual({ title: 'Ethereum', coin: 'ETH' })
+    expect((await readAll([payload(0, { chainId: 56 })]))['network']).toEqual({ title: 'BNB Smart Chain', coin: 'BNB' })
+    expect((await readAll([payload(0, { chainId: 999 })]))['network']).toEqual({ title: 'network 999' })
+  })
+})
+
 describe('the totals of a series', () => {
   it('sums the gas, the fee at each cap and the amounts, and says the most the series can cost', async () => {
     const reply = await readAll([payload(4), payload(5, { value: 10n ** 17n, gas: 21_000n })], series)

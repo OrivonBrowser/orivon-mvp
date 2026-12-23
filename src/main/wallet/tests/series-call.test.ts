@@ -54,6 +54,8 @@ describe('what a site is answered of its series', () => {
     const progress = await sendSeries(fixture, seriesOf([transfer(), call()]))
     const store = fixture.series as NonNullable<typeof fixture.series>
     expect(store.list().map((each) => [each.id, each.site, each.progress.state])).toEqual([[progress.id, SITE, 'sending']])
+    // The words of the Crypto that read it, kept with the record for the popover.
+    expect(store.list()[0]?.network).toEqual({ title: 'Ethereum', coin: 'ETH' })
     expect(store.stop(progress.id)).toBe(true)
     gate.open = true
     expect((await untilEnds(fixture, progress.id)).state).toBe('cancelled')

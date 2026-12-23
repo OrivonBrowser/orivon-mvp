@@ -19,7 +19,7 @@ import type { ProviderContext, ServedParties } from '../standards/standard-route
 import { judgedBy } from './answer-finish.js'
 import { chunksOf } from './batch-chunks.js'
 import { withAsks, withinRows } from './confirm-facts.js'
-import type { About, CryptoClient, Reading, Subject } from './crypto-client.js'
+import type { About, CryptoClient, ReadNetwork, Reading, Subject } from './crypto-client.js'
 import { MAX_RULES_TEXT } from './integration-crypto.js'
 import type { SeriesCheck } from './series-checks.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
@@ -76,6 +76,8 @@ export interface ManyDeps {
 
 export interface SignedMany {
   readonly chainId: number
+  /** What the Crypto called the network and the coin of its fees. */
+  readonly network?: ReadNetwork
   readonly signer: string
   readonly nonces: readonly number[]
   readonly bytes: readonly Uint8Array[]
@@ -277,7 +279,7 @@ const gasWords = (step: Step): string => {
 }
 
 /** The sheet of the steps and what the Account does once the person confirmed: every step signed and finished, or none kept. */
-async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[], members: readonly Member[], placed: readonly TakenPlace[], keys: readonly AnsweredKey[]): Promise<Uint8Array[]> {
+async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[], members: readonly Member[], placed: readonly TakenPlace[], keys: readonly AnsweredKey[]): Promise<{ readonly bytes: Uint8Array[], readonly network?: ReadNetwork }> {
   const { session, context, crypto, about, group } = job
   const series = group === SERIES_GROUP
   const readings: StepReading[] = series
@@ -317,7 +319,7 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
     spec = { ...framed.spec, body }
   }
 
-  return await confirmed(deps.flow, {
+  const bytes = await confirmed(deps.flow, {
     session,
     context,
     spec,
@@ -331,6 +333,7 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
       return signed
     }
   })
+  return { bytes, ...(whole.network === undefined ? {} : { network: whole.network }) }
 }
 
 /**
@@ -409,11 +412,12 @@ export async function signMany (deps: ManyDeps, job: ManyJob, place: PlaceStep, 
   try {
     const keys = new Map<string, AnsweredKey>()
     const members = await prepareSteps(job, steps, place, placed, keys)
-    const bytes = await askAndSign(deps, job, steps, members, placed, [...keys.values()])
+    const { bytes, network } = await askAndSign(deps, job, steps, members, placed, [...keys.values()])
     // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
     mustBeWanted(context)
     return {
       chainId,
+      ...(network === undefined ? {} : { network }),
       signer: session.text,
       nonces: placed.map((each) => each.place),
       bytes,

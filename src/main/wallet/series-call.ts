@@ -107,6 +107,7 @@ export async function manyCall (deps: ManyCallDeps, job: ManyJob): Promise<Serie
     try {
       return store.start(owner, {
         chainId: signed.chainId,
+        ...(signed.network === undefined ? {} : { network: signed.network }),
         site: rootOf(parties),
         signer: signed.signer,
         nonces: signed.nonces,

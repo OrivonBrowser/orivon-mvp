@@ -6,6 +6,7 @@
 // a hash or a word of the site. Durable: it imports no Electron.
 import { randomUUID } from 'node:crypto'
 import { fail } from '../../broker/errors.js'
+import type { ReadNetwork } from './crypto-client.js'
 import type { SeriesNet } from './net-reads.js'
 import type { SeriesCheck, SeriesRead } from './series-checks.js'
 import { createSeriesRun, MINE_TIMEOUT_MS } from './series-sender.js'
@@ -49,6 +50,8 @@ export interface SeriesOverview {
   readonly progress: SeriesProgress
   /** Who stopped it, when a stop ended it. */
   readonly stoppedBy: 'the site' | 'the person' | undefined
+  /** What the Crypto called the network and the coin of its fees when the series was asked for. */
+  readonly network?: ReadNetwork
   /** How long a transaction is waited for a block, in minutes, for the row of a step that was not in one in time. */
   readonly mineMinutes: number
 }
@@ -58,6 +61,8 @@ export interface SeriesStart {
   readonly chainId: number
   /** The principal the series works for, which the wallet popover names it by. */
   readonly site: string
+  /** What the Crypto called the network and the coin of its fees when it read the series; absent when it said neither. */
+  readonly network?: ReadNetwork
   /** The address every transaction is sent from. */
   readonly signer: string
   /** The nonce each transaction was signed at, in order. */
@@ -93,6 +98,7 @@ interface Job {
   readonly site: string
   readonly signer: string
   readonly chainId: number
+  readonly network: ReadNetwork | undefined
   readonly steps: Step[]
   readonly abort: AbortController
   readonly run: SeriesRun<Step>
@@ -324,7 +330,7 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
         start.release?.()
         throw error
       }
-      const job: Job = { id: randomUUID(), owner, site: start.site, signer: start.signer.toLowerCase(), chainId: start.chainId, steps, abort, run, state: 'sending', finishedAt: undefined, stoppedBy: undefined, reported: false, release: start.release }
+      const job: Job = { id: randomUUID(), owner, site: start.site, signer: start.signer.toLowerCase(), chainId: start.chainId, network: start.network, steps, abort, run, state: 'sending', finishedAt: undefined, stoppedBy: undefined, reported: false, release: start.release }
       jobs.set(job.id, job)
       moved()
       ports.log(`${name(job)} started: ${String(count)} transaction${count === 1 ? '' : 's'}`)
@@ -346,7 +352,7 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
     },
     list: () => {
       sweep()
-      return [...jobs.values()].map((job): SeriesOverview => ({ id: job.id, site: job.site, progress: progressOf(job), stoppedBy: job.stoppedBy, mineMinutes }))
+      return [...jobs.values()].map((job): SeriesOverview => ({ id: job.id, site: job.site, progress: progressOf(job), stoppedBy: job.stoppedBy, mineMinutes, ...(job.network === undefined ? {} : { network: job.network }) }))
     },
     onChange: (listener) => {
       listeners.add(listener)

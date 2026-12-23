@@ -6,6 +6,7 @@ import type { IntegrationCallContext, IntegrationImplementation } from '../../..
 import type { CryptoOperation, CryptoRefusal, PlainValue, SigningSource } from '../../../wallet/crypto.js'
 import { ETH_CODE, ethAddressFromKey } from '../../../wallet/eth/eth-code.js'
 import type { EthNetCall } from '../../../wallet/eth/eth-code.js'
+import { chainSymbol, chainTitle } from '../../../wallet/eth/eth-known.js'
 import { checkWords } from '../../../wallet/eth/series-reading.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { conditionOf, MAX_PLAN_STEPS, MAX_STEP_CHECKS } from './asks.js'
@@ -207,7 +208,10 @@ export function createEthRules (deps: EthRulesDeps = {}): IntegrationImplementat
         const held = await reader(context.use)('getBalance', [from, 'latest']).catch((): null => null)
         return typeof held === 'string' && QUANTITY.test(held) ? BigInt(held) : null
       })
-      return { ok: true, facts, risk: RISK_NUMBER[state.risk], ...(state.subjects === null || state.subjects.length === 0 ? {} : { subjects: state.subjects }), soFar: carried }
+      const chainId = BigInt(state.steps[0]?.chain ?? '0')
+      const symbol = chainSymbol(chainId)
+      const network = { title: chainTitle(chainId), ...(symbol === undefined ? {} : { coin: symbol }) }
+      return { ok: true, facts, risk: RISK_NUMBER[state.risk], network, ...(state.subjects === null || state.subjects.length === 0 ? {} : { subjects: state.subjects }), soFar: carried }
     },
 
     finish: async (_context: IntegrationCallContext, coin: unknown, text: unknown, carry: unknown, signature: unknown) => {
