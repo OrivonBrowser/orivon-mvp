@@ -73,6 +73,9 @@ answered, either read marking the sheet. The payment also belongs to the documen
 
 ## Pricing file calls
 
+**Calls on a held handle have a budget of their own**, because a database that writes one `fs.write` a record (nedb, as FreeTube uses it) spent the whole control bucket in one load,
+after which its own writes and any `net.connect` answered `'limit'`.
+
 **A call whose size is not in its name is priced after it** ([`weighed-calls.ts`](weighed-calls.ts)). A listing and a
 whole-file read or write cost more main-thread time the larger the thing is, and only the broker knows the size. Each
 runs two at a time per origin, and the next one waits until the last one's price has passed, so no page can start
