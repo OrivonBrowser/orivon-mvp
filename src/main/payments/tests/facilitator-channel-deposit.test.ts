@@ -3,7 +3,7 @@ import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { checkQuotedLeg } from '../../../payments/check-quote.js'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
-import { PayeeRefused } from '../../../payments/facilitator.js'
+import { changesOnPrepare, legAsPrepared, PayeeRefused } from '../../../payments/facilitator.js'
 import type { Facilitator, LegKey } from '../../../payments/facilitator.js'
 import type { Leg, LegRequest } from '../../../payments/types.js'
 import { createChannelFacilitator, createChannelMemory, readNextStep } from '../facilitator-channel.js'
@@ -12,6 +12,7 @@ import type { ChannelFacilitatorDeps } from '../facilitator-channel.js'
 import { createChannelFacilitators } from '../channel-facilitators.js'
 import { prepareLater } from '../prepare-later.js'
 import { NO_RULES } from '../../../payments/rules.js'
+import { pricesOver } from './prices.js'
 import { heldOf, paymentOf, storedLeg } from './payments-fixture.js'
 import { ROW } from '../executors/tests/channel-rig.js'
 
@@ -23,6 +24,8 @@ const PAYEE = '0x7777777777777777777777777777777777777777'
 const USDC = ethereumAsset('mainnet', 'USDC')
 const request: LegRequest = { from: BITCOIN_ASSET, to: USDC, amount: OUTPUT }
 const row: IntegrationEntry = { ...ROW, declaration: { id: 'testswap', name: 'Test Swap', type: 'payment', legs: ['swap:BTC>USDC', 'lightning:BTC>LN'] } }
+/** What the Crypto of the coin says a deposit costs while its node's rate is `rate`. */
+const at = (rate: number | null) => pricesOver({ bitcoinFeeRate: async () => rate })('https://shop.eth')
 const KEY: LegKey = { index: 7, publicKey: '02'.padEnd(66, 'a') }
 
 const quoted = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -65,7 +68,7 @@ function rig (over: Partial<ChannelFacilitatorDeps> = {}) {
     memory: createChannelMemory(() => NOW),
     now: () => NOW,
     strike: (reason) => { world.strikes.push(reason) },
-    bitcoinFeeRate: async () => 4,
+    price: at(4),
     ...over
   })
   const leg = async (): Promise<Leg> => {
@@ -79,12 +82,13 @@ function rig (over: Partial<ChannelFacilitatorDeps> = {}) {
 
 describe('a leg paid by a Bitcoin deposit', () => {
   it('is priced at the higher of the node\'s rate and the least the facilitator takes, with the memo\'s data output, and reads no Ether fee', async () => {
-    const r = rig({ ethereumFees: async () => null })
-    expect((await r.facilitator.quote(request))[0]?.network).toEqual({ kind: 'bitcoin', rate: 12, dataBytes: 40 })
+    // 200 virtual bytes for the payment and 51 for the output of a memo of 40 bytes.
+    expect((await rig().facilitator.quote(request))[0]).toMatchObject({ network: { kind: 'coins', amount: 251n * 12n, feeRate: 12, memoBytes: 40 }, networkFee: { asset: BITCOIN_ASSET, amount: 251n * 12n } })
+    expect((await rig({ price: at(20) }).facilitator.quote(request))[0]?.networkFee?.amount).toBe(251n * 20n)
   })
 
   it('is not offered while the Bitcoin node tells no rate', async () => {
-    await expect(rig({ bitcoinFeeRate: async () => null }).facilitator.quote(request)).rejects.toThrow()
+    await expect(rig({ price: at(null) }).facilitator.quote(request)).rejects.toThrow()
   })
 
   it.each([
@@ -121,6 +125,42 @@ describe('a leg paid by a Bitcoin deposit', () => {
     r.world.prepare = () => prepared(over)
     await expect(r.facilitator.prepare(leg, { destination: PAYEE })).rejects.toThrow()
     expect(r.world.strikes).toHaveLength(1)
+  })
+})
+
+describe('what a prepared deposit costs the person when its facilitator asks a rate', () => {
+  const fee = async (nodeRate: number, feeRate: number | undefined) => {
+    const r = rig({ price: at(nodeRate) })
+    r.world.quote = () => ({ legs: [quoted({ feeRate: undefined })] })
+    r.world.prepare = () => prepared({ steps: [deposit(feeRate === undefined ? {} : { feeRate })] })
+    const leg = await r.leg()
+    return { leg, prepared: await r.facilitator.prepare(leg, { destination: PAYEE }) }
+  }
+  /** 200 virtual bytes for the payment and 51 for the output of a memo of the 40 bytes the quote allows. */
+  const SIZE = 251n
+
+  it('is the Crypto\'s figure at that rate, which the person is shown when it is above the one of the quote', async () => {
+    const { leg, prepared: answer } = await fee(4, 30)
+    expect(answer.networkFee).toEqual({ asset: BITCOIN_ASSET, amount: SIZE * 30n })
+    expect(changesOnPrepare(leg, answer)).toEqual(['network'])
+    expect(legAsPrepared(leg, answer)).toMatchObject({ network: { kind: 'coins', amount: SIZE * 30n, feeRate: 30 }, networkFee: answer.networkFee })
+  })
+
+  it('is said of no deposit that asks none, or no more than the network asks of itself', async () => {
+    for (const feeRate of [undefined, 3, 4]) {
+      const { leg, prepared: answer } = await fee(4, feeRate)
+      expect(answer.networkFee, String(feeRate)).toBeUndefined()
+      expect(changesOnPrepare(leg, answer), String(feeRate)).toEqual([])
+    }
+  })
+
+  it('is not guessed: a deposit whose cost nobody can say is not prepared', async () => {
+    const world = { rate: 4 as number | null }
+    const r = rig({ price: pricesOver({ bitcoinFeeRate: async () => world.rate })('https://shop.eth') })
+    const leg = await r.leg()
+    world.rate = null
+    await expect(r.facilitator.prepare(leg, { destination: PAYEE })).rejects.toThrow()
+    expect(r.world.strikes).toEqual([])
   })
 })
 

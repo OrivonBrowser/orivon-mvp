@@ -1,8 +1,8 @@
 // The transaction of one move, every number chosen here and bounded: the nonce is the place the browser gave, the gas the node's estimate with a quarter more, the
 // fee the node's tip and twice its base fee, and the address must hold what it will pay at that fee. It answers a `signTransaction` call of ETH_0_1 for `prepare`, or
 // the words of why the move cannot be paid, with the reason the browser acts on; a network that cannot be read is an error. `place` null is refused: an Ethereum transaction is signed at a number.
-import { ETHER_TRANSFER_GAS, gasLimitOf, TOKEN_TRANSFER_GAS_LIMIT } from '../../../../payments/fees.js'
-import type { EthFees } from '../../../../payments/fees.js'
+import { ETHER_TRANSFER_GAS, gasLimitOf, TOKEN_TRANSFER_GAS_LIMIT } from './fees.js'
+import type { EthFees } from './fees.js'
 import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
 import { encodeBalanceOf, encodeTransfer } from '../../../../wallet/eth/eth-token-calls.js'
 import { isPinnedContract } from '../../../../wallet/eth/tokens.js'

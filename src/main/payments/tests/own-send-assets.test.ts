@@ -81,7 +81,7 @@ function reads (chain: number | null): ReturnType<typeof createRouterPorts> {
 function planning (chain: number | null): PlanServices {
   const ports = reads(chain)(OWN_SEND_ORIGIN)
   const cancel = new AbortController().signal
-  const direct = transferFacilitator({ now: () => NOW, testNetworks: () => true, receiptsProvable: () => true, ethereumChain: async () => await ports.eth.chainId(cancel).catch((): null => null), ethereumFees: async () => await ports.eth.fees(cancel), bitcoinFeeRate: async () => await ports.btc.feeRate(cancel) }, OWN_SEND_ORIGIN)
+  const direct = transferFacilitator({ now: () => NOW, testNetworks: () => true, receiptsProvable: () => true, ethereumChain: async () => await ports.eth.chainId(cancel).catch((): null => null), ethereumFees: async () => ({ maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }), bitcoinFeeRate: async () => await ports.btc.feeRate(cancel) }, OWN_SEND_ORIGIN)
   const supported = directSupportedAssets(true)
   return {
     facilitators: () => [direct],
@@ -141,7 +141,7 @@ describe('every asset of the send form', () => {
       if ('refused' in through) throw new Error(`the door refused ${asset.id}: ${through.refused}`)
       expect(through.offer.accepts).toHaveLength(1)
       expect(through.offer.accepts[0]?.asset).toEqual(asset.ref)
-      const planned = await planRoutes(planning(chain), OWN_SEND_ORIGIN, through.ask, new AbortController().signal)
+      const planned = await planRoutes(planning(chain), OWN_SEND_ORIGIN, through.ask, new AbortController().signal, () => TO)
       expect(planned.routes.map((route) => route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset]))).toEqual(offered ? [[[TRANSFER_ID, 'transfer', asset.ref.asset, asset.ref.asset]]] : [])
     })
   })

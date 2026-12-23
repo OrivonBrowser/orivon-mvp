@@ -4,7 +4,7 @@
 // behind it, at a nonce that is a gap if the earlier one never goes, or spend what the earlier one is still to take and be refused by the node or mined as a revert.
 // A transaction a leg sends ahead of its own (an allowance, a call) holds the address the same way from its send, and the chain shows its hold over.
 
-import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
+import { MAINNET_CHAIN_ID } from '../../../trust/payment-pins.js'
 import type { Graces, LegState, PendingStep } from './executor.js'
 import { LegError, REFUSAL_GRACE_MS, sendRecorded, withinGrace } from './executor.js'
 import type { PlaceLedger } from './place-ledger.js'

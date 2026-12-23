@@ -36,7 +36,7 @@ function spendOf (funds: Coin, amount: bigint): { readonly txid: string, readonl
 const funds = coin(100_000)
 const mine = spendOf(funds, 50_000n)
 const other = spendOf(funds, 40_000n)
-const legOf = (sent: typeof mine): LegState => ({ executor: 'facilitator-channel', phase: 'signed', network: 'bitcoin', payer: 'https://shop.eth', from: funds.address, signedHex: hex.encode(sent.raw), txid: sent.txid, expected: { kind: 'bitcoin', to: PAYEE, amount: '50000' }, code: 'BTC_0_1', move: { kind: 'transfer', asset: 'BTC', to: PAYEE, amount: '50000' }, signedAt: NOW })
+const legOf = (sent: typeof mine): LegState => ({ executor: 'facilitator-channel', phase: 'signed', network: 'bitcoin', payer: 'https://shop.eth', from: funds.address, signedHex: hex.encode(sent.raw), txid: sent.txid, spends: [outpoint(funds)], expected: { kind: 'bitcoin', to: PAYEE, amount: '50000' }, code: 'BTC_0_1', move: { kind: 'transfer', asset: 'BTC', to: PAYEE, amount: '50000' }, signedAt: NOW })
 const COINS = legOf(mine)
 const PLACED: LegState = { ...COINS, network: 'ethereum', chainId: 11_155_111, nonce: 7, code: 'ETH_0_1', from: '0xpayer', expected: { kind: 'ether', to: 'payee', amount: '5' } }
 

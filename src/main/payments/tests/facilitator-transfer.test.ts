@@ -4,6 +4,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { ethereumAsset } from '../../../payments/assets.js'
 import { FeeUnreadable, PayeeRefused } from '../../../payments/facilitator.js'
 import type { Leg, QuotedLeg } from '../../../payments/types.js'
+import { pricesOver } from './prices.js'
 import { PAYEES } from './payees.js'
 import { createChannelFacilitator, createChannelMemory } from '../facilitator-channel.js'
 
@@ -37,7 +38,7 @@ function rig (answers: { quoted?: Record<string, unknown>, steps?: unknown, prep
     memory: createChannelMemory(() => NOW),
     now: () => NOW,
     strike: (reason) => { strikes.push(reason) },
-    ethereumFees: async () => answers.fees === null ? null : { maxFeePerGas: 10n ** 9n, maxPriorityFeePerGas: 1n }
+    price: pricesOver({ ethereumFees: async () => answers.fees === null ? null : { maxFeePerGas: 10n ** 9n, maxPriorityFeePerGas: 1n } })('https://shop.eth')
   })
   const request = { from: ETH, to: ETH, amount: 1000n }
   const leg = async (): Promise<Leg> => {

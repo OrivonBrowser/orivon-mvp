@@ -12,7 +12,8 @@ import { rigMoney } from '../../../../main/payments/executors/tests/rig-money.js
 import { rigSign, rigSource } from '../../../../main/payments/executors/tests/rig-signer.js'
 import { sendOver } from '../../../../main/payments/executors/tests/send-over.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
-import type { EthFees } from '../../../../payments/fees.js'
+import type { EthFees } from '../../eth/money/fees.js'
+import { pricesOver } from '../../../../main/payments/tests/prices.js'
 import type { PayeeJudge } from '../../../../payments/types.js'
 import { PAYEES } from '../../../../main/payments/tests/payees.js'
 import { TRANSFER_DECLARATION } from '../declaration.js'
@@ -46,8 +47,7 @@ export function transferFacilitator (reads: TransferReads, origin = 'https://sho
     now: reads.now,
     receiptsProvable: reads.receiptsProvable,
     testNetworks: reads.testNetworks,
-    ethereumFees: async () => await reads.ethereumFees(),
-    bitcoinFeeRate: async () => await reads.bitcoinFeeRate(),
+    price: pricesOver(reads),
     payee: () => reads.payee ?? PAYEES
   }).create(TRANSFER_ENTRY_ROW, origin)
   if (made === undefined) throw new Error('the transfer integration offers nothing')

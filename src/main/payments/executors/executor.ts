@@ -4,7 +4,6 @@
 // other coins and pays twice.
 
 import type { LegKey, PreparedLeg } from '../../../payments/facilitator.js'
-import { MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS } from '../../../payments/fees.js'
 import type { Leg } from '../../../payments/types.js'
 
 /** The paying site: where the person asked, and the tab that asked, so a signature is asked on that tab and in that site's name. */
@@ -137,6 +136,8 @@ export interface LegState {
   readonly signedHex: string
   /** The transaction id, from the signed bytes; `0x` and 64 digits for Ethereum, 64 digits for Bitcoin. */
   readonly txid: string
+  /** The coins the transaction spends, by the names the coin's Crypto gave them when it was signed: a later payment is built over them while this one may still be mined. Absent for a leg with a place in line, and on a record of a version that did not keep them. */
+  readonly spends?: readonly string[]
   readonly expected: Expected
   /** The coin of the transaction, as its standard code. A leg that has one is written with its `code`, its `place` in line and its `move` (`../leg-names.ts`). */
   readonly code?: string
@@ -317,12 +318,6 @@ export const FEE_TOO_HIGH_WORDS = 'the network asks a fee above what Orivon pays
  */
 export class FeeOutOfBounds extends LegError {
   constructor (readonly problem: 'unreadable' | 'too-high', words?: string) { super('refused', words ?? (problem === 'unreadable' ? FEE_UNREADABLE_WORDS : FEE_TOO_HIGH_WORDS)) }
-}
-
-/** Refuses a fee read that `ethFeesInBounds` or `btcRateInBounds` did not pass: above the bound it was read and is too high, in any other case it could not be read. */
-export function refuseFeeBounds (read: { readonly maxFeePerGas?: unknown } | number | null | undefined, words?: string): never {
-  const high = typeof read === 'number' ? read > MAX_BTC_FEE_RATE : typeof read === 'object' && read !== null && typeof read.maxFeePerGas === 'bigint' && read.maxFeePerGas > MAX_ETH_FEE_PER_GAS
-  throw new FeeOutOfBounds(high ? 'too-high' : 'unreadable', words)
 }
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })

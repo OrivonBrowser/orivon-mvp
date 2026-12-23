@@ -10,6 +10,7 @@ import { AMOUNTS_CHANGED_WORDS, PRICE_CHANGED_WORDS } from '../ask-payment.js'
 import { createChannelFacilitator, createChannelMemory } from '../facilitator-channel.js'
 import { ATTACKER, channelRig, CONTRACT, DAI as DAI_CONTRACT, preparedFor, quoteFor, ROW, wireAsset } from '../executors/tests/channel-rig.js'
 import { ETH, hop, NOW, setup } from './ask-payment-rig.js'
+import { pricesOver } from './prices.js'
 import { PAYEES } from './payees.js'
 import { heldCoins } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import type { Ready } from './ask-payment-rig.js'
@@ -52,7 +53,7 @@ function deposits (prepare: (leg: Record<string, string>) => Record<string, unkn
     memory: createChannelMemory(() => NOW),
     now: () => NOW,
     strike: (reason) => { world.strikes.push(reason) },
-    bitcoinFeeRate: async () => 4
+    price: pricesOver({ bitcoinFeeRate: async () => 4 })('https://shop.eth')
   })
   return { world, facilitator }
 }

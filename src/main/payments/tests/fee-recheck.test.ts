@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { laterLegRate, withLaterLegMargin } from '../../../payments/fees.js'
+import { withLaterLegMargin } from '../../../payments/fees.js'
+import { coinsAt } from '../../../packages/wallet/btc/money/tests/held-coins.js'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import type { Leg, NetworkCost, Route } from '../../../payments/types.js'
 import { laterFeeRise } from '../fee-recheck.js'
@@ -65,12 +66,12 @@ describe('the fee of a later step, asked again at Pay', () => {
     expect(await laterFeeRise(facilitators, shown, NOW, stop)).toBe('changed')
   })
 
-  it('names the step whose Bitcoin fee rate is past the rate the plan reserved, and not the one at it', async () => {
-    const now = { rate: laterLegRate(10) }
-    const facilitators = [hop('hop-a', 'ETH', 'DAI', DURATION), stating('hop-b', () => ({ kind: 'bitcoin', rate: now.rate }))]
-    expect(await laterFeeRise(facilitators, route({ kind: 'bitcoin', rate: 10 }), NOW, stop)).toBeUndefined()
-    now.rate = laterLegRate(10) + 1
-    expect(await laterFeeRise(facilitators, route({ kind: 'bitcoin', rate: 10 }), NOW, stop)).toBe(1)
+  it('names the step whose Bitcoin fee is past the margin the plan reserved, and not the one at it', async () => {
+    const now = { rate: 15 }
+    const facilitators = [hop('hop-a', 'ETH', 'DAI', DURATION), stating('hop-b', () => coinsAt(now.rate))]
+    expect(await laterFeeRise(facilitators, route(coinsAt(10)), NOW, stop)).toBeUndefined()
+    now.rate = 16
+    expect(await laterFeeRise(facilitators, route(coinsAt(10)), NOW, stop)).toBe(1)
   })
 
   it('does not ask a step that states no network fee, nor the first step, whose fee the person is told at Pay', async () => {

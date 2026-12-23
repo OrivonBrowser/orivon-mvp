@@ -20,6 +20,8 @@ import type { ChannelExecutorDeps } from '../facilitator-channel.js'
 import { PortError } from '../ports.js'
 import { ATTACKER, channelRig, DAI, ORIGIN, OUTPUT, paying, ROW, USDC } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
+import { rigMoney } from './rig-money.js'
+import type { CryptoMoney } from '../../../wallet/crypto-money.js'
 import { BTC_PAYEE, BTC_PAYEE_SCRIPT, ETH_ADDRESS, NOW, PAYEE, PAYER, fundedCoin } from './rig.js'
 
 const INPUT = 250_000n
@@ -117,6 +119,12 @@ describe('a Bitcoin deposit of an installed facilitator', () => {
     const d = deposit(r, asked)
     await failure(d.executor.start(d.input, r.signal))
     expect(r.btc.world.signs).toBe(0)
+  })
+
+  it('keeps the coins it spends in its record, as the Crypto named them', async () => {
+    const r = channelRig()
+    const d = deposit(r)
+    expect((await d.executor.start(d.input, r.signal)).spends).toEqual([`${fundedCoin(1).txid}:0`])
   })
 
   it('refuses a deposit that the time to send it passed while the Account was signing', async () => {
@@ -327,6 +335,24 @@ describe('how a leg of an installed facilitator ends', () => {
     expect((await again.executor.advance(first.broadcast, r.signal)).phase).toBe('confirming')
   })
 
+  it('asks the Crypto of the coin that is paid out whether the payee is one of its own, and signs nothing when it is not or nobody says', async () => {
+    const start = async (destination: string, recipient?: CryptoMoney['recipient']): Promise<{ readonly error: LegError, readonly signs: number }> => {
+      const r = channelRig()
+      const leg = await r.confirm()
+      const money = rigMoney(() => r.ports)
+      const executor = r.executor({
+        stepsOf: () => r.memory.steps(stepsKey(legKey(ROW.id, leg.leg), PAYEE)),
+        money: (...asked) => { const found = money(...asked); return found === undefined || recipient === undefined ? found : { ...found, recipient } }
+      })
+      const error = await failure(executor.start(confirmedLeg({ leg: { ...leg.leg, to: BITCOIN_ASSET }, prepared: leg.prepared, destination, payer: PAYER }), r.signal))
+      return { error, signs: r.eth.world.signs }
+    }
+    const refused = { error: { kind: 'refused', reason: 'the payee is not a Bitcoin address' }, signs: 0 }
+    expect(await start(PAYEE)).toMatchObject(refused)
+    expect(await start(BTC_PAYEE, async () => ({ ok: true, value: { ok: false } }))).toMatchObject(refused)
+    expect(await start(BTC_PAYEE, async () => ({ ok: false, reason: 'unavailable' }))).toMatchObject({ error: { kind: 'unavailable' }, signs: 0 })
+  })
+
   it('is done in Bitcoin when the named transaction has a confirmation', async () => {
     const r = channelRig()
     const leg = await r.confirm()
@@ -340,6 +366,10 @@ describe('how a leg of an installed facilitator ends', () => {
     expect(mined.phase).toBe('confirming')
     r.btc.world.confirmations.set(BTC_OUT_TX, 0)
     expect((await executor.advance(mined, r.signal)).phase).toBe('confirming')
+    // A proof is what an invoice is ended by: beside an address it is worth nothing.
+    r.world.status = () => ({ state: 'sent', proof: PROOF })
+    expect((await executor.advance(mined, r.signal)).phase).toBe('confirming')
+    r.world.status = () => ({ state: 'sent', transaction: BTC_OUT_TX, delivered: OUTPUT.toString() })
     r.btc.world.confirmations.set(BTC_OUT_TX, 1)
     expect(await executor.advance(mined, r.signal)).toMatchObject({ phase: 'done', delivered: OUTPUT.toString() })
   })

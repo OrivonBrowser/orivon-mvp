@@ -1,8 +1,8 @@
 // What the money functions share: the handles they reach the node through, the reading of the answers, and the fee of a transaction built for a payment. An
 // answer in another shape than the node's standard says is a node that could not answer, never a zero.
 import type { CodeHandle, OrivonUse, StandardCode, UseOptions } from '../../../../contracts/index.js'
-import type { EthFees } from '../../../../payments/fees.js'
-import { ethFeesInBounds, MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
+import type { EthFees } from './fees.js'
+import { ethFeesInBounds, MAX_ETH_FEE_PER_GAS } from './fees.js'
 import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
 import type { MoneyRefusal } from '../../../../wallet/crypto.js'
 import { Refusal } from '../crypto.js'

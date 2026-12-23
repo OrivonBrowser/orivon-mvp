@@ -5,7 +5,8 @@ import { checkQuotedLeg } from '../../../../payments/check-quote.js'
 import { composeRoutes } from '../../../../payments/compose.js'
 import type { Leg, LegRequest } from '../../../../payments/types.js'
 import { BITCOIN_ASSET, directSupportedAssets, ethereumAsset } from '../../../../payments/assets.js'
-import { btcFeeOf, ethFeeOf, ETHER_TRANSFER_GAS, MAX_BTC_FEE_RATE, MAX_ETH_FEE_PER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE, TOKEN_TRANSFER_GAS_LIMIT } from '../../../../payments/fees.js'
+import { btcFeeOf, MAX_BTC_FEE_RATE } from '../../btc/money/fees.js'
+import { ETHER_TRANSFER_GAS, MAX_ETH_FEE_PER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../../eth/money/fees.js'
 import { changesOnPrepare, FeeUnreadable, PayeeRefused } from '../../../../payments/facilitator.js'
 import { QUOTE_LIFETIME_MS } from '../transfer-row.js'
 import { TRANSFER_ID, TRANSFER_ORIGIN, transferFacilitator } from './transfer-facilitator.js'
@@ -88,10 +89,10 @@ describe('what it quotes', () => {
     const { facilitator } = rig()
     const ether = await legOf(facilitator, ask(ETH, 10n ** 17n))
     expect(ether).toMatchObject({ mechanism: 'transfer', custody: 'none', input: 10n ** 17n, output: 10n ** 17n, facilitator: TRANSFER_ID, provider: TRANSFER_ORIGIN, expiresAt: NOW + QUOTE_LIFETIME_MS })
-    expect(ether.fee).toEqual({ asset: ETH, amount: ethFeeOf(ETHER_TRANSFER_GAS, FEES) })
+    expect(ether.fee).toEqual({ asset: ETH, amount: ETHER_TRANSFER_GAS * FEES.maxFeePerGas })
     expect(ether.target).toBeUndefined()
     const token = await legOf(facilitator, ask(USDC_ASSET))
-    expect(token.fee).toEqual({ asset: ETH, amount: ethFeeOf(TOKEN_TRANSFER_GAS_ESTIMATE, FEES) })
+    expect(token.fee).toEqual({ asset: ETH, amount: TOKEN_TRANSFER_GAS_ESTIMATE * FEES.maxFeePerGas })
     expect(token.target).toBe(USDC)
     expect(token.inputs).toEqual({ custody: 'none', timelockBlocks: null, whoCanStop: ['nobody'] })
   })
@@ -103,26 +104,22 @@ describe('what it quotes', () => {
     expect(leg.duration.expected).toBe(600)
   })
 
-  it('states what the network charges on top of the amount: the most gas the executor signs for it at the fee cap, or the rate the payment is built at', async () => {
+  it('states what the network charges on top of the amount: the most gas the executor signs for it at the fee cap, or what the payment costs at the rate it is built at', async () => {
     const { facilitator } = rig()
     // The executor gives a transfer the node's estimate and a quarter more, never over 150,000: a plain account is estimated at 21,000 (26,250 signed), a contract payee can
-    // take up to the cap, and a token transfer is reserved at the cap since the quote names no payee for the node to estimate it for.
-    expect((await legOf(facilitator, ask(ETH))).network).toEqual({ kind: 'gas', asset: ETH, amount: 26_250n * FEES.maxFeePerGas, contractAmount: 150_000n * FEES.maxFeePerGas })
+    // take more, which is asked again once the payee is known, and a token transfer is reserved at the cap since the quote names no payee for the node to estimate it for.
+    expect((await legOf(facilitator, ask(ETH))).network).toEqual({ kind: 'gas', asset: ETH, amount: 26_250n * FEES.maxFeePerGas, byPayee: true })
     expect((await legOf(facilitator, ask(USDC_ASSET))).network).toEqual({ kind: 'gas', asset: ETH, amount: 150_000n * FEES.maxFeePerGas })
     const test = rig({ testNetworks: () => true, ethereumChain: async () => 11155111 })
     expect((await legOf(test.facilitator, ask(SEPOLIA_USDC_ASSET))).network).toMatchObject({ kind: 'gas', asset: SEPOLIA_ETH })
     const bitcoin = await legOf(facilitator, ask(BITCOIN_ASSET, 50_000n))
-    expect(bitcoin.network).toEqual({ kind: 'bitcoin', rate: 13 })
-    expect(bitcoin.network).toEqual({ kind: 'bitcoin', rate: Number(bitcoin.fee.amount / 200n) })
+    expect(bitcoin.network).toEqual({ kind: 'coins', amount: 13n * 200n })
+    expect(bitcoin.fee.amount).toBe(13n * 200n)
   })
 
-  it('never states a rate or a gas limit above what the executor signs with', async () => {
+  it('states the cost at the dearest rate a payment is made at', async () => {
     const { facilitator } = rig({ bitcoinFeeRate: async () => MAX_BTC_FEE_RATE })
-    expect((await legOf(facilitator, ask(BITCOIN_ASSET))).network).toEqual({ kind: 'bitcoin', rate: MAX_BTC_FEE_RATE })
-    for (const asset of [ETH, USDC_ASSET]) {
-      const reserve = (await legOf(rig().facilitator, ask(asset))).network
-      expect(reserve?.kind === 'gas' && (reserve.contractAmount ?? reserve.amount) <= TOKEN_TRANSFER_GAS_LIMIT * FEES.maxFeePerGas, asset.asset).toBe(true)
-    }
+    expect((await legOf(facilitator, ask(BITCOIN_ASSET))).network).toEqual({ kind: 'coins', amount: BigInt(MAX_BTC_FEE_RATE) * 200n })
   })
 
   it('quotes nothing for a request that is not a positive amount', async () => {
@@ -140,11 +137,10 @@ describe('what it quotes', () => {
     expect(await facilitator.quote(ask(BITCOIN_ASSET))).toHaveLength(1)
   })
 
-  it('offers no Ethereum route when the fee cap is above the bound or malformed', async () => {
+  it('offers no Ethereum route when the fee cap is above the bound or is none', async () => {
     const bad = [
       { maxFeePerGas: MAX_ETH_FEE_PER_GAS + 1n, maxPriorityFeePerGas: 1n },
       { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n },
-      { maxFeePerGas: 10n, maxPriorityFeePerGas: 11n },
       null
     ]
     for (const fees of bad) {

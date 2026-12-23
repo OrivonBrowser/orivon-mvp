@@ -201,7 +201,7 @@ describe('what a payment can spend of the Bitcoin the person holds', () => {
     expect(found?.units).toBe(947_000n)
     expect([...asked]).toEqual([BTC_ADDRESS_0, ownAddress(BIP84(0, 1), 'p2wpkh'), refund.address])
     // What one payment of them all carries: 11 virtual bytes of frame, 43 of the largest payee and 68 for each of three inputs, at 10 satoshis each.
-    expect(found === undefined ? undefined : await mostOf(btcMoneyOver(net), { asset: { code: 'BTC_0_1', asset: 'BTC' }, sources: found.sources, rate: 10 })).toBe(947_000n - (11n + 43n + 3n * 68n) * 10n)
+    expect(found === undefined ? undefined : await mostOf(btcMoneyOver(net), { asset: { code: 'BTC_0_1', asset: 'BTC' }, sources: found.sources, feeRate: 10 })).toBe(947_000n - (11n + 43n + 3n * 68n) * 10n)
   })
 
   it('lies at the pair and then each refund address, the receive address first', async () => {

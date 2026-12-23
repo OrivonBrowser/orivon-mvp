@@ -1,5 +1,5 @@
 import type { FacilitatorQuoter } from './facilitator.js'
-import { btcRateInBounds } from './fees.js'
+import { MAX_QUOTED_FEE_RATE } from './fees.js'
 import type { AssetRef, Duration, Leg, LegFee, LegRequest, NetworkCost, Stopper } from './types.js'
 import { CUSTODIES, MECHANISMS, STOPPERS, sameAsset } from './types.js'
 import { isUnits, MAX_UNITS } from './units.js'
@@ -47,20 +47,18 @@ export function readFee(value: unknown): LegFee | undefined {
   return feeAsset !== undefined && typeof amount === 'bigint' && amount >= 0n && amount <= MAX_UNITS ? { asset: feeAsset, amount } : undefined
 }
 
-/** What a quoter says the network charges on top of the input; `null` when it says something that is not a cost, `undefined` when it says nothing. The rate is held to the bound a Bitcoin payment is built under. */
+/** What a quoter says the network charges on top of the input; `null` when it says something that is not a cost, `undefined` when it says nothing. */
 export function readNetworkCost(value: unknown): NetworkCost | null | undefined {
   if (value === undefined) return undefined
   if (typeof value !== 'object' || value === null) return null
-  const { kind, asset, amount, rate, dataBytes, contractAmount } = value as Record<string, unknown>
-  if (kind === 'bitcoin') {
-    const data = dataBytes === undefined || (typeof dataBytes === 'number' && Number.isInteger(dataBytes) && dataBytes >= 0 && dataBytes <= MAX_DATA_BYTES)
-    return btcRateInBounds(rate as number) && data ? { kind, rate: rate as number, ...(dataBytes === undefined ? {} : { dataBytes: dataBytes as number }) } : null
+  const { kind, asset, amount, feeRate, memoBytes, byPayee } = value as Record<string, unknown>
+  if (typeof amount !== 'bigint' || amount < 0n || amount > MAX_UNITS) return null
+  const count = (given: unknown, max: number): given is number | undefined => given === undefined || (typeof given === 'number' && Number.isInteger(given) && given >= 1 && given <= max)
+  if (kind === 'coins') {
+    return count(feeRate, MAX_QUOTED_FEE_RATE) && count(memoBytes, MAX_DATA_BYTES) ? { kind, amount, ...(feeRate === undefined ? {} : { feeRate }), ...(memoBytes === undefined ? {} : { memoBytes }) } : null
   }
   const gasAsset = readAsset(asset)
-  const inUnits = (units: unknown): units is bigint => typeof units === 'bigint' && units >= 0n && units <= MAX_UNITS
-  // The amount for a contract payee is never below the one for an account: a quote cannot make the planner reserve less by naming it.
-  const contract = contractAmount === undefined || (inUnits(contractAmount) && inUnits(amount) && contractAmount >= amount)
-  return kind === 'gas' && gasAsset !== undefined && inUnits(amount) && contract ? { kind, asset: gasAsset, amount, ...(contractAmount === undefined ? {} : { contractAmount: contractAmount as bigint }) } : null
+  return kind === 'gas' && gasAsset !== undefined && (byPayee === undefined || byPayee === true) ? { kind, asset: gasAsset, amount, ...(byPayee === undefined ? {} : { byPayee }) } : null
 }
 
 /** The contracts a quote named, as text; `null` when it says something that is not a short list of them, `undefined` when it says nothing. */

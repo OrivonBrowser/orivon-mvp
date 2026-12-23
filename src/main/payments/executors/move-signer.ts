@@ -133,9 +133,11 @@ export async function signOverCoins (deps: MoveSignerDeps, order: MoveOrder, sig
     checkCancelled(signal)
     return answered(await money.build(order.move, source, { place: null, spent: [...new Set(held.flatMap((send) => send.outpoints))], receive: source.receive, key: source.key }))
   }
+  // A send whose coins nobody named (a record of a version that did not keep them) cannot be built over: it is looked at like one the Crypto cannot build over.
+  const over = async (sends: readonly HeldSend[]): Promise<Built | undefined> => sends.some((send) => send.outpoints.length === 0) ? undefined : await build(sends)
   let held = mayStill()
-  let built = await build(held)
-  if (!built.ok && built.reason === 'held') {
+  let built = await over(held)
+  if (built === undefined || (!built.ok && built.reason === 'held')) {
     let freed = false
     for (const send of held) {
       const seen = await deps.fate(send.leg, signal)
@@ -146,9 +148,10 @@ export async function signOverCoins (deps: MoveSignerDeps, order: MoveOrder, sig
     }
     if (freed) {
       held = mayStill()
-      built = await build(held)
+      built = await over(held)
     }
   }
+  if (built === undefined) throw new UnresolvedSendError(false, UNRESOLVED_REFUSAL)
   const { operation } = transactionOf(built, money.by)
   checkCancelled(signal)
   const signed = await deps.sign(code, operation, payer, signal)

@@ -7,6 +7,7 @@ import { KEEP, legKeyOf, STEP_TXID } from './step-rig.js'
 const EXECUTORS = new Set(['fake'])
 
 const full = heldOf({
+  spends: [`${STEP_TXID}:0`],
   keep: KEEP,
   key: legKeyOf,
   sendBy: 1,
@@ -32,6 +33,10 @@ describe('what a leg holds for after its signature', () => {
   })
 
   it.each<[string, Record<string, unknown>]>([
+    ['coins that are not a list', { spends: 'a:0' }],
+    ['a list of no coin', { spends: [] }],
+    ['the name of a coin with a blank in it', { spends: ['a 0'] }],
+    ['more coins than one transaction is said to spend', { spends: Array.from({ length: 257 }, (_, at) => `a:${String(at)}`) }],
     ['a note that is not printable', { keep: 'a\u0001' }],
     ['a note past 2048 characters', { keep: 'a'.repeat(2049) }],
     ['a key index past a hardened level', { key: { ...legKeyOf, index: 2 ** 31 } }],
