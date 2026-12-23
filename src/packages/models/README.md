@@ -16,7 +16,7 @@ The person's connections to AI models, as one `network-node` integration (`orivo
 | `e2e/` | The real shell: the engine in a page, the connections by kind, route, plan, thinking, the page, the move, its pictures |
 | `main/index.ts`, `packet.ts` | The door core imports and the files of the packet |
 
-**Who pays.** A call moves between connections only before its first item. A connection that does not list the model is passed over. After a connection paid by a plan was tried and missed, one paid per request is asked only with the person's switch on; with it off, a call nothing else answered ends `limit` with no words, so no other provider of the browser's is asked either.
+**Who pays.** A call moves between connections only before its first item. A connection that does not list the model is passed over. After a connection paid by a plan was tried and missed, or when the browser says a row above the package could not be asked (`passedOver`), one paid per request is asked only with the person's switch on; with it off, a call nothing else answered ends `limit` with no words, so no other provider of the browser's is asked either.
 
 **May depend on** `contracts/`, `standards/`, `protocols/` and core's generic machinery. **Never** another package.
 

@@ -40,6 +40,8 @@ export interface ProviderContext {
    * A site's own call never asks, so nothing here tells a site whether a provider proves.
    */
   readonly proof?: 'with' | 'only'
+  /** A row above this provider, in the person's order, could not be asked for this call: the adapter of an installed integration sends it on as `IntegrationCallContext.passedOver`. */
+  readonly passedOver?: true
   /** The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one, or a `read` of a mount made for a row with a server: the adapter of an installed integration sends it on as `IntegrationCallContext.row`. Never set on a call made inside another. */
   readonly row?: CallRow
   /** Where a provider that answers in a host of its own says which host it asked (`CallContext.hostAsked`); never set on a call made inside another. */
@@ -64,6 +66,8 @@ export interface CodeProvider {
   /** Where it runs, in the person's words ("this computer"). */
   readonly where: string
   /** The module codes it answers, as the modules define them (never a profile). */
+  /** Set on a provider listed below a row that was set aside for failing, which the router tells the provider it asks (`ProviderContext.passedOver`). */
+  readonly belowSetAside?: true
   readonly codes: readonly string[]
   /** For a keyed code, the namespaces or record types it serves; absent, every key. */
   readonly keys?: readonly string[]

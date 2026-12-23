@@ -134,11 +134,16 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
 
   /**
    * The list for a listing: the one the program gave last, at once and whatever the check would say, renewed behind the answer. A plan that is signed out or slow to start still says which
-   * models are its own, so a call for one reaches `respond`, which ends it, and does not pass to a provider that bills.
+   * models are its own, so a call for one reaches `respond`, which ends it, and does not pass to a provider that bills. A program that never gave a list has none to say, and the listing fails.
    */
   async function listing (): Promise<ClaudeModelList> {
     const known = detector.known()
-    if (known === undefined) return await models()
+    // The fallback list is the browser's and not the program's: answering with it would say the program does not offer a model it never said anything of.
+    if (known === undefined) {
+      const list = await models()
+      if (list.source !== 'detected') throw failureError('connection')
+      return list
+    }
     renewing ??= models().catch(() => undefined).finally(() => { renewing = undefined })
     return known
   }

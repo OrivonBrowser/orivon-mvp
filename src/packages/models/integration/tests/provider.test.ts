@@ -153,6 +153,22 @@ describe('who pays', () => {
     expect(ran(r)).toEqual([])
   })
 
+  it('holds back a connection paid per request when a row above the package was passed over, and no other kind', async () => {
+    const paid = rig()
+    await paid.add()
+    await expect(call(paid, ASK, { passedOver: true })).rejects.toThrow('a plan could not answer, and paying per request is off')
+    expect(paid.engine.calls).toEqual([])
+    const free = rig()
+    await free.add()
+    await free.local()
+    expect((await call(free, ASK, { passedOver: true })).final.stopReason).toBe('end')
+    expect(free.engine.calls.map((each) => each.connection.name)).toEqual(['Home'])
+    const allowed = rig()
+    await allowed.add()
+    allowed.store.setPaid(true)
+    expect((await call(allowed, ASK, { passedOver: true })).final.stopReason).toBe('end')
+  })
+
   it('goes on to a connection paid per request when the person turned that on', async () => {
     const { r, plan, metered } = await planned()
     r.store.setPaid(true)

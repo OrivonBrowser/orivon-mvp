@@ -351,6 +351,18 @@ describe('a row that keeps failing', () => {
     expect(ids(standards)).toEqual([principalOf('mine'), 'a'])
   })
 
+  it('marks the providers listed below a failing row, so the router can tell the one it asks', () => {
+    const { service, standards, failing } = skipSetup()
+    service.install(installed(nodeDeclaration('mine', [READ]), READ))
+    service.change((entries) => move(entries, { id: `${ORIGIN}#mine`, key: READ }, 0))
+    const below = (): unknown[] => standards.providers.providersFor('ETH_NET_0_1', undefined).map((entry) => entry.belowSetAside)
+    expect(below()).toEqual([undefined, undefined])
+    failing.add(principalOf('mine'))
+    expect(below()).toEqual([true])
+    service.change((entries) => move(entries, { id: `${ORIGIN}#mine`, key: READ }, 1))
+    expect(below(), 'a failing row below says nothing of the one above').toEqual([undefined])
+  })
+
   it('leaves a code with no provider when the only row is failing, so a use of it needs setup', () => {
     const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
     const standards = createStandardsService({ now: Date.now })

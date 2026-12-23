@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isDeclined, isLimited, isUnsentWrite } from '../../../integrations/condition-report.js'
+import { isAnsweredByRow } from '../../standards/error-marks.js'
 import { reportedWords } from '../channel-words.js'
 import { NET, SITE, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
@@ -22,6 +23,16 @@ async function ask (r: Rig): Promise<{ id: number, settled: Promise<unknown> }> 
 }
 
 describe('the words the document gave for a failed call', () => {
+  it('come with an error marked as the row\'s own answer, which a host that is gone is not', async () => {
+    const r = rig()
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'unavailable' })
+    expect(isAnsweredByRow(await settled.catch((caught: unknown) => caught))).toBe(true)
+    const gone = await ask(r)
+    r.channel.close()
+    expect(isAnsweredByRow(await gone.settled.catch((caught: unknown) => caught))).toBe(false)
+  })
+
   it('are kept beside the error of an unavailable failure, a declined call and a limit, and of no other failure', async () => {
     const r = rig()
     const failures: Array<[Record<string, unknown>, string | undefined]> = [

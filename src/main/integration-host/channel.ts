@@ -134,7 +134,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           }
           id = nextId++
           pending.set(id, held)
-          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: rowAskOf(request.row) }), ...(request.partition === undefined ? {} : { partition: request.partition }), ...(request.siteId === undefined ? {} : { siteId: request.siteId }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
+          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt, ...(request.proof === undefined ? {} : { proof: request.proof }), ...(request.row === undefined ? {} : { row: rowAskOf(request.row) }), ...(request.partition === undefined ? {} : { partition: request.partition }), ...(request.siteId === undefined ? {} : { siteId: request.siteId }), ...(request.passedOver === undefined ? {} : { passedOver: request.passedOver }) })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
         }, (error) => { finish({ ok: false, error }) })
       })
     })()

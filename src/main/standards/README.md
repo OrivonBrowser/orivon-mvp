@@ -158,7 +158,7 @@ that named a row for a code in its record is answered by that row alone, and by 
 
 **A row that keeps failing is left out of the order, and the router says how each call went.** The table is given `skip`, which names a
 provider the lifetime manager has struck out (three strikes inside ten minutes, until a call is let through a minute after the last).
-A skipped row in an ordered group is not asked; in an exclusive group the built-in beside it answers in its place, or, when there is
+A skipped row in an ordered group is not asked, and the providers listed below it carry `belowSetAside`, which the router hands the one it asks as `passedOver` (as it does after a provider that failed without answering); in an exclusive group the built-in beside it answers in its place, or, when there is
 none, the code has no provider and the call ends `unavailable`. Because `providersFor` is the table everyone reads, `hasProvider` and the
 consent facts see the same order, so an installed integration that uses a code only a failing row answered shows as needing setup. The
 router tells whoever `StandardsService.observe` was given which provider answered in the standard's shape and which missed its deadline,
