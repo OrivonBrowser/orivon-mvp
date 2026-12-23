@@ -4,7 +4,7 @@ import type { AccountIntegration, Integration } from '../../../contracts/index.j
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import type { NodeHosting, StartedNode } from '../node-hosting.js'
-import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, modelNodes, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { pngOf } from './icon-fixtures.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
@@ -35,10 +35,10 @@ const kinds = (update: UpdatePlan): Record<string, string> => Object.fromEntries
 const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
 const account = (hid: readonly { readonly vendorId: number }[] | undefined, descriptors: AccountIntegration['descriptors'] = [descriptor], camera?: true): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors, ...(hid === undefined && camera === undefined ? {} : { capabilities: { ...(hid === undefined ? {} : { devices: { hid } }), ...(camera === undefined ? {} : { media: { camera } }) } }) })
 // The Account is started like any page, and answers its tests the way a stand-in for the host does.
-const updateOf = async (installedAs: Integration, next: Integration, page = 'account.html'): Promise<UpdatePlan> => {
+const updateOf = async (installedAs: Integration, next: Integration, page = 'account.html', hosts?: NodeHosting): Promise<UpdatePlan> => {
   const made = createRig({ site: { integrations: [installedAs], files: { [page]: '<!doctype html><title>page</title>' } } })
   rigs.push(made)
-  const nodes: NodeHosting = {
+  const nodes: NodeHosting = hosts ?? {
     start: async (request): Promise<StartedNode> => ({ ok: true, invokeFor: (code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke, end: async () => {} })
   }
   const installed = await createInstallRunner({ ...made.deps, nodes, skipRunnableGate: true }).install({ hintedUrl: ORIGIN })
@@ -143,12 +143,13 @@ describe('what the next version of a site would do to what is installed', () => 
 
   it('says what changed in a program the person allowed, and lists its commands again', async () => {
     const node = (args: readonly string[] | undefined): Integration => ({ type: 'network-node', id: 'ledger', name: 'Model', codes: ['LLM_0_1'], entry: 'account.html', ...(args === undefined ? {} : { capabilities: { native: { programs: [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: args } }] } } }) })
-    const other = await updateOf(node(['--serve']), node(['--listen', 'any']))
+    const update = async (was: readonly string[] | undefined, now: readonly string[]): Promise<UpdatePlan> => await updateOf(node(was), node(now), 'account.html', modelNodes)
+    const other = await update(['--serve'], ['--listen', 'any'])
     expect(other.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['native.run'] } })
     expect(other.items[0]?.facts).toEqual(['Its program tool has changed: the commands it is started with'])
     expect(other.items[0]?.grants.map((grant) => [grant.id, grant.detail?.split('\n').at(-1)])).toEqual([['capability:native.run', 'tool --listen "any"']])
-    expect((await updateOf(node(undefined), node(['--serve']))).items[0]?.facts).toEqual(['It now runs tool, a program it did not run before'])
-    expect((await updateOf(node(['--serve']), node(['--serve']))).items[0]).toMatchObject({ kind: 'same', facts: [] })
+    expect((await update(undefined, ['--serve'])).items[0]?.facts).toEqual(['It now runs tool, a program it did not run before'])
+    expect((await update(['--serve'], ['--serve'])).items[0]).toMatchObject({ kind: 'same', facts: [] })
   })
 
   it('lists the camera grant as new when an update starts declaring the camera, and drops its row when it stops', async () => {
