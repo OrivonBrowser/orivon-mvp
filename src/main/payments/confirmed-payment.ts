@@ -1,5 +1,6 @@
 // The mark that a plan is one the person confirmed. `begin` takes nothing else, and no message and no file can make one.
 import type { PreparedLeg } from '../../payments/facilitator.js'
+import { withLaterLegMargin } from '../../payments/fees.js'
 import type { RuleKind } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
 import type { LegExecutor, Payer } from './executors/executor.js'
@@ -33,6 +34,9 @@ const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
 
 export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
 
+/** What a leg after the first may cost the network when it is paid from coins, as `StoredLeg.most`: the first is signed at the fee the person saw, and gas is bounded by the steps it pays for. */
+const mostOf = (leg: Leg, at: number): Pick<StoredLeg, 'most'> => at === 0 || leg.network?.kind !== 'coins' ? {} : { most: withLaterLegMargin(leg.network.amount).toString() }
+
 /** The payment as the runner keeps it from the moment its route is confirmed: every leg quoted, the first as the facilitator prepared it. */
 export const storedPaymentOf = (input: ConfirmedPayment, id: string, now: number): StoredPayment => ({
   id,
@@ -42,7 +46,7 @@ export const storedPaymentOf = (input: ConfirmedPayment, id: string, now: number
   waived: input.waived,
   createdAt: now,
   ...(input.deadlineAt === undefined ? {} : { deadlineAt: input.deadlineAt }),
-  legs: input.legs.map((leg, at): StoredLeg => ({ leg, destination: (input.details[at] as { destination: string }).destination, ...(input.details[at]?.refund === undefined ? {} : { refund: input.details[at]?.refund as string }), ...(at === 0 ? { prepared: input.first } : {}), state: 'quoted', since: now }))
+  legs: input.legs.map((leg, at): StoredLeg => ({ leg, destination: (input.details[at] as { destination: string }).destination, ...(input.details[at]?.refund === undefined ? {} : { refund: input.details[at]?.refund as string }), ...mostOf(leg, at), ...(at === 0 ? { prepared: input.first } : {}), state: 'quoted', since: now }))
 })
 
 /** Why a payment cannot be run at all, or undefined when it can: it is not one the sheet confirmed, its legs are not a plan, or a leg names a facilitator no executor serves. */

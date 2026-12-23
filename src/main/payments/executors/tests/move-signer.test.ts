@@ -391,6 +391,19 @@ describe('a payment of coins beside a send that may still be mined', () => {
     expect(heldIds(two)).toEqual([B.txid])
   })
 
+  it('is not signed above the most the network may ask for it, by the fee the Crypto states or, when it states none, by what it says the move costs', async () => {
+    const w = world()
+    expect((await overCoins(w, { most: 100n })).txid).toBe('signed')
+    const error = await caught(overCoins(w, { most: 99n }))
+    expect(error).toBeInstanceOf(FeeOutOfBounds)
+    expect(error).toMatchObject({ problem: 'too-high', reason: FEE_RISEN_WORDS })
+    expect(w.asked).not.toContain('cost')
+    w.says.build = ({ place }) => answer({ ok: true, operation: operation(place) })
+    expect(await caught(overCoins(w, { most: 99n }))).toBeInstanceOf(FeeOutOfBounds)
+    expect(w.signs).toHaveLength(1)
+    expect((await overCoins(w, { most: 100n })).txid).toBe('signed')
+  })
+
   it('is not handed on when its signature came too late', async () => {
     const late = new LegError('refused', 'too late')
     expect(await caught(overCoins(world(), { inTime: () => { throw late } }))).toBe(late)

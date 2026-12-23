@@ -96,6 +96,11 @@ export async function costOf (money: CryptoMoney, moves: readonly Move[], source
   return cost.ok ? cost : refusedMove(cost, money.by)
 }
 
+/** Refuses a transaction that costs more than its order may, by the `fee` the Crypto stated of it or, when it stated none, by what it says the move costs now. */
+async function heldToMost (money: CryptoMoney, { move, source, most }: MoveOrder, fee: bigint | undefined): Promise<void> {
+  if (most !== undefined && (fee ?? (await costOf(money, [move], source)).reserve) > most) throw new FeeOutOfBounds('too-high', FEE_RISEN_WORDS)
+}
+
 /** Signs one move at the turn of its line, which the caller holds. */
 export async function signInLine (deps: MoveSignerDeps, order: MoveOrder, line: Line, turn: Turn, signal: AbortSignal): Promise<SignedTransaction & { readonly place: number }> {
   checkCancelled(signal)
@@ -108,7 +113,7 @@ export async function signInLine (deps: MoveSignerDeps, order: MoveOrder, line: 
   if (next.next === undefined) return unanswered('the coin\'s Crypto did not answer, or a network it reads did not')
   const place = deps.places.free(line.key, Math.max(next.next, turn.floor))
   const { operation, fee } = transactionOf(answered(await money.build(order.move, source, { place, spent: [], receive: source.receive, key: source.key })), money.by)
-  if (order.most !== undefined && (fee ?? (await costOf(money, [order.move], source)).reserve) > order.most) throw new FeeOutOfBounds('too-high', FEE_RISEN_WORDS)
+  await heldToMost(money, order, fee)
   const taken = answered(await money.place(operation, source))
   if (taken?.key !== wire || taken.given !== place) return refuse('the transaction does not take the place in line it was given')
   checkCancelled(signal)
@@ -153,7 +158,8 @@ export async function signOverCoins (deps: MoveSignerDeps, order: MoveOrder, sig
     }
   }
   if (built === undefined) throw new UnresolvedSendError(false, UNRESOLVED_REFUSAL)
-  const { operation } = transactionOf(built, money.by)
+  const { operation, fee } = transactionOf(built, money.by)
+  await heldToMost(money, order, fee)
   checkCancelled(signal)
   const signed = await deps.sign(code, operation, payer, signal)
   if (!replacesEvery(held, signed.spends ?? [])) throw new UnresolvedSendError(false, NOT_REPLACING_REFUSAL)

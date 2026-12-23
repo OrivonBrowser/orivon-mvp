@@ -3,7 +3,7 @@
 // does not fit is an unreadable record that stays in the file as it was written, through every save, and is never acted on. Nothing here performs I/O.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isOwnSendRoot } from '../wallet/own-send-origin.js'
-import { readAsset, readDuration, readFee, readStoppers, readText } from '../../payments/check-quote.js'
+import { readAsset, readDuration, readFee, readNamed, readStoppers, readText } from '../../payments/check-quote.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
 import { RULE_KINDS } from '../../payments/rules.js'
@@ -31,6 +31,8 @@ export interface StoredLeg {
   readonly destination: string
   /** The person's own address a failed leg comes back to, for a facilitator that is told one when the leg is prepared. */
   readonly refund?: string
+  /** The most the network may ask for the leg, in units of the coin it is paid from: set on a leg after the first that is paid from coins, at the fee the plan read with the margin of a later leg, and never moved by a later quote. */
+  readonly most?: string
   readonly prepared?: PreparedLeg
   readonly state: RunState
   /** The executor's state, which holds the signed bytes from the moment the leg is `broadcast`. */
@@ -125,6 +127,8 @@ function readLeg (value: unknown): Leg | undefined {
   const rate = value['rate']
   const protocol = value['protocol']
   const target = value['target']
+  const contracts = readNamed(value['contracts'])
+  if (contracts === null) return undefined
   if (rate !== undefined && readText(rate, 64) === undefined) return undefined
   if (protocol !== undefined && (readText(protocol, 64) === undefined || protocol === '')) return undefined
   if (target !== undefined && readText(target, 128) === undefined) return undefined
@@ -144,6 +148,7 @@ function readLeg (value: unknown): Leg | undefined {
     ifItFails,
     ...(protocol === undefined ? {} : { protocol: protocol as string }),
     ...(target === undefined ? {} : { target: target as string }),
+    ...(contracts === undefined ? {} : { contracts }),
     facilitator,
     provider,
     score: score as Leg['score'],
@@ -276,6 +281,8 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (leg === undefined || typeof destination !== 'string' || !(ADDRESS.test(destination) || INVOICE.test(destination)) || !RUN_STATES.includes(state as never) || !natural(value['since'])) return undefined
   const refund = value['refund']
   if (refund !== undefined && (typeof refund !== 'string' || !ADDRESS.test(refund))) return undefined
+  const most = value['most']
+  if (most !== undefined && unitsOf(most) === undefined) return undefined
   const prepared = value['prepared'] === undefined ? undefined : readPrepared(value['prepared'])
   if (value['prepared'] !== undefined && prepared === undefined) return undefined
   const held = value['held'] === undefined ? undefined : readHeld(value['held'], knownExecutors)
@@ -292,7 +299,7 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (signed && held === undefined) return undefined
   if ((runState === 'quoted' || runState === 'awaiting-signature') && held !== undefined) return undefined
   if (runState !== 'quoted' && runState !== 'failed' && prepared === undefined) return undefined
-  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
+  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(most === undefined ? {} : { most: most as string }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
 }
 
 export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {
@@ -338,7 +345,7 @@ const feeJson = (fee: LegFee): unknown => ({ asset: fee.asset, amount: bigintTex
 
 /** A kept leg is written without `network`, which is the planner's pricing of the leg and which a payment past Pay is not read against; what it cost the person is kept, since the rules judge a later leg by it. */
 function legJson (leg: Leg): unknown {
-  return { ...leg, network: undefined, contracts: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: feeJson(leg.fee), ...(leg.networkFee === undefined ? {} : { networkFee: feeJson(leg.networkFee) }) }
+  return { ...leg, network: undefined, input: bigintText(leg.input), output: bigintText(leg.output), fee: feeJson(leg.fee), ...(leg.networkFee === undefined ? {} : { networkFee: feeJson(leg.networkFee) }) }
 }
 
 /** A payment as the file holds it: amounts as decimal text, and no figure of the network's that was read before a signature. */

@@ -9,7 +9,7 @@ import { withLaterLegMargin } from '../../payments/fees.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
 import { judgeRoute } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
-import { paymentTypeOf } from '../../payments/types.js'
+import { paymentTypeOf, sameContracts } from '../../payments/types.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 
 export interface PrepareDeps {
@@ -17,6 +17,7 @@ export interface PrepareDeps {
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
   readonly now: () => number
+  readonly log?: (message: string) => void
 }
 
 export type Prepared =
@@ -61,27 +62,48 @@ export function standsAsPrepared (deps: PrepareDeps, payment: StoredPayment, ind
   return stored.leg.expiresAt > deps.now() && deps.facilitatorFor(stored.leg.facilitator, payment.payer)?.holds?.(stored.leg, stored.destination) !== false
 }
 
-/** Whether a deposit asks more of the network than the plan kept back for the leg: its rate is the facilitator's word, and no sheet is left to show it on. */
-const pastReserve = (shown: Leg, prepared: PreparedLeg): boolean =>
-  prepared.networkFee !== undefined && shown.networkFee !== undefined && prepared.networkFee.amount > withLaterLegMargin(shown.networkFee.amount)
+/** The most the network may ask for a later leg, as the plan fixed it. A record of an earlier version holds the fee the leg was priced at, whose margin stands for it. */
+export function mostOf ({ most, leg }: StoredLeg): bigint | undefined {
+  if (most !== undefined) return BigInt(most)
+  return leg.networkFee === undefined ? undefined : withLaterLegMargin(leg.networkFee.amount)
+}
 
+/** Whether a deposit asks more of the network than the plan kept back for the leg: its rate is the facilitator's word, and no sheet is left to show it on. */
+function pastReserve (stored: StoredLeg, prepared: PreparedLeg): boolean {
+  const most = mostOf(stored)
+  return prepared.networkFee !== undefined && most !== undefined && prepared.networkFee.amount > most
+}
+
+/** Whether the leg is one an earlier version kept without the contracts its quote named: nothing says which ones it was scored by. */
+const keptUnnamed = (leg: Leg): boolean => leg.contracts === undefined && leg.target !== undefined && leg.mechanism !== 'transfer'
+
+/**
+ * Readies leg `index` for its signature. The person confirmed the leg at the score of the contracts its quote named, and this is the last look before a signature: a new quote is taken only when it
+ * names those, and one that names others leaves the leg as it is, with what the leg before it delivered in the person's wallet.
+ */
 export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, index: number, signal: AbortSignal): Promise<Prepared> {
   const stored = payment.legs[index]
   const delivered = payment.legs[index - 1]?.held?.delivered
   if (stored === undefined || delivered === undefined) return stop('check-failed')
   const facilitator = deps.facilitatorFor(stored.leg.facilitator, payment.payer)
   if (facilitator === undefined) return stop('no-executor')
-  const { leg } = stored
+  const unnamed = keptUnnamed(stored.leg)
+  const leg: Leg = unnamed ? { ...stored.leg, score: 'not-rated' } : stored.leg
   const prepare = async (quoted: Leg): Promise<Prepared> => broken(deps, payment, index, quoted) ? stop('rule-broken') : await prepareOnce(deps, facilitator, payment, index, quoted, BigInt(delivered), signal)
   let looked = leg.expiresAt <= deps.now() ? FORGOTTEN : await prepare(leg)
   if (looked === FORGOTTEN) {
     const request = { from: leg.from, to: leg.to, amount: leg.output }
     let answers: readonly unknown[]
     try { answers = await facilitator.quote(request, signal) } catch { return stop('quote-unavailable', true) }
-    const checked = answers.map((raw) => checkQuotedLeg(raw, request, facilitator, deps.now(), DEFAULT_LIMITS)).find((answer) => 'leg' in answer)
+    const quoted = answers.flatMap((raw) => { const checked = checkQuotedLeg(raw, request, facilitator, deps.now(), DEFAULT_LIMITS); return 'leg' in checked ? [checked.leg] : [] })
     // Nothing offered may pass, as a node that is not up yet at a launch does; an answer that is no quote of this leg does not.
-    if (checked === undefined || !('leg' in checked)) return stop('quote-unavailable', answers.length === 0)
-    looked = await prepare({ ...checked.leg, score: leg.score })
+    if (quoted.length === 0) return stop('quote-unavailable', answers.length === 0)
+    const fresh = unnamed ? quoted[0] : quoted.find((offer) => sameContracts(offer.contracts ?? [], leg.contracts ?? []))
+    if (fresh === undefined) {
+      deps.log?.(`[payments] payment ${payment.id}: step ${String(index + 1)} of ${String(payment.legs.length)} was not signed: its facilitator now names other contracts than the ones the step was scored by`)
+      return stop('quote-unavailable', true)
+    }
+    looked = await prepare({ ...fresh, score: leg.score })
   }
   // A facilitator whose price moved may answer the new amounts and nothing to sign: it is asked once more, at them.
   const signable = (answer: Prepared): boolean => !answer.ok || answer.prepared.deposit !== undefined || facilitator.holds?.(answer.leg, stored.destination) !== false
@@ -102,7 +124,7 @@ async function prepareOnce (deps: PrepareDeps, facilitator: Facilitator, payment
     if (error instanceof PayeeRefused) return stop('check-failed')
     return error instanceof QuoteForgotten ? FORGOTTEN : stop('quote-unavailable', true)
   }
-  if (pastReserve(stored.leg, prepared)) return stop('quote-unavailable', true)
+  if (pastReserve(stored, prepared)) return stop('quote-unavailable', true)
   // A price that moved, or a facilitator that answers low, never lowers what the payee is paid: the last leg owes the output the person
   // confirmed and any other the input the next leg was quoted to take in, and a leg that falls short ends here with the earlier legs' funds in the wallet.
   const next = payment.legs[index + 1]

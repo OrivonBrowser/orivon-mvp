@@ -438,14 +438,12 @@ describe('a sheet while the person switches the payments standard off', () => {
     expect(w.switches.listeners.size, 'the watch ended with the sheet').toBe(0)
   })
 
-  it('withdraws at once a sheet that opens after the switch went off between the answer and the sheet, and tells the person', async () => {
+  it('draws no sheet when the switch went off between the answer and the sheet, and tells the person', async () => {
     const w = setup()
     const started = await w.begin()
     w.switches.off = true
     await tick()
-    expect(w.shown[0]?.signal.aborted, 'a sheet is only ever drawn told that it has ended').toBe(true)
-    w.close()
-    await tick()
+    expect(w.shown).toEqual([])
     expect(w.notices).toEqual([PAYMENTS_OFF_WORDS])
     await expect(status(w, started.id)).resolves.toEqual({ status: 'denied' })
   })

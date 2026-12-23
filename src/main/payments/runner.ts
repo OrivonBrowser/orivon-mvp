@@ -16,7 +16,7 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { letGoBehind } from './payment-holds.js'
-import { prepareLater, standsAsPrepared, stopOfWaitingLeg } from './prepare-later.js'
+import { mostOf, prepareLater, standsAsPrepared, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
 import type { FeeWait, ParkReason } from './payments-view.js'
 import { afterFailedStart, onlyAddressHeld, repeatsOf, tellsThePerson } from './runner-attempts.js'
@@ -176,7 +176,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   async function ready (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
     if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
     if (at > 0) {
-      const prepared = await prepareLater(deps, payment, at, signal)
+      const prepared = await prepareLater({ ...deps, log }, payment, at, signal)
       if (!prepared.ok) {
         if (signal.aborted) return 'parked'
         if (prepared.retry && tries < MAX_TRIES) return 'retry'
@@ -199,7 +199,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       // A leg that waited for its signature, over a closed sheet or a relaunch, meets the checks it met on the way out of `quoted` before it is asked.
       // One whose quote ended, or whose steps the facilitator no longer holds, is prepared again: nothing of it is signed.
       if (!standsAsPrepared(deps, waiting, at)) {
-        const again = await prepareLater(deps, waiting, at, signal)
+        const again = await prepareLater({ ...deps, log }, waiting, at, signal)
         if (!again.ok) {
           if (signal.aborted) return 'parked'
           return again.retry && tries < MAX_TRIES ? 'retry' : end(waiting, at, again.reason)
@@ -236,7 +236,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       payment = withSent(payment, at, step, pending)
       return commit(payment)
     }
-    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, waiting: onWait, sent: onSent }), limit.signal)
+    const most = at === 0 ? undefined : mostOf(stored)
+    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, ...(most === undefined ? {} : { most }), waiting: onWait, sent: onSent }), limit.signal)
     let held: LegState
     try {
       try {

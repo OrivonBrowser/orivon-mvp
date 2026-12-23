@@ -62,7 +62,7 @@ export function readNetworkCost(value: unknown): NetworkCost | null | undefined 
 }
 
 /** The contracts a quote named, as text; `null` when it says something that is not a short list of them, `undefined` when it says nothing. */
-function readNamed (value: unknown): readonly string[] | null | undefined {
+export function readNamed (value: unknown): readonly string[] | null | undefined {
   if (value === undefined) return undefined
   if (!Array.isArray(value) || value.length > MAX_CONTRACTS) return null
   return value.every((entry) => readText(entry, MAX_SHORT_TEXT) !== undefined) ? (value as string[]).slice() : null

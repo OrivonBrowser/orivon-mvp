@@ -33,9 +33,11 @@ describe('the file of payments in progress', () => {
     expect(read.payments[0]?.legs[0]?.leg).toEqual(legOf(true))
   })
 
-  it('never writes the contracts a quote named', () => {
+  it('writes the contracts a quote named and reads them back, and does not read a list that is not a short one of text', () => {
     const named = paymentOf({ legs: [storedLeg({ leg: legOf(true, 'fake', { contracts: ['0x5555555555555555555555555555555555555555'] }) })] })
-    expect(fileText([named])).not.toContain('contracts')
+    const text = fileText([named])
+    expect(readFile(text, new Set(['fake'])).payments).toEqual([named])
+    for (const wrong of ['"0x5555"', '[5]', JSON.stringify(new Array(9).fill('0x55'))]) expect(readFile(text.replace(/"contracts":\[[^\]]*\]/, `"contracts":${wrong}`), new Set(['fake'])).payments).toEqual([])
   })
 
   it('reads back the deadline of a payment, and a payment with none', () => {
