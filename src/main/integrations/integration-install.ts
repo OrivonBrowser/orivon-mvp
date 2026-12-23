@@ -8,6 +8,8 @@ import { createCarriedOffers } from './carried-offers.js'
 import type { CarriedOffers } from './carried-offers.js'
 import type { ShippedLook } from './icon-vetting.js'
 import { createInstalledIcons } from './installed-icons.js'
+import { createRowIcons } from './row-icons.js'
+import type { RowIcons } from './row-icons.js'
 import type { InstalledIcons } from './installed-icons.js'
 import { createInstallEntryPoints, installedFrom, libraryIdsOf } from './install-entry-points.js'
 import type { InstallEntryDeps, InstallEntryPoints } from './install-entry-points.js'
@@ -62,6 +64,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly updates?: IntegrationUpdates
   /** The vetted icons of the installed integrations, read from the files pinned for their sites. */
   readonly icons: InstalledIcons
+  /** The icons of the installed tunnels, held for what lists tunnels without waiting. */
+  readonly tunnelIcons?: RowIcons
   /** What a package's site carries that no start adds and whether each is added, for the package's page to offer Add. */
   readonly carriedOffers?: CarriedOffers['of']
   /** Which site holds which package name on this profile: what an install keeps and the shelf of packages reads. */
@@ -107,7 +111,7 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'forgetIds' | 'tellEnded' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook> }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'forgetIds' | 'tellEnded' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook>, readonly carriedPacket?: IntegrationInstall['carriedPacket'] }): IntegrationInstall {
   const turns = deps.turns ?? createTurns()
   const extras = deps.updateExtras
   // A Delete tells the packages the principals of the whole site itself (`packagesTold`), so the removals it asks for tell nothing; a removal asked for without `known` and the removal of a replaced version tell the principal they end.
@@ -119,7 +123,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin, known) : 'stays')
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
-  const icons = createInstalledIcons(deps.bundles, deps.packageNames, deps.shipped)
+  const icons = createInstalledIcons(deps.bundles, deps.carriedPacket, deps.shipped)
   // Runs inside the install's own turn, so it takes the removal's steps and not `remove`, which waits for the turn.
   const replace = async (origin: string): Promise<boolean> => {
     const known = libraryIdsOf(deps.integrations, origin)
@@ -135,6 +139,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
   return {
     install,
     icons,
+    tunnelIcons: createRowIcons(deps.integrations, icons, (entries) => entries.filter((row) => !row.builtIn && row.type === 'tunnel')),
     carriedOffers: offers.of,
     packageNames: deps.packageNames,
     ...(updates === undefined ? {} : { updates }),

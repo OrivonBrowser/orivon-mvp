@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
 import { listedFiles } from '../../../main/shipped-bundle/listed-files.js'
 import { PACKAGE_PREFERENCES_DIR } from '../../../main/launch/package-preferences.js'
+import { createInstalledIcons } from '../../../main/integrations/installed-icons.js'
+import { builtIn, installed, seeded } from '../../../main/integrations/tests/support.js'
+import { carriedPacketsOf } from '../../../main/preinstalled/listed.js'
+import type { ListedSite } from '../../../main/preinstalled/listed.js'
+import { lookOf } from '../../../main/preinstalled/look.js'
+import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import { NYM_DECLARATION } from '../declaration.js'
 import { NYM_PACKET } from '../listing.js'
 import { packet } from '../packet.js'
@@ -33,6 +39,23 @@ describe('the Nym packet', () => {
     expect(read.manifest.package).toMatchObject({ gui: 'nym.html', guiHost: 'nym' })
     expect(read.manifest.integrations).toMatchObject([{ type: 'tunnel', id: 'nym', hosting: 'page', kinds: ['tcp', 'udp'], capabilities: { net: { https: { connect: ['*:*'] } } } }])
     expect(NYM_DECLARATION.entry).toBe('index.html')
+  })
+
+  it('keeps its image beside its row while the files are the ones the build pins, and only then', async () => {
+    const origin = originOf(NYM_PACKET)
+    const image = packet.pages['/nym.png'] as Uint8Array
+    const pages: Record<string, string | Uint8Array> = { '/index.html': '<!doctype html>', '/nym.html': '<!doctype html>', '/page.js': '//', '/nym.png': image }
+    const files = new Map(Object.entries({ ...pages, '/.well-known/orivon.json': packet.manifest(Object.keys(pages).map((path) => path.slice(1))) }).map(([path, content]) => [path, typeof content === 'string' ? new TextEncoder().encode(content) : content] as const))
+    const read = await listedFiles(origin, files)
+    if (!read.ok) throw new Error(read.reason)
+    const carried = carriedPacketsOf([{ site: { ...NYM_PACKET, folder: 'nym', bundleHash: read.bundleHash }, read: async () => files } as unknown as ListedSite])
+    const look = lookOf(origin, read.manifest, read.listed)
+    const drawn = async (at: string, tree: string): Promise<number> => (await createInstalledIcons(
+      { pinnedHash: async () => tree, readFile: async () => image, readFetched: async () => image }, carried, async () => look
+    ).urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(NYM_DECLARATION, BROWSER_SCOPE, at)))).size
+    expect(await drawn(origin, read.bundleHash)).toBe(1)
+    expect(await drawn(origin, 'sha256:another-update')).toBe(0)
+    expect(await drawn('https://nym.example', read.bundleHash)).toBe(0)
   })
 
   it('refuses a client file that is missing or is not the pinned one', () => {
