@@ -121,6 +121,14 @@ describe('a Bitcoin deposit of an installed facilitator', () => {
     expect(r.btc.world.signs).toBe(0)
   })
 
+  it('is not signed when its transaction costs more than the leg may', async () => {
+    const r = channelRig()
+    const d = deposit(r)
+    expect(await failure(d.executor.start(confirmedLeg({ ...d.input, most: 100n }), r.signal))).toMatchObject({ problem: 'too-high' })
+    expect(r.btc.world.signs).toBe(0)
+    expect((await d.executor.start(confirmedLeg({ ...d.input, most: 100_000n }), r.signal)).phase).toBe('signed')
+  })
+
   it('keeps the coins it spends in its record, as the Crypto named them', async () => {
     const r = channelRig()
     const d = deposit(r)

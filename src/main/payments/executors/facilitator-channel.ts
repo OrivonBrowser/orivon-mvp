@@ -23,7 +23,7 @@ import { signedOut } from './chain-port.js'
 import type { SendSigned } from './chain-port.js'
 import type { TransferDeps } from './chain-transfer.js'
 import { checkCancelled, costOf, moneyOf, signInLine, signOverCoins } from './move-signer.js'
-import type { Line, MoveSignerDeps, SignedTransaction, SignOperation, SourceFor, Turn } from './move-signer.js'
+import type { Line, MoveOrder, MoveSignerDeps, SignedTransaction, SignOperation, SourceFor, Turn } from './move-signer.js'
 import type { Move } from '../../wallet/crypto-money.js'
 import type { PayingSource } from '../../wallet/paying-source.js'
 import { transferNames } from '../leg-names.js'
@@ -195,6 +195,8 @@ const kept = (prepared: PreparedLeg): Pick<LegState, 'keep' | 'key' | 'sendBy'> 
   ...(prepared.deposit?.sendBy === undefined ? {} : { sendBy: prepared.deposit.sendBy })
 })
 
+const mostOf = ({ most }: ConfirmedLeg): Pick<MoveOrder, 'most'> => most === undefined ? {} : { most }
+
 /** The coins a signed transaction with no place in line spends, as its record keeps them. */
 const coinsOf = ({ spends }: SignedTransaction): Pick<LegState, 'spends'> => spends === undefined || spends.length === 0 ? {} : { spends }
 
@@ -221,7 +223,7 @@ async function beginDeposit (deps: ChannelExecutorDeps, signer: MoveSignerDeps, 
   const source = await deps.source(code, payer, signal)
   const move: Move = { kind: 'deposit', to: deposit.to, amount: leg.input.toString(), ...(deposit.memo === undefined ? {} : { memo: deposit.memo }), ...(feeRate === 0 ? {} : { feeRate: String(feeRate) }) }
   await costOf(moneyOf(deps.money, code, payer, signal), [move], source)
-  const signed = await signOverCoins(signer, { code, move, source, payer }, signal)
+  const signed = await signOverCoins(signer, { code, move, source, payer, ...mostOf(input) }, signal)
   checkLeft()
   if (tooLate(deps.now(), sendBy)) throw new LegError('refused', 'the time to send this deposit passed before it was signed')
   return {
@@ -261,7 +263,7 @@ async function beginTransfer (deps: ChannelExecutorDeps, signer: MoveSignerDeps,
   const expected: Expected = { kind: asset.kind, to, amount: amount.toString(), ...(asset.kind === 'token' ? { token: asset.token.contract } : {}) }
 
   const source = await deps.source(code, payer, signal)
-  const order = { code, source, payer, move: { kind: 'transfer', asset: leg.from.asset, to, amount: amount.toString() } as const }
+  const order = { code, source, payer, ...mostOf(input), move: { kind: 'transfer', asset: leg.from.asset, to, amount: amount.toString() } as const }
   await costOf(moneyOf(deps.money, code, payer, signal), [order.move], source)
   const held = (signed: SignedTransaction, line?: { readonly chainId: number, readonly nonce: number }): LegState => ({
     executor: CHANNEL_EXECUTOR_ID,

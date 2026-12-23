@@ -16,7 +16,7 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { letGoBehind } from './payment-holds.js'
-import { prepareLater, standsAsPrepared, stopOfWaitingLeg } from './prepare-later.js'
+import { mostOf, prepareLater, standsAsPrepared, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
 import type { FeeWait, ParkReason } from './payments-view.js'
 import { afterFailedStart, onlyAddressHeld, repeatsOf, tellsThePerson } from './runner-attempts.js'
@@ -236,7 +236,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       payment = withSent(payment, at, step, pending)
       return commit(payment)
     }
-    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, waiting: onWait, sent: onSent }), limit.signal)
+    const most = at === 0 ? undefined : mostOf(stored)
+    const attempt = async (payer: Payer): Promise<LegState> => await executor.start(confirmedLeg({ leg: stored.leg, prepared, destination: stored.destination, payer, ...(most === undefined ? {} : { most }), waiting: onWait, sent: onSent }), limit.signal)
     let held: LegState
     try {
       try {

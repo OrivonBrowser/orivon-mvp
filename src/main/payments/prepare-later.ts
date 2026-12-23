@@ -62,9 +62,17 @@ export function standsAsPrepared (deps: PrepareDeps, payment: StoredPayment, ind
   return stored.leg.expiresAt > deps.now() && deps.facilitatorFor(stored.leg.facilitator, payment.payer)?.holds?.(stored.leg, stored.destination) !== false
 }
 
+/** The most the network may ask for a later leg, as the plan fixed it. A record of an earlier version holds the fee the leg was priced at, whose margin stands for it. */
+export function mostOf ({ most, leg }: StoredLeg): bigint | undefined {
+  if (most !== undefined) return BigInt(most)
+  return leg.networkFee === undefined ? undefined : withLaterLegMargin(leg.networkFee.amount)
+}
+
 /** Whether a deposit asks more of the network than the plan kept back for the leg: its rate is the facilitator's word, and no sheet is left to show it on. */
-const pastReserve = (shown: Leg, prepared: PreparedLeg): boolean =>
-  prepared.networkFee !== undefined && shown.networkFee !== undefined && prepared.networkFee.amount > withLaterLegMargin(shown.networkFee.amount)
+function pastReserve (stored: StoredLeg, prepared: PreparedLeg): boolean {
+  const most = mostOf(stored)
+  return prepared.networkFee !== undefined && most !== undefined && prepared.networkFee.amount > most
+}
 
 /** Whether the leg is one an earlier version kept without the contracts its quote named: nothing says which ones it was scored by. */
 const keptUnnamed = (leg: Leg): boolean => leg.contracts === undefined && leg.target !== undefined && leg.mechanism !== 'transfer'
@@ -116,7 +124,7 @@ async function prepareOnce (deps: PrepareDeps, facilitator: Facilitator, payment
     if (error instanceof PayeeRefused) return stop('check-failed')
     return error instanceof QuoteForgotten ? FORGOTTEN : stop('quote-unavailable', true)
   }
-  if (pastReserve(stored.leg, prepared)) return stop('quote-unavailable', true)
+  if (pastReserve(stored, prepared)) return stop('quote-unavailable', true)
   // A price that moved, or a facilitator that answers low, never lowers what the payee is paid: the last leg owes the output the person
   // confirmed and any other the input the next leg was quoted to take in, and a leg that falls short ends here with the earlier legs' funds in the wallet.
   const next = payment.legs[index + 1]

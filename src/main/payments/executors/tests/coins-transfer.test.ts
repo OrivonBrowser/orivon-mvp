@@ -30,6 +30,17 @@ describe('a Bitcoin transfer', () => {
     expect(r.btc.world.sent).toHaveLength(0)
   })
 
+  it('is not signed when its transaction costs more than the leg may, and is at just that', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE)
+    const free = readSignedBitcoinTransaction(Uint8Array.from(Buffer.from((await r.executor().start(leg, r.signal)).signedHex, 'hex')))
+    const paid = BigInt(r.btc.world.coins.reduce((sum, coin) => sum + coin.sats, 0)) - (free?.outputs.reduce((sum, output) => sum + output.amount, 0n) ?? 0n)
+    expect(paid).toBeGreaterThan(0n)
+    await expect(r.executor().start(confirmedLeg({ ...leg, most: paid - 1n }), r.signal)).rejects.toMatchObject({ problem: 'too-high' })
+    expect(r.btc.world.signs).toBe(1)
+    expect((await r.executor().start(confirmedLeg({ ...leg, most: paid }), r.signal)).phase).toBe('signed')
+  })
+
   it('advance after a crash between sign and broadcast signs nothing and broadcasts identical bytes', async () => {
     const r = rig()
     const before = await r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)

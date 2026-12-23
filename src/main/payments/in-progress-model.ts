@@ -31,6 +31,8 @@ export interface StoredLeg {
   readonly destination: string
   /** The person's own address a failed leg comes back to, for a facilitator that is told one when the leg is prepared. */
   readonly refund?: string
+  /** The most the network may ask for the leg, in units of the coin it is paid from: set on a leg after the first that is paid from coins, at the fee the plan read with the margin of a later leg, and never moved by a later quote. */
+  readonly most?: string
   readonly prepared?: PreparedLeg
   readonly state: RunState
   /** The executor's state, which holds the signed bytes from the moment the leg is `broadcast`. */
@@ -279,6 +281,8 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (leg === undefined || typeof destination !== 'string' || !(ADDRESS.test(destination) || INVOICE.test(destination)) || !RUN_STATES.includes(state as never) || !natural(value['since'])) return undefined
   const refund = value['refund']
   if (refund !== undefined && (typeof refund !== 'string' || !ADDRESS.test(refund))) return undefined
+  const most = value['most']
+  if (most !== undefined && unitsOf(most) === undefined) return undefined
   const prepared = value['prepared'] === undefined ? undefined : readPrepared(value['prepared'])
   if (value['prepared'] !== undefined && prepared === undefined) return undefined
   const held = value['held'] === undefined ? undefined : readHeld(value['held'], knownExecutors)
@@ -295,7 +299,7 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (signed && held === undefined) return undefined
   if ((runState === 'quoted' || runState === 'awaiting-signature') && held !== undefined) return undefined
   if (runState !== 'quoted' && runState !== 'failed' && prepared === undefined) return undefined
-  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
+  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(most === undefined ? {} : { most: most as string }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
 }
 
 export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {

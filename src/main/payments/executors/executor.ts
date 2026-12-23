@@ -51,6 +51,11 @@ export interface ConfirmedLeg {
   readonly destination: string
   readonly payer: Payer
   /**
+   * The most the network may ask for the transaction of a leg after the first, fixed when the person confirmed: a leg that is one transaction and would cost more is not signed. A leg of several calls
+   * is held to its own (`planned-steps.ts`).
+   */
+  readonly most?: bigint
+  /**
    * Told `true` while the leg waits for an earlier payment from its address to go through and `false` when it stops, so the runner words the leg's state meanwhile.
    * `holder` is the id of the transaction that holds the address, when the ledger knows it, so the words can name the payment.
    */
@@ -313,7 +318,7 @@ export const FEE_UNREADABLE_WORDS = 'the network fee could not be read'
 export const FEE_TOO_HIGH_WORDS = 'the network asks a fee above what Orivon pays'
 
 /**
- * The refusal, before any transaction of the leg, for a network fee that could not be read (`unreadable`) or that is above the bound Orivon pays (`too-high`). The runner
+ * The refusal, before any transaction of the leg, for a network fee that could not be read (`unreadable`) or that is above the bound Orivon pays or the most the leg may cost (`too-high`). The runner
  * ends a first leg for it as for any check that failed, and waits with a later leg, whose earlier legs have moved the funds, so the person can try again or wait for the fee to fall.
  */
 export class FeeOutOfBounds extends LegError {
