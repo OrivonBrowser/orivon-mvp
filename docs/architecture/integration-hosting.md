@@ -341,7 +341,7 @@ floors are the core's (`src/standards/floors.ts`); no module, provider or agent 
 Crypto, which may declare none; it is typed to the operations that open traffic. It is a way to ask: each connection and each name lookup is the broker's check of the
 patterns the principal was granted, as a site's is, so a declaration that declares no socket kind has no `net` and reaches nothing. A type that declares none (a logic type such as
 account, crypto, address list, payment, name resolution, library, standard or AI agent, unless it declares one) has no way out but
-codes, and its session refuses every request that is not its own bundle. An AI agent that is not the one in use has no host at all. The agent that comes with the browser is held to the same seal: its files are served from the bundle embedded in the browser, through the same handler, to a session that refuses every other request. The person's route for the
+codes, and its session refuses every request that is not its own bundle. An AI agent that is not the one in use has no host at all. The agent Orivon pre-installs is held to the same seal, as any package is. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
 
 The page's own `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` in that host are the routed ones
