@@ -7,13 +7,18 @@ import { WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/pri
 import type { AccountProvider, CallScope } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
-import type { PinnedKey, ReadKey } from '../../wallet/btc/own-scripts.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { isOwnSend, rootOf } from './asking-place.js'
 import type { NeedsSetupNotice } from './needs-setup-notice.js'
 import { OWN_SEND_CODES } from './send-book.js'
 import type { WalletService } from './wallet-service.js'
+
+/** The public key an Account holds at a path, asked with a scheme; null when it will not say. */
+export type ReadKey = (scheme: string, path: string) => Promise<Uint8Array | null>
+
+/** A key this call already asked the Account for: the key it gave, null when it gave none, undefined when it was never asked. Reading it asks nobody. */
+export type PinnedKey = (scheme: string, path: string) => Uint8Array | null | undefined
 
 export interface Session {
   readonly parties: ServedParties
