@@ -9,11 +9,9 @@ import { BTC_KEY } from './rig-keys.js'
 import type { Facilitator } from '../../../../payments/facilitator.js'
 import { directExecutor, transferFacilitator, TRANSFER_ID } from '../../../../packages/wallet/transfer/tests/transfer-facilitator.js'
 import type { AssetRef, LegRequest } from '../../../../payments/types.js'
-import { encodeAddress } from '../../../../packages/coin-lib/btc/btc-address.js'
-import { readSignedBitcoinTransaction } from '../../../../packages/coin-lib/btc/btc-signed.js'
-import { funding } from '../../../../packages/coin-lib/btc/tests/psbt-fixtures.js'
-import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../packages/coin-lib/btc/psbt-inspect.js'
-import { TRANSFER_TOPIC } from '../../../../packages/coin-lib/eth/eth-token-calls.js'
+import { funding, readSpendAndPay } from '../../../../../test/support/bitcoin-test-wallet.js'
+import { readSpendingTransaction } from '../../../../../test/support/signed-transactions.js'
+import { TRANSFER_TOPIC } from '../../../../trust/payment-pins.js'
 import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { EthReceipt, EthTransaction } from '../ports.js'
@@ -32,8 +30,8 @@ export const ETH_ADDRESS = account.address
 
 const own = p2wpkh(secp256k1.getPublicKey(BTC_KEY, true))
 const other = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 40), true))
-export const BTC_ADDRESS = encodeAddress(own.script, 'mainnet') ?? ''
-export const BTC_PAYEE = encodeAddress(other.script, 'mainnet') ?? ''
+export const BTC_ADDRESS = own.address ?? ''
+export const BTC_PAYEE = other.address ?? ''
 export const BTC_PAYEE_SCRIPT = other.script
 export const BTC_FUNDS = 1_000_000n
 
@@ -155,7 +153,7 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     confirmations: new Map(), outspends: new Map(), outspendDown: false, outspendReads: 0, sendError: null, declines: false, signInputs: (outpoints) => outpoints
   }
   /** The bytes a node has with no test saying so: of a transaction it shows, and of those that pay the coins the rig begins with. */
-  const taken = (txid: string): Uint8Array | undefined => (world.confirmations.has(txid) ? world.sent.find((raw) => readSignedBitcoinTransaction(raw)?.txid === txid) : undefined) ??
+  const taken = (txid: string): Uint8Array | undefined => (world.confirmations.has(txid) ? world.sent.find((raw) => readSpendingTransaction(raw)?.txid === txid) : undefined) ??
     [...world.salts.values()].map((salt) => funding([{ script: own.script, amount: BTC_FUNDS }], salt)).find((made) => made.txid === txid)?.raw
   const port: BtcPort = {
     address: async () => BTC_ADDRESS,
@@ -189,15 +187,14 @@ export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPo
     bitcoin: async (psbt) => {
       world.signs += 1
       if (world.declines) throw new LegError('declined', 'the person closed the sheet')
-      const read = readPsbt(psbt)
-      const spent = read === null ? [] : viewInputsForFee(read)
+      const { spent, paid } = readSpendAndPay(psbt)
       const tx = new Transaction({ allowUnknownOutputs: true })
       const outpoints: Array<string | undefined> = spent.length === 0 ? [undefined] : world.signInputs(spent.map((view) => view.outpoint))
       for (const [at, outpoint] of outpoints.entries()) {
         const view = spent[at] ?? spent[0]
         tx.addInput({ txid: outpoint?.split(':')[0] ?? '11'.repeat(32), index: Number(outpoint?.split(':')[1] ?? 0), witnessUtxo: { script: own.script, amount: view?.amount ?? BTC_FUNDS } })
       }
-      for (const output of read === null ? [] : viewOutputs(read)) tx.addOutput({ script: output.script, amount: output.amount })
+      for (const output of paid) tx.addOutput({ script: output.script, amount: output.amount })
       tx.sign(BTC_KEY)
       tx.finalize()
       return tx.extract()
