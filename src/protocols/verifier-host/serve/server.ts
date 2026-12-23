@@ -418,7 +418,9 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       // Revalidated every time: a name can point elsewhere tomorrow, and the root CID says whether it has.
       'cache-control': 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
-      etag
+      etag,
+      // A site's own 404 page still says which root has no such path, as `sendError` does: see `loader/fetch/manifest-at-root.ts`.
+      ...(file.status === 404 ? { [CONTENT_ROOT_HEADER]: root } : {})
     }
     const range = file.listing === true || file.status !== undefined ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {

@@ -117,7 +117,9 @@ async function openByRule (opening: Opening, segments: readonly string[], range:
       throw failureOf(error, to)
     }
     // A rewrite honours a range as any file does; an error page is sent whole.
-    const file = await openEntry(opening, entry, target, status === 200 ? range : undefined, `/${target.join('/')}`)
+    // A folder is opened at its slash form, which lists it: the other form's empty answer is for a redirect, which a rewrite never gets.
+    const address = entry.type === 'directory' ? `/${target.map((s) => `${s}/`).join('')}` : `/${target.join('/')}`
+    const file = await openEntry(opening, entry, target, status === 200 ? range : undefined, address, true)
     return { ...file, rewritten: true, ...(status !== 200 && { status }) }
   } catch (error) {
     if (error instanceof RedirectsError) throw new SiteFileError(`${REDIRECTS_FILE}: ${error.message}`)
@@ -152,7 +154,8 @@ function contentOf (opening: Opening, entry: UnixFSEntry & { type: 'file' | 'raw
     : (async function * () { if (Number(entry.size) > 0) yield (node as Uint8Array).subarray(start, end + 1) })()
 }
 
-async function openEntry (opening: Opening, found: UnixFSEntry, segments: readonly string[], range: GatherRange | undefined, pathname: string): Promise<GatheredFile> {
+/** `elsewhere`: the content is answered at another address than its own, so a listing's links cannot be relative. */
+async function openEntry (opening: Opening, found: UnixFSEntry, segments: readonly string[], range: GatherRange | undefined, pathname: string, elsewhere = false): Promise<GatheredFile> {
   const { source, root, budget, signal, onRefusal, store, memory } = opening
   let entry = found
   let served = segments
@@ -167,7 +170,7 @@ async function openEntry (opening: Opening, found: UnixFSEntry, segments: readon
         if (!pathname.endsWith('/')) return listingOf(new Uint8Array(0), segments)
         const deadline = AbortSignal.any([signal, AbortSignal.timeout(source.limits.listingBudgetMs ?? LISTING_BUDGET_MS)])
         const listing = await listDirectory(async (walk) => await entryAt(root, segments, walk, deadline) as UnixFSDirectory, segments, blockstoreFor(source, budget, deadline, onRefusal), deadline, signal)
-        return listingOf(renderDirectoryPage(listing), segments)
+        return listingOf(renderDirectoryPage(listing, elsewhere), segments)
       }
     } catch (error) {
       throw failureOf(error, pathname)

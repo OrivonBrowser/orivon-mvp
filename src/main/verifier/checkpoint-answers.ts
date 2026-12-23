@@ -112,7 +112,7 @@ export const GRACE_MS = 4_000
 
 /**
  * The answers of `asked`, each request made at once: all of them, or, once `enough` holds of those in, those that arrive
- * within `GRACE_MS` more. A server in `laggards` (it did not answer last time) is not waited for once `enough` holds.
+ * within `GRACE_MS` more. A server in `laggards` (it gave nothing to an earlier request of this attempt) is not waited for once `enough` holds.
  * One left out keeps running and its answer is dropped. `ask` never rejects.
  */
 export async function collect<T> (asked: readonly string[], ask: (server: string) => Promise<T>, enough: (answers: ReadonlyMap<string, T>) => boolean, laggards: ReadonlySet<string> = new Set()): Promise<ReadonlyMap<string, T>> {
