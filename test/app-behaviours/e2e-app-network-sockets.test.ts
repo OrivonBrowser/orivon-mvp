@@ -11,14 +11,14 @@ import type { Socket as UdpSocket } from 'node:dgram'
 import { connect } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, grantApp, startAppServer } from './app-behaviour-support.js'
 import type { AppServer } from './app-behaviour-support.js'
-import type { TcpListen, UdpBurst, UdpRefusal, UdpRoundTrip } from './network-sockets-entry.js'
+import type { LocalAddresses, TcpListen, TtlSends, UdpBurst, UdpRefusal, UdpRoundTrip } from './network-sockets-entry.js'
 import { waitForPageGlobal } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
@@ -78,6 +78,8 @@ interface Entry {
   readonly refusal: UdpRefusal
   readonly bindForBurst: number
   readonly burstReceived: UdpBurst
+  readonly ttlSends: TtlSends
+  readonly localAddresses: LocalAddresses
   readonly listenAnywhere: TcpListen
   readonly close: undefined
 }
@@ -195,6 +197,38 @@ it('[app:udp-burst-waits-for-a-busy-browser] datagrams that arrive together whil
     }
   })
   expect(await call(view, 'burstReceived')).toEqual({ received: count })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:udp-datagram-takes-a-ttl] a datagram that names a ttl is delivered, one naming a ttl outside 1 to 255 is not sent and is reported as invalid, and the socket keeps working', async () => {
+  const echo = await startEcho()
+  echoes.push(echo)
+  const peer = `127.0.0.1:${String(echo.port)}`
+  const view = await openApp('udp-ttl',
+    { net: { udp: { bind: { local: [BIND_RANGE] }, send: [peer] } } },
+    [{ capability: 'udp.bind.local', patterns: [BIND_RANGE] }, { capability: 'udp.send', patterns: [peer] }])
+  const result = await call(view, 'ttlSends', echo.port)
+  expect(result.error, JSON.stringify(result)).toBeUndefined()
+  expect(result.refusal).toEqual({ address: '127.0.0.1', port: echo.port, code: 'invalid' })
+  expect(result.replies).toEqual(['low', 'plain'])
+  expect(echo.received(), 'the refused datagram never left').toBe(2)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:local-addresses-need-a-network-bind] under a udp.bind.network grant a page reads the IPv4 addresses of this computer, loopback left out, and nothing else about its network cards; with only a local bind grant it is denied', async () => {
+  const expected = [...new Set(Object.values(networkInterfaces()).flatMap((list) => list ?? [])
+    .filter((entry) => !entry.internal && entry.family === 'IPv4').map((entry) => entry.address))].sort()
+  const network = await openApp('addresses-network',
+    { net: { udp: { bind: { network: [BIND_RANGE] } } } },
+    [{ capability: 'udp.bind.network', patterns: [BIND_RANGE] }])
+  const told = await call(network, 'localAddresses')
+  expect(told.code, JSON.stringify(told)).toBeUndefined()
+  const entries = (told.addresses ?? []) as ReadonlyArray<{ address: string }>
+  expect(entries.map((entry) => entry.address).sort()).toEqual(expected)
+  for (const entry of entries) expect(Object.keys(entry).sort()).toEqual(['address', 'family'])
+
+  const local = await openApp('addresses-local',
+    { net: { udp: { bind: { local: [BIND_RANGE] } } } },
+    [{ capability: 'udp.bind.local', patterns: [BIND_RANGE] }])
+  expect(await call(local, 'localAddresses')).toEqual({ code: 'denied' })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:tcp-listen-any-interface-accepts-connections] net.createServer().listen(0) with no host under a network listen grant gets a port in the granted range on every interface and accepts a connection from another program', async () => {
