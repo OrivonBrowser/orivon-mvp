@@ -12,6 +12,8 @@ const PART = '='
 /** One string for `-Command`; it holds no double quote, which the command line would need escaped. */
 export const REGISTRY_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
+  // Only Windows PowerShell's own modules: another PowerShell's folders inherited here slow the search for a cmdlet, or answer it.
+  "$env:PSModulePath = $PSHOME + '\\Modules'",
   'function show($path, $names) {',
   "  $key = 'Registry::' + $path",
   '  if (-not (Test-Path -LiteralPath $key)) { return }',

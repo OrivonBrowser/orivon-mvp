@@ -41,5 +41,6 @@ reading stands in, since a script turned on since, or one that answers `DIRECT` 
 a key that is not there; the Internet Settings key is there for every user, so that answer, like a `reg.exe` that cannot start, has
 `powershell.exe` (absolute path, no profile, `-Command`, which needs no execution policy) read the same values through its registry
 provider and print them as `reg query` would (`read-windows-script.ts`). The script keeps to what constrained language mode allows. It
-runs only then, with the 10 seconds of a second read since PowerShell starts slowly, and never for a `reg.exe` that only took too long.
+runs only then, with a minute to answer since PowerShell starts slowly (a name asked for meanwhile still waits at most twenty seconds),
+and never for a `reg.exe` that only took too long. It looks for its cmdlets in its own modules folder alone.
 Where neither can read, the settings are `unreadable`.

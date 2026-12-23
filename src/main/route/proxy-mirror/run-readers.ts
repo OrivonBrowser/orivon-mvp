@@ -14,6 +14,8 @@ import type { SystemSettings } from './settings-source.js'
 export const READ_TIMEOUT_MS = 3_000
 /** What the read made again at once after a failed one may take. */
 export const PATIENT_READ_TIMEOUT_MS = 10_000
+/** What PowerShell may take where it stands in for `reg.exe`. Provisional: it has taken over ten seconds on a Windows runner; the log's line for how long it took settles it. */
+export const STAND_IN_TIMEOUT_MS = 60_000
 const MOST_OUTPUT_BYTES = 1_048_576
 
 /** A program that failed. `exitCode` is the program's own; undefined when it never started or was killed for taking too long, which `timedOut` tells apart. */
@@ -72,6 +74,14 @@ async function registryQuery (run: CommandRunner, reg: string, key: string, valu
 }
 
 const saidOfPowerShell = new Set<string>()
+let saidHowLong = false
+
+/** Says in the log, once, that PowerShell read the settings and how long it took. */
+function noteStoodIn (ms: number): void {
+  if (saidHowLong) return
+  saidHowLong = true
+  console.info(`[route] proxy settings: reg.exe could not be used; PowerShell read them in ${String(ms)} ms`)
+}
 
 /** Says in the log, once for each way, why PowerShell could not stand in for `reg.exe`; nothing it printed is part of it. */
 function noteNoStandIn (why: string): void {
@@ -108,8 +118,10 @@ export async function readWindowsSettings (run: CommandRunner = runCommand, syst
   }
   try {
     const powershell = win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const started = Date.now()
     const settings = parseWindowsSettings(registryOfScript(await other(powershell, ['-NoProfile', '-NonInteractive', '-NoLogo', '-Command', REGISTRY_SCRIPT])))
     if (settings.kind === 'unreadable') noteNoStandIn('printed no settings')
+    else noteStoodIn(Date.now() - started)
     return settings
   } catch (error) {
     noteNoStandIn(failureWords(error))
