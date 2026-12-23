@@ -1,6 +1,7 @@
 // A `warm` overlay's view is given back after a minute closed; a `resident` one is never, and a `fresh` one goes at once.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_POPUP } from '../overlay-types.js'
 import type { OverlayDef } from '../overlay-types.js'
 
@@ -18,7 +19,7 @@ vi.mock('../overlay-view.js', () => ({
       attach: () => {},
       detach: () => {},
       hide: () => {},
-      setBounds: () => {},
+      setBounds: drawsAtOnce(spec),
       focusWhenReady: () => {},
       send: () => {},
       refreshBackground: () => {},

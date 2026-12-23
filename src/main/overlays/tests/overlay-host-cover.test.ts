@@ -2,6 +2,7 @@
 // popup however it was shown, and is not a popup.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_BAR, CLOSE_LIKE_POPUP } from '../overlay-types.js'
 import type { OverlayDef } from '../overlay-types.js'
 
@@ -20,7 +21,7 @@ vi.mock('../overlay-view.js', () => ({
       detach: () => {},
       hide: () => {},
       reshow: () => { reshown.push(view.name) },
-      setBounds: (bounds: unknown) => { view.bounds = bounds },
+      setBounds: drawsAtOnce(spec, (bounds) => { view.bounds = bounds }),
       focusWhenReady: () => {},
       send: () => {},
       refreshBackground: () => {},
