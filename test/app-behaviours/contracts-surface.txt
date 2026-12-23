@@ -198,6 +198,23 @@ export interface PageDoor {
   readonly codes?: readonly StandardCode[]
   readonly declined: PageDoorError
   readonly absent: PageDoorError
+  readonly quiet?: PageDoorQuiet
+}
+export interface PageDoorQuiet {
+  readonly answers?: Readonly<Record<string, QuietAnswer>>
+  readonly unknown?: PageDoorError
+  readonly malformed?: PageDoorError
+  readonly left?: { readonly events: readonly { readonly name: string, readonly value: unknown }[], readonly told: Readonly<Record<string, unknown>> }
+}
+export type QuietAnswer =
+  | { readonly value?: unknown, readonly told?: Readonly<Record<string, unknown>>, readonly disconnects?: true }
+  | { readonly error: PageDoorError }
+  | { readonly read: QuietRead, readonly told?: string }
+  | { readonly read: QuietRead, readonly named: string, readonly value: unknown, readonly error: PageDoorError }
+export interface QuietRead {
+  readonly code: StandardCode
+  readonly fn: string
+  readonly as: 'number' | 'decimal' | '0x-hex'
 }
 export interface PageDoorError {
   readonly code: string | number
@@ -428,7 +445,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorError, SignedSend } from './crypto-integration.js'
+export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorError, PageDoorQuiet, QuietAnswer, QuietRead, SignedSend } from './crypto-integration.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 export type {
   AccountAlgorithm,
