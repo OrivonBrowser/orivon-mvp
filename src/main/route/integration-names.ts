@@ -28,11 +28,21 @@ function guardedProvider (provider: RouteProvider, refuse: (host: string) => voi
   }
 }
 
-/** `routeFor`, whose routes refuse every name `refused` says the route of `key` is not to be handed. The route is read, and wrapped, on every call, as the broker reads it. */
+/**
+ * `routeFor`, whose routes refuse every name `refused` says the route of `key` is not to be handed. The route is read on every call, as the broker reads it, and a key is handed the same object for as long as its
+ * route is the same one: a UDP socket keeps its channel for as long as that is so (`../../broker/capabilities/net-udp-route.ts`), and would open one for each datagram otherwise.
+ */
 export function withoutNames (routeFor: RouteFor, refused: (key: string, host: string) => boolean): RouteFor {
+  /** What each key was handed for a route, which several may share. */
+  const handed = new WeakMap<Route, Map<string, Route>>()
   return (key) => {
     const route: Route | undefined = routeFor(key)
-    return route === undefined ? undefined : { ...route, provider: guardedProvider(route.provider, (host) => { if (refused(key, host)) throw unresolved(host) }) }
+    if (route === undefined) return undefined
+    let byKey = handed.get(route)
+    if (byKey === undefined) handed.set(route, byKey = new Map())
+    let guarded = byKey.get(key)
+    if (guarded === undefined) byKey.set(key, guarded = { ...route, provider: guardedProvider(route.provider, (host) => { if (refused(key, host)) throw unresolved(host) }) })
+    return guarded
   }
 }
 
