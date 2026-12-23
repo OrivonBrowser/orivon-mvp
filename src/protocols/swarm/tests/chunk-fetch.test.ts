@@ -56,6 +56,26 @@ describe('ChunkSource.get', () => {
     expect(refusals.map((r) => r.source).sort()).toEqual([A, B])
   })
 
+  it('stays unverifiable while the endpoint that forged the chunk sits out and the rest do not have it', async () => {
+    let now = 0
+    const { deps: base, one, two, swarm } = setup()
+    const deps: ChunkDeps = { ...base, pool: new GatewayPool([A, B], 6, () => now) }
+    swarm.empty.add(B)
+    swarm.tamper(one, [A])
+    await expect(new ChunkSource(deps).get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
+    const refusals: Refusal[] = []
+    swarm.requests.length = 0
+    await expect(new ChunkSource(deps).get(one, signal, (r) => { refusals.push(r) })).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    expect(swarm.requests.some((url) => url.startsWith(A))).toBe(false)
+    expect(refusals).toEqual([{ source: A, resource: one }])
+    // A chunk it forged nothing about is only missing from the ones that were asked.
+    swarm.empty.add(A)
+    await expect(new ChunkSource(deps).get(two, signal, () => {})).rejects.toMatchObject({ failure: 'unavailable' })
+    // Once it is asked again, its new answer stands.
+    now += QUARANTINE_MS
+    await expect(new ChunkSource(deps).get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+
   it('is unavailable when no endpoint has the chunk', async () => {
     const { deps, one, swarm } = setup()
     swarm.empty.add(A).add(B)
