@@ -92,13 +92,14 @@ function blobOf (entry: Entry): Blob | 'empty' | undefined {
   return { flags: bytes.readUInt32LE(8), proxy: proxy.trim(), bypass, script: script.trim() }
 }
 
-/** The manual proxy of the form Chromium reads: the values when a `ProxyEnable` value says something (on, or off beside a `ProxyServer`), else the blob. */
+/** The manual proxy of the form Chromium reads: the values when `ProxyEnable` is on; the blob when there is no `ProxyEnable`, or it is off with no `ProxyServer` and no `AutoDetect` of 0; else none. */
 function manualOf (values: Map<string, Entry>, blob: Blob | undefined): { readonly server: string, readonly bypass: string } | undefined {
   const enable = dword(values.get('proxyenable'))
   if (enable !== undefined) {
     const server = text(values.get('proxyserver'))
     if (enable !== 0) return { server, bypass: text(values.get('proxyoverride')) }
-    if (server !== '') return undefined
+    // Off, with no server named: the blob still counts, unless detection is switched off by its value.
+    if (server !== '' || dword(values.get('autodetect')) === 0) return undefined
   }
   return blob !== undefined && (blob.flags & PROXY) !== 0 ? { server: blob.proxy, bypass: blob.bypass } : undefined
 }
@@ -119,10 +120,10 @@ export function parseWindowsSettings (registry: WindowsRegistry): SystemSettings
     const script = text(values.get('autoconfigurl')) || (blob !== undefined && (blob.flags & SCRIPT) !== 0 ? blob.script : '')
     if (script !== '') return { kind: 'script', url: script }
     const manual = manualOf(values, blob)
-    if (manual !== undefined && manual.server !== '') {
-      return { kind: 'manual', proxyRules: manual.server, exceptions: manual.bypass.split(OVERRIDE_SEPARATORS).filter((entry) => entry !== '') }
-    }
     const detect = (dword(values.get('autodetect')) ?? 0) !== 0 || (blob !== undefined && (blob.flags & DETECT) !== 0)
+    if (manual !== undefined && manual.server !== '') {
+      return { kind: 'manual', proxyRules: manual.server, exceptions: manual.bypass.split(OVERRIDE_SEPARATORS).filter((entry) => entry !== ''), ...(detect ? { detect: true } : {}) }
+    }
     return { kind: detect ? 'detect' : 'none' }
   } catch (error) {
     if (error instanceof NotCarried) return { kind: 'unsupported' }

@@ -42,7 +42,7 @@ const SCRIPT_CALL_MS = 35_000
 const SYSTEM: SystemProxyConfig = { mode: 'system' }
 
 /** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. */
-type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'] } | 'kept'
+type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly codeFree?: boolean } | 'kept'
 /** How a copy answered against Chromium's own: the same, otherwise, or a question that got no answer. */
 type Verdict = 'agrees' | 'differs' | 'unanswered'
 
@@ -93,6 +93,16 @@ export interface ProxyMirror {
 
 const STAY_REASON: Readonly<Record<Exclude<SystemSettings['kind'], 'manual' | 'script'>, MirrorReason>> = {
   none: 'no-proxy', detect: 'detect', unsupported: 'unsupported', unreadable: 'unreadable'
+}
+
+/**
+ * Whether settings no copy is made of still name no script and no search for one, so that asking the system's session about a
+ * name runs no code of the system's: manual servers without detection, and what GNOME and KDE give that cannot be carried, which
+ * comes only from their manual and environment modes (`system-code.ts` adds the environment's own script).
+ */
+function codeFree (source: SettingsSourceName, settings: SystemSettings): boolean {
+  if (settings.kind === 'manual') return settings.detect !== true
+  return settings.kind === 'unsupported' && (source === 'gnome' || source === 'kde')
 }
 
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
@@ -192,7 +202,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         if (current.kind === 'unreadable') countFailure(true)
       }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
-      if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind }
+      if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind, codeFree: codeFree(deps.source, current) }
       // A difference that stays means Chromium's session may hold another text than the fetch did: it is made to read the script again.
       if (current.kind === 'script' && attempt === 1) {
         if (!passFetched && !passReloaded) await updateScript(current.url, true)
@@ -207,7 +217,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (verdict === 'agrees') return { config, reason: 'copied', mode: current.kind }
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
     }
-    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual' }
+    // Both reads must say it: the second may have found what the first did not.
+    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', codeFree: codeFree(deps.source, settings) && codeFree(deps.source, current) }
   }
 
   /** The config for the script fetched from `url`, or undefined when none was fetched. */
@@ -293,7 +304,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       readGeneration += 1
       countFailure(settings.kind === 'unreadable')
       // The sessions that follow the system are put on its config only at the end of the pass, and the pass may wait on a script's fetch: until then the guard reads what the read found, where that may run code and the status said it did not.
-      if (applied === SYSTEM && settings.kind !== 'none' && settings.kind !== status.mode) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
+      if (applied === SYSTEM && settings.kind !== 'none' && (settings.kind !== status.mode || (status.codeFree === true && !codeFree(deps.source, settings)))) interim = { source: deps.source, mode: settings.kind, state: 'system', reason: 'starting' }
       return await settle(read, settings)
     } finally {
       interim = undefined
@@ -338,7 +349,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     answersQuietUntil = inputs === lastInputs && answers !== lastAnswers ? Date.now() + ANSWERS_QUIET_MS : 0
     lastInputs = inputs
     lastAnswers = answers
-    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.config === SYSTEM ? 'system' : 'mirrored', reason: outcome.reason }
+    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.config === SYSTEM ? 'system' : 'mirrored', reason: outcome.reason, ...(outcome.codeFree === true ? { codeFree: true } : {}) }
     const publish = (): void => {
       if (JSON.stringify(next) !== JSON.stringify(status)) log(`[route] system proxy: ${next.state === 'mirrored' ? 'copied' : 'left to the system'} (${next.source}, ${next.mode}, ${next.reason})`)
       status = next

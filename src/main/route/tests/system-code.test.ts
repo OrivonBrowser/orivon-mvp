@@ -22,6 +22,13 @@ describe('whether the system\'s settings may run code on a name', () => {
     expect(settingsMayRunCode(status({ mode: 'script', reason: 'unfetched', probe: 'direct' }), {}), 'a script is never excused by what the probe answers').toBe(true)
   })
 
+  it('run nothing for settings no copy is made of that name no script and no search, but for the environment a desktop may fall back to', () => {
+    const free = (source: MirrorStatus['source']): MirrorStatus => status({ source, mode: 'manual', reason: 'disagrees', codeFree: true })
+    for (const source of ['windows', 'macos', 'gnome', 'kde'] as const) expect(settingsMayRunCode(free(source), {}), source).toBe(false)
+    expect(settingsMayRunCode(free('windows'), { auto_proxy: '' })).toBe(false)
+    for (const source of ['gnome', 'kde'] as const) expect(settingsMayRunCode(free(source), { auto_proxy: '' }), source).toBe(true)
+  })
+
   it('does for automatic detection, unless the mirror\'s own question about an ordinary address was answered DIRECT after the settings were last read', () => {
     const detecting = (facts: Partial<MirrorStatus>): MirrorStatus => status({ mode: 'detect', reason: 'detect', ...facts })
     expect(settingsMayRunCode(detecting({ probe: 'direct' }), {}), 'direct').toBe(false)

@@ -162,9 +162,19 @@ describe('a manual proxy', () => {
     expect(world.reads).toBe(2)
     expect(world.applied).toBe(0)
     expect(mirror.config()).toEqual({ mode: 'system' })
-    expect(mirror.status()).toEqual({ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees' })
+    expect(mirror.status()).toEqual({ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees', codeFree: true })
     expect(lines).toEqual(['[route] system proxy: left to the system (gnome, manual, disagrees)'])
     mirror.stop()
+  })
+
+  it('says no code of the system\'s can run only where the settings name no script and no search for one', async () => {
+    for (const [settings, free] of [[{ ...MANUAL, detect: true }, undefined], [{ kind: 'unsupported' }, true]] as const) {
+      const { mirror, world } = setup({ settings })
+      world.corrupt = (url) => url === 'https://example.com/' ? 'DIRECT' : undefined
+      await mirror.start()
+      expect(mirror.status().codeFree, settings.kind).toBe(free)
+      mirror.stop()
+    }
   })
 
   it('is applied when the second read, taken at once, is the one the copy answers like', async () => {
@@ -490,7 +500,7 @@ describe('what the guard reads while a pass is still deciding', () => {
     world.settings = MOVED
     await mirror.refresh()
     expect(world.applied, 'the sessions went back to the system\'s config').toBe(2)
-    expect(seen).toEqual([{ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees' }])
+    expect(seen).toEqual([{ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees', codeFree: true }])
     mirror.stop()
   })
 

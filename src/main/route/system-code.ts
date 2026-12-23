@@ -20,12 +20,14 @@ function environmentNamesScript (env: Environment): boolean {
 /**
  * Whether the system's settings, as the mirror last found them, may run code of the system's own on a name. Anything the mirror
  * could not tell counts as code: a read that failed, settings it cannot carry, a first read not yet made, and a manual proxy
- * (the readers report one even where the system also looks for a script beside it, so a session that holds no copy of it may be
- * asked under that search). Automatic detection counts as code unless the mirror's own question about ordinary addresses, put to
+ * beside which the system also looks for a script (a session that holds no copy of it may be asked under that search). A manual
+ * proxy with no such search, which no copy agreed with, runs none. Automatic detection counts as code unless the mirror's own question about ordinary addresses, put to
  * Chromium's session on the system's config after the settings were last read, was answered DIRECT: a search that finds no script
  * leaves nothing to run. A hostile script that answers DIRECT to everything is never noticed that way.
  */
 export function settingsMayRunCode (status: MirrorStatus, env: Environment): boolean {
+  // Settings no copy is made of that name no script and no search (`codeFree`). GNOME's and KDE's may still give Chromium nothing, which has it read the environment.
+  if (status.codeFree === true) return (status.source === 'gnome' || status.source === 'kde') && environmentNamesScript(env)
   switch (status.mode) {
     // Where the desktop gave Chromium no proxy it reads the environment: KDE with none set, and GNOME's manual mode with no server (read as none too). The environment's own reader says exactly what `auto_proxy` came to, and none is nothing.
     case 'none': return (status.source === 'gnome' || status.source === 'kde') && environmentNamesScript(env)

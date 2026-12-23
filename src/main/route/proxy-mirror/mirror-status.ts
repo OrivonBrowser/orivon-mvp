@@ -32,6 +32,8 @@ export interface MirrorStatus {
   readonly reason: MirrorReason
   /** Only where `mode` is `detect`: the one fact that tells a search for a script that finds none from one that may find a script. */
   readonly probe?: MirrorProbe
+  /** The settings are no copy and yet name no script and no search for one. */
+  readonly codeFree?: true
 }
 
 const NOT_STARTED: MirrorStatus = { source: 'none', mode: 'unknown', state: 'system', reason: 'starting' }
