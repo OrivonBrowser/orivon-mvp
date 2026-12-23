@@ -1,11 +1,12 @@
 // What the person gave a built-in row that an earlier build ran under a principal of its own goes to the row that took it over (a packet's
-// `BuiltInCarry`), once, when that row is there: what they did not allow is not allowed to it, the daily limits they set stay, and the mode they chose
-// for an agent moves with it. The row's switch and private windows choice are carried with the other rows' modes (`registry-assembly.ts`).
+// `BuiltInCarry`), once, when that row is there: what they allowed it is allowed and nothing else is, with the daily limits they set and the providers they chose for it alone, and the
+// mode they chose for an agent moves with it. The row's switch and private windows choice are carried with the other rows' modes (`registry-assembly.ts`).
 //
 // The earlier record is what says a move is still owed: it is deleted only once the new record and the ledger say what it said, so a move that
 // could not be written is made again at the next start. A row the person was never asked about starts as any added row does. No Electron.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
+import type { Integration } from '../../contracts/index.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { SubsystemContext } from '../registry.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -24,35 +25,46 @@ export interface BuiltInCarryDeps {
   readonly log: (message: string) => void
 }
 
-/** `record` narrowed to what `earlier` holds: nothing the person did not allow before is allowed to the row that took over. */
-export function narrowedTo (record: IntegrationGrant, earlier: IntegrationGrant): IntegrationGrant {
-  const uses = record.uses.flatMap((use) => {
-    const groups = use.groups.filter((group) => earlier.uses.find((each) => each.code === use.code)?.groups.includes(group) === true)
-    return groups.length === 0 ? [] : [{ code: use.code, groups }]
+/**
+ * `record`, the new row's as its package drew it, with the person's answers of `earlier` in place of the drawn ones: of each code `declaration` may do without, the groups they allowed the earlier
+ * row, and none of a code they allowed it nothing of. A code it cannot do without keeps what it was given.
+ */
+export function carriedInto (record: IntegrationGrant, earlier: IntegrationGrant, declaration: Integration): IntegrationGrant {
+  const groupsOf = (from: IntegrationGrant, code: string): readonly string[] => from.uses.find((use) => use.code === code)?.groups ?? []
+  const declared = declaration.uses ?? []
+  const uses = declared.flatMap(({ code, optional }) => {
+    const groups = groupsOf(optional === true ? earlier : record, code)
+    return groups.length === 0 ? [] : [{ code, groups }]
   })
-  const grants = record.grants.map((grant) => grant.optional && earlier.grants.find((each) => each.id === grant.id)?.on === false ? { ...grant, on: false } : grant)
-  return { ...record, uses, grants }
+  const grants = record.grants.map((grant) => grant.optional ? { ...grant, on: earlier.grants.find((each) => each.id === grant.id)?.on ?? grant.on } : grant)
+  const chosen = Object.entries(earlier.providerOverrides).filter(([code]) => declared.some((use) => use.code === code))
+  return { ...record, uses, grants, providerOverrides: { ...record.providerOverrides, ...Object.fromEntries(chosen) } }
+}
+
+/** What the broker holds for `now` becomes what `next` lists, each group with the daily limit the person had set for `was`: a limit is kept only with its row, so a row that holds another is given again. */
+function carryLedger (use: BuiltInCarryDeps['use'], next: IntegrationGrant, was: Principal, now: Principal): void {
+  const limits = use.grantedPrincipal(was)
+  const held = use.grantedPrincipal(now)
+  const wanted = next.uses.flatMap(({ code, groups }) => groups.map((group) => ({ code, group, limit: limits.find((each) => each.code === code && each.group === group)?.dailyBudget })))
+  for (const row of held) {
+    const kept = wanted.find((each) => each.code === row.code && each.group === row.group)
+    if (kept === undefined || kept.limit !== row.dailyBudget) use.revokePrincipal(now, row.code, row.group)
+  }
+  // A group the ledger still holds is left as it is.
+  for (const { code, group, limit } of wanted) use.restorePrincipal(now, code, [group], limit === undefined ? {} : { [group]: limit })
 }
 
 function move (deps: BuiltInCarryDeps, { was, now }: BuiltInCarried): void {
   const { integrations, use } = deps
-  if (!integrations.entries().some((row) => row.principal === now)) return
+  const row = integrations.entries().find((entry) => entry.principal === now)
+  if (row?.declaration === undefined) return
   if (!deps.moveMode(was, now)) return
   const earlier = integrations.grants.get(was)
   const record = integrations.grants.get(now)
   if (earlier === undefined || record === undefined) return
-  const budgets = use.grantedPrincipal(was)
-  const next = narrowedTo(record, earlier)
+  const next = carriedInto(record, earlier, row.declaration)
   integrations.grants.put(next)
-  for (const held of record.uses) {
-    for (const group of held.groups) {
-      const kept = next.uses.find((each) => each.code === held.code)?.groups.includes(group) === true
-      const budget = budgets.find((each) => each.code === held.code && each.group === group)?.dailyBudget
-      if (kept && budget === undefined) continue
-      // Taken back and, when kept, given again with the limit the person had set: the ledger keeps a limit only with its row.
-      if (use.revokePrincipal(now, held.code, group) && kept && budget !== undefined) use.restorePrincipal(now, held.code, [group], { [group]: budget })
-    }
-  }
+  carryLedger(use, next, was, now)
   integrations.grants.delete(was)
   use.forgetPrincipal(was)
 }
