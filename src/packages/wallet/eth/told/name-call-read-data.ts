@@ -3,8 +3,8 @@
 // (`name-call-check.ts`), written in the one layout the strict reader (`../abi-read.ts`) accepts back. Pure; noble only.
 import { concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
 import type { NameCallRead } from '../../../../contracts/integrations.js'
-import { parseSignature, selectorOf } from '../../../../wallet/eth/abi-read.js'
-import type { AbiType, AbiValue } from '../../../../wallet/eth/abi-read.js'
+import { parseSignature, selectorOf } from '../../../coin-lib/eth/abi-read.js'
+import type { AbiType, AbiValue } from '../../../coin-lib/eth/abi-read.js'
 
 const WORD = 32
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/

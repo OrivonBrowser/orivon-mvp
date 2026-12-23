@@ -4,7 +4,7 @@ import { sendAssets } from '../../../main/wallet/send-assets.js'
 import type { SendAsset } from '../../../main/wallet/send-assets.js'
 import { directSupportedAssets, readDirectAsset } from '../../../payments/assets.js'
 import { isPayableCoinType } from '../../../standards/pay-accounts.js'
-import { pinnedToken } from '../../../wallet/eth/tokens.js'
+import { pinnedToken } from '../../coin-lib/eth/tokens.js'
 import { BTC_ASSETS } from '../btc/money/assets.js'
 import { ETH_ASSETS } from '../eth/money/assets.js'
 

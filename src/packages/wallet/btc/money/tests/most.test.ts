@@ -1,8 +1,8 @@
 // The most a payment can carry, held to what `build` makes: `cost` answers it for the planner before there is a payment, and the two are asked here over the same coins. One satoshi under it builds
 // and one over does not, for the shapes a payment has; a payee that is not said is priced as the largest there is.
 import { describe, expect, it } from 'vitest'
-import { SCHNORR_SCHEME } from '../../../../../wallet/keys/secp256k1.js'
-import { BIP84, BIP86, funding, ownAddress, ownScript, publicKeyAt } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { SCHNORR_SCHEME } from '../../../../coin-lib/keys/secp256k1.js'
+import { BIP84, BIP86, funding, ownAddress, ownScript, publicKeyAt } from '../../../../coin-lib/btc/tests/psbt-fixtures.js'
 import { coin, FROM, keys, money, PAIR, PAYEE, world } from './rig.js'
 import type { Coin, World } from './rig.js'
 

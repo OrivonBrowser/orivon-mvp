@@ -5,20 +5,21 @@ import type { AgentMode, CodeHandle } from '../../../../contracts/index.js'
 import { agentFloor } from '../../../../standards/floors.js'
 import type { AgentFloor } from '../../../../standards/floors.js'
 import type { FunctionSpec, StandardModule } from '../../../../standards/module-format.js'
+import { hasOwnSheet } from '../../../../standards/own-sheet.js'
 import type { ToolAsks } from '../modes.js'
 import { refusalOf, refusedByMode, saidOf } from './results.js'
 import type { CallOutcome } from './results.js'
 import { failed } from './site-folder.js'
 import type { Ended, FolderWords } from './site-folder.js'
 
-const FLOORS: readonly AgentFloor[] = ['free', 'gate', 'own-sheet']
+const FLOORS: readonly AgentFloor[] = ['free', 'gate', 'own-sheet', 'each-call']
 const REACH = ['none', 'local', 'network', 'account']
 const widest = <T>(values: readonly T[], order: readonly T[]): T => values.reduce((most, each) => order.indexOf(each) > order.indexOf(most) ? each : most)
 
 /** What the calls `fns` of `module` ask: the strictest floor and the widest effect among them. `asked` is said of them in the modes that ask. */
 export function asksOfFolder (module: StandardModule, fns: readonly string[], base: string, asked: string): ToolAsks {
   const specs = fns.flatMap((fn) => Object.hasOwn(module.functions, fn) ? [module.functions[fn] as FunctionSpec] : [])
-  const floors = specs.map((spec) => agentFloor(module.groups[spec.group]?.section ?? 'write', spec.effect))
+  const floors = specs.map((spec) => agentFloor(module.groups[spec.group]?.section ?? 'write', spec.effect, hasOwnSheet(module, spec.group)))
   return { floor: widest(['gate', ...floors], FLOORS), effect: widest(['local', ...specs.map((spec) => spec.effect)], REACH), base, asked }
 }
 

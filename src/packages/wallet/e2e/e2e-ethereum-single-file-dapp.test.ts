@@ -6,7 +6,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/wallet/e2e/e2e-ethereum-single-file-dapp.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'

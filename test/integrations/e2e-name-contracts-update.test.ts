@@ -14,7 +14,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { dispatcher, describing, FUNCTIONS, SIGNATURES } from '../../src/main/integrations/tests/name-call-world.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -128,7 +128,7 @@ it('[app:name-resolver-declared-contracts-update-reads-nothing-until-confirmed] 
       await call(phased.app, 'install', `${ORIGIN}/`)
       const adding = await waitQuestion(phased.app, 90_000)
       await adding.waitForSelector('.q:not(.arming)')
-      check('the question has the row for the one contract', (await readQuestion(adding)).choices.some((row) => row.startsWith('Reads calls to 1 contract on Ethereum for .fixturens names')))
+      check('the question has the row for the one contract', (await readQuestion(adding)).choices.some((row) => row.startsWith('Reads calls to 1 contract on the main network for .fixturens names')))
       await answerQuestion(phased.app, 'Add to browser')
       check('the resolver is added', await settled(phased.app, 'outcomes') === 'installed')
       check(`it holds the claim function alone (${JSON.stringify(declaredBy(phased.userData))})`, JSON.stringify(declaredBy(phased.userData)) === JSON.stringify([`${REGISTRY}: claim(bytes32)`]))

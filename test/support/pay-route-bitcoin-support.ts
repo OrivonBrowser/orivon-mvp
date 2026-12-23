@@ -7,7 +7,7 @@ import { createEsploraClient } from '../../src/packages/nodes/integration/esplor
 import type { EsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import { PortError } from '../../src/main/payments/executors/ports.js'
 import type { BtcNode as BtcPort, Coin, SignNode as SignPort } from '../../src/main/payments/executors/tests/rig-nodes.js'
-import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
+import { encodeAddress } from '../../src/packages/coin-lib/btc/btc-address.js'
 
 export interface RegtestWallet {
   readonly address: string

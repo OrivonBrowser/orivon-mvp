@@ -2,10 +2,10 @@
 // back is the request's own bytes with only the checked signature written in. An answer that is not the Account's signature is `bad-signature`; what cannot be judged is `failed`.
 import { hex } from '@scure/base'
 import type { AnsweredKey, CryptoOperation, FinishResult, PlainValue } from '../../../wallet/crypto.js'
-import { refundAnswer } from '../../../wallet/btc/answer-checks.js'
-import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
-import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
-import { createSwapRefundCrypto } from '../../../wallet/btc/swap-refund-call.js'
+import { refundAnswer } from '../../coin-lib/btc/answer-checks.js'
+import { readSignedBitcoinTransaction } from '../../coin-lib/btc/btc-signed.js'
+import { readPsbt } from '../../coin-lib/btc/psbt-inspect.js'
+import { createSwapRefundCrypto } from '../../coin-lib/btc/swap-refund-call.js'
 import { createBtcCrypto } from './crypto.js'
 import { keyOf } from './own.js'
 

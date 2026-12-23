@@ -171,7 +171,7 @@ Hardcoded seed / origin / curve → expected public key hex, for both the `"app"
 is the derivation **changing between releases** and silently orphaning every user's identity,
 with no export path to recover from ([`ADR-0003`](../decisions/ADR-0003-local-first-storage.md)).
 
-The wallet's key layer has a table of the same kind, [`src/wallet/keys/key-vectors.json`](../../src/wallet/keys/key-vectors.json),
+The wallet's key layer has a table of the same kind, [`src/packages/coin-lib/keys/key-vectors.json`](../../src/packages/coin-lib/keys/key-vectors.json),
 that holds published values only (BIP-39, BIP-32, BIP-84, BIP-86, NIP-06, BIP-340, RFC 6979), each row naming its source. The wallet
 code reproduces every row, and a module of [`scripts/guards/vectors/`](../../scripts/guards/vectors/) reproduces every row again with `node:crypto`
 alone. `npm run check:vectors` runs every `*-vectors.mjs` there, fails when a module on its append-only list is gone or checks fewer

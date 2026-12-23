@@ -1,13 +1,13 @@
 // The Account's signer, run in the host's own page: seeds held as bytes for as long as the host runs, a key derived for one call, used and zeroed, and every signature made by the
 // handler of the payload's type. Nothing here reaches a network, a storage or the browser: the host hands it a phrase and a request and takes an answer.
-import { derivePrivateKey } from '../../../wallet/keys/hd.js'
-import { seedFromPhrase } from '../../../wallet/keys/mnemonic.js'
-import { compressedPublicKey, xOnlyPublicKey } from '../../../wallet/keys/secp256k1.js'
-import { Nip44Error, cipher } from '../../../wallet/nostr/nip44.js'
-import { fingerprintOf } from '../../../wallet/sign-payloads/btc.js'
-import { DIGEST_ECDSA_SCHEME, DIGEST_SCHNORR_SCHEME } from '../../../wallet/sign-payloads/digest.js'
+import { derivePrivateKey } from '../../coin-lib/keys/hd.js'
+import { seedFromPhrase } from '../../coin-lib/keys/mnemonic.js'
+import { compressedPublicKey, xOnlyPublicKey } from '../../coin-lib/keys/secp256k1.js'
+import { Nip44Error, cipher } from '../../coin-lib/nostr/nip44.js'
+import { fingerprintOf } from '../../coin-lib/sign-payloads/btc.js'
+import { DIGEST_ECDSA_SCHEME, DIGEST_SCHNORR_SCHEME } from '../../../wallet/digest-check.js'
 import { PAYLOAD_HANDLERS } from './handlers.js'
-import type { SigningKeys } from '../../../wallet/sign-payloads/signing-keys.js'
+import type { SigningKeys } from '../../coin-lib/sign-payloads/signing-keys.js'
 import type { CipherRequest, SignRequest } from '../../../wallet/account.js'
 import { MAX_SIGN_PAYLOAD_BYTES, MAX_UNLOCKED_ACCOUNTS } from './limits.js'
 

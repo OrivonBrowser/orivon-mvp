@@ -99,7 +99,7 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       await taking.waitForSelector('.q:not(.arming)')
       const takeQuestion = await readQuestion(taking)
       check(`the agent is added beside the browser's own, and the question asks to replace it (${JSON.stringify([takeQuestion.title, takeQuestion.message])})`,
-        takeQuestion.title === REPLACE_TITLE && takeQuestion.message.includes(NAME_A) && takeQuestion.message.includes(BUILT_IN_NAME))
+        takeQuestion.title === REPLACE_TITLE && takeQuestion.message.startsWith(`${NAME_A} from `) && takeQuestion.message.includes(`${BUILT_IN_NAME} from agent.orivon.eth.`))
       check(`its first button keeps the browser's own agent (${JSON.stringify(takeQuestion.buttons)})`, takeQuestion.buttons.join() === `Keep ${BUILT_IN_NAME},Replace`)
       await answerQuestion(app, 'Replace')
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
@@ -142,7 +142,7 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       await replacing.waitForSelector('.q:not(.arming)')
       const keepQuestion = await readQuestion(replacing)
       check(`the question asks to replace the agent in use, naming both (${JSON.stringify(keepQuestion)})`,
-        keepQuestion.title === REPLACE_TITLE && keepQuestion.message.includes(NAME_B) && keepQuestion.message.includes(NAME_A) && keepQuestion.warning)
+        keepQuestion.title === REPLACE_TITLE && keepQuestion.message.startsWith(`${NAME_B} from `) && keepQuestion.message.includes(`the place of ${NAME_A} from `) && keepQuestion.warning)
       check(`its first button keeps the one in use and Replace takes a second press (${JSON.stringify(keepQuestion.buttons)})`, keepQuestion.buttons.join() === `Keep ${NAME_A},Replace` && keepQuestion.doubleNote !== '')
       await answerQuestion(app, `Keep ${NAME_A}`)
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 2, 60_000)).toBe(true)

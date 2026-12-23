@@ -4,8 +4,8 @@
 // least amount confirmed. An id the node invents, or a payment to anyone else, shows nothing here; a payout the router took back is not
 // one when the same receipt carries the router's `TransferFailed` for it (*provisional*: whether the pinned router writes that event is
 // settled by a mainnet-fork run). An Ethereum deposit is in only when the router's own `Deposit` event shows it took it.
-import { decodeAddress } from '../../../wallet/btc/btc-address.js'
-import { MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
+import { decodeAddress } from '../../coin-lib/btc/btc-address.js'
+import { MAINNET_CHAIN_ID } from '../../coin-lib/eth/tokens.js'
 import { readDepositEvent, readTransferFailed, readTransferOut } from './calls.js'
 import type { Keep, KeptDeposit } from './keep.js'
 import type { ChainReceipt, SwapReads } from './node-reads.js'

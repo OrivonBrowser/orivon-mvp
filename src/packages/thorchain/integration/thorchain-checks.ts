@@ -2,11 +2,11 @@
 // never believed: the vault it lists must be one this build can pay, the router must be the one pinned for the chain, the fee must be
 // in the asset asked for, and the memo it wrote must be the swap the browser would have written.
 
-import { decodeAddress } from '../../../wallet/btc/btc-address.js'
-import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
+import { decodeAddress } from '../../coin-lib/btc/btc-address.js'
+import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
 import { isPinnedRouter, pinnedRouter } from './router.js'
-import { isPinnedContract, MAINNET_CHAIN_ID } from '../../../wallet/eth/tokens.js'
-import { parseAddress } from '../../../wallet/sign-payloads/eth-address.js'
+import { isPinnedContract, MAINNET_CHAIN_ID } from '../../coin-lib/eth/tokens.js'
+import { parseAddress } from '../../coin-lib/sign-payloads/eth-address.js'
 import type { InboundAddress, SwapQuote } from './thornode.js'
 import { MIN_OPERATORS } from './thornode-quorum.js'
 import type { AgreedVault } from './thornode-quorum.js'

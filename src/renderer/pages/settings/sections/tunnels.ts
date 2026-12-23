@@ -45,11 +45,6 @@ async function askBeforeInstalled (value: string, state: SettingsState): Promise
   return true
 }
 
-/** Make default on a tunnel's row: the same question first, then the setting the choice above writes. */
-const makeDefault = (state: SettingsState) => (key: string): void => {
-  void askBeforeInstalled(key, state).then((asked) => { if (!asked) void state.set(KIND, key) })
-}
-
 /** The question before the whole browser's default tunnel is an installed one. */
 export function installedTunnelNote (state: SettingsState): HTMLElement | null {
   const key = part(state).confirming
@@ -126,7 +121,7 @@ const rows: readonly Row[] = [
     help: 'Every tunnel you can pick. Each has a page of its own in Integrations, where its settings are.',
     keywords: ['tunnel', 'proxy', 'vpn', 'mixnet', 'status', 'test', 'default', 'installed', 'integration'],
     group: EACH,
-    control: { type: 'custom', wide: true, render: (state) => renderTunnels(state, makeDefault(state)) }
+    control: { type: 'custom', wide: true, render: (state) => renderTunnels(state) }
   },
   {
     id: 'route-proxy',

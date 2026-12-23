@@ -1,7 +1,7 @@
 // The functions of `CRYPTO_RULES_0_2` that read, build and follow a payment of ETH_0_1: who the recipient is, what the addresses hold, what moves cost, the place
 // of a transaction in line, the transaction of a move and what became of it. The browser asks the person before any signature and sends what was signed; nothing here does either.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
-import { ETH_CODE } from '../../../../wallet/eth/eth-code.js'
+import { ETH_CODE } from '../../../coin-lib/eth/eth-code.js'
 import { Refusal } from '../crypto.js'
 import type { ChainNodes, ChainPicker } from '../chains.js'
 import { ethAsset } from './assets.js'

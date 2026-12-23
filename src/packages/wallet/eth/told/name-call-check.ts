@@ -2,8 +2,8 @@
 // and on the signing sheet. A declaration is untrusted JSON, so nothing here relies on the types it was written against: every field
 // is tested, an unknown key refuses, and any error refuses. Noble only. See README.md's Design notes for what each check is for.
 import type { NameCallContract, NameCallShape } from '../../../../contracts/index.js'
-import { parseSignature, selectorOf } from '../../../../wallet/eth/abi-read.js'
-import type { AbiType } from '../../../../wallet/eth/abi-read.js'
+import { parseSignature, selectorOf } from '../../../coin-lib/eth/abi-read.js'
+import type { AbiType } from '../../../coin-lib/eth/abi-read.js'
 import { isClaimedSelector, isPinnedContract } from './claimed-selectors.js'
 
 /** What the install and the sheet both bound a declaration by. */

@@ -2,7 +2,7 @@
 // wallet reads the PSBT for itself before it signs. Pure functions over bytes.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { Script, Transaction, utils } from '@scure/btc-signer'
-import { dustLimit } from '../../../wallet/btc/btc-address.js'
+import { dustLimit } from '../../coin-lib/btc/btc-address.js'
 
 /** The sequence of a refund input: below the final value, so the transaction's time lock counts, and not the highest below it, so it can be replaced. */
 export const REFUND_SEQUENCE = 0xfffffffd

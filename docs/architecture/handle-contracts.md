@@ -545,9 +545,9 @@ interface FileHandle extends Handle {
 asked under the calling origin: one ordinary question for the `public-key` and `sign` rows, the rows `window.nostr` and
 `orivon.use('NOSTR_0_1')` read, so the handle holds no key or grant of its own and a switch on the site's Uses page ends all three.
 The page-side handle is built over `use.request` and `use.call` (`src/preload/surface/main-world-socket.ts`); the Account, not the
-broker, serialises and signs (`src/wallet/nostr/`). The per-origin identity is a different surface: `orivon.id.publicKey` and
+broker, serialises and signs (`src/packages/coin-lib/nostr/`). The per-origin identity is a different surface: `orivon.id.publicKey` and
 `orivon.id.sign` reach the broker through `src/broker/transport/dispatch/id.ts`, over the P-256 key math in
-`src/broker/policy/derive.ts`. `src/wallet/nostr/kind-screening.ts`'s table sets how loud the question is and never skips it; it is a UI
+`src/broker/policy/derive.ts`. `src/packages/coin-lib/nostr/kind-screening.ts`'s table sets how loud the question is and never skips it; it is a UI
 hint, not the enforcement boundary.
 
 ```ts

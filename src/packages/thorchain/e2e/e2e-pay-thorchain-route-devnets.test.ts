@@ -13,7 +13,7 @@ import { createPlaceLedger } from '../../../main/payments/executors/place-ledger
 import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
 import { directExecutor, TRANSFER_ID, transferFacilitator } from '../../wallet/transfer/tests/transfer-facilitator.js'
 import type { PaymentAsk } from '../../../payments/types.js'
-import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
+import { readSignedBitcoinTransaction } from '../../coin-lib/btc/btc-signed.js'
 import { ANVIL_ACCOUNTS, skipReason, startAnvil } from '../../../../test/support/devnets/anvil.js'
 import type { RunningAnvil } from '../../../../test/support/devnets/anvil.js'
 import { startBitcoindEsplora } from '../../../../test/support/devnets/bitcoind-esplora.js'

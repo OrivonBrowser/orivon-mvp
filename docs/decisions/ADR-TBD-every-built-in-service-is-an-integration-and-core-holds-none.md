@@ -51,7 +51,7 @@ through the integration host, as an installed integration of that type runs.
   through the `secrets` any integration may hold, and signs in its own page; each Crypto carries the decoders that word
   what the person signs and the checks of every answer for its payload types; the address lists and the `bitcoin:`
   link row are declarations. Core keeps the Wallet System: the Account proxy, the signing sheet and its consent, key
-  pins, the answer checks and the matching of lists to Accounts.
+  pins, the check of the one signature no Crypto reads (a digest of a coin a site defines) and the matching of lists to Accounts.
 - **Hosts have no limit, and no budget stands in for one.** However many integrations are installed, a host starts
   when something needs it; under memory pressure the on-demand host used longest ago sleeps
   ([`integration-hosting.md`](../architecture/integration-hosting.md)). The nodes (Bitcoin, prices, THORNode, Boltz,
@@ -66,20 +66,21 @@ through the integration host, as an installed integration of that type runs.
 
 ## What core still holds, and what moves it
 
-These are core's in this build. The guard lists six folders, each one thing that moves as a whole:
+These are core's in this build. The guard lists two folders, the one part of a payment a transfer and a facilitator's legs share:
 
-| Still in core | Where | Moves with |
-|---|---|---|
-| The direct transfer: its row `builtin:direct-transfer`, its facilitator, and the executors that sign and send its legs and an installed facilitator's | `src/payments/facilitators/`, `src/main/payments/executors/` | The switch to the Crypto integrations, which hold the chains. The wallet package already declares the same transfer (`src/packages/wallet/transfer/`) and its manifest does not list it |
-| The chains' payload codecs, decoders, checks and screens of the Wallet System, and the pages' wallet providers | `src/wallet/btc/`, `src/wallet/eth/`, `src/wallet/nostr/`, `src/main/wallet/`, `src/preload/` | The same switch |
-| The AI agent's row: the agent's code is the package `src/packages/agent/`, and the browser carries it as a built-in row and starts it, not as a packet of the list | `src/main/builtin-agent/` | A packet listing for the agent |
+| Still in core | Where |
+|---|---|
+| What a transfer is to the browser, which states its fee, keeps back its network charge and judges its destination | `src/payments/facilitators/` |
+| The executors that sign and send the legs of a payment, a transfer's and an installed facilitator's | `src/main/payments/executors/` |
+
+The transfer itself is offered by the wallet package's `payment` declaration (`src/packages/wallet/transfer/`), and the AI agent is the package `src/packages/agent/`, listed with the other packets.
 
 Outside those folders the guard counts the service names of every other core file, and a file may not name one more often
-than its baseline says (`scripts/guards/integration-code.baseline.json`, 304 files and 1,972 mentions). Most are the chain and
-payment words of the Wallet System and of the payment planner, which move with the switch above. The rest are tables keyed by
+than its baseline says (`scripts/guards/integration-code.baseline.json`, 248 files and 1,226 mentions). Most are the chain and
+payment words of the Wallet System and of the payment planner. The rest are tables keyed by
 a standard code's name, a chain or a record type (`reach-tables.ts`, `standards/official/index.ts`, `service-icon.ts`,
 `mark-digests.ts`), the decoders of IPFS and Swarm calls and the agent floor's reads of their addresses,
-which no step names, words where an address is checked or shown, comments and the contracts' documentation, and stored setting
+words where an address is checked or shown, comments and the contracts' documentation, and stored setting
 names that a package carries a profile's earlier values from. A count only goes down.
 
 A core file the baseline does not list names none of the services the guard has terms for

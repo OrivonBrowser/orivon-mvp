@@ -3,7 +3,7 @@
 import type { CodeHandle, OrivonUse, StandardCode, UseOptions } from '../../../../contracts/index.js'
 import type { EthFees } from './fees.js'
 import { ethFeesInBounds, MAX_ETH_FEE_PER_GAS } from './fees.js'
-import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../../coin-lib/eth/eth-code.js'
 import type { MoneyRefusal } from '../../../../wallet/crypto.js'
 import { Refusal } from '../crypto.js'
 

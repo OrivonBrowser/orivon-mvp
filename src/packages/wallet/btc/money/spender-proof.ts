@@ -7,7 +7,7 @@ import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { SigHash, Transaction } from '@scure/btc-signer'
-import { concat, hash160, scriptKind } from '../../../../wallet/btc/btc-address.js'
+import { concat, hash160, scriptKind } from '../../../coin-lib/btc/btc-address.js'
 
 /** The most inputs a spender may have for a Taproot signature of it to be checked: that signature commits to every input, and each one is a read of the node. As many as a payment may have. */
 export const MAX_PROOF_INPUTS = 100

@@ -129,7 +129,9 @@ it('[app:nostr-provider-signs-through-nostr-0-1] draws a sheet for each event as
   const read = await readConfirm(sheet)
   expect(read.asker).toContain(hostOf(where))
   expect(read.headline).toBe('Test Nostr reads a note of kind 1')
-  expect(read.payloadRows).toEqual(['Note: hello nostr'])
+  // The installed Crypto's own words for what is asked are a row of the request's, never the browser's.
+  expect(read.payloadRows).toEqual(['Asks you to: sign a note', 'Note: hello nostr'])
+  expect(read.shellRows.join(' ')).not.toContain('sign a note')
   expect(read.readBy, 'the sheet names the installed Crypto that read the event').toMatch(NOSTR_CRYPTO_READ_BY)
   expect((await signedByAccount()).length, 'the Account is not asked while the sheet is open').toBe(signedBefore)
   await pressConfirm(sheet)
@@ -148,7 +150,7 @@ it('[app:nostr-provider-signs-through-nostr-0-1] draws a sheet for each event as
   // The right is held now: the next event asks no question and still draws its own sheet, and a Reject signs nothing and asks the Account nothing.
   const rejected = nostr(where, 'signEvent', { ...EVENT, content: 'not this one' })
   const second = await waitConfirm(app)
-  expect((await readConfirm(second)).payloadRows).toEqual(['Note: not this one'])
+  expect((await readConfirm(second)).payloadRows).toEqual(['Asks you to: sign a note', 'Note: not this one'])
   await pressReject(second)
   expect(await rejected).toEqual({ ok: false, code: 'denied', message: DECLINED })
   expect(await questionGone(app)).toBe(true)

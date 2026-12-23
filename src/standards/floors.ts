@@ -62,17 +62,19 @@ export function requiresCallConfirmation (section: Section, effect: string): boo
 /**
  * What the core asks for a call whose caller is an AI agent, by the section of its group. The agent's own code never decides it, and no module
  * can lower it. `gate`: the call is made only inside a plan the person accepted, and the person confirms it each time, never for the session.
- * `own-sheet`: the plan is required too, and the confirmation is the one the Account or the payment already asks for every caller. `free`: the
- * grant is the person's answer, as for a site.
+ * `each-call`: as `gate`, and no mode of the agent answers the confirmation: it is a payment or a signature that no sheet of the browser's own asks
+ * about. `own-sheet`: the plan is required too, and the confirmation is the one the Account or the payment already asks for every caller
+ * (`own-sheet.ts` says for which calls). `free`: the grant is the person's answer, as for a site.
  *
  * That is the agent's Manual mode, the default. The person may put an agent in another mode (`../main/agent-floor/modes.ts`), which answers some of
- * the questions above itself and says which; it never answers the Account's or the payment's own sheet or a grant. Auto alone also answers the browser's
+ * the questions above itself and says which; it never answers the confirmation of a payment or a signature, whichever sheet asks it, or a grant. Auto alone also answers the browser's
  * questions about reading a website and about publishing (`../main/agent-floor/answered-by-mode.ts`).
  *
  * Provisional until practice tests show the tiring and the missing, section by section:
  * - `write`: it changes something the person keeps (a broadcast, a kept file, a published folder, a record).
  * - `resource-sharing`: it spends the person's storage or bandwidth for others.
- * - `account` and `payments`: every caller is asked already, by a sheet of the Account or of the payment.
+ * - `account` and `payments`: a payment or a signature, so the person presses for each one. The Account's or the payment's sheet asks every caller already
+ *   for a code the browser's own wallet or payments answer; for any other the agent's own confirmation is the only question there is.
  * - `read`, `score`, `data-gathering`: nothing leaves or changes; a model that reads for nothing costs a budget, not a loss.
  * - `name-resolution`: nothing changes, and the name goes only to the Ethereum nodes and name resolvers the person ordered. An agent's lookup follows no offchain
  *   (EIP-3668) gateway, so a name the model chose is never sent to a server the name's owner picked.
@@ -80,15 +82,15 @@ export function requiresCallConfirmation (section: Section, effect: string): boo
  * - `integration-list`: it shows what is installed, and the grant already carries the highest risk the table has.
  * - `protocol`: the group is the browser's alone, so no agent reaches it; were one to, what comes back is an integration's word for the pages of an address, so it is gated.
  */
-export type AgentFloor = 'free' | 'own-sheet' | 'gate'
+export type AgentFloor = 'free' | 'own-sheet' | 'gate' | 'each-call'
 
 const AGENT: Record<Section, AgentFloor> = {
   read: 'free',
   write: 'gate',
   addresses: 'free',
-  account: 'own-sheet',
+  account: 'each-call',
   'crypto-access': 'free',
-  payments: 'own-sheet',
+  payments: 'each-call',
   'name-resolution': 'free',
   'data-gathering': 'free',
   score: 'free',
@@ -99,8 +101,11 @@ const AGENT: Record<Section, AgentFloor> = {
 
 export const AGENT_FLOORS: Readonly<Record<Section, AgentFloor>> = Object.freeze(AGENT)
 
-/** What a call of a function of `section` with `effect` needs when an AI agent makes it. A function that reaches an Account is never looser than `own-sheet`. */
-export function agentFloor (section: Section, effect: string): AgentFloor {
-  if (effect === 'account') return 'own-sheet'
-  return AGENT_FLOORS[section]
+/**
+ * What a call of a function of `section` with `effect` needs when an AI agent makes it. A function that reaches an Account is held to what the `account` section is.
+ * `ownSheet`: the browser's own wallet or payment sheet asks the person about the call (`hasOwnSheet`), so a payment or a signature is not asked about twice.
+ */
+export function agentFloor (section: Section, effect: string, ownSheet: boolean): AgentFloor {
+  const floor = AGENT_FLOORS[effect === 'account' ? 'account' : section]
+  return floor === 'each-call' && ownSheet ? 'own-sheet' : floor
 }

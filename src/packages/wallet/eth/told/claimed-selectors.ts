@@ -1,14 +1,14 @@
 // The functions no declaration of a name system's contract may claim, and the contracts it may not be declared at: both keyed by what
 // is computed (the selector of a signature, a lower-case address), never by a name a declaration writes. Noble only, pure data. See
 // README.md's Design notes for what this set bounds and what it cannot.
-import { selectorOf } from '../../../../wallet/eth/abi-read.js'
-import { ETHFS_CREATE_SIGNATURES, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../../../../wallet/eth/decoders/ethfs.js'
-import { DEPOSIT_SIGNATURES, THORCHAIN_ROUTERS } from '../../../../wallet/eth/decoders/thorchain-router.js'
-import { EXECUTE, EXECUTE_WITH_DEADLINE } from '../../../../wallet/eth/decoders/universal-router-parse.js'
-import { KNOWN_CALL_SIGNATURES } from '../../../../wallet/eth/eth-calldata.js'
-import { PERMIT2 } from '../../../../wallet/eth/eth-known.js'
-import { PINNED_TOKENS } from '../../../../wallet/eth/tokens.js'
-import { ADDRESS_THIS, MSG_SENDER, UNISWAP_DEPLOYMENTS } from '../../../../wallet/eth/uniswap-contracts.js'
+import { selectorOf } from '../../../coin-lib/eth/abi-read.js'
+import { ETHFS_CREATE_SIGNATURES, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../../../coin-lib/eth/decoders/ethfs.js'
+import { DEPOSIT_SIGNATURES, THORCHAIN_ROUTERS } from '../../../coin-lib/eth/decoders/thorchain-router.js'
+import { EXECUTE, EXECUTE_WITH_DEADLINE } from '../../../coin-lib/eth/decoders/universal-router-parse.js'
+import { KNOWN_CALL_SIGNATURES } from '../../../coin-lib/eth/eth-calldata.js'
+import { PERMIT2 } from '../../../coin-lib/eth/eth-known.js'
+import { PINNED_TOKENS } from '../../../coin-lib/eth/tokens.js'
+import { ADDRESS_THIS, MSG_SENDER, UNISWAP_DEPLOYMENTS } from '../../../coin-lib/eth/uniswap-contracts.js'
 
 /** Token, NFT and Permit2 functions beyond the ones the token reader matches: each moves or hands over what the signer holds. */
 const TOKEN_POWER: readonly string[] = [

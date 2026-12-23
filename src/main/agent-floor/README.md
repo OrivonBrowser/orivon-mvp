@@ -64,6 +64,7 @@ An agent is in `manual` until the person puts it in another mode; only main code
 | Call of a `gate` floor, effect `none` or `local` | plan, then a sheet each call | goes | refused, no question | goes |
 | Call of a `gate` floor, effect `network` | plan, then a sheet each call | plan, then a sheet each call | refused, no question | goes |
 | Call of an `own-sheet` floor | plan, then the Account's or the payment's sheet | the same | refused, no question | that sheet only |
+| Call of an `each-call` floor | plan, then a sheet each call | the same | refused, no question | a sheet each call, no card |
 | Read of an address the model composed | asks | asks | asks | goes |
 | Read of a website, the sheet of a function that confirms each call | asks | asks | asks | goes, kept nowhere |
 
@@ -71,6 +72,9 @@ Go ahead on the Plan card accepts the plan and moves the agent to Manual or Edit
 and the mode stays Plan. A refusal in Plan is `denied` like every no.
 
 ## Design notes
+
+**A payment or a signature is pressed for each time, whoever answers it.** The wallet and the payments draw a sheet for every caller (`own-sheet`); for any other answerer (a resolver, a third party) the
+confirmation here does in every mode (`each-call`, [`own-sheet.ts`](../../standards/own-sheet.ts)).
 
 **A mode skips the agent's questions, never the Account's or the payment's.** The Account's signing sheet (`../wallet/sign-flow.ts`, through
 `../wallet/crypto-provider.ts`), the payment sheet (`../payments/ask-payment.ts`) and the grant of a group are outside this folder and ask whoever the caller

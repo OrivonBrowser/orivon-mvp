@@ -324,6 +324,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,
         nameOf: (principal) => integrations.entries().find((entry) => entry.principal === principal)?.name,
+        isAgent: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         privateSession: ctx.privateSession,
         log: warn

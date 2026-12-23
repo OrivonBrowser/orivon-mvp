@@ -1,9 +1,9 @@
 // How the Bitcoin Crypto rates a request and what it cautions of, from the bytes an Account signs and the keys that say which outputs are the person's.
 import { describe, expect, it } from 'vitest'
-import { ECDSA_SCHEME } from '../../../../wallet/btc/btc-paths.js'
-import { messagePayload } from '../../../../wallet/btc/message-frame.js'
-import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, publicKeyAt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
-import type { SpendInput } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { ECDSA_SCHEME } from '../../../coin-lib/btc/btc-paths.js'
+import { messagePayload } from '../../../coin-lib/btc/message-frame.js'
+import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, publicKeyAt } from '../../../coin-lib/btc/tests/psbt-fixtures.js'
+import type { SpendInput } from '../../../coin-lib/btc/tests/psbt-fixtures.js'
 import { createBtcRules } from '../provider.js'
 import { btcRisk } from '../risk.js'
 

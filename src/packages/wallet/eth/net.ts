@@ -2,7 +2,7 @@
 // the Crypto's own grant and inside that call's deadline. Nothing here names a node: the person's own nodes answer, in the person's order. The reads that say the same to every caller for a
 // moment (the chain, the fee suggestions, the latest block) are kept for `SHARED_READ_MS`, so a series of transactions prepared one after another shares them, as one prepare does.
 import type { CodeHandle, OrivonUse, StandardCode } from '../../../contracts/index.js'
-import type { EthNetCall } from '../../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../coin-lib/eth/eth-code.js'
 import { ETH_READ_CODE } from '../integration/declaration.js'
 
 /** How long a read that says the same to every caller is kept. */

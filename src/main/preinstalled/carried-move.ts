@@ -17,6 +17,8 @@ import { originOf } from '../integrations/install-entry-points.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import { createIntegrationUpdates } from '../integrations/integration-updates.js'
 import type { UpdateExtras, UpdateOutcome } from '../integrations/integration-updates.js'
+import { plannedUses } from '../integrations/planned-uses.js'
+import { reachGrew } from '../integrations/reach-checks.js'
 import { INTEGRATIONS_DIR } from '../integrations/stored-file.js'
 import type { Turns } from '../integrations/turns.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
@@ -120,15 +122,18 @@ function differs (deps: CarriedMoveDeps, listed: ListedSite, origin: string, hel
 }
 
 /**
- * Whether `offered` asks for a program of an integration held from `origin` that the person did not allow as it is described now. The update question is answered with nobody
- * there, and a program runs as the person, so such a copy waits for them: the update of the site itself asks.
+ * What `offered` asks of an integration held from `origin` that only the person may answer, or undefined when it asks for nothing of the kind: a program they did not allow as it is described
+ * now, which runs as them, or a reach into the wallet it did not have (`reachGrew`). The update question is answered here with nobody there, so such a copy waits for them: the update
+ * of the site itself asks.
  */
-function asksForAProgram (rows: readonly IntegrationEntry[], origin: string, offered: readonly Integration[]): boolean {
-  return rows.some((row) => {
-    if (row.builtIn || row.origin !== origin || row.declaration === undefined) return false
-    const next = offered.find((declaration) => declaration.id === row.declaration?.id)
-    return next !== undefined && runsPrograms(next) && widenedKinds(row.declaration.capabilities, next.capabilities).includes('native.run')
-  })
+function onlyThePersonMayAllow (install: Pick<InstallRunDeps, 'integrations' | 'standards'>, origin: string, offered: readonly Integration[]): string | undefined {
+  for (const { builtIn, origin: from, declaration: held } of install.integrations.entries()) {
+    const next = builtIn || from !== origin || held === undefined ? undefined : offered.find((declaration) => declaration.id === held.id)
+    if (held === undefined || next === undefined) continue
+    if (runsPrograms(next) && widenedKinds(held.capabilities, next.capabilities).includes('native.run')) return 'it asks to run a program on this computer that only the person may allow'
+    if (reachGrew(next.type, plannedUses(held, install.standards), plannedUses(next, install.standards))) return 'it asks for a use of the wallet it did not have, which only the person may allow'
+  }
+  return undefined
 }
 
 /** Why the build's copy did not take the place of the one held, or undefined once it did (or there is nothing for it to replace). */
@@ -145,7 +150,8 @@ async function move (deps: CarriedMoveDeps, listed: ListedSite, origin: string):
   if (!read.ok) return read.reason
   // The site itself may have published a newer version than the build carries: that one is not taken back.
   if (held.some((grant) => grant.version !== undefined && (compareVersions(grant.version, read.manifest.version) ?? 0) > 0)) return undefined
-  if (asksForAProgram(integrations.entries(), origin, read.manifest.integrations ?? [])) return 'it asks to run a program on this computer that only the person may allow'
+  const theirs = onlyThePersonMayAllow(deps.install, origin, read.manifest.integrations ?? [])
+  if (theirs !== undefined) return theirs
   const cryptos = integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.type === 'crypto' && row.state === 'on')
   const { addressesKept } = deps.moves
   const earlier = cryptos.length === 0 || addressesKept === undefined ? undefined : await pinnedFiles(deps.install, origin)

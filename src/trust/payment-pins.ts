@@ -1,9 +1,14 @@
-// The addresses and words a payment is judged by, as literal data, and the one call read without a coin library. The coin library's own tests
+// The addresses and words a payment is judged by, and the names of the networks core runs a node for, as literal data, and the one call read without a coin library. The coin library's own tests
 // compare these with its readers.
 
 export const MAINNET_CHAIN_ID = 1
 export const SEPOLIA_CHAIN_ID = 11155111
 export const HOODI_CHAIN_ID = 560_048
+
+const CHAIN_TITLES: ReadonlyMap<number, string> = new Map([[MAINNET_CHAIN_ID, 'the main network'], [SEPOLIA_CHAIN_ID, 'the Sepolia test network'], [HOODI_CHAIN_ID, 'the Hoodi test network']])
+
+/** A network core runs a node for, as a sentence names it; `network <id>` for any other. */
+export const chainTitle = (chainId: number): string => CHAIN_TITLES.get(chainId) ?? `network ${String(chainId)}`
 
 /** One address on every chain it is deployed on. */
 export const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3'

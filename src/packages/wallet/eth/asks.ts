@@ -1,7 +1,7 @@
 // What a site asked of `sendSeries` and `sendPlan`, read into steps, or null when its shape is not one the wallet will build: another field, a bad address or quantity, no step, too
 // many, or more data than a plan carries. A step names a destination, data, an amount and a gas limit, never a nonce, a fee or a sender. Pure.
-import { MAX_GAS } from '../../../wallet/eth/eth-code.js'
-import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
+import { MAX_GAS } from '../../coin-lib/eth/eth-code.js'
+import { parseAddress, toChecksumAddress } from '../../coin-lib/sign-payloads/eth-address.js'
 
 /** The most transactions of a series, and the most conditions of one step, which the sheet has room for. */
 export const MAX_SERIES_STEPS = 8

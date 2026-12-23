@@ -103,7 +103,7 @@ for (const scheme of SCHEMES) {
         const off = await roomOf(list)
         check('the first panel with the proxy\'s address field open fits the popup, with no scrollbar', off.content <= off.room, JSON.stringify(off))
         await state(check, app, `tunnel-list-website-always-off-${scheme}`, {
-          expected: 'The popup under the tunnel button on a website, headed "Tunnels" with the website\'s address under the heading, a two-part control "This tab" (selected) and "Browser-wide", two tunnels "Your proxy" and "Nym mixnet" (with "from nym.orivon.eth" under its name) with switches that are off, a row "Always use for this site" with a switch that is off and the line "Keeps this choice after the tab closes.", and one sentence under it: "Sites in this tab go direct. A site saved to a tunnel keeps it.". There is no scrollbar. Nothing is cut off and the popup sits inside the window.',
+          expected: 'The popup under the tunnel button on a website, headed "Tunnels" with the website\'s address under the heading, a two-part control "This tab" (selected) and "Browser-wide", two tunnels "Nym mixnet" (with "from nym.orivon.eth" and a small "Open" link under its name) and then "Your proxy", with switches that are off, a row "Always use for this site" with a switch that is off and the line "Keeps this choice after the tab closes.", and one sentence under it: "Sites in this tab go direct. A site saved to a tunnel keeps it.". There is no scrollbar. Nothing is cut off and the popup sits inside the window.',
           action: 'Sent a new tab direct under a tunnelled browser, opened a website in it and pressed the tunnel button.',
           ignore: [FIXTURE_ADDRESS, claim]
         })
@@ -193,18 +193,18 @@ for (const scheme of SCHEMES) {
         await visit(app, chrome, `${underName(served).origin}/`)
         const popup = await openTunnelPopup(app, chrome)
         const rowsOf = async (): Promise<string> => (await popup.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['tunnel'] ?? ''}`))).join('|')
-        check('three tunnels, the person\'s proxy first and then the installed ones in the order they were added, each named with the site it came from', await rowsOf() === 'socks5|integration|nym' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`, await rowsOf())
+        check('three tunnels in the person\'s order, the tunnel added to the profile after the other on top and the proxy last, each named with the site it came from', await rowsOf() === 'nym|integration|socks5' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`, await rowsOf())
         check('the popup does not scroll sideways', await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-tunnels-integration-${scheme}`, {
-          expected: 'The tunnel popup under the tunnel button of the address bar is open on its tab panel: a bold title "Tunnels" over the page\'s address, a two-part control "This tab" (selected) and "Browser-wide", then three rounded rows, each with the generic tunnel icon at the left, its name and a switch at the right, every switch off. The first reads "Your proxy" with its address field under it, the third "Nym mixnet" with the dim line "from nym.orivon.eth". The second has its long name "Mixer relay that gives every tab a circuit of its own, wider" wrapped over several lines inside the row, with the dim line "from https://tunnels.long-named-site.example" under it; the switch stays at the right end, in its place, and no text runs under it or past the popup\'s edge. Under the rows a row "Always use for this site" with a switch that is off, and the one sentence under it. Nothing overlaps or is cut.',
+          expected: 'The tunnel popup under the tunnel button of the address bar is open on its tab panel: a bold title "Tunnels" over the page\'s address, a two-part control "This tab" (selected) and "Browser-wide", then three rounded rows, each with the generic tunnel icon at the left, its name and a switch at the right, every switch off. The first reads "Nym mixnet" with the dim line "from nym.orivon.eth" and a small "Open" link under it, the third "Your proxy" with its address field under it. The second has its long name "Mixer relay that gives every tab a circuit of its own, wider" wrapped over several lines inside the row, with the dim line "from https://tunnels.long-named-site.example" under it; the switch stays at the right end, in its place, and no text runs under it or past the popup\'s edge. Under the rows a row "Always use for this site" with a switch that is off, and the one sentence under it. Nothing overlaps or is cut.',
           action: 'Visited a website on a mapped name in a profile that had a tunnel installed and active, and pressed the tunnel button.',
           ignore: [NAMED_ADDRESS, POPUP_ORIGIN]
         })
 
         await popup.click('#tunnel-tab-browser')
         await popup.waitForSelector('.tunnel-row[data-tunnel="integration"]')
-        check('the Browser-wide panel lists the same three tunnels in the same order', await rowsOf() === 'socks5|integration|nym', await rowsOf())
+        check('the Browser-wide panel lists the same three tunnels in the same order', await rowsOf() === 'nym|integration|socks5', await rowsOf())
         await popup.click('#tunnel-switch-integration')
         await popup.waitForSelector('#tunnel-prompt-installed')
         check('turning the installed tunnel on browser-wide asks first, naming it', (await popup.locator('#tunnel-prompt-installed').textContent())?.includes(LONG_TUNNEL_NAME) === true)

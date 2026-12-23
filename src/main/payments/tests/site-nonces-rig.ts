@@ -2,7 +2,7 @@
 // that moves only when a test says.
 import { hexToBytes, serializeTransaction } from 'viem'
 import { vi } from 'vitest'
-import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
+import { readSignedTransaction } from '../../../packages/coin-lib/eth/eth-signed.js'
 import { ETH_ADDRESS_0, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import { lineOf } from '../../wallet/site-nonces.js'
 import type { Follow, SiteNonceRequest, SiteNonces } from '../../wallet/site-nonces.js'

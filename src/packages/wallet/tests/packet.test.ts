@@ -1,4 +1,4 @@
-// test:changed reads src/wallet/ scripts/build/ src/main/shipped-bundle/ src/main/preinstalled/
+// test:changed reads src/wallet/ scripts/build/ src/main/shipped-bundle/ src/main/preinstalled/ src/packages/coin-lib/
 import { describe, expect, it } from 'vitest'
 import { builtPackets, carriedPackets, preinstalledRecords } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { checkSnapshot } from '../../../main/preinstalled/snapshot.js'

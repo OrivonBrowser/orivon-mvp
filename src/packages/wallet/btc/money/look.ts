@@ -2,7 +2,7 @@
 // when enough blocks hold that one and it carries the person's signature for the coin (`spender-proof.ts`), so no node can end a payment that may still be mined. A node that cannot be read is an
 // error, never an answer. No node's answer is proven. The browser holds what it knows of its own sends beside this.
 import { hex } from '@scure/base'
-import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
+import { readSpendingTransaction } from '../../../coin-lib/btc/swap-spend.js'
 import { btcMove } from './move.js'
 import type { BtcNode } from './node.js'
 import { spenderSigns } from './spender-proof.js'

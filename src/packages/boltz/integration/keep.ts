@@ -2,7 +2,7 @@
 // alone, so it holds everything the lock is made of and nothing that could move coins: public keys, the payment hash, the height, the amounts and the address.
 // The text starts with a version, and a version once written is read for ever.
 import { hex } from '@scure/base'
-import { encodeAddress } from '../../../wallet/btc/btc-address.js'
+import { encodeAddress } from '../../coin-lib/btc/btc-address.js'
 import { claimLeafScript, refundLeafScript, swapOutput } from './lock-tree.js'
 import type { RefundTree } from './refund.js'
 

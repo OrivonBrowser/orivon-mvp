@@ -45,7 +45,7 @@ change belongs in their stream.
 | `packages` | `src/packages/`, `src/renderer/pages/package-gui/` | none | the built-in packages' own code and the page that draws it; `src/main/` and `src/protocols/` stay with their streams |
 | `fixture-app` | `test/apps/` | testing | the e2e fixture (also app #3 and the dev-mode example) and the Orivon-native demo |
 | `trust` | `src/trust/` | 7 | first to cut if the schedule slips |
-| `nostr` | `src/wallet/nostr/` | none | owned by the `broker` stream, as `src/wallet/` is |
+| `nostr` | `src/packages/coin-lib/nostr/` | none | owned by the `broker` stream, as `src/wallet/` is |
 | `telemetry` | `src/telemetry/` | 8 | independent of the critical path |
 | `packaging` | `electron-builder` config, `scripts/` **except `smoke.mjs`** | 10 | independent of everything |
 | `docs` | `docs/`, root markdown, **`.github/`**, **`.claude/`** | n/a | always available |

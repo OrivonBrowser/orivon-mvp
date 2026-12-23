@@ -1,5 +1,5 @@
 // What the tests of the wallet package share: a `secrets` that seals under a fixed byte and can be switched off (no OS keyring, no grant), a book and a provider over an in-memory store, and the
-// phrases whose keys are published (`src/wallet/keys/key-vectors.json`).
+// phrases whose keys are published (`src/packages/coin-lib/keys/key-vectors.json`).
 import { createBook } from '../account/book.js'
 import { createProvider } from '../account/provider.js'
 import { AccountSigner } from '../account/signer.js'

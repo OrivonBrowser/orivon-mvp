@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_ETH_FEE_PER_GAS } from '../fees.js'
-import { encodeTransfer } from '../../../../../wallet/eth/eth-token-calls.js'
+import { encodeTransfer } from '../../../../coin-lib/eth/eth-token-calls.js'
 import { decodePlain } from '../../../../../wallet/plain-wire.js'
-import { parseUnsignedTransaction } from '../../../../../wallet/sign-payloads/eth-transaction.js'
+import { parseUnsignedTransaction } from '../../../../coin-lib/sign-payloads/eth-transaction.js'
 import { CAP, chain, FROM, GWEI, hex, moneyOver, PAYEE, PAYER, USDC, word } from './support.js'
 import type { Chain } from './support.js'
 

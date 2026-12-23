@@ -2,7 +2,7 @@
 // that spells the wrong address, the fixture Address list and the fixture Account, a launch that has the wallet package's Account and Crypto beside them,
 // and the reads of what each host was asked.
 import type { ElectronApplication, Page } from 'playwright'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'

@@ -41,14 +41,27 @@ describe('replacing the AI agent', () => {
     await replace.use(SECOND, ask)
     const [question] = asked
     expect(question?.title).toBe('Replace your AI agent?')
-    expect(question?.message).toBe('Second would take the place of Helper. Helper stays installed but idle, so you can go back in one click (Integrations > AI agent).')
+    expect(question?.message).toBe(`Second from ${new URL(OTHER_ORIGIN).host} would take the place of Helper from ${new URL(ORIGIN).host}. Helper stays installed but idle, so you can go back in one click (Integrations > AI agent).`)
     expect(question?.buttons).toEqual(['Keep Helper', 'Replace'])
     expect(question?.doublePress).toEqual([1])
     expect(question?.doublePressNote).toBe('Press Replace twice: Second would act for you through the standards you allowed it.')
     expect(question?.cancelId).toBe(0)
     expect(question?.focus).toBe(0)
     expect(question?.risk).toBe('high')
-    expect(question?.detail).toContain('no network of its own')
+    expect(question?.detail).toContain('It has no network of its own.')
+    expect(question?.detail).toContain('Anything that signs or pays still asks you each time.')
+  })
+
+  it('tells apart two agents of the same name by the site each came from', () => {
+    const [mine, theirs] = seeded(installed(helper, 'ai-agent'), installed({ ...second, name: 'Helper' }, 'ai-agent', OTHER_ORIGIN)).filter((row) => row.type === 'ai-agent')
+    const { message } = replaceQuestion(theirs as IntegrationEntry, mine as IntegrationEntry)
+    expect(message).toContain(`Helper from ${new URL(OTHER_ORIGIN).host} would take the place of Helper from ${new URL(ORIGIN).host}.`)
+  })
+
+  it('says an agent has no network of its own only when it declares none', () => {
+    const connects = { ...second, capabilities: { net: { tcp: { connect: ['api.example:443'] } } } } as unknown as Integration
+    const [current, next] = seeded(installed(helper, 'ai-agent'), installed(connects, 'ai-agent', OTHER_ORIGIN)).filter((row) => row.type === 'ai-agent')
+    expect(replaceQuestion(next as IntegrationEntry, current as IntegrationEntry).detail).not.toContain('no network of its own')
   })
 
   it('replaces on the second button and leaves the old one idle, one click back', async () => {

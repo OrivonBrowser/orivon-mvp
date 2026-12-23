@@ -1,16 +1,16 @@
 // The Bitcoin Crypto: it holds no key. It turns a public key into an address, a site's call into the payload an Account signs (a PSBT with the proofs of its inputs read from the network, or the
 // BIP-322 frame of a message), and the Account's answer back into what the site asked for. It never reads the facts of a request: those come from the decoder over the payload it hands back.
-// What needs the Account's own keys or the wallet's own indexes (the refund of a swap, the payments' transaction builder, the receive indexes a payment spends) is the wallet's, in `src/wallet/btc/`.
+// What needs the Account's own keys or the wallet's own indexes (the refund of a swap, the payments' transaction builder, the receive indexes a payment spends) is the wallet's, in `src/packages/coin-lib/btc/`.
 import { base64, hex } from '@scure/base'
 import type { CryptoOperation, CoreCrypto, CryptoRefusal, FinishResult, PlainValue, PrepareResult, SigningSource } from '../../../wallet/crypto.js'
-import { BTC_PSBT, BTC_BIP322 } from '../../../wallet/sign-payloads/btc.js'
-import { lowSimple, verifySimple } from '../../../wallet/btc/bip322.js'
-import { MAX_PROOF_READS } from '../../../wallet/btc/btc-build.js'
-import { BTC_CODE, BTC_REQUIRES, btcAddressFromKey, contextFor, networkOfSource, schemeFor } from '../../../wallet/btc/btc-code.js'
-import { messagePayload, readMessagePayload } from '../../../wallet/btc/message-frame.js'
-import { checkPsbtAnswer } from '../../../wallet/btc/psbt-answer.js'
-import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from '../../../wallet/btc/psbt-inspect.js'
-import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
+import { BTC_PSBT, BTC_BIP322 } from '../../coin-lib/sign-payloads/btc.js'
+import { lowSimple, verifySimple } from '../../coin-lib/btc/bip322.js'
+import { MAX_PROOF_READS } from '../../coin-lib/btc/btc-build.js'
+import { BTC_CODE, BTC_REQUIRES, btcAddressFromKey, contextFor, networkOfSource, schemeFor } from '../../coin-lib/btc/btc-code.js'
+import { messagePayload, readMessagePayload } from '../../coin-lib/btc/message-frame.js'
+import { checkPsbtAnswer } from '../../coin-lib/btc/psbt-answer.js'
+import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from '../../coin-lib/btc/psbt-inspect.js'
+import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
 import { ownedScripts } from './own.js'
 

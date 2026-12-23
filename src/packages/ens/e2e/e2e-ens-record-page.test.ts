@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { writeContenthash } from '../../../standards/record-writing.js'
 import { ENS_CONTRACTS } from '../integration/declaration.js'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
 import { RESOLVER, V2_RESOLVER, startEnsChain } from '../../../../test/support/ens-chain-fixture.js'
@@ -124,9 +124,10 @@ it('[app:names-record-page-opens-from-its-package-page] draws the sheet of the c
   expect(rows).toContain(`New: ${FOREIGN}`)
   expect(rows).toContain(`Now: ${OLD_ADDRESS}`)
   expect(rows).not.toContain('Published here')
-  expect(sheet.chips.join(' ')).toContain('Not published here for this site: make sure you control it')
-  expect(sheet.shellRows.join('\n')).toMatch(/Fee: up to .* ETH/)
-  expect(sheet.shellRows.join('\n')).toMatch(/Network: Ethereum/)
+  expect(sheet.saidBy, 'the warning is drawn in the box that names the Crypto that read the call').toMatch(/^Said by Orivon Ethereum/)
+  expect(sheet.saidChips).toContain('Not published here for this site: make sure you control it')
+  expect(sheet.payloadRows.join('\n')).toMatch(/Fee: up to .* ETH/)
+  expect(sheet.payloadRows.join('\n')).toMatch(/Network: Ethereum/)
   expect(said).toBe('You did not confirm the change: nothing was signed or sent.')
   expect(chain.mined).toHaveLength(mined)
   expect(chain.sends).toHaveLength(sends)
@@ -145,7 +146,7 @@ it('[app:names-record-page-opens-from-its-package-page] draws the sheet of a cha
   const taken = chain.settersTaken.length
   const { sheet, said } = await changing('garden.eth', FOREIGN, 'reject')
   expect(sheet.payloadRows.join('\n')).toContain(`New: ${FOREIGN}`)
-  expect(sheet.shellRows.join('\n')).toMatch(/Fee: up to .* ETH/)
+  expect(sheet.payloadRows.join('\n')).toMatch(/Fee: up to .* ETH/)
   expect(said).toBe('You did not confirm the change: nothing was signed or sent.')
   expect(chain.settersTaken).toHaveLength(taken)
   expect(chain.contenthashOf('garden.eth')).toBe('0x')

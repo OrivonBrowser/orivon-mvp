@@ -1,7 +1,7 @@
 {
   "_warning": "FROZEN. DO NOT REGENERATE. nip06 and nip19 rows were copied from the published specifications their rows name. event rows were written once with the BIP-340 reference algorithm (a Python transcription of the specification's reference code, which reproduces the published BIP-340 rows of key-vectors.json) over the NIP-01 serialization; they are checked again by scripts/guards/vectors/nostr-vectors.mjs and by the wallet code. If a row fails, the code under test is wrong: never replace a value with what the code printed.",
   "_checkedBy": [
-    "src/wallet/nostr/tests/nostr-vectors.test.ts - asserts the wallet code (noble, scure, nip01.ts) reproduces every row, and every published NIP-44 vector",
+    "src/packages/coin-lib/nostr/tests/nostr-vectors.test.ts - asserts the wallet code (noble, scure, nip01.ts) reproduces every row, and every published NIP-44 vector",
     "scripts/guards/vectors.mjs, through scripts/guards/vectors/nostr-vectors.mjs - asserts an independent node:crypto and BigInt implementation reproduces every row"
   ],
   "_formats": "nip06: mnemonic, derivation path, the private key and x-only public key as hex, and the npub, as published (the first two rows also stand in key-vectors.json). nip19: a public key as hex and as npub. events: a NIP-01 event, its serialization and id, and the BIP-340 signature of the id with the given auxiliary randomness. The NIP-44 vectors are in nip44.vectors.json, byte for byte as published.",

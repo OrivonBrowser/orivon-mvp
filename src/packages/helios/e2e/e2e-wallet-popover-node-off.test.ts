@@ -3,7 +3,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/helios/e2e/e2e-wallet-popover-node-off.test.ts
 import { afterAll, expect, it } from 'vitest'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'

@@ -13,7 +13,7 @@ import { createCipheriv, createECDH, createHash, createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
 const TABLE = new URL('../../../src/standards/coins/nostr-0-1.vectors.json', import.meta.url)
-const NIP44 = new URL('../../../src/wallet/nostr/nip44.vectors.json', import.meta.url)
+const NIP44 = new URL('../../../src/packages/coin-lib/nostr/nip44.vectors.json', import.meta.url)
 const NIP44_SHA256 = '269ed0f69e4c192512cc779e78c555090cebc7c785b609e338a62afc3ce25040'
 
 /** Rows each part must keep. Raise them when rows are added; never lower them. */

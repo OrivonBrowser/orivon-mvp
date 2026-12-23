@@ -5,8 +5,6 @@
 import type { StandardCode } from '../contracts/index.js'
 import { requiresOf } from '../standards/coins/index.js'
 import type { SignRequest } from './account.js'
-import type { BtcDecoderContext } from './btc/btc-decoder.js'
-import type { EthDecoderContext } from './eth/eth-decoder.js'
 
 /** Data that crosses a channel unchanged: what `structuredClone` copies and a Crypto may keep between `prepare` and `finish`. */
 export type PlainValue = null | boolean | number | string | Uint8Array | readonly PlainValue[] | { readonly [key: string]: PlainValue }
@@ -74,14 +72,6 @@ export interface CryptoFacts {
   readonly chips: readonly { readonly kind: 'danger' | 'caution', readonly text: string }[]
 }
 
-/** What only the wallet knows about the request in hand, which a Crypto the browser's own code implements reads it with; an installed Crypto is told none of it. */
-export interface ReadHints {
-  readonly btc?: BtcDecoderContext
-  readonly eth?: EthDecoderContext
-}
-
-export type ReadResult = { readonly ok: true, readonly facts: CryptoFacts } | { readonly ok: false, readonly reason: CryptoRefusal }
-
 /** Who read the facts of a request: the row of the Crypto, and whether its words are the browser's own (a Crypto the browser implements) or an integration's, drawn as quoted. */
 export interface CryptoIdentity {
   readonly id: string
@@ -106,8 +96,7 @@ export type MoneyRefusal = (typeof MONEY_REFUSALS)[number]
 export type FinishResult = { readonly ok: true, readonly result: PlainValue } | { readonly ok: false, readonly reason: CryptoRefusal }
 
 /**
- * A Crypto the browser's own code implements, which keeps no reading of a request: `read` comes from the adapter that wraps it (`src/main/wallet/builtin-adapter.ts`),
- * which also stands for its row.
+ * The calls of a Crypto written in TypeScript that name an address, prepare a request and finish it: a package's module of one coin is written to it.
  */
 export interface CoreCrypto {
   readonly code: StandardCode
@@ -117,13 +106,4 @@ export interface CoreCrypto {
   prepare: (operation: CryptoOperation, from: SigningSource) => Promise<PrepareResult>
   /** `keys` are the keys asked for the request, as the Account gave them; a Crypto that checks the answer is held to them and answers `bad-signature` when it fails the check. */
   finish: (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array, keys?: readonly AnsweredKey[]) => Promise<FinishResult>
-}
-
-export interface CryptoProvider extends CoreCrypto {
-  readonly by: CryptoIdentity
-  /**
-   * The facts of `request`, which this Crypto prepared: what the sheet draws under its name. `keys` are the keys the wallet pinned for the request, as the Account gave them: a coin whose
-   * facts depend on which keys are the person's (the outputs that return to it) reads them there, never from the request's own claims.
-   */
-  read: (request: SignRequest, hints?: ReadHints, keys?: readonly AnsweredKey[]) => Promise<ReadResult>
 }

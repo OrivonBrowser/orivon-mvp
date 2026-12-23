@@ -1,9 +1,9 @@
 // How loudly the Nostr Crypto asks for a request, on the scale grants use (`riskLevelOf`): a signed event by what its kind and tags do once published (the reading `facts.ts` writes), a private
 // message High on every call, since sealing hands the other key a text and opening reveals one. Bytes that are not of the type named are rated as nothing. Pure.
 import { CIPHER_SCHEME } from '../../../wallet/account.js'
-import { nostrTonePayload } from '../../../wallet/nostr/nostr-decoder.js'
-import type { NostrTone } from '../../../wallet/nostr/nostr-decoder.js'
-import { NOSTR_EVENT } from '../../../wallet/sign-payloads/nostr.js'
+import { nostrTonePayload } from '../../coin-lib/nostr/nostr-decoder.js'
+import type { NostrTone } from '../../coin-lib/nostr/nostr-decoder.js'
+import { NOSTR_EVENT } from '../../coin-lib/sign-payloads/nostr.js'
 
 const RISK: Readonly<Record<NostrTone, number>> = { low: 2, medium: 5, high: 8 }
 const CIPHER_RISK = RISK.high

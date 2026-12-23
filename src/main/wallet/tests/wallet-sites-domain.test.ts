@@ -567,6 +567,15 @@ describe('the signing log', () => {
     expect(first.sites).toEqual([{ principal: site('even'), label: 'even.example' }, { principal: site('odd'), label: 'odd.example' }])
   })
 
+  it('gives the words of a Crypto as its own, its name before them, and the browser\'s with no name', async () => {
+    const r = await rig()
+    const line = { principal: site('a'), accountEntryId: FIXTURE_ACCOUNT_ID, accountId: r.accountId, kind: 'sign', operation: 'eth-transaction', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed' } as const
+    r.log.append({ ...line, at: 1, headline: 'The browser cannot read this request' })
+    r.log.append({ ...line, at: 2, headline: 'Sign in to shop.example', readBy: 'Their Crypto' })
+    const { rows } = await r.send({ type: 'log.read' })
+    expect(rows.map((row: Reply) => row.what)).toEqual(['Their Crypto: Sign in to shop.example', 'The browser cannot read this request'])
+  })
+
   it('filters to one site and words a cipher call, a failure and a caller that is not a site', async () => {
     const r = await rig()
     sign(r, 1, site('a'))

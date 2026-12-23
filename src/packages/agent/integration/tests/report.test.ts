@@ -4,6 +4,7 @@ import { BUILD_ENDINGS } from '../build/counts.js'
 import { TEMPLATE_IDS } from '../build/templates.js'
 import { CALL_OUTCOMES, PLAN_OUTCOMES } from '../codes/counts.js'
 import { TOOL_CODES } from '../codes/uses.js'
+import { onlyCounts } from '../../../../integrations/report-facts.js'
 import { MAX_INCLUDED_TASK_BYTES } from '../last-task.js'
 import type { LastTask } from '../last-task.js'
 import { factsOf, taskDetail } from '../report.js'
@@ -32,6 +33,7 @@ describe('what the agent states for a bug report', () => {
       expect(key).toMatch(KEY)
       expect(typeof value).toBe('number')
     }
+    expect(onlyCounts(facts)).toBe(true)
     expect(facts).toMatchObject({ conversations: 9, 'storage-bytes': 900, 'tasks.step-limit': 1, 'workspace.list-files.ok': 1, 'builds.ok': 1, 'plans.allowed': 1 })
   })
 

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { declaredReads, planTestRun } from '../test-changed.mjs'
 
-// test:changed reads src/wallet/
+// test:changed reads src/wallet/ src/packages/coin-lib/
 
-const ETH = 'src/wallet/eth/tests/eth-imports.test.ts'
-const BTC = 'src/wallet/btc/tests/imports.test.ts'
-const KEYS = 'src/wallet/keys/tests/imports.test.ts'
+const ETH = 'src/packages/coin-lib/eth/tests/eth-imports.test.ts'
+const BTC = 'src/packages/coin-lib/btc/tests/imports.test.ts'
+const KEYS = 'src/packages/coin-lib/keys/tests/imports.test.ts'
 
 describe('the import tests of the wallet', () => {
   const declared = declaredReads()
@@ -16,7 +16,7 @@ describe('the import tests of the wallet', () => {
   }
 
   it('are brought by a change to code in any folder of the wallet, which no import of theirs reaches', () => {
-    for (const path of ['src/wallet/eth/dns-name.ts', 'src/wallet/btc/btc-build.ts', 'src/wallet/keys/hd.ts', 'src/wallet/sign-payloads/eth-sign.ts']) {
+    for (const path of ['src/packages/coin-lib/eth/dns-name.ts', 'src/packages/coin-lib/btc/btc-build.ts', 'src/packages/coin-lib/keys/hd.ts', 'src/packages/coin-lib/sign-payloads/eth-sign.ts']) {
       expect(brought(path), path).toEqual(expect.arrayContaining([ETH, BTC, KEYS]))
     }
   })

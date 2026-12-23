@@ -5,7 +5,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-series-not-offered.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { stubNativeDialogs } from '../support/question-support.js'

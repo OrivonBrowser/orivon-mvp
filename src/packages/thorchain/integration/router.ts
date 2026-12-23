@@ -2,7 +2,7 @@
 // Pure functions over text and bytes.
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
+import { toChecksumAddress } from '../../coin-lib/sign-payloads/eth-address.js'
 
 export interface PinnedRouter {
   readonly chainId: number

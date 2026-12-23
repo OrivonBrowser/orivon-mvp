@@ -3,8 +3,8 @@
 // has the person sign.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { decodeAddress } from '../../../wallet/btc/btc-address.js'
-import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
+import { decodeAddress } from '../../coin-lib/btc/btc-address.js'
+import { readSpendingTransaction } from '../../coin-lib/btc/swap-spend.js'
 import type { Lock } from './keep.js'
 import { buildSwapRefund, MAX_REFUND_FEE_RATE } from './refund.js'
 import type { Lockup } from './refund.js'

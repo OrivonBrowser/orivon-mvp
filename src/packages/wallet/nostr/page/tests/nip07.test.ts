@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { computeEventId } from '../../../../../wallet/nostr/nip01.js'
-import type { UnsignedNostrEvent } from '../../../../../wallet/nostr/nip01.js'
+import { computeEventId } from '../../../../coin-lib/nostr/nip01.js'
+import type { UnsignedNostrEvent } from '../../../../coin-lib/nostr/nip01.js'
 import { DECLINED_WORDS, NIP04_WORDS, NostrRequestError, errorOfOrivon, keyOfAnswer, moduleEventOf, planNostrRequest, signedEventOf } from '../nip07.js'
 
 const KEY = '7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e'

@@ -85,7 +85,7 @@ export function createSiteInfoPanel (
     activeContents: activeWebContents,
     registerIpc: (webContents, url, onContentHeight) => {
       if (openTab !== null) {
-        registerSiteInfoTabIpc(webContents, url, controller, openTab, openSettings, onContentHeight, () => { popover.close() })
+        registerSiteInfoTabIpc(webContents, url, controller, openTab, openSettings, onContentHeight, () => { popover.close() }, openInternal)
         return () => {}
       }
       registerSiteInfoIpc(webContents, url, controller, openOrigin, userDataPath, activeWebContents, reloadActiveTab, openSettings, openExtensions, onContentHeight, openCertificate, sitePermissions, () => { popover.close() }, openHome, openScoreHelp, openSupport, openInternal)

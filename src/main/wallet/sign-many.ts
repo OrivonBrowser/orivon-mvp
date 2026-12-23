@@ -295,7 +295,8 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
   const score = series ? lowestScore(readings.map((each) => each.reading.score)) : whole.subjects.length === 0 ? 'not rated' : await deps.rate(whole.subjects)
   mustBeWanted(context)
   const verb = members.length === 1 ? 'send 1 transaction' : `send ${String(members.length)} transactions, one after another`
-  const framed = await frame(deps.flow, { session, context, code: crypto.code, verb, confirmLabel: 'Sign and send' }, facts, risk, score, undefined, readByOf(deps, crypto))
+  const readBy = readByOf(deps, crypto)
+  const framed = await frame(deps.flow, { session, context, code: crypto.code, verb, confirmLabel: 'Sign and send' }, facts, risk, score, undefined, readBy)
 
   let spec = framed.spec
   if (series) {
@@ -324,7 +325,7 @@ async function askAndSign (deps: ManyDeps, job: ManyJob, steps: readonly Step[],
     context,
     spec,
     place: framed.place,
-    entry: members.map(({ request }, at) => ({ kind: 'sign' as const, operation: request.payloadType, scheme: request.scheme, path: request.path, headline: (readings[at]?.reading.facts ?? facts).headline })),
+    entry: members.map(({ request }, at) => ({ kind: 'sign' as const, operation: request.payloadType, scheme: request.scheme, path: request.path, headline: (readings[at]?.reading.facts ?? facts).headline, readBy: readBy.name })),
     onConfirm: () => { for (const each of placed) each.confirmed() },
     act: async (signal) => {
       const signed = await signAll(deps, job, members, placed, keys, signal)

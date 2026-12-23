@@ -11,9 +11,9 @@ import { Transaction } from '@scure/btc-signer'
 import type { ElectronApplication, Page } from 'playwright'
 import { getAddress, parseTransaction, recoverMessageAddress, recoverTransactionAddress } from 'viem'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
-import { verifySimple } from '../../src/wallet/btc/bip322.js'
-import { publicKeyAt } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { encodeAddress } from '../../src/packages/coin-lib/btc/btc-address.js'
+import { verifySimple } from '../../src/packages/coin-lib/btc/bip322.js'
+import { publicKeyAt } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs } from '../support/question-support.js'
@@ -130,7 +130,7 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet naming the askin
   expect(sheet?.asks).toBe('asks you to sign with your account')
   expect(sheet?.risk).toBe('Medium risk')
   expect(sheet?.readBy, 'the sheet names the installed Crypto that read the request').toMatch(ETH_CRYPTO_READ_BY)
-  expect(sheet?.payloadRows).toEqual([`Message: ${message}`])
+  expect(sheet?.payloadRows).toEqual(['Asks you to: sign a message', `Message: ${message}`])
   expect(confirmed.accountAsked).toBe(1)
   const [signed] = confirmed.run.steps
   expect(signed?.ok).toBe(true)
@@ -149,9 +149,9 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet naming the askin
   const sent = await ask(where, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction] }], ['confirm'])
   expect(sent.sheets[0]?.headline).toBe('Send a transaction')
   expect(sent.sheets[0]?.asks).toBe('asks you to sign with your account')
-  expect(sent.sheets[0]?.risk).toBe('High risk')
+  expect(sent.sheets[0]?.risk, 'the risk the Crypto stated').toBe('Medium risk')
   expect(sent.sheets[0]?.readBy).toMatch(ETH_CRYPTO_READ_BY)
-  expect(sent.sheets[0]?.payloadRows).toEqual(['Chain: 1', 'Nonce: 3', `To: ${getAddress(to)}`, 'Value (wei): 16'])
+  expect(sent.sheets[0]?.payloadRows).toEqual(['Asks you to: sign a transaction', 'Chain: 1', 'Nonce: 3', `To: ${getAddress(to)}`, 'Value (wei): 16'])
   expect(sent.accountAsked).toBe(1)
   const raw = `0x${hexOf((sent.run.steps[0] as { value: unknown }).value)}` as `0x${string}`
   expect(parseTransaction(raw)).toMatchObject({ type: 'eip1559', chainId: 1, nonce: 3, gas: 21_000n, value: 16n, maxFeePerGas: 0x77359400n, maxPriorityFeePerGas: 0x3b9aca00n })
@@ -171,9 +171,9 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet for each Bitcoin
   expect(sheet?.asker).toContain(where.origin.replace('http://', ''))
   expect(sheet?.headline).toBe('Send 90000 sats')
   expect(sheet?.asks).toBe('asks you to sign with your account')
-  expect(sheet?.risk).toBe('High risk')
+  expect(sheet?.risk, 'the risk the Crypto stated').toBe('Medium risk')
   expect(sheet?.readBy, 'the sheet names the installed Crypto that read the request').toMatch(BTC_CRYPTO_READ_BY)
-  expect(sheet?.payloadRows).toEqual([`Pays: 90000 sats to ${OUTSIDE_ADDRESS}`, `Back to you: 9000 sats to ${FIXTURE_BTC_CHANGE}`, 'Fee: 1000 sats'])
+  expect(sheet?.payloadRows).toEqual(['Asks you to: sign a Bitcoin payment', `Pays: 90000 sats to ${OUTSIDE_ADDRESS}`, `Back to you: 9000 sats to ${FIXTURE_BTC_CHANGE}`, 'Fee: 1000 sats'])
   expect(paid.accountAsked).toBe(1)
   const asked = (await btcAsked(app, FIXTURE_ACCOUNT_PRINCIPAL))[0]
   expect(asked).toMatchObject({ path: BTC_RECEIVE_PATH, payloadType: 'btc-psbt', context: { chain: 'bitcoin', network: 'mainnet' } })
@@ -192,7 +192,7 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet for each Bitcoin
   const signed = await ask(where, 'BTC_0_1', [{ fn: 'signMessage', args: [message] }], ['confirm'])
   expect(signed.sheets[0]?.headline).toBe('Sign a message')
   expect(signed.sheets[0]?.risk).toBe('Medium risk')
-  expect(signed.sheets[0]?.payloadRows).toEqual([`Address: ${FIXTURE_BTC_ADDRESS}`, `Message: ${message}`])
+  expect(signed.sheets[0]?.payloadRows).toEqual(['Asks you to: sign a message', `Address: ${FIXTURE_BTC_ADDRESS}`, `Message: ${message}`])
   const proof = (signed.run.steps[0] as { ok: boolean, value: string })
   expect(proof.ok).toBe(true)
   expect(verifySimple(FIXTURE_BTC_ADDRESS, new TextEncoder().encode(message), Buffer.from(proof.value, 'base64'))).toBe(true)

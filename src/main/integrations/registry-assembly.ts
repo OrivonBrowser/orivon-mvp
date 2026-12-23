@@ -1,7 +1,7 @@
 // Puts the registry together at start-up from three sources: the installed rows the person's files hold, the built-ins this
 // build ships, and what the person chose for each built-in. The files are untrusted, so the result is repaired until the
 // groups hold again, as if it had been reached by valid edits.
-import { DEFAULTED_TYPES, ONE_LIST_TYPES, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, ONE_LIST_TYPES, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf, statesOf } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import { add, move, setPrivateWindows, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
@@ -18,7 +18,7 @@ export const choiceKey = (ref: { readonly id: string, readonly key: string }): s
 function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): IntegrationEntry {
   if (choice === undefined) return fresh
   const { isDefault: _, privateWindows: __, ...rest } = fresh
-  const states = STATES_BY_GROUP[groupOf(fresh.type, fresh.key)]
+  const states = statesOf(fresh.type, fresh.key)
   return {
     ...rest,
     order: choice.order,
@@ -27,6 +27,9 @@ function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): In
     ...(choice.privateWindows === undefined ? {} : { privateWindows: choice.privateWindows })
   }
 }
+
+/** A built-in tunnel kept as `idle`: an earlier build wrote it, whose tunnels could not be moved, so its place is no choice of the person's and it lands below what they added. */
+const placedByNobody = (row: IntegrationEntry, choice: BuiltInChoice): boolean => row.type === 'tunnel' && choice.state === 'idle'
 
 /** The place right after the nearest built-in of the same list that comes before `description` by its place and is in `rows` (the start when none is). */
 function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], description: NewBuiltIn): NewBuiltIn {
@@ -167,7 +170,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     const existing = findEntry(rows, row)
     const choice = existing === undefined ? choices.get(choiceKey(row)) : choiceOf(existing)
     if (existing !== undefined) rows = rows.map((each) => each === existing ? placed(row, choice) : each)
-    else if (choice !== undefined) kept.push(placed(row, choice))
+    else if (choice !== undefined && !placedByNobody(row, choice)) kept.push(placed(row, choice))
     else if (description.placeholder === true && ordered.has(description.type)) fresh.push(withoutPlace(description))
     else fresh.push(description)
   }

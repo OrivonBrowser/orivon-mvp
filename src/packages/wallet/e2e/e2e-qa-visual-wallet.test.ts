@@ -8,7 +8,7 @@
 
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { runPhase } from '../../../../test/support/e2e-helpers.js'
 import { startEsploraNames } from '../../../../test/support/esplora-fixture.js'
 import type { EsploraNames } from '../../../../test/support/esplora-fixture.js'

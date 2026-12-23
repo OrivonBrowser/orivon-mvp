@@ -3,7 +3,7 @@ import { hex } from '@scure/base'
 import { p2wpkh, Transaction } from '@scure/btc-signer'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { describe, expect, it } from 'vitest'
-import { BIP84, privateKeyAt } from '../../../../../wallet/btc/tests/psbt-fixtures.js'
+import { BIP84, privateKeyAt } from '../../../../coin-lib/btc/tests/psbt-fixtures.js'
 import { coin, money, outpoint, PAYEE, STRANGER_KEY, world } from './rig.js'
 import type { Coin, World } from './rig.js'
 

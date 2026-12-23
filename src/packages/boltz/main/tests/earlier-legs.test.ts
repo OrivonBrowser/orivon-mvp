@@ -8,7 +8,7 @@ import { createLaterStep } from '../../../../main/payments/executors/facilitator
 import { sendOver } from '../../../../main/payments/executors/tests/send-over.js'
 import { channelRig } from '../../../../main/payments/executors/tests/channel-rig.js'
 import { decodeBolt11 } from '../../../../payments/bolt11.js'
-import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
+import { readSpendingTransaction } from '../../../coin-lib/btc/swap-spend.js'
 import { readKeep } from '../../integration/keep.js'
 import { BOLTZ_PAYMENT_CARRY } from '../earlier-legs.js'
 

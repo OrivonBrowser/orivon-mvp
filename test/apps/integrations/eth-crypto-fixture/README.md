@@ -7,7 +7,7 @@ the facts the person reads of it (a headline, `Sign a message`, `Sign typed data
 the answer the call gives (r, s and 27 or 28 for a message and typed data, the signed bytes of an EIP-1559 or an EIP-155 legacy transaction). `ethereum.js` is what it is written on, with
 nothing imported: Keccak-256, the spelling of an address, the point of a compressed key and RLP.
 
-It provides the group `money` whole, and of it answers only `place` (the chain's line and count): a transaction takes its nonce at `about.place`. It declares one asset, ETH, which is what makes the browser ask it for that place.
+It provides the group `money` whole, and of it answers `recipient` (an Ethereum address, written with its EIP-55 checksum), `build` (the transaction of a plain Ether transfer) and `place` (the chain's line and count): a transaction takes its nonce at `about.place`. It declares one asset, ETH, which is what makes the browser ask it for that place.
 
 A transaction's open fields are read through `ETH_NET_0_1_READONLY`, which the declaration asks for, by one rule a spec can state: the chain, the next nonce and an estimate of the gas;
 with fees open, a legacy transaction at the node's gas price when the latest block has no base fee, else a tip the node suggests and a cap of twice the base fee and the tip. A fee the call

@@ -6,8 +6,8 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js'
 import { secp256k1 } from '@noble/curves/secp256k1'
-import { signEcdsa } from '../../src/wallet/keys/secp256k1.js'
-import { ethDigest, personalMessageDigest } from '../../src/wallet/sign-payloads/eth.js'
+import { signEcdsa } from '../../src/packages/coin-lib/keys/secp256k1.js'
+import { ethDigest, personalMessageDigest } from '../../src/packages/coin-lib/sign-payloads/eth.js'
 import { createJoiner, splitMessage } from '../apps/integrations/ledger-account/site/ledger-hid.js'
 
 export const NANO_X = { vendorId: 0x2c97, productId: 0x4015 }

@@ -214,7 +214,7 @@ export interface OrivonAgentHost {
    * agent as `'denied'`, which says no more than that the person did not allow it. A plan ends when the agent declares another, when the person
    * stops the agent and after a time the browser fixes. In `'manual'` mode a call that writes or spends is also confirmed by the person each time,
    * never for the session; the browser's question shows the facts of the call, and beside them this step's `why`. The other modes answer some of
-   * these questions themselves (see `mode`); none answers the Account's or a payment's own sheet.
+   * these questions themselves (see `mode`); none answers for a signature or a payment, which the person confirms each time.
    *
    * In `'plan'` mode every plan ends with a card that has three presses. Go ahead, ask each change and Go ahead, edit automatically resolve, and
    * the agent is in `'manual'` or `'edits'` mode from then on; Keep planning rejects `'denied'` and the agent stays in `'plan'` mode.
@@ -233,7 +233,7 @@ export interface OrivonAgentHost {
    *   same task go on in `'manual'` or `'edits'` mode, or asks for more planning.
    * - `'auto'`: the browser asks the person none of its questions about the agent's calls: no plan card, no confirmation of a call, no question about an
    *   address the agent wrote itself, about reading a website or about publishing. The browser runs no check before publishing: one is the publishing
-   *   integration's own, if it runs one, and what it finds comes back as that integration's answer. The Account's and the payment's own sheets and the
+   *   integration's own, if it runs one, and what it finds comes back as that integration's answer. A signature and a payment, each time, and the
    *   grant of a group the agent does not hold still ask, and the agent acts only on what the person asked.
    *
    * Rejects `'denied'` once the agent has been switched off.
@@ -339,7 +339,8 @@ export interface OrivonIntegrationHost {
   /**
    * Says what a bug report states of this integration, under its name. Each call replaces the facts of the one before; the browser keeps the last ones while it runs, also while the host sleeps. At most 128 facts; a key
    * is a lower-case letter, then lower-case letters, digits, `.` and `-`, at most 48 characters. `detail` is plain text of at most 4096 bytes that joins a report only when the person ticks this integration's
-   * box, which is off for each report. Facts that break a rule are dropped whole and the log says so. Never throws, returns nothing, tells no site anything.
+   * box, which is off for each report. The facts of an AI agent are numbers and switches alone, since it holds the person's words, under keys made of short words (at most 16 letters and one digit at the end)
+   * and numbers of at most three digits, between `.` and `-`. Facts that break a rule are dropped whole and the log says so. Never throws, returns nothing, tells no site anything.
    */
   report(facts: Readonly<Record<string, ReportFact>>, detail?: string): void
 

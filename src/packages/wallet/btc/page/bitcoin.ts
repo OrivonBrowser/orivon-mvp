@@ -3,14 +3,14 @@
 // the addresses the site was given at connect and no others, and a PSBT is signed only for the inputs of those addresses that the page named. The keys of those addresses are asked of the
 // browser by role (`../../integration/page-steps.ts`), and the payment address is held against the one `getAddresses` answers.
 import { base64, hex } from '@scure/base'
-import { decodeAddress, scriptKind, xOnlyOf } from '../../../../wallet/btc/btc-address.js'
-import { messageHash } from '../../../../wallet/btc/bip322.js'
-import { BTC_CODE, btcAddressFromKey } from '../../../../wallet/btc/btc-code.js'
-import { parseFormat } from '../../../../wallet/btc/btc-format.js'
-import { ECDSA_SCHEME } from '../../../../wallet/btc/btc-paths.js'
-import { HASH_TYPE_REFUSAL_WORDS } from '../../../../wallet/btc/psbt-inspect.js'
-import { screenPsbt } from '../../../../wallet/btc/psbt-screen.js'
-import type { GivenScript, ScreenRefusal } from '../../../../wallet/btc/psbt-screen.js'
+import { decodeAddress, scriptKind, xOnlyOf } from '../../../coin-lib/btc/btc-address.js'
+import { messageHash } from '../../../coin-lib/btc/bip322.js'
+import { BTC_CODE, btcAddressFromKey } from '../../../coin-lib/btc/btc-code.js'
+import { parseFormat } from '../../../coin-lib/btc/btc-format.js'
+import { ECDSA_SCHEME } from '../../../coin-lib/btc/btc-paths.js'
+import { HASH_TYPE_REFUSAL_WORDS } from '../../../coin-lib/btc/psbt-inspect.js'
+import { screenPsbt } from '../../../coin-lib/btc/psbt-screen.js'
+import type { GivenScript, ScreenRefusal } from '../../../coin-lib/btc/psbt-screen.js'
 import { isStepFailed } from '../../integration/page-steps.js'
 import type { Ending, KeyAsk, PageError, PageRequest, Row, Steps } from '../../integration/page-steps.js'
 import {

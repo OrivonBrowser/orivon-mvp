@@ -1,6 +1,6 @@
 // The one sheet of a series a site sends, when a step calls a contract a name-resolution integration declared: the step is read the way the same call sent alone is, in the
-// browser's words with the row that names who described the call and who checked it, or as the unknown call it is with no declaration, with the danger when the contract's code is not the
-// code that was checked; the steps around it are drawn as they always were. The integration is a row of the registry; the providers are two installed integrations served over TLS from
+// installed Crypto's words, in the box that names it, with the row that names who described the call and who checked it, or as the unknown call it is with no declaration, with the danger
+// when the contract's code is not the code that was checked; the steps around it are drawn as they always were. The integration is a row of the registry; the providers are two installed integrations served over TLS from
 // loopback; the chain is a JSON-RPC fixture whose code and storage the test build treats as proven.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-series.test.ts
@@ -13,7 +13,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { dispatcher, describing, NAMESPACE, resolverOf, SIGNATURES } from '../../src/main/integrations/tests/name-call-world.js'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -85,7 +85,7 @@ afterAll(async () => {
 const rig = (): SheetRig => ({ app, chrome, servers, providers: [first, second] })
 const rowIn = (step: StepSheet | undefined, label: string): string | undefined => step?.shellRows.concat(step.payloadRows).find((row) => row.startsWith(`${label}: `))?.slice(label.length + 2)
 
-it('[app:eth-0-1-series-step-reads-a-declared-name-call] reads the step of a series that calls a declared contract the providers confirm in the browser\'s words, with who described it and who checked it, and draws the steps around it as they always were', async () => {
+it('[app:eth-0-1-series-step-reads-a-declared-name-call] reads the step of a series that calls a declared contract the providers confirm in the words of the Crypto it names, with who described it and who checked it, and draws the steps around it as they always were', async () => {
   const before = linesOf(app).length
   const sheet = await seriesSheetOf(rig(), 'series-declared', [
     { to: PAYEE, value: '0x16345785d8a0000', gas: 21_000 },
@@ -97,14 +97,17 @@ it('[app:eth-0-1-series-step-reads-a-declared-name-call] reads the step of a ser
   expect(claim?.headline).toBe('Register alice.demo')
   expect(rowIn(claim, 'Name')).toBe('alice.demo')
   expect(rowIn(claim, 'Holder now')).toBe(`${HELD_BY} (not verified)`)
-  expect(claim?.shellRows).toContain(`Described by: Demo names, checked by ${FIRST}, ${SECOND}`)
-  expect(claim?.chips).toEqual(['This name already belongs to another address'])
+  expect(claim?.caption, 'the step says whose words its box holds').toMatch(/^Said by Orivon Ethereum/)
+  expect(claim?.payloadRows).toContain(`Described by: Demo names, checked by ${FIRST}, ${SECOND}`)
+  expect(claim?.said).toEqual(['This name already belongs to another address'])
+  expect(claim?.chips, 'a flag of the Crypto\'s is never one of the browser\'s').toEqual([])
   expect(unlisted?.headline).toMatch(UNKNOWN)
   expect(rowIn(unlisted, 'Described by')).toBeUndefined()
   expect(unlisted?.chips).toEqual([])
+  expect(unlisted?.said).toEqual([])
   expect(paid?.headline).toMatch(/0\.1 ETH/)
   expect(rowIn(paid, 'Described by')).toBeUndefined()
-  expect(linesOf(app).slice(before).sort()).toEqual([`${WORDS_FROM} claim-name by demo: now unproven, code proven`, `${WORDS_FROM} not read: unconfirmed`].sort())
+  expect(linesOf(app).slice(before).sort()).toEqual([`${WORDS_FROM} claim-name read, code proven`, `${WORDS_FROM} not read: unconfirmed`].sort())
   const asked = rpc.calls.filter((call) => call.method === 'eth_call' && String((call.params[0] as { to?: string }).to).toLowerCase() === REGISTRY)
   expect(asked.length).toBe(1)
 }, QA_TEST_TIMEOUT_MS * 2)
@@ -118,8 +121,10 @@ it('[app:eth-0-1-series-step-reads-a-declared-name-call] draws the step to a dec
   const [read, moved] = sheet.steps
   expect(read?.headline).toBe('Register bob.demo')
   expect(read?.dangers).toEqual([])
+  expect(read?.said, 'the caution of a name another address holds, and no danger of the moved step').toEqual(['This name already belongs to another address'])
   expect(moved?.headline).toMatch(UNKNOWN)
-  expect(moved?.dangers).toEqual([CHANGED])
+  expect(moved?.said).toEqual([CHANGED])
+  expect(moved?.caption).toMatch(/^Said by Orivon Ethereum/)
   expect(rowIn(moved, 'Described by')).toBeUndefined()
-  expect(linesOf(app).slice(before).sort()).toEqual([`${WORDS_FROM} claim-name by demo: now unproven, code proven`, `${WORDS_FROM} not read: code-changed`].sort())
+  expect(linesOf(app).slice(before).sort()).toEqual([`${WORDS_FROM} claim-name read, code proven`, `${WORDS_FROM} not read: code-changed`].sort())
 }, QA_TEST_TIMEOUT_MS * 2)

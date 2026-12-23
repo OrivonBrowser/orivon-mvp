@@ -2,7 +2,7 @@
 // asked for the same key and must spell it the same, or the person's sites would meet a new address. A site the Crypto in place cannot spell the address of cannot be cleared.
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Connections } from './connections.js'
-import type { CryptoProvider } from '../../wallet/crypto.js'
+import type { CoreCrypto } from '../../wallet/crypto.js'
 import type { WalletService } from './wallet-service.js'
 import type { AddressRequest } from '../../wallet/crypto.js'
 
@@ -16,7 +16,7 @@ export interface AddressProblem {
 }
 
 /** What spells the address of a public key for one Crypto. */
-export type Speller = Pick<CryptoProvider, 'addressFromKey'>
+export type Speller = Pick<CoreCrypto, 'addressFromKey'>
 
 export interface AgainstActive {
   /** The row of the Crypto that answers a code now. */

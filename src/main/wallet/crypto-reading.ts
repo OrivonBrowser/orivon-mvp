@@ -1,6 +1,6 @@
 // What the person is shown of a request on the one path of the crypto codes: the facts, the risk and the words are the Crypto's (`read`), drawn under its name; the scores are the
 // ones of the subjects it named; the rows and cautions of the browser's own are what only the browser knows. A request the Crypto cannot read, or answers for in a way that breaks a
-// rule, is said to be unreadable and asked at Severe.
+// rule, is said to be unreadable: a site's is asked at Severe, and one of the browser's own payments is not asked (`own-send-check.ts`).
 import { countNameChange } from '../diagnostics/name-change-hook.js'
 import { NOT_RATED } from '../../trust/operation-mix.js'
 import type { CopyRead, OperationMix } from '../../trust/operation-mix.js'

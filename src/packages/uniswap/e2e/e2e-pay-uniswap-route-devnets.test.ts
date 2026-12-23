@@ -15,7 +15,7 @@ import type { RigPorts as PaymentPorts } from '../../../main/payments/executors/
 import { ethereumAsset } from '../../../payments/assets.js'
 import { directExecutor, TRANSFER_ID, transferFacilitator } from '../../wallet/transfer/tests/transfer-facilitator.js'
 import type { PaymentAsk } from '../../../payments/types.js'
-import { pinnedTokenBySymbol } from '../../../wallet/eth/tokens.js'
+import { pinnedTokenBySymbol } from '../../coin-lib/eth/tokens.js'
 import { skipReason, startAnvil } from '../../../../test/support/devnets/anvil.js'
 import type { RunningAnvil } from '../../../../test/support/devnets/anvil.js'
 import { confirmedRoute, ethereumReads, ethereumSigner, keptPayments, outcomeOf, plannedRoutes, routeRunner, rpcOver } from '../../../../test/support/pay-route-support.js'

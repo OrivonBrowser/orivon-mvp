@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { npubOf } from '../../../wallet/nostr/npub.js'
+import { npubOf } from '../../../packages/coin-lib/nostr/npub.js'
 import { codeOf, walletFixture } from './wallet-fixture.js'
 
 const PEER = 'ab'.repeat(32)

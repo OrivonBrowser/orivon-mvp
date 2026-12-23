@@ -566,7 +566,7 @@ it('draws the uses line on the name resolver and on the Crypto rows as it does u
     const crypto = await openIntegrations(app, chrome, '/type/crypto')
     await crypto.waitForSelector('.irow')
     // The Ethereum Crypto is also listed, as a row it serves, under the code of the plan group: the row of its own code is the one read.
-    expect(await crypto.locator('.irow:not(.served-row)', { hasText: 'Orivon Ethereum' }).locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it, ETH_PRICE_0_1 when there is one'])
+    expect(await crypto.locator('.irow:not(.served-row)', { hasText: 'Orivon Ethereum' }).locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it, SEPOLIA_NET_0_1_READONLY when there is one, HOODI_NET_0_1_READONLY when there is one, ETH_PRICE_0_1 when there is one'])
     expect(await row(crypto, 'Orivon Bitcoin').locator('.row-uses').allTextContents()).toEqual(['Uses BTC_NET_0_1_READONLY when there is one, BTC_PRICE_0_1 when there is one'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

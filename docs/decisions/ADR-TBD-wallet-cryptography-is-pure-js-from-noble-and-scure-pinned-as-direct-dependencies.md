@@ -8,7 +8,7 @@
 
 ## Decision
 
-Every key the wallet derives and every signature it makes comes from one small layer, `src/wallet/keys/`, built on the
+Every key the wallet derives and every signature it makes comes from one small layer, `src/packages/coin-lib/keys/`, built on the
 pure-JavaScript packages `@noble/curves`, `@noble/hashes`, `@noble/ciphers`, `@scure/bip32`, `@scure/bip39`,
 `@scure/base` and `@scure/btc-signer`. Each is a direct dependency pinned to an exact version, at the versions `viem`
 already resolves (`@noble/curves` 1.9.1, `@noble/hashes` 1.8.0, `@noble/ciphers` 1.3.0, `@scure/bip32` 1.7.0,
@@ -31,7 +31,7 @@ already resolves (`@noble/curves` 1.9.1, `@noble/hashes` 1.8.0, `@noble/ciphers`
   validated, seeded and handed back for sealing. A new phrase is made at 128 or 256 bits; import accepts every size
   BIP-39 defines.
 
-Two checks keep the layer true. `src/wallet/keys/key-vectors.json` holds only published values (BIP-39 from Trezor's and
+Two checks keep the layer true. `src/packages/coin-lib/keys/key-vectors.json` holds only published values (BIP-39 from Trezor's and
 bip32JP's files, BIP-32 test vectors 1 to 4, BIP-84 and BIP-86 for the "abandon ... about" phrase, NIP-06, BIP-340
 vectors 0 to 3, RFC 6979 vectors for secp256k1, and the Hardhat default accounts). The wallet code reproduces every row,
 and `scripts/guards/vectors/key-vectors.mjs` reproduces every row again with `node:crypto` and BigInt alone, from the

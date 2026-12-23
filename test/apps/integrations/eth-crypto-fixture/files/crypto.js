@@ -280,6 +280,13 @@ async function seriesOf (context, ask, from) {
   return { ok: true, kind: 'many', many, checks, asks: `send ${String(many.length)} transactions, one after another` }
 }
 
+/** The transaction of a plain Ether transfer as a `signTransaction` call, the nonce the place the browser took; `prepare` fills what it leaves open. Any other move, and one with no place, is refused. */
+function buildTransfer (move, from, place) {
+  if (!isRecord(move) || move.kind !== 'transfer' || move.asset !== 'ETH' || !isRecord(from) || parseAddress(move.to) === null || typeof move.amount !== 'string' || !/^\d{1,40}$/.test(move.amount) || !Number.isSafeInteger(place)) return { ok: false }
+  const transaction = { from: from.address, to: move.to, value: `0x${BigInt(move.amount).toString(16)}`, nonce: place }
+  return { ok: true, operation: JSON.stringify({ name: 'signTransaction', args: [transaction] }) }
+}
+
 /** A call that is not a signature, or undefined for one that signs. */
 async function otherOperation (context, call, from) {
   if (call.name === 'getAddresses') return answer([from.address])
@@ -308,11 +315,15 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
     return checksum(address)
   },
 
-  // The group `money` is provided whole or not at all. This fixture pays nothing of its own: it names the place of a transaction and answers the rest as a coin with nothing to pay.
-  recipient: () => ({ ok: false }),
+  // The group `money` is provided whole or not at all. Of it this fixture judges a recipient, builds an Ether transfer and names the place of a transaction; it answers the rest as a coin with nothing to report.
+  // An account of this coin is judged and written its one way; any other text is left to the browser to read as a name.
+  recipient: (_context, coin, _asset, text) => {
+    const bytes = coin === COIN ? parseAddress(text) : null
+    return bytes === null ? { ok: false } : { ok: true, address: checksum(bytes) }
+  },
   holdings: () => [],
   cost: () => ({ ok: false }),
-  build: () => ({ ok: false }),
+  build: (_context, coin, move, from, place) => coin === COIN ? buildTransfer(move, from, place) : { ok: false },
   look: () => ({ state: 'none', proven: false }),
 
   // A transaction's place in line is its nonce; any other call has none.

@@ -12,7 +12,7 @@ whose effect is not read on demand (today the theme).
 **What it depends on.** [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the
 custom search template's check, and the check of the engine each search mode uses, which reads the engines open in the registry), [`../storage/`](../storage/) (the debounced write) and
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
-(`writeFileAtomic`). `proxy-checks.ts` reads the `host:port` of the SOCKS5 proxy a routed app uses. `rpc-checks.ts` holds the checks of the Ethereum server settings and asks [`../../protocols/servers/server-address.ts`](../../protocols/servers/server-address.ts) what an address may be: pure code, the one the Settings page asks too. A text setting may hold a key (the Ethereum server addresses do): it is never reported (a report states switches and choices only), and `NYM_HELD_SETTINGS` empties it for a private window held to Nym. No `electron` import: the theme applier is handed the object it sets. `settings-file.ts` asks [`carried-settings.ts`](carried-settings.ts) which settings the rows of the build's packets took over (`RowCarry.setting`) and keeps those in the file, unlisted, until `../integrations/migrate-carried-settings.ts` has given the row its mode.
+(`writeFileAtomic`). `proxy-checks.ts` reads the `host:port` of the SOCKS5 proxy a routed app uses. `rpc-checks.ts` holds the checks of the Ethereum server settings and asks [`../../protocols/servers/server-address.ts`](../../protocols/servers/server-address.ts) what an address may be: pure code, the one the Settings page asks too. A text setting may hold a key (the Ethereum server addresses do): it is never reported (a report states switches and choices only), and `heldSettings` empties it for a private window held to a tunnel. No `electron` import: the theme applier is handed the object it sets. `settings-file.ts` asks [`carried-settings.ts`](carried-settings.ts) which settings the rows of the build's packets took over (`RowCarry.setting`) and keeps those in the file, unlisted, until `../integrations/migrate-carried-settings.ts` has given the row its mode.
 
 **What it must never import.** [`../shell/`](../shell/): the shell reads settings, never the reverse.
 
@@ -20,7 +20,7 @@ custom search template's check, and the check of the engine each search mode use
 
 ## Design notes
 
-**A process can be held to values.** `SettingsStore` takes an optional map of settings the process is held to (`NYM_HELD_SETTINGS`, for a private
+**A process can be held to values.** `SettingsStore` takes an optional map of settings the process is held to (`heldSettings`, for a private
 window opened with Nym): `get` answers them whatever the file says, `set`, `reset` and `resetAll` leave them alone (`set` and `reset` answer
 `locked`), and the Settings page asks which they are (`held`) to show them as they are, fixed. `forceSettingsFile` writes such values into a
 settings file through the version and checks the store reads with, keeping the other choices.

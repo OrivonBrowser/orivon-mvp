@@ -179,7 +179,7 @@ export interface ConfirmView {
 
 /**
  * What one sheet lists and how long a row may be. A sign-in lists every part of what it signs (its statement whole, one row for each of its
- * resources: `MAX_DRAWN` and `MAX_RESOURCES` in `src/wallet/eth`, which a test holds under these), so a row may hold the longest text a message can carry
+ * resources: `MAX_DRAWN` and `MAX_RESOURCES` in `src/packages/coin-lib/eth`, which a test holds under these), so a row may hold the longest text a message can carry
  * (the five characters a byte is drawn as at most, quotes included) and a sheet eighty rows. The rows scroll inside the strip, bounded by the room the window leaves the sheet (`ConfirmView.room`), and the headline, the pill and the two buttons stay where they are, so the length is never a way to push them out of reach.
  */
 export const MAX_ROWS = 80

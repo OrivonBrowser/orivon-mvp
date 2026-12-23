@@ -6,3 +6,6 @@ The browser writes the new storage from a page of its own rather than handing th
 network for nothing, their own origin included, and keep it that way. The old storage is cleared only when the records read back from the
 new one are the records read from the old one. A conversation the new address already holds is kept; a workspace or counts it already holds
 that differ stop the move, and the old data stays.
+
+"Delete its data" and the removal of the agent delete what is still at the old address, whatever became of the move (`remove` in `carry.ts`): nothing else reaches it, and
+once the new storage is empty the next start would bring it back. The state file then says the move is done.

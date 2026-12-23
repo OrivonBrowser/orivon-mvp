@@ -2,8 +2,8 @@
 // not on goes through that network's own nodes. A chain neither is on keeps the Ethereum nodes, whose chain then does not match the payment and refuses it. Only the browser's own payments are
 // read this way: a site's transaction is for the chain its reads answer on.
 import type { OrivonUse, StandardCode } from '../../../contracts/index.js'
-import type { EthNetCall } from '../../../wallet/eth/eth-code.js'
-import { HOODI_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
+import type { EthNetCall } from '../../coin-lib/eth/eth-code.js'
+import { HOODI_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../coin-lib/eth/tokens.js'
 import { ETH_READ_CODE, HOODI_READ_CODE, SEPOLIA_READ_CODE } from '../integration/declaration.js'
 import { chainOf } from './crypto.js'
 import { createChainReader } from './net.js'

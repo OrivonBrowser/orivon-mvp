@@ -3,7 +3,7 @@
 // `prepare` hands back to `finish`. A caller that hands no `about` is answered for `signEvent` alone, with no risk and no cautions. A refusal is one of the fixed words of the standard.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
 import type { CryptoOperation, CryptoRefusal, PlainValue } from '../../../wallet/crypto.js'
-import { NOSTR_CODE } from '../../../wallet/nostr/nostr-code.js'
+import { NOSTR_CODE } from '../../coin-lib/nostr/nostr-code.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { createNostrAsk } from './ask.js'
 import { createNostrCrypto } from './crypto.js'

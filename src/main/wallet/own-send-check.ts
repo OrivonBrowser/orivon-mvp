@@ -1,4 +1,5 @@
-// The wallet page's own send, as the signature its payment asks for meets it: the entry the send book holds for that send, and what the entry adds to the question.
+// The browser's own payments as the signature they ask for meets them: the entry the send book holds for a send of the wallet's page and what it adds to the question, and the refusal of
+// any payment the Crypto did not read.
 import { fail } from '../../broker/errors.js'
 import type { CryptoOperation } from '../../wallet/crypto.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -24,6 +25,19 @@ export function ownSendOf (deps: { readonly sends?: SendBook, readonly log?: (me
     throw fail('denied', 'this call is not allowed')
   }
   return held
+}
+
+const UNREAD_PAYMENT = 'wallet: the active Crypto gave no reading of a payment the browser was about to have signed, so nobody was asked and nothing was signed'
+
+/**
+ * Ends the call of one of the browser's own payments whose bytes the active Crypto did not read, before any sheet: the rows that say who is paid are written from what the person asked for, and only the
+ * Crypto's reading beside them says that the bytes pay the same. The end is `unavailable`, so the payment asks again; the line and the note hold no account, name or amount.
+ */
+export function refuseUnreadPayment (deps: { readonly log?: (message: string) => void }, code: string): never {
+  const say = deps.log ?? ((message: string) => { console.warn(message) })
+  say(UNREAD_PAYMENT)
+  noteProblem({ area: 'wallet', summary: 'A payment was not signed: the coin support you use did not say what it does, so you were not asked.', code: 'own-payment-not-read', detail: `the active Crypto of ${code} gave no reading of the payment's bytes` })
+  throw fail('unavailable', 'no provider can answer this call now')
 }
 
 /**

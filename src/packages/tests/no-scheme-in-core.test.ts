@@ -78,7 +78,7 @@ describe('no core code names a scheme that has a link-scheme file', () => {
     expect(namesAScheme("BTC: 'Bitcoin wallet',")).toBe(false)
     expect(namesAScheme("'builtin:orivon-bitcoin': 'bitcoin',")).toBe(false)
     expect(namesAScheme("'bitcoin-onchain': 'Bitcoin on-chain',")).toBe(false)
-    expect(namesAScheme("import { nostrKeyAnswer } from '../../wallet/nostr/nostr-code.js'")).toBe(false)
+    expect(namesAScheme("import { nostrKeyAnswer } from '../coin-lib/nostr/nostr-code.js'")).toBe(false)
     expect(namesAScheme("'builtin:no-source-magnet': 'bittorrent'")).toBe(false)
   })
 })

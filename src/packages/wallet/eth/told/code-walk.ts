@@ -5,7 +5,7 @@
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { NameCallContract } from '../../../../contracts/index.js'
-import { selectorOf } from '../../../../wallet/eth/abi-read.js'
+import { selectorOf } from '../../../coin-lib/eth/abi-read.js'
 import { traceDelegations } from './code-trace.js'
 
 /** `keccak-256("eip1967.proxy.implementation") - 1` and `keccak-256("eip1967.proxy.beacon") - 1`: where an ERC-1967 proxy keeps its implementation and its beacon. */

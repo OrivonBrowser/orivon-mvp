@@ -64,6 +64,32 @@ describe('who the sheet names as the reader of a request', () => {
   })
 })
 
+describe('who the signing log names for the words it keeps', () => {
+  const facts: CryptoFacts = { headline: 'Sign in to shop.example', rows: [], chips: [] }
+
+  it('is the Crypto that wrote them, by the name the sheet gave it, whether the person confirmed or not', async () => {
+    const { fixture, tab } = await ready(theirs(says(facts)))
+    named(fixture, 'Orivon Ethereum')
+    await fixture.call('ETH_0_1', 'signMessage', [message], { tab })
+    fixture.auto.answer = 'reject'
+    await fixture.call('ETH_0_1', 'signMessage', [message], { tab }).catch(() => undefined)
+    const name = fixture.sheets[0]?.spec.readBy?.name
+    expect(name).toBe('Orivon Ethereum (as it names itself)')
+    expect(fixture.log.recent().map(({ outcome, headline, readBy }) => ({ outcome, headline, readBy }))).toEqual([
+      { outcome: 'rejected', headline: 'Sign in to shop.example', readBy: name },
+      { outcome: 'signed', headline: 'Sign in to shop.example', readBy: name }
+    ])
+  })
+
+  it('is nobody for words that are the browser\'s: a request no Crypto could read, and a private message', async () => {
+    const { fixture, tab } = await ready(theirs(async () => ({ ok: false, reason: 'unavailable' })))
+    await fixture.call('ETH_0_1', 'signMessage', [message], { tab })
+    await fixture.call('NOSTR_0_1', 'nip44Encrypt', ['79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798', 'hello'], { tab })
+    expect(fixture.log.recent().map((line) => [line.kind, line.headline])).toEqual([['cipher', undefined], ['sign', 'The browser cannot read this request']])
+    for (const line of fixture.log.recent()) expect(line).not.toHaveProperty('readBy')
+  })
+})
+
 describe('the sheet of a request an installed Crypto read', () => {
   const facts: CryptoFacts = { headline: 'Sign something', rows: [{ label: 'To', value: '0xabc' }, { label: 'Amount', value: '1 ETH' }], chips: [{ kind: 'caution', text: 'First time' }] }
 

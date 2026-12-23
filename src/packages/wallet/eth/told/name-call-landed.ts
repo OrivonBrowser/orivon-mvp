@@ -1,8 +1,8 @@
 // Whether an answer of a declared `now` read is the record a call that sets or clears a record leaves, so that the browser can tell when a signed change has been mined.
 // Pure, and imports nothing but its siblings, like the reader of the sheet it serves (`name-calls.ts`).
 import type { NameCallFunction, NameCallRead } from '../../../../contracts/integrations.js'
-import { decodeArguments } from '../../../../wallet/eth/abi-read.js'
-import type { AbiType, AbiValue } from '../../../../wallet/eth/abi-read.js'
+import { decodeArguments } from '../../../coin-lib/eth/abi-read.js'
+import type { AbiType, AbiValue } from '../../../coin-lib/eth/abi-read.js'
 
 type RecordReturns = Extract<NameCallRead['returns'], 'address' | 'text' | 'contenthash' | 'bytes32'>
 

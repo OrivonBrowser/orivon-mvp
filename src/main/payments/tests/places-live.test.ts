@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { cryptoOver, newAsked, sendMany } from '../../wallet/tests/many-support.js'
 import { ETH_ADDRESS_0, MINED, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
-import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
+import { readSignedTransaction } from '../../../packages/coin-lib/eth/eth-signed.js'
 import type { SeriesProgress } from '../../wallet/series-store.js'
 import { createPlaceLedger, HOLD_WAIT_MS, PROBE_EVERY_MS } from '../executors/place-ledger.js'
 import type { After } from '../executors/place-ledger.js'

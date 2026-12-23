@@ -3,9 +3,9 @@
 // not-proven words; a name with no account, a name nothing serves, a wrong checksum, the zero address, the contract of the token being sent and an address of the other coin are each refused in
 // words with Continue off; editing the text or the asset clears an answer; an address in the query never fills the form. Continue opens the payment sheet on the wallet's own tab, asked by
 // Your wallet with the same account, and Cancel ends it with nothing signed. A private window draws one notice and main answers no send request. The report counts the lookups by how they
-// ended and holds neither a name nor an account. The Account that pays is the fixture Account of test/apps/integrations/test-account/ and the Ethereum Crypto the fixture Crypto of a site
-// (test/apps/integrations/eth-crypto-fixture/), so the form names the one account that can pay Ethereum and says that no account can pay Bitcoin; a second run gives the Account Bitcoin keys and the Bitcoin Crypto of a fixture site
-// (test/apps/integrations/btc-crypto-fixture/), so the form names the account that pays a Bitcoin send; the private window cases run on the wallet package's Account.
+// ended and holds neither a name nor an account. The Account that pays is the fixture Account of test/apps/integrations/test-account/ and the Cryptos the wallet package's, whose sentences and
+// assets the form shows, so the form names the one account that can pay Ethereum and says that no account can pay Bitcoin; a second run gives the Account Bitcoin keys, so the form names the
+// account that pays a Bitcoin send; the private window cases run on the wallet package's Account.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-send.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -55,7 +55,7 @@ async function reportOf (app: ElectronApplication, chrome: Page): Promise<{ text
 }
 
 it('looks a name or an address up in the Send view and shows the account in full, who answered and whether it is proven before any sheet, refuses what has no account, and Continue opens the payment sheet with the same account', async () => {
-  const sending = await startSendRig(rpc.url, {}, { fixtures: true })
+  const sending = await startSendRig(rpc.url, {}, { fixtures: true, walletCryptos: true })
   let app: ElectronApplication | undefined
   try {
     // The run that installs the resolver, then the next start on the same profile: the resolver answers `.fixturens`, and Orivon's ENS answers `.eth` from the test build's names.
@@ -203,7 +203,7 @@ it('looks a name or an address up in the Send view and shows the account in full
 }, QA_TEST_TIMEOUT_MS * 10)
 
 it('names the Bitcoin account that pays a Bitcoin send, its address and where it comes from, and Continue turns on once a recipient and an amount stand', async () => {
-  const sending = await startSendRig(rpc.url, {}, { fixtures: true, bitcoin: true })
+  const sending = await startSendRig(rpc.url, {}, { fixtures: true, bitcoin: true, walletCryptos: true })
   let app: ElectronApplication | undefined
   try {
     const profile = await sending.install()

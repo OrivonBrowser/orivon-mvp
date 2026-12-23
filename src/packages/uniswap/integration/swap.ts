@@ -1,11 +1,11 @@
 // What a swap through Uniswap is made of: the pair a leg is (a coin or a pinned token in, a pinned token out), the routes through the pools that could carry it, the price of the
 // cheapest, the payee it may pay and the transactions that run it. Pure but for the one call that reads the pools.
 
-import { PERMIT2 } from '../../../wallet/eth/eth-known.js'
-import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
-import { isPinnedContract, pinnedTokenBySymbol } from '../../../wallet/eth/tokens.js'
-import type { PinnedToken } from '../../../wallet/eth/tokens.js'
-import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
+import { PERMIT2 } from '../../coin-lib/eth/eth-known.js'
+import { MULTICALL3 } from '../../coin-lib/eth/eth-token-calls.js'
+import { isPinnedContract, pinnedTokenBySymbol } from '../../coin-lib/eth/tokens.js'
+import type { PinnedToken } from '../../coin-lib/eth/tokens.js'
+import { parseAddress, toChecksumAddress } from '../../coin-lib/sign-payloads/eth-address.js'
 import { decodeQuoteBatch, encodeApprove, encodeExecute, encodePermit2Approve, encodeQuoteBatch, encodeQuotePath, encodeQuoteSingle, exactOutputPath, inputs, ROUTER_COMMAND } from './calls.js'
 import { ADDRESS_THIS, FEE_TIERS, MAINNET, MSG_SENDER } from './contracts.js'
 

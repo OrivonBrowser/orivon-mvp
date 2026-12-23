@@ -429,7 +429,7 @@ describe('publishInstallApp', () => {
 
 describe('SubsystemContext.broker encapsulation', () => {
   // The hazard this whole mechanism exists to prevent: some future edit in
-  // shim/, trust/ or wallet/nostr/ (or a careless change to ipc.ts itself) writes
+  // shim/, trust/ or packages/coin-lib/nostr/ (or a careless change to ipc.ts itself) writes
   // `ctx.broker = someBroker` directly instead of calling publishBroker.
   // `broker` is `readonly` in the type, so ordinary code no longer compiles
   // if it tries -- this test proves the RUNTIME guarantee holds too, for

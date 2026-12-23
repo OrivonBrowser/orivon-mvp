@@ -7,7 +7,7 @@
 import type { Locator, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { mnemonicToAccount } from 'viem/accounts'
-import { PHRASE } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { shortAddress } from '../../../main/wallet/address-views.js'
 import { confirmGone, pressConfirm, pressReject, waitConfirm } from '../../../../test/support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'

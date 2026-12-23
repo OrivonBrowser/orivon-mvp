@@ -75,6 +75,7 @@ describe('a series signed over what the Crypto answered', () => {
     expect(door.signed.map((raw) => raw !== undefined)).toEqual([true, true, true])
     expect(door.unsigned).toEqual([])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['signed', 'signed', 'signed'])
+    expect(fixture.log.recent().map((line) => line.readBy)).toEqual(['Fixture coin', 'Fixture coin', 'Fixture coin'])
   })
 
   it('hands the Account the very bytes the Crypto read, one reading of each step and one of all of them', async () => {

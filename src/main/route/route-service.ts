@@ -144,8 +144,9 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     const principal = principalOfKey(which)
     return up.find((tunnel) => tunnel.key === which || tunnel.principal === principal)
   }
+  const ownOff = (): boolean => thirdParty?.ownOff?.() === true
   const targetOf = (which: TunnelKind): RouteTarget | undefined => {
-    if (which === 'socks5') return parseProxyAddress(current)
+    if (which === 'socks5') return ownOff() ? undefined : parseProxyAddress(current)
     // A tunnel's server has no address of its own to name: each use asks for it. Until the registry says which are on it waits, so the routes refuse and nothing falls back.
     return thirdParty === undefined || onTunnel(which) !== undefined ? tunnelTarget(which) : undefined
   }
@@ -155,7 +156,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   /** Names kept from when each tunnel was on, so a tunnel that is gone can still be named. */
   const names = new Map<string, string>()
   const unavailableTunnel = (which: TunnelKind): string | undefined => {
-    if (which === 'socks5' || thirdParty === undefined || onTunnel(which) !== undefined) return undefined
+    if (which === 'socks5') return ownOff() ? 'your proxy' : undefined
+    if (thirdParty === undefined || onTunnel(which) !== undefined) return undefined
     return names.get(principalOfKey(which) ?? which) ?? 'the tunnel chosen for it'
   }
   // The user name is the same hash of the key the SOCKS5 provider sends, so a tunnel isolates by app as a SOCKS5 proxy would.
@@ -195,7 +197,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     movedListeners.add(listener)
     return () => { movedListeners.delete(listener) }
   }
-  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, tunnelPrincipal: principalOfKey, unavailableWords: (which) => unavailableTunnel(which), ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), lookupEndpoints: options.lookupEndpoints ?? DEFAULT_ENDPOINTS.dnsOverHttps, ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, tunnelPrincipal: principalOfKey, unavailableWords: (which) => unavailableTunnel(which), ownOff, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), lookupEndpoints: options.lookupEndpoints ?? DEFAULT_ENDPOINTS.dnsOverHttps, ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
   const hostListeners = new Set<(match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>>()
   const onHostsMoved = (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>): (() => void) => {
@@ -328,7 +330,18 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     onActiveTunnelChange: (listener) => { activeListeners.add(listener); return () => { activeListeners.delete(listener) } },
     followThirdPartyTunnels: (tunnels) => {
       thirdParty = tunnels
+      let offWas = false
+      /** The person's own address was switched off or on: what goes through it moved, as when the address is cleared or typed again. */
+      const readOwn = (): void => {
+        const off = ownOff()
+        if (off === offWas) return
+        offWas = off
+        hub.addressChanged()
+        options.onTunnelMoved?.()
+        for (const listener of [...movedListeners]) listener()
+      }
       const read = (): void => {
+        readOwn()
         const before = activeTunnel()
         const moved = takeTunnels(tunnels.on())
         for (const which of moved) hub.tunnelChanged(which)
@@ -346,6 +359,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
       // What chose a tunnel was waiting on the registry, and now goes where it says, or is refused.
       takeTunnels(tunnels.on())
       for (const which of new Set([...up.map((tunnel) => tunnel.key), ...hub.kindsInUse()])) if (which !== 'socks5') hub.tunnelChanged(which)
+      readOwn()
       tunnels.onChange(read)
       announceActive()
     },

@@ -2,9 +2,9 @@
 // its path's purpose names. Pure.
 import { hex } from '@scure/base'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
-import { scriptOfKey } from '../../../wallet/btc/btc-address.js'
-import { KIND_OF_PURPOSE, parseBtcPath } from '../../../wallet/btc/btc-paths.js'
-import type { KeyAsk } from '../../../wallet/btc/own-scripts.js'
+import { scriptOfKey } from '../../coin-lib/btc/btc-address.js'
+import { KIND_OF_PURPOSE, parseBtcPath } from '../../coin-lib/btc/btc-paths.js'
+import type { KeyAsk } from '../../coin-lib/btc/own-scripts.js'
 
 /** The hex of each script the given keys pay to. */
 export function ownedScripts (keys: readonly AnsweredKey[]): ReadonlySet<string> {

@@ -1,13 +1,14 @@
 // The one table from a payload type to the code that checks it, hashes it and signs it. An Account signs a payload
 // type that has a handler here and refuses every other; `index.ts` lists the same words.
 import type { SignRequest } from '../../../wallet/account.js'
-import { signSchnorr, xOnlyPublicKey } from '../../../wallet/keys/secp256k1.js'
-import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from '../../../wallet/sign-payloads/btc.js'
-import { DIGEST_ECDSA, DIGEST_SCHNORR, signDigestPayload } from '../../../wallet/sign-payloads/digest.js'
-import { ETH_PAYLOAD_TYPES, ETH_SCHEME } from '../../../wallet/sign-payloads/eth.js'
-import { signEthPayload } from '../../../wallet/sign-payloads/eth-sign.js'
-import { NOSTR_EVENT, nostrEventDigest } from '../../../wallet/sign-payloads/nostr.js'
-import type { HandlerOutcome, PayloadHandler, SigningKeys } from '../../../wallet/sign-payloads/signing-keys.js'
+import { signSchnorr, xOnlyPublicKey } from '../../coin-lib/keys/secp256k1.js'
+import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from '../../coin-lib/sign-payloads/btc.js'
+import { DIGEST_ECDSA, DIGEST_SCHNORR } from '../../../wallet/digest-check.js'
+import { signDigestPayload } from '../../coin-lib/sign-payloads/digest.js'
+import { ETH_PAYLOAD_TYPES, ETH_SCHEME } from '../../coin-lib/sign-payloads/eth.js'
+import { signEthPayload } from '../../coin-lib/sign-payloads/eth-sign.js'
+import { NOSTR_EVENT, nostrEventDigest } from '../../coin-lib/sign-payloads/nostr.js'
+import type { HandlerOutcome, PayloadHandler, SigningKeys } from '../../coin-lib/sign-payloads/signing-keys.js'
 
 const NOSTR_SCHEME = 'secp256k1-schnorr'
 

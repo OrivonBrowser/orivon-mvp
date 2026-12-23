@@ -84,7 +84,7 @@ a proven node's counts.
 "Helios: 5.4 KB, 12 of 12 chunks checked" once `readEthfsFile` has held every one against its pointer. A node that passes the read on is
 named once, in the line that asks the next ("Asking B for the file; A could not serve it"), and the next node's count starts from nothing.
 The document's read is handed a report of its own and says the same last count once, because the file was read when the site was mounted.
-The count follows [`PieceTally`](../resolution/piece-tally.ts)'s wording and pace. A node is named as its row is, by the name the person
+The count follows [`PieceTally`](../../../../protocols/resolution/piece-tally.ts)'s wording and pace. A node is named as its row is, by the name the person
 gave it; a name that is a web address is said by its host alone, and not at all when that host is a number or a local name, so no line names a
 path, a key or a private address. The counts come from the reads that go to the node, not from hooks in `readEthfsFile`: the Web3site that
 carries a bundle of that file would otherwise have to be made again for a change only the loading screen reads.
@@ -99,5 +99,5 @@ publishing tool of Orivon's own recording how a File is wrapped.
 
 **Where a name carries the address.** A `.eth` name points at a File by a contenthash that starts with the bytes of `eth://`
 followed by the text of the address, or by a `content.ethfs` text record that holds `eth://0x<pointer>`. Both are read
-by the same decoders as the other records ([`../ens/`](../ens/)); the ENS app and the public gateways do not read either,
+like any record ([`../../../../protocols/resolution/records.ts`](../../../../protocols/resolution/records.ts) and `pointer-text.ts` beside it); the ENS app and the public gateways do not read either,
 so a name that carries only this record opens in Orivon and nowhere else.

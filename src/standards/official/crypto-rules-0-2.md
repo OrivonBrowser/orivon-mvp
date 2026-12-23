@@ -21,8 +21,9 @@ For whoever writes a Crypto. The functions and their arguments are [`crypto-rule
   `words` in your own name. A path must be under the coin file's key lists, and a payload type one of its short list.
   A call that uses no key is first asked with an empty address: refuse it if it needs one.
 - `read`: the facts, the risk (1 to 10, left out reads as 8, which is High), at most four `subjects` to rate and the warnings. Everything you say is drawn
-  under your name, and a request you cannot read is drawn as unreadable and asked at Severe. Ask for `more` to be called again with `told`: what the score
-  providers and name systems said. A provider's words may be shown as its own only when they are words it gave.
+  under your name, and a request you cannot read is drawn as unreadable and asked at Severe, or not asked at all when it is a payment of the browser's own
+  (`about.internal`). Ask for `more` to be called again with `told`: what the score providers and name systems said. A provider's words may be shown as its own
+  only when they are words it gave.
 - `finish`: says whether the Account's answer is the signature of the request. Say `bad-signature` when it is not; the browser shows your name as the one that
   says so and counts nobody. Name the transaction (`sent`) when the answer is one.
 - The bytes the Account signs are the array `read` was handed. A function that uses a key gives its caller only what `finish` returned: never answer one with

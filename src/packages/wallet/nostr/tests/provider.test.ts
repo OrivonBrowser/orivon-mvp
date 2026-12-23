@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { signSchnorr } from '../../../../wallet/keys/secp256k1.js'
-import { NOSTR_SCHEME } from '../../../../wallet/nostr/nostr-code.js'
+import { signSchnorr } from '../../../coin-lib/keys/secp256k1.js'
+import { NOSTR_SCHEME } from '../../../coin-lib/nostr/nostr-code.js'
 import { decodePlain, encodePlain } from '../../../../wallet/plain-wire.js'
-import { nostrEventDigest } from '../../../../wallet/sign-payloads/nostr.js'
+import { nostrEventDigest } from '../../../coin-lib/sign-payloads/nostr.js'
 import table from '../../../../standards/coins/nostr-0-1.vectors.json'
 import { createNostrRules } from '../provider.js'
 

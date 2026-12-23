@@ -76,7 +76,7 @@ describe('the committed map', () => {
   it('keeps a change under a core prefix running the specs that moved from the areas it selected into a package\'s own e2e folder', () => {
     const committed = JSON.parse(readFileSync(new URL('../../../test/impact-map.json', import.meta.url), 'utf8')) as typeof MAP
     // The wallet's specs lived in integrations, qa and shell-pages: every core prefix that selected one of them selects the package area too.
-    expect(tokensFor(committed, 'src/wallet/eth/eth-decoder.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/wallet', 'packages/ens', 'packages/nodes']))
+    expect(tokensFor(committed, 'src/packages/coin-lib/eth/eth-decoder.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/wallet', 'packages/ens', 'packages/nodes']))
     expect(tokensFor(committed, 'src/trust/score-reader.ts')).toEqual(expect.arrayContaining(['web3', 'shell-pages', 'packages/wallet', 'packages/ipfs', 'packages/swarm', 'packages/og', 'packages/helios']))
     // The ENS, EthFS and og specs: the library of each, and the verifier that serves a name, reach them as they did from integrations and web3.
     expect(tokensFor(committed, 'src/standards/record-writing.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/ens', 'packages/og']))

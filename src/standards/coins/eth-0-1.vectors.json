@@ -1,7 +1,7 @@
 {
   "_warning": "FROZEN. DO NOT REGENERATE. A row that names a specification, a documentation page or a test file carries the values published there. A row that names viem was computed once by viem and is checked by a second implementation, written from the specifications, in scripts/guards/vectors/eth-vectors.mjs. If a row fails, the code under test is wrong: never replace a value with what the code printed.",
   "_checkedBy": [
-    "src/wallet/eth/tests/eth-vectors.test.ts - asserts the wallet code (noble, and viem for serialisation) reproduces every row",
+    "src/packages/coin-lib/eth/tests/eth-vectors.test.ts - asserts the wallet code (noble, and viem for serialisation) reproduces every row",
     "scripts/guards/vectors.mjs, through scripts/guards/vectors/eth-vectors.mjs - asserts an independent node:crypto implementation reproduces every row"
   ],
   "_formats": "addresses: EIP-55 spellings. messages: a private key (hex) or a phrase and a path, its compressed public key in hex (what the install test of a Crypto hands `addressFromKey`), the message as UTF-8 (null when it is not text) and as hex, the EIP-191 digest (left out where the source does not publish it) and the 65-byte signature r, s and v (27 or 28) in hex. typedData: the request a page sends, its digest and signature, and for the specification row the domain separator and struct hash. transactions: the private key, the fields of the unsigned transaction as the ETH_0_1 signTransaction argument writes them, the hash that is signed and the signed transaction in hex. lists: a phrase, a path and the address at it, and for a path of a built-in list the list.",

@@ -6,10 +6,10 @@
 // this site was given.
 
 import type { OrivonErrorCode } from '../../../../contracts/index.js'
-import { validateUnsignedEvent, computeEventId } from '../../../../wallet/nostr/nip01.js'
-import type { SignedNostrEvent, UnsignedNostrEvent } from '../../../../wallet/nostr/nip01.js'
+import { validateUnsignedEvent, computeEventId } from '../../../coin-lib/nostr/nip01.js'
+import type { SignedNostrEvent, UnsignedNostrEvent } from '../../../coin-lib/nostr/nip01.js'
 
-export type { SignedNostrEvent, UnsignedNostrEvent } from '../../../../wallet/nostr/nip01.js'
+export type { SignedNostrEvent, UnsignedNostrEvent } from '../../../coin-lib/nostr/nip01.js'
 
 /** The error a page is thrown: the words are the page's to read, the code is one of the browser's own. */
 export class NostrRequestError extends Error {

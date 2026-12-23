@@ -3,7 +3,7 @@
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { NameCallContract, NameCallFunction, NameCallRead, NameResolutionIntegration } from '../../../contracts/index.js'
-import { selectorOf } from '../../../wallet/eth/abi-read.js'
+import { selectorOf } from '../../../packages/coin-lib/eth/abi-read.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
 
 /** The two ERC-1967 storage slots: keccak-256 of `eip1967.proxy.implementation` and `eip1967.proxy.beacon`, each minus one. */

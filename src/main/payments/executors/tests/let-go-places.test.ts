@@ -4,7 +4,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
-import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
+import { readSignedTransaction } from '../../../../packages/coin-lib/eth/eth-signed.js'
 import { directExecutor } from './rig.js'
 import { createGraces, REFUSAL_GRACE_MS } from '../executor.js'
 import type { LegState } from '../executor.js'

@@ -1,7 +1,7 @@
 // What the text typed as the recipient of a Bitcoin payment is: an account, written the one way, or why it is not. Nothing is repaired. A name is shaped and looked up by the browser, with the coin
 // type the asset lists; what is not an account of this coin is refused here.
 import { Address, NETWORK } from '@scure/btc-signer'
-import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
+import { decodeAddress } from '../../../coin-lib/btc/btc-address.js'
 
 export type RecipientReply =
   | { readonly ok: true, readonly address: string }

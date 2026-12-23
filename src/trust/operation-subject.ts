@@ -63,7 +63,7 @@ const hexOf = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.to
 
 /**
  * The `evmcode:` identifier of a contract whose code shape hashes to `codeShapeHash` (32 bytes, from `codeShapeHash` in
- * src/wallet/eth/code-shape.ts or an account proof's code hash) and whose ERC-1967 implementation slot holds `slotWord`,
+ * src/packages/wallet/eth/told/code-shape.ts or an account proof's code hash) and whose ERC-1967 implementation slot holds `slotWord`,
  * or undefined when this build has none: a chain it does not name, a hash that is not a code's (none, or an account
  * without code), a slot word of another size, or one that is not an address. A zero slot leaves the implementation out.
  */

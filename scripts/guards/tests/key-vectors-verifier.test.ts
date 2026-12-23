@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { REQUIRED_MODULES } from '../vectors.mjs'
 import { FLOORS, MINIMUM, verify } from '../vectors/key-vectors.mjs'
-import table from '../../../src/wallet/keys/key-vectors.json'
+import table from '../../../src/packages/coin-lib/keys/key-vectors.json'
 
 type Table = Record<string, Array<Record<string, string>>>
 

@@ -1,7 +1,7 @@
 // Which way a transaction spent the lockup of a swap: through the leaf the service claims with, which shows the preimage in its witness, through the leaf the person
 // takes the coins back with, or some other way. The transaction is read by the wallet library's reader, from bytes a node answered, so nothing here believes a
 // field before it has been compared with what the page itself rebuilt.
-import type { ReadTransaction } from '../../../wallet/btc/swap-spend.js'
+import type { ReadTransaction } from '../../coin-lib/btc/swap-spend.js'
 
 /** An output of a swap's lockup. */
 export interface Outpoint {

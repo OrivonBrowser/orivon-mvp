@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_PARAM_ROWS as PINNED_PARAM_ROWS } from '../../../../../../test/support/recorded-coin-pins.js'
 import { MAX_EXPLAINED_PARAMS } from '../../../../../main/shell/confirm-sheet/confirm-spec.js'
-import type { AbiValue } from '../../../../../wallet/eth/abi-read.js'
+import type { AbiValue } from '../../../../coin-lib/eth/abi-read.js'
 import { drawCall, drawValue, MAX_NAME_SHOWN, MAX_PARAM_ROWS, MAX_STRING_SHOWN } from '../explained-draw.js'
 import type { ExplainedCall, ExplainedValue } from '../explained-call.js'
 

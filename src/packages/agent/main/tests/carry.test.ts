@@ -130,13 +130,13 @@ describe('the move of the agent\'s kept data', () => {
 
   it('clears the old data once the new address holds it, and a later start changes nothing', async () => {
     const { deps, into, old, cleared, written, refused, said } = await rig()
-    const run = agentCarry(deps)
-    await Promise.all([run(), run()])
-    await run()
+    const { move } = agentCarry(deps)
+    await Promise.all([move(), move()])
+    await move()
     expect(cleared).toHaveBeenCalledTimes(1)
     expect(await held(into)).toEqual(await held(old))
     expect(state()).toEqual({ state: 'done' })
-    await agentCarry(deps)()
+    await agentCarry(deps).move()
     expect(written).toHaveBeenCalledTimes(1)
     expect(cleared).toHaveBeenCalledTimes(1)
     expect(refused).toEqual([])
@@ -151,7 +151,7 @@ describe('the move of the agent\'s kept data', () => {
     ['the new page does not hold it all', { writeNew: async () => 'written' as const }, 'new-incomplete']
   ])('keeps the old data and says so when %s', async (_name, over, why) => {
     const { deps, refused, said, cleared } = await rig(over)
-    await agentCarry(deps)()
+    await agentCarry(deps).move()
     expect(cleared).not.toHaveBeenCalled()
     expect(refused).toEqual([why])
     expect(said).toEqual([])
@@ -160,24 +160,24 @@ describe('the move of the agent\'s kept data', () => {
 
   it('tries again at the next start after a failure', async () => {
     const { deps, cleared } = await rig()
-    await agentCarry({ ...deps, writeNew: async () => 'failed' })()
-    await agentCarry(deps)()
+    await agentCarry({ ...deps, writeNew: async () => 'failed' }).move()
+    await agentCarry(deps).move()
     expect(cleared).toHaveBeenCalledTimes(1)
   })
 
   it('only clears, without writing again, when the new address was already seen to hold it', async () => {
     const { deps, written, refused } = await rig()
-    await agentCarry({ ...deps, clearOld: async () => { throw new Error('busy') } })()
+    await agentCarry({ ...deps, clearOld: async () => { throw new Error('busy') } }).move()
     expect(refused).toEqual(['old-not-cleared'])
     expect(state()).toEqual({ state: 'held' })
-    await agentCarry(deps)()
+    await agentCarry(deps).move()
     expect(written).toHaveBeenCalledTimes(1)
     expect(state()).toEqual({ state: 'done' })
   })
 
   it('does nothing in a profile that never ran the agent', async () => {
     const { deps, written, cleared } = await rig({ hasOld: async () => false })
-    await agentCarry(deps)()
+    await agentCarry(deps).move()
     expect(written).not.toHaveBeenCalled()
     expect(cleared).not.toHaveBeenCalled()
   })
@@ -185,9 +185,72 @@ describe('the move of the agent\'s kept data', () => {
   it('leaves everything when its state file is not one it wrote', async () => {
     writeFileSync(join(folder, AGENT_CARRY_STATE), 'nonsense')
     const { deps, refused, cleared } = await rig()
-    await agentCarry(deps)()
+    await agentCarry(deps).move()
     expect(refused).toEqual(['state-unreadable'])
     expect(cleared).not.toHaveBeenCalled()
+  })
+
+  describe('when the person deletes what the agent kept', () => {
+    /** An old address whose clear empties what is read of it, as a session's does. */
+    async function emptying (over: Partial<AgentCarryDeps> = {}) {
+      let old = await seeded()
+      const made = await rig({ readOld: async () => await readDatabases(old), clearOld: async () => { old = new IDBFactory() }, ...over })
+      return { ...made, left: async () => (await (await openConversationStore(old)).list()).map((each) => each.id), brought: async () => (await (await openConversationStore(made.into)).list()).map((each) => each.id) }
+    }
+
+    it('before its first start, nothing is moved at that start or any later one', async () => {
+      const { deps, left, brought, refused } = await emptying()
+      const carry = agentCarry(deps)
+      await carry.remove()
+      expect(await left()).toEqual([])
+      await carry.move()
+      await agentCarry(deps).move()
+      expect(await brought()).toEqual([])
+      expect(state()).toEqual({ state: 'done' })
+      expect(refused).toEqual([])
+    })
+
+    it('after a move that was refused, the old data goes and does not come once the new address is empty', async () => {
+      let answer: 'conflict' | 'written' = 'conflict'
+      const { deps, left, brought, into, refused } = await emptying({ writeNew: async (text, merged) => answer === 'conflict' ? answer : await writeDatabases(text, merged, into) })
+      const carry = agentCarry(deps)
+      await carry.move()
+      expect(refused).toEqual(['new-not-empty'])
+      answer = 'written'
+      await carry.remove()
+      expect(await left()).toEqual([])
+      await agentCarry(deps).move()
+      expect(await brought()).toEqual([])
+    })
+
+    it('with a state file nobody can read, the old data goes and the file says so', async () => {
+      writeFileSync(join(folder, AGENT_CARRY_STATE), 'nonsense')
+      const { deps, left } = await emptying()
+      await agentCarry(deps).remove()
+      expect(await left()).toEqual([])
+      expect(state()).toEqual({ state: 'done' })
+    })
+
+    it('while the first start is being made, the start waits and brings nothing', async () => {
+      const { deps, brought } = await emptying()
+      const carry = agentCarry(deps)
+      await Promise.all([carry.remove(), carry.move()])
+      expect(await brought()).toEqual([])
+    })
+
+    it('fails when the old data could not be cleared, and leaves the move to be made', async () => {
+      const { deps, left } = await emptying({ clearOld: async () => { throw new Error('busy') } })
+      await expect(agentCarry(deps).remove()).rejects.toThrow('busy')
+      expect(await left()).toEqual(['a', 'b'])
+      expect(() => state()).toThrow()
+    })
+
+    it('makes no storage and no file in a profile that never ran the agent', async () => {
+      const { deps, cleared } = await rig({ hasOld: async () => false })
+      await agentCarry(deps).remove()
+      expect(cleared).not.toHaveBeenCalled()
+      expect(() => state()).toThrow()
+    })
   })
 
   it('is not made at all in a private session', async () => {

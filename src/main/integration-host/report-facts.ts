@@ -1,7 +1,7 @@
 // What each integration last said a bug report states of it (`orivonIntegration.report`), kept while the browser runs, also while its host
 // sleeps, until the integration is removed. It tells no site anything and changes nothing the browser does. No Electron.
 import type { Principal } from '../../broker/policy/principal.js'
-import { statementOf } from '../../integrations/report-facts.js'
+import { onlyCounts, statementOf } from '../../integrations/report-facts.js'
 import type { Statement } from '../../integrations/report-facts.js'
 import { createHostConsoleLimit } from './host-console.js'
 
@@ -18,7 +18,14 @@ export interface ReportFactStore {
   forget: (principal: Principal) => void
 }
 
-export function createReportFactStore (deps: { readonly log: (message: string) => void, readonly now?: () => number }): ReportFactStore {
+export interface ReportFactStoreDeps {
+  readonly log: (message: string) => void
+  readonly now?: () => number
+  /** Whether the registry says `principal` is an AI agent, whose facts are held to numbers and switches (`onlyCounts`); left out, none is. */
+  readonly isAgent?: (principal: Principal) => boolean
+}
+
+export function createReportFactStore (deps: ReportFactStoreDeps): ReportFactStore {
   const kept = new Map<Principal, KeptStatement>()
   const ids = new Map<Principal, string>()
   /** One allowance of lines for each integration, as its failed calls have. */
@@ -40,6 +47,10 @@ export function createReportFactStore (deps: { readonly log: (message: string) =
       const statement = statementOf(facts, detail)
       if (statement === undefined) {
         sayFor(principal)(`[integration-host] ${principal}: report facts were dropped: at most 128 facts with lower-case keys and a number, switch or plain word each, and a detail of at most 4096 bytes of plain text`)
+        return
+      }
+      if (deps.isAgent?.(principal) === true && !onlyCounts(statement.facts)) {
+        sayFor(principal)(`[integration-host] ${principal}: report facts were dropped: an AI agent's are numbers and switches, under names of short words and numbers`)
         return
       }
       let id = ids.get(principal)

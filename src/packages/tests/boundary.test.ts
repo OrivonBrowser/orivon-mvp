@@ -2,7 +2,8 @@
 // src/ that is not a package's own, and every file of a package, and fails on an import that names more than that door, in either direction of the rule: core going
 // into a package's inside, and a package going into another package. A test file may reach into a package, since it is there to exercise it. One file of src/packages/ is no
 // package: the list of the packets the build pre-installs, which core imports and which imports every packet's door, or its listing where the door is tied to Electron;
-// the other is the list of the apps Orivon Featured offers, which core imports and which imports nothing.
+// the other is the list of the apps Orivon Featured offers, which core imports and which imports nothing. One folder is no package either: the coin library,
+// which every package may import and core's code never does. A test of core may only if it is on a list that only shrinks.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -23,6 +24,15 @@ function sourcesIn (dir: string): string[] {
   })
 }
 
+/** Every TypeScript file under `dir`, tests included. */
+function filesIn (dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : filesIn(full)
+    return /\.(?:ts|tsx|mts)$/.test(entry.name) && !entry.name.endsWith('.d.ts') ? [full] : []
+  })
+}
+
 /**
  * The one file of `src/packages/` that is no package and that core may import besides a door: the list of the packets the build pre-installs (`PREINSTALLED_PACKETS`), which names
  * each package once, by its door, so that no file of core does. Core reads it as core, so what it imports is held to the door rule too, and a package may not import it.
@@ -36,6 +46,57 @@ const isCore = (file: string): boolean => insidePackage(file) === undefined || f
 const isListFile = (each: { name: string, rest: string }): boolean => (each.name === PACKET_LIST || each.name === FEATURED_LIST) && each.rest === ''
 /** The second file the list of packets may import of a package: its listing, kept apart from a door tied to Electron. */
 const LISTING = 'listing.js'
+/**
+ * The tests of core, and their helpers, that build the bytes they hand core with the coin library. This list only shrinks: a suite that records its bytes
+ * (`test/support`), or moves beside the package it is about, leaves it.
+ */
+const TESTS_THAT_REACH_THE_LIBRARY: readonly string[] = [
+  'main/integrations/tests/name-call-world.ts',
+  'main/integrations/tests/wallet-code-checks.test.ts',
+  'main/payments/executors/tests/bitcoin-held.test.ts',
+  'main/payments/executors/tests/bitcoin-unresolved.test.ts',
+  'main/payments/executors/tests/channel-rig.ts',
+  'main/payments/executors/tests/coins-transfer.test.ts',
+  'main/payments/executors/tests/crypto-port.test.ts',
+  'main/payments/executors/tests/facilitator-channel-chain.test.ts',
+  'main/payments/executors/tests/facilitator-channel.test.ts',
+  'main/payments/executors/tests/later-step-fee.test.ts',
+  'main/payments/executors/tests/let-go-places.test.ts',
+  'main/payments/executors/tests/network-fee-payee.test.ts',
+  'main/payments/executors/tests/numbered-transfer.test.ts',
+  'main/payments/executors/tests/rig-signer.ts',
+  'main/payments/executors/tests/rig.ts',
+  'main/payments/tests/payments-subsystem.test.ts',
+  'main/payments/tests/places-live.test.ts',
+  'main/payments/tests/runner-dismiss-running.test.ts',
+  'main/payments/tests/runner-held-steps.test.ts',
+  'main/payments/tests/runner-sent-leg.test.ts',
+  'main/payments/tests/site-nonces-rig.ts',
+  'main/wallet/tests/bitcoin-fresh-address.test.ts',
+  'main/wallet/tests/btc-crypto-fixture.test.ts',
+  'main/wallet/tests/btc-package-support.ts',
+  'main/wallet/tests/carried-addresses.test.ts',
+  'main/wallet/tests/code-providers-btc.test.ts',
+  'main/wallet/tests/code-providers-nostr.test.ts',
+  'main/wallet/tests/code-providers-own-send.test.ts',
+  'main/wallet/tests/code-providers-setup.test.ts',
+  'main/wallet/tests/crypto-address-check.test.ts',
+  'main/wallet/tests/crypto-money.test.ts',
+  'main/wallet/tests/eth-crypto-fixture.test.ts',
+  'main/wallet/tests/eth-package-support.ts',
+  'main/wallet/tests/installed-cryptos.test.ts',
+  'main/wallet/tests/integration-crypto.test.ts',
+  'main/wallet/tests/nostr-crypto-fixture.test.ts',
+  'main/wallet/tests/nostr-package-facts.test.ts',
+  'main/wallet/tests/nostr-package-support.ts',
+  'main/wallet/tests/sign-flow-answer.test.ts',
+  'main/wallet/tests/sign-flow-request-fault.test.ts',
+  'main/wallet/tests/sign-series.test.ts',
+  'main/wallet/tests/wallet-fixture.ts',
+  'wallet/tests/plain-data.test.ts'
+]
+/** The folder of src/packages/ that is a library of the packages and no package: it holds the codecs several of them need, since none may import another. Core never imports it. */
+const LIBRARY = 'coin-lib'
 
 /** The package a path is inside and the path inside it, or undefined for a path outside every package. */
 function insidePackage (path: string): { name: string, rest: string } | undefined {
@@ -56,6 +117,10 @@ function packageImports (file: string): Array<{ name: string, rest: string, spec
   }
   return found
 }
+
+const fromSrc = (file: string): string => relative(SRC, file).split(sep).join('/')
+
+const reachesLibrary = (file: string): boolean => packageImports(file).some((each) => each.name === LIBRARY)
 
 const PAYMENTS = join(SRC, 'payments')
 
@@ -148,9 +213,21 @@ describe('the boundary of the built-in packages', () => {
   })
 
   it('keeps one package out of another: each depends on core and on itself', () => {
-    const crossing = packages.flatMap((name) => sourcesIn(join(PACKAGES, name)).flatMap((file) => packageImports(file).filter((each) => each.name !== name).map((each) => `${relative(SRC, file)} imports ${each.specifier}`)))
+    const crossing = packages.flatMap((name) => sourcesIn(join(PACKAGES, name)).flatMap((file) => packageImports(file).filter((each) => each.name !== name && each.name !== LIBRARY).map((each) => `${relative(SRC, file)} imports ${each.specifier}`)))
     expect(crossing).toEqual([])
   })
+
+  it('keeps the code of core out of the coin library, which only the packages import', () => {
+    expect(statSync(join(PACKAGES, LIBRARY, 'README.md')).isFile()).toBe(true)
+    const reaching = sourcesIn(SRC).filter(isCore).filter(reachesLibrary).map(fromSrc)
+    expect(reaching).toEqual([])
+  }, WALK_TIMEOUT_MS)
+
+  it('lets only the listed tests of core into the coin library, and lists none that no longer reaches it', () => {
+    const code = new Set(sourcesIn(SRC))
+    const reaching = filesIn(SRC).filter((file) => isCore(file) && !code.has(file) && reachesLibrary(file)).map(fromSrc)
+    expect(reaching.sort()).toEqual([...TESTS_THAT_REACH_THE_LIBRARY].sort())
+  }, WALK_TIMEOUT_MS)
 
   it('keeps every package out of the payments code, but for the library files', () => {
     const outside = packages.flatMap((name) => sourcesIn(join(PACKAGES, name)).flatMap((file) => importsInto(file, PAYMENTS).filter((each) => !PAYMENTS_LIBRARY.includes(each.rest)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`)))

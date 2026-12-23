@@ -11,7 +11,7 @@
 import { mnemonicToAccount } from 'viem/accounts'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { PHRASE } from '../../src/packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { shortAddress } from '../../src/main/wallet/address-views.js'
 import { confirmGone, pressConfirm, pressReject, readByLine, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'

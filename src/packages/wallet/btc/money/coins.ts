@@ -1,7 +1,7 @@
 // The coins of a list of addresses, as a payment and a balance read them. The first address is read alone, so a node that cannot answer is found out by one read. For a payment the first two are
 // the paying address and its change address, and a read of either that fails fails the whole read; any other that cannot be read holds nothing, since a payment that needs the coin is refused when it
 // is built. A balance asks for every address (`every`): a sum short of one is a wrong number, so any read that fails fails it all.
-import { buildableCoins } from '../../../../wallet/btc/btc-build.js'
+import { buildableCoins } from '../../../coin-lib/btc/btc-build.js'
 import type { BtcNode, Utxo } from './node.js'
 
 export interface OwnCoin {
