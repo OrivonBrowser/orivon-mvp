@@ -17,7 +17,7 @@ const LOCAL_SCHEMES = ['data:', 'blob:'] as const
  * access can still write to the page's DOM, and an inline `<script>` it
  * writes there would otherwise run as the app's own code -- closing that
  * route is this directive's whole job, alongside
- * `../../preload/surface/main-world-socket.ts`'s own caller-attribution
+ * `../../preload/surface/main-world-attribution.ts`'s caller-attribution
  * check on `window.orivon` (that file's own README.md has the fuller
  * picture). `'unsafe-eval'` stays: the bundle's own code is pinned and
  * hash-verified, and an app's own `eval`/`new Function` is not the route

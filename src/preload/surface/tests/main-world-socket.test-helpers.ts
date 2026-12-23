@@ -5,6 +5,8 @@
 // dependency). Not *.test.ts, so vitest does not collect it as its own suite.
 
 import vm from 'node:vm'
+import { installOrivon as installLast } from '../main-world-socket.js'
+import { SURFACE_BUILDERS } from '../main-world-install.js'
 import type {
   MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
@@ -157,6 +159,7 @@ export function fakeDirectoryBridgeResult (overrides: Partial<MainWorldDirectory
   return {
     id: 'd1',
     readdir: async () => ['a.txt'],
+    rmdir: async () => {},
     stat: async () => ({ size: 0, isFile: false, isDirectory: true, mtimeMs: 0 }),
     mkdir: async () => {},
     rm: async () => {},
@@ -184,6 +187,9 @@ export function fakeBridge (
   fsSync: (op: string, args: unknown[]) => ResponseEnvelope<unknown>
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsReaddir: (path: string) => Promise<readonly string[]>
+  fsRmdir: (path: string) => Promise<void>
+  fsUtimes: (path: string, atimeMs?: number, mtimeMs?: number) => Promise<void>
+  fsChmod: (path: string, mode: number) => Promise<void>
   fsStat: (path: string) => Promise<FileStat>
   fsRm: (path: string, opts?: { recursive?: boolean }) => Promise<void>
   fsRename: (from: string, to: string) => Promise<void>
@@ -203,6 +209,7 @@ export function fakeBridge (
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
+  netLocalAddresses: () => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
 } {
   return {
     appManifest: async () => ({ orivonApiVersion: 0 }),
@@ -216,6 +223,9 @@ export function fakeBridge (
     fsSync,
     fsMkdir: async () => {},
     fsReaddir: async () => [],
+    fsRmdir: async () => {},
+    fsUtimes: async () => {},
+    fsChmod: async () => {},
     fsStat: async () => ({ size: 0, isFile: true, isDirectory: false, mtimeMs: 0 }),
     fsRm: async () => {},
     fsRename: async () => {},
@@ -252,7 +262,8 @@ export function fakeBridge (
     // Present so this fake still satisfies installOrivon's bridge shape --
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
-    netLookup: async () => []
+    netLookup: async () => [],
+    netLocalAddresses: async () => []
   }
 }
 
@@ -324,4 +335,18 @@ export function fakeServerBridgeResult (): MainWorldServerBridge & {
 
 export async function tick (times = 5): Promise<void> {
   for (let i = 0; i < times; i++) await Promise.resolve()
+}
+
+/** The installers as a preload runs them: the builders, then the one that builds `orivon`. */
+export function installOrivon (...[bridge, limits, target = {}, attributeCallers]: Parameters<typeof installLast>): void {
+  for (const install of SURFACE_BUILDERS) install(limits, target, attributeCallers)
+  installLast(bridge, limits, target, attributeCallers)
+}
+
+/** A function expression that does what installOrivon above does from the installers' own source text, for a realm that shares nothing with this one. */
+export function installerSource (): string {
+  return `function (bridge, limits, target, attributeCallers) {
+    for (const install of [${SURFACE_BUILDERS.map((install) => install.toString()).join(', ')}]) install(limits, target, attributeCallers)
+    ;(${installLast.toString()})(bridge, limits, target, attributeCallers)
+  }`
 }

@@ -3,8 +3,10 @@
 **What lives here.** The `orivon.*` exposure every ordinary tab gets: `orivon.ts`
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback, so there is one
 definition), `control-call.ts` (the `CONTROL_CHANNEL` call and timeout machinery), `net.ts` and
-`web.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
-main world, with its types in `main-world-bridges.ts`.
+`web.ts` (bridge closures), and the installers serialised into the main world, in the order
+`main-world-install.ts` lists: `main-world-errors.ts`, `-sockets.ts`, `-files.ts`,
+`-attribution.ts` (who is calling), then `main-world-socket.ts` (`installOrivon`). Types:
+`main-world-bridges.ts`.
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
 types, [`../../main/channels.ts`](../../main/channels.ts) (the parent README's one exception),
@@ -16,6 +18,11 @@ with this folder's.
 
 ## Design notes
 
+**The installers share one slot**, `Symbol.for('orivon.surface-builders')`, within one stretch
+before any page script. The first replaces what is there or fails; `installOrivon` takes and
+deletes it; a failure is followed by `releaseSurfaceBuilders` and `exposeFallback()`. The bridge
+is never in it.
+
 **Why `orivon.ts` is split three ways.** A new `net.*` method grows `net.ts`, not the file every
 other capability lives in. `control-call.ts` is a leaf both import, which is how `net.ts` shares
 `call()` without a cycle back through `orivon.ts`.
@@ -25,8 +32,8 @@ verifier takes up to 25 s to prove and then on two provider files at 10 s each, 
 shorter one would answer `timeout` where the broker answers `level: null`.
 
 **Why the streams are built in the main world.** `contextBridge` copies a stream built in the
-isolated world as a dead, frozen object, so `main-world-socket.ts`'s `installOrivon` runs in the
-page and builds real streams over proxied closures
+isolated world as a dead, frozen object, so the installers run in the
+page and build real streams over proxied closures
 ([ADR-0014](../../../docs/decisions/ADR-0014-main-world-streams-via-experimental-api.md)). It
 locks `window.orivon`, the one page global that stays locked
 ([ADR-0021](../../../docs/decisions/ADR-0021-page-globals-carry-the-platform-descriptor.md)).
@@ -36,13 +43,13 @@ locks `window.orivon`, the one page global that stays locked
 path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
 `SYNC_CONTROL_CHANNEL`
 ([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Left
-off under the parent README's rule, because the broker does not implement them: `fs.open`'s
-`readable()`/`writable()`, and `id.requestIdentity`, which needs the connect-prompt UI.
+off under the parent README's rule, because the broker does not implement it:
+`id.requestIdentity`, which needs the connect-prompt UI.
 
-**`main-world-socket.ts`'s `toOrivonError` builds a real `Error`, unlike `../orivon-error.ts`'s
+**`main-world-errors.ts`'s `toOrivonError` builds a real `Error`, unlike `../orivon-error.ts`'s
 isolated-world twin.** That file's plain-object choice is load-bearing there because a thrown
 plain object still has to cross `contextBridge` (which strips a thrown `Error` down to its
-`.message`, A152). Everything `main-world-socket.ts` builds is already past that crossing --
+`.message`, A152). Everything the installers build is already past that crossing --
 `onReadEnd`/`onFatal`/`close`/`readFileSync` all hand a value straight to the page's own stream
 controllers or throw it directly -- so `OrivonError extends Error` (`../../contracts/errors.ts`)
 can actually hold, and `callRevived` rebuilds a real `Error` from a bridge rejection (which
@@ -69,8 +76,8 @@ so a full `refusals` queue drops a new refusal rather than growing without bound
 `droppedInbound`/`droppedOutbound` are getters, not values copied once, because they move for
 the socket's whole life and `Object.freeze` prevents redefining them, not reading them live.
 
-**Refusing extension code at `window.orivon`.** `main-world-socket.ts`'s
-`installOrivon` wraps every page-callable leaf (`guarded`) so a call first attributes its caller
+**Refusing extension code at `window.orivon`.** `installOrivon` wraps every
+page-callable leaf (`guarded`, `main-world-attribution.ts`) so a call first attributes its caller
 from a stack captured with intrinsics saved at install time, before any page or extension script
 has run -- a later main-world tamper cannot reach `RealError`/`Reflect.defineProperty`/etc.
 because they are locals, not properties read fresh off `window.Error` on every call. The same
@@ -111,15 +118,7 @@ Measured on Electron 44 at about 5 microseconds a call:
 `docs/planning/spike-results/extension-stack-probe.json`'s `mainWorld` entries. This is a
 filter, not a sandbox -- what it does not catch is stated in the security model.
 
-**A known remaining route: page code that itself evaluates a string an
-extension supplies.** If a page exposes an eval gadget of its own -- a function that runs a
-string an extension handed it, scheduled by a `setTimeout` the extension controls so the call
-has no extension frame on its stack at the moment it runs -- that string executes as the page's
-own code, correctly attributed, and `window.orivon` allows it. This is not a gap in the filter:
-the code really is running as the page by the time it calls `window.orivon`, the same as any
-other case where an extension changes what a page's own script does (ADR-0045's Consequences).
-It is stated here because the sourceURL rule above closes a nearby, easily-confused route
-(extension code claiming to BE the page) and this one is easy to mistake for the same thing.
+A route the filter does not close, page code evaluating a string an extension supplies: [`DESIGN.md`](DESIGN.md).
 
 **The child host's `orivon` is unfiltered.** `../child-host.ts` calls `installOrivon` with
 `attributeCallers` false and a `target` of its own that never leaves the preload's isolated world:
@@ -128,7 +127,7 @@ neither a page's nor an extension's script can reach an isolated-world object. T
 for every `installOrivon` that runs in a main world, which is the default.
 
 **`orivon.ts`'s `exposeFallback()` is fail-closed, not merely `net`-less.** It runs when
-`contextBridge.executeInMainWorld` is absent or throws -- `main-world-socket.ts`'s `installOrivon`
+`contextBridge.executeInMainWorld` is absent or throws -- `guarded`
 is the only place a caller is attributed to the page, so an extension's script refused (ADR-0045);
 `exposeFallback` crosses `contextBridge.exposeInMainWorld` with no such attribution, and a page and
 a MAIN-world extension script reaching a method there are indistinguishable. Every method it
@@ -136,13 +135,13 @@ builds (`deniedRejection`/`deniedThrow`) keeps its real shape -- an app's own `t
 window.orivon.fs.open === 'function'` feature check still passes -- but refuses instead of
 forwarding, and it logs once so a silently fail-closed `window.orivon` still shows in devtools.
 
-**`net.connect`'s `signal` is split off in the main world** (`dial` in `main-world-socket.ts`, `ADR-0071`). An `AbortSignal`
+**`net.connect`'s `signal` is split off in the main world** (`dial`, `ADR-0071`). An `AbortSignal`
 cannot cross `contextBridge`, so the isolated side gets a function that registers a listener instead; the abort becomes a
 `net.cancel` message for the pending request (`control-call.ts`'s `call`), and the broker answers that request `'closed'`.
 
 **`net.connect`/`net.connectSecure`'s own unwrapped implementations reach `../routed/dial.ts`
 through a private symbol on `target`, never through `window.orivon.net`.** `dial.ts` is
-serialised into the main world separately from `installOrivon` (`../routed/wire.ts`'s own
+serialised into the main world separately from `installOrivon` (`../routed/wire.ts`'s
 header) and calls net.connect from a callback with no page frame of its own -- exactly the shape
 the check above refuses by design, so a routed `fetch()`/XHR/WebSocket would fail every dial if
 it went through the guarded, page-facing `orivon.net`. `installOrivon` leaves the two

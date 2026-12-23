@@ -150,13 +150,13 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return {
         warning: true,
         message: `${WARNING_MARK}Accept incoming connections on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this app, not only computers it reached out to first.'
+        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if your router lets it in -- can connect to this app, not only computers it reached out to first.'
       }
     case 'udp.bind.network':
       return {
         warning: true,
         message: `${WARNING_MARK}Receive data on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can send this app data, not only computers it contacted first.'
+        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if your router lets it in -- can send this app data, not only computers it contacted first.'
       }
     // Not merged with udp.bind.network here -- that merge only makes sense
     // when a single request names BOTH (a real P2P app's normal shape: one
@@ -263,7 +263,7 @@ export function describeGrantRequest (
  * P2P app (a torrent client, say) declares both for the SAME reason, one
  * port range doing peer connections over TCP and DHT/exchange over UDP, and
  * rendering them as two separately-warned rows says the same underlying
- * fact ("other computers on the network, or the internet if forwarded, can
+ * fact ("other computers on the network, or the internet if the router lets it in, can
  * reach this device") twice in different words. Only called when a single
  * request names BOTH.
  *
@@ -280,7 +280,7 @@ function describeInboundAccess (listenPatterns: readonly Pattern[], bindPatterns
   return {
     warning: true,
     message: `${WARNING_MARK}Accepts connections and data from other computers ${portsText}`,
-    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this app, not only computers this app contacted first.'
+    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if your router lets it in -- can connect to or send data to this app, not only computers this app contacted first.'
   }
 }
 

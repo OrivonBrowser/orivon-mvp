@@ -21,7 +21,7 @@ export function installRoutedDial (
   const slot = (target as Record<symbol, RoutedSlot | undefined>)[Symbol.for('orivon.routed-network')]
   // The UNWRAPPED net.connect/connectSecure, never window.orivon.net:
   // dialling runs from a callback with no page frame of its own, exactly
-  // what ../surface/main-world-socket.ts's own extension-code check refuses
+  // what ../surface/main-world-attribution.ts's extension-code check refuses
   // by design (../surface/README.md's Design notes) -- this reads the
   // private slot that check's own file leaves for this purpose instead.
   const internalNet = (target as Record<symbol, InternalNet | undefined>)[Symbol.for('orivon.internal-net')]

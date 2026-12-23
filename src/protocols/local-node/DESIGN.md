@@ -65,7 +65,9 @@ wait, and main answers when the person has, which may take as long as they need:
 one finds the answer. It is then sent ahead with every `CONNECT` to that proxy, on a fresh connection after a 407, so nothing the proxy
 said with its refusal is taken for the tunnel's. Digest answers are counted under the proxy's last nonce, and one refused as `stale` is
 made again. Basic is not sent where the proxy also offers a kind a browser takes first, unless main says Chromium itself is signed in
-there with Basic. With no answer the process says `proxy-sign-in` and main stops the node with that reason. A 407 after an answer was
+there with Basic. An answer main has seen the proxy take is used by every connection at once. One it has not is tried by one connection at a
+time, however slowly the proxy refuses: the next goes when the proxy has said its word, or when the one that tries is given up, after
+the fifteen seconds any connection has. A connection to port 443 goes first, since a server answers there where a peer may be gone. With no answer the process says `proxy-sign-in` and main stops the node with that reason. A 407 after an answer was
 taken is a refusal of that connection.
 
 **A port a proxy refuses rests; port 443 never does.** Company proxies often carry `CONNECT` to 443 alone. A node dials hundreds of

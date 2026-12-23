@@ -2,9 +2,8 @@ import { execSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
 import type { FileStat } from '../../../contracts/handles.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, tick, installOrivon, installerSource } from './main-world-socket.test-helpers.js'
 
 // test:changed reads src/preload/ src/contracts/
 
@@ -214,10 +213,10 @@ describe('installOrivon', () => {
     }
     const twinOf = (target: Record<string, unknown>): Twin => ((asPage(target.orivon) as unknown as Record<symbol, { fs: Twin }>)[SYNC] as { fs: Twin }).fs
 
-    it('has the seven path-based members and no open, so a handle-based call is refused by the shim', () => {
+    it('has the path-based members and no open, so a handle-based call is refused by the shim', () => {
       const target: Record<string, unknown> = {}
       installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
-      expect(Object.keys(twinOf(target)).sort()).toEqual(['mkdir', 'readFile', 'readdir', 'rename', 'rm', 'stat', 'writeFile'])
+      expect(Object.keys(twinOf(target)).sort()).toEqual(['chmod', 'mkdir', 'readFile', 'readdir', 'rename', 'rm', 'rmdir', 'stat', 'utimes', 'writeFile'])
       // The real target.orivon, not asPage's copy (test-helpers.ts's own asPage doc).
       expect(Object.isFrozen((target.orivon as Record<symbol, { fs: unknown }>)[SYNC]?.fs)).toBe(true)
     })
@@ -445,7 +444,7 @@ describe('installOrivon', () => {
   })
 
   it('declares no free identifier the function does not itself define (serialisation safety)', () => {
-    const source = installOrivon.toString()
+    const source = installerSource()
     // A crude but real guard against the bundler-hoisting hazard this file's
     // own header warns about: executeInMainWorld serialises this function's
     // source text and re-evaluates it fresh in the main world, so it must
@@ -584,12 +583,13 @@ describe('installOrivon', () => {
     }
   })
 
-  it('P-F6: the SHIPPED bundle\'s installOrivon has no free identifier, not just the per-module transform\'s copy', () => {
+  it('P-F6: the SHIPPED bundle\'s installers have no free identifier, not just the per-module transform\'s copy', () => {
     const builtPath = resolve(process.cwd(), 'out/preload/app.js')
     if (isStale(builtPath)) execSync('npm run build', { stdio: 'ignore' })
     const bundled = readFileSync(builtPath, 'utf8')
 
-    const source = extractFunctionSource(bundled, 'installOrivon')
+    const names = ['installSurfaceErrors', 'installSurfaceSockets', 'installSurfaceFiles', 'installSurfaceAttribution', 'installOrivon']
+    const source = names.map((name) => extractFunctionSource(bundled, name)).join('\n')
 
     // `new Function` here runs code extracted from THIS REPO'S OWN build
     // output (out/preload/app.js, produced by `npm run build` above from
@@ -598,20 +598,23 @@ describe('installOrivon', () => {
     // no free identifier by actually executing it, the same way
     // executeInMainWorld does in the real main world.
     //
-    // Reconstruct it with ONLY the globals it is entitled to at serialisation
-    // time (executeInMainWorld's real main-world scope), then actually RUN
-    // it -- not just eyeball the text -- so a free identifier anywhere in
-    // its nested closures (buildSocket, its renamed toOrivonError2, ...)
-    // surfaces as a real ReferenceError, the same way it would in the page.
-    const factory = new Function(
+    // Reconstruct each with ONLY the globals it is entitled to at serialisation
+    // time (executeInMainWorld's real main-world scope), each on its own, then
+    // actually RUN them -- not just eyeball the text -- so a free identifier
+    // anywhere in their nested closures surfaces as a real ReferenceError, the
+    // same way it would in the page.
+    const [errors, sockets, files, attribution, last] = names.map((name) => new Function(
       'ReadableStream', 'WritableStream', 'ByteLengthQueuingStrategy',
-      `"use strict";\n${source}\nreturn installOrivon;`
-    )
-    const reconstructed = factory(ReadableStream, WritableStream, ByteLengthQueuingStrategy) as typeof installOrivon
+      `"use strict";\n${extractFunctionSource(bundled, name)}\nreturn ${name};`
+    )(ReadableStream, WritableStream, ByteLengthQueuingStrategy) as (...args: unknown[]) => void)
+    expect(source).not.toMatch(/\brequire\s*\(/)
 
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    expect(() => { reconstructed(fakeBridge(result), LIMITS, target) }).not.toThrow()
+    expect(() => {
+      for (const install of [errors, sockets, files, attribution]) install?.(LIMITS, target)
+      last?.(fakeBridge(result), LIMITS, target)
+    }).not.toThrow()
 
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: unknown, writable: unknown }> } }
     return orivon.net.connect({ host: 'x.example', port: 443 }).then((socket) => {

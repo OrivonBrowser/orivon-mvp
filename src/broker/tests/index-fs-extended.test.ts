@@ -43,9 +43,6 @@ describe('fs.mkdir', () => {
   })
 
   it('creates a directory inside the app root, visible to readdir', async () => {
-    // Not readdir('.') -- confinePath rejects the app's own root as
-    // 'is-root' for every fs call, an existing, tested rule
-    // (policy/tests/paths.test.ts), not something this lane changes.
     const broker = await fsBroker()
     await broker.fs.mkdir(APP, 'parent')
 
@@ -91,7 +88,6 @@ describe('fs.readdir', () => {
   })
 
   it('lists entry names, confined to the app root, never full paths', async () => {
-    // Not readdir('.') -- see fs.mkdir's own note above on 'is-root'.
     const files = new Map<string, Uint8Array>([['/apps/app/dir/one.txt', new Uint8Array([1])]])
     const broker = await fsBroker(files)
     await broker.fs.mkdir(APP, 'dir/sub', { recursive: true })

@@ -73,3 +73,11 @@ export function sourceOf (platform: string, env: Environment): SettingsSourceNam
 export function scriptAddress (setting: string): string {
   return (setting.startsWith('/') ? `file://${setting}` : setting).trim()
 }
+
+/**
+ * Whether manual settings name no search for a script beside their servers, so that asking the system's session about a name runs
+ * no code of the system's where no copy of them agreed (`system-code.ts` adds the environment's own script).
+ */
+export function codeFree (settings: SystemSettings): boolean {
+  return settings.kind === 'manual' && settings.detect !== true
+}

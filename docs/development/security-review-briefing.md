@@ -30,7 +30,7 @@ or "app A reached app B's data", is the product failing.
 
 The boundary runs: **page (untrusted) → preload (`src/preload/`) → broker (`src/broker/`) → OS.**
 Everything a page can reach is `window.orivon`, built in `src/preload/surface/orivon.ts` and
-`src/preload/surface/main-world-socket.ts`. The broker is the only thing that touches real I/O, and it
+the `main-world-*.ts` installers beside it. The broker is the only thing that touches real I/O, and it
 decides every call by origin.
 
 Read first, in this order:

@@ -6,6 +6,37 @@
 import type { BindScope } from './capability-api.js'
 
 /**
+ * Which IP versions a listener or a UDP socket is opened on (`listen`,
+ * `listenSecure` and `udpBind`). The scope still decides who reaches it:
+ * `'local'` is loopback (`127.0.0.1`, `::1`), `'network'` every interface.
+ *
+ * - `'ipv4'`, the default: IPv4 only.
+ * - `'ipv6'`: IPv6 only. No IPv4 peer arrives, in mapped form or otherwise.
+ *   Where the system opens no IPv6 socket it rejects with `'unreachable'` and
+ *   a real `platformCode`; one that opens it with IPv6 turned off gives a
+ *   socket nobody reaches.
+ * - `'both'`: one handle on the same port for both versions, the port free in
+ *   both when `port` is 0. A named port taken in either rejects (`'limit'`,
+ *   `platformCode` `EADDRINUSE`) and leaves nothing bound. Where the system
+ *   opens no IPv6 socket it is IPv4 alone. `localAddress` says which the handle
+ *   got: `::1` or `::` for both, `127.0.0.1` or `0.0.0.0` for IPv4 alone. It
+ *   counts as one socket against the app's limit, and closing it closes both.
+ *
+ * A port another program holds on `127.0.0.1` counts as taken for `'ipv6'` and
+ * `'both'`, since a program that asks for `localhost` tries `::1` first. A port
+ * another site listens on counts as taken in every version.
+ *
+ * An IPv4 peer is always reported in its ordinary IPv4 form, never as
+ * `::ffff:a.b.c.d`. A link-local IPv6 address is reported without the
+ * interface name the system appends, and cannot be sent to.
+ *
+ * A browser without this option ignores it and opens IPv4: `localAddress`
+ * shows what was opened. Its `listenSecure` rejects `'invalid'` instead, as for
+ * any option it does not know.
+ */
+export type IpFamily = 'ipv4' | 'ipv6' | 'both'
+
+/**
  * `orivon.net.connect`'s argument.
  */
 export interface ConnectOptions {
@@ -92,6 +123,8 @@ export interface SecureListenOptions {
   readonly port: number
   /** `listen`'s `scope`, with its default (`'local'`) and its grant. */
   readonly scope?: BindScope
+  /** `listen`'s `family`, with its default (`'ipv4'`). */
+  readonly family?: IpFamily
   /** The server's certificate chain in PEM. Paired with `key`; `pfx` is the alternative. */
   readonly cert?: string
   /** The private key for `cert`, in PEM. */

@@ -16,7 +16,7 @@ import { toOrivonError } from '../orivon-error.js'
 // renderer-side counterpart of. `bytesConsumed` below is always 1: one unit
 // of demand per app `connections.getReader().read()` call, the exact
 // highWaterMark: 0 semantics handle-contracts.md's "TcpServer" section
-// specifies one layer down -- see ../main-world-socket.ts's own `buildServer`
+// specifies one layer down -- see ../main-world-sockets.ts's `buildServer`
 // for where that one-read-one-report rule is actually enforced (its `pull()`
 // is the only caller of `reportAccepted`).
 
@@ -63,7 +63,7 @@ export function createServerPort (options: ServerPortOptions): ServerPort {
   const closed = new Promise<void>((resolve, reject) => { resolveClosed = resolve; rejectClosed = reject })
   // Handled on THIS reference only, matching ./socket.ts's own `closed`
   // -- an app that never touches `closed` must not produce an unhandled
-  // rejection on every abrupt close. main-world-socket.ts derives a fresh
+  // rejection on every abrupt close. main-world-sockets.ts derives a fresh
   // promise for the page.
   closed.catch(() => {})
 

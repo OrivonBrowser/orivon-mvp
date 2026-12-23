@@ -56,7 +56,7 @@ export class HandleTable {
       const origin = this.#key(request.origin)
       const table = this.#table(origin)
       table.assertAcquirable(request.authorisedBy)
-      table.assertCapacity(request.kind, request.socketLimit)
+      table.assertCapacity(request.kind, request.socketLimit, () => this.#registry.openFiles())
       return table.insert(origin, request.kind, request.authorisedBy, null, request.destroy, request.stillCovered)
     } catch (error) {
       this.#releaseUnregistered(request.origin, request.destroy)

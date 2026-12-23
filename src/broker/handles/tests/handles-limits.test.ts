@@ -20,6 +20,9 @@ import {
   thrown
 } from './handles.test-helpers.js'
 
+/** handle-store.ts's budget for IdentityHandles. */
+const IDENTITY_HANDLES = 64
+
 // The budget/hygiene half of the handle table's suite (split out of one file
 // that exceeded docs/development/code-guidelines.md's 800-line test limit --
 // see ./handles.test.ts for the cascade/lifecycle half).
@@ -179,16 +182,43 @@ describe('per-origin limits (T11, T11b)', () => {
     expect(t.counts(APP).inFlight).toBe(0)
   })
 
+  describe('the file handles every origin shares', () => {
+    const openFor = (t: HandleTable, origin: string): unknown =>
+      t.acquire({ origin, kind: 'file', authorisedBy: { by: 'grant', grantId: FS_GRANT }, destroy: noop })
+    const fill = (t: HandleTable): void => {
+      for (let n = 0; n < LIMITS.sharedFileHandles / LIMITS.concurrentFileHandles; n += 1) {
+        for (let i = 0; i < LIMITS.concurrentFileHandles; i += 1) openFor(t, `https://filler${String(n)}.example`)
+      }
+    }
+
+    it('leaves an origin what it is sure of when the pool is full, and no more', () => {
+      const t = table()
+      fill(t)
+      for (let i = 0; i < LIMITS.guaranteedFileHandles; i += 1) openFor(t, APP)
+
+      expect(thrown(() => openFor(t, APP)).code).toBe('limit')
+    })
+
+    it('gives the pool back as handles close', async () => {
+      const t = table()
+      fill(t)
+      for (let i = 0; i < LIMITS.guaranteedFileHandles; i += 1) openFor(t, APP)
+      await t.dropOrigin('https://filler0.example')
+
+      expect(() => openFor(t, APP)).not.toThrow()
+    })
+  })
+
   it('bounds the kinds the specification caps nowhere', () => {
     const t = table()
     const open = (): unknown => t.acquire({ origin: APP, kind: 'identity', authorisedBy: { by: 'grant', grantId: 'grant-id' }, destroy: noop })
-    for (let i = 0; i < LIMITS.concurrentFileHandles; i += 1) {
+    for (let i = 0; i < IDENTITY_HANDLES; i += 1) {
       open()
     }
 
     // SSLimits caps sockets and files and says nothing about IdentityHandles.
     // Uncapped rows are T11 whatever the row holds, so the table applies a
-    // backstop derived from the budgets it already has. Flagged in
+    // backstop of its own. Flagged in
     // handle-store.ts.
     expect(thrown(open).code).toBe('limit')
   })
@@ -389,7 +419,7 @@ describe('limits the first suite left unpinned', () => {
   it('does not let identity handles consume the socket budget', () => {
     const t = table()
     const open = (): unknown => t.acquire({ origin: APP, kind: 'identity', authorisedBy: { by: 'grant', grantId: 'grant-id' }, destroy: noop })
-    for (let i = 0; i < LIMITS.concurrentFileHandles; i += 1) {
+    for (let i = 0; i < IDENTITY_HANDLES; i += 1) {
       open()
     }
 

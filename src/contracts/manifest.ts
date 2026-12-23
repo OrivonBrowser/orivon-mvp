@@ -245,7 +245,7 @@ export interface UdpCapability {
  * traffic on a port, because the two claims are materially different: one
  * program on this device asking to be reachable by other programs on this
  * SAME device reads nothing like a program asking to be reachable by every
- * device on the network, and the internet if the port is forwarded. A
+ * device on the network, and the internet if the router lets it in. A
  * manifest declaring `network` also covers `local` -- the broader grant
  * subsumes the narrower one, so an app never needs both to get the wider
  * reach.
@@ -261,12 +261,12 @@ export interface BindScopes {
    * Reachable only by other programs on this same computer -- other
    * Orivon apps included, since nothing here is scoped to one app's own
    * processes. Never reachable from the local network or the internet,
-   * whatever the port is forwarded to.
+   * whatever the router lets in.
    */
   readonly local?: readonly Pattern[]
   /**
    * Reachable from every device on the local network, and from the
-   * internet if the port is forwarded. The distinct, more serious prompt
+   * internet if the router lets it in. The distinct, more serious prompt
    * (capability-api.md's open item A9, point 1) names this reach in
    * plain words, the same way `tcp.connect: ["*:*"]` must.
    */
@@ -477,11 +477,11 @@ export type CapabilityKind =
   | 'tcp.connect'
   /** Reachable only from this device (ADR-0034). */
   | 'tcp.listen.local'
-  /** Reachable from the local network, and the internet if forwarded (ADR-0034). */
+  /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'tcp.listen.network'
   /** Reachable only from this device (ADR-0034). */
   | 'udp.bind.local'
-  /** Reachable from the local network, and the internet if forwarded (ADR-0034). */
+  /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'udp.bind.network'
   | 'udp.send'
   | 'https.connect'

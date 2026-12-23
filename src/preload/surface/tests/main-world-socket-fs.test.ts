@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
 import type { MainWorldDirectoryBridge, MainWorldFile, MainWorldFileBridge } from '../main-world-bridges.js'
-import { LIMITS, asPage, fakeBridge, fakeDirectoryBridgeResult, fakeFileBridgeResult, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeDirectoryBridgeResult, fakeFileBridgeResult, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 
 // orivon.fs.open (A184) -- split out of main-world-socket.test.ts under
 // code-guidelines.md's 800-line test limit, matching main-world-socket-udp.
@@ -332,6 +331,7 @@ describe('orivon.fs.userSelected -- the folder shape', () => {
       stat: async (path) => { seen.stat = path; return { size: 0, isFile: false, isDirectory: true, mtimeMs: 0 } },
       mkdir: async (path, opts) => { seen.mkdir = { path, opts } },
       rm: async (path, opts) => { seen.rm = { path, opts } },
+      rmdir: async (path) => { seen.rmdir = path },
       rename: async (from, to) => { seen.rename = { from, to } },
       readFile: async (path) => { seen.readFile = path; return new Uint8Array([7]) },
       writeFile: async (path, data) => { seen.writeFile = { path, data } },
