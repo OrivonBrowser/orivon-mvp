@@ -23,3 +23,13 @@ trusted press opens a card for.
 ## `integration-gui.ts`: a package's own page that calls its drawing declaration's codes
 
 A package that names the declaration drawing its page (`PackageInfo.guiHost`) has that page laid over its tab in the session of that declaration's host (`src/main/integration-host/package-gui.ts`). This preload runs only in that page's main frame, at the address the browser opened (`--orivon-integration-gui-url=`), and stands `window.orivonIntegration` with `version` and `use` and nothing else: the same `installHostApi` as a host page, told it is the calling half, so no `provide`, `condition`, `refusal`, `secrets`, `net`, `router`, tunnel or agent member exists to be reached. Its runtime is made with no code it may provide. Once the surface stands it tells main, which hands over one end of a `MessageChannelMain` port; each `use` and `call-code` travels over that port and is answered by a channel the channel hub opens for the declaration's principal (`channel-hub.ts` `openGui`), through the same broker doors, router, deadlines, rate and an AI agent's floors as a call from the declaration's own page. Main forwards only `use`, `call-code`, `pull` and `cancel` from the page and ends the page on any other message. The port is held in this isolated world, so a document of the same origin (the declaration's own page) cannot observe what the page sends: nothing is written to the origin's storage or its BroadcastChannel by this surface.
+
+**Why [`no-drag-regions.ts`](no-drag-regions.ts) makes every element `no-drag`, and why a thrown function's words travel beside its code:** [DESIGN.md](DESIGN.md).
+
+**[`integration-host-surface.ts`](integration-host-surface.ts)'s `progress` is paced and cleaned in the page's own world before a line
+leaves it, for every call alike.** Per call it sends at most four lines in any second and keeps only the latest of those it had to hold
+back, so a loop that reports a thousand times a second costs four messages. It does this work for every call in flight, because a call
+that skipped it would take measurably less time and so tell its integration that no screen shows it; main drops what nobody listens to. It
+forgets a call when its reply or its cancel is posted. The function the integration holds never throws and returns nothing whatever it is
+given (`integration-host-world.ts`'s `progressFor` passes strings and numbers on and nothing else). A call from outside the page, in the
+component seam, is given a function that does nothing: it serves no load.

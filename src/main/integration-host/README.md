@@ -16,10 +16,12 @@ execution) and when it is let go (ten idle minutes).
 | `host-console.ts` | `relayedLevel`, `createHostConsoleLimit`: what of a hosted page's console reaches main's log |
 | `share-group.ts`, `shared-*.ts` | Hosts run as Workers of a shared page ([why](DESIGN.md)); `shared-page.ts`, `shared-hosting.ts` use Electron |
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. |
+| `host-pool-types.ts` | The shapes of the pool (`HostSpec`, `HostPool`, `HostPoolDeps`, `HostEvent`, `AcquireResult` and what `reading` answers), which `host-pool.ts` re-exports. Types only, no Electron |
 | `host-pool.ts`, `start-hold.ts`, `host-label.ts`, `host-refusal-log.ts` | `createHostPool`: the live hosts, one per declaration and route, what a start waits for (`holdStarts`), the memory check, the private-window rule and a host's end; a site's own integration (`kind: 'on-the-fly'`) starts from the checked source of `onTheFlyFrom`. `hostLabel`, `hideSite`: a private session's log never names a host's site. |
 | `memory-pressure.ts` | `readMemory`, `isLow`: the machine's free memory, by system, against a line of a tenth of it. No Electron |
 | `channel-failure-log.ts` | `createFailureLog`: one log line for each failed call of an installed integration and each `use` that comes back null, in a budget of its own (Reading why a call failed). |
 | `channel-types.ts` | The shapes of a host's channel (`ChannelDoors`, `ChannelAccountDoor`, `ChannelDeps`, `InboundCall`, `IntegrationChannel`), which `channel.ts` re-exports. Types only, no Electron |
+| `channel-provisions.ts` | `createProvisions`: what a host's document provided and lacks, and the wait of a call for a young host to provide its code. No Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. |
 | `channel-streams.ts` | The streams a host's channel carries, read one item at a time: `createInboundStream` (what the router reads when the document answered a call with an async iterable), `createOutboundStreams` (the streams the document opened with a `call-code`) and `failureOf` (how a failed call is told to the document); how each ends: DESIGN.md |
 | `route-instances.ts`, `route-net.ts` | `createRouteInstances`, `createLoopbackRule`, `hostNetOptions`: an integration's instance on a tunnel's route (started at the first call, slept when idle), the rule keeping a route's hosts off other routes' local ports, a host net's options, the sockets (`routeNet`). No Electron |
@@ -53,7 +55,7 @@ execution) and when it is let go (ten idle minutes).
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts and reads what the page wrote to its console, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `account-setup.ts`, `panel-channel.ts`, `panel-keys.ts`, `secrets-bridge.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `host-console.ts`, `removal-hold.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `share-group.ts`, `shared-host.ts`, `shared-host-handler.ts`, `shared-wire.ts`, `host-pool.ts`, `start-hold.ts`, `host-label.ts`, `host-refusal-log.ts`, `memory-pressure.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `answer-refusal-line.ts`, `install-check-net.ts`, `tunnel-bridge.ts`, `tunnel-conditions.ts`, `channel.ts`, `channel-types.ts`, `channel-failure-log.ts`, `channel-streams.ts`, `channel-hub.ts`, `carry-offer.ts`, `condition-reports.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `account-setup.ts`, `panel-channel.ts`, `panel-keys.ts`, `secrets-bridge.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `host-console.ts`, `removal-hold.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `share-group.ts`, `shared-host.ts`, `shared-host-handler.ts`, `shared-wire.ts`, `host-pool.ts`, `host-pool-types.ts`, `start-hold.ts`, `host-label.ts`, `host-refusal-log.ts`, `memory-pressure.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `answer-refusal-line.ts`, `install-check-net.ts`, `tunnel-bridge.ts`, `tunnel-conditions.ts`, `channel.ts`, `channel-types.ts`, `channel-provisions.ts`, `channel-failure-log.ts`, `channel-streams.ts`, `channel-hub.ts`, `carry-offer.ts`, `condition-reports.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -152,19 +154,6 @@ tab's like any other: it ends with the tab's first navigation, a tab switch, the
 which is the sheet's Reject and Confirm. `confirm-panel.ts` therefore takes every Tab before the panel's page sees it (`before-input-event`,
 `panelKeyRule`) and asks the preload to move focus to the next control of the panel (`src/preload/panel-focus.ts`), wrapping round; the page never
 observes the key. Escape is taken the same way and gives the keyboard back to the sheet's frame, so the panel is never a keyboard trap.
-
-**The preload shows the document only to the declared entry.** The main process passes the entry address as a launch argument;
-the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated
-world, and reports ready from there. Main also checks the address the view settled at, so a host whose document was replaced
-is closed. The channel's protocol is in `channel.ts`; the preload keeps its isolated half and installs `provide` and `use` in the
-main world, where the page's functions run and where the code they throw is read. A second launch argument names each code the
-declaration provides with the functions of the groups a page answers (`hostProvides`), and `provide` refuses `invalid` for any
-other code or function and a group the browser answers itself, before it records anything. A page may leave whole groups to the
-next provider (`channel-groups.ts`); one that gives part of a group is refused for that code whole, and the Health view says which function is missing: [DESIGN.md](DESIGN.md).
-
-**The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
-them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish
-while calls are in flight. The set the subsystem keeps is the only reference.
 
 **A channel is made when the pool forks the host, not when a call asks for it.** `IntegrationHost.onFork` hands each observer the principal,
 the adapter and the kind of the host forked, before the document runs, so the first `ready` it sends is read. `channel-hub.ts` keeps the
