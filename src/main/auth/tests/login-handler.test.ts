@@ -15,7 +15,7 @@ const PAGE = 'https://site.example/page'
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
 
-function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean, byPage?: boolean } = {}): {
+function setup (over: { integration?: WebContents, tab?: boolean, pageUrl?: string, waiting?: boolean, byPage?: boolean } = {}): {
   deps: Parameters<typeof handleLogin>[0]
   challenges: AuthChallenges
   asks: SlotAsk[]
@@ -44,6 +44,7 @@ function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean, byPa
     deps: {
       ...sheet,
       findTab: (candidate) => candidate === contents && over.tab !== false ? { window: WINDOW, tabId: 't1' } : null,
+      ofIntegration: (candidate) => candidate === over.integration,
       pending: (_contents, url) => { pending.push(url) },
       proxies: { signIns, transport: async () => 'http', requests: new AskedRequests(), openedByPerson: () => over.byPage !== true }
     },
@@ -262,6 +263,29 @@ describe('a proxy\'s challenge', () => {
     run(s, details({ ...HOST, firstAuthAttempt: false }), info({ ...PROXY, host: 'other.lan' }), null)
     await settle()
     expect(s.challenges.get('c2')).toMatchObject({ first: true, username: '', server: { host: 'other.lan' } })
+  })
+
+  it('from the hidden page of an integration\'s host is Orivon\'s own: asked over a tab that waits, answered to the proxy, and to no server that asks', async () => {
+    const page = { id: 9, getURL: () => 'https://nodes.example/node.html' } as unknown as WebContents
+    const s = setup({ waiting: true, integration: page })
+    const { prevented, callback } = run(s, details(HOST), PROXY, page)
+    await settle()
+    expect(prevented).toBe(true)
+    expect(s.asks).toMatchObject([{ tabId: 'waiting' }])
+    submit(s, 'c1', 'right')
+    await settle()
+    expect(callback.mock.calls).toEqual([['ann', 'right']])
+    expect(s.pending, 'the tab shows no address for it').toEqual([])
+    expect(run(s, details(HOST), info(), page).prevented, 'a server\'s own challenge keeps Electron\'s no').toBe(false)
+  })
+
+  it('from the hidden page of an integration\'s host while no tab waits ends the request, with no sheet', async () => {
+    const page = { id: 9, getURL: () => 'https://nodes.example/node.html' } as unknown as WebContents
+    const s = setup({ integration: page })
+    const { callback } = run(s, details(HOST), PROXY, page)
+    await settle()
+    expect(callback.mock.calls).toEqual([[]])
+    expect(s.asks).toEqual([])
   })
 
   it('from web contents that are no tab gets an answer already given, and never a sheet', async () => {

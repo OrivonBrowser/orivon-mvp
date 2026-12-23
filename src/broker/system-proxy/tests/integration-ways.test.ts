@@ -2,12 +2,13 @@
 
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { createServer as createTlsServer } from 'node:tls'
+import { createServer as createTlsServer, getCACertificates, setDefaultCACertificates } from 'node:tls'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Datagram, LookupAddress } from '../../../contracts/index.js'
 import { closeAll, listening, startConnectProxy, startEcho } from '../../route/tests/proxy-upstream-fixtures.test-helpers.js'
+import type { FailableSecureTcpSocket } from '../../broker-contracts.js'
 import type { ConnectProxy } from '../../route/tests/proxy-upstream-fixtures.test-helpers.js'
 import { APP, manifestWith, okListenedServer, okSecureSocket, okSocket, okUdpSocket } from '../../tests/index.test-helpers.js'
 import type { NamesOverHttps } from '../way.js'
@@ -29,6 +30,15 @@ function doh (names: Readonly<Record<string, readonly string[]>>): NamesOverHttp
   }
 }
 const lines = (proxy: ConnectProxy): string[] => proxy.seen.map(({ requestLine }) => requestLine)
+
+/** A TLS server for `name` that says hello, and its certificate. */
+async function secureServer (name: string): Promise<{ port: number, cert: string }> {
+  const dir = mkdtempSync(join(tmpdir(), 'integration-ways-'))
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', `/CN=${name}`, '-addext', `subjectAltName=DNS:${name}`, '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'), '-days', '1'], { stdio: 'pipe' })
+  const [key, cert] = [readFileSync(join(dir, 'key.pem'), 'utf8'), readFileSync(join(dir, 'cert.pem'), 'utf8')]
+  rmSync(dir, { recursive: true, force: true })
+  return { port: await listening(createTlsServer({ key, cert }, (socket) => { socket.on('error', () => {}); socket.on('data', (chunk) => socket.write(chunk)) })), cert }
+}
 
 describe('who the rule is for', () => {
   it('is every integration, by the kind of its principal, and no app: an app is refused behind a proxy as before', async () => {
@@ -182,17 +192,8 @@ describe('a name', () => {
 })
 
 describe.skipIf(!HAS_OPENSSL)('a secure connection behind a proxy', () => {
-  /** A TLS server for `name` that says hello, and its certificate. */
-  async function secure (name: string): Promise<{ port: number, cert: string }> {
-    const dir = mkdtempSync(join(tmpdir(), 'integration-ways-'))
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', `/CN=${name}`, '-addext', `subjectAltName=DNS:${name}`, '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'), '-days', '1'], { stdio: 'pipe' })
-    const [key, cert] = [readFileSync(join(dir, 'key.pem'), 'utf8'), readFileSync(join(dir, 'cert.pem'), 'utf8')]
-    rmSync(dir, { recursive: true, force: true })
-    return { port: await listening(createTlsServer({ key, cert }, (socket) => { socket.on('error', () => {}); socket.on('data', (chunk) => socket.write(chunk)) })), cert }
-  }
-
   it('has its handshake in the broker, for the name that was asked, over an address the proxy is given', async () => {
-    const server = await secure('api.test')
+    const server = await secureServer('api.test')
     const proxy = await startConnectProxy({ targets: { [`${PEER}:443`]: server.port } })
     const w = await world(via(http(proxy.port)), { names: doh({ 'api.test': [PEER] }) })
     const socket = await w.broker.net.connectSecure(NODE, { host: 'api.test', port: 443, ca: server.cert })
@@ -207,7 +208,7 @@ describe.skipIf(!HAS_OPENSSL)('a secure connection behind a proxy', () => {
   })
 
   it('fails at a certificate for another name, however the proxy got there', async () => {
-    const server = await secure('elsewhere.test')
+    const server = await secureServer('elsewhere.test')
     const proxy = await startConnectProxy({ targets: { [`${PEER}:443`]: server.port } })
     const w = await world(via(http(proxy.port)), { names: doh({ 'api.test': [PEER] }) })
     expect(await failure(w.broker.net.connectSecure(NODE, { host: 'api.test', port: 443, ca: server.cert }))).toMatchObject({ code: 'unreachable', platformCode: 'ERR_TLS_CERT_ALTNAME_INVALID' })
@@ -299,5 +300,100 @@ describe('what is said of an integration', () => {
     expect(w.told).toEqual([[NODE, 'through']])
     w.moved()
     expect(w.told).toEqual([[NODE, 'through'], [NODE, undefined]])
+  })
+})
+
+describe('a secure connection to a name the grant writes out', () => {
+  const NAMED = 'api.provider.com'
+  const elsewhere = ['*:443', 'other.provider.com:443', 'printer:443', 'nas.internal:443', 'nas.home.arpa:443', `${NAMED}:8443`]
+  /** A world behind a proxy that knows no name and no address, `NODE` holding `patterns`; every name is one DNS-over-HTTPS would answer. */
+  async function named (patterns: readonly string[], way?: Parameters<typeof world>[0], deps: object = {}, byName = false): Promise<{ proxy: ConnectProxy, names: ReturnType<typeof doh>, w: Awaited<ReturnType<typeof world>> }> {
+    const proxy = await startConnectProxy({ byName })
+    const names = doh(Object.fromEntries([NAMED, 'printer', 'nas.internal', 'nas.home.arpa'].map((name) => [name, [PEER]])))
+    const w = await world(way ?? via(http(proxy.port)), { names, deps })
+    await w.broker.grant(NODE, 'https.connect', patterns)
+    return { proxy, names, w }
+  }
+  /** What the proxy was asked for once a connection to `host` was. */
+  async function askedFor (patterns: readonly string[], opts: { host: string, port?: number, ca?: string, servername?: string, rejectUnauthorized?: boolean }): Promise<string[]> {
+    const { proxy, w } = await named(patterns)
+    await failure(w.broker.net.connectSecure(NODE, { port: 443, ...opts }))
+    return lines(proxy)
+  }
+
+  it('is given to the proxy by that name, and looked up nowhere here', async () => {
+    const { proxy, names, w } = await named(['*:443', `${NAMED}:443`], undefined, {}, true)
+    await failure(w.broker.net.connectSecure(NODE, { host: NAMED, port: 443 }))
+    expect(lines(proxy)).toEqual([`CONNECT ${NAMED}:443 HTTP/1.1`])
+    expect(names.looked).toEqual([])
+    expect(w.asked, 'the system is asked about the name alone').toEqual([`${NAMED}:443`])
+  })
+
+  it('is given by its address where only a wildcard, or a pattern for another host or port, covers it', async () => {
+    expect(await askedFor(elsewhere, { host: NAMED })).toEqual([`CONNECT ${PEER}:443 HTTP/1.1`])
+  })
+
+  it('is given by its address where the handshake is not checked for that name against the roots of this browser', async () => {
+    for (const loose of [{ rejectUnauthorized: false }, { ca: 'a root of its own' }, { servername: 'other.provider.com' }]) {
+      const asked = await askedFor([`${NAMED}:443`], { host: NAMED, ...loose })
+      expect(asked.filter((line) => line.includes(NAMED)), JSON.stringify(loose)).toEqual([])
+    }
+  })
+
+  it('is given by its address where it is a single label or a name of a local network, though the grant writes it out', async () => {
+    for (const host of ['printer', 'nas.internal', 'nas.home.arpa']) expect(await askedFor(elsewhere, { host }), host).toEqual([`CONNECT ${PEER}:443 HTTP/1.1`])
+  })
+
+  it('is put to nobody where the name is one the system is never asked about', async () => {
+    const { proxy, names, w } = await named([`${NAMED}:443`], { kind: 'refused' })
+    expect((await failure(w.broker.net.connectSecure(NODE, { host: NAMED, port: 443 }))).code).toBe('unreachable')
+    expect([lines(proxy), names.looked]).toEqual([[], []])
+  })
+
+  it('is dialled over checked addresses, as any other, where the system sends the name outside any proxy', async () => {
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const { w } = await named([`${NAMED}:443`], { kind: 'direct' }, { dialSecure, resolve: async () => [PEER] })
+    await w.broker.net.connectSecure(NODE, { host: NAMED, port: 443 })
+    expect(dialSecure.mock.calls).toEqual([[{ host: NAMED, port: 443, addresses: [PEER] }, {}, expect.any(AbortSignal)]])
+  })
+
+  it('stays an app\'s to be refused, whatever its grant writes out', async () => {
+    const { proxy, w } = await named([`${NAMED}:443`], undefined, { proxyConfigured: async () => true })
+    w.broker.registerApp(APP, manifestWith({ net: { https: { connect: [`${NAMED}:443`] } } }))
+    await w.broker.grant(APP, 'https.connect', [`${NAMED}:443`])
+    expect((await failure(w.broker.net.connectSecure(APP, { host: NAMED, port: 443 }))).code).toBe('denied')
+    expect(lines(proxy)).toEqual([])
+  })
+
+  describe.skipIf(!HAS_OPENSSL)('once the proxy opened it', () => {
+    const roots = getCACertificates('default')
+    afterEach(() => { setDefaultCACertificates(roots) })
+    /** `NODE`'s connection to `NAMED` through a proxy that takes it to a server whose certificate, from a root this browser trusts, is for `subject`. */
+    async function carried (subject: string): Promise<{ w: Awaited<ReturnType<typeof world>>, connecting: Promise<FailableSecureTcpSocket> }> {
+      const server = await secureServer(subject)
+      setDefaultCACertificates([server.cert])
+      const proxy = await startConnectProxy({ byName: true, targets: { [`${NAMED}:443`]: server.port } })
+      const w = await world(via(http(proxy.port)))
+      await w.broker.grant(NODE, 'https.connect', ['*:443', `${NAMED}:443`])
+      return { w, connecting: w.broker.net.connectSecure(NODE, { host: NAMED, port: 443 }) }
+    }
+
+    it('ends at a certificate for another name', async () => {
+      expect(await failure((await carried('elsewhere.com')).connecting)).toMatchObject({ code: 'unreachable', platformCode: 'ERR_TLS_CERT_ALTNAME_INVALID' })
+    })
+
+    it('carries the connection, which ends when the grant no longer writes the name out or the proxy moves', async () => {
+      const narrowed = await carried(NAMED)
+      const first = await narrowed.connecting
+      expect(first.authorized).toBe(true)
+      await echoes(first)
+      await narrowed.w.broker.grant(NODE, 'https.connect', ['*:443'])
+      await expect(first.closed).rejects.toBeDefined()
+
+      const moved = await carried(NAMED)
+      const second = await moved.connecting
+      moved.w.moved()
+      await expect(second.closed).rejects.toBeDefined()
+    })
   })
 })

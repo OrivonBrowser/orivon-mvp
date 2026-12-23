@@ -22,7 +22,8 @@ An app, a site and an extension are not here: behind a proxy their sockets are r
 | Names one Orivon serves, or a found domain | Refused as a name that does not resolve; neither the proxy nor the system's script hears it |
 | Looks a name up | `DIRECT`: the browser's resolver, as with no proxy. Else DNS-over-HTTPS through the proxy, never this computer's DNS |
 | Reaches an address that is not public | Outside a proxy or not at all: a proxy would reach it on its own network. This computer itself is reached directly and never asked about |
-| Connects over TLS | The proxy is given the address; the handshake and the name's certificate are the broker's |
+| Connects over TLS | The handshake and the name's certificate are the broker's. The proxy is given the address, but for a name the grant writes out itself |
+| Connects over TLS to a name its grant writes out itself, the certificate checked for that name | The proxy is given the name, as a browser gives it one: many a company's proxy opens nothing to an address, or blocks DNS-over-HTTPS. *Provisional.* Never for a name only a wildcard covers, a single label or a local network's name, or a handshake with a root or a server name of the integration's own: a name the integration may choose could be one of the proxy's own network |
 | Sends a datagram | None leaves. A DNS question its grant covers is answered over DNS-over-HTTPS; the rest is `denied` |
 | Listens | On loopback, yes. Where the network could reach it, `denied` |
 | Is there when the proxy comes, goes or moves | Its connections, datagram sockets and network listeners end, those being opened too; what is on loopback stays |

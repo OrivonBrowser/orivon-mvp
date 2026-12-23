@@ -42,6 +42,11 @@ export interface Leg {
   readonly dial: (addresses: readonly string[], signal: AbortSignal, direct: Direct<DialedSocket>, fromPort?: boolean) => Promise<DialedSocket>
   /** The same for a TLS stream; the handshake and its checks are the broker's own, inside whatever carries the bytes. */
   readonly dialSecure: (target: SecureDialTarget, options: SecureDialOptions, signal: AbortSignal, direct: DialSecure) => Promise<DialedSecureSocket>
+  /**
+   * A TLS stream to `target` by its name, which the proxy looks up; undefined when the system sends the name outside any proxy, so that it is dialled as any other. For a name the grant writes out
+   * itself and whose certificate the handshake is checked against (`../capabilities/net-connect-secure.ts` decides): no address is known, so none is checked.
+   */
+  readonly dialSecureByName: (target: { readonly host: string, readonly port: number }, options: SecureDialOptions, signal: AbortSignal) => Promise<DialedSecureSocket | undefined>
   /** Whether the system sends the host this leg is for outside any proxy: what a test's stand-in server may answer for. */
   readonly goesDirect: () => Promise<boolean>
   /** Ends `handle` when the system's proxy moves, at once if it moved since this leg began. */
@@ -233,10 +238,10 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
       throw last
     }
 
-    const socketVia = async (way: ProxiedWay, address: string, attempt: AbortSignal): Promise<Socket> => {
+    const socketVia = async (way: ProxiedWay, host: string, attempt: AbortSignal): Promise<Socket> => {
       const { route, trying } = routeOf(key)
       trying()
-      return await route.connect(way, address, port, attempt)
+      return await route.connect(way, host, port, attempt)
     }
 
     return {
@@ -258,6 +263,11 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
           return { ...dialed, remoteAddress: address }
         }, false)
       }, async (dialed) => { await dialed.destroy('aborted') }),
+      dialSecureByName: async (target, options, signal) => await under(signal, async (both) => {
+        const way = await wayOfName(target.host)
+        if (way.kind !== 'proxies') return undefined
+        return await dialSecureThroughRoute({ provider: { connect: async (name, _port, one) => await socketVia(way, name, one) } }, target, options, both, ADDRESS_MS)
+      }, async (dialed) => { await dialed?.destroy('aborted') }),
       goesDirect: async () => (await wayOfName(host)).kind === 'direct',
       keep: (handle) => { keep(handle, began) }
     }

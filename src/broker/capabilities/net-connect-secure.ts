@@ -17,12 +17,13 @@ import { closedPortRefusal, dialTimedOut, endedBeforePeer, mapTlsError, timedOut
 import { assertSocketRoom } from './socket-room.js'
 import { checkConnect, regrantDecision } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
-import { checkConnectSecure } from '../policy/connect-secure.js'
+import { checkConnectSecure, namesHostItself } from '../policy/connect-secure.js'
 import { normalizeHost } from '../policy/canonical-host.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import { classifyAddress } from '../policy/address.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, isLoopbackTarget } from '../policy/connect-routed.js'
+import { isInternetHost } from '../../protocols/servers/server-address.js'
 import { dialSecureThroughRoute } from '../route/routed-secure.js'
 import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 
@@ -157,6 +158,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
       /** Whether the handshake binds the name, a host instance holds the name's answers to the grant and tells which addresses are this computer's own: the answers of a fake-IP proxy are the name's own, and the address check accepts them unless this computer holds the address (`ConnectCheckOptions`). */
       let answersChecked: boolean
       let standIn: number | undefined
+      /** Whether the system's proxy was given the name and not an address: it holds only while the grant writes that name out. */
+      let carriedByName = false
       /** Whether the port is held for another principal: dialled, once the checks a dial to a closed port passes have been, at the port the broker keeps closed in its place (`dialSecureOrClosed`). */
       let held = false
       try {
@@ -201,17 +204,26 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             if (probeUrl === null) throw fail('denied', 'the connection was not authorised')
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; connectSecure refuses to bypass it')
           }
-          const target = nameBound ? await nameBoundTarget(host, port, leg?.resolve) : await addressCheckedTarget(current.patterns, host, port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER), answersChecked)
-          // The addresses the name resolved to are judged as the name is: a name that resolves to a port held for another principal is that port.
-          held = held || holds(target.addresses ?? [], port)
-          // Without this, a grant revoked between the policy check and the
-          // handshake completing would still let `deps.dialSecure` run to
-          // completion for a capability the app no longer holds.
-          if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
-          assertSocketRoom(handleTable, key, socketAllowance(key))
-          const onThisComputer = reachesThisComputer([host, ...(target.addresses ?? [])])
-          const secureDial = async (at: SecureDialTarget): Promise<DialedSecureSocket> => leg === undefined || onThisComputer ? await deps.dialSecure(at, options, signal) : await leg.dialSecure(at, options, signal, deps.dialSecure)
-          dialed = await dialSecureOrClosed(target, held, secureDial, () => onThisComputer && (holds([host], port) || holds(target.addresses ?? [], port)))
+          const dialAddresses = async (): Promise<DialedSecureSocket> => {
+            const target = nameBound ? await nameBoundTarget(host, port, leg?.resolve) : await addressCheckedTarget(current.patterns, host, port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER), answersChecked)
+            // The addresses the name resolved to are judged as the name is: a name that resolves to a port held for another principal is that port.
+            held = held || holds(target.addresses ?? [], port)
+            // Without this, a grant revoked between the policy check and the
+            // handshake completing would still let `deps.dialSecure` run to
+            // completion for a capability the app no longer holds.
+            if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+            assertSocketRoom(handleTable, key, socketAllowance(key))
+            const onThisComputer = reachesThisComputer([host, ...(target.addresses ?? [])])
+            const secureDial = async (at: SecureDialTarget): Promise<DialedSecureSocket> => leg === undefined || onThisComputer ? await deps.dialSecure(at, options, signal) : await leg.dialSecure(at, options, signal, deps.dialSecure)
+            return await dialSecureOrClosed(target, held, secureDial, () => onThisComputer && (holds([host], port) || holds(target.addresses ?? [], port)))
+          }
+          // A proxy may look a name up itself where the grant writes that very name out, it is one of the internet and the handshake is checked for it: many a company's proxy opens nothing to a bare address. Under a wildcard the integration
+          // would choose the name, and so what is reached on the proxy's own network: it is looked up here, and the address checked.
+          const byName = leg !== undefined && bound && !held && isInternetHost(host) && !isLiteral(host) && namesHostItself(current.patterns, host, port)
+          if (byName) assertSocketRoom(handleTable, key, socketAllowance(key))
+          const through = byName ? await leg.dialSecureByName({ host, port }, options, signal) : undefined
+          carriedByName = through !== undefined
+          dialed = through ?? await dialAddresses()
         }
       } catch (error) {
         // mapTlsError, NOT mapIoError: a failed handshake or a certificate/
@@ -241,6 +253,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => {
           if (!checkConnectSecure(patterns, host, port).allowed) return false
+          if (carriedByName) return namesHostItself(patterns, host, port)
           if (addressUnchecked) return true
           // A connection that closes only because this computer now holds the fake-IP answer it was let through for says so in the report, as the dial's refusal does.
           const decision = regrantDecision(patterns, host, socketFields.remoteAddress, port, answersChecked, deps.ownAddress)

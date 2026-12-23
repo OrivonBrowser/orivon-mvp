@@ -17,6 +17,8 @@ export interface LoginDeps {
   readonly ask: typeof requestSlot
   /** Shows the address a page is waiting on in the tab, or null to stop: the sheet names its server, the tab names the page. */
   readonly pending?: (contents: WebContents, url: string | null) => void
+  /** Whether these web contents are the hidden page of an integration's host: what it asks the network for is asked for the pages that wait, as a host process's requests are. */
+  readonly ofIntegration: (contents: WebContents) => boolean
   readonly proxies: ProxyLoginDeps & {
     readonly requests: AskedRequests
     /** Whether the person asked for the page these web contents load, and not the page before it. */
@@ -101,7 +103,7 @@ export function handleLogin (
   })
 }
 
-/** A request with no web contents is a host process's (Orivon's own); web contents that are no tab (an extension's page, a shell view) get an answer already given, and never a sheet. */
+/** A request with no web contents is a host process's (Orivon's own), and the page of an integration's host counts as one; other web contents that are no tab (an extension's page, a shell view) get an answer already given, and never a sheet. */
 function loginToProxy (deps: LoginDeps, contents: WebContents | undefined, found: ReturnType<LoginDeps['findTab']>, details: LoginDetails, info: AuthInfo, callback: (username?: string, password?: string) => void): void {
   const page = found !== null && contents !== undefined && details.isMainFrame === true ? contents : undefined
   const showPending = (url: string | null): void => { if (page !== undefined) deps.pending?.(page, url) }
@@ -111,7 +113,7 @@ function loginToProxy (deps: LoginDeps, contents: WebContents | undefined, found
     request: deps.proxies.requests.of(contents === undefined ? `process ${String(details.pid)}` : `contents ${String(contents.id)}`, details.url, details.firstAuthAttempt),
     ...(found === null || contents === undefined ? {} : { tab: { ...found, contents } }),
     opened: page !== undefined && deps.proxies.openedByPerson(page),
-    knownOnly: contents !== undefined && found === null,
+    knownOnly: contents !== undefined && found === null && !deps.ofIntegration(contents),
     contents
   }, (username, password) => {
     showPending(null)

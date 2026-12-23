@@ -14,7 +14,7 @@
 [`../../renderer/overlay/`](../../renderer/overlay/) (`auth-sheet/`, `chooser/`, `certificate/`).
 
 **What it depends on.** `electron` (types, and `clipboard` in `certificate-real.ts`), [`../shell/`](../shell/)
-(`ShellInstaller`, `ShellServices`, `ShellWindow`), [`../overlays/`](../overlays/) (`OverlayDef`, `requestSlot`),
+(`ShellInstaller`, `ShellServices`, `ShellWindow`), [`../integration-host/host-view.ts`](../integration-host/host-view.ts) (`isIntegrationHost`), [`../overlays/`](../overlays/) (`OverlayDef`, `requestSlot`),
 [`../passwords/vault.ts`](../passwords/vault.ts), [`../../broker/policy/origin.ts`](../../broker/policy/origin.ts), and [`../verifier/remembered-verdict.ts`](../verifier/remembered-verdict.ts) (`install-auth.ts` asks it whether a certificate failure may be a verdict the network service kept, which the sheet then says).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
@@ -33,10 +33,11 @@ loopback front of a routed app answers its own proxy's `407` from a listener add
 **A server's challenge that is not from a tab keeps Electron's answer, which is no.** An extension's page, a guest, a shell
 view and a main-process fetch reach `login` with a web contents that is not a tab (or none): the handler does not
 prevent the default, so nothing can put a sheet in front of the person on their behalf. A proxy's challenge from such web contents
-is given an answer the person already gave, and raises no sheet.
+is given an answer the person already gave, and raises no sheet; one from the hidden page of an integration's host, whichever
+integration it is, counts as Orivon's own request, since a tab waits for what it reads.
 
 **A proxy's challenge is everybody's.** Whoever meets a proxy waits for one question about it, whose answer is then given to each: a page
-of any session, the verifier host's requests (a `login` event with no web contents), main's own (`net.request`'s `login`, through
+of any session, the verifier host's requests (a `login` event with no web contents), the hidden page of an integration's host, main's own (`net.request`'s `login`, through
 [`../route/lookup-session.ts`](../route/lookup-session.ts)) and a local node's. The sheet goes over a tab that waits
 ([`../verifier/waiting-pages.ts`](../verifier/waiting-pages.ts)) and stays through that tab's reloads (`staysOnNavigation`), since the
 question is not the page's. A sheet that goes with its tab is no answer and moves on; one the person closes is not raised again until

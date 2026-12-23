@@ -12,7 +12,8 @@ change here that breaks one fails a test that names it. A new or changed capabil
 
 **What it depends on.** [`src/contracts/`](../contracts/) and `electron`. [`src/standards/`](../standards/) by type
 (the registry's read view, `Section`, `CallContext`) and, by value, `topLevel` of `call-context.ts`, which imports
-the broker by type only, so there is no cycle at run time.
+the broker by type only, so there is no cycle at run time. `isInternetHost` of
+[`src/protocols/servers/`](../protocols/servers/), the one rule for "could this name be on the internet".
 
 **What it must never import.** The Node shim, the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim) (a test here may import it, to run its
 code against the broker's helpers), [`src/loader/`](../loader/), or any
