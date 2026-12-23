@@ -35,7 +35,7 @@ describe('the installed tunnels that are on', () => {
     const service = open()
     service.install(installed(TUNNEL, 'browser'))
     service.install(installed(SECOND, 'browser'))
-    expect(tunnelsOnOf(service).map((tunnel) => tunnel.name)).toEqual(['Tor', 'Other'])
+    expect(tunnelsOnOf(service).map((tunnel) => tunnel.name), 'the later install is on top').toEqual(['Other', 'Tor'])
     expect(new Set(tunnelsOnOf(service).map((tunnel) => tunnel.key)).size).toBe(2)
     expect(service.entries().filter((row) => row.type === 'tunnel' && row.state === 'on')).toHaveLength(4)
 
@@ -98,5 +98,17 @@ describe('the tunnels handed to the routes', () => {
     expect(NO_THIRD_PARTY_TUNNELS.on()).toEqual([])
     await expect(NO_THIRD_PARTY_TUNNELS.endpoint(PRINCIPAL)).rejects.toThrow()
     expect(() => NO_THIRD_PARTY_TUNNELS.onChange(() => {})()).not.toThrow()
+  })
+})
+
+describe('the person\'s own SOCKS5 address switched off', () => {
+  it('is said to the routes, and switched on again it is not', () => {
+    const service = open()
+    const tunnels = thirdPartyTunnelsOf(service, undefined)
+    expect(tunnels.ownOff?.()).toBe(false)
+    service.change((rows) => setState(rows, { id: SOCKS5_ID, key: 'browser' }, 'off'))
+    expect(tunnels.ownOff?.()).toBe(true)
+    service.change((rows) => setState(rows, { id: SOCKS5_ID, key: 'browser' }, 'on'))
+    expect(tunnels.ownOff?.()).toBe(false)
   })
 })

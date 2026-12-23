@@ -1,7 +1,7 @@
 // Puts the registry together at start-up from three sources: the installed rows the person's files hold, the built-ins this
 // build ships, and what the person chose for each built-in. The files are untrusted, so the result is repaired until the
 // groups hold again, as if it had been reached by valid edits.
-import { DEFAULTED_TYPES, ONE_LIST_TYPES, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, ONE_LIST_TYPES, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf, statesOf } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import { add, move, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
@@ -18,7 +18,7 @@ export const choiceKey = (ref: { readonly id: string, readonly key: string }): s
 function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): IntegrationEntry {
   if (choice === undefined) return fresh
   const { isDefault: _, privateWindows: __, ...rest } = fresh
-  const states = STATES_BY_GROUP[groupOf(fresh.type, fresh.key)]
+  const states = statesOf(fresh.type, fresh.key)
   return {
     ...rest,
     order: choice.order,
