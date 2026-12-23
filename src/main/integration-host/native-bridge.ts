@@ -17,6 +17,7 @@ import type { IntegrationsService } from '../integrations/integrations-service.j
 import { QUIT_GRACE_MS } from '../native/limits.js'
 import { createNativeDoor } from '../native/native-door.js'
 import type { NativeDoor } from '../native/native-door.js'
+import { sweepWorkFolders } from '../native/work-folders.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import { integrationRuns } from './integration-off.js'
 import type { HostSpec } from './host-pool.js'
@@ -88,6 +89,8 @@ export interface NativeHosts {
 
 export function createNativeHosts (deps: NativeHostsDeps): NativeHosts {
   const doors = new Set<NativeDoor>()
+  // Before the first host is attached, so no program of this run has a folder yet.
+  sweepWorkFolders(deps.workRoot, deps.log).catch((error: unknown) => { deps.log(`[native] the folders an earlier run left were not looked at: ${String(error)}`) })
   return {
     attach: (spec, contents) => {
       const door = nativeDoorOf(deps, spec)

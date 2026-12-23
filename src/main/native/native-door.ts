@@ -2,8 +2,7 @@
 // here, in the browser's process: that the integration runs, that the declaration (read at each call) names the program and command, that the
 // person granted `native.run` for it, that nothing the declaration says refuses it stands, and that the file passes the checks of `find-program.ts`.
 // Every program started here ends with the door, and with a grant or a declaration that no longer covers it (`recheck`).
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { fail } from '../../broker/errors.js'
 import type { NativeProgram, OrivonErrorCode } from '../../contracts/index.js'
 import { childEnvironment } from './child-env.js'
@@ -16,6 +15,7 @@ import type { NativeConnectionHandle, NativeEnd, NativeRead } from './native-con
 import { refusedHere } from './refuse-while.js'
 import { noteRefused, noteStarted } from './report.js'
 import { startProgram } from './start-program.js'
+import { workFolderIn } from './work-folders.js'
 
 export interface NativeDoorDeps {
   /** The integration this door is for, for the log only. */
@@ -92,8 +92,7 @@ export function createNativeDoor (deps: NativeDoorDeps): NativeDoor {
     if (!found.ok) return refuse(program, found.code)
     // Asked again after the waits: a grant taken back meanwhile starts nothing.
     if (!await allowed(program)) denied(program.name)
-    mkdirSync(deps.workRoot, { recursive: true, mode: 0o700 })
-    const dir = mkdtempSync(join(deps.workRoot, 'run-'))
+    const dir = workFolderIn(deps.workRoot)
     const clean = (): void => { rmSync(dir, { recursive: true, force: true }) }
     let connection: NativeConnectionHandle
     try {
