@@ -11,18 +11,18 @@
  * cleanly -- with headroom.
  *
  * Exceeding any of these yields an OrivonError with code 'limit'. Past
- * `inFlightOperations` an operation first waits a bounded time for a slot;
+ * `inFlightOperations` an operation first waits a bounded time for a slot (a file call is held back before that, see below);
  * nothing here ever queues without a bound, because an unbounded queue on
  * the broker's UI thread is precisely how one misbehaving origin freezes
  * every tab (T11b).
  *
- * How often an origin may call is bounded too, and by no value here. Past its
- * rate, a call that names a file (`fs.*` and `DirectoryHandle`'s) or works on
- * an open handle is answered late: it waits for its turn, at most a second,
- * and only then rejects 'limit'. A read or write of a large whole file counts
- * as many calls. A synchronous call cannot wait and is refused at once, as is
- * every other call. An app has nothing to detect: handle 'limit' as before,
- * and it is met less often.
+ * How often an origin may call a file has no value here, and no rate: a call that names a file (`fs.*` without a
+ * dialog, and `DirectoryHandle`'s) or works on an open file handle is answered as fast as the browser can serve it, and
+ * is never refused 'limit' for being too many or too soon. Past what runs at once it waits in line, bounded by the
+ * bytes the waiting calls hold rather than by their number, so only a page holding hundreds of megabytes of them is
+ * refused. A synchronous call blocks its own page and waits for nothing. Every other call keeps its rate and is
+ * refused 'limit' past it, or, on an open socket, answered late first. An app has nothing to detect: handle 'limit'
+ * as before, and a file call meets it less often.
  */
 export const LIMITS = {
   /**
