@@ -146,7 +146,10 @@ export function createUserSelectedCapability (
       close: async (): Promise<void> => { await handleTable.release(key, entry.id) },
       fail: (code, platformCode) => { handleTable.fail(key, entry.id, code, platformCode) },
       onUnlink: (listener) => { handleTable.onUnlink(key, entry.id, listener) },
-      readdir: async (path) => await runDirIo(key, entry.id, async () => await deps.fs.readdir(resolveOptional(path))),
+      // Names only: this broker ignores `kinds`, and an app tells by the entries' type (contracts/fs-entries.ts).
+      readdir: (async (path?: string) => await runDirIo(key, entry.id, async () => await deps.fs.readdir(resolveOptional(path)))) as FailableDirectoryHandle['readdir'],
+      // Reached by no page yet: the page's handle has no `rmdir`, which is how an app tells (contracts/handles.ts).
+      rmdir: async () => { throw fail('invalid', 'rmdir is not offered') },
       stat: async (path) => await runDirIo(key, entry.id, async () => await deps.fs.stat(resolveOptional(path))),
       mkdir: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.mkdir(confineToRoot(root, path), opts) }),
       rm: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.rm(confineToRoot(root, path), opts) }),

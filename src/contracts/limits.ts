@@ -39,6 +39,18 @@ export const LIMITS = {
   /** Open FileHandles per origin. */
   concurrentFileHandles: 64,
   /**
+   * The latest date `OrivonFs.utimes` takes, in milliseconds since 1970 (7 February 2106): the last one that `stat`
+   * reads back as it was set on every supported system. Windows answers a later one wrapped round.
+   */
+  maxFileTimeMs: 4_294_967_295_000,
+  /**
+   * Folders one origin may have watched at once (`DirectoryHandle.watch`). On Linux every folder under a `recursive`
+   * watch counts, since the system keeps a watch for each and every program of the person shares one supply of them;
+   * elsewhere such a watch is one.
+   * PROVISIONAL: AI-chosen, awaiting owner confirmation -- `docs/decisions/decision-log.md`.
+   */
+  watchedFolders: 4096,
+  /**
    * At most this many of one origin's operations run at once. Past it an
    * operation waits for a slot in a per-origin FIFO bounded in length
    * (another `inFlightOperations`) and in time (10 s), then rejects 'limit'.
