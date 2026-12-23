@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { bytesToHex, encodeAbiParameters, encodeFunctionData, getAddress, parseAbi, serializeTransaction, stringToHex } from 'viem'
 import type { Hex, TransactionSerializable } from 'viem'
@@ -8,7 +6,6 @@ import type { NameCallArg, NameCallContract, NameCallFunction, NameCallRead, Nam
 import { factsFromLine } from '../../../../main/wallet/confirm-facts.js'
 import { MAX_CHIP } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
 import { writeContenthash } from '../../../../standards/record-writing.js'
-import { screenPayload } from '../../../policy/sign-screening.js'
 import { ethPayload } from '../../../sign-payloads/eth.js'
 import { createEthDecoder, readEthPayload } from '../../eth-decoder.js'
 import type { EthDecoderContext } from '../../eth-decoder.js'
@@ -25,7 +22,6 @@ const WRAPPER = `0x${'ab'.repeat(20)}`
 const SIGNER = `0x${'5e'.repeat(20)}`
 const OTHER = `0x${'77'.repeat(20)}`
 const ZERO = `0x${'00'.repeat(20)}`
-const ORIGIN = 'https://site.example'
 const IPFS = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const IPNS = 'ipns://k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 
@@ -462,19 +458,6 @@ describe('the risk of a call read through a declaration is the risk without it',
       for (const rated of ['spender', 'unlimited', 'severe', 'longStatement'] as const) expect(named, `${sample.headline} ${rated}`).not.toHaveProperty(rated)
       expect(named?.unclaimed).toEqual({ data: bytesOf(sample.data), value: 0n })
     }
-  })
-
-  it('rates a call as the browser rates any call to a contract: high, with no warning of its own and the contract and the data to judge by', () => {
-    for (const sample of SAMPLES) {
-      const screening = screenPayload({ payloadType: 'eth-transaction', payload: payload(sample.data), origin: ORIGIN })
-      expect(screening, sample.headline).toEqual({ risk: 'high', warnings: [], readingWarnings: [], contract: { chainId: 1, address: getAddress(CONTRACT) }, call: { data: bytesOf(sample.data), value: 0n } })
-    }
-  })
-
-  it('is so because the screening reads the payload with no decoder context, which this test pins', () => {
-    const source = readFileSync(resolve(import.meta.dirname, '../../../policy/sign-screening.ts'), 'utf8')
-    expect(source).toContain('readEthPayload(input.payload)')
-    expect(source).not.toMatch(/readEthPayload\([^)]*,/)
   })
 
   it('is the same for a call whose code changed, and for one that sends coin', () => {

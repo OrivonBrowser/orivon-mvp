@@ -7,7 +7,6 @@ import { NOT_RATED } from '../../../trust/operation-mix.js'
 import type { ProviderFunctions } from '../../../trust/operation-explain.js'
 import type { CodeNote, OperationMix, OperationNamed } from '../../../trust/operation-mix.js'
 import type { MixProvider } from '../../../trust/score-mix.js'
-import type { StandardCode } from '../../../contracts/index.js'
 import { addressOfCaip10, caip10For, evmChainNumber } from '../../../trust/operation-subject.js'
 import type { OperationScore } from '../../shell/confirm-sheet/confirm-spec.js'
 import { rateSubjects } from '../operation-rating.js'
@@ -25,7 +24,10 @@ import { profile } from '../../integrations/tests/support.js'
 import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec, FailureKind } from '../../shell/confirm-sheet/confirm-spec.js'
-import { builtinCryptoFor } from '../builtin-cryptos.js'
+import { BTC_SPELLING } from '../../../wallet/btc/btc-code.js'
+import type { CoreCrypto } from '../../../wallet/crypto.js'
+import { ETH_SPELLING } from '../../../wallet/eth/eth-code.js'
+import { NOSTR_SPELLING } from '../../../wallet/nostr/nostr-code.js'
 import { ethMoneyOver } from './many-support-money.js'
 import { createWalletCoreProviders, createWalletProviders } from '../crypto-provider.js'
 import type { WalletProvidersDeps } from '../crypto-provider.js'
@@ -53,7 +55,8 @@ import { fixtureCrypto } from './one-path-support.js'
 import type { Replaced } from './one-path-support.js'
 
 /** What spells a key in these tests: the browser's own spelling of the coin, standing in for the installed Crypto's `addressFromKey`. */
-export const testSpeller = (code: string): ReturnType<typeof builtinCryptoFor> => builtinCryptoFor(code as StandardCode)
+const SPELLINGS: Partial<Record<string, Pick<CoreCrypto, 'addressFromKey'>>> = { ETH_0_1: ETH_SPELLING, BTC_0_1: BTC_SPELLING, NOSTR_0_1: NOSTR_SPELLING }
+export const testSpeller = (code: string): Pick<CoreCrypto, 'addressFromKey'> | undefined => SPELLINGS[code]
 
 export const SITE = 'https://shop.example'
 export const OTHER_SITE = 'https://other.example'

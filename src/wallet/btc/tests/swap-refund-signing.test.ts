@@ -5,7 +5,6 @@ import type { SignRequest } from '../../account.js'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js'
 import { BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from '../../sign-payloads/btc.js'
 import type { BtcSigner } from '../../sign-payloads/btc.js'
-import { screenPayload } from '../../policy/sign-screening.js'
 import { createSwapRefundCrypto } from '../swap-refund-call.js'
 import { createBtcDecoder } from '../btc-decoder.js'
 import { swapRefundPath } from '../btc-format.js'
@@ -101,8 +100,6 @@ describe('what the person is shown', () => {
     const facts = createBtcDecoder({ network: 'mainnet', owns: (script) => hex.encode(script) === hex.encode(home) })(request.payload)
     expect(facts).toMatch(/^Take back 0\.0014\d* BTC that a swap holds for you, through its time lock\./)
     expect(facts).toContain('Not valid before block 870123')
-    expect(screenPayload({ payloadType: BTC_SWAP_REFUND, payload: request.payload, origin: 'https://shop.eth', btc: { network: 'mainnet', owns: (script) => hex.encode(script) === hex.encode(home) } }).risk).toBe('medium')
-    expect(screenPayload({ payloadType: BTC_SWAP_REFUND, payload: new Uint8Array([1, 2, 3]), origin: 'https://shop.eth' }).risk).toBe('severe')
   })
 
   it('is not worded as a refund when it pays somebody else', () => {

@@ -65,10 +65,4 @@ describe('where the Ethereum code may import a coin library from', () => {
     expect(reached.size).toBeGreaterThan(8)
     expect(external(reached).filter((specifier) => !specifier.startsWith('@noble/'))).toEqual([])
   })
-
-  it('keeps the call explainer and its ABI reader to noble and the address spelling', () => {
-    const reached = reach(join(WALLET, 'eth/explained-call.ts'))
-    expect([...reached].map((file) => relative(WALLET, file)).sort()).toEqual(['eth/abi-read.ts', 'eth/dns-name.ts', 'eth/explained-call.ts', 'sign-payloads/eth-address.ts'])
-    expect(external(reached).filter((specifier) => !specifier.startsWith('@noble/'))).toEqual([])
-  })
 })

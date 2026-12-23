@@ -1,6 +1,6 @@
 // The identifiers a Web3 Score provider files an operation's rating under: the `caip10:` identifier of the contract the
 // operation calls, and the `evmcode:` identifier of the code it runs (docs/architecture/web3-score-provider.md section
-// Identifiers). Pure; the code-shape hash `evmcodeFor` takes is made in src/wallet/eth/code-shape.ts (see README.md's Design notes).
+// Identifiers). Pure; the code-shape hash `evmcodeFor` takes is made by the Ethereum Crypto (see README.md's Design notes).
 
 export interface OperationTarget {
   /** An EVM chain: its number, its CAIP-2 name (`eip155:1`) or the number as decimal text. A chain of another namespace has no subject yet. */
