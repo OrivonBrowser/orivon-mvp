@@ -3,7 +3,7 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET } from '../../../../payments/assets.js'
-import { readSpendingTransaction } from '../../../../packages/coin-lib/btc/swap-spend.js'
+import { readSpendingTransaction } from '../../../../../test/support/signed-transactions.js'
 import { advanceTransfer, MEMPOOL_GIVE_UP_MS } from '../chain-transfer.js'
 import { signedOut } from '../chain-port.js'
 import { createCryptoPort } from '../crypto-port.js'

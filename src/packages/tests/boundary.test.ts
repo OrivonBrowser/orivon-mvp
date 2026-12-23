@@ -52,10 +52,7 @@ const LISTING = 'listing.js'
  */
 const TESTS_THAT_REACH_THE_LIBRARY: readonly string[] = [
   'main/integrations/tests/wallet-code-checks.test.ts',
-  'main/payments/executors/tests/bitcoin-held.test.ts',
-  'main/payments/executors/tests/bitcoin-unresolved.test.ts',
   'main/payments/executors/tests/channel-rig.ts',
-  'main/payments/executors/tests/coins-transfer.test.ts',
   'main/payments/executors/tests/crypto-port.test.ts',
   'main/payments/executors/tests/facilitator-channel-chain.test.ts',
   'main/payments/executors/tests/facilitator-channel.test.ts',
@@ -63,11 +60,9 @@ const TESTS_THAT_REACH_THE_LIBRARY: readonly string[] = [
   'main/payments/executors/tests/let-go-places.test.ts',
   'main/payments/executors/tests/network-fee-payee.test.ts',
   'main/payments/executors/tests/numbered-transfer.test.ts',
-  'main/payments/executors/tests/rig-signer.ts',
   'main/payments/executors/tests/rig.ts',
   'main/payments/tests/payments-subsystem.test.ts',
   'main/payments/tests/places-live.test.ts',
-  'main/payments/tests/runner-dismiss-running.test.ts',
   'main/payments/tests/runner-held-steps.test.ts',
   'main/payments/tests/runner-sent-leg.test.ts',
   'main/payments/tests/site-nonces-rig.ts',
