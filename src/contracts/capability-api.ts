@@ -223,20 +223,9 @@ export interface OrivonNet {
    */
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
   /**
-   * This computer's own IPv4 addresses on its networks, a VPN's and a virtual
-   * machine's bridge among them, loopback left out, in the order the system
-   * lists them. An address and its family and nothing else: no interface name,
-   * no hardware address, no netmask. Empty when the computer has no network.
-   * No IPv6 address is told in this build: `udpBind` and `listen` bind IPv4
-   * alone, so nothing is reached there.
-   *
-   * Only for an origin that holds `udp.bind.network`: a program that may be
-   * reached on its ports needs to know where. Otherwise rejects 'denied', and
-   * also 'denied' while a tunnel or a proxy applies to the origin, and while a
-   * tab with a tunnel choice shows it: a site behind one never learns the
-   * computer's real addresses.
-   *
-   * Read at each call; no event says when the networks change.
+   * This computer's own IPv4 addresses on its networks (a VPN's and a virtual machine's bridge too, loopback left out), in the system's order: address and family alone; empty with no network.
+   * Only for an origin that holds `udp.bind.network`, which may be reached there; otherwise 'denied', and 'denied' while a tunnel or a proxy applies to it or a tab with a tunnel choice shows it.
+   * No IPv6 address is told in this build: `udpBind` and `listen` bind IPv4 alone. Read at each call; no event says when the networks change.
    */
   localAddresses(): Promise<readonly LookupAddress[]>
 }
