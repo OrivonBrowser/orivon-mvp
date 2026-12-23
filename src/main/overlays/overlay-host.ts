@@ -18,6 +18,10 @@ const DEFAULT_HEIGHT = { initial: 180, min: 120, max: 460 }
 
 /** How long a `warm` overlay's view stays after it closes, shown again or not, before its renderer is given back. */
 const IDLE_DESTROY_MS = 60_000
+/** The same for a `fresh` overlay's view built ahead of a click that never came. */
+const AHEAD_MS = 10_000
+/** How long a shown overlay's page may take to draw before its view is given up and built once more: a page that never loaded would otherwise never show. */
+const STUCK_MS = 5_000
 
 /** Events sent before the page has said `ready` are held, up to this many, and delivered once it has. */
 const QUEUE_LIMIT = 32
@@ -69,10 +73,16 @@ interface Slot {
   lastBlurCloseAt: number
   /** A `never` overlay whose handler asked for the keyboard: it behaves as `take` until it closes. */
   focusTaken: boolean
-  /** A `never` overlay shown before its page committed: it joins the window when the page says `ready`. A view attached earlier takes the keyboard as it commits. */
+  /** Shown, but its page has not drawn a show yet: it joins the window when the page says it has, so nobody sees an empty card and a view does not take the keyboard as its first page commits. */
   attachWhenReady: boolean
-  /** Destroys a closed `warm` view once it has gone unused for `IDLE_DESTROY_MS`. */
+  /** The page has drawn a show since its view was built: the next show goes on screen at once. */
+  drawn: boolean
+  /** What the last show answered, kept for a view built again for it. */
+  result: Promise<OverlayReady> | null
+  /** Destroys a closed `warm` view, or one built ahead of a click, once it has gone unused. */
   idleTimer: ReturnType<typeof setTimeout> | null
+  /** Builds the view of a show that has not drawn after `STUCK_MS` again. */
+  stuckTimer: ReturnType<typeof setTimeout> | null
 }
 
 /** A dock and a pane sit flush against the window, so they have no rounded corners; an exact place names its own. */
@@ -96,7 +106,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     if (slots.has(def.name)) throw new Error(`overlay "${def.name}" is declared twice`)
     slots.set(def.name, {
       def, handler: null, view: null, pageReady: false, awaitingReply: false, pending: null, queued: [], open: false, closing: false,
-      anchor: undefined, height: def.height?.initial ?? DEFAULT_HEIGHT.initial, returnTo: undefined, lastBlurCloseAt: 0, focusTaken: false, attachWhenReady: false, idleTimer: null
+      anchor: undefined, height: def.height?.initial ?? DEFAULT_HEIGHT.initial, returnTo: undefined, lastBlurCloseAt: 0, focusTaken: false, attachWhenReady: false, drawn: false, result: null, idleTimer: null, stuckTimer: null
     })
   }
   const adopted: Array<{ close: () => void, isOpen: () => boolean, restack?: (() => void) | undefined }> = []
@@ -181,10 +191,6 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
           if (!current()) return { shown: false }
           slot.pageReady = true
           slot.awaitingReply = true
-          if (slot.attachWhenReady) {
-            slot.attachWhenReady = false
-            if (slot.open && mine !== undefined) joinWindow(slot, mine)
-          }
           const waiting = slot.pending ?? Promise.resolve<OverlayReady>({ shown: false })
           slot.pending = null
           // The events go in the reply itself: sent beside it they could reach the page first, and a page that
@@ -198,11 +204,16 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
           })
         },
         request: (command) => current() ? slot.handler?.request(command) : undefined,
-        size: (height) => {
+        size: (height, drawn) => {
+          if (!current() || !slot.open) return
           // A dock's or a pane's height is the window's, an exact place's the feature's, never the content's.
-          if (!current() || !slot.open || slot.def.placement.kind === 'dock' || slot.def.placement.kind === 'pane' || slot.def.placement.kind === 'exact') return
-          slot.height = height
-          slot.view?.setBounds(boundsFor(slot))
+          if (slot.def.placement.kind !== 'dock' && slot.def.placement.kind !== 'pane' && slot.def.placement.kind !== 'exact') {
+            slot.height = height
+            slot.view?.setBounds(boundsFor(slot))
+          }
+          if (!drawn) return
+          slot.drawn = true
+          if (slot.attachWhenReady && mine !== undefined) joinWindow(slot, mine)
         },
         close: (reason) => { if (current()) closeSlot(slot, reason) }
       },
@@ -219,20 +230,45 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     slot.view = mine
     slot.pageReady = false
     slot.awaitingReply = false
+    slot.drawn = false
     slot.height = slot.def.height?.initial ?? DEFAULT_HEIGHT.initial
     return mine
   }
 
-  /** Puts an open overlay's view in the window and counts it as on screen. */
+  /** Puts an open overlay's view in the window, counts it as on screen and gives it the keyboard when it takes it. */
   function joinWindow (slot: Slot, view: OverlayViewHandle): void {
+    slot.attachWhenReady = false
+    cancelStuck(slot)
     try {
       view.attach(deps.contentView)
       restack()
       recordPopoverShown(view.id, true)
+      if (slot.def.focus === 'take' && !inBackground()) view.focusWhenReady(() => slot.open && slot.view === view)
     } catch (error) {
       console.error(`[overlay] attaching "${slot.def.name}" failed`, error)
       closeSlot(slot, 'request')
     }
+  }
+
+  function cancelStuck (slot: Slot): void {
+    if (slot.stuckTimer !== null) clearTimeout(slot.stuckTimer)
+    slot.stuckTimer = null
+  }
+
+  /** Gives a show whose page draws nothing for `STUCK_MS` a new view, once. The overlay stays open: closing it would answer a question nobody saw. */
+  function watchStuck (slot: Slot): void {
+    cancelStuck(slot)
+    slot.stuckTimer = setTimeout(() => {
+      slot.stuckTimer = null
+      if (disposed || !slot.open || !slot.attachWhenReady) return
+      console.error(`[overlay] "${slot.def.name}" drew nothing in ${String(STUCK_MS)} ms: its view is built again`)
+      const old = slot.view
+      const view = buildView(slot)
+      old?.destroy()
+      slot.pending = slot.result
+      view.setBounds(boundsFor(slot))
+    }, STUCK_MS)
+    slot.stuckTimer.unref()
   }
 
   const ensureView = (slot: Slot): OverlayViewHandle =>
@@ -258,10 +294,10 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     slot.idleTimer = null
   }
 
-  /** Starts the countdown that gives a closed `warm` view's renderer back; any show or prewarm in between starts it over. */
+  /** Starts the countdown that gives a closed view's renderer back; any show or prewarm in between starts it over. */
   function armIdle (slot: Slot): void {
     cancelIdle(slot)
-    if (slot.def.keep !== 'warm' || disposed || slot.open || slot.view === null) return
+    if (slot.def.keep === 'resident' || disposed || slot.open || slot.view === null) return
     slot.idleTimer = setTimeout(() => {
       slot.idleTimer = null
       if (disposed || slot.open) return
@@ -273,7 +309,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       slot.awaitingReply = false
       slot.pending = null
       slot.queued = []
-    }, IDLE_DESTROY_MS)
+    }, slot.def.keep === 'fresh' ? AHEAD_MS : IDLE_DESTROY_MS)
     slot.idleTimer.unref()
   }
 
@@ -286,6 +322,8 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     slot.awaitingReply = false
     const neverJoined = slot.attachWhenReady
     slot.attachWhenReady = false
+    slot.result = null
+    cancelStuck(slot)
     const view = slot.view
     if (view !== null && !view.isDestroyed()) {
       if (!disposed && !neverJoined) {
@@ -370,13 +408,12 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       } else {
         slot.pending = result
       }
-      if (slot.def.focus === 'never' && !slot.pageReady) slot.attachWhenReady = true
-      else {
-        view.attach(deps.contentView)
-        restack()
-        recordPopoverShown(view.id, true)
+      slot.result = result
+      if (slot.drawn) joinWindow(slot, view)
+      else if (!slot.attachWhenReady) {
+        slot.attachWhenReady = true
+        watchStuck(slot)
       }
-      if (slot.def.focus === 'take' && !inBackground()) view.focusWhenReady(() => slot.open && slot.view === view)
     } catch (error) {
       console.error(`[overlay] showing "${slot.def.name}" failed`, error)
       closeSlot(slot, 'request')
@@ -423,7 +460,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     },
     prewarm (name) {
       const slot = slots.get(name)
-      if (slot === undefined || slot.def.keep === 'fresh' || disposed) return
+      if (slot === undefined || disposed) return
       ensureView(slot)
       armIdle(slot)
     },
@@ -463,7 +500,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       for (const slot of slots.values()) {
         try { slot.handler?.disposed?.() } catch (error) { console.error('[overlay] disposed hook failed', error) }
       }
-      for (const slot of slots.values()) { cancelIdle(slot); slot.view?.destroy(); slot.view = null }
+      for (const slot of slots.values()) { cancelIdle(slot); cancelStuck(slot); slot.view?.destroy(); slot.view = null }
     }
   }
 }

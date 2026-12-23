@@ -15,6 +15,8 @@ export type { PopoverAnchor as PanelAnchor } from '../permissions/popover-view.j
 export interface NetworksPanel {
   /** Pressing the button again while the popup is open closes it, the way every browser's own toolbar popup behaves. */
   toggle: (anchor: PopoverAnchor, pressedAt?: number) => void
+  /** Builds the popup ahead of the click that usually follows a hover of its button (`PopoverView.prewarm`). */
+  prewarm: () => void
   close: () => void
   isOpen: () => boolean
   restack: () => void
@@ -44,7 +46,8 @@ export function createNetworksPanel (
   })
 
   return {
-    toggle: (anchor, pressedAt) => { popover.toggle(anchor, [], undefined, pressedAt) },
+    toggle: (anchor, pressedAt) => { popover.toggle(anchor, {}, pressedAt) },
+    prewarm: () => { popover.prewarm() },
     close: popover.close,
     isOpen: popover.isOpen,
     restack: popover.restack
