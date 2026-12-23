@@ -10,7 +10,7 @@ export interface OverlayPort {
   ready: () => unknown
   request: (command: unknown) => unknown
   /** `drawn`: the content of the show just told is laid out. */
-  size: (height: number, drawn: boolean) => void
+  size: (height: number, drawn?: boolean) => void
   close: (reason: 'request' | 'escape' | 'blur') => void
 }
 

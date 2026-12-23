@@ -27,7 +27,7 @@ async function mount (answer: Web3Score) {
   const press = vi.fn()
   const active: { tab: unknown } = { tab: siteTab }
   const ctx = {
-    shell: { act, press, web3ScoreFor: () => Promise.resolve(answer), siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
+    shell: { act, press, prewarm: vi.fn(), web3ScoreFor: () => Promise.resolve(answer), siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
     activeTab: () => active.tab,
     anchorFor: () => ANCHOR
   } as unknown as ChromeContext
