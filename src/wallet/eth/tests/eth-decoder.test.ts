@@ -2,12 +2,17 @@ import { hexToBytes } from '@noble/hashes/utils.js'
 import { serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { builtinDecoders } from '../../../main/standards/builtin-decoders.js'
+import { createBuiltinDecoders } from '../../../main/standards/builtin-decoders.js'
+
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth, readEthPayload } from '../eth-decoder.js'
 import { factsLine, MAX_FACTS_LINE, MAX_SIGN_IN_LINE } from '../eth-facts.js'
 import { PERMIT2 } from '../eth-known.js'
 import { vectors } from './vector-rows.js'
+
+/** The reader under the bounds the browser holds a decoder's line to. */
+const bounded = createBuiltinDecoders()
+bounded.register('eth', decodeEth, MAX_SIGN_IN_LINE)
 
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const SPENDER = '0x1111111111111111111111111111111111111111'
@@ -468,15 +473,14 @@ describe('a payload that cannot be read', () => {
   })
 })
 
-describe('the decoder as the browser registers it', () => {
-  it('answers through the registry under its id, and the registry accepts what it returns', () => {
-    expect(builtinDecoders.has('eth-0-1')).toBe(true)
-    const outcome = builtinDecoders.decode('eth-0-1', call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX)))
+describe('the decoder under the bounds the browser holds a line to', () => {
+  it('answers a line the bounds accept, and none for bytes it cannot read', () => {
+    const outcome = bounded.decode('eth', call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX)))
     expect(outcome).toMatchObject({ ok: true })
-    expect(builtinDecoders.decode('eth-0-1', Uint8Array.from([9]))).toEqual({ ok: false, reason: 'invalid' })
+    expect(bounded.decode('eth', Uint8Array.from([9]))).toEqual({ ok: false, reason: 'invalid' })
   })
 
-  it('returns at most the length the registry takes, with no character it refuses, for every kind of request', () => {
+  it('returns at most the length the bounds take, with no character it refuses, for every kind of request', () => {
     const payloads = [
       call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX)),
       message('é'.repeat(900)),
@@ -485,14 +489,14 @@ describe('the decoder as the browser registers it', () => {
     ]
     for (const payload of payloads) {
       expectSafe(line(payload))
-      expect(builtinDecoders.decode('eth-0-1', payload).ok).toBe(true)
+      expect(bounded.decode('eth', payload).ok).toBe(true)
     }
   })
 
-  it('lets a sign-in alone run past 500 characters, up to the line the registry takes for it, and the registry accepts it', () => {
+  it('lets a sign-in alone run past 500 characters, up to the line the bounds take for it, and the bounds accept it', () => {
     const payload = message(`${SIGN_IN.join('\n').replace('Sign in to Example.', 'x'.repeat(400))}`)
     expect(line(payload, MAX_SIGN_IN_LINE).length).toBeGreaterThan(MAX_FACTS_LINE)
-    expect(builtinDecoders.decode('eth-0-1', payload).ok).toBe(true)
+    expect(bounded.decode('eth', payload).ok).toBe(true)
   })
 })
 

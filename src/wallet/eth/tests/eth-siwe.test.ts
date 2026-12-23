@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { builtinDecoders } from '../../../main/standards/builtin-decoders.js'
+import { createBuiltinDecoders } from '../../../main/standards/builtin-decoders.js'
+
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth } from '../eth-decoder.js'
 import { MAX_SIGN_IN_LINE } from '../eth-facts.js'
@@ -7,6 +8,10 @@ import { MAX_MESSAGE_BYTES } from '../../sign-payloads/eth.js'
 import type { EthReading } from '../eth-facts.js'
 import { LONG_STATEMENT, MAX_RESOURCES, parseSignIn, SIGN_IN_BOUNDS, signInReading, signInUriIsOnDomain } from '../eth-siwe.js'
 import type { SignIn } from '../eth-siwe.js'
+
+/** The reader under the bounds the browser holds a decoder's line to. */
+const bounded = createBuiltinDecoders()
+bounded.register('eth', decodeEth, MAX_SIGN_IN_LINE)
 
 const ADDRESS = '0x1111111111111111111111111111111111111111'
 const TOO_LONG = 'Part of it is too long to show in full'
@@ -268,7 +273,7 @@ describe('the other things a sign-in signs', () => {
 
 describe('the line a sign-in comes to', () => {
   it('lets the registered decoder answer a sign-in longer than the 500 characters any other built-in decoder may', () => {
-    const outcome = builtinDecoders.decode('eth-0-1', payloadOf({ statement: longStatement(600) }))
+    const outcome = bounded.decode('eth', payloadOf({ statement: longStatement(600) }))
     expect(outcome.ok).toBe(true)
     expect(outcome.ok && outcome.facts.length).toBeGreaterThan(500)
     expect(outcome.ok && outcome.facts).toContain('full control of this account.')
@@ -294,7 +299,7 @@ describe('the line a sign-in comes to', () => {
     expect(line.endsWith('...')).toBe(false)
     expect(reading.rows).toHaveLength(6 + MAX_RESOURCES)
     expect(reading.severe).toBeUndefined()
-    expect(builtinDecoders.decode('eth-0-1', payloadOf(parts)).ok).toBe(true)
+    expect(bounded.decode('eth', payloadOf(parts)).ok).toBe(true)
   })
 
   it('draws no more than five characters for a byte of a sign-in, whatever the byte or character is', () => {

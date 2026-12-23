@@ -21,8 +21,7 @@ the payload readers named above, `src/standards/conformance.ts` (for the adapter
 reader: [`tests/eth-imports.test.ts`](tests/eth-imports.test.ts) reads every import. The decoder and the files it reaches
 import nothing but the noble packages, because the main process loads it.
 
-**Tied to Electron?** No: pure functions over bytes and plain data. `src/main/standards/builtin-decoders.ts` registers
-`decodeEth` under `eth-0-1`.
+**Tied to Electron?** No: pure functions over bytes and plain data. 
 
 **Owner stream.** `broker`, as for [`src/wallet/`](../README.md).
 

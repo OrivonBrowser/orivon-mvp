@@ -12,7 +12,6 @@ import btc from './btc-0-1.json'
 import btcNet from './btc-net-0-1.json'
 import btcPrice from './btc-price-0-1.json'
 import cryptoAccess from './crypto-access-0-1.json'
-import cryptoRules from './crypto-rules-0-1.json'
 import cryptoRules2 from './crypto-rules-0-2.json'
 import dataGathering from './data-gathering-0-1.json'
 import eth from './eth-0-1.json'
@@ -51,7 +50,7 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, ipfs2, ipfs3, swarm, swarm2, swarm3, swarm4, ethNet, btcNet, btcPrice, ethPrice, names, names2, names3, namesPay, namesOwner, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator2, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet, linkPayment, pinning
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules2, addressList, facilitator2, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet, linkPayment, pinning
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -59,14 +58,13 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   ACCOUNT_0_1: 'b45f4f3647d4b619ba71ed2994b468ebb8d8ae01d14a2c8b93c2cb3ae61d1b7f',
   ADDRESS_LIST_0_1: 'be0f548b4c979afd12c9118fe958cd59311f2a3954dc8d2f3c1574637b308576',
   BOLTZ_NET_0_1: '7de9540dab41754d2f342c5f6f7d54e80392f7fb861e220114cbf2387531a5cc',
-  BTC_0_1: '39f6712ac8ae89d691bcca1532a4c7b73e9e19153dbea438eb0cf82a0ec7ad1e',
+  BTC_0_1: 'db15c30c53b3cce335772a680f0827a1cac7f21156bf63f73f0cc78306496cfc',
   BTC_NET_0_1: 'bc7fab3a240cc058c643bf6e3fd8ff2d8f7a63477178c8d9ded20d8f6caf55f5',
   BTC_PRICE_0_1: '182facd0b0ee892873305618a5ff6d414cc4d4d94d29c889c3197a3f0ea05b5e',
   CRYPTO_ACCESS_0_1: 'e816705bc4253bdf8b443ead3dde5efbe1d12bc7e329bffab865eecf791336ae',
-  CRYPTO_RULES_0_1: '50572a143565deae21903cc5b0dbf1b83dfad36ffc85f1e9fd533deb94198982',
   CRYPTO_RULES_0_2: 'fc783ac3e4815e765c548303a6146ced4db7474dea5b831e284d71a7737f64cd',
   DATA_GATHERING_0_1: '5e15dd8a77a39b7dde3182a1498011da0186aa802a6c22d5cd28a61f01a5c48d',
-  ETH_0_1: 'e9f260744ca702fcf445da0a63b6501378d25235b468a1a7e3dfdeb69db8bd4f',
+  ETH_0_1: 'db95bbbb874ea66d8d558a18781bb4312840862452f64bfad5e9ccda1bb0ec9f',
   ETH_NET_0_1: '5d436926f9382eedbc39b22161702606018bc1bddd4fbef2b5c6bd78c32a2d12',
   ETH_PRICE_0_1: 'e7430d8e7d4fbb2697859718f3942bf422166ee45727af92dcbc6e4aa3c55c01',
   ETHFS_0_1: '2cc36f66a3b7227d8b38a1c54e78dc60da82fc6df1cdd01d19b27c86ff217d04',
@@ -84,7 +82,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   NAMES_0_3: 'a395340ed5f49546b223e48448cba3c3523ef8cf8ef9a975d20c8670bc207ed4',
   NAMES_OWNER_0_1: 'ae57600a0755cfc95e94c9917264650d827b4c34adbe9e8537c43d6360c26242',
   NAMES_PAY_0_1: 'd3fd51898599f00232b2a00fc3bc88110dffcd47b81e9e7c359c4f616e0e2f2d',
-  NOSTR_0_1: '8490e2f8d7eb683506dc30f6113caecb9554a5f791decd0deaaae8cd5914c7d8',
+  NOSTR_0_1: '31786b9706a3ef823e26b7ad01676ef6a5635ba71ace3012f919338b7fd7e2d0',
   PASSWORD_0_1: '2de0df5c482f296db77192b800c81a30808bcf34b9389f8d95ec2f4675488272',
   PAY_0_1: '52b59003f7961d490c9454843db0e54b38f897408c65efd263622e89ec820f5f',
   PINNING_0_1: '549496fe880bb6805984b1dd68d085e83ef7c1106787a0621421fedc1d4c3b8b',
