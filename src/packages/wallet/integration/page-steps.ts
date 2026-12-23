@@ -113,6 +113,9 @@ function entryOf (event: Record<string, unknown>): Entry | undefined {
 
 const failed = (error: PageError): PageStep => ({ do: 'fail', error: JSON.stringify(error) })
 
+/** Whether each text of a step is one the rules carry. What a page writes into its request is written out again inside the step, so a request within its own bound may still make one that is not. */
+const fits = (step: PageStep): boolean => [step.state, step.value, step.error, step.rows, step.target].every((text) => text === undefined || text.length <= MAX_PAGE_TEXT)
+
 const INTERNAL: PageError = { code: -32603, message: 'Internal error' }
 
 /**
@@ -207,5 +210,6 @@ export async function runPage (event: string, state: string | null, program: Pro
     },
     (error: unknown): PageStep => failed(error instanceof PageFailure ? error.error : refusal(error))
   )
-  return await Promise.race([ran, paused])
+  const answer = await Promise.race([ran, paused])
+  return fits(answer) ? answer : failed(internal)
 }
