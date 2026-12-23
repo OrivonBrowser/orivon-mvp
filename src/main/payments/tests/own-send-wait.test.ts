@@ -1,16 +1,16 @@
 // The wait on a send's payment is main's own: it takes no part of the long polls a page may have waiting, and a payment whose state cannot be read is never read as one that failed.
 import { describe, expect, it } from 'vitest'
 import type { PaymentReceipt } from '../../../contracts/index.js'
-import { sendAssets } from '../../wallet/send-assets.js'
 import type { OwnSendEnd } from '../../wallet/send-door.js'
 import { createOwnSends } from '../own-send.js'
 import { createPayRequests } from '../pay-request.js'
 import type { PaymentEnd, PaymentSheetResult } from '../pay-sheet.js'
 import { MAX_POLLS_PER_ORIGIN } from '../pay-records.js'
+import { offeredAssets } from '../../wallet/tests/send-asset-rows.js'
 
 const NOW = 1_800_000_000_000
 const TXID = `0x${'ab'.repeat(32)}`
-const ETH = sendAssets(false)[0] as ReturnType<typeof sendAssets>[number]
+const ETH = offeredAssets(false)[0] as ReturnType<typeof offeredAssets>[number]
 const accountOf = (n: number): string => `0x${n.toString(16).padStart(40, '0')}`
 
 const tick = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)); await new Promise((resolve) => setImmediate(resolve)) }

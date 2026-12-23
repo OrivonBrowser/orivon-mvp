@@ -1,14 +1,14 @@
 // The door the wallet page's send form starts a payment through: the offer is read as a page's would be, and the gate is handed an own begin.
 import { describe, expect, it, vi } from 'vitest'
-import { sendAssets } from '../../wallet/send-assets.js'
 import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
 import type { OwnSendCall } from '../../wallet/send-door.js'
 import { createOwnSends } from '../own-send.js'
 import type { InternalBegin, PayRequests } from '../pay-request.js'
+import { offeredAssets } from '../../wallet/tests/send-asset-rows.js'
 
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 const BTC_TO = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
-const assets = sendAssets(true)
+const assets = offeredAssets(true)
 const asset = (id: string) => assets.find((candidate) => candidate.id === id) ?? (() => { throw new Error(id) })()
 const FACTS = { rows: [{ label: 'Account', value: TO }], cautions: [], token: 'send-token' }
 
