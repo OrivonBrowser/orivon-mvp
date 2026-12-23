@@ -15,7 +15,7 @@ export interface SupervisorEvents extends ProcessEvents {
   status: (status: LightClientState) => void
   /** What the light client counted of each server, and how a `.eth` page load ended: for a bug report only. */
   ethServers?: (servers: readonly ServerCounts[]) => void
-  beaconReach?: (silent: boolean) => void
+  beaconReach?: (silent: boolean, cut: boolean) => void
   ethPage?: (load: EthPageLoad) => void
   checkpoint: (root: string, timestamp: number) => void
   ipnsSequence: (key: string, sequence: string) => void
@@ -91,7 +91,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         break
       case 'status': events.status(message.status); break
       case 'eth-servers': events.ethServers?.(message.servers); break
-      case 'beacon-reach': events.beaconReach?.(message.silent); break
+      case 'beacon-reach': events.beaconReach?.(message.silent, message.cut === true); break
       case 'eth-page': events.ethPage?.(message); break
       case 'checkpoint': events.checkpoint(message.root, message.timestamp); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break

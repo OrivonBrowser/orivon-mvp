@@ -22,7 +22,7 @@ describe('the rows of a network that freezes long answers', () => {
     const ranges = rangesOf(['cloudflare', 'hetzner', 'ovh', 'digitalocean'])
     expect(ranges.length).toBeGreaterThan(500)
     expect(new Set(ranges).size).toBe(ranges.length)
-    expect(ranges.filter((range) => !isIPv4(range.split('/')[0] ?? '') || !(Number(range.split('/')[1]) >= 8))).toEqual([])
+    expect(ranges.filter((range: string) => !isIPv4(range.split('/')[0] ?? '') || !(Number(range.split('/')[1]) >= 8))).toEqual([])
   })
 
   it('freeze what comes in, over TCP and UDP, and leave the resolver\'s answers alone where all is capped', () => {

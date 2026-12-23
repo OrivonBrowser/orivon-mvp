@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { firstBeaconReach } from '../beacon-reach.js'
+import { CUT_SHORT } from '../rpc-failover.js'
 import type { FromHost } from '../../protocol.js'
 
 const A = 'https://a.beacon'
@@ -60,5 +61,32 @@ describe('firstBeaconReach', () => {
     expect(r.it.heldBack(A)).toBe(false)
     r.it.note(A, SILENT)
     expect(r.told).toEqual([])
+  })
+
+  it('says the first is cut short once another gave a long answer whole, and a short one of its own takes nothing back', () => {
+    const r = reach()
+    r.it.note(A, CUT_SHORT)
+    expect(r.told).toEqual([])
+    r.it.note(B, undefined)
+    r.it.arrivedWhole(B)
+    r.it.note(A, undefined)
+    r.it.arrivedWhole(B)
+    expect(r.told).toEqual([{ type: 'beacon-reach', silent: false, cut: true }])
+  })
+
+  it('knows a network that cuts every server, and one that no longer does', () => {
+    const r = reach()
+    r.it.note(A, CUT_SHORT)
+    expect(r.it.allCut()).toBe(false)
+    r.it.note(B, CUT_SHORT)
+    expect(r.it.allCut()).toBe(true)
+    r.it.arrivedWhole(B)
+    expect(r.it.allCut()).toBe(false)
+  })
+
+  it('does not take one server alone, cut short, for the network', () => {
+    const r = reach(false, [A])
+    r.it.note(A, CUT_SHORT)
+    expect(r.it.allCut()).toBe(false)
   })
 })

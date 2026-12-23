@@ -73,10 +73,17 @@ function readJson (path: string): unknown {
   }
 }
 
+/** Whether what is kept of a beacon server is of `server` and still stands. A time after now (a clock set back) counts as none. */
+function lately (kept: unknown, server: string, now: number): boolean {
+  const { server: of, at } = (kept ?? {}) as { server?: unknown, at?: unknown }
+  return of === server && typeof at === 'number' && now >= at && now - at < SILENT_BEACON_MS
+}
+
 export class VerifierStore {
   private readonly checkpointPath: string
   private readonly saltPath: string
   private readonly silentPath: string
+  private readonly cutPath: string
   private readonly dir: string
   private readonly sequences: FloorFile
   private readonly feeds: FloorFile
@@ -91,25 +98,51 @@ export class VerifierStore {
     this.checkpointPath = join(dir, 'checkpoint.json')
     this.saltPath = join(dir, 'ipfs-node-partition-salt.json')
     this.silentPath = join(dir, 'silent-beacon.json')
+    this.cutPath = join(dir, 'cut-beacon.json')
     this.dir = dir
     this.sequences = new FloorFile(dir, join(dir, 'ipns-sequences.json'), isIpnsKey, MAX_IPNS_KEYS, 'IPNS sequences')
     this.feeds = new FloorFile(dir, join(dir, 'swarm-feed-indexes.json'), isFeedKey, MAX_FEEDS, 'Swarm feed indexes')
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SERVED_SCHEME)
   }
 
+  /** Whether `server` was found to stop part way through a long answer within the last `SILENT_BEACON_MS`. */
+  beaconCut (server: string, now = Date.now()): boolean {
+    return lately(readJson(this.cutPath), server, now)
+  }
+
+  /** Remembers that it was, as `saveBeaconSilent` does. Nothing takes it back but time: a short answer from it says nothing of a long one. */
+  saveBeaconCut (server: string, now = Date.now()): void {
+    this.keepFound(this.cutPath, server, now)
+  }
+
+  /** What the light client's host said of `server`: out of reach or not, and cut short when it was. */
+  saveBeaconFound (server: string, silent: boolean, cut: boolean): void {
+    this.saveBeaconSilent(server, silent)
+    if (cut) this.saveBeaconCut(server)
+  }
+
+  private keepFound (path: string, server: string, now: number): void {
+    try {
+      mkdirSync(this.dir, { recursive: true })
+      writeFileAtomic(path, JSON.stringify({ server, at: now }))
+    } catch (error) {
+      console.error('[verifier] could not keep what was learned of a beacon server:', error)
+    }
+  }
+
   /** Whether `server` was found unreachable within the last `SILENT_BEACON_MS`. A time after now (a clock set back) counts as none. */
   beaconSilent (server: string, now = Date.now()): boolean {
-    const kept = readJson(this.silentPath) as { server?: unknown, at?: unknown } | null | undefined
-    return kept?.server === server && typeof kept.at === 'number' && now >= kept.at && now - kept.at < SILENT_BEACON_MS
+    return lately(readJson(this.silentPath), server, now)
   }
 
   /** Remembers that `server` could not be reached, or forgets it. Only a server's address and the time are kept, and a profile that cannot be written to is no error. */
   saveBeaconSilent (server: string, silent: boolean, now = Date.now()): void {
+    if (silent) {
+      this.keepFound(this.silentPath, server, now)
+      return
+    }
     try {
-      if (silent) {
-        mkdirSync(this.dir, { recursive: true })
-        writeFileAtomic(this.silentPath, JSON.stringify({ server, at: now }))
-      } else if ((readJson(this.silentPath) as { server?: unknown } | null | undefined)?.server === server) {
+      if ((readJson(this.silentPath) as { server?: unknown } | null | undefined)?.server === server) {
         rmSync(this.silentPath, { force: true })
       }
     } catch (error) {

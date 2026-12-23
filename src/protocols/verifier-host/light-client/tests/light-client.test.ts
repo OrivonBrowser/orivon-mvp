@@ -4,7 +4,7 @@ import { REFRESH_RETRY_MS, RETRY_GAP_MS, SYNC_WAIT_MS, startHeliosLightClient } 
 import { reloadSeconds } from '../../serve/error-pages.js'
 import type { LightClient } from '../../service.js'
 import { heliosClockLead, resetHeliosClock } from '../clock.js'
-import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, NO_BLOCK_REASON, serverBehindReason } from '../helios-errors.js'
+import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, CUT_SHORT_REASON, NO_BLOCK_REASON, serverBehindReason } from '../helios-errors.js'
 
 // startHeliosLightClient dynamically imports '@a16z/helios' (its own file
 // header explains why: the light client's own module-scope side effects,
@@ -246,6 +246,23 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     expect(client.status()).toMatchObject({ state: 'synced' })
     expect(reportedTypes).not.toContain('checkpoint')
     expect(reportedTypes.filter((t) => t === 'status')).not.toHaveLength(0)
+  })
+})
+
+describe('startHeliosLightClient -- a network that stops every long answer part way', () => {
+  it('answers a load that waits for the first sync as soon as both servers were cut, and says why', async () => {
+    const helios = { ...fakeHelios(), waitSynced: async () => { await globalThis.fetch(`https://direct-consensus.orivon.invalid/eth/v1/beacon/light_client/bootstrap/${CHECKPOINT}`); await new Promise(() => {}) } }
+    vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+    const cut = (async () => new Response(new ReadableStream({ start: (controller) => { controller.enqueue(new TextEncoder().encode('{"da')) } }))) as never
+    const client = startHeliosLightClient({ ...CONFIG, consensusFallbackRpcs: ['https://other.example'] }, cut, () => {})
+    let said: unknown
+    client.provider.request({ method: 'eth_chainId' }).catch((error: unknown) => { said = error })
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(said).toBeUndefined()
+    expect(client.cutShort?.()).toBe(false)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(said).toMatchObject({ failure: 'not-synced', message: CUT_SHORT_REASON, retryInMs: 60_000 })
+    expect(client.cutShort?.()).toBe(true)
   })
 })
 

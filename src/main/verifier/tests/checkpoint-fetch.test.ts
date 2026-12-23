@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from '../checkpoint.js'
-import { BACKOFF_STEPS_MS, CheckpointFetcher, FIRST_BACKOFF_MS, HURRY_FLOOR_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, RateLimited, SLOTS_PER_EPOCH, fetchAgreedCheckpoint } from '../checkpoint-fetch.js'
+import { BACKOFF_STEPS_MS, CheckpointFetcher, CutShort, FIRST_BACKOFF_MS, HURRY_FLOOR_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, RateLimited, SLOTS_PER_EPOCH, fetchAgreedCheckpoint } from '../checkpoint-fetch.js'
 import { GRACE_MS, readHeader } from '../checkpoint-answers.js'
 import type { BeaconGet, FetchOutcome } from '../checkpoint-fetch.js'
 import { BEACON_HEDGE_MS } from '../../../protocols/verifier-host/pace.js'
@@ -288,6 +288,28 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
     expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, bootstraps: () => new Error('503') }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'unreachable' })
     expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, bootstraps: () => new MalformedAnswer('not json') }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed' })
     expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: () => new MalformedAnswer('not json') }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed' })
+  })
+
+  it('names a server that stopped part way through the bootstrap another gave whole', async () => {
+    vi.useFakeTimers()
+    try {
+      const get = servers(both(SLOT))
+      const stuck: BeaconGet = async (url, _heard, arriving) => {
+        if (!url.startsWith(`${A}/eth/v1/beacon/light_client/bootstrap/`)) return await get(url)
+        arriving?.()
+        return await new Promise(() => {})
+      }
+      const result = fetchAgreedCheckpoint(stuck, [A, B], A, NOW, { bootstrapFallbacks: [B] })
+      await vi.advanceTimersByTimeAsync(BEACON_HEDGE_MS)
+      expect(await result).toMatchObject({ ok: true, silent: [{ server: A, problem: 'cut-short' }] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says the network cuts answers short when no server gave the bootstrap whole', async () => {
+    const world = { ...SERVED, bootstraps: () => new CutShort('stopped') }
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), world), [A, B], A, NOW, { bootstrapFallbacks: [B] })).toMatchObject({ ok: false, problem: 'cut-short', silent: [{ server: A, problem: 'cut-short' }, { server: B, problem: 'cut-short' }] })
   })
 
   it('refuses a bootstrap without a slot, and a root that is not one', async () => {
