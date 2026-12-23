@@ -22,6 +22,7 @@ import { cpus, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { SITES } from './eth-canary-sites.mjs'
+import { SIGN_IN } from './eth-canary-proxy-server.mjs'
 import { readLocalProxyFault, startLocalProxy, systemProxyCommands, systemProxySet } from './eth-canary-system-proxy.mjs'
 
 const SPEC = 'test/web3/e2e-eth-live.test.ts'
@@ -55,6 +56,8 @@ export const SETTINGS = [
   { id: 'registry-tools-off-silent', registryToolsOff: 2 },
   // The system's own manual proxy, a program on this computer, on an open network.
   { id: 'system-proxy', proxy: true },
+  // The same, asking for a username and password, which the spec gives where the person would be asked.
+  { id: 'system-proxy-sign-in', proxy: true, signIn: true },
   // The rows that jump the clock by hours come last: what such a jump starts must not run into another row.
   { id: 'clock-1h-behind', clockSeconds: -3600 },
   { id: 'clock-2d-ahead', clockSeconds: 2 * 86_400 },
@@ -269,7 +272,8 @@ function runSetting (setting, out, platform, onRunner, trueNow, owed) {
     }
     if (setting.proxy === true) {
       const { set, restore: unset } = systemProxyCommands(platform)
-      stopProxy = startLocalProxy(proxyLog)
+      stopProxy = startLocalProxy(proxyLog, setting.signIn === true)
+      if (setting.signIn === true) env.ORIVON_ETH_LIVE_PROXY_SIGN_IN = SIGN_IN
       undo.push(...unset)
       run(set)
       if (!systemProxySet(platform)) throw new Error('the system does not read the proxy as set')

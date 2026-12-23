@@ -9,6 +9,7 @@ import { lookup } from 'node:dns/promises'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
+import { SIGN_IN } from './eth-canary-proxy-server.mjs'
 
 export const PROXY = { host: '10.213.0.1', port: 3128, socksPort: 1080, scriptPort: 8080 }
 export const SCRIPT_URL = `http://${PROXY.host}:${PROXY.scriptPort}/proxy.pac`
@@ -20,7 +21,7 @@ const SECURE_DNS = 'dns.quad9.net'
 
 /**
  * `system` is what the computer says its proxy is, `direct` that other connections work too, `connectPorts` the only
- * ports the proxy opens a tunnel to, `auth` that it asks for a password.
+ * ports the proxy opens a tunnel to, `auth` that it asks for a password, which the spec gives when the person would be asked.
  */
 export const PROXY_ROWS = [
   { id: 'proxy-http-only', proxy: { system: 'http' } },
@@ -31,7 +32,7 @@ export const PROXY_ROWS = [
   { id: 'proxy-http-open', proxy: { system: 'http', direct: true } },
   { id: 'proxy-pac-only', proxy: { system: 'script' } },
   { id: 'proxy-env', proxy: { system: 'environment' } },
-  { id: 'proxy-auth', onDemand: true, proxy: { system: 'http', auth: true }, known: 'nobody is asked for the proxy\'s password: nothing is fetched, and the page says the light client cannot start' }
+  { id: 'proxy-auth', proxy: { system: 'http', auth: true } }
 ]
 
 /** GNOME's proxy settings as a dconf keyfile. */
@@ -187,7 +188,7 @@ export async function startRowProxy ({ row, folder, sudo, sh }) {
     child.once('close', (status) => { fail(new Error(`the proxy ended at once (${status})`)) })
   })
   return {
-    assignments: proxyEnvironment(system, config),
+    assignments: [...proxyEnvironment(system, config), ...(auth === true ? [`ORIVON_ETH_LIVE_PROXY_SIGN_IN=${SIGN_IN}`] : [])],
     reset: () => {
       writeFileSync(log, '')
       sudo(['nft', 'flush', 'set', 'inet', 'ethnet', 'direct'])

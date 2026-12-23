@@ -198,6 +198,8 @@ export interface HostConfig {
    * request is handed to the shell.
    */
   readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
+  /** The system's proxy asks for a sign-in nobody has given, as of this start; `proxy-asks` says when that changes. */
+  readonly proxyAsks?: true
 }
 
 export type LightClientState =
@@ -250,6 +252,8 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The computer is back online: a light client that failed tries again now. */
   | { readonly type: 'network-back' }
+  /** The system's proxy asks for a sign-in nobody has given, which a page that fails meanwhile says; or no longer does. */
+  | { readonly type: 'proxy-asks', readonly asks: boolean }
   | LightClientOffNotice
   | ShellServes
   | RelayToHost

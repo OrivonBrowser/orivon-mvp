@@ -188,7 +188,7 @@ imports `electron`), waits at most twenty seconds for the node to be ready (the 
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready. When
 the system itself sets a proxy it starts told to ask main which way the system sends each connection (`NodeProxy`, answered by
 [`../route/system-ways.ts`](../route/system-ways.ts); T20, [`ADR-0126`](../../../docs/decisions/ADR-0126-the-local-nodes-connect-the-way-the-systems-proxy-settings-say-and-ask-about-each-connection.md)),
-is stopped when a proxy appears while it runs without one, and is told when the proxy moved; a proxy that wants a sign-in stops it with that reason. With the whole
+is stopped when a proxy appears while it runs without one, and is told when the proxy moved; a proxy's sign-in is [`DESIGN.md`](DESIGN.md)'s. With the whole
 browser on the tunnel AND "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) on it
 starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
 over on the node's `route-ask`, and tells the node when the address stops being right), is switched to the other path by

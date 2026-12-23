@@ -2,7 +2,7 @@
 // node only reports; nothing asks it anything.
 
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
-import type { FailureStage, FromNode, LocalNodeConfig, NodeDnsReading } from '../../protocols/local-node/protocol.js'
+import type { FailureStage, FromNode, LocalNodeConfig, NodeDnsReading, SignInAsk } from '../../protocols/local-node/protocol.js'
 import { isFromNode } from './host-messages.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { ProcessDeps, ProcessEvents } from './process-supervisor.js'
@@ -23,8 +23,10 @@ export interface LocalNodeEvents extends ProcessEvents {
   wayAsk?: (id: number, host: string, port: number) => void
   /** None of the peers the node dialled answered. */
   noPeerReached?: () => void
-  /** The system's proxy asked the node for a sign-in. */
-  proxySignIn?: () => void
+  /** The system's proxy asks a proxied node for a sign-in; the answer goes back with the same id. */
+  signInAsk?: (id: number, ask: SignInAsk) => void
+  /** The system's proxy asked the node for a sign-in nobody gave, or for one of a kind the node cannot give. */
+  proxySignIn?: (unsupported: boolean) => void
 }
 
 export type LocalNodeSupervisorDeps = ProcessDeps<LocalNodeConfig, LocalNodeEvents>
@@ -51,7 +53,8 @@ export class LocalNodeSupervisor extends ProcessSupervisor<LocalNodeConfig, From
       case 'route-ask': events.routeAsk?.(message.id); break
       case 'way-ask': events.wayAsk?.(message.id, message.host, message.port); break
       case 'no-peer-reached': events.noPeerReached?.(); break
-      case 'proxy-sign-in': events.proxySignIn?.(); break
+      case 'sign-in-ask': events.signInAsk?.(message.id, message.ask); break
+      case 'proxy-sign-in': events.proxySignIn?.(message.unsupported === true); break
       case 'failed':
         // A node that cannot run would otherwise live on, doing nothing.
         events.failed?.(message.stage)

@@ -40,7 +40,8 @@ connection that way itself:
   the tunnel.
 - **A proxy that refuses.** A refused `CONNECT` is a refused connection at once. A port other than 443 that is refused three times in a
   row is not asked for again for five minutes, so a proxy that carries the web alone is not asked for hundreds of peers' ports.
-- **A proxy that asks for a sign-in** stops the node, with that as the reason its card and the page give.
+- **A proxy that asks for a sign-in** is given the person's answer for it; the node stops, with that as the reason its card and the page
+  give, when there is none or it asks for a kind the node cannot give ([`ADR-0128`](ADR-0128-a-proxy-that-asks-for-a-sign-in-is-answered-once-by-the-person-and-the-answer-goes-to-that-proxy-alone.md)).
 - **A Tor on this computer that the system names as its proxy** gets a sign-in of the node's own, so its circuits are not the pages'.
 
 ## Context

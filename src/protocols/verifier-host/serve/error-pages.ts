@@ -72,6 +72,16 @@ const OFFER_SETTINGS = 'To read IPFS from public gateways every time, choose it 
 /** A file the site gives Orivon to serve it by does not read: the site's fault, told apart from content Orivon cannot load. */
 export const SITE_FILE_PAGE = { status: 500, title: 'This site has a mistake in it', lead: 'A file this site uses to say how it should be served cannot be read, so this address cannot be answered.' } as const
 
+/** What a page that may pass says instead while the system's proxy asks for a sign-in nobody has given: nothing Orivon asks the network for gets through. */
+export const PROXY_ASKS_PAGE = { title: 'Your proxy asks for a sign-in', lead: 'This computer reaches the internet through a proxy that wants a username and password, and Orivon has none for it. Until you sign in, Orivon cannot get what it needs to check this site, so nothing from it is shown.' } as const
+
+/** The page for a failure while the proxy asks, or undefined for one that a sign-in would not change. No reload of its own: the shell loads the page again once the person has signed in, and its button is a load that has them asked again. */
+export function renderProxyAsksPage (page: ErrorPage, shown: string): { status: number, html: string } | undefined {
+  if (!MAY_PASS.has(page)) return undefined
+  const { title, lead } = PROXY_ASKS_PAGE
+  return { status: PAGES[page].status, html: document(title, '', `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p><a class="retry" id="sign-in-to-proxy" href="">Sign in to the proxy</a></p>`) }
+}
+
 export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: GatewayOffer, reloadAfter?: number, siteFile = false): { status: number, html: string } {
   const { status, title, lead } = siteFile ? SITE_FILE_PAGE : PAGES[page]
   // A meta refresh is a navigation to this very address, which the policy above allows and which adds no history entry.
@@ -82,10 +92,14 @@ export function renderErrorPage (page: ErrorPage, shown: string, detail: string,
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
   const retry = MAY_PASS.has(page) ? '<p><a class="retry" href="">Try again</a></p>' : ''
   const gateways = offer === undefined ? '' : `<p>${escapeHtml(offerWords(offer.tunnelled))}</p><p><a class="retry" id="load-through-gateways" href="${escapeHtml(offer.href)}">Load through public gateways</a></p><p class="detail">${escapeHtml(OFFER_SETTINGS)}</p>`
-  const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">${refresh}<title>${escapeHtml(title)}</title>
+  const body = `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${gateways}${waits}${retry}`
+  return { status, html: document(title, refresh, body) }
+}
+
+function document (title: string, head: string, body: string): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">${head}<title>${escapeHtml(title)}</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
-<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${gateways}${waits}${retry}</body></html>
+<body>${body}</body></html>
 `
-  return { status, html }
 }

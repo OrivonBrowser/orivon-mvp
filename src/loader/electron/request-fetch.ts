@@ -11,9 +11,13 @@ export interface ProxyChallenge {
   readonly isProxy: boolean
   readonly host: string
   readonly port: number
+  /** `basic`, `digest`, `ntlm` or `negotiate`. */
+  readonly scheme?: string
+  readonly realm?: string
 }
 
-export type AnswerChallenge = (info: ProxyChallenge, callback: (username?: string, password?: string) => void) => void
+/** `request` is the same object each time one request is asked, so that a proxy asking it again is told from one asking first. */
+export type AnswerChallenge = (info: ProxyChallenge, callback: (username?: string, password?: string) => void, request?: { readonly url: string }) => void
 
 export interface RequestFetchOptions {
   readonly net: Pick<Net, 'request'>
@@ -102,9 +106,10 @@ export function createRequestFetch (options: RequestFetchOptions): (url: string,
         try { stream?.destroy() } catch { /* the stream is gone either way */ }
         try { request.abort() } catch { /* so is the request */ }
       }
+      const asked = { url }
       request.on('login', (info, callback) => {
         try {
-          options.answer(info, callback)
+          options.answer(info, callback, asked)
         } catch (error) {
           fail(error)
         }

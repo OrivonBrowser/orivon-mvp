@@ -2,6 +2,8 @@
 // in front of them (the only ones its direct routes may dial around a proxy), and, while the whole browser is on the tunnel,
 // the front it fetches through. Read once per start, so the host restarts when any of it changes.
 import { app } from 'electron'
+import { proxySignIns } from '../auth/proxy-sign-in-state.js'
+import { ownRequestsTunnelled } from '../route/own-requests.js'
 import type { RouteService } from '../route/route-service.js'
 import { NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN } from '../route/route-hub.js'
 import type { HostConfig, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
@@ -66,3 +68,9 @@ export async function tunnelProfileFronts (routes: RouteService | undefined): Pr
   }
   return fronts
 }
+
+/** Whether main answers a proxy that asks the host's own requests for a sign-in: not while the tunnel's front, which the host signs in to itself, carries them. */
+export const signInThroughMain = (): boolean => !ownRequestsTunnelled()
+
+/** What a starting host is told of a sign-in the system's proxy still waits for. */
+export const proxyAsksNow = (): Pick<HostConfig, 'proxyAsks'> => proxySignIns.asks() ? { proxyAsks: true } : {}
