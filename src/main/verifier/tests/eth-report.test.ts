@@ -49,6 +49,17 @@ describe('EthReport', () => {
 })
 
 describe('EthReport, the clock', () => {
+  it('keeps how old the block read is while a backup beacon server is followed, and drops it once it is not', () => {
+    const report = new EthReport(() => 0)
+    report.status({ state: 'synced', block: 1, at: 0, olderHeadMinutes: 7 })
+    expect(report.reading(NOW).lightClient.olderHeadMinutes).toBe(7)
+    report.status({ state: 'synced', block: 2, at: 0 })
+    expect(report.reading(NOW).lightClient.olderHeadMinutes).toBeUndefined()
+    report.status({ state: 'synced', block: 3, at: 0, olderHeadMinutes: 12 })
+    report.status({ state: 'syncing', since: 0 })
+    expect(report.reading(NOW).lightClient.olderHeadMinutes).toBeUndefined()
+  })
+
   it('takes the lead the checkpoint requests measured while no light client has said one', () => {
     const report = new EthReport(() => 0)
     expect(report.reading({ ...NOW, checkpointLeadMs: 700_000 }).clockLeadMs).toBe(700_000)

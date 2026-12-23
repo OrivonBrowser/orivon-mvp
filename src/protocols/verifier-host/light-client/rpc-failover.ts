@@ -52,6 +52,10 @@ export interface ServerKind {
   readonly silence?: { readonly asideMs: number }
   /** Whether `next` takes the place of `previous` as the answer returned when every endpoint fails; the later one always does when absent. */
   readonly replaces?: (previous: Answered, next: Answered) => boolean
+  /** Whether an answer that did not pass is still good enough that asking everybody again would gain nothing. */
+  readonly settled?: (answer: Answered) => boolean
+  /** Hears the answer about to be returned for `url`, and which endpoints answered this request with a success, before the caller does. */
+  readonly served?: (url: string, answer: Answered, answered: ReadonlySet<string>) => Promise<void>
   /** An endpoint that says it is asked too often, with no other giving a success, is waited for and asked again (`rate-limited.ts`). */
   readonly waitsOutRateLimits?: boolean
   /** The error when no endpoint answered and none said why. */
@@ -216,6 +220,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     let running = 0
     let mayDiffer = false
     let last: { readonly answer: Response, readonly said: Answered } | undefined
+    const origins = new WeakMap<Response, Answered>()
+    const succeeded = new Set<string>()
     let lastError: unknown
     let attemptTimeoutMs = timing.attemptTimeoutMs
     /** The endpoints whose last answer to this request was that it is asked too often, with the wait each named. */
@@ -271,7 +277,9 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         if (inTurn || started < order.length || (order.length > 1 && (running === 1 || kind.silence !== undefined))) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
         else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
       }
-      timer = setTimeout(giveUpIfItPays, attemptTimeoutMs)
+      // With an update in hand that can be used, a server silent last time gets only the hedge's time to better it.
+      const usable = last !== undefined && (kind.settled?.(last.said) ?? false)
+      timer = setTimeout(giveUpIfItPays, usable && silences.has(endpoint) ? Math.min(attemptTimeoutMs, timing.hedgeAfterMs) : attemptTimeoutMs)
       const heard = kind.silence === undefined
         ? undefined
         : (): void => {
@@ -312,6 +320,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         // A constructed Response's url is empty, and Helios's HTTP client parses it: without this it stalls for good.
         Object.defineProperty(answer, 'url', { value: url })
         const said = { status: response.status, text }
+        origins.set(answer, said)
+        if (response.ok) succeeded.add(endpoint)
         if (last === undefined || (kind.replaces?.(last.said, said) ?? true)) last = { answer, said }
         const problem = kind.problem(response, text)
         const outcome: GatewayOutcome = problem === undefined ? { kind: 'ok', latencyMs: now() - askedAt } : badAnswer(response)
@@ -380,18 +390,23 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     // The one condition under which an endpoint is sent the same request again, safe because nothing asks this fetch for more than reads of the chain. A request that must be sent once would have to be ruled out here, and kept from the hedge.
     // Where a server is limited, it is waited out below instead: a second pass would ask it again at once, and a silent one beside it would hold that wait back.
     const waits = (): boolean => kind.waitsOutRateLimits === true && limited.size > 0
-    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !waits()
+    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !waits() && !(last !== undefined && (kind.settled?.(last.said) ?? false))
     if (again) {
       await sleepOrAbort(timing.againAfterMs ?? RPC_AGAIN_MS, callerSignal)
       callerSignal.throwIfAborted()
       attemptTimeoutMs = timing.againAttemptTimeoutMs ?? timing.attemptTimeoutMs
       result = await pass()
     }
+    const handOver = async (answer: Response): Promise<Response> => {
+      const from = origins.get(answer)
+      if (from !== undefined) await kind.served?.(url, from, succeeded)
+      return answer
+    }
     const success = last !== undefined && last.answer.ok
     if (waits() && result.kind === 'exhausted' && !success) result = await waitOut() ?? result
-    if (result.kind === 'verified') return result.value
+    if (result.kind === 'verified') return await handOver(result.value)
     if (result.kind === 'fatal') throw result.error
-    if (last !== undefined) return last.answer
+    if (last !== undefined) return await handOver(last.answer)
     throw lastError instanceof Error ? lastError : new Error(kind.nobody)
   }
 }

@@ -47,6 +47,18 @@ describe('isFromHost status, for how far the computer\'s clock is behind or ahea
   })
 })
 
+describe('isFromHost status, for names read from an older block', () => {
+  const synced = { state: 'synced', block: 1, at: 2 }
+
+  it('accepts a whole number of minutes', () => {
+    expect(isFromHost({ type: 'status', status: { ...synced, olderHeadMinutes: 7 } })).toBe(true)
+  })
+
+  it.each(['x', -1, 1.5, null])('refuses %j minutes', (olderHeadMinutes) => {
+    expect(isFromHost({ type: 'status', status: { ...synced, olderHeadMinutes } })).toBe(false)
+  })
+})
+
 describe('isFromHost status, for a failure caused by a missing bootstrap', () => {
   const failed = { state: 'failed', reason: 'x', retryAt: 1 }
 

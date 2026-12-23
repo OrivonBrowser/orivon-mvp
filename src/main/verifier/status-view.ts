@@ -201,6 +201,8 @@ function summaryOf (facts: VerifierFacts, now: number): { state: LightClientView
     case 'synced': {
       // The block's time is the chain's; a clock that runs behind or ahead is made up for before they are compared.
       const headAge = now + (s.clockLeadMs ?? 0) - s.at
+      // The host's own figure, by the clock it lends the light client, at its last read of the block.
+      if (s.olderHeadMinutes !== undefined) return { state: 'synced', summary: `Following the chain through a backup beacon server, because the first does not answer: names are read from a block ${String(s.olderHeadMinutes)} minute${s.olderHeadMinutes === 1 ? '' : 's'} old, block ${s.block.toLocaleString('en-US')}. This ends when the first server answers again.` }
       return headAge > STALE_HEAD_MS
         ? { state: 'syncing', summary: `Behind the chain: the newest block it has verified, ${s.block.toLocaleString('en-US')}, was produced ${ago(headAge)}.` }
         : { state: 'synced', summary: `Following the chain${through === undefined ? '' : ` through ${through}`}: block ${s.block.toLocaleString('en-US')}, produced ${ago(headAge)}.${s.clockLeadMs === undefined ? '' : ` This computer's clock is ${clockOff(s.clockLeadMs)}, and the light client allows for it. Setting the clock right, in the system's date and time settings, removes the need.`}` }

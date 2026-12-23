@@ -44,7 +44,6 @@ const BEACON_1 = 'ethereum-beacon-api.publicnode.com'
 const BEACON_2 = 'lodestar-mainnet.chainsafe.io'
 const CHECKPOINTS = [BEACON_1, BEACON_2, 'mainnet-checkpoint-sync.stakely.io']
 
-const SLOW_BEACON = 'the first beacon server\'s block is often too old, and nothing younger replaces it in time'
 
 /**
  * One row is one load. `block` is what the network refuses, `netem` how slow it is, `gone` a total loss that begins
@@ -69,8 +68,8 @@ export const ROWS = [
   { id: 'drop-routing', block: { drop: ['delegated-ipfs.dev'] } },
   { id: 'drop-udp', block: { udp: true } },
   { id: 'drop-quad9-chainsafe', block: { drop: ['dns.quad9.net', BEACON_2] } },
-  { id: 'drop-first-beacon', block: { drop: [BEACON_1] }, known: SLOW_BEACON },
-  { id: 'reject-first-beacon', block: { reject: [BEACON_1] }, known: SLOW_BEACON },
+  { id: 'drop-first-beacon', block: { drop: [BEACON_1] } },
+  { id: 'reject-first-beacon', block: { reject: [BEACON_1] } },
   { id: 'outage-checkpoints-60s', block: { drop: CHECKPOINTS, liftAfterS: 60 } },
   { id: 'gone-5s', gone: 5 },
   { id: 'gone-45s', gone: 45 },
@@ -79,11 +78,11 @@ export const ROWS = [
   { id: 'filtered-dns', filtered: FILTERED },
   { id: 'filtered-dns-slow', filtered: FILTERED, netem: { delayMs: 600, lossPct: 2 } },
   { id: 'filtered-dns-quad9', filtered: FILTERED, block: { drop: ['dns.quad9.net'] } },
-  { id: 'nxdomain-first-beacon', filtered: { [BEACON_1]: null }, block: { drop: ['dns.quad9.net'] }, known: SLOW_BEACON },
+  { id: 'nxdomain-first-beacon', filtered: { [BEACON_1]: null }, block: { drop: ['dns.quad9.net'] } },
   { id: 'rate-1024', netem: { rateKbit: 1024 } },
   { id: 'rate-512', netem: { rateKbit: 512 } },
   { id: 'ahead-1h-quad9-chainsafe', clockSeconds: 3600, block: { drop: ['dns.quad9.net', BEACON_2] } },
-  { id: 'behind-3m-first-beacon', clockSeconds: -180, block: { drop: [BEACON_1] }, known: SLOW_BEACON },
+  { id: 'behind-3m-first-beacon', clockSeconds: -180, block: { drop: [BEACON_1] } },
   { id: 'behind-2d-doh', clockSeconds: -2 * 86_400, block: { drop: DOH_HOSTS, ips: DOH_IPS } },
   { id: 'site-id', site: 'id.orivon.eth' },
   { id: 'site-virgil', site: 'virgil.eth' },

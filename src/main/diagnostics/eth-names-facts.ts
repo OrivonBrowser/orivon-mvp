@@ -11,7 +11,7 @@ import type { ServerCounts, ServerRole } from '../../protocols/verifier-host/lig
 export interface EthNamesReading {
   /** Roots the system's store holds that Node's list lacks; undefined when they were not read. */
   readonly extraRoots?: number | null | undefined
-  readonly lightClient: { readonly state: string, readonly failure: string | undefined, readonly failedStarts: number, readonly msToFirstSync: number | undefined }
+  readonly lightClient: { readonly state: string, readonly failure: string | undefined, readonly failedStarts: number, readonly msToFirstSync: number | undefined, readonly olderHeadMinutes?: number | undefined }
   readonly checkpoint: { readonly source: string | undefined, readonly ageSeconds: number | undefined, readonly problem: string | undefined, readonly fetchProblem: string | undefined }
   /** How far this computer's clock is behind the servers', negative when ahead; undefined when it was not measured. */
   readonly clockLeadMs: number | undefined
@@ -30,7 +30,7 @@ export interface SecureDnsReading { readonly setting: string, readonly answering
 
 export interface EthNames {
   readonly extraRoots: number | null
-  readonly lightClient: { readonly state: string, readonly failure: string | null, readonly failedStarts: number, readonly msToFirstSync: number | null }
+  readonly lightClient: { readonly state: string, readonly failure: string | null, readonly failedStarts: number, readonly msToFirstSync: number | null, readonly olderHeadMinutes: number | null }
   readonly checkpoint: { readonly source: string | null, readonly ageHours: number | null, readonly problem: string | null, readonly fetchProblem: string | null }
   readonly clock: { readonly measured: boolean, readonly secondsBehind: number | null }
   readonly ownServers: { readonly execution: boolean, readonly consensus: boolean }
@@ -100,7 +100,8 @@ export function ethNamesFacts (reading: EthNamesReading, dns: SecureDnsReading):
       state: word(lightClient.state, STATES) ?? 'other',
       failure: word(lightClient.failure, LIGHT_CLIENT_FAILURES),
       failedStarts: count(lightClient.failedStarts),
-      msToFirstSync: whole(lightClient.msToFirstSync)
+      msToFirstSync: whole(lightClient.msToFirstSync),
+      olderHeadMinutes: whole(lightClient.olderHeadMinutes)
     },
     checkpoint: {
       source: word(checkpoint.source, CHECKPOINT_SOURCES),
@@ -150,6 +151,7 @@ export function ethNamesWords (eth: EthNames): string[] {
   const own = [eth.ownServers.execution ? 'Ethereum' : '', eth.ownServers.consensus ? 'beacon' : ''].filter((name) => name !== '')
   return [
     `Light client: ${client.state}${failed}${synced}.`,
+    ...(client.olderHeadMinutes === null ? [] : [`Reading names from a block ${String(client.olderHeadMinutes)} minutes old, through a backup beacon server.`]),
     `Checkpoint: ${from}${checkpoint.problem === null ? '' : `; unusable: ${checkpoint.problem}`}${checkpoint.fetchProblem === null ? '' : `; the last fetch failed: ${checkpoint.fetchProblem}`}.`,
     clockWords(eth.clock),
     ...(own.length === 0 ? [] : [`The person uses their own ${own.join(' and ')} servers; those are not counted.`]),

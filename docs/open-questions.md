@@ -694,17 +694,6 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing
 
-### A253: No second beacon server gives the light client a recent head **[OWNER]**
-
-- **Question:** What does the light client follow the chain through when `ethereum-beacon-api.publicnode.com` is
-  unreachable? Helios reads the newest block from `finality_update` alone, and `lodestar-mainnet.chainsafe.io`, the
-  fallback, renews it only when finality advances.
-- **Why it matters:** where the first server is blocked or down, no `.eth` name opens.
-- **Options:** accept a head up to a fixed age while on the fallback; a beacon relay Orivon runs; Nimbus's plain-HTTP server (recent and keyless, safe since answers are
-  verified, but egress would have to allow it); a Helios that reads `optimistic_update` (0.12.2 does not).
-- **Who decides:** owner
-- **Blocks:** `.eth` names where the first beacon server is unreachable
-
 ### A257: Should `src/main/` adopt ADR-0035's file-naming rule? **[OWNER]**
 
 - **Question:** ADR-0035 drops words the folder already says (`serve/csp.ts`); `src/main/`
