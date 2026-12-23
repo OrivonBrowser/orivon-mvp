@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { noteSystemProxyWord, onSystemProxyWord, systemProxyForIntegrations, systemProxyWordOf } from '../integration-system-proxy.js'
+import { APPLIES_KEEP_MS, keptAnswer, noteSystemProxyWord, onSystemProxyWord, systemProxyForIntegrations, systemProxyWordOf } from '../integration-system-proxy.js'
 
 vi.mock('../../auth/proxy-sign-in-state.js', () => ({ signInForNode: async () => ({ none: 'unanswered' }), onProxyAnswersChanged: () => {} }))
 
@@ -34,5 +34,26 @@ describe('the word of how an integration fares at the system\'s proxy', () => {
     expect(info).not.toHaveBeenCalled()
     systemProxyForIntegrations({ privateSession: false }).told?.(NODE, 'sign-in')
     expect(info).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the answer to whether a proxy may apply', () => {
+  it('is asked once for all who ask in a short while, again after that, and at once when the proxy moved', async () => {
+    let now = 0
+    let asked = 0
+    let answer = false
+    let moved: () => void = () => {}
+    const applies = keptAnswer(async () => { asked += 1; return answer }, (listener) => { moved = listener }, () => now)
+    expect(await Promise.all([applies(), applies()])).toEqual([false, false])
+    expect(asked).toBe(1)
+    answer = true
+    now = APPLIES_KEEP_MS - 1
+    expect(await applies()).toBe(false)
+    moved()
+    expect(await applies()).toBe(true)
+    expect(asked).toBe(2)
+    now += APPLIES_KEEP_MS
+    await applies()
+    expect(asked).toBe(3)
   })
 })

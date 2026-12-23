@@ -131,6 +131,17 @@ describe('a proxy that moved', () => {
     expect(w.asked).toHaveLength(2)
   })
 
+  it('ends each of them, one that has just been closed among them', async () => {
+    const echo = await startEcho()
+    const proxy = await proxyTo({ [`${PEER}:4001`]: echo.port, [`${PEER}:4002`]: echo.port })
+    const w = await world(via(http(proxy.port)))
+    const closing = await w.broker.net.connect(NODE, { host: PEER, port: 4001 })
+    const open = await w.broker.net.connect(NODE, { host: PEER, port: 4002 })
+    void closing.close()
+    w.moved()
+    expect(await ended(open)).toBe(true)
+  })
+
   it('ends a connection that was being opened when it moved, and never follows the old answer', async () => {
     const echo = await startEcho()
     const proxy = await proxyTo({ [`${PEER}:4001`]: echo.port })

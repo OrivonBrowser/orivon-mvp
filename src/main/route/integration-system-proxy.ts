@@ -14,6 +14,9 @@ const LINES: Readonly<Record<WayWord, string>> = {
   'sign-in-kind': "is stopped by the system's proxy, which asks for a sign-in of a kind Orivon cannot give for it"
 }
 
+/** How long the answer to "may a proxy apply?" is kept: an integration may bind a datagram socket for each DNS question, and asking has the computer's settings read again (`system-ways.ts`). As long as the broker keeps T20's own answer. */
+export const APPLIES_KEEP_MS = 5_000
+
 const words = new Map<string, WayWord>()
 const listeners = new Set<() => void>()
 
@@ -36,10 +39,20 @@ export function noteSystemProxyWord (integration: string, word: WayWord | undefi
   for (const listener of [...listeners]) listener()
 }
 
+/** `ask`, its answer kept for `APPLIES_KEEP_MS` and shared by everyone who asks meanwhile, unless `moved` says it no longer holds. */
+export function keptAnswer (ask: () => Promise<boolean>, moved: (listener: () => void) => unknown, now: () => number = Date.now): () => Promise<boolean> {
+  let kept: { readonly at: number, readonly answer: Promise<boolean> } | undefined
+  moved(() => { kept = undefined })
+  return async () => {
+    if (kept === undefined || now() - kept.at >= APPLIES_KEEP_MS) kept = { at: now(), answer: ask() }
+    return await kept.answer
+  }
+}
+
 export function systemProxyForIntegrations (options: { readonly privateSession: boolean }): SystemProxy {
   const log = (line: string): void => { console.info(line) }
   return {
-    applies: async () => await systemUsesProxy(),
+    applies: keptAnswer(async () => await systemUsesProxy(), onSystemProxyMoved),
     wayTo: async (host, port) => await systemWayTo(host, port),
     signIn: signInForNode,
     onSignInsChanged: onProxyAnswersChanged,

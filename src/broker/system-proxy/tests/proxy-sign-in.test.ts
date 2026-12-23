@@ -26,6 +26,8 @@ interface Node {
   readonly told: Array<[string, WayWord | undefined]>
   readonly moved: () => void
   readonly renew: () => void
+  /** The person signs in: the browser has `answer` for the next ask, and says that its answers changed. */
+  readonly signedIn: (answer: SignInAnswer) => void
   readonly lines: string[]
 }
 
@@ -39,6 +41,7 @@ async function node (proxies: () => readonly ProxyEntry[], answers: Array<SignIn
     told: w.told,
     moved: w.moved,
     renew: w.renew,
+    signedIn: (answer) => { answers.push(answer); w.renew() },
     lines: w.lines
   }
 }
@@ -279,6 +282,19 @@ describe('one record for every integration', () => {
     const n = await node(() => [http(corp.port)], [])
     await refused(n.connect())
     expect(n.told).toEqual([[NODE, 'through'], [NODE, 'sign-in-kind']])
+  })
+})
+
+describe('an integration stopped for want of a sign-in', () => {
+  it('goes on as soon as the person signed in: the ports that were refused are asked for again at once, and nothing more is said of the sign-in', async () => {
+    const corp = await proxy({ wants: basicProxy('ann', 'right') })
+    const n = await node(() => [http(corp.port)], Array.from({ length: REFUSALS_BEFORE_REST }, (): SignInAnswer => ({ none: 'unanswered' })))
+    for (let times = 0; times < REFUSALS_BEFORE_REST + 1; times += 1) await refused(n.connect(4001))
+    expect(corp.seen, 'the port rests').toHaveLength(REFUSALS_BEFORE_REST)
+    expect(n.told.at(-1)).toEqual([NODE, 'sign-in'])
+    n.signedIn(login('right', 1))
+    await n.connect(4001)
+    expect(n.told.slice(-2)).toEqual([[NODE, undefined], [NODE, 'through']])
   })
 })
 

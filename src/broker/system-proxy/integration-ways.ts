@@ -112,7 +112,10 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
     before.abort()
     const ended = [...open]
     open.clear()
-    for (const handle of ended) handle.end()
+    for (const handle of ended) {
+      // One that ended by itself a moment ago has nothing left to end, and keeps no other from ending.
+      try { handle.end() } catch { /* already gone */ }
+    }
   })
 
   const carries = (key: string): boolean => parsePrincipal(key)?.kind === 'integration'
