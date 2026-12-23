@@ -8,8 +8,9 @@ const byId = new Map<number, WebContents>()
 const listening = new WeakSet<Session>()
 
 export function noteFailedMethods (contents: WebContents): void {
-  byId.set(contents.id, contents)
   const { id } = contents
+  if (byId.has(id)) return
+  byId.set(id, contents)
   contents.once('destroyed', () => { byId.delete(id) })
   const session = contents.session
   if (listening.has(session)) return
@@ -22,8 +23,9 @@ export function noteFailedMethods (contents: WebContents): void {
   })
 }
 
-/** The method `contents` asked `url` with when it last failed; undefined when none was seen. */
+/** The method `contents` asked `url` with when it last failed; undefined when none was seen. Answered once, so an earlier failure never speaks for a later one. */
 export function failedMethod (contents: WebContents, url: string): string | undefined {
   const last = failed.get(contents)
+  failed.delete(contents)
   return last?.url === url ? last.method : undefined
 }
