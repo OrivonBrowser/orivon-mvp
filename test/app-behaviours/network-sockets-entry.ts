@@ -19,12 +19,19 @@ export interface UdpRefusal {
   readonly error?: string
 }
 
+export interface UdpBurst {
+  readonly received?: number
+  readonly error?: string
+}
+
 export interface TcpListen {
   readonly address?: { readonly address: string, readonly port: number }
   readonly error?: string
 }
 
 const TIMEOUT_MS = 10_000
+/** How long after a datagram no other means the rest of a burst was lost. */
+const QUIET_MS = 2_000
 
 /** Binds with no address and port 0, sends `text` to each of `targets` in order, and resolves with the first reply. */
 async function roundTrip (targets: readonly number[], text: string): Promise<UdpRoundTrip> {
@@ -70,6 +77,33 @@ async function refusal (port: number): Promise<UdpRefusal> {
   }
 }
 
+let burst: { readonly socket: dgram.Socket, readonly count: Promise<number> } | undefined
+
+/** Binds on loopback and starts counting: `burstReceived` answers once `expected` datagrams came, or none has for `QUIET_MS`. */
+async function bindForBurst (expected: number): Promise<number> {
+  const socket = dgram.createSocket('udp4')
+  const count = new Promise<number>((resolve) => {
+    let received = 0
+    let quiet = setTimeout(() => { resolve(received) }, TIMEOUT_MS)
+    socket.on('message', () => {
+      received += 1
+      clearTimeout(quiet)
+      if (received === expected) resolve(received)
+      else quiet = setTimeout(() => { resolve(received) }, QUIET_MS)
+    })
+  })
+  await new Promise<void>((resolve, reject) => { socket.once('error', reject); socket.bind(0, '127.0.0.1', () => { resolve() }) })
+  burst = { socket, count }
+  return socket.address().port
+}
+
+async function burstReceived (): Promise<UdpBurst> {
+  if (burst === undefined) return { error: 'no socket is bound for a burst' }
+  const received = await burst.count
+  burst.socket.close()
+  return { received }
+}
+
 let server: net.Server | undefined
 
 /** Listens with no host and port 0, and greets each connection. */
@@ -88,6 +122,8 @@ async function listenAnywhere (): Promise<TcpListen> {
 ;(globalThis as unknown as { networkSocketsE2e: unknown }).networkSocketsE2e = {
   roundTrip,
   refusal,
+  bindForBurst,
+  burstReceived,
   listenAnywhere,
   close: async () => { const current = server; if (current !== undefined) await new Promise<void>((resolve) => { current.close(() => { resolve() }) }) }
 }

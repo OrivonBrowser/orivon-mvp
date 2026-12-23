@@ -56,6 +56,8 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 ### Fixed
 
 - **A `.eth` page keeps its files on a slow or interrupted line**: the IPFS node no longer puts every server aside for ten minutes after one lost connection, cuts off a file that is still arriving, or fetches one twice; and where an antivirus or a company proxy inspects HTTPS it trusts the roots this computer trusts.
+- **A fast download over UDP loses fewer datagrams**: Orivon asks the system for a queue of up to 4 MB in front of each app
+  socket, where it kept the system's own (64 KB on Windows, about 200 KB on Linux). Many Linux systems allow about 400 KB.
 - A `.eth` site opens on a line that is slow as Orivon starts, also where the internet provider filters DNS: Orivon asks Quad9 again within seconds after falling back to the computer's DNS, the IPFS and Swarm nodes no longer give up on every address of a slow line, and they drop a filtering provider's answer and ask over DNS-over-HTTPS again. Settings and the bug report say when Quad9 does not answer.
 - A start no longer downloads the spelling dictionary several times beside the first page: it is fetched once, when you type in a page or after the first page has loaded, and not at all with spell checking off.
 - When no beacon server gives a block, the failed light client says so, instead of naming a block billions of seconds old.
