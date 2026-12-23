@@ -52,12 +52,8 @@ const LISTING = 'listing.js'
  */
 const TESTS_THAT_REACH_THE_LIBRARY: readonly string[] = [
   'main/integrations/tests/wallet-code-checks.test.ts',
-  'main/payments/executors/tests/channel-rig.ts',
   'main/payments/executors/tests/crypto-port.test.ts',
-  'main/payments/executors/tests/facilitator-channel-chain.test.ts',
-  'main/payments/executors/tests/facilitator-channel.test.ts',
   'main/payments/executors/tests/network-fee-payee.test.ts',
-  'main/payments/executors/tests/numbered-transfer.test.ts',
   'main/payments/executors/tests/rig.ts',
   'main/payments/tests/payments-subsystem.test.ts',
   'main/wallet/tests/bitcoin-fresh-address.test.ts',
