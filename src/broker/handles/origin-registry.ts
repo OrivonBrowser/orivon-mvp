@@ -82,6 +82,13 @@ export class OriginRegistry {
     if (this.#tables.get(key) === table) this.#tables.delete(key)
   }
 
+  /** File handles held by all origins together. */
+  openFiles (): number {
+    let total = 0
+    for (const table of this.#tables.values()) total += table.openFiles()
+    return total
+  }
+
   /** Origins with a live table. Exists so HandleTable's no-allocation rule is testable. */
   size (): number {
     return this.#tables.size

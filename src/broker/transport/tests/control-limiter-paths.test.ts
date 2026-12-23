@@ -9,6 +9,7 @@ const OTHER_APP = 'https://other.example'
 
 const PATH_METHODS = [
   'fs.readFile', 'fs.writeFile', 'fs.mkdir', 'fs.readdir', 'fs.stat', 'fs.rm', 'fs.rename', 'fs.open',
+  'fs.rmdir', 'fs.utimes', 'fs.chmod', 'fs.dirRmdir',
   'fs.dirReaddir', 'fs.dirStat', 'fs.dirMkdir', 'fs.dirRm', 'fs.dirRename', 'fs.dirReadFile', 'fs.dirWriteFile', 'fs.dirOpen'
 ]
 

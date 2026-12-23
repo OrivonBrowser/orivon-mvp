@@ -33,6 +33,7 @@ export type {
   LookupAddress,
   FileHandle,
   FileStat,
+  DirectoryEntry,
   DirectoryHandle,
   IdentityHandle,
   WebContext

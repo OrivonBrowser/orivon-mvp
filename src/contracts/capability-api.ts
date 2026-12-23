@@ -27,6 +27,7 @@
 //   5. No capability is implicit.
 
 import type {
+  DirectoryEntry,
   DirectoryHandle,
   FileHandle,
   FileStat,
@@ -268,9 +269,42 @@ export interface OrivonFs {
   readFileSync(path: string): Uint8Array
   open(path: string, flags: string): Promise<FileHandle>
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
+  /**
+   * The names in a folder, and with `kinds: true` what each one is, from one call where `stat` per name would cost one
+   * each (`DirectoryEntry` says how a browser without the option shows).
+   *
+   * '.' (and any relative spelling of it) names the app's own files folder itself, to list and to `stat`, and for
+   * nothing else: no call creates, writes, renames or removes it. A browser without this rejects 'denied'.
+   */
+  readdir(path: string, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
   readdir(path: string): Promise<readonly string[]>
   stat(path: string): Promise<FileStat>
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
+  /**
+   * Removes a folder only if it is empty, in one step. A folder with something in it rejects 'exists' with
+   * `platformCode` 'ENOTEMPTY'; anything that is not a folder (a file, or a link) rejects 'invalid' with 'ENOTDIR';
+   * nothing there rejects 'notFound'; the app's own files folder itself rejects 'denied'. `undefined` on a browser
+   * without it.
+   */
+  rmdir(path: string): Promise<void>
+  /**
+   * Sets the dates of a file or folder of the app's own files, in milliseconds since 1970: what `atimeMs` or
+   * `mtimeMs` leaves out stays as it is (to the microsecond). At least one is given. Each is a finite number from 0 to
+   * `LIMITS.maxFileTimeMs`, or the call rejects 'invalid' and changes nothing. A link that stays inside is followed,
+   * one that leads outside rejects 'denied'.
+   *
+   * `stat` then answers the `mtimeMs` set, to within the precision the disk keeps (two seconds on some removable
+   * disks); it does not report the access date. A later write sets the modification date to the time of the write,
+   * and the system may move the access date whenever the file is read. `undefined` on a browser without it.
+   */
+  utimes(path: string, times: { readonly atimeMs?: number, readonly mtimeMs?: number }): Promise<void>
+  /**
+   * Sets the permission bits of a file or folder of the app's own files; `stat` answers them as `mode`. `mode` is up
+   * to 0o777 and leaves the owner able to read and write (and search a folder), so the browser can keep reading and
+   * removing what the app stores; anything else, the special bits included, rejects 'invalid'. The files folder, and a
+   * link that leads outside, reject 'denied'. On Windows nothing changes. `undefined` on a browser without it.
+   */
+  chmod(path: string, mode: number): Promise<void>
   rename(from: string, to: string): Promise<void>
   /**
    * The OS picker -- files, or (`directory: true`) a single folder. The

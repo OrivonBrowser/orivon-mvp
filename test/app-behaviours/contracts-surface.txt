@@ -14,6 +14,7 @@ export interface CapabilityRequest {
 }
 == capability-api.ts
 import type {
+  DirectoryEntry,
   DirectoryHandle,
   FileHandle,
   FileStat,
@@ -56,9 +57,13 @@ export interface OrivonFs {
   readFileSync(path: string): Uint8Array
   open(path: string, flags: string): Promise<FileHandle>
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
+  readdir(path: string, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
   readdir(path: string): Promise<readonly string[]>
   stat(path: string): Promise<FileStat>
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
+  rmdir(path: string): Promise<void>
+  utimes(path: string, times: { readonly atimeMs?: number, readonly mtimeMs?: number }): Promise<void>
+  chmod(path: string, mode: number): Promise<void>
   rename(from: string, to: string): Promise<void>
   userSelected(opts: { directory: true }): Promise<DirectoryHandle | null>
   userSelected(opts?: { directory?: false, multiple?: boolean }): Promise<readonly FileHandle[]>
@@ -141,10 +146,25 @@ export interface OrivonError extends Error {
   readonly platformCode?: string
   readonly handleId?: string
 }
+== fs-entries.ts
+export interface FileStat {
+  size: number
+  isFile: boolean
+  isDirectory: boolean
+  mtimeMs: number
+  mode?: number
+}
+export interface DirectoryEntry {
+  name: string
+  isFile: boolean
+  isDirectory: boolean
+}
 == handles.ts
 import type { OrivonErrorCode } from './errors.js'
 import type { Datagram, SendRefusal } from './datagram.js'
 export type { Datagram, SendRefusal }
+import type { DirectoryEntry, FileStat } from './fs-entries.js'
+export type { DirectoryEntry, FileStat }
 export interface Handle {
   readonly id: string
   readonly closed: Promise<void>
@@ -198,12 +218,6 @@ export interface LookupAddress {
   readonly address: string
   readonly family: 'IPv4' | 'IPv6'
 }
-export interface FileStat {
-  size: number
-  isFile: boolean
-  isDirectory: boolean
-  mtimeMs: number
-}
 export interface FileHandle extends Handle {
   readonly name?: string
   read(opts: { position: number, length: number }): Promise<Uint8Array>
@@ -215,10 +229,12 @@ export interface FileHandle extends Handle {
   sync(): Promise<void>
 }
 export interface DirectoryHandle extends Handle {
+  readdir(path: string | undefined, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
   readdir(path?: string): Promise<readonly string[]>
   stat(path?: string): Promise<FileStat>
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
+  rmdir(path: string): Promise<void>
   rename(from: string, to: string): Promise<void>
   readFile(path: string): Promise<Uint8Array>
   writeFile(path: string, data: Uint8Array): Promise<void>
@@ -248,6 +264,7 @@ export type {
   LookupAddress,
   FileHandle,
   FileStat,
+  DirectoryEntry,
   DirectoryHandle,
   IdentityHandle,
   WebContext
@@ -455,7 +472,10 @@ export const DROP_REPORT_MS = 1_000
 export const LIMITS = {
   concurrentSockets: 512,
   defaultConcurrentSockets: 64,
-  concurrentFileHandles: 64,
+  concurrentFileHandles: 1024,
+  sharedFileHandles: 4096,
+  guaranteedFileHandles: 64,
+  maxFileTimeMs: 9_223_372_036_854,
   inFlightOperations: 256,
   readWindowBytes: 1024 * 1024,
   writeWindowBytes: 256 * 1024,

@@ -41,8 +41,10 @@
 
 import type { OrivonErrorCode } from './errors.js'
 import type { Datagram, SendRefusal } from './datagram.js'
+import type { DirectoryEntry, FileStat } from './fs-entries.js'
 
 export type { Datagram, SendRefusal }
+export type { DirectoryEntry, FileStat }
 
 /** The base every handle returned by `orivon.*` shares. */
 export interface Handle {
@@ -292,13 +294,6 @@ export interface LookupAddress {
   readonly family: 'IPv4' | 'IPv6'
 }
 
-export interface FileStat {
-  size: number
-  isFile: boolean
-  isDirectory: boolean
-  mtimeMs: number
-}
-
 /**
  * An open file, confined to the app's files directory.
  *
@@ -371,9 +366,11 @@ export interface FileHandle extends Handle {
  * absolute paths, and symlinks that would escape the root are rejected
  * with 'denied' before any filesystem access (security-model.md T1/T10).
  * `path` is always relative to THIS root, never to the app's files
- * directory; omitting it on `readdir`/`stat` targets the root itself.
+ * directory; omitting it on `readdir`/`stat` targets the root itself, and so
+ * does '.'.
  *
- * SAME METHOD SET AS `OrivonFs`, MINUS `readFileSync` AND `userSelected` --
+ * SAME METHOD SET AS `OrivonFs`, MINUS `readFileSync`, `userSelected`, `utimes`
+ * AND `chmod` (dates and modes are set on the app's own files only) --
  * deliberately, not by omission. `readFileSync`'s one narrow exception
  * (`OrivonFs.readFileSync`'s own doc comment) is justified by a ported
  * dependency reading ITS OWN startup config before anything else runs; a
@@ -392,10 +389,14 @@ export interface FileHandle extends Handle {
  * grant.
  */
 export interface DirectoryHandle extends Handle {
+  /** `kinds: true` as `OrivonFs.readdir`'s; `path` is then given as `undefined` or '.' for the folder itself. */
+  readdir(path: string | undefined, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
   readdir(path?: string): Promise<readonly string[]>
   stat(path?: string): Promise<FileStat>
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
+  /** As `OrivonFs.rmdir`, on a folder inside this one. `undefined` on a browser without it. */
+  rmdir(path: string): Promise<void>
   rename(from: string, to: string): Promise<void>
   readFile(path: string): Promise<Uint8Array>
   writeFile(path: string, data: Uint8Array): Promise<void>

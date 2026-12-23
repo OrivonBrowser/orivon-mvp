@@ -44,8 +44,19 @@ export const LIMITS = {
    * no statement by anyone.
    */
   defaultConcurrentSockets: 64,
-  /** Open FileHandles per origin. */
-  concurrentFileHandles: 64,
+  /**
+   * Open FileHandles per origin, a picked folder's handle among them. Each open file holds one of the system's file
+   * descriptors in the browser's own process, so all origins also share a pool: once they hold
+   * `sharedFileHandles` between them, an origin already holding `guaranteedFileHandles` is refused 'limit' below
+   * its own ceiling, while one holding fewer is not.
+   */
+  concurrentFileHandles: 1024,
+  /** See `concurrentFileHandles`. */
+  sharedFileHandles: 4096,
+  /** See `concurrentFileHandles`. */
+  guaranteedFileHandles: 64,
+  /** The latest date `OrivonFs.utimes` takes, in milliseconds since 1970: the last one every supported system can store. */
+  maxFileTimeMs: 9_223_372_036_854,
   /**
    * At most this many of one origin's operations run at once. Past it an
    * operation waits for a slot in a per-origin FIFO bounded in length

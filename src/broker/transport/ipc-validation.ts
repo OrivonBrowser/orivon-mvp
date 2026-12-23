@@ -30,11 +30,11 @@ import { MAX_PATTERNS } from '../policy/connect.js'
  */
 export type ControlMethod =
   | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'fs.readFile' | 'fs.writeFile'
-  | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename'
+  | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes' | 'fs.chmod'
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
   | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
-  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen'
+  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
   | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel' | 'net.localAddresses'
@@ -47,13 +47,13 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' ||
     method === 'fs.readFile' || method === 'fs.writeFile' ||
     method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
-    method === 'fs.rm' || method === 'fs.rename' ||
+    method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' || method === 'fs.chmod' ||
     method === 'fs.open' || method === 'fs.read' || method === 'fs.write' ||
     method === 'fs.fstat' || method === 'fs.truncate' || method === 'fs.sync' || method === 'fs.close' ||
     method === 'fs.userSelected' ||
     method === 'fs.dirReaddir' || method === 'fs.dirStat' || method === 'fs.dirMkdir' ||
     method === 'fs.dirRm' || method === 'fs.dirRename' || method === 'fs.dirReadFile' ||
-    method === 'fs.dirWriteFile' || method === 'fs.dirOpen' ||
+    method === 'fs.dirWriteFile' || method === 'fs.dirOpen' || method === 'fs.dirRmdir' ||
     method === 'id.publicKey' || method === 'id.sign' ||
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
@@ -69,7 +69,10 @@ export interface FsReadFileParams { readonly path: string }
 export interface FsWriteFileParams { readonly path: string, readonly data: Uint8Array }
 /** Shared shape for fs.mkdir and fs.rm -- both take just a path and an optional recursive flag. */
 export interface FsPathWithRecursiveParams { readonly path: string, readonly recursive?: boolean }
-export interface FsReaddirParams { readonly path: string }
+export interface FsReaddirParams { readonly path: string, readonly kinds?: boolean }
+/** The dates are shape-checked here; their range is the broker's (`capabilities/fs-entries.ts`). */
+export interface FsUtimesParams { readonly path: string, readonly atimeMs?: number, readonly mtimeMs?: number }
+export interface FsChmodParams { readonly path: string, readonly mode: number }
 export interface FsStatParams { readonly path: string }
 export interface FsRenameParams { readonly from: string, readonly to: string }
 export interface FsOpenParams { readonly path: string, readonly flags: string }
@@ -88,21 +91,6 @@ export interface FsHandleReadParams { readonly id: string, readonly position: nu
 export interface FsHandleWriteParams { readonly id: string, readonly position: number, readonly data: Uint8Array }
 export interface FsHandleTruncateParams { readonly id: string, readonly length: number }
 
-/**
- * `DirectoryHandle`'s own eight-method wire payloads (A195), each carrying
- * the picked folder's handle `id` alongside whatever `path` its
- * `contracts/handles.ts` signature already takes. `path` is OPTIONAL only on
- * `fs.dirReaddir`/`fs.dirStat` -- `DirectoryHandle.readdir`/`stat` omitting
- * it targets the root itself (that interface's own doc comment); every other
- * member requires one, matching its signature exactly.
- */
-export interface FsDirPathOptionalParams { readonly id: string, readonly path?: string }
-export interface FsDirPathRequiredParams { readonly id: string, readonly path: string }
-/** Shared by fs.dirMkdir and fs.dirRm -- both take a path and an optional recursive flag, mirroring FsPathWithRecursiveParams one layer up. */
-export interface FsDirPathWithRecursiveParams { readonly id: string, readonly path: string, readonly recursive?: boolean }
-export interface FsDirRenameParams { readonly id: string, readonly from: string, readonly to: string }
-export interface FsDirWriteFileParams { readonly id: string, readonly path: string, readonly data: Uint8Array }
-export interface FsDirOpenParams { readonly id: string, readonly path: string, readonly flags: string }
 export interface IdPublicKeyParams { readonly curve: string }
 export interface IdSignParams { readonly curve: string, readonly payload: Uint8Array }
 /** `secrets.available` takes no payload of its own -- the origin alone decides the answer. */
@@ -258,6 +246,19 @@ export function isFsReaddirParams (payload: unknown): payload is FsReaddirParams
     typeof (payload as { path?: unknown }).path === 'string'
 }
 
+export function isFsChmodParams (payload: unknown): payload is FsChmodParams {
+  if (typeof payload !== 'object' || payload === null) return false
+  const { path, mode } = payload as { path?: unknown, mode?: unknown }
+  return typeof path === 'string' && typeof mode === 'number'
+}
+
+export function isFsUtimesParams (payload: unknown): payload is FsUtimesParams {
+  if (typeof payload !== 'object' || payload === null) return false
+  const { path, atimeMs, mtimeMs } = payload as { path?: unknown, atimeMs?: unknown, mtimeMs?: unknown }
+  return typeof path === 'string' &&
+    (atimeMs === undefined || typeof atimeMs === 'number') && (mtimeMs === undefined || typeof mtimeMs === 'number')
+}
+
 export function isFsStatParams (payload: unknown): payload is FsStatParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { path?: unknown }).path === 'string'
@@ -314,49 +315,6 @@ export function isFsHandleTruncateParams (payload: unknown): payload is FsHandle
   if (typeof payload !== 'object' || payload === null) return false
   const { id, length } = payload as { id?: unknown, length?: unknown }
   return typeof id === 'string' && typeof length === 'number' && Number.isSafeInteger(length) && length >= 0
-}
-
-/** Shared by fs.dirReaddir and fs.dirStat -- `path` optional, matching `DirectoryHandle.readdir`/`stat` (contracts/handles.ts). */
-export function isFsDirPathOptionalParams (payload: unknown): payload is FsDirPathOptionalParams {
-  if (typeof payload !== 'object' || payload === null) return false
-  const { id, path } = payload as { id?: unknown, path?: unknown }
-  return typeof id === 'string' && (path === undefined || typeof path === 'string')
-}
-
-/** fs.dirReadFile -- `path` required, unlike the optional-path pair above. */
-export function isFsDirPathRequiredParams (payload: unknown): payload is FsDirPathRequiredParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { id?: unknown }).id === 'string' &&
-    typeof (payload as { path?: unknown }).path === 'string'
-}
-
-/** Shared by fs.dirMkdir and fs.dirRm, `recursive` optional -- FsPathWithRecursiveParams's own reasoning, one layer down. */
-export function isFsDirPathWithRecursiveParams (payload: unknown): payload is FsDirPathWithRecursiveParams {
-  if (typeof payload !== 'object' || payload === null) return false
-  const { id, path, recursive } = payload as { id?: unknown, path?: unknown, recursive?: unknown }
-  return typeof id === 'string' && typeof path === 'string' &&
-    (recursive === undefined || typeof recursive === 'boolean')
-}
-
-export function isFsDirRenameParams (payload: unknown): payload is FsDirRenameParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { id?: unknown }).id === 'string' &&
-    typeof (payload as { from?: unknown }).from === 'string' &&
-    typeof (payload as { to?: unknown }).to === 'string'
-}
-
-export function isFsDirWriteFileParams (payload: unknown): payload is FsDirWriteFileParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { id?: unknown }).id === 'string' &&
-    typeof (payload as { path?: unknown }).path === 'string' &&
-    (payload as { data?: unknown }).data instanceof Uint8Array
-}
-
-export function isFsDirOpenParams (payload: unknown): payload is FsDirOpenParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { id?: unknown }).id === 'string' &&
-    typeof (payload as { path?: unknown }).path === 'string' &&
-    typeof (payload as { flags?: unknown }).flags === 'string'
 }
 
 export function isIdPublicKeyParams (payload: unknown): payload is IdPublicKeyParams {

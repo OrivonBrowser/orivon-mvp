@@ -8,7 +8,7 @@ import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
 import type { BindScope, IpFamily, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type {
-  CallSiteMethods, MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFile, MainWorldServerBridge,
+  CallSiteMethods, MainWorldBridge, MainWorldDatagram, MainWorldDirectory, MainWorldDirectoryBridge, MainWorldFile, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge, OrivonLimits
 } from './main-world-bridges.js'
 
@@ -304,10 +304,11 @@ export function installOrivon (
   }
 
   /** `buildFile`'s own DirectoryHandle counterpart (A195) -- `open` reuses `buildFile` on whatever it resolves, so a folder-opened file gets the identical wrapped shape `orivon.fs.open()` itself would hand it. */
-  function buildDirectory (d: MainWorldDirectoryBridge): MainWorldDirectoryBridge {
+  function buildDirectory (d: MainWorldDirectoryBridge): MainWorldDirectory {
     return Object.freeze({
       id: d.id,
-      readdir: async (path?: string) => await callRevived(d.readdir(path)),
+      readdir: async (path?: string, opts?: { kinds?: boolean }) => await callRevived(d.readdir(path, opts?.kinds === true)),
+      rmdir: async (path: string) => { await callRevived(d.rmdir(path)) },
       stat: async (path?: string) => await callRevived(d.stat(path)),
       mkdir: async (path: string, opts?: { recursive?: boolean }) => { await callRevived(d.mkdir(path, opts)) },
       rm: async (path: string, opts?: { recursive?: boolean }) => { await callRevived(d.rm(path, opts)) },
@@ -428,7 +429,7 @@ export function installOrivon (
     throw toOrivonError(r.code, r.platformCode === undefined ? { message: r.message } : { message: r.message, platformCode: r.platformCode })
   }
   // The page's synchronous twin of `fs` (`Symbol.for('orivon.synchronous')`, like a Worker's): the path-based members only, no `open`, attributed like readFileSync.
-  const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
+  const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rmdir', 'utimes', 'chmod', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
 
   const api = {
     version: 0,
@@ -444,7 +445,9 @@ export function installOrivon (
       // NOT `async`, genuinely synchronous through `executeInMainWorld` -- see `syncCall`.
       readFileSync: guarded((path: string) => syncCall('readFile', [path]) as Uint8Array, true),
       mkdir: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsMkdir(path, opts)) }),
-      readdir: guarded(async (path: string) => await callRevived(bridge.fsReaddir(path))),
+      readdir: guarded(async (path: string, opts?: { kinds?: boolean }) => await callRevived(bridge.fsReaddir(path, opts?.kinds === true))),
+      rmdir: guarded(async (path: string) => { await callRevived(bridge.fsRmdir(path)) }),
+      utimes: guarded(async (path: string, times: { atimeMs?: number, mtimeMs?: number }) => { await callRevived(bridge.fsUtimes(path, times?.atimeMs, times?.mtimeMs)) }), chmod: guarded(async (path: string, mode: number) => { await callRevived(bridge.fsChmod(path, mode)) }),
       stat: guarded(async (path: string) => await callRevived(bridge.fsStat(path))),
       rm: guarded(async (path: string, opts?: { recursive?: boolean }) => { await callRevived(bridge.fsRm(path, opts)) }),
       rename: guarded(async (from: string, to: string) => { await callRevived(bridge.fsRename(from, to)) }),
@@ -459,10 +462,7 @@ export function installOrivon (
         return (await callRevived(bridge.fsUserSelected(fileOpts))).map(buildFile)
       })
     }),
-    id: Object.freeze({
-      publicKey: guarded(async (opts: { curve: string }) => await callRevived(bridge.idPublicKey(opts.curve))),
-      sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload)))
-    }),
+    id: Object.freeze({ publicKey: guarded(async (opts: { curve: string }) => await callRevived(bridge.idPublicKey(opts.curve))), sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload))) }),
     secrets: Object.freeze({
       available: guarded(async () => await callRevived(bridge.secretsAvailable())),
       encrypt: guarded(async (plaintext: Uint8Array) => await callRevived(bridge.secretsEncrypt(plaintext))),

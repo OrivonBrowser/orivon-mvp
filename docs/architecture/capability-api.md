@@ -340,6 +340,12 @@ orivon.fs.writeFile(path, data)      // => Promise<void>
 orivon.fs.readFileSync(path)         // => Uint8Array  the one synchronous call (ADR-0016); genuinely blocks
 orivon.fs.open(path, flags)          // => Promise<FileHandle>
 orivon.fs.mkdir / readdir / stat / rm / rename
+                                      //   readdir(path, { kinds: true }) says what each entry is; readdir
+                                      //   and stat take '.' for the files folder itself
+orivon.fs.rmdir(path)                // => Promise<void>  an empty folder only
+orivon.fs.utimes(path, { atimeMs, mtimeMs })  // => Promise<void>  the app's own files only
+orivon.fs.chmod(path, mode)          // => Promise<void>  permission bits, the app's own files only;
+                                      //   stat answers them as `mode`
 orivon.fs.userSelected(opts)         // => OS file picker; user's choice IS the consent; needs a
                                       //   user activation, and some folders are refused
 

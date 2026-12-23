@@ -9,9 +9,9 @@
 // here instead.
 
 import {
-  createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync
+  chmodSync, closeSync, constants, createReadStream, createWriteStream, existsSync, fchmodSync, fstatSync, openSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
 } from 'node:fs'
-import type { WriteStream } from 'node:fs'
+import type { Dirent, WriteStream } from 'node:fs'
 import {
   lstat,
   mkdir,
@@ -20,12 +20,15 @@ import {
   readFile as fsReadFile,
   rename as fsRename,
   rm as fsRm,
+  rmdir as fsRmdir,
   stat as fsStat,
+  utimes as fsUtimes,
+  chmod as fsChmod,
   writeFile as fsWriteFile
 } from 'node:fs/promises'
 import { Readable, Writable } from 'node:stream'
 import { dirname, join } from 'node:path'
-import type { BrokerFs, BrokerFsSync, OpenedFile } from '../broker-contracts.js'
+import type { BrokerFs, BrokerFsSync, FileTimes, OpenedFile, RawDirEntry } from '../broker-contracts.js'
 import type { CloseReason } from '../handles/handle-contracts.js'
 import { appDataRoot, originHash } from '../grants/origin-hash.js'
 
@@ -152,7 +155,7 @@ function openFile (path: string, flags: string): Promise<OpenedFile> {
       },
       stat: async () => {
         const s = await handle.stat()
-        return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs }
+        return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
       },
       truncate: async (length) => { await handle.truncate(length) },
       sync: async () => { await handle.sync() },
@@ -182,6 +185,60 @@ function openFile (path: string, flags: string): Promise<OpenedFile> {
       }
     }
   })
+}
+
+function toRawEntry (entry: Dirent): RawDirEntry {
+  return { name: entry.name, isFile: entry.isFile(), isDirectory: entry.isDirectory(), isLink: entry.isSymbolicLink() }
+}
+
+/** `rmdir` of what is not a directory answers ENOENT on Windows and ENOTDIR elsewhere: this is the one answer for all. */
+function notADirectory (): NodeJS.ErrnoException {
+  return Object.assign(new Error('not a directory'), { code: 'ENOTDIR' })
+}
+
+// `chmod` holds the path open between the look at what it is and the change, so that another call renaming in between
+// cannot have a mode checked for a file applied to a folder. Windows cannot open a folder and has no modes to lose, so
+// it takes the path twice. Non-blocking: opening a FIFO would otherwise wait for a writer.
+const OPEN_FOR_MODE = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)
+
+async function chmodChecked (path: string, mode: number, check: (directory: boolean) => void): Promise<void> {
+  if (process.platform === 'win32') {
+    check((await fsStat(path)).isDirectory())
+    await fsChmod(path, mode)
+    return
+  }
+  const handle = await fsOpen(path, OPEN_FOR_MODE)
+  try {
+    check((await handle.stat()).isDirectory())
+    await handle.chmod(mode)
+  } finally {
+    await handle.close()
+  }
+}
+
+function chmodCheckedSync (path: string, mode: number, check: (directory: boolean) => void): void {
+  if (process.platform === 'win32') {
+    check(statSync(path).isDirectory())
+    chmodSync(path, mode)
+    return
+  }
+  const fd = openSync(path, OPEN_FOR_MODE)
+  try {
+    check(fstatSync(fd).isDirectory())
+    fchmodSync(fd, mode)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** A date as `utimes` takes it. Node reads a negative number as "now", so an earlier date than 1970 already on a file goes as a `Date`. */
+function timeValue (ms: number): number | Date {
+  return ms < 0 ? new Date(ms) : ms / 1000
+}
+
+/** Both dates `utimes` needs, what `times` leaves out read from the file. */
+function bothTimes (times: FileTimes, now: { atimeMs: number, mtimeMs: number }): [number | Date, number | Date] {
+  return [timeValue(times.atimeMs ?? now.atimeMs), timeValue(times.mtimeMs ?? now.mtimeMs)]
 }
 
 /**
@@ -288,14 +345,18 @@ export function nodeFs (userDataPath: string): BrokerFs {
       await fsWriteFile(path, data)
     },
     mkdir: async (path, opts) => { await mkdir(path, { recursive: opts?.recursive ?? false }) },
-    // Names only, never full paths -- capability-api.ts's `readdir` returns
-    // `readonly string[]`, and `withFileTypes` is not asked for because
-    // nothing above this layer needs entry kinds yet (that is `stat`'s job,
-    // called per entry by the shim if it needs one).
+    // Names only, never full paths -- capability-api.ts's `readdir`.
     readdir: async (path) => await fsReaddir(path),
+    readdirKinds: async (path) => (await fsReaddir(path, { withFileTypes: true })).map(toRawEntry),
+    rmdir: async (path) => {
+      if (!(await lstat(path)).isDirectory()) throw notADirectory()
+      await fsRmdir(path)
+    },
+    utimes: async (path, times) => { await fsUtimes(path, ...bothTimes(times, await fsStat(path))) },
+    chmod: chmodChecked,
     stat: async (path) => {
       const s = await fsStat(path)
-      return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs }
+      return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
     },
     // NO `force`: ../broker-contracts.js's `BrokerFs` doc records that a
     // missing path surfaces ENOENT like every other fs call, rather than
@@ -345,9 +406,16 @@ const nodeFsSync: BrokerFsSync = {
   },
   mkdir: (path, opts) => { mkdirSync(path, { recursive: opts?.recursive ?? false }) },
   readdir: (path) => readdirSync(path),
+  readdirKinds: (path) => readdirSync(path, { withFileTypes: true }).map(toRawEntry),
+  rmdir: (path) => {
+    if (!lstatSync(path).isDirectory()) throw notADirectory()
+    rmdirSync(path)
+  },
+  utimes: (path, times) => { utimesSync(path, ...bothTimes(times, statSync(path))) },
+  chmod: chmodCheckedSync,
   stat: (path) => {
     const s = statSync(path)
-    return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs }
+    return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: s.mode & 0o777 }
   },
   rm: (path, opts) => { rmSync(path, { recursive: opts?.recursive ?? false }) },
   rename: (from, to) => { renameSync(from, to) },
