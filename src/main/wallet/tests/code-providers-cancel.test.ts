@@ -1,7 +1,8 @@
 // The person's Cancel on the sheet that waits for the Account, through the wallet's real providers: the call is refused as Reject refuses it, the Account's call is
 // ended, and an answer that comes after is dropped before the wallet's check or the Crypto's finish can read it, so a wrong one costs the Account nothing.
 import { describe, expect, it, vi } from 'vitest'
-import type { CallScope, SignResult } from '../../../wallet/account.js'
+import type { CallScope, CipherResult, SignResult } from '../../../wallet/account.js'
+import { fixtureCrypto } from './one-path-support.js'
 import { codeOf, nextSheet, walletFixture } from './wallet-fixture.js'
 
 const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hello' }
@@ -92,6 +93,26 @@ describe('Cancel while the Account signs', () => {
     expect(await codeOf(asked)).toBe('denied')
     expect(scope?.signal?.aborted).toBe(true)
     expect(fixture.log.recent()[0]).toMatchObject({ kind: 'cipher', outcome: 'rejected' })
+  })
+
+  it('drops a private message\'s answer that comes after it: never judged and never logged as made', async () => {
+    const crypto = fixtureCrypto()
+    const fixture = await walletFixture({ newPath: true, onePath: { clientFor: crypto.clientFor } })
+    let answer: (result: CipherResult) => void = () => {}
+    fixture.cipher.mockImplementationOnce(async () => await new Promise<CipherResult>((resolve) => { answer = resolve }))
+    const asked = fixture.call('NOSTR_0_1', 'nip44Encrypt', ['ab'.repeat(32), 'a note'], { tab: fixture.newTab(1) })
+    const sheet = await nextSheet(fixture)
+    sheet.answer('confirm')
+    for (let turn = 0; turn < 100 && fixture.cipher.mock.calls.length === 0; turn += 1) await later()
+
+    sheet.interrupt('cancel')
+    expect(await codeOf(asked)).toBe('denied')
+    answer({ ok: true, direction: 'encrypt', ciphertext: new Uint8Array(64) })
+    for (let turn = 0; turn < 20; turn += 1) await later()
+
+    expect(crypto.asked.map((each) => each.fn)).not.toContain('finish')
+    expect(crypto.struck).toEqual([])
+    expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['rejected'])
   })
 })
 
