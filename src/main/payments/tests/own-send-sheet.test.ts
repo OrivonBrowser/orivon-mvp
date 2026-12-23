@@ -1,4 +1,4 @@
-// What the sheet of a send made in the wallet is: the browser's own payment, planned over the direct transfer alone, named for the person who made it.
+// What the sheet of a send made in the wallet is: the browser's own payment, planned over the transfers alone, named for the person who made it.
 import { describe, expect, it, vi } from 'vitest'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import type { Facilitator } from '../../../payments/facilitator.js'
@@ -26,11 +26,11 @@ const NAMED: OwnSendFacts = {
 }
 const TYPED: OwnSendFacts = { rows: [{ label: 'Paid to', value: 'An address you typed' }, { label: 'Account', value: TO }], cautions: [], token: 'send-token' }
 
-const facilitator = (id: string): Facilitator => ({ id, quote: vi.fn(async () => []) }) as unknown as Facilitator
-const services = (ids: readonly string[]): PlanServices => ({ facilitators: () => ids.map(facilitator) }) as unknown as PlanServices
+const facilitator = (id: string, ...mechanisms: string[]): Facilitator => ({ id, mechanisms: mechanisms.length > 0 ? mechanisms : [id === 'builtin:swap' ? 'swap' : 'transfer'], quote: vi.fn(async () => []) }) as unknown as Facilitator
+const services = (ids: readonly string[]): PlanServices => ({ facilitators: () => ids.map((id) => facilitator(id)) }) as unknown as PlanServices
 
 describe('the facilitators of an own send', () => {
-  it('plans over the built-in direct transfer alone: a swap facilitator is never asked to quote', () => {
+  it('plans over the transfers alone: a swap facilitator is never asked to quote', () => {
     const swap = facilitator('builtin:swap')
     const direct = facilitator(DIRECT_TRANSFER_ID)
     const planned = ownSendServices({ ...services([]), facilitators: () => [swap, direct] } as unknown as PlanServices, NAMED)
@@ -38,7 +38,13 @@ describe('the facilitators of an own send', () => {
     expect(swap.quote).not.toHaveBeenCalled()
   })
 
-  it('is no facilitator at all when the direct transfer is not on, rather than another one', () => {
+  it('takes no facilitator that also does something else, or says nothing of what it does', () => {
+    const mixed = facilitator('https://mixed.example#t', 'transfer', 'swap')
+    const silent = { ...facilitator('https://silent.example#t'), mechanisms: [] } as Facilitator
+    expect(ownSendServices({ ...services([]), facilitators: () => [mixed, silent] } as unknown as PlanServices, NAMED).facilitators(OWN_SEND_ORIGIN)).toEqual([])
+  })
+
+  it('is no facilitator at all when no transfer is on, rather than another one', () => {
     expect(ownSendServices(services(['builtin:swap']), NAMED).facilitators(OWN_SEND_ORIGIN)).toEqual([])
   })
 

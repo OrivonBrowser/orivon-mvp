@@ -13,7 +13,6 @@ function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
     now: NOW,
     integrations: [],
     nodes: [node('https://one.example#node'), node('https://two.example#node')],
-    nym: { enabled: true, inUse: true, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } },
     ...over
   }
 }
@@ -24,24 +23,22 @@ const only = (over: Partial<NodeFacts>): NetworkFacts => facts({ nodes: [node(ON
 const WORDS_FILE = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
 
 describe('the cards', () => {
-  it('are one for each node row that runs on this computer, in the registry\'s order, then the Nym tunnel', () => {
-    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Node https://one.example#node', 'Node https://two.example#node', 'Nym tunnel'])
-    expect(buildNetworksView(facts()).cards.map((entry) => entry.id)).toEqual(['https://one.example#node', 'https://two.example#node', 'nym'])
-    expect(buildNetworksView(facts({ nodes: [] })).cards.map((entry) => entry.id)).toEqual(['nym'])
+  it('are one for each node row that runs on this computer, in the registry\'s order, and nothing else', () => {
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Node https://one.example#node', 'Node https://two.example#node'])
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.id)).toEqual(['https://one.example#node', 'https://two.example#node'])
+    expect(buildNetworksView(facts({ nodes: [] })).cards).toEqual([])
   })
 
-  it('draw a node with the words and the icon its package and its install gave, and the Nym tunnel with its bundled mark', () => {
+  it('draw a node with the words and the icon its package and its install gave', () => {
     const view = buildNetworksView(only({ summary: 'Reads pages from its network.', iconUrl: 'data:image/png;base64,AAAA' }))
     expect(card(view, ONE)).toMatchObject({ does: 'Reads pages from its network.', iconUrl: 'data:image/png;base64,AAAA' })
     expect(card(view, ONE)).not.toHaveProperty('icon')
-    expect(card(view, 'nym')?.icon).toBe('nym')
     expect(card(buildNetworksView(only({})), ONE)).toMatchObject({ does: '' })
   })
 
   it('say Asleep for a node that is on and not needed yet, with how it wakes, and show no figures', () => {
     const view = buildNetworksView(facts())
     expect(card(view, ONE)).toMatchObject({ status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a page needs it.', metrics: [] })
-    expect(card(view, 'nym')).toMatchObject({ status: 'Asleep', note: expect.stringContaining('starts when a site') as string })
     expect(view.dot).toBe('none')
   })
 })
@@ -108,57 +105,6 @@ describe('the card of a node', () => {
 
   it('shows a node that is off by its health while its switch stands on, as Off', () => {
     expect(card(buildNetworksView(only({ health: { status: 'needs-setup', reason: 'x', heldOff: true } })), ONE)).toMatchObject({ status: 'Off' })
-  })
-})
-
-describe('the Nym card', () => {
-  it('counts tunnels open and connecting while it runs', () => {
-    const view = buildNetworksView(facts({ nym: { enabled: true, inUse: true, state: { state: 'connecting' }, tunnels: { connecting: 1, ready: 3 } } }))
-    expect(card(view, 'nym')).toMatchObject({ status: 'Starting', tone: 'busy' })
-    expect(card(view, 'nym')?.metrics).toEqual([{ label: 'Tunnels open', value: '3' }, { label: 'Tunnels connecting', value: '1' }])
-  })
-
-  it('says Running with no tunnel open when only the host is up', () => {
-    expect(card(buildNetworksView(facts({ nym: { enabled: true, inUse: true, state: { state: 'idle' }, tunnels: { connecting: 0, ready: 0 } } })), 'nym')).toMatchObject({ status: 'Running', note: 'No tunnel is open now.' })
-  })
-
-  it('is Off and says apps are stopped, not sent direct, when the person switched it off', () => {
-    expect(card(buildNetworksView(facts({ nym: { enabled: false, inUse: true, state: { state: 'unavailable', cause: 'other', reason: 'Nym is switched off' }, tunnels: { connecting: 0, ready: 0 } } })), 'nym')).toMatchObject({ status: 'Off', on: false, disabled: false, note: expect.stringContaining('not sent directly') as string })
-  })
-
-  it('says Nym is not in use, with the switch fixed, while the tunnel is the person\'s own SOCKS5 address', () => {
-    expect(card(buildNetworksView(facts({ nym: { enabled: true, inUse: false, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } })), 'nym')).toMatchObject({ status: 'Off', disabled: true, note: expect.stringContaining('not in use') as string })
-  })
-})
-
-describe('the Nym card while the default tunnel is not Nym', () => {
-  const unused = (over: Partial<NetworkFacts['nym']>): NetworkFacts['nym'] => ({ enabled: true, inUse: false, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 }, ...over })
-
-  it('names the person\'s proxy, and the tunnel they installed only when one is active', () => {
-    expect(card(buildNetworksView(facts({ nym: unused({}) })), 'nym')?.note).toBe('Nym is not in use: your tunnel is your own SOCKS5 address. Choose Nym under Tunnels in Settings to use it.')
-    expect(card(buildNetworksView(facts({ nym: unused({ alongside: 'Relay tunnel' }) })), 'nym')?.note).toBe('Nym is not in use: your tunnel is your own SOCKS5 address. Relay tunnel, the tunnel you installed, carries the sites that chose it. Choose Nym under Tunnels in Settings to use it.')
-  })
-
-  it('names the tunnel they installed on the card of a Nym that carries sites, too', () => {
-    const inUse = card(buildNetworksView(facts({ nym: { enabled: true, inUse: true, alongside: 'Relay tunnel', state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } })), 'nym')
-    expect(inUse?.does).toContain('Relay tunnel, the tunnel you installed, carries the sites that chose it.')
-  })
-
-  it('names the tunnel they installed when that is the default, never the proxy', () => {
-    const note = card(buildNetworksView(facts({ nym: unused({ instead: 'Relay tunnel, the tunnel you installed' }) })), 'nym')?.note
-    expect(note).toBe('Nym is not in use: your tunnel is Relay tunnel, the tunnel you installed. Choose Nym under Tunnels in Settings to use it.')
-    expect(note).not.toContain('SOCKS5')
-  })
-})
-
-describe('the Nym card of a private window that always goes through Nym', () => {
-  it('has its switch on and fixed, and says why', () => {
-    const held = card(buildNetworksView(facts({ nym: { enabled: true, held: true, inUse: true, state: { state: 'ready' }, tunnels: { connecting: 0, ready: 1 } } })), 'nym')
-    expect(held).toMatchObject({ on: true, disabled: true, status: 'Running' })
-    expect(held?.does).toContain('This private window always goes through Nym, so this switch cannot be changed.')
-    const other = card(buildNetworksView(facts()), 'nym')
-    expect(other?.disabled).toBe(false)
-    expect(other?.does).not.toContain('private window')
   })
 })
 

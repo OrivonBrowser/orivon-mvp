@@ -65,7 +65,7 @@ it('[app:ai-agent-composed-address-asks-whichever-provider-answers] [app:ai-agen
       await asked.waitForSelector('.q:not(.arming)')
       const said = await readQuestion(asked)
       check(`the question is about Swarm, shows the reference and the path in full and names who receives it (${JSON.stringify([said.title, said.detail])})`, said.title === 'Fetch this from the Swarm network?' && said.detail === `bzz://${composed}/note.txt` && said.message.includes('the Swarm network'))
-      check(`it names the agent by its name and its site, as any agent (${said.message.slice(0, 90)})`, said.message.startsWith(`${AGENT_NAME} from `) && said.message.includes('wrote this address itself') && !said.message.includes('comes with Orivon'))
+      check(`it names the agent by its name and its site, as any agent (${said.message.slice(0, 90)})`, said.message.startsWith(`${AGENT_NAME} from `) && said.message.includes('cannot tell whether you typed it') && !said.message.includes('comes with Orivon'))
       await delay(ABSENCE_SETTLE_MS)
       check('and the node someone else made is asked nothing while it is open', (await nodeAsked()).length === 0)
       await answerQuestion(app, 'Refuse')

@@ -1,5 +1,5 @@
 // A Gnosis Chain server of the person's own on this computer is read on this computer, whatever tunnel the nodes follow, and its key is in no status, log, process output or bug report preview. The browser
-// is wholly on Nym, with "Use tunnel to run network nodes" on, so the light client's reads of Orivon's servers go through the tunnel (the Nym module is the stand-in `e2e-app-routed-nym` uses, which
+// is wholly on Nym, with "Use tunnel to run network nodes" on, so the light client's reads of Orivon's servers go through the tunnel (the tunnel is the stand-in of `test/support/stand-in-tunnel.ts`, which
 // connects only to the names the spec lists and logs each connection it opens): the control reads Orivon's servers first and the stand-in logs and the counter behind it show the tunnel carried them. Then the person's
 // own servers, loopback addresses that carry a key in their path, are the ones asked; the fixtures answer at those paths, the tunnel opens no connection to this computer and Orivon's servers are not asked.
 //
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../../../../test/app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../../../../test/support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../../../../test/support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
@@ -53,10 +53,6 @@ it('reads the person\'s own Gnosis Chain server on this computer and not through
 
   const dir = mkdtempSync(join(tmpdir(), 'orivon-helios-tunnel-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   // The stand-in opens a connection for exactly the names of Orivon's Gnosis servers, to the counter; any other name or address is refused, and each connection it opens is a line of its log.
   const names = hostsOf([...GNOSIS_ENDPOINTS.executionRpcs, GNOSIS_ENDPOINTS.consensusRpc, ...GNOSIS_ENDPOINTS.checkpointBeaconApis])
   const logFile = join(dir, 'fake.log')
@@ -66,9 +62,9 @@ it('reads the person\'s own Gnosis Chain server on this computer and not through
   const tunnelled = (): string[] => readFileSync(logFile, 'utf8').split('\n').filter((line) => line.startsWith('tcp '))
 
   const { app, chrome } = await launchShell({
-    env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ORIVON_ETH_LIGHT_CLIENT: 'on', ...(await standInTunnel(configFile, { cleanups })).env },
     seedProfile: async (userDataDir: string) => {
-      writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'network.nym.enabled': true, 'network.tunnel.nodes': true } }))
+      writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'network.tunnel.nodes': true } }))
     }
   })
   cleanups.push(async () => { await Promise.all(sites.map(async (site) => { await site.close() })); await closeElectron(app) })

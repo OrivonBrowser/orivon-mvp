@@ -11,7 +11,7 @@ import { modelRow } from './row-view.js'
 import type { RowHandlers } from './row-view.js'
 import { keySheet, localSheet, planSheet } from './sheets.js'
 import type { Sheet, SheetContext } from './sheets.js'
-import { ADD_BUTTONS, FALLBACK_TITLE, FALLBACK_WORDS, MODELS_BLURB, NO_MODELS_HOW, NO_MODELS_TITLE, PAGE_TITLE, movedWords, refusedWords, removedWords } from './words.js'
+import { ADD_BUTTONS, FALLBACK_TITLE, FALLBACK_WORDS, MODELS_BLURB, MOVED_SEEN, NO_MODELS_HOW, NO_MODELS_TITLE, PAGE_TITLE, movedLines, movedWords, refusedWords, removedWords } from './words.js'
 
 type SheetName = keyof typeof ADD_BUTTONS
 
@@ -32,6 +32,8 @@ export class ModelsPane {
   private readonly answered = new Map<string, number>()
   private readonly buttons = h('div', { className: 'models-add', role: 'group' })
   private readonly notice = h('div', { className: 'banner info', role: 'status', hidden: true })
+  /** What the move of an earlier version's connections left to say, until the person has read it. */
+  private readonly moved = h('div', { className: 'models-moved', hidden: true })
   private readonly left = h('div', { className: 'banner error', role: 'alert', hidden: true })
   private readonly slot = h('div', { className: 'models-sheet' })
   private readonly empty = h('div', { className: 'empty-state', hidden: true }, h('strong', { textContent: NO_MODELS_TITLE }), h('p', { className: 'muted', textContent: NO_MODELS_HOW }))
@@ -48,7 +50,8 @@ export class ModelsPane {
     this.slot.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.stopPropagation(); this.dismissSheet() } })
     const head = h('div', { className: 'models-head' }, h('h1', { textContent: PAGE_TITLE }), h('p', { className: 'blurb', textContent: MODELS_BLURB }))
     const fallback = h('section', { className: 'models-fallback' }, h('label', { className: 'check' }, this.paid, h('span', { className: 'models-fallback-text' }, h('strong', { textContent: FALLBACK_TITLE }), h('span', { className: 'muted', textContent: FALLBACK_WORDS }))))
-    this.element = h('div', { className: 'models' }, head, this.buttons, this.notice, this.left, this.slot, this.empty, this.rows, fallback, this.live)
+    // The banner of the keys still to delete is wrapped: a test reads the page's notice as the banner that is its direct child.
+    this.element = h('div', { className: 'models' }, head, this.buttons, this.notice, this.moved, h('div', {}, this.left), this.slot, this.empty, this.rows, fallback, this.live)
     client.onState((state) => { this.apply(state) })
   }
 
@@ -197,6 +200,9 @@ export class ModelsPane {
         }
         if (entry !== undefined && this.rows.children[at] !== entry.element) this.rows.insertBefore(entry.element, this.rows.children[at] ?? null)
       })
+      const moved = movedLines(state.moved)
+      this.moved.hidden = moved.length === 0
+      this.moved.replaceChildren(...(moved.length === 0 ? [] : [h('div', { className: 'banner info', role: 'status' }, ...moved.map((line) => h('p', { textContent: line })), h('button', { className: 'btn', type: 'button', textContent: MOVED_SEEN, onclick: () => { void this.client.send({ type: 'movedSeen' }) } }))]))
       this.rows.hidden = models.length === 0
       this.empty.hidden = models.length !== 0
       this.paid.disabled = false

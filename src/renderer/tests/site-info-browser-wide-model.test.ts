@@ -89,8 +89,8 @@ describe('the rows of the whole browser\'s tunnel', () => {
     expect(row(model, 'nym')).toMatchObject({ on: false, state: { text: '' } })
     const down = browserListModel(withBrowser({ via: 'socks5', route: 'down' }), noView)
     expect(row(down, 'socks5')?.state).toEqual({ text: 'Your tunnel is not answering, so this browser\'s traffic is stopped.', down: true })
-    const nym = browserListModel(withBrowser({ via: 'nym', route: 'ok', nym: { state: 'ready' } }), noView)
-    expect(row(nym, 'nym')?.state.text).toContain('This browser\'s traffic goes through Nym.')
+    const nym = browserListModel(withBrowser({ via: 'nym', route: 'ok' }), noView)
+    expect(row(nym, 'nym')?.state.text).toContain('This browser\'s traffic goes through your tunnel.')
   })
 
   it('show the switch moved while the prompt is open, as the storage notice does for a site', () => {

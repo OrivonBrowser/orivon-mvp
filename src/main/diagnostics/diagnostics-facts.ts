@@ -5,6 +5,7 @@
 import type { X11Reading } from '../graphics/x11-vulkan.js'
 import { agentSummary } from './agent-summary.js'
 import type { AgentAsksReading, AgentModeReading } from './agent-summary.js'
+import { tunnelWord } from './tunnel-hook.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
 import type { BuiltInAgentReading } from './builtin-agent-reading.js'
@@ -96,7 +97,7 @@ export interface DisplayReading {
 
 /** One card of the Available networks popup, as it shows it: words and a flag, never an address or a message. */
 export interface NetworkReading {
-  /** Which card: `nym`, the name of a node a package of the build carries, or `installed` for any other node. */
+  /** Which card: `nym` for the tunnel kept under that key, the name of a node a package of the build carries, or `installed` for any other node. */
   readonly id: string
   /** The status word on its card: `Running`, `Starting`, `Syncing`, `Asleep`, `Off`, `Not running`, `Needs setup` or `Needs your OK`. */
   readonly status: string
@@ -108,7 +109,7 @@ export interface NetworkReading {
 
 /** One tunnel, as a report states it: a name the build knows, a switch, a fixed word and counts, never a site, an address or a reason. */
 export interface TunnelReading {
-  /** The name of a tunnel a package of the build carries or of the one the build runs itself, `proxy` for the person's own address, or `installed` for any other. */
+  /** The name of a tunnel a package of the build carries, `proxy` for the person's own address, or `installed` for any other. */
   readonly id: string
   readonly on: boolean
   /** One of `idle`, `connecting`, `ready`, `failing`, `off`, `missing`, `no-address`. */
@@ -366,7 +367,7 @@ const EARLIER_LIGHT_CLIENT_SWITCHES: readonly SettingKey[] = ['web3.lightClient'
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
-  'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
+  'network.route.kind', 'network.tunnel.everywhere',
   ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers') && !EARLIER_LIGHT_CLIENT_SWITCHES.includes(key))
 ]
 
@@ -374,7 +375,9 @@ export function reportedSettings (get: (key: SettingKey) => unknown): Record<str
   const values: Record<string, string | boolean | number> = {}
   for (const key of REPORTED_SETTINGS) {
     const value = get(key)
-    if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && SETTINGS[key].kind === 'int')) values[key] = value
+    // The default tunnel is a key, which can say which site a tunnel came from; a report has a word for it.
+    if (key === 'network.route.kind' && typeof value === 'string') values[key] = tunnelWord(value)
+    else if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && SETTINGS[key].kind === 'int')) values[key] = value
   }
   return values
 }
@@ -395,7 +398,7 @@ const seen = (counts: Readonly<Record<string, number>>): Record<string, number> 
 function integrationHostsStated (reading: IntegrationHostsReading): IntegrationHostsReading {
   const { lastSlept } = reading
   return {
-    hosts: reading.hosts.map(({ kind, background, source, state, route }) => ({ kind, background, source, state, route })),
+    hosts: reading.hosts.map(({ kind, background, source, state, route }) => ({ kind, background, source, state, route: tunnelWord(route) })),
     ...(lastSlept === undefined ? {} : { lastSlept: { kind: lastSlept.kind, freeMb: lastSlept.freeMb, lineMb: lastSlept.lineMb } }),
     owes: forgetOwedStated(reading.owes),
     ...(reading.programs === undefined || reading.programs.length === 0 ? {} : { programs: reading.programs.map(({ program, running, refused }) => ({ program, running, ...(refused === undefined ? {} : { refused }) })) })

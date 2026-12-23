@@ -40,7 +40,7 @@ export function foundRefusal (record: FoundDomain | undefined, via: SessionRoute
   if (record === undefined) return undefined
   if (record.state === 'off') return 'found-off'
   if (record.carrier.kind === 'socks5') return via === 'socks5' ? undefined : 'found-proxy'
-  return via !== undefined && via !== 'held' && via !== 'socks5' && via !== 'nym' && supplier === record.carrier.principal ? undefined : 'found-tunnel'
+  return via !== undefined && via !== 'held' && via !== 'socks5' && supplier === record.carrier.principal ? undefined : 'found-tunnel'
 }
 
 /** Whether a session on the tunnel `via` carries a name under `record`, with the integration that supplies that tunnel. */

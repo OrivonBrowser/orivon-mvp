@@ -240,7 +240,7 @@ describe('an installed facilitator: the planner and the executor agree on the ga
     }
   })
 
-  it('has no leg from a test network to reserve gas for: a declaration admits only the mainnet', () => {
-    expect(readDeclaredLegs(['swap:ETH@sepolia>USDC'])).toMatchObject({ ok: false, reason: 'form' })
+  it('has no leg from a test network to reserve gas for: a route that is signed admits only the mainnet', () => {
+    expect(readDeclaredLegs(['swap:ETH@sepolia>USDC'])).toMatchObject({ ok: false, reason: 'asset' })
   })
 })

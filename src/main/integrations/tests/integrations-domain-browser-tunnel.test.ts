@@ -6,7 +6,8 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { BrowserTunnelFacts, PageList } from '../page-rows.js'
 import type { Integration } from '../../../contracts/index.js'
 import { setState } from '../../../integrations/registry-edit.js'
-import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
+import { SOCKS5_ID } from '../builtins/tunnels.js'
+import { keepTunnelKey } from '../../route/tunnel-keys.js'
 import { builtIn, installed, profile } from './support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }
@@ -41,10 +42,10 @@ describe('the integrations domain: which tunnel it shows as the default', () => 
   /** What the health reader says of a row that is not the one in use, so the list's states show in the health words. */
   const inUse = (row: { readonly state: string }): { readonly status: 'working' } | { readonly status: 'off', readonly reason: string } => row.state === 'idle' ? { status: 'off', reason: 'Not the one in use' } : { status: 'working' }
 
-  /** The three tunnels, with the installed one switched on in the registry, listed with the default tunnel the setting names. */
+  /** The two tunnels, with the installed one switched on in the registry, listed with the default tunnel the setting names. */
   async function shown (kind: BrowserTunnelFacts['kind'], extra: { readonly useTunnel?: (ref: { id: string, key: string }) => Promise<DomainReply> } = {}) {
     const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-    service.seedBuiltIns([builtIn('nym', 'tunnel', 'browser', { id: NYM_ID }), builtIn('socks5', 'tunnel', 'browser', { id: SOCKS5_ID })])
+    service.seedBuiltIns([builtIn('socks5', 'tunnel', 'browser', { id: SOCKS5_ID })])
     service.install(installed(TUNNEL, 'browser'))
     service.change((rows) => setState(rows, TOR, 'on'))
     const domain = integrationsDomain({ service, modules: [], remove: async () => ({ ok: false, reason: 'unknown' }), browserTunnel: () => ({ everywhere: true, kind }), healthOf: inUse, ...extra })
@@ -53,14 +54,15 @@ describe('the integrations domain: which tunnel it shows as the default', () => 
   }
 
   it('is the row the setting names, whatever the registry holds, and the others offer Make default', async () => {
-    expect((await shown('nym')).rows).toEqual([`${NYM_ID}:on:working`, `${SOCKS5_ID}:idle:off`, `https://site.example#tor:idle:working`])
-    expect((await shown('socks5')).rows).toEqual([`${NYM_ID}:idle:off`, `${SOCKS5_ID}:on:working`, `https://site.example#tor:idle:working`])
-    expect((await shown('integration')).rows).toEqual([`${NYM_ID}:idle:off`, `${SOCKS5_ID}:idle:off`, `https://site.example#tor:on:working`])
+    expect((await shown('socks5')).rows).toEqual([`${SOCKS5_ID}:on:working`, `https://site.example#tor:idle:working`])
+    expect((await shown('integration')).rows, 'nothing says which tunnel an earlier build meant, so no row is the default').toEqual([`${SOCKS5_ID}:idle:off`, `https://site.example#tor:idle:working`])
+    keepTunnelKey('integration:https://site.example#tor', 'integration')
+    expect((await shown('integration')).rows).toEqual([`${SOCKS5_ID}:idle:off`, `https://site.example#tor:on:working`])
   })
 
   it('hands a press of Make default on a tunnel of the whole browser to the one writer of the default tunnel, and any other row to the registry', async () => {
     const pressed: string[] = []
-    const { domain } = await shown('nym', { useTunnel: async (ref) => { pressed.push(ref.id); return { ok: true } } })
+    const { domain } = await shown('socks5', { useTunnel: async (ref) => { pressed.push(ref.id); return { ok: true } } })
     expect(await domain.handle({ type: 'makeDefault', id: SOCKS5_ID, key: 'browser' }, caller)).toEqual({ ok: true })
     expect(pressed).toEqual([SOCKS5_ID])
   })

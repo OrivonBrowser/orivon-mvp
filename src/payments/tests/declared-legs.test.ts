@@ -24,6 +24,8 @@ describe('the routes an integration declares', () => {
     expect(why('swap ETH to USDC')).toBe('form')
     expect(why('swap:ETH>')).toBe('form')
     expect(why('transfer:ETH>USDC')).toBe('mechanism')
+    expect(why('swap:ETH@sepolia>USDC@sepolia')).toBe('asset')
+    expect(why('transfer:ETH@nowhere>ETH@nowhere')).toBe('asset')
     expect(why('lightning:ETH>USDC')).toBe('mechanism')
     expect(why('atomic-swap:BTC>XMR')).toBe('asset')
     expect(why('swap:ETH>LN')).toBe('mechanism')
@@ -35,10 +37,12 @@ describe('the routes an integration declares', () => {
     expect(why('swap:USDC>USDC')).toBe('same')
   })
 
-  it('admits no route on a test network, so a calls leg of an installed row always pays its network fee in the Ether of the mainnet', () => {
+  it('admits a route on a test network for a transfer alone, so a calls leg of an installed row always pays its network fee in the Ether of the mainnet', () => {
     const why = (text: string): string => { const read = readDeclaredLeg(text); return read.ok ? 'ok' : read.reason }
-    expect(why('swap:ETH@sepolia>USDC')).toBe('form')
-    expect(why('swap:ETH@hoodi>USDC@hoodi')).toBe('form')
+    expect(why('swap:ETH@sepolia>USDC')).toBe('asset')
+    expect(why('lightning:ETH@sepolia>LN')).toBe('asset')
+    expect(why('transfer:ETH@sepolia>ETH@sepolia')).toBe('ok')
+    expect(why('swap:ETH@hoodi>USDC@hoodi')).toBe('asset')
     const read = readDeclaredLeg('swap:USDC>DAI')
     expect(read.ok && read.leg.from.code).toBe('ETH_0_1')
     expect(read.ok && read.leg.from.asset).not.toContain('@')

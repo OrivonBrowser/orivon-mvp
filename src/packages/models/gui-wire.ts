@@ -3,6 +3,7 @@
 // value and checks every ask again. A key travels once, in `add`, and no answer or push carries one, an address or a token.
 
 import type { Billing, EffortLevel } from '../../standards/llm/model-types.js'
+import type { TiedChoice } from './carry-wire.js'
 import type { ConnectionKind } from './engine/connection-kinds.js'
 
 export type { Billing, ConnectionKind, EffortLevel }
@@ -83,8 +84,17 @@ export type SignInState =
   | { readonly status: 'done' }
   | { readonly status: 'failed', readonly words: string }
 
+/** What the move of the connections an earlier version kept leaves to say, by the names the person gave. */
+export interface MoveNotes {
+  /** Those left off, since they bill for each call and the Claude plan was asked before them. */
+  readonly off: readonly string[]
+  /** The integrations that asked one connection alone, and now ask every one of the package. */
+  readonly tied: readonly TiedChoice[]
+}
+
 export interface ModelsState {
   readonly rows: readonly ConnectionRow[]
+  readonly moved: MoveNotes
   readonly kinds: readonly KindChoice[]
   /** Whether a plan can be signed in to here. */
   readonly canSignIn: boolean
@@ -116,6 +126,8 @@ export type ModelsAsk =
   /** Lets calls through a connection whose plan was spent before the next probe is due. */
   | { readonly id: string, readonly type: 'resume', readonly connection: string }
   | { readonly id: string, readonly type: 'paid', readonly on: boolean }
+  /** The person has read what the move left to say. */
+  | { readonly id: string, readonly type: 'movedSeen' }
   /**
    * Starts the ChatGPT plan's sign-in: the answer's `state.signIn` holds the address to open, which the page offers as a link for the person to press. With `connection`, signs that one in again.
    * How it ends arrives in a pushed state.

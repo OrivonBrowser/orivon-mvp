@@ -8,7 +8,6 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { endHostsOnMove } from '../../integration-host/host-moves.js'
 import type { IntegrationChannel } from '../../integration-host/channel.js'
 import { TUNNEL_HOLDS } from '../../integration-host/tunnel-holds.js'
-import type { NymSubsystem } from '../../route/nym-subsystem.js'
 import { createRouteService } from '../../route/route-service.js'
 import type { ProxySettings } from '../../route/route-service.js'
 import { RouteStore } from '../../route/route-store.js'
@@ -18,7 +17,6 @@ import { createIntegrationProvider } from '../integration-provider.js'
 
 const SITE = 'https://nodes.example'
 const HOST = integrationPrincipal(SITE, 'btc') ?? ('' as Principal)
-const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 1, secret: 's' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
 const never = new AbortController().signal
 const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
 
@@ -33,11 +31,11 @@ function world (options: { readonly everywhere?: boolean, readonly nodes?: boole
   let nodes = options.nodes ?? false
   const listeners = new Set<(change: { readonly key: string }) => void>()
   const read: ProxySettings = {
-    get: ((key: string) => key === 'network.route.kind' ? 'socks5' : key === 'network.route.proxy' ? '127.0.0.1:9050' : key === 'network.nym.enabled' ? true : key === 'network.nym.privacy' ? 'balanced' : key === 'network.tunnel.everywhere' ? everywhere : nodes) as ProxySettings['get'],
+    get: ((key: string) => key === 'network.route.kind' ? 'socks5' : key === 'network.route.proxy' ? '127.0.0.1:9050' : key === 'network.tunnel.everywhere' ? everywhere : nodes) as ProxySettings['get'],
     onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
   }
   const routes = createRouteService({
-    store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: everywhere, savedNodes: nodes, nym: FAKE_NYM,
+    store: new RouteStore(null), savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: everywhere, savedNodes: nodes,
     integrationBroker: () => ({ revokeIntegrations: async () => {} }),
     nodeHost: (principal) => principal === HOST,
     electron: { isApp: () => false, broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }

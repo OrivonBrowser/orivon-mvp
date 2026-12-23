@@ -1,4 +1,4 @@
-// Wires the Available networks source to the live things: the registry's node rows with their health and their hosts' processes, the Nym tunnel and Electron's process metrics,
+// Wires the Available networks source to the live things: the registry's node rows with their health and their hosts' processes, and Electron's process metrics,
 // and tells diagnostics where to read the cards' state for a report. The decisions are networks-source.ts's, node-rows.ts's and networks-view.ts's.
 
 import { app } from 'electron'
@@ -14,10 +14,10 @@ import { typeWords } from '../integrations/install-refusals.js'
 import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { GRANTS_FILE } from '../integrations/stored-file.js'
 import { nodeRowsOf } from './node-rows.js'
-import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
+import { tunnelSourceFor } from './tunnel-watch.js'
 import { setState } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
-import { describeTunnels, tunnelFactsFor, tunnelReadingsOf, tunnelsInUse } from '../route/route-domain.js'
+import { describeTunnels, reportedTunnel, tunnelFactsFor, tunnelReadingsOf, tunnelsInUse } from '../route/route-domain.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
 
@@ -81,11 +81,11 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
         return () => { for (const stop of stops) stop?.() }
       }
     },
-    settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },
+    settings: { get: (key) => settings.get(key), onChange: (listener) => settings.onChange(listener) },
     nodesThroughTunnel: nodesRunThroughTunnel,
-    nym: nymSourceFor(ctx),
     installedTunnels: {
-      list: () => tunnelsInUse(describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] }), ctx.routes?.hub.kindsInUse() ?? []),
+      // The one the setting names counts as in use while it is off too: its card stays, to say its sites are stopped and to switch it on again.
+      list: () => tunnelsInUse(describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] }), [...ctx.routes?.hub.kindsInUse() ?? [], settings.get('network.route.kind')]),
       use: (tunnel, on) => tunnel.row !== undefined && (ctx.integrations?.change((entries) => setState(entries, { id: tunnel.row as string, key: BROWSER_SCOPE }, on ? 'on' : 'off')).ok ?? false)
     },
     tunnel: tunnelSourceFor(ctx),
@@ -102,10 +102,10 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     },
     metrics: readMetrics
   })
-  setTunnelReader(() => tunnelReadingsOf(describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] }), carried))
-  // A report names a card by what the build knows of it: Nym, a node a package of the build carries by its name, any other installed node only as installed.
+  const tunnels = () => describeTunnels({ ...tunnelFactsFor(ctx, settings), referenced: () => ctx.routes?.hub.kindsInUse() ?? [] })
+  setTunnelReader(() => tunnelReadingsOf(tunnels(), carried), (key) => reportedTunnel(tunnels().find((tunnel) => tunnel.key === key), carried))
+  // A report names a card by what the build knows of it: a node a package of the build carries by its name, any other installed node only as installed.
   setNetworkReader(() => source.states().map((state) => {
-    if (state.id === 'nym') return state
     const row = ctx.integrations?.entries().find((entry) => entry.id === state.id)
     return { ...state, id: row !== undefined && carried(row.origin) ? row.name : 'installed' }
   }))

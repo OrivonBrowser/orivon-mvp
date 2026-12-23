@@ -10,6 +10,7 @@ import { createModelHealth } from '../../integration/model-health.js'
 import { createPlan } from '../../integration/plan-adapter.js'
 import type { PlanPort } from '../../integration/plan-port.js'
 import { factsOf } from '../../integration/report.js'
+import { createMoveRecord } from '../../integration/move-notes.js'
 import { createModelService } from '../../integration/service.js'
 import { createRemovals } from '../../integration/removals.js'
 import { memoryText } from '../../integration/tests/support.js'
@@ -45,7 +46,7 @@ function rig (over: Over = {}) {
   const usage = createUsageRecord({ kept, now: () => NOW })
   const plan: PlanPort | undefined = over.plan === false ? undefined : made
   const removals = createRemovals({ kept, keys, listed: (id) => store.get(id) !== undefined, ...(plan === undefined ? {} : { plan }) })
-  const shared = { engine, store, keys, removals, health, usage, fetchFor: () => async () => new Response('{}'), ...(plan === undefined ? {} : { plan }) }
+  const shared = { engine, store, keys, removals, health, usage, moved: createMoveRecord({ kept, store }), fetchFor: () => async () => new Response('{}'), ...(plan === undefined ? {} : { plan }) }
   const service = createModelService({ ...shared, now: () => NOW, changed: () => {} })
   /** Starts a sign-in and, unless the answer is silent, sends the browser back to the listener as the person approving does. Resolves with how it ended. */
   async function signIn (id?: string): Promise<ReturnType<typeof service.signInState>> {

@@ -19,6 +19,7 @@ import { btcPricedRate, btcRateInBounds, ethFeesInBounds } from '../../payments/
 import type { EthFees } from '../../payments/fees.js'
 import { gasReserve } from '../../payments/gas-reserve.js'
 import { ETHEREUM_CODE, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
+import { paysByRate, transferLeg, transferTargetOf } from '../../payments/facilitators/transfer.js'
 import { networkFeeOf } from '../../payments/network-fee.js'
 import type { Leg, LegFee, Mechanism, NetworkCost, QuotedLeg } from '../../payments/types.js'
 import { assetKey, sameAsset, sameContracts } from '../../payments/types.js'
@@ -72,6 +73,9 @@ export function createChannelMemory (now: () => number): ChannelMemory {
     steps: (key) => get(prepared, key)
   }
 }
+
+/** The one step of a transfer: the browser holds the amount, the asset and the payee already, so it says nothing but its kind. */
+const isTransferStep = (steps: unknown): boolean => Array.isArray(steps) && steps.length === 1 && record(steps[0])?.['kind'] === 'transfer' && Object.keys(steps[0] as object).length === 1
 
 /**
  * What identifies a quote: the facilitator, the fields `prepare` is handed back, and the contracts the quote named, so the amounts the person saw and the contracts the leg was
@@ -220,19 +224,24 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
       reads.push(read.quoted)
     }
     // A going fee that cannot be read, or that the browser would not pay, leaves nothing to reserve and no leg to offer: the direct transfer hides a route the same way. Each fee is read only for an answer that pays it.
-    const fees = deps.ethereumFees === undefined || !reads.some((read) => read.shape === 'calls') ? undefined : await deps.ethereumFees(signal).catch((): null => null)
+    const byRate = (read: QuotedWire): boolean => read.shape === 'transfer' ? paysByRate(read.leg.from) : read.shape === 'deposit'
+    const fees = deps.ethereumFees === undefined || reads.every(byRate) ? undefined : await deps.ethereumFees(signal).catch((): null => null)
     if (fees !== undefined && !ethFeesInBounds(fees)) throw new FeeUnreadable()
-    const rate = deps.bitcoinFeeRate === undefined || !reads.some((read) => read.shape === 'deposit') ? undefined : await deps.bitcoinFeeRate(signal).catch((): null => null)
+    const rate = deps.bitcoinFeeRate === undefined || !reads.some(byRate) ? undefined : await deps.bitcoinFeeRate(signal).catch((): null => null)
     if (rate !== undefined && !btcRateInBounds(rate)) throw new FeeUnreadable()
-    return reads.map((read) => {
-      const { leg, ...memo } = read
+    return reads.flatMap((read) => {
+      const { leg: answered, ...memo } = read
+      // The browser sends a transfer itself, so one it cannot price is not offered.
+      const leg = read.shape === 'transfer' ? transferLeg(answered, fees ?? undefined, rate ?? undefined) : answered
+      if (leg === undefined) return []
       deps.memory.remember(legKey(self.id, leg), memo, leg.expiresAt)
       // A leg that no longer says which contracts it was quoted with is found by the rest. While a quote of it is remembered, one that names other contracts does not replace it.
       const { contracts: _named, ...unnamed } = leg
       const first = deps.memory.recall(legKey(self.id, unnamed))
       if (first === undefined || sameContracts(first.contracts, memo.contracts)) deps.memory.remember(legKey(self.id, unnamed), memo, leg.expiresAt)
-      const network = networkOf(read, fees, rate)
-      return network === undefined ? leg : { ...leg, network, networkFee: networkFeeOf(network, leg.from) }
+      // A transfer's fee is the network's already (`transferLeg`); any other leg states what the network charges beside what it takes itself.
+      const network = read.shape === 'transfer' ? undefined : networkOf(read, fees, rate)
+      return [network === undefined ? leg : { ...leg, network, networkFee: networkFeeOf(network, leg.from) }]
     })
   }
 
@@ -261,6 +270,11 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
   async function checkDestination (leg: Leg, destination: string, signal: AbortSignal | undefined): Promise<string | undefined> {
     if (!usable()) return 'the facilitator is not on'
     const memo = await memoOf(leg, signal)
+    // The browser sends a transfer, so where it may go is its own rule and holds whatever the integration answers.
+    if (memo.shape === 'transfer') {
+      const found = transferTargetOf(leg.from, destination)
+      if (!found.ok) return found.words
+    }
     let answer: Record<string, unknown> | undefined
     try {
       answer = record(await ask('check', [wireLeg(quotedOf(leg), memo), destination], signal))
@@ -303,7 +317,15 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     }
     let target: string
     let deposit: PreparedLeg['deposit']
-    if (memo.shape === 'deposit') {
+    if (memo.shape === 'transfer') {
+      const found = transferTargetOf(leg.from, details.destination)
+      if (!found.ok) throw new PayeeRefused('a transfer to this payee is not made')
+      if (!isTransferStep(answer.steps)) return refuse('answered steps that are not one transfer')
+      if (input !== leg.input || output !== leg.output) return refuse('answered a transfer of another amount than was asked')
+      // Nothing of the answer is carried: the leg keeps the fee it was priced at, and the target is the browser's own.
+      deps.memory.keep(stepsKey(key, details.destination), { ...memo, steps: answer.steps }, leg.expiresAt)
+      return { input: leg.input, output: leg.output, fee: leg.fee, target: found.target }
+    } else if (memo.shape === 'deposit') {
       const read = readDeposit(answer.steps, { input, memoBytes: memo.memoBytes, feeRate: memo.feeRate, now: deps.now() })
       if (!read.ok) return refuse(DEPOSIT_WORDS[read.reason])
       if (answer.target !== read.deposit.to) return refuse(DEPOSIT_WORDS['deposit-address'])

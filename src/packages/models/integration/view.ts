@@ -8,6 +8,7 @@ import type { ModelConnection } from './connection.js'
 import type { KeyStore } from './key-store.js'
 import { choiceView } from './model-choice.js'
 import type { ModelHealth } from './model-health.js'
+import type { MoveRecord } from './move-notes.js'
 import type { PlanPort } from './plan-port.js'
 import type { Removals } from './removals.js'
 import type { ModelService } from './service.js'
@@ -21,6 +22,7 @@ export interface ViewDeps {
   readonly health: ModelHealth
   readonly usage: UsageRecord
   readonly plan?: PlanPort
+  readonly moved: MoveRecord
 }
 
 /** The kinds the connect sheets offer: a sign-in is no kind to add. */
@@ -67,6 +69,7 @@ export async function modelsState (deps: ViewDeps, service: Pick<ModelService, '
   }))
   return {
     rows,
+    moved: deps.moved.notes(),
     kinds: kindChoices(deps.engine.kinds),
     canSignIn: deps.plan !== undefined,
     ...(deps.plan === undefined ? {} : { signInWords: deps.plan.words }),

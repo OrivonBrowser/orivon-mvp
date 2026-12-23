@@ -48,10 +48,10 @@ describe('an older profile', () => {
     expect(written(folder).tunnels).toEqual({ integration: ACTIVE })
   })
 
-  it('records that there was none, so a tunnel switched on later keeps a key of its own', () => {
+  it('records that there was none, so what was kept under the shared key is no later tunnel\'s', () => {
     const folder = profile(null)
     new RouteStore(join(folder, 'routes.json')).entries()
-    expect(written(folder).tunnels).toEqual({})
+    expect(written(folder).tunnels).toEqual({ integration: 'integration:none' })
   })
 
   it('records that the shared key is no tunnel\'s where tunnels are listed with none active, so none of them is handed what was kept under it', () => {
@@ -60,25 +60,16 @@ describe('an older profile', () => {
     expect(written(folder).tunnels).toEqual({ integration: 'integration:none' })
   })
 
-  it('writes down the first tunnel given what is kept under the shared key, so a later start gives it no other', () => {
+  it('gives what is kept under the shared key to no tunnel that is added afterwards, at any later start', () => {
     const folder = profile(null)
     const path = join(folder, 'routes.json')
-    const store = new RouteStore(path)
-    store.entries()
-    store.recordShared(IDLE)
-    expect(written(folder).tunnels).toEqual({ integration: IDLE })
-    new RouteStore(path).recordShared(ACTIVE)
-    expect(written(folder).tunnels).toEqual({ integration: IDLE })
-  })
-
-  it('writes down nothing where nothing is kept under the shared key', () => {
-    const folder = profile(null)
-    const path = join(folder, 'routes.json')
-    writeFileSync(path, JSON.stringify({ ...written(folder), via: {}, apartIntegration: [] }))
-    const store = new RouteStore(path)
-    store.entries()
-    store.recordShared(IDLE)
-    expect(written(folder).tunnels).toEqual({})
+    new RouteStore(path).entries()
+    for (const principal of [IDLE, ACTIVE]) {
+      mkdirSync(join(folder, 'integrations'), { recursive: true })
+      writeFileSync(join(folder, 'integrations', 'installed.json'), JSON.stringify({ version: 1, entries: [{ type: 'tunnel', state: 'on', principal }] }))
+      new RouteStore(path).entries()
+      expect(written(folder).tunnels).toEqual({ integration: 'integration:none' })
+    }
   })
 
   it('asks again at the next start when the list of integrations cannot be read', () => {

@@ -40,3 +40,37 @@ Why the code here has its shape. Read it only when changing one of these decisio
 ## The name-call log line
 
 The sheet of a declared name-system call writes one line to the log, in fixed words with no name, key, value or address: `[wallet] name call <shape> by <integration id>: now <proven|unproven|unread|none>, code <proven|unproven>`, or `[wallet] name call not read: <why>` when the declaration was not read. It says nothing of what the list of published addresses held, because that list is the site's own and the line is not.
+
+**A mark this build cannot read is not a mark that is not set.** A switch-off that cannot be read must never be taken for one that was not made, or the site would
+connect again without a question and the next save would drop it for good. `connections.json` is read record by record (`../integrations/kept-list.ts`; a leading byte-order mark
+is dropped, as in every file `../integrations/stored-file.ts` reads): a record it cannot read stays in the file as written, in its place, through every save, with the keys
+of a record it can read that it does not know and the members of the file it does not know; it is never a connection of the person's and it grants nothing. A switch-off made
+now for the caller such an item names is written as a record beside the item, so a build that can read the item finds two records of the caller and code: one is read (the last of a
+caller and code the file repeats) and the other is a repeat, kept and not taken for an answer, and both keep the site's marks unknown. The mark is not lost, since a set-aside adds the
+marks of a repeat to the record that is read. `marksUnknown(principal)` is true when the file as a whole was not read, when a kept item names the site (or the same integration of it),
+when the record of the site (or that integration) carries a key this build does not know, which may hold a switch-off, and for every site when a kept item names none that
+can be told (the origin is read in any spelling the registry would give it) or when the file itself has a member this build does not know, which a later build may have used to
+pause a site. While it is true nothing for that site is silent and nothing is remembered: the wallet's
+offer is not silent, and the question has no Allow on this site, whether the offer arrived, was late or failed; with no wallet published the same holds for every site
+(`connect-hook.ts`). A kept item that this build could read all the same (a repeat of a caller and code, one past the most it holds) is kept the same way, for its marks may
+differ from the record's. A Delete or Clear data removes a kept item that names what it forgets, and an item that names nothing that can be told stays.
+
+**What is kept and not used is shown, and leaves only on the person's say.** The Connections view lists what the file holds that this build does not use (`Connections.unread`, in
+main's words: the site each item may stand for and why it is not used, the first twenty and a count): the items kept as written, each record with a key it does not know, and
+the members of the file it does not know as one item. It says which sites are not connected on their own because of them, every site when an item names none that can be told or
+the file has a member it does not know; a connection already remembered stays, since a remembered grant is not asked. `connections.setAside` asks a question with a double press and,
+on the second, makes `connections.set-aside-<time>.json` beside the file, puts it on disk and reads it back against the file (a copy that is not the file is taken away again and
+nothing is written), and only then writes the file without the kept items, the unknown keys and the unknown members, after adding the switch-offs a kept item held that this build
+can read to the record of its caller and code; the view says where the copy is, and lists the copies beside the file (`copies()`, the set-aside ones and the ones made when a file
+was found not to be read, the last ten of each kind) for as long as they stand. A file that is not one it reads at all (not JSON, another version, no list, too large, unreadable) is left as it is, every
+site's marks are unknown and a switch-off lasts until Orivon restarts: the report and the Connections view say so, and the same button copies the file and starts a new one from
+what was switched off since the start. A file that cannot be copied is not set aside: the reason is said and nothing changes. A Delete of a site and Clear data
+meet a file that is not read by writing the forget down beside it (`ConnectionsOwed`) and forgetting the address choices, a store of their own, at once; the connections
+are forgotten from the file at the first start that reads it, with the address choices left alone, because one the person made after the Delete is theirs. Each entry carries the time it was written
+down, and a forget takes only the records made at or before it (a connection always takes a new time, and a switch-off lives in the record of its connection), so one that is made again, because a payment's
+write did not land or the entry could not be taken off the list, takes nothing made since; a payment that is made but not taken off, and an entry that could not be dropped, are noted in the report. An
+entry names the principals of one origin's integrations once. The list is dropped, with a log
+line and a report note, by the set-aside of the whole file, since a connection made after it would be taken out with the old ones, and by a Clear data of every site that reads the file; a start that finds no file keeps it for a file put back, and the time spares what was made since. The Delete says in a sentence of its own what was forgotten and what is left for that start; a forget that could not be written down is `ConnectionsNotRead`, and the
+Delete says that deleting again cannot help until the file is set aside. A file written is never larger
+than a start reads (`maxFileBytes`): past it the oldest records that carry no switch-off and no unknown key go first, and when switch-offs and kept items alone would fill it nothing
+is written, the change holds for the run, and the report and the Connections view say so.

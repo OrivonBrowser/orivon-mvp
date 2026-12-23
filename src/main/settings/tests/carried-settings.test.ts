@@ -44,7 +44,7 @@ describe('the keys a carry may name', () => {
 
   it('refuses the two settings the registry keeps for its own migrations', () => {
     const packet = carrying({ setting: 'web3.scoreProvider', to: 'page' }, { setting: 'web3.loadOrder', to: 'page' }, { from: 'row', declaration: 'page', record: 'fixture', setting: { key: 'web3.loadOrder', when: 'x', mode: 'on' } })
-    expect(carriedKeysOf([packet])).toEqual({ rows: new Set(), pages: new Set() })
+    expect(carriedKeysOf([packet])).toEqual({ rows: new Set(), pages: new Set(), doors: new Set() })
   })
 
   it('refuses a key two pages are lent, in one packet or in two, and leaves a key named once', () => {
@@ -55,13 +55,21 @@ describe('the keys a carry may name', () => {
 
   it('refuses a key that both switched a row and is lent to a page, so the page is not given what the row\'s move reads', () => {
     const packet = carrying({ from: 'row', declaration: 'page', record: 'fixture', setting: { key: 'earlier.both', when: 'off', mode: 'off' } }, { setting: 'earlier.both', to: 'page' })
-    expect(carriedKeysOf([packet])).toEqual({ rows: new Set(), pages: new Set() })
+    expect(carriedKeysOf([packet])).toEqual({ rows: new Set(), pages: new Set(), doors: new Set() })
     expect(rowCarriesOf([packet]).map((carry) => carry.setting)).toEqual([undefined])
   })
 
   it('leaves a row\'s setting only while it is an accepted one', () => {
     expect(rowCarriesOf([PACKET]).map((carry) => carry.setting?.key)).toEqual(['earlier.row-switch', 'earlier.row-switch', undefined])
     expect(rowCarriesOf([carrying({ from: 'row', declaration: 'page', record: 'fixture', setting: { key: 'web3.scoreProvider', when: 'x', mode: 'off' } })]).map((carry) => carry.setting)).toEqual([undefined])
+  })
+})
+
+describe('a setting a package\'s own door reads', () => {
+  it('is kept in the file until the door drops it, and never a setting of this build, one the registry keeps, or a key lent or switching a row', () => {
+    expect(carriedSettingsOf([carrying({ keeps: 'earlier.door-switch' })])).toEqual(['earlier.door-switch'])
+    const packet = carrying({ keeps: 'appearance.theme' }, { keeps: 'web3.loadOrder' }, { keeps: 'earlier.lent' }, { setting: 'earlier.lent', to: 'page' }, { keeps: 'earlier.row' }, { from: 'row', declaration: 'page', record: 'fixture', setting: { key: 'earlier.row', when: 'off', mode: 'off' } })
+    expect([...carriedKeysOf([packet]).doors]).toEqual([])
   })
 })
 

@@ -13,11 +13,11 @@ import type { ShellServices } from '../shell/shell-services.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-render.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import { defaultTunnelRow, kindOfTunnelId } from '../integrations/builtins/tunnels.js'
+import { INTEGRATION_DIAL_BUDGET_MS } from './integration-tunnel-server.js'
 import type { IntegrationTunnelEndpoint } from './integration-tunnel-server.js'
-import type { NymTestResult, NymState } from './nym-status.js'
 import type { RouteSwitch } from './route-switch.js'
 import type { TunnelKind } from './route-state.js'
-import { SOCKS5_KEY, defaultTunnelOfBuild, tunnelKeyOf } from './tunnel-keys.js'
+import { SOCKS5_KEY, tunnelKeyOf } from './tunnel-keys.js'
 import type { TunnelState, TunnelView } from './tunnel-view.js'
 
 /** A tunnel as the pages draw it. */
@@ -40,14 +40,9 @@ export interface TunnelFacts {
   readonly kind: () => TunnelKind
   /** How many connections the tunnel integration of `principal` carries now. */
   readonly connections?: (principal: string) => number
-  /** The state of a tunnel the browser's own build runs, which has no health of its row to read. */
-  readonly builtIn?: (key: TunnelKind) => { readonly state: TunnelState, readonly reason?: string, readonly connections: number } | undefined
   /** The keys a site, an app or a tab is set to: one with no tunnel is listed as missing. */
   readonly referenced?: () => readonly TunnelKind[]
 }
-
-/** How the state of the tunnel the build runs itself reads on a page. */
-const BUILT_IN_STATE: Readonly<Record<NymState['state'], TunnelState>> = { off: 'idle', idle: 'idle', connecting: 'connecting', ready: 'ready', failed: 'failing', unavailable: 'off' }
 
 /** The facts from the live browser, read at each ask: one that is not there yet (the routes, the hosts) reads as nothing. */
 export function tunnelFactsFor (ctx: Pick<SubsystemContext, 'integrations' | 'integrationHealth' | 'integrationHost' | 'routes'>, settings: ShellServices['settings']): TunnelFacts {
@@ -57,12 +52,6 @@ export function tunnelFactsFor (ctx: Pick<SubsystemContext, 'integrations' | 'in
     proxy: () => settings.get('network.route.proxy'),
     kind: () => settings.get('network.route.kind'),
     connections: (principal) => ctx.integrationHost?.tunnelConnections(principal) ?? 0,
-    builtIn: (key) => {
-      const built = ctx.routes?.nym
-      if (key !== defaultTunnelOfBuild() || built === undefined) return undefined
-      const now = built.state()
-      return { state: BUILT_IN_STATE[now.state], ...('reason' in now && now.reason !== undefined ? { reason: now.reason } : {}), connections: built.tunnels().ready }
-    }
   }
 }
 
@@ -74,7 +63,7 @@ type Status = Pick<TunnelDescription, 'state' | 'reason' | 'connections' | 'stri
 function statusOf (row: IntegrationEntry, key: TunnelKind, facts: TunnelFacts): Status {
   if (row.state === 'off') return { state: 'off', connections: 0 }
   if (key === SOCKS5_KEY) return { state: facts.proxy().trim() === '' ? 'no-address' : 'idle', connections: 0 }
-  if (row.builtIn) return facts.builtIn?.(key) ?? { state: 'idle', connections: 0 }
+  if (row.builtIn) return { state: 'idle', connections: 0 }
   const health = facts.healthOf?.(row)
   const connections = row.principal === undefined ? 0 : facts.connections?.(row.principal) ?? 0
   switch (health?.status) {
@@ -107,13 +96,19 @@ export function tunnelsInUse (tunnels: readonly TunnelDescription[], used: reado
   return tunnels.filter((tunnel) => tunnel.installed && (tunnel.isDefault || used.includes(tunnel.key)))
 }
 
+/** What a report calls a tunnel, whatever part of it speaks of one: see `tunnelReadingsOf`. A key nothing is listed for is `installed`. */
+export function reportedTunnel (tunnel: TunnelDescription | undefined, carried: (origin: string | undefined) => boolean): string {
+  if (tunnel?.key === SOCKS5_KEY) return 'proxy'
+  return tunnel !== undefined && (!tunnel.installed || carried(tunnel.from)) ? tunnel.name : 'installed'
+}
+
 /**
  * The tunnels as a report states them. A tunnel is named only as the build knows it: by name when a package of the build carries it (`carried`, by the site it came from) or the build runs it, `proxy` for the
  * person's own address, and `installed` for any other: never by the site it came from or what it says of itself.
  */
 export function tunnelReadingsOf (tunnels: readonly TunnelDescription[], carried: (origin: string | undefined) => boolean): ReadonlyArray<{ readonly id: string, readonly on: boolean, readonly state: string, readonly connections: number, readonly strikes: number }> {
   return tunnels.map((tunnel) => ({
-    id: tunnel.key === SOCKS5_KEY ? 'proxy' : !tunnel.installed || carried(tunnel.from) ? tunnel.name : 'installed',
+    id: reportedTunnel(tunnel, carried),
     on: tunnel.state !== 'off' && tunnel.state !== 'missing',
     state: tunnel.state,
     connections: tunnel.connections,
@@ -123,8 +118,8 @@ export function tunnelReadingsOf (tunnels: readonly TunnelDescription[], carried
 
 /** Where a tunnel's test connects: one address everybody knows, so the test says whether the tunnel carries a connection and nothing about the person. */
 const TEST_DESTINATION = { host: 'example.com', port: 443 } as const
-/** How long a test waits, as long as a tunnel's own slowest open. */
-const TEST_TIMEOUT_MS = 70_000
+/** How long a test waits: as long as any connection through a tunnel may take, so one that is still coming up is not said to carry nothing. */
+export const TEST_TIMEOUT_MS = INTEGRATION_DIAL_BUDGET_MS
 
 export type TunnelTestReply = { readonly tunnel: true, readonly ok: boolean }
 
@@ -143,24 +138,22 @@ export async function testInstalled (endpoint: () => Promise<IntegrationTunnelEn
 
 export interface RouteDomainDeps extends TunnelFacts {
   readonly probe: (target: { readonly host: string, readonly port: number }) => Promise<Socks5Probe>
-  readonly nym: { readonly state: () => NymState, readonly test: () => Promise<NymTestResult> }
   readonly routeSwitch: Pick<RouteSwitch, 'rows' | 'removeSiteStorage'>
   /** Where the server of an installed tunnel listens, starting it if need be. */
   readonly endpoint?: ((principal: string) => Promise<IntegrationTunnelEndpoint>) | undefined
   /** Whether the settings file could not be used, so the whole browser was put on the tunnel until the person says otherwise. */
   readonly settingsUnreadable?: () => boolean
-  /** Whether this window is held to Nym (a private window that always goes through it): the person's own proxy is not tested from it. */
+  /** Whether this window is held to a tunnel (a private window that always goes through it): the person's own proxy is not tested from it. */
   readonly heldToTunnel?: () => boolean
 }
 
-export type ProxyTestReply = Socks5Probe | { readonly ok: false, readonly reason: 'no-proxy' } | ({ readonly nym: true } & NymTestResult)
+export type ProxyTestReply = Socks5Probe | { readonly ok: false, readonly reason: 'no-proxy' }
 
 /**
- * Whether a tunnel answers: the built-in one is brought up, and the person's proxy is sent a SOCKS5 greeting at the address saved in the settings.
- * No caller names an address, so a page cannot make main connect anywhere it chooses. Shared by the Settings page and the tunnel menu.
+ * Whether the person's proxy answers: it is sent a SOCKS5 greeting at the address saved in the settings. No caller names an address, so a page cannot
+ * make main connect anywhere it chooses. Shared by the Settings page and the tunnel menu.
  */
-export async function testTunnel (kind: 'nym' | 'socks5', deps: Pick<RouteDomainDeps, 'proxy' | 'probe' | 'nym' | 'heldToTunnel'>): Promise<ProxyTestReply> {
-  if (kind === 'nym') return { nym: true, ...await deps.nym.test() }
+export async function testProxy (deps: Pick<RouteDomainDeps, 'proxy' | 'probe' | 'heldToTunnel'>): Promise<ProxyTestReply> {
   if (deps.heldToTunnel?.() === true) return { ok: false, reason: 'no-proxy' }
   const target = parseProxyAddress(deps.proxy())
   return target === undefined ? { ok: false, reason: 'no-proxy' } : await deps.probe(target)
@@ -188,7 +181,7 @@ export function routeDomain (deps: RouteDomainDeps): InternalDomain {
           const listed = tunnels()
           const tunnel = listed.find((each) => each.key === request.kind) ?? listed.find((each) => each.isDefault)
           if (tunnel === undefined || tunnel.state === 'off' || tunnel.state === 'missing') return undefined
-          if (!tunnel.installed) return await testTunnel(tunnel.key === SOCKS5_KEY ? 'socks5' : 'nym', deps)
+          if (!tunnel.installed) return await testProxy(deps)
           const principal = deps.rows().find((row) => row.id === tunnel.row && row.type === 'tunnel')?.principal
           const endpoint = deps.endpoint
           return principal === undefined || endpoint === undefined ? undefined : await testInstalled(async () => await endpoint(principal))

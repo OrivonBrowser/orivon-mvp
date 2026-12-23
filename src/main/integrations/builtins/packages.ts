@@ -44,7 +44,6 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     rows: ['builtin:saved-passwords', 'builtin:passwords', 'builtin:direct-transfer'],
     gui: true
   },
-  single(rowOf(tunnelsSource(), 'builtin:nym'), 'orivon.nym', 'Nym'),
   single(rowOf(sqliteLibrarySource(), 'builtin:sqlite3'), 'orivon.sqlite', 'SQLite'),
   {
     ...COMPONENTS_PACKAGE,

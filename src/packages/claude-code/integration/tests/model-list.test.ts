@@ -5,7 +5,14 @@ import type { Detection } from '../detect.js'
 import { CLAUDE_MODELS, DEFAULT_MODEL_ID, DETECTED_CONTEXT_TOKENS, DETECTED_OUTPUT_TOKENS, DETECT_RETRY_MS } from '../limits.js'
 import { chosenFrom, createModelDetector, defaultIdOf, effortFor, fallbackList, listedEntry, listFrom, runsFrom } from '../model-list.js'
 import type { ClaudeModel, ClaudeModelList } from '../model-list.js'
+import { createSettings } from '../settings.js'
 import { RECORDED_MODELS } from './recorded.js'
+
+/** The package's storage, empty. */
+const memory = (): ReturnType<typeof createSettings> => {
+  const held = new Map<string, string>()
+  return createSettings({ getItem: (key) => held.get(key) ?? null, setItem: (key, value) => { held.set(key, value) }, removeItem: (key) => { held.delete(key) } })
+}
 
 const recorded: Detection = { ok: true, models: parseModels(RECORDED_MODELS) }
 describe('the listing of the detected models', () => {
@@ -73,7 +80,7 @@ describe('keeping the answer', () => {
   function detector (answers: Detection[] = [recorded]): { readonly asked: number[], readonly clock: { now: number }, readonly detector: ReturnType<typeof createModelDetector> } {
     const asked: number[] = []
     const clock = { now: 1_000_000 }
-    const made = createModelDetector({ ask: async () => { asked.push(clock.now); return answers[Math.min(asked.length - 1, answers.length - 1)] as Detection }, now: () => clock.now })
+    const made = createModelDetector({ kept: memory(), ask: async () => { asked.push(clock.now); return answers[Math.min(asked.length - 1, answers.length - 1)] as Detection }, now: () => clock.now })
     return { asked, clock, detector: made }
   }
 
@@ -105,25 +112,43 @@ describe('keeping the answer', () => {
     expect(asked).toHaveLength(2)
   })
 
-  it('drops everything held when told to, and asks again; the list held until the new answer is the last one', async () => {
+  it('drops the answer held when told to, and asks again; what the program said last stands while it says nothing new', async () => {
     const { asked, detector: made } = detector([recorded, { ok: false, failure: 'no-answer' }])
     const first = await made.list()
     made.forget()
     expect(made.held(), 'what was last found stays until a new answer replaces it').toBe(first)
     const again = await made.list()
     expect(asked).toHaveLength(2)
-    expect(again).toMatchObject({ source: 'fallback', why: 'no-answer' })
+    expect(again).toEqual({ ...first, why: 'no-answer' })
     expect(made.held()).toBe(again)
   })
 
   it('does not keep an answer that was being made when it was dropped', async () => {
     let release: (value: Detection) => void = () => undefined
-    const made = createModelDetector({ ask: async () => await new Promise<Detection>((resolve) => { release = resolve }), now: () => 0 })
+    const made = createModelDetector({ kept: memory(), ask: async () => await new Promise<Detection>((resolve) => { release = resolve }), now: () => 0 })
     const slow = made.list()
     made.forget()
     release(recorded)
     await slow
     expect(made.held().source, 'the answer of before the drop is not the answer after it').toBe('not-asked')
+  })
+})
+
+describe('the list the program gave last', () => {
+  it('stands for the next start before anything is asked, and is what a page that cannot ask says', async () => {
+    const kept = memory()
+    const first = await createModelDetector({ kept, ask: async () => recorded, now: () => 0 }).list()
+    const next = createModelDetector({ kept, ask: async () => ({ ok: false, failure: 'not-started' }), now: () => 0 })
+    expect(next.held()).toEqual(first)
+    expect(next.known()).toEqual(first)
+    expect((await next.list()).models.map(listedEntry)).toEqual(first.models.map(listedEntry))
+  })
+
+  it('is none before the program ever gave one, and none when what is kept cannot be read', () => {
+    expect(createModelDetector({ kept: memory(), ask: async () => recorded, now: () => 0 }).known()).toBeUndefined()
+    for (const text of ['{', '7', '[{"value":"a b"}]']) {
+      expect(createSettings({ getItem: () => text, setItem: () => {}, removeItem: () => {} }).models(), text).toEqual([])
+    }
   })
 })
 

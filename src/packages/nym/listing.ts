@@ -13,7 +13,8 @@ export const NYM_PACKET: PacketListing = {
   carries: [
     // The sites an earlier version's built-in tunnel carried keep the key and the profile session they are stored under.
     { tunnel: 'nym', session: 'tunnel-profile', to: NYM_ID },
-    { setting: 'network.nym.privacy', to: NYM_ID }
+    { setting: 'network.nym.privacy', to: NYM_ID },
+    { keeps: 'network.nym.enabled' }
   ],
   preferenceFiles: [PREFERENCE_FILE]
 }

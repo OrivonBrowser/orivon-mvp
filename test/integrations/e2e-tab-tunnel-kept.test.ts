@@ -5,9 +5,11 @@
 // session, the next website typed into it still goes through the tunnel and the tunnel button still shows it lit.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tab-tunnel-kept.test.ts
+import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
@@ -20,6 +22,7 @@ import { answerQuestion, stubNativeDialogs } from '../support/question-support.j
 import { activeTabInfo, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { addButton, cardButton, cardOf, openQuestion, openUnpacked, showsBundle, siteFolder, turnSwitch, bundleHashOf } from '../support/unpacked-support.js'
 import { seam } from './channel-support.js'
+import { routesWithShared } from './third-party-tunnel-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -41,7 +44,10 @@ it('[tab-tunnel-kept] a tab keeps the installed tunnel through the shell\'s own 
   const real = await host('through-integration')
   const files = namedRelayTunnelSiteFiles({ names: { [WEB]: { host: '127.0.0.1', port: real.port } } })
   const folder = siteFolder(FOLDER, files)
-  const { app, chrome } = await launchShell({ args: [`--host-resolver-rules=MAP ${WEB} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`] })
+  const { app, chrome } = await launchShell({
+    args: [`--host-resolver-rules=MAP ${WEB} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
+    seedProfile: (dir: string) => { writeFileSync(join(dir, 'routes.json'), routesWithShared(integrationPrincipal(folder.origin, 'relay') ?? '')) }
+  })
   try {
     await runPhase('tab tunnel kept', async (check) => {
       const RELAY = integrationPrincipal(folder.origin, 'relay') ?? ''

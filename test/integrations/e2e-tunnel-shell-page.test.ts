@@ -6,6 +6,8 @@
 // tunnel is the website's own requests and the one fetch Chromium makes in the tab's session when it is made (`redirector.gvt1.com`, under the same isolation token as the website).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-shell-page.test.ts
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
@@ -17,6 +19,7 @@ import { answerQuestion, stubNativeDialogs } from '../support/question-support.j
 import { activeTabInfo, delay, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { addButton, cardOf, openQuestion, openUnpacked, siteFolder, turnSwitch } from '../support/unpacked-support.js'
 import { seam } from './channel-support.js'
+import { routesWithShared } from './third-party-tunnel-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -30,7 +33,10 @@ interface Asked { readonly host: string, readonly port: number, readonly isolati
 it('[tunnel-shell-page] a browser page opened in a tab that has a tunnel chosen asks the tunnel for nothing, and the tab keeps its choice', async () => {
   const files = refusingRelayTunnelSiteFiles()
   const folder = siteFolder(FOLDER, files)
-  const { app, chrome } = await launchShell({ args: ['--host-resolver-rules=MAP refuse.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
+  const { app, chrome } = await launchShell({
+    args: ['--host-resolver-rules=MAP refuse.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+    seedProfile: (dir: string) => { writeFileSync(join(dir, 'routes.json'), routesWithShared(integrationPrincipal(folder.origin, 'relay') ?? '')) }
+  })
   try {
     await runPhase('tunnel shell page', async (check) => {
       const RELAY = integrationPrincipal(folder.origin, 'relay') ?? ''

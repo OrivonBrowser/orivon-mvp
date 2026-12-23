@@ -9,7 +9,7 @@ import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import type { InternalCaller } from '../../pages/internal-ipc.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
 import { ownSendPayer } from '../own-send-origin.js'
-import { createSendBook, OWN_SEND_ORIGIN } from '../send-book.js'
+import { createSendBook, OWN_SEND_ORIGIN, paysEntry } from '../send-book.js'
 import type { SendBook, SendEntry } from '../send-book.js'
 import { LOOKUP_EXPIRED_WORDS } from '../send-begin.js'
 import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } from '../send-door.js'
@@ -366,8 +366,10 @@ describe('what ties an entry to its payment', () => {
     await begin(r, {}, await r.lookup(ACCOUNT))
     const token = r.calls[0]?.facts.token as string
     const request = ethRequest(ACCOUNT, 500_000_000_000_000_000n)
-    expect(r.book.find(ownSendPayer(token), 'ETH_0_1', request)).toBe(r.held[0])
-    expect(r.book.find(OWN_SEND_ORIGIN, 'ETH_0_1', request)).toBeUndefined()
+    const found = r.book.find(ownSendPayer(token), 'ETH_0_1')
+    expect(found).toBe(r.held[0])
+    expect(found !== undefined && paysEntry(found, 'ETH_0_1', request)).toBe(true)
+    expect(r.book.find(OWN_SEND_ORIGIN, 'ETH_0_1')).toBeUndefined()
   })
 })
 

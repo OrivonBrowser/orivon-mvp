@@ -1,10 +1,11 @@
 // The whole path of a call against the fixture program: the checks, the session, the lines, the tools, the failures and who pays. The program is a real process
 // behind a stand-in for `native`; the real one is never started.
 import { afterEach, describe, expect, it } from 'vitest'
+import { USE_LIMITS } from '../../../contracts/index.js'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { DEFAULT_OUTPUT_TOKENS } from '../../../standards/llm/model-types.js'
 import type { ModelItem, ModelMessage, ModelRequest } from '../../../standards/llm/model-types.js'
-import { MAX_SESSIONS, STREAM_BYTES_PER_TOKEN, USAGE_PROBE_MS } from '../integration/limits.js'
+import { FIRST_ITEM_MS, MAX_SESSIONS, STREAM_BYTES_PER_TOKEN, USAGE_PROBE_MS } from '../integration/limits.js'
 import { CHECK_WORDS } from '../integration/login.js'
 import { createClaudeProvider } from '../integration/provider.js'
 import { factsOf } from '../integration/report.js'
@@ -23,7 +24,7 @@ afterEach(async () => { for (const each of made.splice(0)) await each.dispose() 
 class Refused extends Error { readonly code = 'invalid' }
 class Limited extends Error { readonly code = 'limit' }
 
-function rig (config: Record<string, unknown> = {}, options: { paid?: boolean, detect?: { timeoutMs?: number, maxChars?: number } } = {}) {
+function rig (config: Record<string, unknown> = {}, options: { paid?: boolean, firstItemMs?: number, detect?: { timeoutMs?: number, maxChars?: number } } = {}) {
   const fake = fakeNative({ models: MODELS, ...config })
   made.push(fake)
   const stored = new Map<string, string>()
@@ -41,7 +42,8 @@ function rig (config: Record<string, unknown> = {}, options: { paid?: boolean, d
     },
     now: () => now,
     changed: () => {},
-    ...(options.detect === undefined ? {} : { detect: options.detect })
+    ...(options.detect === undefined ? {} : { detect: options.detect }),
+    ...(options.firstItemMs === undefined ? {} : { firstItemMs: options.firstItemMs })
   })
   const respond = provider.implementation['respond'] as (context: IntegrationCallContext, request: ModelRequest) => AsyncGenerator<ModelItem, { stopReason: string }>
   const context = (over: Partial<IntegrationCallContext> = {}): IntegrationCallContext => ({ signal: new AbortController().signal, deadlineAt: Number.POSITIVE_INFINITY, siteId: 'site-a', ...over } as IntegrationCallContext)
@@ -100,6 +102,22 @@ describe('a call answered by the person\'s Claude Code', () => {
     expect(error).toMatchObject({ code: 'unavailable', platformCode: 'model-unavailable' })
     expect(sessions(r.fake)).toEqual([])
     expect(r.conditions.size).toBe(0)
+  })
+
+  it('holds a call for a model it lists that the program then refuses, and lets it go on when the person allows paying', async () => {
+    expect((await thrown(rig().call(ask('script:no-model', { model: 'haiku' })))).code).toBe('limit')
+    expect(await thrown(rig({}, { paid: true }).call(ask('script:no-model', { model: 'haiku' })))).toMatchObject({ code: 'unavailable', platformCode: 'model-unavailable' })
+  })
+
+  it('ends a call whose first item does not come itself, before the browser would count it against the package, and leaves no program running', async () => {
+    expect(FIRST_ITEM_MS).toBeLessThan(USE_LIMITS.streamIdleMs)
+    const r = rig({}, { firstItemMs: 600 })
+    await r.provider.models()
+    r.fake.hold()
+    expect((await thrown(r.call(ask('script:plain')))).code).toBe('limit')
+    expect(r.conditions.get('program')).toBe('Claude Code did not answer in time.')
+    r.fake.letGo()
+    await expect.poll(() => r.fake.running()).toBe(0)
   })
 
   it('refuses a request the code does not allow, and instructions longer than it takes, before any program', async () => {
@@ -410,7 +428,7 @@ describe('what a call is bounded to and what is kept of it', () => {
   it('keeps no account, path or word of a call in the package\'s storage', async () => {
     const r = rig()
     await r.call(ask('script:plain', { conversationId: 'my-conversation' }))
-    expect([...r.stored.keys()].filter((key) => !['model', 'effort', 'paid'].includes(key))).toEqual([])
+    expect([...r.stored.keys()].filter((key) => !['model', 'effort', 'paid'].includes(key)), 'beside the choices, the models the program said it offers').toEqual(['models'])
     expect([...r.stored.values()].join()).not.toMatch(/person@|org|\/|Hello|my-conversation|site-a/)
   })
 })

@@ -42,4 +42,4 @@ one about 50 plus 6 to 8. Six tunnels take about 80 MB more than a utility proce
 there. Through the mixnet one connection carries 30 to 45 KB/s, four about 90 to 130, and the total stops near 120 KB/s, where the client's single thread is at a full
 core; a round trip is 0.5 to 1 s. The relay is not timed by itself.
 
-**What Nym sees.** Its gateways see this computer's address; the destinations see the exit. Under a system proxy the broker refuses the direct connections.
+**What Nym sees.** Its gateways see this computer's address; the destinations see the exit. Under a system proxy the broker refuses the direct connections, and a tunnel that was up when the proxy came is ended (`stopTunnelsAroundProxy` in `main/route/route-service.ts`), since what it holds would go on around the proxy.

@@ -61,3 +61,12 @@ A request that needs no question is not held back.
 duplex, stdin, stdout, stderr), each its own credit window ([`relay/bare-worker.ts`](relay/bare-worker.ts)); `bare.awaitExit` is a
 long poll that ends each wait after 25 s. `bare-host.ts` is the worker host's three functions as the broker's `BareHost`,
 `bare-params.ts` the payload checks.
+
+**`ask: false` answers from what the site holds.** A `use.request` that carries `ask: false` (the only value the validator takes) opens no question and records nothing: it is answered with the handles of the codes when the site already holds the groups it names and no held-again question is due, and with `null` for every code otherwise, whether the code was never asked, was declined or has no provider. `LanguageModel.availability()` uses it to learn whether the grant is held without ever asking.
+
+**Only a secure page can ask.** A page whose origin is plain `http:` to a name that is not this computer is answered `unavailable` before the question is drawn
+(`isSecurePageOrigin` in [`../policy/origin.ts`](../policy/origin.ts): `https:`, a local file, or `http:` to `localhost` or a loopback address pass). Its script is
+written by whoever is on the way to it, and with the script the address a payment is made to; the browser's gate (`src/main/payments/pay-request.ts`) checks the
+same line again, so a payment main builds for a page is held to it too. The gate reads one more thing the transport cannot: whether the files of a page under an `https:`
+name came over plain HTTP with nothing checking them (a `.eth` name loaded through its `content.http` record), from the browser's own trust for that tab, read as the call arrives and again once the question is
+answered, either read marking the sheet. The payment also belongs to the document that made the call: a commit of another document in the tab (a reload included) before the call has its id ends it `closed` with no sheet, a payment already begun reads `denied`, and a sheet that is open is withdrawn. Such a page is not turned away: the sheet wears the red Unprotected mark and takes two presses, and the person decides.

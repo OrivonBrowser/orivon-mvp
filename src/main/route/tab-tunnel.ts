@@ -10,7 +10,7 @@ import type { Profile } from './site-partition.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 
-/** What a tab was told to do with the websites it opens: go through a tunnel (Nym, the proxy or the installed tunnel), or go through none. */
+/** What a tab was told to do with the websites it opens: go through a tunnel (an installed tunnel or the proxy), or go through none. */
 export type TabTunnelChoice = TunnelKind | 'direct'
 
 /** Whether `value` is a choice (a tunnel kind or `direct`): for anything read back from a file. */
@@ -24,7 +24,7 @@ export function tunnelOfChoice (choice: TabTunnelChoice | undefined): TunnelKind
 }
 
 /**
- * The choice a tab may carry in a window held to the tunnel `held` (a private window held to Nym; undefined for any other window):
+ * The choice a tab may carry in a window held to the tunnel `held` (a private window held to a tunnel; undefined for any other window):
  * that tunnel's, or none. `direct` and the other tunnel would leave the window by a route it was promised never to use, as the
  * route store refuses an entry that is not the held tunnel.
  */

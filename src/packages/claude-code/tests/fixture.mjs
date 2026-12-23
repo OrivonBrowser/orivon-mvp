@@ -8,7 +8,7 @@
 // Like the real one, it lists no slash command and no skill when started with `--disable-slash-commands`, and answers a turn that begins with a slash as the command it
 // names unless that flag is given. A user turn is a string or content blocks; any other shape of a block, or an empty text block, is answered with the 400 the service gives.
 // Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`,
-// `script:plan-limit`, `script:signed-out`, `script:crash`, `script:long:<n>`, `script:thinking`, `script:thinking-words`, `script:thinking-for:<n>`, `script:retry-for:<n>`
+// `script:plan-limit`, `script:no-model`, `script:signed-out`, `script:crash`, `script:long:<n>`, `script:thinking`, `script:thinking-words`, `script:thinking-for:<n>`, `script:retry-for:<n>`
 // and `script:abandon` (a tool call it takes back before it is answered); any other text is answered `You said: <text>`.
 //
 // A question of which models it offers is a session started with `initialize` and no tool server: it is answered by `config.models`: an array of entries (after a line that
@@ -135,6 +135,7 @@ async function answer (prompt, pictures = []) {
   if (retries !== null) await retrying(Number(retries[1]))
   const id = startMessage()
   if (prompt.includes('script:signed-out')) return failure(401, 'Invalid API key · Please run /login')
+  if (prompt.includes('script:no-model')) return failure(404, 'model not found: the plan does not include it')
   if (prompt.includes('script:plan-limit')) return failure(429, "You've hit your session limit", 'usage_limit_reached')
   if (prompt.includes('script:throttled')) return failure(429, "API Error: the server is temporarily limiting requests (rate_limit)")
   const long = /script:long:(\d+)/.exec(prompt)

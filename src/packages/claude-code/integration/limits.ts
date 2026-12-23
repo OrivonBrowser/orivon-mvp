@@ -24,6 +24,11 @@ export const SWEEP_MS = 30 * 1000
 export const PREFLIGHT_TIMEOUT_MS = 15 * 1000
 /** From starting the program to its first event. */
 export const START_TIMEOUT_MS = 60 * 1000
+/**
+ * From a call to its first item, the checks and the start of the program included: under the browser's own wait for an item (`USE_LIMITS.streamIdleMs`), so that this package ends a slow call itself, with
+ * `limit`. One the browser ends counts against the package, and after a few of those the browser passes it over for a while and asks the next provider, which may bill.
+ */
+export const FIRST_ITEM_MS = 50 * 1000
 /** After the first tool call of an answer, how long to wait for the others the program made in the same breath. */
 export const TOOL_BATCH_MS = 1000
 

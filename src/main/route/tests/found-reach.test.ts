@@ -56,7 +56,7 @@ async function start (...found: object[]): Promise<void> {
   const route = (): { provider: RouteProvider } | undefined => world.kind === undefined ? undefined : { provider }
   setReachRoute(route)
   setSystemProxyProbe(async (url) => { world.proxyAsked.push(new URL(url).hostname); return world.proxy })
-  const routes = { hub: { kindOf: () => world.kind }, tunnelSupplier: () => world.principal } as unknown as Pick<RouteService, 'hub' | 'tunnelSupplier'>
+  const routes = { hub: { kindOf: () => world.kind }, tunnelSupplier: (kind: TunnelKind) => kind === 'integration' ? world.principal : undefined } as unknown as Pick<RouteService, 'hub' | 'tunnelSupplier'>
   setReachFoundNames(foundNameJudge(routes, { log: () => {} }))
   proxyCheck = createReachProxyCheck({ routeFor: route, proxyConfigured: async (url) => (await systemProxyForApp(url)) !== 'DIRECT' })
 }

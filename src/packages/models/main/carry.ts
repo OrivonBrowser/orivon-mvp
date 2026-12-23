@@ -24,6 +24,8 @@ export const CARRY_STATE = 'carried-models.json'
 export const MODELS_NOT_MOVED_WORDS = "The AI model connections an earlier version kept were left where they are, and the AI models package keeps none of them yet"
 const CONNECTION_ID = /^model-[a-f0-9]{12}$/
 const PLAN_KIND = 'chatgpt-plan'
+/** The row an earlier build listed for the person's Claude Code, which their Claude plan pays for and which answers again only once they add its package. */
+export const EARLIER_CLAUDE_ROW = 'builtin:model-c1a0de0c0de0'
 
 export interface ModelCarryDeps {
   readonly folder: string
@@ -32,6 +34,8 @@ export interface ModelCarryDeps {
   /** Seals bytes for the page's principal; rejects with `NotReady` while the browser cannot. */
   readonly seal: (plain: Uint8Array) => Promise<Uint8Array>
   readonly open: (sealed: Uint8Array) => Promise<Uint8Array>
+  /** The integrations that let one of the rows `rowIds` alone answer them, by the name the person reads. */
+  readonly chosen: (rowIds: readonly string[]) => ReadonlyArray<{ readonly asker: string, readonly row: string }>
   /** Drops the load order's rows of the connections that moved. */
   readonly retire: (rowIds: readonly string[]) => void
   readonly note: (secret: string) => void
@@ -43,13 +47,14 @@ export interface ModelCarryDeps {
 /** A kept secret that cannot be opened now. */
 class Locked extends Error {}
 
-type State = { readonly state: 'imported', readonly ids: readonly string[] } | { readonly state: 'done' }
+/** `read`: nothing has moved, and `ids` are the connections that stood below the Claude Code row, which its own package drops at the same start. */
+type State = { readonly state: 'read' | 'imported', readonly ids: readonly string[] } | { readonly state: 'done' }
 
 function stateAt (path: string): State | 'unreadable' | undefined {
   try {
     const { state, ids } = JSON.parse(readFileSync(path, 'utf8')) as { state?: unknown, ids?: unknown }
     if (state === 'done') return { state }
-    return state === 'imported' && Array.isArray(ids) && ids.every((id) => typeof id === 'string') ? { state, ids: ids as string[] } : 'unreadable'
+    return (state === 'imported' || state === 'read') && Array.isArray(ids) && ids.every((id) => typeof id === 'string') ? { state, ids: ids as string[] } : 'unreadable'
   } catch (error) {
     return (error as { code?: unknown } | null)?.code === 'ENOENT' ? undefined : 'unreadable'
   }
@@ -63,16 +68,31 @@ function connectionsIn (path: string): Array<Record<string, unknown> & { readonl
   return (connections as Array<Record<string, unknown> | null>).filter((each): each is Record<string, unknown> & { id: string } => typeof each?.['id'] === 'string' && CONNECTION_ID.test(each['id']))
 }
 
-/** The connections in the order the load order gave their rows, with On or Off as it held them; one it does not name follows the rest, on. */
-function ordered (folder: string, connections: ReadonlyArray<Record<string, unknown> & { readonly id: string }>): Array<Record<string, unknown>> {
+type Rows = ReadonlyMap<string, { readonly order: number, readonly state: string }>
+
+/** The rows of the load order that answered the model code. */
+function rowsIn (folder: string): Rows {
   let entries: unknown
   try {
     entries = (JSON.parse(readFileSync(join(folder, INTEGRATIONS_DIR, BUILTINS_FILE), 'utf8')) as { entries?: unknown }).entries
   } catch {
     entries = []
   }
-  const rows = new Map(parseBuiltInChoices(entries).filter((choice) => choice.key === MODELS_CODE).map((choice) => [choice.id, choice]))
-  const placeOf = (id: string): number => rows.get(`builtin:${id}`)?.order ?? Number.MAX_SAFE_INTEGER
+  return new Map(parseBuiltInChoices(entries).filter((choice) => choice.key === MODELS_CODE).map((choice) => [choice.id, choice]))
+}
+
+/** The place of a connection in the order; one the order does not name follows the rest. */
+const placeIn = (rows: Rows, id: string): number => rows.get(`builtin:${id}`)?.order ?? Number.MAX_SAFE_INTEGER
+
+/** The connections that were asked only after the person's Claude Code, none when it was off or not there. */
+function behindClaude (rows: Rows, connections: ReadonlyArray<{ readonly id: string }>): string[] {
+  const claude = rows.get(EARLIER_CLAUDE_ROW)
+  return claude === undefined || claude.state === 'off' ? [] : connections.filter(({ id }) => placeIn(rows, id) > claude.order).map(({ id }) => id)
+}
+
+/** The connections in the order the load order gave their rows, with On or Off as it held them; one it does not name follows the rest, on. */
+function ordered (rows: Rows, connections: ReadonlyArray<Record<string, unknown> & { readonly id: string }>): Array<Record<string, unknown>> {
+  const placeOf = (id: string): number => placeIn(rows, id)
   return [...connections].sort((a, b) => placeOf(a.id) - placeOf(b.id)).map((each) => ({ ...each, on: rows.get(`builtin:${each.id}`)?.state !== 'off' }))
 }
 
@@ -80,6 +100,19 @@ export function modelCarryOffer (deps: ModelCarryDeps): OfferMaker {
   const statePath = join(deps.folder, CARRY_STATE)
   const connectionsPath = join(deps.folder, CONNECTIONS_FILE)
   const record = (state: State): void => { writeFileAtomic(statePath, JSON.stringify(state), 0o600) }
+
+  /** Read now, at the start and before any row is dropped, and kept for a move that only a later start makes. */
+  let behind: readonly string[] = []
+  try {
+    const held = stateAt(statePath)
+    if (held === undefined) {
+      const connections = connectionsIn(connectionsPath)
+      behind = behindClaude(rowsIn(deps.folder), connections)
+      if (behind.length > 0) record({ state: 'read', ids: behind })
+    } else if (held !== 'unreadable' && held.state === 'read') behind = held.ids
+  } catch {
+    // The offer reads the same files again and says what is wrong with them.
+  }
 
   /** Removes the earlier copies of what the page holds. A removal that does not finish leaves the state `imported`, and the next start finishes it. */
   async function finish (ids: readonly string[]): Promise<void> {
@@ -154,7 +187,9 @@ export function modelCarryOffer (deps: ModelCarryDeps): OfferMaker {
       if (error instanceof NotReady) return OFFER_NOT_READY
       return refused(error instanceof Locked ? 'models-key-locked' : 'models-not-sealed')
     }
-    const carry: ModelCarry = { v: 1, connections: ordered(deps.folder, connections), keys, plans, ...(hostKey === undefined ? {} : { hostKey }) }
+    // An integration's choice of one connection becomes a choice of the package, which asks each of its connections in order: with more than one, that is something to tell.
+    const tied = connections.length > 1 ? deps.chosen(connections.map(({ id }) => `builtin:${id}`)).map(({ asker, row }) => ({ asker, connection: String(connections.find(({ id }) => `builtin:${id}` === row)?.['name']) })) : []
+    const carry: ModelCarry = { v: 1, connections: ordered(rowsIn(deps.folder), connections), keys, plans, ...(hostKey === undefined ? {} : { hostKey }), ...(behind.length === 0 ? {} : { behindPlan: behind }), ...(tied.length === 0 ? {} : { tied }) }
     const ids = connections.map((each) => each.id)
     const offer: HostOffer = {
       offered: { files: [], values: { [CARRY_VALUE]: JSON.stringify(carry) } },

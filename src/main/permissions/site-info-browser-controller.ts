@@ -14,7 +14,6 @@ import { tabVia } from './site-info-tab.js'
 import { viewsBlocked, viewSources } from './site-info-tunnel.js'
 import { isOffered, tunnelViews } from './tunnel-views.js'
 import type { Routes } from './tunnel-views.js'
-import { UNLISTED_BUILD_KEY } from '../route/route-state.js'
 
 /** What the Browser-wide controller reads of the rest of the site-info controller, injected so neither imports the other. */
 export interface BrowserControllerParts {
@@ -58,7 +57,7 @@ export function createBrowserTunnelController (parts: BrowserControllerParts): B
     return browserTunnel({
       everywhere, defaultKind, nodes: browser.nodes(), ...(names === undefined ? {} : { nodeNames: names }), unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }),
       blocked: viewsBlocked(tunnels), proxy: parts.proxy(routes), tabs: browser.tabs(), tunnels,
-      ...(route === 'off' ? {} : { route }), ...(via === UNLISTED_BUILD_KEY ? { nym: routes.nym.state() } : {})
+      ...(route === 'off' ? {} : { route })
     })
   }
 

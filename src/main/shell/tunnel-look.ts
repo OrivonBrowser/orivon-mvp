@@ -35,7 +35,7 @@ export function pageTunnelLook (routes: LookRoutes, page: PageFacts): TunnelLook
   const byTab = page.choice !== undefined && !page.temporary && canTunnel(page.origin) && !hub.isApp(page.origin)
   const kept = byTab ? tunnelForTab(page.choice, page.origin, hub.profileFor(page.origin)) : undefined
   const own = !byTab ? hub.kindOf(page.origin) : page.choice === 'direct' && kept !== undefined ? hub.kindOf(page.origin) : kept
-  // The health is the profile's own: the installed tunnel's, even while the built-in tunnel carries it.
+  // The health is the profile's own, whichever tunnel the whole browser is on.
   const profile = page.choice === 'direct' ? own : kept
   const state = !byTab ? hub.state(page.origin) : own === undefined || profile === undefined ? 'off' : hub.state(profileOrigin(profile))
   return tunnelLookFor({ state, temporary: page.temporary, own, session: routes.controller.tunnelOf(page.holder) })

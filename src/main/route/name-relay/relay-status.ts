@@ -6,7 +6,7 @@ import type { RefusalWord } from './relay-failures.js'
 import type { DohProvider } from './proxied-lookup.js'
 
 /**
- * `off`: the switch is off. `held`: the switch is on in a private window held to Nym, where nothing follows the system and the relay never
+ * `off`: the switch is off. `held`: the switch is on in a private window held to a tunnel, where nothing follows the system and the relay never
  * starts. `idle`: on, and no proxy applies. `relaying`: on, a proxy applies and the listener is up. `down`: a proxy applies and the
  * listener is not up, so the sessions that follow the system fail until it is started again.
  */

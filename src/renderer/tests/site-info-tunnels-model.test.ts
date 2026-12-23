@@ -20,17 +20,17 @@ const USERS = { sites: 2, apps: 1, tabs: 0, everything: false }
 const row = (model: ReturnType<typeof tunnelListModel>, id: 'nym' | 'socks5' | 't-tor') => model.rows.find((one) => one.kind.id === id)
 
 describe('the tunnels Orivon offers', () => {
-  it('lists Nym with its logo, and the person\'s own proxy with the generic icon', () => {
+  it('lists an installed tunnel and the person\'s own proxy, each with the generic icon', () => {
     const model = tunnelListModel(info(), noView)
     expect(model.rows.map((one) => one.kind.id)).toEqual(['nym', 'socks5'])
     expect(model.rows[0]?.kind.name).toBe('Nym')
-    expect(model.rows[0]?.kind.logo).toMatch(/nym.*\.png$/)
+    expect(model.rows[0]?.kind.logo).toBeNull()
     expect(model.rows[1]?.kind).toMatchObject({ name: 'Your proxy', who: 'your proxy', logo: null })
   })
 })
 
 describe('a private window held to Nym', () => {
-  const held = (patch: Partial<SiteInfo> = {}): SiteInfo => withTunnel({ via: 'nym', following: false }, { tunnelHeld: 'nym', everywhere: true, route: 'ok', nym: { state: 'ready' }, ...patch })
+  const held = (patch: Partial<SiteInfo> = {}): SiteInfo => withTunnel({ via: 'nym', following: false }, { tunnelHeld: 'nym', everywhere: true, route: 'ok', ...patch })
 
   it('shows Nym on and both switches fixed, with the line that says why', () => {
     const model = tunnelListModel(held(), noView)
@@ -64,8 +64,8 @@ describe('the rows of a website', () => {
   })
 
   it('lights only the tunnel the site goes through, with what it is doing', () => {
-    const model = tunnelListModel(withTunnel({ via: 'nym', following: false }, { route: 'ok', nym: { state: 'ready' } }), noView)
-    expect(row(model, 'nym')).toMatchObject({ on: true, state: { text: 'This site\'s traffic goes through Nym. Nym tunnel ready', down: false } })
+    const model = tunnelListModel(withTunnel({ via: 'nym', following: false }, { route: 'ok' }), noView)
+    expect(row(model, 'nym')).toMatchObject({ on: true, state: { text: 'This site\'s traffic goes through your tunnel.', down: false } })
     expect(row(model, 'socks5')).toMatchObject({ on: false, state: { text: '' } })
   })
 
@@ -83,7 +83,7 @@ describe('the rows of a website', () => {
   })
 
   it('says the tunnel is not answering in the warning colour', () => {
-    const model = tunnelListModel(withTunnel({ via: 'nym' }, { route: 'down', nym: { state: 'failed', reason: 'no gateway' } }), noView)
+    const model = tunnelListModel(withTunnel({ via: 'nym' }, { route: 'down' }), noView)
     expect(row(model, 'nym')?.state.down).toBe(true)
   })
 
@@ -120,7 +120,7 @@ describe('the rows of a website', () => {
   })
 
   it('says what the profile gives the extensions', () => {
-    const model = tunnelListModel(withTunnel({ via: 'nym', profile: 'nym' }, { extensionsOnSite: ['uBlock Origin'], route: 'ok', nym: { state: 'ready' } }), noView)
+    const model = tunnelListModel(withTunnel({ via: 'nym', profile: 'nym' }, { extensionsOnSite: ['uBlock Origin'], route: 'ok' }), noView)
     expect(model.notes.at(-1)?.text).toContain('Your extensions run in the tunnel profile too: uBlock Origin')
   })
 })
@@ -129,10 +129,10 @@ describe('a site kept offline', () => {
   const app = (patch: Partial<SiteTunnel> = {}, rest: Partial<SiteInfo> = {}): SiteInfo => withTunnel({ subject: 'app', ...patch }, rest)
 
   it('has the same rows as a website, with the words of any site', () => {
-    const model = tunnelListModel(app({ via: 'nym', following: false }, { route: 'ok', nym: { state: 'ready' } }), noView)
+    const model = tunnelListModel(app({ via: 'nym', following: false }, { route: 'ok' }), noView)
     expect(model.rows.map((one) => one.kind.id)).toEqual(['nym', 'socks5'])
     expect(row(model, 'nym')).toMatchObject({ on: true, disabled: false })
-    expect(row(model, 'nym')?.state.text).toContain('This site\'s traffic goes through Nym')
+    expect(row(model, 'nym')?.state.text).toContain('This site\'s traffic goes through your tunnel')
   })
 
   it('says its updates are not checked while it goes through a tunnel, and nothing while it goes through none', () => {
@@ -154,7 +154,7 @@ describe('a page that does not choose its tunnel here', () => {
   })
 
   it('says a page an app opened goes through the app\'s tunnel, and fixes the switches', () => {
-    const model = tunnelListModel(withTunnel({ via: 'nym', following: false, fixed: 'opened' }, { route: 'idle', nym: { state: 'ready' } }), noView)
+    const model = tunnelListModel(withTunnel({ via: 'nym', following: false, fixed: 'opened' }, { route: 'idle' }), noView)
     expect(row(model, 'nym')).toMatchObject({ on: true, disabled: true })
     expect(model.notes.map((note) => note.text)).toContain(openedLine('nym', VIEWS))
     expect(openedLine('nym', VIEWS)).toBe('This page goes through Nym because the site that opened it does.')
@@ -290,8 +290,4 @@ describe('the Test of a tunnel', () => {
     expect(row(failed, 'socks5')?.testLine).toEqual({ text: 'Nothing answered at that address.', down: true, busy: false })
   })
 
-  it('says what Nym did in the words of Nym', () => {
-    const answered = tunnelListModel(info(), { pending: undefined, test: { kind: 'nym', busy: false, result: { nym: true, ok: true, ms: 4250 } } })
-    expect(row(answered, 'nym')?.testLine?.text).toContain('4.3 s')
-  })
 })

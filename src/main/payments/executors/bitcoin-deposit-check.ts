@@ -1,6 +1,6 @@
 // What a Bitcoin deposit's PSBT must be before it is signed, whoever built it: output 0 pays the deposit address exactly the amount, the one data output (when the deposit has a memo) is the memo's
 // script, anything else is the person's own change, every input is a coin that was handed to the wallet, and the fee is what the inputs leave over, between the rate asked and the most Orivon pays.
-// The check reads the transaction itself and believes nothing the wallet says of it but where its change goes. The THORChain deposit and a third party's deposit both call it.
+// The check reads the transaction itself and believes nothing the wallet says of it but where its change goes. Every deposit a facilitator asks for goes through it.
 
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { MAX_BTC_FEE_RATE } from '../../../payments/fees.js'

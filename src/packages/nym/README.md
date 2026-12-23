@@ -1,7 +1,7 @@
 # `src/packages/nym/`: the Nym mixnet as a tunnel integration
 
 **What lives here.** A `tunnel` integration that runs Nym's mixnet client, pinned in `resources/nym-tunnel/`, in the integration's hidden page, and the
-package's own page. No build list names it yet: the browser's built-in Nym tunnel is [`../../protocols/nym-tunnel/`](../../protocols/nym-tunnel/).
+package's own page. The build's list (`../preinstalled.ts`) carries it, and a new profile starts on its tunnel.
 
 | File | Job |
 |---|---|
@@ -22,6 +22,12 @@ package's own page. No build list names it yet: the browser's built-in Nym tunne
 **Tied to Electron?** Only `main/index.ts`, through the host offer. The rest is plain TypeScript for a Chromium page and its Workers.
 
 **What it depends on.** The contracts, `fake-indexeddb`, the routed network's HTTP and WebSocket codecs (`preload/routed/`), and the host offer's wire.
-**What it must never import.** `electron`, [`../../protocols/nym-tunnel/`](../../protocols/nym-tunnel/) (tests that compare with it apart), or another package.
+**What it must never import.** `electron`, or another package.
 
 The reasons and measurements are in [`DESIGN.md`](DESIGN.md).
+
+**The icon.** It names the Nym tunnel and nothing else.
+
+| File | Source |
+|---|---|
+| `nym.png` | `nym-vpn-app/public/icon.svg` in `https://github.com/nymtech/nym-vpn-client` (the file's last change is commit `ce4c206369850f08449f277a25d8fc6a1e094fc3`; read at `09c436fd2cfc941649fc15db97290bc3e373e0ff`), the app icon of NymVPN and the same mark `https://nym.com` serves as its favicon (`/icons/App-Icon-32x32-retina.svg`): a dark N on a green rounded square. Drawn as a 64 px PNG. The code is GPL-3.0; the mark belongs to Nym Technologies SA and is shown only to name the Nym tunnel. The file is named for the service, so an installed integration whose name holds the word draws no icon of its own. It reads on the light and the dark theme alike |

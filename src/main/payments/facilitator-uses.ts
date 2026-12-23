@@ -1,8 +1,7 @@
-// What the built-in facilitators' rows say they use: the codes their executors ask the router as the payments principal
+// What the direct transfer's row says it uses: the codes their executors ask the router as the payments principal
 // (`executors/router-ports.ts` and the two router ports beside it). The rows show it under the same "Uses" line as every other
 // row, and the Health view reads a missing answer to one of these as a facilitator that needs setup. The direct transfer pays in
-// the coin it is asked to pay, so it lists the two coins as families and needs one whole (`../../integrations/needed-uses.ts`); a
-// swap always has a side on each chain, so THORChain lists both coins as needs of its own.
+// the coin it is asked to pay, so it lists the two coins as families and needs one whole (`../../integrations/needed-uses.ts`).
 import type { EntryUse } from '../../integrations/registry-model.js'
 
 /** Ethereum: reads, the broadcast of a signed transaction, and the wallet that gives the address and the signature. */

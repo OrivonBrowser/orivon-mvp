@@ -290,7 +290,7 @@ export type ConnectPatternKind = 'tcp.connect' | 'https.connect' | 'udp.send'
 /** Why a host may not be DECLARED (in a manifest, or requested via
  * `app.requestGrant`). Most reasons are ones where `hostMatches` would deny on
  * EVERY call, so rejecting up front never refuses a pattern the runtime would
- * have honoured (`src/loader/manifest/capabilities.ts` says the same).
+ * have honoured (`src/loader/manifest/address-patterns.ts` says the same).
  * `'wildcard-needs-wildcard-port'` is the exception: `udp.send` narrows what
  * may be declared below what `hostMatches` would honour. `'bracketed-wildcard'`
  * is one too: `parsePattern` strips the brackets, so the runtime reads
@@ -310,7 +310,7 @@ export type ConnectHostRejection =
  * `null` means `host` may be declared as-is. Shared by two callers on
  * opposite sides of a boundary neither may cross to reach the other's file
  * directly (`src/broker/README.md`: `src/broker/` may never import
- * `src/loader/`): `src/loader/manifest/capabilities.ts`'s `validateConnectHost`
+ * `src/loader/`): `src/loader/manifest/address-patterns.ts`'s `validateConnectHost`
  * wraps this in the developer-facing `reject(...)` messages a manifest author
  * sees, and `./request-grant.ts`'s `isDeclarableConnectPattern` (below) uses
  * it to refuse an `app.requestGrant` call asking for a pattern shape no
@@ -356,7 +356,7 @@ export function declarableConnectHostRejection (
  * subset check, so a request can never carry authority a manifest was never
  * allowed to declare in the first place -- see `declarableConnectHostRejection`'s
  * own doc for why this lives here rather than duplicating
- * `src/loader/manifest/capabilities.ts`'s `validateConnectPattern`.
+ * `src/loader/manifest/address-patterns.ts`'s `validateConnectPattern`.
  */
 export function isDeclarableConnectPattern (pattern: Pattern, kind: ConnectPatternKind): boolean {
   if (typeof pattern !== 'string' || pattern !== pattern.trim()) return false

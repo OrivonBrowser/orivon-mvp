@@ -48,7 +48,7 @@ export interface TemporaryRoutesDeps {
   readonly controller: Pick<RouteController, 'prepareTemporary' | 'releaseTemporary'>
   /** Where traffic of the tunnel `kind` leaves now, read on every connection. */
   readonly targetOf: (kind: TunnelKind) => RouteTarget | undefined
-  /** The provider for a proxy that is not a SOCKS5 address (Nym), or undefined for the SOCKS5 one. */
+  /** The provider for a proxy that is not a SOCKS5 address (a tunnel integration's server), or undefined for the SOCKS5 one. */
   readonly providerFor?: (key: string, target: RouteTarget) => RouteProvider | undefined
   readonly sessionFor: (partition: string) => TemporarySession
   /**

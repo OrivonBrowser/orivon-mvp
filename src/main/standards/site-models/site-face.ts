@@ -10,8 +10,11 @@ import type { Listed, SiteScope } from './site-listing.js'
 
 const MODEL_CODE = 'LLM_0_1'
 
-/** How long a provider that has not listed its models is waited for: the others are listed without it. */
+/** How long a provider that has not listed its models is waited for: the others are listed without it, and a call that names a model ends at it. */
 export const SOURCE_WAIT_MS = 5_000
+
+/** What stands for the list of a provider that did not give one in time. */
+const LATE = 'late'
 
 export interface FaceDeps {
   /** The key the ids of unknown models are made from (`site-key.ts`). */
@@ -22,7 +25,7 @@ export interface FaceDeps {
 interface Round {
   readonly caller: Principal
   readonly providers: readonly CodeProvider[]
-  readonly lists: Map<string, Promise<readonly unknown[] | undefined>>
+  readonly lists: Map<string, Promise<readonly unknown[] | typeof LATE | undefined>>
   scope?: Promise<SiteScope>
   listing?: Promise<readonly Listed[]>
 }
@@ -43,16 +46,16 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
     return round.scope
   }
 
-  /** What `provider` lists, or undefined when it cannot or does not in time. Asked once for each call of a site. */
-  function rawList (round: Round, provider: CodeProvider, context: ProviderContext): Promise<readonly unknown[] | undefined> {
+  /** What `provider` lists, `LATE` when it does not in time, or undefined when it cannot. Asked once for each call of a site. */
+  function rawList (round: Round, provider: CodeProvider, context: ProviderContext): Promise<readonly unknown[] | typeof LATE | undefined> {
     const held = round.lists.get(provider.id)
     if (held !== undefined) return held
-    const asked = (async (): Promise<readonly unknown[] | undefined> => {
+    const asked = (async (): Promise<readonly unknown[] | typeof LATE | undefined> => {
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
-        const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, SOURCE_WAIT_MS) })
+        const late = new Promise<typeof LATE>((resolve) => { timer = setTimeout(() => { resolve(LATE) }, SOURCE_WAIT_MS) })
         const answer = await Promise.race([provider.call(MODEL_CODE, 'models', [], context), late])
-        return Array.isArray(answer) ? answer as unknown[] : undefined
+        return answer === LATE || Array.isArray(answer) ? answer as unknown[] | typeof LATE : undefined
       } catch {
         return undefined
       } finally {
@@ -67,7 +70,10 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
   function listingOf (round: Round, context: ProviderContext): Promise<readonly Listed[]> {
     round.listing ??= (async () => {
       const scope = await scopeOf(round)
-      const sources = await Promise.all(round.providers.map(async (provider) => ({ id: provider.id, entries: await rawList(round, provider, context) ?? [] })))
+      const sources = await Promise.all(round.providers.map(async (provider) => {
+        const entries = await rawList(round, provider, context)
+        return { id: provider.id, entries: entries === undefined || entries === LATE ? [] : entries }
+      }))
       return listFor(scope, sources)
     })()
     return round.listing
@@ -84,6 +90,8 @@ export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable 
     const request = args[0] as { readonly model?: string }
     if (request.model === undefined) return args
     const entries = await rawList(round, provider, context)
+    // It may offer the model and be paid by a plan, and how a provider is paid is not said to the browser: the call ends here, and is not moved to one that may bill for it.
+    if (entries === LATE) throw fail('limit', 'a provider did not say in time which models it offers')
     if (entries === undefined) return undefined
     const scope = await scopeOf(round).catch(() => undefined)
     if (scope === undefined) return undefined

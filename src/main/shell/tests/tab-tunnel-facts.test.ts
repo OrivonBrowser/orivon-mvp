@@ -107,8 +107,9 @@ describe('what the routes ask of the tabs', () => {
 
   it('counts the choices, as numbers and nothing else', () => {
     const windows = windowsWith({ id: 'a', choice: 'nym' }, { id: 'b', choice: 'nym' }, { id: 'c', choice: 'socks5' }, { id: 'd' })
-    expect(tabChoiceCounts(windows)).toEqual({ nym: 2, socks5: 1, direct: 0, integration: 0 })
-    expect(tabChoiceCounts({ all: () => [] })).toEqual({ nym: 0, socks5: 0, direct: 0, integration: 0 })
+    const word = (choice: string): string => choice === 'socks5' ? 'proxy' : choice
+    expect(tabChoiceCounts(windows, word)).toEqual({ nym: 2, proxy: 1, direct: 0, installed: 0 })
+    expect(tabChoiceCounts({ all: () => [] }, word)).toEqual({ proxy: 0, direct: 0, installed: 0 })
   })
 })
 

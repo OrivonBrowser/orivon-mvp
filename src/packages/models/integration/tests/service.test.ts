@@ -12,6 +12,27 @@ const KEY = 'sk-service-key-0123456789'
 const HOSTED = { kind: 'openai', name: 'My service', key: KEY } as const
 const HOME = { kind: 'ollama', name: 'Home server' } as const
 
+describe('a key that cannot be deleted from this computer', () => {
+  it('keeps its connection listed and says so, and both go at the next try', async () => {
+    const r = rig()
+    await r.service.add(HOSTED)
+    const id = r.store.list()[0]?.id as string
+    const remove = vi.spyOn(r.kept, 'remove').mockImplementation(() => { throw new Error('read-only disk') })
+    expect(await r.service.remove(id)).toMatchObject({ ok: false, reason: 'not-removed' })
+    expect(r.store.list().map((each) => each.id)).toEqual([id])
+    remove.mockRestore()
+    expect(await r.service.remove(id)).toEqual({ ok: true })
+    expect([r.store.list(), r.keys.has(id)]).toEqual([[], false])
+  })
+
+  it('is said of a sign-in too', async () => {
+    const r = rig({ plan: fakePlan({ forget: () => { throw new Error('read-only disk') } }) })
+    const id = await r.plan()
+    expect(await r.service.remove(id)).toMatchObject({ ok: false, reason: 'not-removed' })
+    expect(r.store.get(id)).toBeDefined()
+  })
+})
+
 describe('adding a connection', () => {
   it('tells the change again once the key is kept, so what was told when the connection was listed, before its key, is not the last word', async () => {
     const r = rig()
@@ -57,14 +78,22 @@ describe('adding a connection', () => {
   })
 })
 
+/** Storage that keeps a key and says it could not, and cannot delete one while `stuck`. */
+const halfKept = (kept: ReturnType<typeof memoryText>, stuck: () => boolean): ReturnType<typeof memoryText> => ({
+  ...kept,
+  set: (name, value) => { kept.set(name, value); if (stuck() && name.startsWith('key:')) throw new Error('storage is busy') },
+  remove: (name) => { if (stuck() && name.startsWith('key:')) throw new Error('storage is busy'); kept.remove(name) }
+})
+
 describe('removing a connection', () => {
   it('keeps the id of a key that could not be deleted, says so, and deletes it at the next start', async () => {
     const kept = memoryText()
     let stuck = true
-    const failing = { ...kept, remove: (name: string) => { if (stuck && name.startsWith('key:')) throw new Error('storage is busy'); kept.remove(name) } }
+    // The key is written and then the write reports a failure, so the add is taken back; deleting it fails too.
+    const failing = halfKept(kept, () => stuck)
     const r = rig({ kept: failing })
-    const id = await r.add()
-    expect(await r.service.remove(id)).toEqual({ ok: true })
+    expect(await r.service.add(HOSTED)).toMatchObject({ reason: 'not-kept' })
+    const id = [...kept.held.keys()].find((name) => name.startsWith('key:'))?.slice('key:'.length) ?? ''
     expect([r.store.list(), kept.held.has(keyName(id)), r.removals.count()]).toEqual([[], true, 1])
 
     stuck = false
@@ -77,8 +106,8 @@ describe('removing a connection', () => {
 
   it('tells the page and the browser while a key is still kept', async () => {
     const kept = memoryText()
-    const r = rig({ kept: { ...kept, remove: (name) => { if (name.startsWith('key:')) throw new Error('storage is busy'); kept.remove(name) } } })
-    await r.service.remove(await r.add())
+    const r = rig({ kept: halfKept(kept, () => true) })
+    await r.service.add(HOSTED)
     expect((await modelsState(r.shared, r.service, { status: 'none' })).keysLeft).toBe(1)
     const told: Array<string | undefined> = []
     reportLeftKeys(r.removals.count(), (_name, words) => { told.push(words) })

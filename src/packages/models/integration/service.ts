@@ -9,6 +9,7 @@ import type { KeyStore } from './key-store.js'
 import { changeChoice } from './model-choice.js'
 import type { ChoiceChange, ChoiceRefusal } from './model-choice.js'
 import type { ModelHealth } from './model-health.js'
+import type { MoveRecord } from './move-notes.js'
 import type { PlanPort } from './plan-port.js'
 import type { Removals } from './removals.js'
 import type { UsageRecord } from './usage-record.js'
@@ -25,6 +26,7 @@ export interface ServiceDeps {
   readonly health: ModelHealth
   readonly usage: UsageRecord
   readonly plan?: PlanPort
+  readonly moved: MoveRecord
   readonly fetchFor: (connection: ModelConnection) => EngineCall['fetch']
   readonly now: () => number
   /** Told when how the sign-in stands changes. */
@@ -54,6 +56,8 @@ export interface ModelService {
   check: (id: string) => Promise<Outcome>
   resume: (id: string) => Outcome
   setPaid: (on: boolean) => Outcome
+  /** The person has read what the move of their earlier connections left to say. */
+  movedSeen: () => Outcome
   /** Asks again for each list that is older than `REFRESH_MS` and was not tried within `RETRY_MS`, one at a time. */
   refreshDue: () => Promise<void>
   /** Starts the plan's sign-in; answers once its address is there to open, or the sign-in ended before it was. */
@@ -72,12 +76,23 @@ export function createModelService (deps: ServiceDeps): ModelService {
   const setSignIn = (next: SignInState): void => { signIn = next; deps.changed() }
   const efforts = async (kind: ConnectionKind): Promise<ReadonlyMap<string, readonly EffortLevel[]>> => await engine.effortLevels(kind).catch(() => new Map<string, readonly EffortLevel[]>())
 
-  async function forget (id: string): Promise<void> {
+  /** Deletes what is secret of a connection that stays listed: a failure is thrown, and the connection stays. */
+  async function forgetSecrets (id: string): Promise<void> {
+    keys.remove(id)
+    await deps.plan?.forget(id)
+  }
+  /** What else is held of a connection that is gone. */
+  function forgetUse (id: string): void {
     engine.forget(id)
     health.forget(id)
     deps.usage.forget(id)
     tried.delete(id)
+  }
+  /** A connection that never stood, its row already gone: a secret that cannot be deleted is kept by id, tried again at the next start, and said meanwhile. */
+  async function forget (id: string): Promise<void> {
+    forgetUse(id)
     await deps.removals.drop(id)
+    if (deps.removals.count() > 0) deps.changed()
   }
 
   async function refresh (id: string): Promise<boolean> {
@@ -186,14 +201,14 @@ export function createModelService (deps: ServiceDeps): ModelService {
       if (connection === undefined) return no('unknown-connection')
       // Revoked at the service first. A service that cannot be reached does not keep the connection listed.
       if (connection.kind === PLAN_KIND && deps.plan !== undefined && !await deps.plan.revoke(id)) console.warn('the sign-in of a removed ChatGPT plan could not be revoked at the service')
+      // What is secret goes before the row: when it cannot be deleted the connection stays listed, so the person can try again and no key is left behind with no row.
       try {
+        await forgetSecrets(id)
         store.remove(id)
       } catch {
         return no('not-removed')
       }
-      await forget(id)
-      // A key that stayed is news for the page and for the browser.
-      if (deps.removals.count() > 0) deps.changed()
+      forgetUse(id)
       return DONE
     },
     order: (id, direction) => store.move(id, direction) ? DONE : no('unknown-connection'),
@@ -221,6 +236,10 @@ export function createModelService (deps: ServiceDeps): ModelService {
     },
     setPaid (on) {
       store.setPaid(on)
+      return DONE
+    },
+    movedSeen () {
+      deps.moved.seen()
       return DONE
     },
     async refreshDue () {

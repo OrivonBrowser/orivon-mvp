@@ -19,7 +19,7 @@ function assign (record: TabRecord, choice: TabTunnelChoice | undefined): void {
  * the person types, and moves the website the tab shows, if it shows one, into the session the choice calls for. The move
  * reloads the page. A move that cannot be made at all gives the choice back, so the tab never claims a tunnel its page is not
  * using; one that stopped half-way leaves the page in the session the choice calls for and closes the view it left. A window held
- * to one tunnel (a private window held to Nym) takes no other choice: the request is refused and the tab keeps what it had.
+ * to one tunnel (a private window held to a tunnel) takes no other choice: the request is refused and the tab keeps what it had.
  */
 export function setTabTunnelChoice (id: string, record: TabRecord, choice: TabTunnelChoice | null): void {
   const previous = record.tunnelChoice

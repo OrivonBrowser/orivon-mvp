@@ -34,7 +34,7 @@ export function environmentNamesProxy (env: Environment, source: MirrorStatus['s
 export interface ActivationFacts {
   /** The setting. */
   readonly enabled: boolean
-  /** A private window held to Nym: nothing follows the system. */
+  /** A private window held to a tunnel: nothing follows the system. */
   readonly heldToTunnel: boolean
   readonly mirror: MirrorStatus
   /** Chromium's own answer for each of the mirror's two ordinary addresses at its last pass, `unanswered` for one that did not come; undefined before a pass, or when no reader exists. */

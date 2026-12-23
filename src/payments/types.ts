@@ -86,7 +86,7 @@ export interface LegRequest {
 export const MECHANISMS = ['transfer', 'swap', 'atomic-swap', 'bridge', 'lightning', 'shield', 'unshield'] as const
 export type Mechanism = (typeof MECHANISMS)[number]
 
-/** `network`: held by a network of validators the person did not choose (THORChain's vaults). */
+/** `network`: held by a network of validators the person did not choose. */
 export const CUSTODIES = ['none', 'time-locked', 'network', 'custodial'] as const
 export type Custody = (typeof CUSTODIES)[number]
 

@@ -164,3 +164,16 @@ own principal alone and main trusts no message on it, so this is no more than a 
 
 **A member's files are under a random key.** `import()` cannot be taken off a Worker, and the policy lets it load any script of the
 page's origin, so a key that can be guessed would hand one member another's files.
+
+**The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
+them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish
+while calls are in flight. The set the subsystem keeps is the only reference.
+
+**The preload shows the document only to the declared entry.** The main process passes the entry address as a launch argument;
+the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated
+world, and reports ready from there. Main also checks the address the view settled at, so a host whose document was replaced
+is closed. The channel's protocol is in `channel.ts`; the preload keeps its isolated half and installs `provide` and `use` in the
+main world, where the page's functions run and where the code they throw is read. A second launch argument names each code the
+declaration provides with the functions of the groups a page answers (`hostProvides`), and `provide` refuses `invalid` for any
+other code or function and a group the browser answers itself, before it records anything. A page may leave whole groups to the
+next provider (`channel-groups.ts`); one that gives part of a group is refused for that code whole, and the Health view says which function is missing: [DESIGN.md](DESIGN.md).

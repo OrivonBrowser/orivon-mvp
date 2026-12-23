@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { migrateRouteKinds, moveNymProfileToProxy, profileFolder } from '../kinds-migration.js'
+import { migrateRouteKinds, moveTunnelProfileToProxy, profileFolder } from '../kinds-migration.js'
 import { RouteStore } from '../route-store.js'
 
 const dirs: string[] = []
@@ -32,7 +32,7 @@ describe('moving the data of the websites that went through the proxy', () => {
   it('renames the folder with everything in it, so a cookie is where the proxy profile will look', () => {
     const dir = userData()
     const from = withNymFolder(dir)
-    expect(moveNymProfileToProxy(dir)).toBe('moved')
+    expect(moveTunnelProfileToProxy(dir)).toBe('moved')
     expect(existsSync(from)).toBe(false)
     expect(readFileSync(join(profileFolder(dir, 'socks5'), 'Cookies'), 'utf8')).toBe('a cookie')
     expect(readFileSync(join(profileFolder(dir, 'socks5'), 'Local Storage', 'leveldb'), 'utf8')).toBe('a value')
@@ -40,16 +40,16 @@ describe('moving the data of the websites that went through the proxy', () => {
 
   it('has nothing to move when no website was ever in the profile', () => {
     const dir = userData()
-    expect(moveNymProfileToProxy(dir)).toBe('nothing')
+    expect(moveTunnelProfileToProxy(dir)).toBe('nothing')
     mkdirSync(join(dir, 'Partitions'))
-    expect(moveNymProfileToProxy(dir)).toBe('nothing')
+    expect(moveTunnelProfileToProxy(dir)).toBe('nothing')
   })
 
   it('replaces an empty folder of the proxy profile, and moves nothing over one that holds anything', () => {
     const dir = userData()
     const from = withNymFolder(dir)
     mkdirSync(profileFolder(dir, 'socks5'), { recursive: true })
-    expect(moveNymProfileToProxy(dir)).toBe('moved')
+    expect(moveTunnelProfileToProxy(dir)).toBe('moved')
     expect(existsSync(join(profileFolder(dir, 'socks5'), 'Cookies'))).toBe(true)
 
     const other = userData()
@@ -57,7 +57,7 @@ describe('moving the data of the websites that went through the proxy', () => {
     mkdirSync(profileFolder(other, 'socks5'), { recursive: true })
     writeFileSync(join(profileFolder(other, 'socks5'), 'Cookies'), 'newer')
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(moveNymProfileToProxy(other)).toBe('conflict')
+    expect(moveTunnelProfileToProxy(other)).toBe('conflict')
     error.mockRestore()
     expect(readFileSync(join(kept, 'Cookies'), 'utf8')).toBe('a cookie')
     expect(readFileSync(join(profileFolder(other, 'socks5'), 'Cookies'), 'utf8')).toBe('newer')
@@ -78,7 +78,7 @@ describe('recording which tunnel each origin uses', () => {
     withNymFolder(dir)
     const path = fileWith(dir)
     const store = new RouteStore(path, { legacyKind: 'socks5' })
-    migrateRouteKinds(store, () => moveNymProfileToProxy(dir))
+    migrateRouteKinds(store, () => moveTunnelProfileToProxy(dir))
     expect(existsSync(profileFolder(dir, 'socks5'))).toBe(true)
     const again = new RouteStore(path)
     expect(again.stateOf(SITE)).toBe('socks5')
@@ -89,7 +89,7 @@ describe('recording which tunnel each origin uses', () => {
   it('leaves the folder alone when the choice was Nym, and marks the file', () => {
     const dir = userData()
     const from = withNymFolder(dir)
-    const move = vi.fn(() => moveNymProfileToProxy(dir))
+    const move = vi.fn(() => moveTunnelProfileToProxy(dir))
     const path = fileWith(dir)
     migrateRouteKinds(new RouteStore(path, { legacyKind: 'nym' }), move)
     expect(move).not.toHaveBeenCalled()
@@ -146,7 +146,7 @@ describe('a rename that fails because something holds the folder open', () => {
   }
   const start = (dir: string, path: string, rename: (from: string, to: string) => void): RouteStore => {
     const store = new RouteStore(path, { legacyKind: 'socks5' })
-    migrateRouteKinds(store, () => moveNymProfileToProxy(dir, rename))
+    migrateRouteKinds(store, () => moveTunnelProfileToProxy(dir, rename))
     return store
   }
 
@@ -154,7 +154,7 @@ describe('a rename that fails because something holds the folder open', () => {
     const dir = userData()
     const from = withNymFolder(dir)
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(moveNymProfileToProxy(dir, busy)).toBe('failed')
+    expect(moveTunnelProfileToProxy(dir, busy)).toBe('failed')
     error.mockRestore()
     expect(existsSync(from)).toBe(true)
   })
@@ -175,7 +175,7 @@ describe('a rename that fails because something holds the folder open', () => {
     expect(again.stateOf(SITE)).toBe('socks5')
     expect(again.apart('socks5')).toEqual([SITE])
     expect(again.apart('nym')).toEqual([])
-    expect(again.isForeignToNym(SITE)).toBe(false)
+    expect(again.isForeignToEarlier(SITE)).toBe(false)
   })
 
   it('reads the origins with the legacy choice meanwhile, and never as Nym\'s own storage', () => {
@@ -186,7 +186,7 @@ describe('a rename that fails because something holds the folder open', () => {
     const store = start(dir, path, busy)
     error.mockRestore()
     expect(store.stateOf(SITE)).toBe('socks5')
-    expect(store.isForeignToNym(SITE)).toBe(true)
+    expect(store.isForeignToEarlier(SITE)).toBe(true)
   })
 
   it('keeps a Nym pick made while the move is pending across a restart', () => {
@@ -217,10 +217,10 @@ describe('a rename that fails because something holds the folder open', () => {
     expect(given.needsKinds()).toBe(false)
     expect(given.stateOf(SITE)).toBe('socks5')
     expect(given.apart('nym')).toEqual([SITE])
-    expect(given.isForeignToNym(SITE)).toBe(true)
+    expect(given.isForeignToEarlier(SITE)).toBe(true)
     expect(existsSync(from)).toBe(true)
     given.dropApart(SITE, 'nym')
-    expect(new RouteStore(path).isForeignToNym(SITE)).toBe(false)
+    expect(new RouteStore(path).isForeignToEarlier(SITE)).toBe(false)
   })
 
   it('is not tried again for a folder that cannot be merged, and its storage is recorded as the proxy\'s at once', () => {
@@ -233,6 +233,6 @@ describe('a rename that fails because something holds the folder open', () => {
     const store = start(dir, path, renameSync)
     error.mockRestore()
     expect(store.needsKinds()).toBe(false)
-    expect(store.isForeignToNym(SITE)).toBe(true)
+    expect(store.isForeignToEarlier(SITE)).toBe(true)
   })
 })

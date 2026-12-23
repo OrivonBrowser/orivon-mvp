@@ -1,10 +1,10 @@
 // What the wallet knows about a send the person made in the wallet's own page, kept for the signature the send's payment asks for. The payments
 // ask the wallet to sign that payment on the wallet page's behalf, and the wallet signs it only while the book holds the send: the entry is found
-// by what the wallet reads from the bytes it is asked to sign, with its own readers (the account paid, the asset, the chain, the amount), and never
-// by a field a caller wrote beside them. An entry brings the rows and cautions the signature sheet shows, and for an account a name answered the
-// check that reads the name again before the key is used. An entry belongs to the one payment main began for its send: it is found only for the payer that carries the entry's
-// token (`own-send-origin.ts`), so a payment whose send let go of its entry cannot be signed under another send's entry that pays the same. Only main-process code holds an
-// entry; a call that is not the wallet page's own finds none.
+// by the token main made for that one send, which the payer of its payment carries (`own-send-origin.ts`), and by the coin the signature is asked in.
+// The book reads nothing of the bytes to be signed; `paysEntry` beside it holds an entry to them while the browser reads what it signs
+// (`own-send-check.ts`), from the bytes and never from a field a caller wrote beside them. An entry brings the rows and cautions the signature sheet shows, and for an account a name answered the check that reads the name
+// again before the key is used. A payment whose send let go of its entry finds none, so it cannot be signed under another send's entry. Only
+// main-process code holds an entry; a call that is not the wallet page's own finds none.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import type { SignRequest } from '../../wallet/account.js'
 import { encodeAddress } from '../../wallet/btc/btc-address.js'
@@ -70,11 +70,9 @@ export interface SendBook {
   /** Whether `entry` is the one the book holds now: false once it was released, and for an entry that is only equal to a held one. */
   holds: (entry: SendEntry) => boolean
   /**
-   * The entry for the signature `request` asks for, read from its bytes: found only for a payer that carries the entry's token (`origin` is that payer), and only when the bytes pay
-   * exactly what the entry holds (its account, its asset, its chain and its amount). `owns` says which Bitcoin outputs are the person's own change;
-   * without it every output is a payee.
+   * The entry for a signature asked in the coin of `code`: found only for a payer that carries the entry's token (`origin` is that payer), and only for the coin of the entry's asset.
    */
-  find: (origin: string, code: string, request: SignRequest, owns?: (script: Uint8Array) => boolean) => SendEntry | undefined
+  find: (origin: string, code: string) => SendEntry | undefined
 }
 
 const BECH32 = /^(?:bc|tb|bcrt)1/i
@@ -83,7 +81,7 @@ const BECH32 = /^(?:bc|tb|bcrt)1/i
 const codeOf = (asset: PaidAsset): string => asset.kind === 'bitcoin' ? BTC : ETH
 
 /** One account one key: an Ethereum account in any case, a bech32 address in any case, a base58 address as written. */
-const keyOf = (code: string, account: string): string => `${code}\n${code === ETH || BECH32.test(account) ? account.toLowerCase() : account}`
+export const keyOfAccount = (code: string, account: string): string => `${code}\n${code === ETH || BECH32.test(account) ? account.toLowerCase() : account}`
 
 /** What the bytes pay, in the entry's own terms; the chain is the transaction's own, whole. */
 interface Paid {
@@ -130,9 +128,18 @@ function sameAsset (held: PaidAsset, read: Paid['asset']): boolean {
   return held.kind === 'ether' || (read.kind === 'token' && held.contract.toLowerCase() === read.contract.toLowerCase())
 }
 
+/**
+ * Whether the bytes of `request`, asked in the coin of `code`, pay exactly what `entry` holds. `owns` says which Bitcoin outputs are the person's own change;
+ * without it every output is a payee.
+ */
+export function paysEntry (entry: SendEntry, code: string, request: SignRequest, owns?: (script: Uint8Array) => boolean): boolean {
+  const paid = code === ETH ? ethPaidBy(request) : code === BTC ? btcPaidBy(request, owns) : null
+  return paid !== null && keyOfAccount(code, paid.account) === keyOfAccount(code, entry.account) && entry.amount === paid.amount && sameAsset(entry.asset, paid.asset)
+}
+
 export function createSendBook (): SendBook {
   const held = new Map<string, SendEntry>()
-  const keyOfEntry = (entry: SendEntry): string => keyOf(codeOf(entry.asset), entry.account)
+  const keyOfEntry = (entry: SendEntry): string => keyOfAccount(codeOf(entry.asset), entry.account)
   return {
     hold (entry) {
       const key = keyOfEntry(entry)
@@ -149,13 +156,10 @@ export function createSendBook (): SendBook {
       }
     },
     holds: (entry) => held.get(keyOfEntry(entry)) === entry,
-    find (origin, code, request, owns) {
+    find (origin, code) {
       const token = ownSendTokenOf(origin)
       if (token === undefined) return undefined
-      const paid = code === ETH ? ethPaidBy(request) : code === BTC ? btcPaidBy(request, owns) : null
-      if (paid === null) return undefined
-      const entry = held.get(keyOf(code, paid.account))
-      return entry !== undefined && entry.token === token && codeOf(entry.asset) === code && entry.amount === paid.amount && sameAsset(entry.asset, paid.asset) ? entry : undefined
+      return [...held.values()].find((entry) => entry.token === token && codeOf(entry.asset) === code)
     }
   }
 }

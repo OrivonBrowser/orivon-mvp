@@ -1,12 +1,10 @@
 import type { SiteInfo, SiteRoute, SiteTunnel, SiteTunnelKind } from '../../main/permissions/site-info.js'
-import { nymTestingWords, nymTestWords } from '../pages/shared/nym-words.js'
 import { proxyTestWords } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
 import { routeLineWords } from './route-line.js'
 import { ALWAYS_LABEL, ALWAYS_LINE_HELD, ALWAYS_LINE_NOTHING, ALWAYS_LINE_OFF, ALWAYS_LINE_ON, alwaysLineOther, tabNotes } from './tab-words.js'
 import { extensionsHint, tunnelHint } from './tunnel-view.js'
 import type { RouteSubject } from './route-line.js'
-import type { NymState } from '../../main/route/nym-status.js'
 import type { TunnelView as ListedTunnel } from '../../main/route/tunnel-view.js'
 
 // What the tunnel list of the site-info popup shows, as data: one row for each tunnel a website or a Web3site kept offline can go
@@ -17,7 +15,7 @@ export type TunnelKindId = SiteTunnelKind
 export interface TunnelKind {
   readonly id: TunnelKindId
   readonly name: string
-  /** How a sentence names it: "Use Nym for this site". */
+  /** How a sentence names it: "Use <name> for this site". */
   readonly who: string
   /** The logo's address, or null for the generic tunnel icon. */
   readonly logo: string | null
@@ -25,17 +23,13 @@ export interface TunnelKind {
   readonly from?: string
 }
 
-/** The build's own tunnel: the key whose Test is worded for it, and the logo the renderer bundles for it, which main does not list. */
-const BUILD_TUNNEL_KEY = 'nym'
-const BUILD_LOGO = new URL('../assets/tunnels/nym.png', import.meta.url).href
-
 /** The row's name, logo and site, from what main lists of the tunnel. Your own address is "your proxy" in a sentence. */
 export function kindOfView (view: ListedTunnel): TunnelKind {
   return {
     id: view.key,
     name: view.name,
     who: view.key === 'socks5' ? 'your proxy' : view.name,
-    logo: view.iconUrl ?? (view.key === BUILD_TUNNEL_KEY ? BUILD_LOGO : null),
+    logo: view.iconUrl ?? null,
     ...(view.from === undefined ? {} : { from: `from ${view.from}` })
   }
 }
@@ -161,9 +155,9 @@ export function addressChangeWords (users: SiteTunnel['proxy']['users']): string
 }
 
 /** What the tunnel in use is doing for the page (or the whole browser), as one line. */
-export function inUseLine (route: SiteRoute | undefined, nym: NymState | undefined, subject: RouteSubject): TunnelLine {
+export function inUseLine (route: SiteRoute | undefined, subject: RouteSubject): TunnelLine {
   const now = route ?? 'idle'
-  return { text: routeLineWords(now, nym, subject), down: now === 'down' || now === 'no-proxy' || now === 'moving' || nym?.state === 'failed' || nym?.state === 'unavailable' }
+  return { text: routeLineWords(now, subject), down: now === 'down' || now === 'no-proxy' || now === 'moving' }
 }
 
 /** What the rows of one panel are built from: the website's or tab's own tunnel for the first panel, the whole browser's for Browser-wide. */
@@ -198,7 +192,7 @@ export function tunnelRows (facts: RowFacts, view: TunnelView): readonly TunnelR
       ? { line: { text: reason, down: true }, link: why === 'off' ? OFF_LINK : null }
       : why === 'no-proxy' ? { line: { text: PROXY_UNSET_LINE, down: true }, link: null } : undefined
     const using = on && kind.id === facts.via && view.pending === undefined
-    // A tunnel that is gone, or an installed one that is off, says so on its lit row; the build's own says it in its route line.
+    // A tunnel that is gone, or an installed one that is off, says so on its lit row.
     const stopped = using && gone && (why === 'missing' || listed.from !== undefined)
     // The proxy has no address: its switch asks for one instead of being held up.
     const pressOpensEditor = kind.id === 'socks5' && why === 'no-proxy' && !on && !fixed
@@ -215,9 +209,9 @@ export function tunnelRows (facts: RowFacts, view: TunnelView): readonly TunnelR
     const canTest = !fixed && !gone && (kind.id !== 'socks5' || facts.proxy.address !== '')
     const test = view.test !== undefined && view.test !== null && view.test.kind === kind.id ? view.test : null
     const testLine = test === null || !canTest ? null
-      : test.busy ? { text: kind.id === BUILD_TUNNEL_KEY ? nymTestingWords() : 'Testing…', down: false, busy: true }
+      : test.busy ? { text: 'Testing…', down: false, busy: true }
         : test.result === null ? null
-          : { text: test.result.nym === true ? nymTestWords(test.result) : proxyTestWords(test.result), down: !test.result.ok, busy: false }
+          : { text: proxyTestWords(test.result), down: !test.result.ok, busy: false }
     return {
       kind,
       on,
@@ -241,7 +235,7 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
   const held = info.tunnelHeld
   const shown = view.pending === undefined ? tunnel.via : view.pending
   const fixed = held !== undefined || tunnel.unreadable || tunnel.fixed !== undefined
-  const rows = tunnelRows({ via: tunnel.via, blocked: tunnel.blocked, proxy: tunnel.proxy, fixed, inUse: inUseLine(info.route, info.nym, lineSubject(tunnel)), tunnels: tunnel.tunnels, ...(held === undefined ? {} : { held }) }, view)
+  const rows = tunnelRows({ via: tunnel.via, blocked: tunnel.blocked, proxy: tunnel.proxy, fixed, inUse: inUseLine(info.route, lineSubject(tunnel)), tunnels: tunnel.tunnels, ...(held === undefined ? {} : { held }) }, view)
   const hintText = tunnelHint(tunnel, info.browserTunnel)
   const forTab = tunnel.subject === 'tab' ? tabNotes(tunnel, fixed) : []
   const reach = tunnel.subject === 'site' || tunnel.always !== undefined ? extensionsHint(info.extensionsOnSite, tunnel.profile) : undefined

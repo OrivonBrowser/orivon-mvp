@@ -1,5 +1,5 @@
 // What the person set for the tunnel, per origin, kept across restarts in `routes.json` under the profile (memory only in
-// a private session): the origins that go through a tunnel (Nym, the person's proxy, or the active third-party tunnel), the ones that are `off`, and the
+// a private session): the origins that go through a tunnel (a tunnel integration's or the person's proxy's), the ones that are `off`, and the
 // websites that have storage in each profile.
 // The proxy itself lives in the settings. Disposable: plain JSON, tied to nothing but Node. A file that is there but
 // cannot be trusted is not "nothing set": see `unreadable`.
@@ -9,12 +9,14 @@
 // (absent: the build's own, which is also what an older build reads a key it does not know as). `tunnels` records, once, which
 // installed integration the shared key `integration` stands for, read from the registry's list beside the file.
 import { copyFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelEntry, TunnelKind } from './route-state.js'
 import { allProfiles, profileOf } from './site-partition.js'
-import { NO_TUNNEL, tunnelsBeside } from './tunnels-beside.js'
+import { NO_TUNNEL, sharedTunnelBeside } from './tunnels-beside.js'
 import { SHARED_INSTALLED_KEY, SOCKS5_KEY, defaultTunnelOfBuild, followRecordedTunnels, keepTunnelKey } from './tunnel-keys.js'
 import type { Profile } from './site-partition.js'
 
@@ -34,18 +36,18 @@ export interface ParsedRoutes {
   readonly profiles: boolean
   /** False for a file written before each origin named its own tunnel: every origin it lists then goes through the tunnel that was the choice. */
   readonly kinds: boolean
-  /** How many starts have tried to move the proxy-era storage out of Nym's profile folder and failed; the file stays unmarked until one succeeds or `MOVE_ATTEMPTS` is reached. */
+  /** How many starts have tried to move the proxy-era storage out of the tunnel profile's folder and failed; the file stays unmarked until one succeeds or `MOVE_ATTEMPTS` is reached. */
   readonly moveAttempts: number
-  /** The websites whose storage in Nym's profile is the proxy's (a move that could not be made), so Nym is never handed those cookies: moving one to Nym clears it first. */
+  /** The websites whose storage in the tunnel profile is the proxy's (a move that could not be made), so its tunnel is never handed those cookies: moving one there clears it first. */
   readonly foreign: ReadonlySet<string>
-  /** Which integration each earlier key stands for: empty when there was none to record, undefined for a file written before this was decided. */
+  /** Which integration each earlier key stands for (`NO_TUNNEL` for a key no tunnel answers to); a key that is not listed is refused too. Undefined for a file written before this was decided. */
   readonly tunnels?: Readonly<Record<string, string>>
 }
 
 /** A key no tunnel has: what a stored value that is no key is read as, so the routes refuse it rather than pick another tunnel. */
 const UNUSABLE_KEY: TunnelKind = 'unknown'
 
-/** Starts that try to move the proxy-era storage before it is given up as foreign to Nym's profile. */
+/** Starts that try to move the proxy-era storage before it is given up as foreign to the tunnel profile. */
 export const MOVE_ATTEMPTS = 3
 
 /** The file's own field for the websites that have storage in `profile`, or undefined for one listed under `apartIn`. */
@@ -88,7 +90,7 @@ function originsOf (listed: unknown): Set<string> | undefined {
  * The file is user-writable, so every entry is untrusted: kept only under the exact origin the broker would derive. An
  * origin listed both ways is on a tunnel. A file without the `kinds` marker names no tunnel for its origins: they take
  * `legacyKind`, the tunnel that was the choice when it was written. With the marker, an origin goes through the proxy only
- * when `via` says so, and through Nym otherwise. Undefined when the file is not a routes file at all.
+ * when `via` says so, and through the build's tunnel otherwise. Undefined when the file is not a routes file at all.
  */
 export function parseRoutes (raw: string, legacyKind: TunnelKind = defaultTunnelOfBuild()): ParsedRoutes | undefined {
   let data: unknown
@@ -120,6 +122,24 @@ export function parseRoutes (raw: string, legacyKind: TunnelKind = defaultTunnel
   const recorded = recordOf(file.tunnels)
   const tunnels = recorded === undefined ? undefined : Object.fromEntries(Object.entries(recorded).filter((pair): pair is [string, string] => isTunnelKind(pair[0]) && typeof pair[1] === 'string'))
   return { entries, apart: kept, profiles: file.profiles === PROFILES_VERSION, kinds, moveAttempts: attempts, foreign, ...(tunnels === undefined ? {} : { tunnels }) }
+}
+
+/**
+ * The integration the shared key stands for in the profile folder `dir`, as that profile's next start would read it: what its routes file records, else what the registry's list beside it says. Undefined when no
+ * tunnel answers to the key there or the files do not say. For a session that keeps no record of its own; it reads and writes nothing.
+ */
+export function sharedTunnelIn (dir: string): Principal | undefined {
+  const path = join(dir, 'routes.json')
+  let recorded: ParsedRoutes['tunnels']
+  try {
+    const routes = parseRoutes(readFileSync(path, 'utf8'))
+    if (routes === undefined) return undefined
+    recorded = routes.tunnels
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return undefined
+  }
+  const principal = recorded === undefined ? sharedTunnelBeside(path) : recorded[SHARED_INSTALLED_KEY]
+  return principal === NO_TUNNEL ? undefined : principal
 }
 
 /** What a switch reports when it could not be kept. */
@@ -232,9 +252,9 @@ export class RouteStore {
 
   /**
    * Records that every origin the file lists goes through `legacyKind`, and marks the file. With `storageMoved`, the storage
-   * the websites had in Nym's profile was moved to the proxy's profile (the profile of the tunnel that carried them), so the
+   * the websites had in the tunnel profile was moved to the proxy's profile (the profile of the tunnel that carried them), so the
    * list of websites that have storage there moves with it; without it, when the proxy carried them, that storage stays in
-   * Nym's profile and is recorded as the proxy's, so Nym is never handed it unannounced. Throws `RouteStoreError` when it cannot
+   * the tunnel profile and is recorded as the proxy's, so its tunnel is never handed it unannounced. Throws `RouteStoreError` when it cannot
    * be saved, and then the migration runs again next start.
    */
   migrateToKinds (storageMoved: boolean): void {
@@ -274,16 +294,16 @@ export class RouteStore {
   }
 
   /**
-   * Whether the storage the website has in Nym's profile is the proxy's: from a move that could not be made, or one still to be
-   * made. Moving the website to Nym must clear it first, and tell the person.
+   * Whether the storage the website has in the tunnel profile is the proxy's: from a move that could not be made, or one still to be
+   * made. Moving the website to that tunnel must clear it first, and tell the person.
    */
-  isForeignToNym (origin: string): boolean {
+  isForeignToEarlier (origin: string): boolean {
     const routes = this.#loaded()
     if (this.#unreadable) return false
     return routes.foreign.has(origin) || (!routes.kinds && this.#legacyKind === SOCKS5_KEY && routes.profiles && apartOf(routes, defaultTunnelOfBuild()).has(origin))
   }
 
-  /** The storage the website has in Nym's profile was cleared, so it is Nym's own again. */
+  /** The storage the website has in the tunnel profile was cleared, so it is that tunnel's own again. */
   dropForeign (origin: string): void {
     const routes = this.#loaded()
     if (!routes.foreign.has(origin) || this.#unreadable) return
@@ -311,7 +331,7 @@ export class RouteStore {
    */
   setEntry (origin: string, entry: TunnelEntry | undefined): boolean {
     if (this.#onlyKind !== undefined && entry !== undefined && entry !== this.#onlyKind) {
-      throw new RouteStoreError(entry === 'off' ? 'This private window always goes through the tunnel, so nothing in it can be switched off.' : 'This private window always goes through Nym, so nothing in it can use another tunnel.')
+      throw new RouteStoreError(entry === 'off' ? 'This private window always goes through the tunnel, so nothing in it can be switched off.' : 'This private window always goes through one tunnel, so nothing in it can use another tunnel.')
     }
     const routes = this.#loaded()
     const previous = this.stateOf(origin)
@@ -377,11 +397,10 @@ export class RouteStore {
     let routes = this.#routes
     if (routes === undefined || this.#path === null || this.#unreadable) return
     if (routes.tunnels === undefined) {
-      const beside = tunnelsBeside(this.#path)
-      if (beside === undefined) return
-      // Tunnels listed with none active are all on from this start: what was kept under the shared key must not pass to whichever of them comes first.
-      const holder = beside.active ?? (beside.any ? NO_TUNNEL : null)
-      routes = { ...routes, tunnels: holder === null ? {} : { [SHARED_INSTALLED_KEY]: holder } }
+      const holder = sharedTunnelBeside(this.#path)
+      if (holder === undefined) return
+      // Recorded when there is none too: what was kept under the shared key must not pass to whichever tunnel is added next.
+      routes = { ...routes, tunnels: { [SHARED_INSTALLED_KEY]: holder } }
       this.#routes = routes
       try {
         this.#save(routes)
@@ -390,25 +409,6 @@ export class RouteStore {
       }
     }
     for (const [key, principal] of Object.entries(routes.tunnels ?? {})) keepTunnelKey(principal, key)
-  }
-
-  /**
-   * Records that `principal` is the integration the shared key stands for, where nothing said so yet and something is kept under that key:
-   * what picked it then goes by that integration at every later start, never by another.
-   */
-  recordShared (principal: string): void {
-    const routes = this.#loaded()
-    if (routes.tunnels?.[SHARED_INSTALLED_KEY] !== undefined) return
-    if (![...routes.entries.values()].includes(SHARED_INSTALLED_KEY) && apartOf(routes, SHARED_INSTALLED_KEY).size === 0) return
-    const next = { ...routes, tunnels: { ...routes.tunnels, [SHARED_INSTALLED_KEY]: principal } }
-    this.#routes = next
-    keepTunnelKey(principal, SHARED_INSTALLED_KEY)
-    if (this.#path === null || this.#unreadable) return
-    try {
-      this.#save(next)
-    } catch {
-      // Kept for this run, and written with the next change; `#save` has said why.
-    }
   }
 
   /** The keys the file names, from what is loaded and never by loading it. */

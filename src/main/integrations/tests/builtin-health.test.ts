@@ -13,7 +13,7 @@ import type { HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
 import { ENS_PACKET_ROW_ID as ENS_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
-import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
+import { SOCKS5_ID } from '../builtins/tunnels.js'
 import { HELIOS_DECLARATION, HELIOS_DECLARATION_ID, HELIOS_ORIGIN } from '../../../packages/helios/integration/declaration.js'
 import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
@@ -142,19 +142,19 @@ describe('the health of a row Orivon turned off', () => {
   it('is off, with the words of the list, whatever the row would report and whatever state it is in', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[NYM_ID, 'It sent addresses away.']])
-    expect(of(NYM_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
-    w.own.set(NYM_ID, failing('it stopped'))
-    expect(of(NYM_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.revoked = new Map([[SOCKS5_ID, 'It sent addresses away.']])
+    expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.own.set(SOCKS5_ID, failing('it stopped'))
+    expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
   })
 
   it('reports the row as it is once the list no longer names it', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[NYM_ID, 'No.']])
-    expect(of(NYM_ID).status).toBe('off')
+    w.revoked = new Map([[SOCKS5_ID, 'No.']])
+    expect(of(SOCKS5_ID).status).toBe('off')
     w.revoked = new Map()
-    expect(of(NYM_ID)).toEqual({ status: 'working' })
+    expect(of(SOCKS5_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -226,15 +226,15 @@ describe('a row turned off while failing', () => {
     const w = world()
     let clock = 1000
     const of = healthOver(w, () => clock)
-    const ref = { id: NYM_ID, key: 'browser' }
+    const ref = { id: SOCKS5_ID, key: 'browser' }
     const switchTo = (state: 'on' | 'off'): void => { w.entries = (setState(w.entries, ref, state) as { entries: readonly IntegrationEntry[] }).entries }
-    w.own.set(NYM_ID, failing('it stopped'))
-    expect(of(NYM_ID)).toMatchObject({ status: 'failing', since: 1000 })
+    w.own.set(SOCKS5_ID, failing('it stopped'))
+    expect(of(SOCKS5_ID)).toMatchObject({ status: 'failing', since: 1000 })
     switchTo('off')
-    expect(of(NYM_ID)).toEqual({ status: 'off' })
+    expect(of(SOCKS5_ID)).toEqual({ status: 'off' })
     clock = 10000
     switchTo('on')
-    expect(of(NYM_ID)).toMatchObject({ status: 'failing', since: 10000 })
+    expect(of(SOCKS5_ID)).toMatchObject({ status: 'failing', since: 10000 })
   })
 })
 
@@ -583,8 +583,8 @@ describe('the health of an installed integration with a host', () => {
 
   it('never asks the host about a built-in row', () => {
     const w = withNode()
-    w.hosted.set(NYM_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
-    expect(healthOver(w)(NYM_ID)).toEqual({ status: 'working' })
+    w.hosted.set(SOCKS5_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
+    expect(healthOver(w)(SOCKS5_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -674,6 +674,6 @@ describe('the health of a row whose condition is not told to a site', () => {
   it('leaves a row the registration does not match alone', () => {
     const w = world()
     w.unlisted.set('builtin:other-row', stuck)
-    expect(builtinHealthOver(w).healthOf(w.entries.find((entry) => entry.id === NYM_ID) as IntegrationEntry).status).not.toBe('failing')
+    expect(builtinHealthOver(w).healthOf(w.entries.find((entry) => entry.id === SOCKS5_ID) as IntegrationEntry).status).not.toBe('failing')
   })
 })

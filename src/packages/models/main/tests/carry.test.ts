@@ -12,11 +12,13 @@ import { createCredentialVault } from '../../../../main/keyring/credential-vault
 import { createFakeKeyring } from '../../../../main/passwords/dev-password-storage.js'
 import { CARRY_VALUE, PAID_SETTING } from '../../carry-wire.js'
 import { importCarried } from '../../integration/carry.js'
-import { CONNECTIONS_NAME, PAID_NAME } from '../../integration/connection-store.js'
+import { KINDS } from '../../engine/connection-kinds.js'
+import { CONNECTIONS_NAME, PAID_NAME, createConnectionStore } from '../../integration/connection-store.js'
 import { keyName } from '../../integration/key-store.js'
+import { createMoveRecord } from '../../integration/move-notes.js'
 import { planName } from '../../integration/plan-adapter.js'
 import type { KeptText } from '../../integration/storage.js'
-import { CARRY_STATE, CONNECTIONS_FILE, CREDENTIALS_FILE, modelCarryOffer } from '../carry.js'
+import { CARRY_STATE, CONNECTIONS_FILE, CREDENTIALS_FILE, EARLIER_CLAUDE_ROW, modelCarryOffer } from '../carry.js'
 import type { ModelCarryDeps } from '../carry.js'
 
 const FIXTURES = join(import.meta.dirname, 'fixtures')
@@ -42,7 +44,7 @@ function deps (over: Partial<ModelCarryDeps> = {}): { deps: ModelCarryDeps, reti
   const retired: string[] = []
   const refused: string[] = []
   const vault = createCredentialVault({ path: join(folder, CREDENTIALS_FILE), storage: createFakeKeyring(), platform: 'linux' })
-  return { retired, refused, deps: { folder, vault: () => vault, seal, open, retire: (ids) => { retired.push(...ids) }, note: () => undefined, say: () => undefined, refuse: (why) => { refused.push(why) }, ...over } }
+  return { retired, refused, deps: { folder, vault: () => vault, seal, open, chosen: () => [], retire: (ids) => { retired.push(...ids) }, note: () => undefined, say: () => undefined, refuse: (why) => { refused.push(why) }, ...over } }
 }
 
 const storage = (held: Map<string, string> = new Map()): KeptText & { held: Map<string, string> } => ({
@@ -111,6 +113,71 @@ describe('the move of the earlier model connections into the package', () => {
     await importCarried({ fetch: door(offer), kept, sleep: async () => undefined })
     expect(kept.get(keyName(hosted))).toBe('the page\'s own')
     expect((JSON.parse(kept.get(CONNECTIONS_NAME) ?? '') as { connections: Connection[] }).connections[0]?.id).toBe('model-000000000001')
+  })
+
+  /** Puts the Claude Code row of the earlier order second, above the API key, or last, on or off. */
+  function claudeAt (place: 'second' | 'last', state = 'on'): void {
+    const file = join(folder, 'integrations', 'builtins.json')
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string }> }
+    const orders: Record<string, number> = { [EARLIER_CLAUDE_ROW]: place === 'second' ? 1 : 9, [`builtin:${idOf('openai')}`]: 2, [`builtin:${idOf('ollama')}`]: 3 }
+    writeFileSync(file, JSON.stringify({ ...kept, entries: kept.entries.map((entry) => ({ ...entry, ...(orders[entry.id] === undefined ? {} : { order: orders[entry.id] }), ...(entry.id === EARLIER_CLAUDE_ROW ? { state } : {}) })) }))
+  }
+  /** What the page holds after the move: which connections are on, by kind, and what it has to tell. */
+  async function movedInto (made: ModelCarryDeps, paid?: string) {
+    const kept = storage()
+    const offer = await modelCarryOffer(made)()
+    await importCarried({ fetch: door(offer as HostOffer, paid === undefined ? {} : { [PAID_SETTING]: paid }), kept, sleep: async () => undefined })
+    const store = createConnectionStore({ kinds: KINDS, kept, now: () => 0 })
+    return { store, record: createMoveRecord({ kept, store }), on: () => store.list().filter((each) => each.on).map((each) => each.kind) }
+  }
+
+  it('keeps a connection billed by the request off, and says so, when the Claude plan was asked before it and paying per request was off', async () => {
+    claudeAt('second')
+    const page = await movedInto(deps().deps, 'false')
+    expect(page.on()).toEqual(['chatgpt-plan'])
+    const hosted = page.store.list().find((each) => each.kind === 'openai')
+    expect(page.record.notes().off).toEqual([hosted?.name])
+    page.store.change(hosted?.id ?? '', { on: true })
+    expect(page.record.notes().off, 'the person turned it on again').toEqual([])
+    page.store.change(hosted?.id ?? '', { on: false })
+    page.record.seen()
+    expect(page.record.notes().off).toEqual([])
+  })
+
+  it('leaves every connection as it was when the plan was asked after it, or was off, or the person allowed paying per request', async () => {
+    const cases: Array<['second' | 'last', string, string | undefined]> = [['last', 'on', undefined], ['second', 'off', undefined], ['second', 'on', 'true']]
+    for (const [place, state, paid] of cases) {
+      claudeAt(place, state)
+      const page = await movedInto(deps().deps, paid)
+      expect(page.on(), `${place} ${state} ${String(paid)}`).toEqual(['chatgpt-plan', 'openai'])
+      expect(page.record.notes().off).toEqual([])
+      rmSync(folder, { recursive: true, force: true })
+      cpSync(FIXTURES, folder, { recursive: true })
+    }
+  })
+
+  it('says which integrations asked one connection alone and now ask them all, and nothing when there is only one to ask', async () => {
+    const asked: Array<readonly string[]> = []
+    const chosen: ModelCarryDeps['chosen'] = (rows) => { asked.push(rows); return [{ asker: 'AI agent', row: `builtin:${idOf('ollama')}` }] }
+    const server = earlier().find((each) => each.kind === 'ollama')?.name
+    const page = await movedInto(deps({ chosen }).deps)
+    expect(page.record.notes()).toEqual({ off: [], tied: [{ asker: 'AI agent', connection: server }] })
+    expect(asked[0]).toContain(`builtin:${page.store.list()[0]?.id ?? ''}`)
+    page.record.seen()
+    expect(page.record.notes().tied).toEqual([])
+    rmSync(folder, { recursive: true, force: true })
+    cpSync(FIXTURES, folder, { recursive: true })
+    writeFileSync(join(folder, CONNECTIONS_FILE), JSON.stringify({ version: 1, connections: earlier().filter((each) => each.kind === 'ollama') }))
+    expect((await movedInto(deps({ chosen }).deps)).record.notes().tied).toEqual([])
+  })
+
+  it('reads what stood below the plan at the first start, before the package of Claude Code drops its row, for a move a later start makes', async () => {
+    claudeAt('second')
+    modelCarryOffer(deps().deps)
+    const file = join(folder, 'integrations', 'builtins.json')
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string }> }
+    writeFileSync(file, JSON.stringify({ ...kept, entries: kept.entries.filter((entry) => entry.id !== EARLIER_CLAUDE_ROW) }))
+    expect((await movedInto(deps().deps)).on()).toEqual(['chatgpt-plan'])
   })
 
   it('keeps everything when the page could not write it, and offers it again at the next start', async () => {

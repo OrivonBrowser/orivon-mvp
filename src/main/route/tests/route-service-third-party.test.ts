@@ -6,9 +6,7 @@ import { isolationCredentials } from '../../../broker/route/socks5.js'
 import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import { tunnelTarget } from '../tunnel-targets.js'
-import { tunnelKeyOf } from '../tunnel-keys.js'
-import { NYM_TARGET } from '../nym-provider.js'
-import type { NymSubsystem } from '../nym-subsystem.js'
+import { keepTunnelKey, principalOfKey, tunnelKeyOf } from '../tunnel-keys.js'
 import { THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
 import { createRouteService } from '../route-service.js'
 import type { ProxySettings, RouteService, RouteServiceOptions } from '../route-service.js'
@@ -20,8 +18,11 @@ const SITE = 'https://tunnel-lover.example'
 const TOR: ActiveTunnel = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
 const OTHER: ActiveTunnel = { principal: 'integration:https://other.example#tunnel', name: 'Other' }
 const INSTALLED = tunnelTarget('integration')
+// The profile records Tor as the tunnel the shared key stands for, as its routes file does; a key recorded for none is `removed-tunnel.test.ts`.
+keepTunnelKey(TOR.principal, 'integration')
+/** The tunnel the build's packet list carries over under the key `nym`. */
+const NYM: ActiveTunnel = { principal: principalOfKey('nym') ?? '', name: 'Nym' }
 const SECRET = new Uint8Array(32).fill(7)
-const FAKE_NYM: NymSubsystem = { ensure: async () => ({ port: 4, secret: 'nym-secret' }), endpoint: () => undefined, state: () => ({ state: 'off' }), onChange: () => () => {}, test: async () => ({ ok: true, ms: 1 }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, setEnabled: () => {}, setPrivacy: () => {}, stop: () => {} }
 
 const closers: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of closers.splice(0)) await close() })
@@ -52,7 +53,7 @@ function settingsWith (kind: TunnelKind, everywhere: boolean, proxy = '127.0.0.1
 function service (kind: TunnelKind, everywhere = false, extra: Partial<RouteServiceOptions> = {}): { routes: RouteService, store: RouteStore } {
   const store = new RouteStore(null)
   const routes = createRouteService({
-    store, savedProxy: '127.0.0.1:9050', savedKind: kind, savedEverywhere: everywhere, nym: FAKE_NYM, isolationSecret: SECRET, ...extra,
+    store, savedProxy: '127.0.0.1:9050', savedKind: kind, savedEverywhere: everywhere, isolationSecret: SECRET, ...extra,
     electron: { isApp: () => false, broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
   })
   closers.push(async () => { await routes.hub.dispose() })
@@ -62,14 +63,16 @@ function service (kind: TunnelKind, everywhere = false, extra: Partial<RouteServ
 describe('where the third-party tunnel leaves', () => {
   it('is the integration\'s server while one is active, and never the person\'s SOCKS5 address', () => {
     const { routes } = service('nym')
-    routes.followThirdPartyTunnels(tunnels(TOR).source)
+    const both = tunnels(TOR)
+    both.set(TOR, NYM)
+    routes.followThirdPartyTunnels(both.source)
 
     expect(routes.targetOf('integration')).toEqual(INSTALLED)
     expect(routes.targetOf('socks5')).toEqual({ host: '127.0.0.1', port: 9050 })
-    expect(routes.targetOf('nym')).toEqual(NYM_TARGET)
+    expect(routes.targetOf('nym')).toEqual(tunnelTarget('nym'))
   })
 
-  it('is nowhere once the registry says none is active, so a switch to it is refused, and it waits until the registry has said', () => {
+  it('is nowhere once the registry says its tunnel is not on, so a switch to it is refused, and it waits until the registry has said', () => {
     const waiting = service('nym')
     expect(waiting.routes.targetOf('integration')).toEqual(INSTALLED)
 
@@ -77,7 +80,23 @@ describe('where the third-party tunnel leaves', () => {
     routes.followThirdPartyTunnels(tunnels(undefined).source)
     expect(routes.targetOf('integration')).toBeUndefined()
     expect(routes.routeSwitch.blockedFor(SITE, 'integration'), 'with a word of its own, not the proxy\'s').toBe('no-integration')
-    expect(routes.routeSwitch.blockedFor(SITE, 'nym')).toBeUndefined()
+
+    const carried = tunnels(undefined)
+    carried.set(NYM)
+    const other = service('nym').routes
+    other.followThirdPartyTunnels(carried.source)
+    expect(other.routeSwitch.blockedFor(SITE, 'nym')).toBeUndefined()
+  })
+
+  it('never hands the shared key to another tunnel, the one the build carries over among them, though it is the first one on', () => {
+    const { routes } = service('socks5')
+    const both = tunnels(undefined)
+    both.set(NYM, OTHER)
+    routes.followThirdPartyTunnels(both.source)
+    expect(routes.targetOf('integration'), 'the removed tunnel is replaced by neither').toBeUndefined()
+
+    both.set(NYM, OTHER, TOR)
+    expect(routes.activeTunnel()?.principal).toBe(TOR.principal)
   })
 
   it('is signed in to with the isolation name of the identity and the server\'s secret, and the active integration is the one asked', async () => {
