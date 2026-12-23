@@ -316,21 +316,26 @@ orivon.app.requestSchemeHandler(s)   // => Promise<boolean>  (asks to be the def
 orivon.app.isSchemeHandler(s)        // => Promise<boolean>
 
 // --- net ---
-orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
+orivon.net.connect({ host, port, localPort?, signal? }) // => Promise<TcpSocket>
+                                          //   localPort (1024-65535) is the port to leave from;
+                                          //   'denied' through a proxy or tunnel
                                           //   aborting `signal` before it settles abandons the
                                           //   dial and rejects 'closed' (ADR-0071); connectSecure too
 orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket>  TLS terminated
                                           //   in the broker (ADR-0017) under the app's own
                                           //   Node TLS options; connect()'s handle plus the
                                           //   handshake; a SEPARATE grant (https.connect)
-orivon.net.listen({ port, scope, family })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
+orivon.net.listen({ port, scope, family, address }) // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
                                       //   scope: 'local' | 'network' (ADR-0034), default 'local'
-orivon.net.listenSecure({ port, scope, family, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
+orivon.net.listenSecure({ port, scope, family, address, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
                                       //   the broker (ADR-0120) under the app's own certificate and
                                       //   key; listen()'s grant, no capability of its own
-orivon.net.udpBind({ port, scope, family })  // => Promise<UdpSocket>   // same scope, same default
+orivon.net.udpBind({ port, scope, family, address }) // => Promise<UdpSocket>   // same scope, same default
                                       //   family: 'ipv4' (default) | 'ipv6' | 'both'; a datagram
                                       //   sent may carry ttl (1-255)
+                                      // address: one literal address to open, of the
+                                      //   computer's networks ('network') or loopback
+                                      //   ('local'); it decides the family
 orivon.net.localAddresses()          // => Promise<LookupAddress[]>  needs tcp.listen.network or
                                       //   udp.bind.network; empty behind a proxy or tunnel
 
@@ -539,6 +544,8 @@ interface SecureListenOptions {
   readonly port: number
   /** `listen`'s `scope`, with its default (`'local'`) and its grant. */
   readonly scope?: BindScope
+  /** `listen`'s `address`: one literal address to open. */
+  readonly address?: ListenAddress
   /** The server's certificate chain in PEM. Paired with `key`; `pfx` is the alternative. */
   readonly cert?: string
   /** The private key for `cert`, in PEM. */

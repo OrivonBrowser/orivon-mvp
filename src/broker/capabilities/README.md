@@ -67,6 +67,10 @@ from a loopback listener, but not an IPv6-only listener: what loads from it load
 `net-local-addresses.ts` answers `localAddresses` for an origin holding a `.network` bind grant,
 and with nothing where such a bind would be refused (a route, a system proxy).
 
+[`chosen-endpoint.ts`](chosen-endpoint.ts) holds what a named address or outgoing port may be: the
+addresses a bind's scope covers, `localPort`'s range, and the refusal of a port Orivon or another
+origin holds. A listener registers for `web.embed` and media only when it holds `127.0.0.1`.
+
 A connection the listener accepts while the origin is at its socket allowance is destroyed, and the
 same pending read waits for the next one, so a full allowance never stops the listener from
 accepting once a slot frees.
