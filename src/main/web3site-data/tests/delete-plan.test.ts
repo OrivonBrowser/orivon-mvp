@@ -9,7 +9,7 @@ import type { IntegrationSteps } from '../integration-steps.js'
 const named = (name: string): DeleteStep => ({ name, run: () => {} })
 
 const INTEGRATION = ['keptRecords', 'dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'removedFolders', 'packagesTold', 'keptDashboard'] as const
-const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'modelCalls', 'extensions', 'browserStorage', 'files', 'list'] as const
+const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'extensions', 'browserStorage', 'files', 'list'] as const
 
 function parts (): DeleteParts {
   const integration = Object.fromEntries(INTEGRATION.map((key) => [key, named(key)])) as unknown as IntegrationSteps
@@ -27,7 +27,6 @@ const ORDER = [
   'walletConnections',
   'accountSpecific', 'onTheFly',
   'integrations', 'released', 'removedConnections', 'removedFiles', 'removedFolders', 'packagesTold', 'keptDashboard',
-  'modelCalls',
   'extensions', 'browserStorage', 'files', 'list'
 ]
 

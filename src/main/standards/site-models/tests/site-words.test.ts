@@ -2,7 +2,7 @@
 // and not this computer. Every failure kind a connection can end with, before the first item and after it, the budget spent, and a model nobody offers.
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../../broker/errors.js'
-import { FAILURE_KINDS, failureError } from '../../model-providers/failure-kinds.js'
+import { FAILURE_KINDS, failureError } from '../../../../standards/llm/failure-words.js'
 import { END, HELLO, answers, failsAfterFirst, failsFirst, fake, model, modelsOf, respondOf, rig } from './face-support.js'
 import type { Read } from './face-support.js'
 
@@ -27,7 +27,7 @@ function wordsOf (read: Read | undefined): string {
 describe('what a site reads when a connection fails', () => {
   it('names nothing for any failure kind, before the first item', async () => {
     for (const kind of FAILURE_KINDS) {
-      const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5], respond: failsFirst(failureError(kind)) })
+      const only = fake({ id: 'model-aaaaaaaaaaaa', models: [GPT_5], respond: failsFirst(failureError(kind)) })
       const read = await respondOf(rig([only]), { model: 'gpt-5' })
       expect(read.error, kind).toBeDefined()
       expect(wordsOf(read), kind).not.toMatch(NAMES)
@@ -37,7 +37,7 @@ describe('what a site reads when a connection fails', () => {
 
   it('names nothing for any failure kind, after the first item', async () => {
     for (const kind of FAILURE_KINDS) {
-      const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5], respond: failsAfterFirst(failureError(kind)) })
+      const only = fake({ id: 'model-aaaaaaaaaaaa', models: [GPT_5], respond: failsAfterFirst(failureError(kind)) })
       const read = await respondOf(rig([only]), { model: 'gpt-5' })
       expect(read.items, kind).toEqual([HELLO[0]])
       expect(read.error, kind).toBeDefined()
@@ -49,7 +49,7 @@ describe('what a site reads when a connection fails', () => {
     for (const code of ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed', 'internal'] as const) {
       for (const said of BAD_NEWS) {
         for (const respond of [failsFirst(fail(code, said, undefined, 'usage-limit')), failsAfterFirst(fail(code, said, undefined, 'usage-limit')), failsFirst(new Error(said))]) {
-          const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5], respond })
+          const only = fake({ id: 'model-aaaaaaaaaaaa', models: [GPT_5], respond })
           const read = await respondOf(rig([only]), { model: 'gpt-5' })
           expect(read.error, `${code}: ${said}`).toBeDefined()
           expect(wordsOf(read), `${code}: ${said}`).not.toMatch(NAMES)
@@ -60,16 +60,16 @@ describe('what a site reads when a connection fails', () => {
   })
 
   it('names nothing when the model is one nobody offers, or when none can list', async () => {
-    const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5] })
+    const only = fake({ id: 'model-aaaaaaaaaaaa', models: [GPT_5] })
     expect(wordsOf(await respondOf(rig([only]), { model: 'gpt-4' }))).not.toMatch(NAMES)
-    const down = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: async () => { throw failureError('auth') } })
+    const down = fake({ id: 'model-aaaaaaaaaaaa', models: async () => { throw failureError('auth') } })
     const listed = await modelsOf(rig([down]))
     expect(Array.isArray(listed)).toBe(false)
     expect(wordsOf({ items: [], error: listed as Read['error'] & object })).not.toMatch(NAMES)
   })
 
   it('names nothing when the budget of the site is spent, and the connection is not asked', async () => {
-    const only = fake({ id: 'model-aaaaaaaaaaaa', billing: 'subscription', models: [GPT_5], respond: answers(HELLO) })
+    const only = fake({ id: 'model-aaaaaaaaaaaa', models: [GPT_5], respond: answers(HELLO) })
     const rigged = rig([only], { budget: 5 })
     expect((await respondOf(rigged, { model: 'gpt-5' })).final).toEqual(END)
     const read = await respondOf(rigged, { model: 'gpt-5' })

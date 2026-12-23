@@ -9,14 +9,13 @@ import { CodePartitions } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
-import { ACCOUNT_SPECIFIC_OWED_DELETE_WORDS, accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep, releasedStep, removedConnectionsStep, walletConnectionsStep } from '../delete-site-data.js'
+import { ACCOUNT_SPECIFIC_OWED_DELETE_WORDS, accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, releasedStep, removedConnectionsStep, walletConnectionsStep } from '../delete-site-data.js'
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import { CONNECTIONS_FILE, createConnections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
 import type { DeleteStep } from '../delete-site-data.js'
-import { createCallLedger } from '../../standards/model-providers/call-ledger.js'
 
 const ORIGIN = 'https://site.example'
 const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
@@ -601,28 +600,6 @@ describe('forgetting what a site\'s own integrations may use of an Account', () 
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
     expect(report.ok).toBe(false)
     expect(grants.ofOrigin(ORIGIN)).toHaveLength(1)
-  })
-})
-
-describe('the step that forgets the calls a site made to the person\'s AI models', () => {
-  const call = (caller: string): Parameters<ReturnType<typeof createCallLedger>['record']>[0] => ({ at: 1_800_000_000_000, caller, provider: 'model-0123456789ab', model: 'small', destination: 'https://api.example.test', inputTokens: 4, outputTokens: 2, outcome: 'end' })
-
-  it('forgets the calls of the site and of its integrations, and no other site\'s', async () => {
-    const ledger = createCallLedger({ now: () => 1_800_000_000_000 })
-    ledger.record(call(ORIGIN))
-    ledger.record(call(`integration:${ORIGIN}#agent`))
-    ledger.record(call('https://other.example'))
-    const report = await deleteSiteData({ refusals: [], steps: [modelCallsStep((origin) => { ledger.forgetSite(origin) })] }, ORIGIN)
-    expect(report).toEqual({ ok: true, failed: [] })
-    expect(ledger.entries().map((entry) => entry.caller)).toEqual(['https://other.example'])
-  })
-
-  it('is named in the report when it fails, and the steps after it still run', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { ran, step } = recorder()
-    const report = await deleteSiteData({ refusals: [], steps: [modelCallsStep(() => { throw new Error('disk') }), step('after')] }, ORIGIN)
-    expect(report).toEqual({ ok: false, failed: ['record of calls to your AI models'] })
-    expect(ran).toEqual([`after:${ORIGIN}`])
   })
 })
 

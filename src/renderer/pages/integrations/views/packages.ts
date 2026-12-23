@@ -34,11 +34,10 @@ export function packagesView (items: ReadonlyArray<IndexItem | 'separator'>): Pa
     render: (root, _place, ctx) => {
       stop()
       const feed = ctx.packages
-      const rows = ctx.snapshot.rows
       const cards = sortedPackages(feed.cards)
-      const filters = filtersOf(items, cards, rows)
+      const filters = filtersOf(items, cards)
       const filter = filterNamed(filters, chosen)
-      const kept = keptBy(filter, cards, rows)
+      const kept = keptBy(filter, cards)
 
       const chip = (each: PackageFilter): HTMLButtonElement => {
         const button = h('button', { className: each.id === filter.id ? 'pwo-chip on' : 'pwo-chip', type: 'button' }, each.label, ' ', h('small', { textContent: String(each.count) }))

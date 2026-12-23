@@ -15,7 +15,7 @@ const files = readdirSync(FOLDER).filter((name) => name !== 'README.md')
 const named = new Set([
   ...describeBuiltins(builtinEnv()).flatMap((row) => row.icon === undefined ? [] : [row.icon]),
   ...BUILTIN_PACKAGES.flatMap((each) => each.mark === undefined ? [] : [each.mark]),
-  // The row of the person's Claude Code on the Models page (`models-view.ts`), and the services the AI models package connects, whose marks stay bundled so that no added integration passes for one (`icon-vetting.ts`).
+  // The services the AI models and Claude Code packages connect, whose marks stay bundled so that no added integration passes for one (`icon-vetting.ts`): a packet's look holds only the icons it declares.
   'claude', 'openai', 'anthropic', 'gemini', 'xai', 'openrouter', 'ollama'
 ])
 

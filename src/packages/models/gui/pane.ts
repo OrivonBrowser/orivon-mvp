@@ -1,5 +1,6 @@
 // The page: the person's model connections in the order the host asks them, how each is doing and what it answered today, the sheets that connect each kind, and the one switch about who pays. It is
 // drawn from the states the host sends and draws again only the rows whose words changed, so a sheet being filled in survives a change made elsewhere.
+import { keysLeftWords } from '../gui-wire.js'
 import type { ModelsAnswer, ModelsState } from '../gui-wire.js'
 import type { ChoiceChange } from './choice-view.js'
 import type { Ask, ModelsClient } from './client.js'
@@ -33,6 +34,7 @@ export class ModelsPane {
   private readonly notice = h('div', { className: 'banner info', role: 'status', hidden: true })
   /** What the move of an earlier version's connections left to say, until the person has read it. */
   private readonly moved = h('div', { className: 'models-moved', hidden: true })
+  private readonly left = h('div', { className: 'banner error', role: 'alert', hidden: true })
   private readonly slot = h('div', { className: 'models-sheet' })
   private readonly empty = h('div', { className: 'empty-state', hidden: true }, h('strong', { textContent: NO_MODELS_TITLE }), h('p', { className: 'muted', textContent: NO_MODELS_HOW }))
   private readonly rows = h('ul', { className: 'rows model-rows', role: 'list', hidden: true })
@@ -48,7 +50,8 @@ export class ModelsPane {
     this.slot.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.stopPropagation(); this.dismissSheet() } })
     const head = h('div', { className: 'models-head' }, h('h1', { textContent: PAGE_TITLE }), h('p', { className: 'blurb', textContent: MODELS_BLURB }))
     const fallback = h('section', { className: 'models-fallback' }, h('label', { className: 'check' }, this.paid, h('span', { className: 'models-fallback-text' }, h('strong', { textContent: FALLBACK_TITLE }), h('span', { className: 'muted', textContent: FALLBACK_WORDS }))))
-    this.element = h('div', { className: 'models' }, head, this.buttons, this.notice, this.moved, this.slot, this.empty, this.rows, fallback, this.live)
+    // The banner of the keys still to delete is wrapped: a test reads the page's notice as the banner that is its direct child.
+    this.element = h('div', { className: 'models' }, head, this.buttons, this.notice, this.moved, h('div', {}, this.left), this.slot, this.empty, this.rows, fallback, this.live)
     client.onState((state) => { this.apply(state) })
   }
 
@@ -204,6 +207,8 @@ export class ModelsPane {
       this.empty.hidden = models.length !== 0
       this.paid.disabled = false
       this.paid.checked = state.paid
+      this.left.hidden = state.keysLeft === 0
+      this.left.textContent = state.keysLeft === 0 ? '' : keysLeftWords(state.keysLeft)
     })
   }
 }

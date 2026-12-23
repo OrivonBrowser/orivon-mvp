@@ -82,9 +82,9 @@ export function createPlan (deps: PlanAdapterDeps): PlanPort<PlanTokens> {
     warm: async (ids) => { await sessions.warm(ids) },
     revoke: async (id) => await sessions.revoke(id),
     revokeTokens: async (tokens) => await sessions.revokeTokens(tokens),
-    forget: (id) => {
+    forget: async (id) => {
       sessions.forget(id)
-      void vault.remove(id).catch(() => undefined)
+      await vault.remove(id)
     }
   }
 }

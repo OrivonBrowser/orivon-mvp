@@ -34,5 +34,5 @@ export interface PlanPort<Tokens extends PlanTokens = PlanTokens> {
   /** Revokes the sign-in at the service. False when the service did not accept it. */
   revoke: (connectionId: string) => Promise<boolean>
   revokeTokens (tokens: Tokens): Promise<boolean>
-  forget: (connectionId: string) => void
+  forget: (connectionId: string) => Promise<void>
 }

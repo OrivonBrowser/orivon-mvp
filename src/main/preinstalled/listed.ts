@@ -89,7 +89,7 @@ export function listedPackagesOf (packets: readonly ListedSite[]): readonly List
   return packets.flatMap(({ site, look, info }): ListedPackage[] => {
     try {
       const title = look?.names[0]
-      return [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin: originOf(site), ...(title === undefined ? {} : { title }), ...(info?.summary === undefined ? {} : { summary: info.summary }) }]
+      return [{ name: `${RESERVED_PACKAGE_PREFIX}${site.folder}`, origin: originOf(site), ...(title === undefined ? {} : { title }), ...(info?.summary === undefined ? {} : { summary: info.summary }), ...(info?.description === undefined ? {} : { description: info.description }) }]
     } catch {
       // An address no site can have is refused where the packet is tried; it pairs nothing.
       return []

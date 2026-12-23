@@ -11,6 +11,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { PackageInfo } from '../../contracts/index.js'
 import { isPackageName, isReservedPackageName, reversedHost } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
@@ -57,6 +58,8 @@ export interface ListedPackage {
   readonly title?: string
   /** The manifest's one-line summary of the package, as the build embedded it. */
   readonly summary?: string
+  /** The manifest's longer words for the package, which its page shows before it is added. */
+  readonly description?: string
 }
 
 export interface PackageNames {
@@ -167,15 +170,16 @@ function open (path: string, log: Log, paired: PairedNames): Opened {
   return { records: records as PackageRecord[], usable: true }
 }
 
-/** The pairs the build's list gives, each as a package may have it: a name under the reserved prefix, the origin as it is written canonically and none of the browser's own, a title only where a record could hold it, and each name and origin once. */
+/** The pairs the build's list gives, each as a package may have it: a name under the reserved prefix, the origin as it is written canonically and none of the browser's own, a title, summary and description only where a record could hold them, and each name and origin once. */
 function readListed (listed: readonly ListedPackage[] | undefined): readonly ListedPackage[] {
   const names = new Set<string>()
   const origins = new Set<string>()
-  return (listed ?? []).flatMap(({ name, origin, title }): ListedPackage[] => {
+  return (listed ?? []).flatMap(({ name, origin, title, summary, description }): ListedPackage[] => {
     if (!isPackageName(name) || !isReservedPackageName(name) || originFromUrl(origin) !== origin || isReservedOrigin(origin) || names.has(name) || origins.has(origin)) return []
     names.add(name)
     origins.add(origin)
-    return [{ name, origin, ...(title === undefined || title.length === 0 || title.length > MAX_TITLE ? {} : { title }) }]
+    const fits = (text: string | undefined, most: number): text is string => text !== undefined && text.length > 0 && text.length <= most
+    return [{ name, origin, ...(fits(title, MAX_TITLE) ? { title } : {}), ...(fits(summary, PACKAGE_LIMITS.summaryLength) ? { summary } : {}), ...(fits(description, PACKAGE_LIMITS.descriptionLength) ? { description } : {}) }]
   })
 }
 

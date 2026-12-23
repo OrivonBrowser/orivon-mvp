@@ -5,7 +5,7 @@ import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import { vettedIcon, serviceMark } from '../shared/service-icon.js'
 import { pathFor } from './router.js'
 import type { Place } from './router.js'
-import type { IntegrationRow, IntegrationType, PackageCard, PackageMember } from './types.js'
+import type { IntegrationType, PackageCard, PackageMember } from './types.js'
 import { UNPACKED_LABEL } from './unpacked-words.js'
 
 /** The place that lists every package. */
@@ -29,8 +29,6 @@ export interface MarkRef {
   readonly src?: string
   readonly name: string
 }
-
-const MODEL_CODE = 'LLM_0_1'
 
 /** Most pairs of a card's cover; the rest are counted. */
 export const MAX_PAIRS = 6
@@ -143,10 +141,9 @@ export function shelfCardOf (card: PackageCard, icons: Readonly<Record<string, s
   }
 }
 
-/** What a tile's providers are: the packages with a member of `type`, and for Models only the members that answer `key`. */
+/** What a tile's providers are: the packages with a member of `type`. */
 export interface Provides {
   readonly type: IntegrationType
-  readonly key?: string
 }
 
 /** What the tile that opens `place` previews: its type's providers; none for a place that is no type's (Health). */
@@ -154,7 +151,6 @@ export function providesOf (place: Place): Provides | null {
   switch (place.view) {
     case 'type': return { type: place.type }
     case 'loading': return { type: 'data-gathering' }
-    case 'models': return { type: 'network-node', key: MODEL_CODE }
     default: return null
   }
 }
@@ -173,17 +169,15 @@ export interface TileProviders {
   readonly moreTitle: string
 }
 
-/** The packages that hold what `provides` names, in the order they were given: those with a member of its type, and for Models only a member that answers its code. */
-export function holdersOf (provides: Provides | null, cards: readonly PackageCard[], rows: readonly Pick<IntegrationRow, 'id' | 'key'>[]): readonly PackageCard[] {
+/** The packages that hold what `provides` names, in the order they were given: those with a member of its type. */
+export function holdersOf (provides: Provides | null, cards: readonly PackageCard[]): readonly PackageCard[] {
   if (provides === null) return []
-  const answering = provides.key === undefined ? null : new Set(rows.filter((row) => row.key === provides.key).map((row) => row.id))
-  return cards.filter((card) => card.members.some((member) =>
-    member.type === provides.type && (answering === null || (member.entry !== undefined && answering.has(member.entry)))))
+  return cards.filter((card) => card.members.some((member) => member.type === provides.type))
 }
 
 /** The packages that provide what `provides` names, in the shelf's order, as the first `MAX_CHIPS` chips and what is left. */
-export function providersOf (provides: Provides | null, cards: readonly PackageCard[], rows: readonly Pick<IntegrationRow, 'id' | 'key'>[], icons: Readonly<Record<string, string>>): TileProviders {
-  const holders = holdersOf(provides, cards, rows)
+export function providersOf (provides: Provides | null, cards: readonly PackageCard[], icons: Readonly<Record<string, string>>): TileProviders {
+  const holders = holdersOf(provides, cards)
   const left = holders.slice(MAX_CHIPS)
   return {
     chips: holders.slice(0, MAX_CHIPS).map((card) => ({ name: card.title, short: shortTitle(card.title), mark: markOf(card, icons) })),

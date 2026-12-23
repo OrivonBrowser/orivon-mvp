@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import { agentFloors, agentReads, modeOf, seatAgentModes } from '../agent-floor/seat.js'
 import { setAgentReader, setAgentRefresh, setAgentTaskReader } from '../diagnostics/agent-hook.js'
-import { agentModelCallsOf } from '../diagnostics/model-hook.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
 import { agentSwitchChanged, seatAgentSwitch } from '../integrations/agent-switch.js'
 import { holdsPrincipal } from '../integrations/held-principal.js'
@@ -73,8 +72,7 @@ export const installAgentPanel: ShellInstaller = {
       const floors = agentFloors()?.counts.reading()
       const reads = agentReads()?.counts()
       const asks = floors === undefined ? undefined : { ...floors, ...(reads === undefined ? {} : { read: reads }) }
-      const agents = new Set(integrations.entries().flatMap((row) => row.type === 'ai-agent' && row.principal !== undefined ? [row.principal as string] : []))
-      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, modelCalls: agentModelCallsOf(agents), builtIn: builtIn.reading(), modes: agentModeReadings(integrations, modeOf), ...(asks === undefined ? {} : { asks }) }
+      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, builtIn: builtIn.reading(), modes: agentModeReadings(integrations, modeOf), ...(asks === undefined ? {} : { asks }) }
     })
   }
 }

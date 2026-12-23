@@ -14,7 +14,7 @@ in an answer or a refusal that names a provider.
 
 **Tied to Electron?** No file here. A test hands each file a key, providers written by hand and the real router.
 
-**What it depends on.** [`../../keyring/credential-vault.ts`](../../keyring/credential-vault.ts), [`../standard-router.ts`](../standard-router.ts) and [`../router-types.ts`](../router-types.ts) (the provider and the table), [`../who-pays.ts`](../who-pays.ts) (the rule about who pays),
+**What it depends on.** [`../../keyring/credential-vault.ts`](../../keyring/credential-vault.ts), [`../standard-router.ts`](../standard-router.ts) and [`../router-types.ts`](../router-types.ts) (the provider and the table),
 [`../../../broker/errors.ts`](../../../broker/errors.ts) and [`../../../broker/policy/principal.ts`](../../../broker/policy/principal.ts).
 
 **What it must never import.** `electron`; the model library; a service's or a vendor's name, or a list of models: what a model is, its provider says.
@@ -35,10 +35,10 @@ it. The same tag on two connections is two entries, since nothing says they are 
 the next start. The name of such a model says only what it can do ("Chat model with tools"): a connection's own name for such a model says that it runs on this computer, or which provider the person uses, so a site is not
 shown it, and `SHOW_OWN_NAME_OF_UNKNOWN_MODELS` in `site-listing.ts` is the one place that changes.
 
-**A call follows the person's order and the rule about who pays, and a site picks nothing.** The router walks the providers it is given in the person's order. For a site each is a wrapper that translates the site's id into the
+**A call follows the person's order, and a site picks nothing.** The router walks the providers it is given in the person's order. For a site each is a wrapper that translates the site's id into the
 provider's own and answers `unavailable` for a model the provider does not offer, so the walk goes on before the first item as it does for any provider. A site's request has no field that names a connection, and a model
-named in a connection's own id is not a model the site was offered, so it is `unavailable` too. The wrapper hides `billing` from the router and applies the same `paymentWalk` itself, because the router would count a plan that
-does not offer the model as a plan that missed and then refuse every connection paid per request; only a plan that failed a call it could have answered is a miss.
+named in a connection's own id is not a model the site was offered, so it is `unavailable` too. A spent plan never moves a call to a connection that bills because the provider that holds the plan ends the walk with `limit`; nothing
+here weighs who pays.
 
 **A provider that does not say in time which models it offers ends the call.** It may offer the model and be paid by a plan, and an installed provider does not say how it is paid, so a site's call that names a model ends with `limit`
 at a provider whose list has not come after `SOURCE_WAIT_MS`, and is not moved to a provider that may bill for it. One whose list fails is passed over: a provider with nothing connected fails so every time. The list a site is offered leaves both out.
@@ -47,12 +47,9 @@ at a provider whose list has not come after `SOURCE_WAIT_MS`, and is not moved t
 connection for its default. A site is neither, so only a caller that is not an integration and not the browser itself is given the face.
 
 **A refusal is the router's words.** The router gives every failure one wording per code and drops a provider's own text and reason, so a usage limit, a sign-in needed, a lost connection, a model nobody offers and a spent budget reach
-a site as a code and a few words that name no provider, plan or program. The face adds no words of its own and passes no error text through. The person's own words (the Models page, the report) keep the detail.
+a site as a code and a few words that name no provider, plan or program. The face adds no words of its own and passes no error text through. The person's own words (the models package's page, the report) keep the detail.
 
-**The report counts the calls of sites by how they ended.** `ModelStatus.siteCalls` is the call record's entries made by a site or an extension, counted by outcome for each connection, so a report states how each kind of connection
-(a key, a server of this computer, a plan) answered sites. It names no site, no model and no content.
-
-**A site cannot name another site's conversation, but can still ask what is cached.** A conversation id a site sends reaches a service only as a key of that site (`../model-providers/conversation-key.ts`), so a site cannot steer its request to the
+**A site cannot name another site's conversation, but can still ask what is cached.** A conversation id a site sends reaches a service only as a key of that site (`../../../standards/llm/conversation-key.ts`), so a site cannot steer its request to the
 place another site's prompt was cached, and the service learns neither the site nor its id. That is not the whole of what a shared account's cache tells. It is kept by what a request begins with, so a site that sends the instructions and tools another
 site publishes is answered faster, and its usage reports `cachedInputTokens`, while the person's recent use of that site is still cached. A site learns one bit for each cache lifetime (its own first request fills the cache), at the price of the
 tokens it spends. This is not closed in this build; removing `cachedInputTokens` from what a site reads would close the count but not the time to the first item.

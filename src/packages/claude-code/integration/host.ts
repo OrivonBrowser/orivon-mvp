@@ -1,5 +1,5 @@
 // The hidden page of the package: it answers `LLM_0_1` with the person's Claude Code, serves the package's page and states the facts of a bug report.
-import type { OrivonIntegrationHost } from '../../../contracts/index.js'
+import type { OrivonIntegrationHost, OrivonNative } from '../../../contracts/index.js'
 import { carryChoices } from './carry.js'
 import { serveChannel } from './channel.js'
 import { MODEL_CODE } from './declaration.js'
@@ -10,8 +10,8 @@ import { createSettings } from './settings.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
-const native = surface.native
-if (native === undefined) throw new Error('the browser gives this page no way to run a program')
+// The host the browser tests at an add or an update is given no `native`. The page provides there all the same, and whatever would start the program is refused.
+const native: OrivonNative = surface.native ?? { connect: async () => await Promise.reject(Object.assign(new Error('no program can be run here'), { code: 'denied' })) }
 
 const settings = createSettings(window.localStorage)
 let push: (() => void) | undefined

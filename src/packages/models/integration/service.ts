@@ -11,6 +11,7 @@ import type { ChoiceChange, ChoiceRefusal } from './model-choice.js'
 import type { ModelHealth } from './model-health.js'
 import type { MoveRecord } from './move-notes.js'
 import type { PlanPort } from './plan-port.js'
+import type { Removals } from './removals.js'
 import type { UsageRecord } from './usage-record.js'
 
 /** How long a list of models is kept before the service is asked again, and how long after a list that failed. */
@@ -21,6 +22,7 @@ export interface ServiceDeps {
   readonly engine: ModelEngine
   readonly store: ConnectionStore
   readonly keys: KeyStore
+  readonly removals: Removals
   readonly health: ModelHealth
   readonly usage: UsageRecord
   readonly plan?: PlanPort
@@ -74,9 +76,10 @@ export function createModelService (deps: ServiceDeps): ModelService {
   const setSignIn = (next: SignInState): void => { signIn = next; deps.changed() }
   const efforts = async (kind: ConnectionKind): Promise<ReadonlyMap<string, readonly EffortLevel[]>> => await engine.effortLevels(kind).catch(() => new Map<string, readonly EffortLevel[]>())
 
-  function forgetSecrets (id: string): void {
+  /** Deletes what is secret of a connection that stays listed: a failure is thrown, and the connection stays. */
+  async function forgetSecrets (id: string): Promise<void> {
     keys.remove(id)
-    deps.plan?.forget(id)
+    await deps.plan?.forget(id)
   }
   /** What else is held of a connection that is gone. */
   function forgetUse (id: string): void {
@@ -85,9 +88,11 @@ export function createModelService (deps: ServiceDeps): ModelService {
     deps.usage.forget(id)
     tried.delete(id)
   }
-  function forget (id: string): void {
-    forgetSecrets(id)
+  /** A connection that never stood, its row already gone: a secret that cannot be deleted is kept by id, tried again at the next start, and said meanwhile. */
+  async function forget (id: string): Promise<void> {
     forgetUse(id)
+    await deps.removals.drop(id)
+    if (deps.removals.count() > 0) deps.changed()
   }
 
   async function refresh (id: string): Promise<boolean> {
@@ -128,7 +133,7 @@ export function createModelService (deps: ServiceDeps): ModelService {
     if (!made.ok) return no(made.reason)
     if (key !== undefined && !await keys.put(made.connection.id, key)) {
       store.remove(made.connection.id)
-      forget(made.connection.id)
+      await forget(made.connection.id)
       return no('not-kept')
     }
     // The store's own change was told before the key was kept, so the state told then says the connection has none.
@@ -156,7 +161,7 @@ export function createModelService (deps: ServiceDeps): ModelService {
     if (!made.ok) return await discard(made.reason === 'too-many' ? 'there are as many connections as are kept' : 'the connection could not be made')
     if (!await plan.keep(made.connection.id, tokens)) {
       store.remove(made.connection.id)
-      forget(made.connection.id)
+      await forget(made.connection.id)
       return await discard('the sign-in could not be kept on this computer')
     }
     return { status: 'done' }
@@ -198,7 +203,7 @@ export function createModelService (deps: ServiceDeps): ModelService {
       if (connection.kind === PLAN_KIND && deps.plan !== undefined && !await deps.plan.revoke(id)) console.warn('the sign-in of a removed ChatGPT plan could not be revoked at the service')
       // What is secret goes before the row: when it cannot be deleted the connection stays listed, so the person can try again and no key is left behind with no row.
       try {
-        forgetSecrets(id)
+        await forgetSecrets(id)
         store.remove(id)
       } catch {
         return no('not-removed')

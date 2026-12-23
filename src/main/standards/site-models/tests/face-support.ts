@@ -9,10 +9,9 @@ import type { MeterRow, MeterStorage } from '../../../../broker/grants/meter-sto
 import { topLevel } from '../../../../standards/call-context.js'
 import { createOfficialRegistry } from '../../../../standards/official/index.js'
 import type { RoutedStream } from '../../../../broker/use-contracts.js'
-import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from '../../model-providers/model-types.js'
+import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from '../../../../standards/llm/model-types.js'
 import { createStandardRouter } from '../../standard-router.js'
 import type { CodeProvider, ProviderContext, ProviderTable } from '../../standard-router.js'
-import type { Billing } from '../../who-pays.js'
 import { faceTable } from '../site-face.js'
 
 export const MODEL = 'LLM_0_1'
@@ -39,7 +38,6 @@ export const failsAfterFirst = (error: unknown): Respond => async function * () 
 
 export interface FakeSpec {
   readonly id: string
-  readonly billing?: Billing
   readonly models: readonly ListedModel[] | (() => Promise<readonly ListedModel[]>)
   readonly respond?: Respond
   readonly meterOverhead?: number
@@ -53,7 +51,6 @@ export function fake (spec: FakeSpec): Fake {
     name: `Name of ${spec.id}`,
     where: 'this computer',
     codes: [MODEL],
-    ...spec.billing === undefined ? {} : { billing: spec.billing },
     ...spec.meterOverhead === undefined ? {} : { meterOverhead: spec.meterOverhead },
     asked,
     async call (_code, fn, args, context) {

@@ -2,3 +2,7 @@
 
 /** The file, under the profile's folder, an earlier version kept the connection in: the time it was made and the model and effort chosen, never a path, an account or a login. */
 export const EARLIER_CONNECTION_FILE = 'claude-code-connection.json'
+/** The folder an earlier version ran the program's sessions in. */
+export const EARLIER_SESSIONS_FOLDER = 'claude-code'
+/** The row an earlier version listed for the connection in the load order. */
+export const EARLIER_ROW_ID = 'builtin:model-c1a0de0c0de0'

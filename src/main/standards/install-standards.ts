@@ -2,6 +2,7 @@
 // order, and makes `orivon.trust.websiteScore` one of their callers. Called once, from the main process, after the Web3
 // Score lookup exists.
 
+import { dropEarlierCallRecord } from './earlier-call-record.js'
 import type { WebsiteScore } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
@@ -41,8 +42,6 @@ import { isConnectionLevel, type ConnectionSource } from './connection-levels.js
 import { hostedProvidersOf, servedByRoutes } from './hosted-providers.js'
 import { hostedWiringOf } from './hosted-wiring.js'
 import { installAgentReads } from './install-agent-reads.js'
-import { installClaudeCode } from './install-claude-code.js'
-import type { HistoryRetention } from './install-claude-code.js'
 import { faceTable } from './site-models/site-face.js'
 import { createSiteKey } from './site-models/site-key.js'
 import type { CredentialVault } from '../keyring/credential-vault.js'
@@ -53,9 +52,8 @@ import { readerWordCounts, useReaderWordRule } from '../verifier/reader-word.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
 import type { StandardsService } from './standards-service.js'
 
-/** What the browser gives the model connections it makes, and the face of the models it shows a site. */
+/** What the browser gives the face of the models it shows a site. */
 export interface ModelInputs {
-  readonly historyRetention: HistoryRetention
   /** The vault of `model-credentials.json`, the one instance of the process: the key of the ids a site is shown is kept in it. */
   readonly vault: CredentialVault
 }
@@ -65,7 +63,7 @@ export interface InstallStandardsInputs {
   /** The Web3 Score providers' side of an installed provider's level: they judge the integration that answers as they judge any other. */
   readonly integrationScores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'> & Partial<Pick<MixedScoreClient, 'integrationPending'>>
   readonly verifier: BuiltinVerifier
-  /** What the person's model connections are given of the browser; without it there are none, and a site is shown providers' models as they are. */
+  /** What the face of the models a site is shown is made with; without it a site is shown providers' models as they are. */
   readonly models?: ModelInputs
   /** The folder of the profile, where what the person answered about the websites a page reader may read is kept; without it the answers last for the run. */
   readonly profileFolder?: string
@@ -95,6 +93,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, models, profileFolder, windows, settings, retirementsOf, forgets, replaceSalt, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
+  dropEarlierCallRecord(profileFolder)
   const nameLookups = createNameLookupCounts()
   setNameLookupReader(nameLookups.read)
   // What an AI agent was shown, and the question asked when it composes an address of its own.
@@ -167,7 +166,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     for (const row of describeBuiltins(builtinEnv(ctx.integrations))) if (row.provider !== undefined) table.bind(row.id, row.provider)
     if (models === undefined) standards.providers.govern(table)
     else {
-      installClaudeCode(ctx, standards, (row, provider) => table.bind(row, provider), models.historyRetention)
       // A site is given the providers of `LLM_0_1` as one list of models in the browser's own ids (`site-models/README.md`).
       const siteKey = createSiteKey(models.vault)
       standards.providers.govern(faceTable(table, { key: async () => await siteKey.get() }))

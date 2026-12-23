@@ -70,7 +70,7 @@ it('lists the types with their counts in the index, and the built-ins of one und
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await indexLabels(page)).toEqual(['Nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Protocols', 'AI agent', 'Models', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Unpacked', 'Health'])
+    expect(await indexLabels(page)).toEqual(['Nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Protocols', 'AI agent', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Unpacked', 'Health'])
     expect(await page.locator('.type-title').count()).toBe(0)
     expect(await indexRow(page, 'Nodes').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
     expect(await indexRow(page, 'Dashboard').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
