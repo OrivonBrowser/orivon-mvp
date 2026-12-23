@@ -52,7 +52,7 @@ directly where the system's first answer is `DIRECT`. An answer that does not co
 not made (`docs/architecture/security-model.md`, T20 and T83). Nothing is kept between connections, since a proxy script or an
 exception may answer one address and not the next. At most sixty-four openings are in flight. A `CONNECT` the proxy refuses is a
 refused connection at once, and a port other than 443 it refuses three times in a row rests for five minutes
-(below). A name is looked up by DNS-over-HTTPS over a connection that goes the same way; this computer's resolver is
+(the next paragraph). A name is looked up by DNS-over-HTTPS over a connection that goes the same way; this computer's resolver is
 asked only for a name the system itself sends `DIRECT`. No datagram leaves: the DNS questions a node may send in one are asked
 over DNS-over-HTTPS in the same bytes ([`dns-datagrams.ts`](dns-datagrams.ts)), which is how the Swarm node finds its bootnodes there.
 `route-reset` ends every connection opened under the old answer. A proxy that wants a sign-in is reported (`proxy-sign-in`) and main
