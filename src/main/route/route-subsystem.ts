@@ -286,11 +286,9 @@ export const routeSubsystem: Subsystem = {
     proxyMirror = mirror
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
     setMirrorWaits({ next: mirror.nextFinding, onTold: mirror.onTold })
-    // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.
+    // A session set to the name front, the bridge or the name relay's listener is set to a listener of Orivon's own, which opens a name on the integration path through the name chain: the guard accepts exactly those answers.
     setNameFrontAnswer(() => { const port = integrationFronts.nameFront()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
-    // The same for a session set to the bridge, which hands a name on the integration path to the name chain.
     setBridgeAnswer(() => { const port = integrationFronts.bridge()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
-    // And for a session set to the name relay's listener, which opens a host on the integration path through the same opener.
     setRelayAnswer(() => { const port = nameRelay?.port(); return port === undefined ? undefined : frontAnswerOf(port) })
     // And for a session set to one of Orivon's route fronts (a tunnel's, an app's, a website's), which opens such a host through the name router or refuses it.
     setOwnFrontAnswer((answer) => {
@@ -358,8 +356,7 @@ export const routeSubsystem: Subsystem = {
     // Listening from the start, though no session is pointed at it yet.
     await integrationFronts.start().catch((error: unknown) => { console.error('[route]', error instanceof Error ? error.message : 'a front did not start') })
     installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
-    mirror.onPass((pass) => { relay.onPass(pass) })
-    mirror.onPass(noteSystemPass)
+    mirror.onPass((pass) => { relay.onPass(pass); noteSystemPass(pass) })
     setSystemRefresh(mirror.refresh)
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })

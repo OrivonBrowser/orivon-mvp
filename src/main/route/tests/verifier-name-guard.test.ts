@@ -643,6 +643,9 @@ describe('the guard of a session on the system\'s config after the computer\'s p
 
 describe('a name asked for while nothing can be told of the settings', () => {
   const details = { url: 'https://vitalik.eth/', resourceType: 'mainFrame', webContentsId: 71 }
+  const FRONT = 'PROXY 127.0.0.1:4321'
+  beforeEach(() => { setNameFrontAnswer(() => FRONT) })
+  afterEach(() => { setNameFrontAnswer(undefined) })
 
   function waiting (end: { code: boolean }): { guard: VerifierNameGuard, asked: string[], finish: () => void, notes: unknown[] } {
     const asked: string[] = []
@@ -655,7 +658,7 @@ describe('a name asked for while nothing can be told of the settings', () => {
       runsSystemCode: () => !told || end.code,
       untold: () => !told,
       finding: async () => await finding,
-      ask: async (url) => { asked.push(url); return 'DIRECT' },
+      ask: async (url) => { asked.push(url); return FRONT },
       note: (_url, refusal) => { notes.push(refusal) }
     }
     return { guard, asked, finish: () => { finish() }, notes }
