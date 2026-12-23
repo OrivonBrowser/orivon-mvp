@@ -107,7 +107,7 @@ export function chainWords (title: string, execution: string): PlainWords {
         const [, role, place] = /^([a-z]+)(\d+)$/.exec(key) ?? []
         const counts = group(value)
         const of = (outcome: string): string => String(counts[outcome] ?? 0)
-        return `${roles[role as ServerRole]} ${String(place)}: answered ${of('answered')}, refused ${of('refused')}, silent ${of('silent')}, name not found ${of('nameNotFound')}, unreachable ${of('unreachable')}.`
+        return `${roles[role as ServerRole]} ${String(place)}: answered ${of('answered')}, stopped part way ${of('cut')}, refused ${of('refused')}, silent ${of('silent')}, name not found ${of('nameNotFound')}, unreachable ${of('unreachable')}.`
       })
       return [
         `Light client: ${String(client['state'])}${failed}${synced}.`,

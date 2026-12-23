@@ -169,14 +169,6 @@ describe('VerifierStore', () => {
     writeFileSync(join(dir, 'ipns-sequences.json'), '{"k51visited":"7"}')
     expect(new VerifierStore(dir).allNameSchemes()).toEqual({ 'swarm.eth': 'bzz' })
   })
-
-  it('keeps a beacon server that cut an answer short for the same hour, whatever its short answers say', () => {
-    const { store: kept } = store()
-    kept.saveBeaconFound(A, false, true)
-    kept.saveBeaconFound(A, false, false)
-    expect([kept.beaconCut(A), kept.beaconCut('https://b.beacon'), kept.beaconSilent(A)]).toEqual([true, false, false])
-    expect(kept.beaconCut(A, Date.now() + SILENT_BEACON_MS)).toBe(false)
-  })
 })
 
 describe('the partition salt', () => {

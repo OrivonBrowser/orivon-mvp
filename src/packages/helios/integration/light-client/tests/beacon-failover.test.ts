@@ -220,8 +220,8 @@ describe('failoverBeacon, a body that stops arriving', () => {
         }
       }
     }
-    const beacon = (n: ReturnType<typeof network>, options: Parameters<typeof failoverBeacon>[6] = {}, heard?: Array<string | undefined>): ((path: string) => Promise<Response>) => {
-      const through = failoverBeacon([A, B], NAME, n.fetch, SILENCE_MS, undefined, (server, problem) => { if (server === A) heard?.push(problem) }, options)
+    const beacon = (n: ReturnType<typeof network>, options: Parameters<typeof failoverBeacon>[7] = {}, heard?: Array<string | undefined>): ((path: string) => Promise<Response>) => {
+      const through = failoverBeacon([A, B], NAME, n.fetch, SILENCE_MS, undefined, (server, problem) => { if (server === A) heard?.push(problem) }, 'mainnet', options)
       return async (path) => await through(`${NAME}${path}`, { method: 'GET' })
     }
 

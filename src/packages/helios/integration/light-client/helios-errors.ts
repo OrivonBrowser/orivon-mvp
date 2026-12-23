@@ -66,8 +66,8 @@ export function noBlockGiven (error: unknown): boolean {
   return seconds !== undefined && Date.now() / 1000 - seconds < BEACON_GENESIS_S
 }
 
-/** What Settings and a .eth error page say when every beacon server's longer answers stopped part way. */
-export const CUT_SHORT_REASON = 'no beacon server\'s longer answers arrive whole on this network, though short ones do, so the light client has nothing to start from: it cuts connections short'
+/** What the package's row says when every beacon server's longer answers stopped part way, though short ones arrive: a row keeps 80 characters, so it says what gets past it and no more. */
+export const CUT_SHORT_REASON = 'this network cuts connections short: use a VPN or a tunnel'
 
 /** What Settings and a .eth error page say when the light client was given no block. */
 export const NO_BLOCK_REASON = 'no beacon server gave a block of the chain, so the light client has none to start from'

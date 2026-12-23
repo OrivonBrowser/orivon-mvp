@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from '../checkpoint.js'
-import { BACKOFF_STEPS_MS, CheckpointFetcher, FIRST_BACKOFF_MS, HURRY_FLOOR_MS, MAX_BACKOFF_MS, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, RateLimited, SLOTS_PER_EPOCH, fetchAgreedCheckpoint } from '../checkpoint-fetch.js'
+import { CutShort, MAX_EPOCHS_BACK, MalformedAnswer, NotFoundAnswer, RateLimited, SLOTS_PER_EPOCH, fetchAgreedCheckpoint } from '../checkpoint-fetch.js'
 import { GRACE_MS, readHeader } from '../checkpoint-answers.js'
 import type { BeaconGet, FetchOutcome } from '../checkpoint-fetch.js'
 import { BEACON_HEDGE_MS } from '../light-client/pace.js'
@@ -230,6 +230,43 @@ describe('fetchAgreedCheckpoint chooses a block the light client can bootstrap f
     expect(await fetchAgreedCheckpoint(servers(both(SLOT), { ...SERVED, roots: () => new MalformedAnswer('not json') }), [A, B], A, NOW)).toMatchObject({ ok: false, problem: 'malformed' })
   })
 
+  it('names a server that stopped part way through the bootstrap another gave whole', async () => {
+    vi.useFakeTimers()
+    try {
+      const get = servers(both(SLOT))
+      const stuck: BeaconGet = async (url, _heard, arriving) => {
+        if (!url.startsWith(`${A}/eth/v1/beacon/light_client/bootstrap/`)) return await get(url)
+        arriving?.()
+        return await new Promise(() => {})
+      }
+      const result = fetchAgreedCheckpoint(stuck, [A, B], A, NOW, { bootstrapFallbacks: [B] })
+      await vi.advanceTimersByTimeAsync(BEACON_HEDGE_MS)
+      expect(await result).toMatchObject({ ok: true, silent: [{ server: A, problem: 'cut-short' }] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says the network cuts answers short when no server gave the bootstrap whole', async () => {
+    const world = { ...SERVED, bootstraps: () => new CutShort('stopped') }
+    expect(await fetchAgreedCheckpoint(servers(both(SLOT), world), [A, B], A, NOW, { bootstrapFallbacks: [B] })).toMatchObject({ ok: false, problem: 'cut-short', silent: [{ server: A, problem: 'cut-short' }, { server: B, problem: 'cut-short' }] })
+  })
+
+  it('says so when one server stops part way and the other sends nothing of it, only while a short answer still comes', async () => {
+    const ROOTS = 'https://roots.example'
+    for (const online of [true, false]) {
+      let there = true
+      const small = servers({ [A]: header(), [B]: header(), [ROOTS]: undefined })
+      const get: BeaconGet = async (url) => {
+        const long = url.includes('/light_client/bootstrap/')
+        there &&= !long || online
+        if (long || !there) throw url.startsWith(A) ? new CutShort('stopped') : new Error('timed out')
+        return await small(url)
+      }
+      expect(await fetchAgreedCheckpoint(get, [A, B], A, NOW, { rootOnly: [ROOTS], bootstrapFallbacks: [B] })).toMatchObject({ ok: false, problem: online ? 'cut-short' : 'unreachable' })
+    }
+  })
+
   it('refuses a bootstrap without a slot, and a root that is not one', async () => {
     const get = servers(both(SLOT))
     const noSlot = async (url: string): Promise<unknown> => url.includes('/bootstrap/') ? { data: {} } : await get(url)
@@ -355,12 +392,22 @@ describe('fetchAgreedCheckpoint with a consensus server that sends nothing', () 
     }
   })
 
-  it('waits for none of a server it was told was unreachable, once the others have answered', async () => {
-    const seen: string[] = []
-    const answers = agreeing(seen)
-    const outcome = await fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B], laggards: new Set([A]) })
-    expect(outcome).toMatchObject({ ok: true })
-    expect(bootstrapsAsked(seen)).toEqual([B])
+  it('waits the short time for a server it was told was unreachable, and asks it last for a bootstrap', async () => {
+    vi.useFakeTimers()
+    try {
+      const seen: string[] = []
+      const answers = agreeing(seen)
+      let done = false
+      const outcome = fetchAgreedCheckpoint(async (url, heard) => url.startsWith(A) ? await never() : await answers(url, heard), [A, B, C], A, NOW, { bootstrapFallbacks: [B], laggards: new Set([A]) })
+      void outcome.then(() => { done = true })
+      await vi.advanceTimersByTimeAsync(GRACE_MS - 1)
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await outcome).toMatchObject({ ok: true })
+      expect(bootstrapsAsked(seen)).toEqual([B])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('asks the next for the bootstrap beside one that has sent nothing for the hedge\'s time', async () => {

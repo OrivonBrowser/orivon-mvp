@@ -66,6 +66,9 @@ export interface ChainSourceDeps {
 /** The source of one network, and the way to give its client back at once (the person changed the servers). */
 export type ChainSource = EthSource & { readonly release: () => void, readonly hurry: () => void, readonly checkpointReading: () => CheckpointReading }
 
+/** `fetch` with a connection of its own for each request: the page's `fetch` neither takes one from its pool nor leaves one there for a request that says so, whatever route carries it. */
+const oneConnection = (fetch: WebFetch): WebFetch => async (url, init) => await fetch(url, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), connection: 'close' } })
+
 export function createChainSource (deps: ChainSourceDeps): ChainSource {
   const { network, fetch, store } = deps
   const now = deps.now ?? Date.now
@@ -107,7 +110,10 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     else if (message.type === 'server') deps.notes?.outcome(message.problem)
     else if (message.type === 'beacon-reach') {
       // Ethereum's own network only: the other chains' first servers are not remembered.
-      if (network === 'mainnet') store.saveBeaconSilent(consensusRpc, message.silent)
+      if (network === 'mainnet') {
+        store.saveBeaconSilent(consensusRpc, message.silent)
+        if (message.cut === true) store.saveBeaconCut(consensusRpc)
+      }
     } else servers?.(message.servers)
   }
 
@@ -145,13 +151,14 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         // A test build's stand-in beacon servers stand alone.
         ...(using.consensusFallbackRpcs === undefined || using.consensusFallbackRpcs.length === 0 || deps.test?.beaconApis !== undefined ? {} : {
           consensusFallbackRpcs: using.consensusFallbackRpcs,
-          ...(network === 'mainnet' && store.beaconSilent(using.consensusRpc) ? { consensusSilent: true as const } : {})
+          ...(network === 'mainnet' && store.beaconSilent(using.consensusRpc) ? { consensusSilent: true as const } : {}),
+          ...(network === 'mainnet' && store.beaconCut(using.consensusRpc) ? { consensusCut: true as const } : {})
         }),
         ...(own !== undefined && (own.execution || own.consensus) ? { ownServers: own } : {}),
         ...(network === 'mainnet' ? {} : { network })
       }
       const servers = deps.facts?.client(ownRoles())
-      return start(config, fetch, (message) => { report(message, using.consensusRpc, servers) }, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory)
+      return start(config, fetch, (message) => { report(message, using.consensusRpc, servers) }, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory, oneConnection(fetch))
     })()
     try {
       return await running
