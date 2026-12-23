@@ -10,10 +10,13 @@ import type { GrantLedger } from '../grants/grant-ledger.js'
 import type { GrantsChangeListener } from '../grants/grant-events.js'
 import { errnoOf, fail } from '../errors.js'
 import { canonicalAddress } from '../policy/address.js'
-import { DISCOVERY_PORTS, cardArgument, cardsFor, hopLimitStaysLocal, isBroadcast, isMulticast, isSourceAddress, localGroup } from '../policy/discovery.js'
+import { DISCOVERY_PORTS, broadcastAddresses, cardArgument, cardsFor, hopLimitStaysLocal, isMulticast, isSourceAddress, localGroup } from '../policy/discovery.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
 import { createTokenBucketLimiter } from '../transport/token-bucket.js'
 import type { BoundMulticast, BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
+
+/** How long the broadcast addresses read from the network cards are used: a network that has just come up is met this late. */
+const CARDS_KEPT_MS = 1_000
 
 export interface UdpDiscoveryOptions {
   readonly deps: CreateBrokerOptions
@@ -49,11 +52,21 @@ interface Membership {
 export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged }: UdpDiscoveryOptions): UdpDiscovery {
   const held = (origin: string): boolean => ledger.currentGrant(origin, 'udp.discovery') !== undefined
   const interfaces = (): ReturnType<NonNullable<CreateBrokerOptions['interfaces']>> => deps.interfaces?.() ?? {}
+  const now = deps.now ?? Date.now
   const sends = createTokenBucketLimiter({
     capacity: LIMITS.discoveryDatagramBurst,
     refillPerSecond: LIMITS.discoveryDatagramsPerSecond,
-    now: deps.now ?? Date.now
+    now
   })
+
+  // Asked for every datagram an app with the grant sends, wherever it goes, and reading the cards takes the system about
+  // a tenth of a millisecond.
+  let known: { readonly at: number, readonly addresses: ReadonlySet<string> } | undefined
+  function isBroadcast (address: string): boolean {
+    const at = now()
+    if (known === undefined || Math.abs(at - known.at) >= CARDS_KEPT_MS) known = { at, addresses: broadcastAddresses(interfaces()) }
+    return known.addresses.has(address)
+  }
 
   // As a network listener (./net-listen.ts, T20): a group is reached beside the person's proxy or tunnel.
   const besideTheRoute = async (origin: string): Promise<boolean> =>
@@ -68,7 +81,7 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
     async function send (datagram: Datagram): Promise<SendOutcome | undefined> {
       if (!held(origin)) return undefined
       const multicast = isMulticast(datagram.address)
-      if (!multicast && !isBroadcast(datagram.address, interfaces())) return undefined
+      if (!multicast && !isBroadcast(datagram.address)) return undefined
       const refused = (code: 'denied' | 'invalid' | 'limit' | 'unreachable'): SendOutcome => ({ sent: false, code })
       if (scope !== 'network' || bound.multicast === undefined) return refused('denied')
       try {

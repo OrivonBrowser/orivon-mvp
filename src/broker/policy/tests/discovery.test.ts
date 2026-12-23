@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DISCOVERY_PORTS, cardArgument, cardsFor, hopLimitStaysLocal, isBroadcast, isSourceAddress, localGroup } from '../discovery.js'
+import { DISCOVERY_PORTS, broadcastAddresses, cardArgument, cardsFor, hopLimitStaysLocal, isSourceAddress, localGroup } from '../discovery.js'
 
 const MAC = 'a4:00:11:22:33:44'
 const TABLE = {
@@ -35,13 +35,10 @@ describe('localGroup', () => {
   })
 })
 
-describe('isBroadcast', () => {
-  it('knows the limited address and the directed one of a network the computer is on, and no tunnel\'s', () => {
-    expect(isBroadcast('255.255.255.255', {})).toBe(true)
-    expect(isBroadcast('192.168.1.255', TABLE)).toBe(true)
-    for (const address of ['192.168.2.255', '10.8.0.255', '127.255.255.255', '192.168.1.20', '192.168.1.0', 'ff02::1']) {
-      expect(isBroadcast(address, TABLE), address).toBe(false)
-    }
+describe('broadcastAddresses', () => {
+  it('are the limited address and the directed one of a network the computer is on, and no tunnel\'s', () => {
+    expect([...broadcastAddresses({})]).toEqual(['255.255.255.255'])
+    expect([...broadcastAddresses(TABLE)]).toEqual(['255.255.255.255', '192.168.1.255'])
   })
 })
 

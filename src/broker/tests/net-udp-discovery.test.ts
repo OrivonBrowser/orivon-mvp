@@ -127,6 +127,22 @@ describe('udp.discovery', () => {
     expect(await send(second, to('224.0.0.251'))).toMatchObject({ code: 'limit' })
   })
 
+  it('reads the network cards at most once a second, however much an app sends, and hears of a new network', async () => {
+    let now = 5_000
+    let reads = 0
+    let table = TABLE
+    const { broker, fake } = await holding({ deps: { now: () => now, interfaces: () => { reads += 1; return table } } })
+    const socket = await open(broker)
+    for (let i = 0; i < 300; i += 1) await send(socket, to('203.0.113.7'))
+    expect(reads).toBe(1)
+
+    table = { eth0: [{ ...TABLE.eth0[0]!, address: '10.1.2.3' }] }
+    now += 1_000
+    await send(socket, to('10.1.2.255'))
+    expect(reads).toBe(2)
+    expect(fake.log.slice(-2)).toEqual(['broadcast allowed', 'send 10.1.2.255'])
+  })
+
   it('is refused while the app\'s traffic goes through a proxy that appeared after the bind', async () => {
     let proxied = false
     const { broker, fake } = await holding({ deps: { proxyConfigured: async () => proxied } })

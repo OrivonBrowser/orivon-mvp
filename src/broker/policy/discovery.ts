@@ -55,10 +55,9 @@ export function localGroup (address: string): Group | null | undefined {
   return { family: 'IPv6', linkOnly: scope <= 2 }
 }
 
-/** Whether `address` is the limited broadcast address or the directed one of a network this computer is on. */
-export function isBroadcast (address: string, interfaces: InterfaceTable): boolean {
-  if (address === LIMITED_BROADCAST) return true
-  return reachableCards(interfaces).some((card) => card.broadcasts.includes(address))
+/** The limited broadcast address, and the directed one of each network this computer is on. */
+export function broadcastAddresses (interfaces: InterfaceTable): ReadonlySet<string> {
+  return new Set([LIMITED_BROADCAST, ...reachableCards(interfaces).flatMap((card) => card.broadcasts)])
 }
 
 /** Whether a datagram to `group` may carry `ttl`. */
