@@ -91,5 +91,5 @@ the ones that are written are, and the folder is the old one or the new one and 
 output away. A build that leaves `dist/` as it was (the same files) writes no checkpoint and says nothing changed.
 
 **What a build reports is a count.** `new_site` counts the template and `build` counts how it ended, in two groups of the
-workspace's counters; the hidden page leaves them in the usage cookie, in the form `../usage-cookie.ts` writes, and a bug report
+workspace's counters; the hidden page leaves them in the usage cookie, in a fixed form, and a bug report
 states them. A folder name, a file, a package or a word of a site is never counted.
