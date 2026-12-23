@@ -71,6 +71,8 @@ export interface TemporaryRoutes {
   owns: (session: object | undefined) => boolean
   /** Whether the session named `partition` is alive: a tab made in a released one would get a bare session, which is not routed. */
   isLive: (partition: string) => boolean
+  /** The tunnel the live session named `partition` leaves by; undefined for any other name. */
+  kindOf: (partition: string | undefined) => TunnelKind | undefined
   /** Sessions alive, for tests and for a quiet shutdown. */
   count: () => number
   dispose: () => Promise<void>
@@ -78,7 +80,7 @@ export interface TemporaryRoutes {
 
 const UNUSED_MS = 30_000
 
-interface Held { readonly session: TemporarySession, readonly front: RouteFront }
+interface Held { readonly session: TemporarySession, readonly front: RouteFront, readonly kind: TunnelKind }
 
 export function createTemporaryRoutes (deps: TemporaryRoutesDeps): TemporaryRoutes {
   const credentials = isolationCredentials(undefined, deps.isolationSecret)
@@ -117,7 +119,7 @@ export function createTemporaryRoutes (deps: TemporaryRoutesDeps): TemporaryRout
       })
       const session = deps.sessionFor(partition)
       const front = await startRouteFront({ provider: () => routeFor(key)?.provider })
-      held.set(partition, { session, front })
+      held.set(partition, { session, front, kind })
       bySession.set(session, partition)
       try {
         // Before the session is pointed at its front: a request made in it never runs without the website controls.
@@ -135,6 +137,7 @@ export function createTemporaryRoutes (deps: TemporaryRoutesDeps): TemporaryRout
     },
     owns: (session) => session !== undefined && bySession.has(session),
     isLive: (partition) => held.has(partition),
+    kindOf: (partition) => partition === undefined ? undefined : held.get(partition)?.kind,
     count: () => held.size,
     dispose: async () => { await Promise.all([...held.keys()].map(release)) }
   }

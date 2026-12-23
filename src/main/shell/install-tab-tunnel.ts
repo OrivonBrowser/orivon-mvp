@@ -2,10 +2,11 @@
 // tunnel a tab that shows a website sends it through), which `../route/` must not read off the tabs itself (ADR-0101).
 import { webContents } from 'electron'
 import type { ShellInstaller } from './shell-installers.js'
-import { choiceShowing, choicesShowing, kindShowing, shownTabs, tabsWithChoice } from './tab-tunnel-facts.js'
+import { choiceShowing, kindShowing, socketChoices, tabsWithChoice } from './tab-tunnel-facts.js'
 import { hasOwnPartition } from './app-session.js'
 import { exposeTabTunnelForTests } from './tab-tunnel-test-hook.js'
 import { setTabTunnelSource, tabRoutesMoved } from '../route/tab-tunnel.js'
+import { temporaryTunnelOf } from '../route/leaving-routes.js'
 
 export const installTabTunnel: ShellInstaller = {
   name: 'tab-tunnel',
@@ -26,8 +27,7 @@ export const installTabTunnel: ShellInstaller = {
       },
       kindShowing: (origin) => kindShowing(tabsWithChoice(services.windows), origin, hasOwnPartition),
       choiceShowing: (origin) => choiceShowing(tabsWithChoice(services.windows), origin, hasOwnPartition),
-      // The tabs with a choice are looked at first: this is asked per datagram, and most of the time there is none.
-      choicesShowing: (origin) => kindShowing(tabsWithChoice(services.windows), origin, hasOwnPartition) === undefined ? undefined : choicesShowing(shownTabs(services.windows), origin)
+      choicesShowing: (origin) => socketChoices(services.windows, temporaryTunnelOf, origin, hasOwnPartition)
     })
     exposeTabTunnelForTests({
       set: (tabId, choice) => {
