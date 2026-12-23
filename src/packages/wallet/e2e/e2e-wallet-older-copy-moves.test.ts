@@ -34,10 +34,13 @@ const WALLET = { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PASSWORD_KEYRI
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The Ethereum Crypto as it was before it was told who asks: `prepare` and `read` drop what the browser says beside the call, and the later functions are not there. */
+/**
+ * The Ethereum Crypto as it was before it was told who asks: `prepare` and `read` of a signature drop what the browser says beside the call, and the later functions are not there. It answers
+ * `getAddresses` all the same, which an earlier browser answered itself, so that the first start can connect a site.
+ */
 const SURFACE = 'self.orivonIntegration'
 const AS_BEFORE = `
-const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from) => rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish });
+const early = (rules) => ({ addressFromKey: rules.addressFromKey, prepare: (c, coin, operation, from, keys, about) => JSON.parse(operation).name === 'getAddresses' ? rules.prepare(c, coin, operation, from, keys, about) : rules.prepare(c, coin, operation, from), read: (c, coin, request) => rules.read(c, coin, request), finish: rules.finish });
 const earlySurface = { provide: (code, rules) => { ${SURFACE}.provide(code, early(rules)) } };
 `
 
