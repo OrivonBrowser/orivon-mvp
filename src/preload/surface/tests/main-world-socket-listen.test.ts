@@ -11,8 +11,7 @@
 // destroyed by a page-side wrapper.
 
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, asPage, fakeBridge, fakeServerBridgeResult, fakeSocketBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeServerBridgeResult, fakeSocketBridgeResult, tick, installOrivon } from './main-world-socket.test-helpers.js'
 
 describe('installOrivon -- net.listen backpressure (highWaterMark: 0, end to end)', () => {
   function listenTarget (server = fakeServerBridgeResult()): {

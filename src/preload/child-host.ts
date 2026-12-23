@@ -15,6 +15,7 @@ import type { Orivon } from '../contracts/capability-api.js'
 import { LIMITS } from '../contracts/index.js'
 import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../main/channels.js'
 import { installOrivon } from './surface/main-world-socket.js'
+import { SURFACE_BUILDERS } from './surface/main-world-install.js'
 import { buildOrivonBridge } from './surface/orivon.js'
 import { createChildHost } from '@orivon/shim/worker/host.js'
 
@@ -37,12 +38,14 @@ if (typeof (process as unknown as { nextTick?: unknown }).nextTick !== 'function
 
 if (isChildHostDocument()) {
   const target: { orivon?: unknown } = {}
-  installOrivon(buildOrivonBridge(), {
+  const limits = {
     readWindowBytes: LIMITS.readWindowBytes,
     writeWindowBytes: LIMITS.writeWindowBytes,
     inboundDatagramWindow: LIMITS.inboundDatagramWindow,
     outboundDatagramWindow: LIMITS.outboundDatagramWindow
-  }, target, false)
+  }
+  for (const install of SURFACE_BUILDERS) install(limits, target, false)
+  installOrivon(buildOrivonBridge(), limits, target, false)
   // No caller attribution (ADR-0045's filter guards a main-world object): `target` stays in this
   // isolated world, where the host script below is the only caller and has no page frame.
   // installOrivon always sets this, whatever the app's own live grants are:
