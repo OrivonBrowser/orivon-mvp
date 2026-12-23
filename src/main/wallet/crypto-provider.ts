@@ -3,7 +3,6 @@
 // grant, the address, the sheet and its press, the asking of the Account, the scores, the log and the strikes. A kind of answer the function's section in the code's module does not
 // allow is refused and counted against the Crypto, so a call a site was granted for an address never becomes a signature.
 import { fail } from '../../broker/errors.js'
-import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { indexOnTemplate, parseTemplate } from '../../wallet/key-list.js'
@@ -14,7 +13,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import { failedSaying } from '../standards/failure-words.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishingBy } from './answer-finish.js'
-import { isOwnSend, originOf, rootOf } from './asking-place.js'
+import { isOwnPayment, isOwnSend, originOf, rootOf } from './asking-place.js'
 import { CRYPTO_REQUIRES, ETH_SERIES_WALLET_PROVIDER_ID, walletProviderIdOf } from './builtins.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
 import type { NetReads } from './net-reads.js'
@@ -30,7 +29,7 @@ import { readCryptoRequest } from './crypto-reading.js'
 import type { ReadingSources } from './crypto-reading.js'
 import { tellNamesChanged } from './name-change-forget.js'
 import type { ManyJob } from './sign-many.js'
-import { ownSendOf, sendChecks } from './own-send-check.js'
+import { ownSendOf, refuseUnreadPayment, sendChecks } from './own-send-check.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
 import { lineFrom, placingOf, takePlace, Unplaceable } from './places.js'
 import type { TakenPlace } from './places.js'
@@ -105,7 +104,7 @@ function placeInCode (code: string, fn: string): { readonly group: string, reado
 async function aboutOf (deps: WalletProvidersDeps, call: Call, principal: string, withLists: boolean): Promise<About> {
   const { code, parties, section } = call
   const origin = originOf(principal)
-  const internal = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true
+  const internal = isOwnPayment(parties)
   // The default list first: a Crypto marks the first one.
   const lists = withLists && section === 'addresses' ? [...await deps.service.usableLists(code)].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).slice(0, 64) : []
   const own = internal ? deps.service.ownIndexes(code).slice(0, 256) : []
@@ -212,6 +211,8 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
   const checks = sendChecks(deps, send)
   const rows = [...placed?.rows ?? [], ...send?.rows ?? []]
   const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request, keys, about, rows, ...(ready.asks === undefined ? {} : { asks: ready.asks }), ...(checks.cautions === undefined ? {} : { cautions: checks.cautions }) })
+  // Only a site's request may be asked unread: over a payment the browser's own rows would say who is paid with nobody having read the bytes.
+  if (reading.unread === true && isOwnPayment(parties)) return refuseUnreadPayment(deps, code)
   const common = { session, context, code, verb: SIGN_VERB }
   const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
   // The browser's own caller is told the name of the signed bytes, and so is the ledger that holds their place.
@@ -300,8 +301,7 @@ async function kept (deps: WalletProvidersDeps, call: Call, asked: Extract<Asked
  */
 async function placeFor (deps: WalletProvidersDeps, call: Call, session: Session, operation: CryptoOperation): Promise<{ readonly placed: Placed, readonly unplaceable?: Unplaceable }> {
   const { code, context, parties } = call
-  const own = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true
-  const serving = call.section === 'account' && !own ? deps.cryptos?.placesFor?.(code as StandardCode, context) : undefined
+  const serving = call.section === 'account' && !isOwnPayment(parties) ? deps.cryptos?.placesFor?.(code as StandardCode, context) : undefined
   if (serving === undefined) return { placed: undefined }
   const from = { ...session.source, address: session.text, ...(session.address.format === undefined ? {} : { format: session.address.format }) }
   try {
