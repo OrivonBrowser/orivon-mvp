@@ -46,7 +46,8 @@ view's whole backing `ArrayBuffer`, so a view could hand the page bytes it never
 `readableOf`, the one point that can read `controller.desiredSize`; a byte high-water mark with a
 per-datagram floor enforces both the byte and the count bound (A86). `send` resolves a
 `SendOutcome` and never throws, since a rejection would error the app's `WritableStream` for good
-(A87). The code comments have the arithmetic.
+(A87). The code comments have the arithmetic. In front of that queue is the system's own, which holds what arrives while
+this process is busy: `udp-receive-buffer.ts` asks for it, for a bound socket and for a route's datagram channel alike.
 
 **The interface a bind opens follows its scope, and only `'network'` widens.** `listenTcp` and
 `bindUdp` take the scope the broker chose: `'local'` binds `127.0.0.1`, `'network'` binds
