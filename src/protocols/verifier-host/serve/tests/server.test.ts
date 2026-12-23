@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
-import { ResolutionError } from '../../../resolution/records.js'
+import { ResolutionError, SiteFileError } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { ProtocolRegistry } from '../../../registry.js'
@@ -101,6 +101,11 @@ const site: MountedSite = {
     opened.push(p)
     openedBehind.push(behind === true)
     if (p === '/file-root') return fileRoot(r)
+    if (p === '/old') return { ...open('/app.js'), size: 0, status: 302, location: '/new?a=rule&b=rule' }
+    if (p === '/named') return { ...open('/app.js'), size: 0, status: 301, location: 'ipfs://somecid/x' }
+    if (p === '/gone') return { ...open('/app.js'), status: 410, rewritten: true }
+    if (p === '/swap') return { ...open('/docs/index.html'), rewritten: true }
+    if (p === '/broken') throw new SiteFileError('_redirects: line 1: missing')
     if (p === '/slow.html') throw new ResolutionError('unavailable', 'no answer in time')
     if (p === '/off.html') throw Object.assign(new ResolutionError('unavailable', 'the node is off'), { lasting: true })
     if (p === '/sub' || p === '/sub/') return await openPath(folderSource, folder.root, p, r, signal ?? new AbortController().signal, () => {})
@@ -598,5 +603,36 @@ describe('what the server says of a .eth page load', () => {
   it('says nothing of a request that is not a page load', async () => {
     expect(await load('site.eth', '/app.js', {})).toEqual([])
     expect(await load('gone.eth', '/', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' })).toEqual([])
+  })
+})
+
+describe('what a site\u2019s own rules answer', () => {
+  it('redirects, with the person\u2019s query over the rule\u2019s', async () => {
+    const reply = await get('/old?a=mine&c=3')
+    expect(reply.status).toBe(302)
+    expect(reply.headers.location).toBe('/new?b=rule&a=mine&c=3')
+  })
+
+  it('sends an ipfs destination through the address this server redirects from', async () => {
+    expect((await get('/named')).headers.location).toBe('https://ipfs.orivon/somecid/x')
+  })
+
+  it('sends the page a rule names with its status, whole whatever range is asked', async () => {
+    const reply = await get('/gone', { headers: { range: 'bytes=0-1' } })
+    expect(reply.status).toBe(410)
+    expect(reply.body.toString()).toBe('run()')
+    expect(reply.headers['content-type']).toContain('javascript')
+  })
+
+  it('serves a rewrite at the address asked, with no redirect to a folder form', async () => {
+    const reply = await get('/swap')
+    expect(reply.status).toBe(200)
+    expect(reply.body.toString()).toBe('<h1>docs</h1>')
+  })
+
+  it('answers 500 with the reason when the site\u2019s file does not read', async () => {
+    const reply = await get('/broken')
+    expect(reply.status).toBe(500)
+    expect(reply.body.toString()).toContain('line 1: missing')
   })
 })
