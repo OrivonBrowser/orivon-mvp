@@ -77,9 +77,10 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
     await registerBareSite(running, server.origin, server === site ? 'older-copy' : 'older-copy-connected')
     return { server, view: await visit(running, chrome, `${server.origin}/`) }
   }
-  const addressFor = async (where: Dapp, asked: boolean): Promise<string> => {
+  const addressFor = async (where: Dapp): Promise<string> => {
     const running = runCode(where.server, where.view, CODE, [{ fn: 'getAddresses', args: [] }])
-    if (asked) await allowOnThisSite(app as ElectronApplication)
+    // A page of a plain loopback address is asked about again at each start; the address the wallet keeps for it is not.
+    await allowOnThisSite(app as ElectronApplication)
     const step = (await running).steps[0] as { ok: boolean, value: string[] }
     expect(step.ok, JSON.stringify(step)).toBe(true)
     return step.value[0] as string
@@ -93,7 +94,7 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
     await waitForEthereumProvider(app, chrome)
     const first = await open(app, connected)
     expect(await present(first), 'the earlier copy declares no name for pages').toBe('undefined')
-    const held = await addressFor(first, true)
+    const held = await addressFor(first)
     await closeElectron(app, { keepProfile: true })
     app = undefined
     // A profile an earlier build made holds no record of which copies it has been through.
@@ -103,7 +104,7 @@ it('an earlier copy of the wallet package is moved to the build\'s at the start,
     expect(await waitFor(() => siteRecords(userData, ORIGIN)[0]?.bundleHash !== before.bundle, 120_000), 'the copy is the build\'s').toBe(true)
     expect(siteRows(userData, ORIGIN).map((row) => row.id)).toEqual(before.rows)
     await waitForEthereumProvider(app, chrome)
-    expect(await addressFor(await open(app, connected), false), 'the connected site keeps its address').toBe(held)
+    expect(await addressFor(await open(app, connected)), 'the connected site keeps its address').toBe(held)
     const where = await open(app, site)
     expect(await present(where)).toBe('object')
     const connecting = request(where, 'eth_requestAccounts')
