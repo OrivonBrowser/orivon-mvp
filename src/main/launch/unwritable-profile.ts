@@ -28,6 +28,9 @@ export function sayCannotWrite (app: Pick<App, 'whenReady' | 'exit'>, dialog: Pi
     void app.whenReady().then(() => {
       dialog.showErrorBox('Orivon cannot start', cannotWriteMessage(dir))
       app.exit(2)
+    }).catch((error: unknown) => {
+      console.error('[orivon] the box could not be shown:', error)
+      app.exit(2)
     })
   }
 }
