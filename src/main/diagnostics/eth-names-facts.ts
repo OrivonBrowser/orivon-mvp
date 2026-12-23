@@ -91,7 +91,7 @@ export function ethNamesFacts (reading: EthNamesReading, dns: SecureDnsReading):
   const own = { execution: ownServers.execution === true, consensus: ownServers.consensus === true }
   const reason = ipfsNode.reason === undefined ? null : NODE_REASONS.find(([pattern]) => pattern.test(ipfsNode.reason ?? ''))?.[1] ?? 'other'
   return {
-    extraRoots: whole(reading.extraRoots),
+    extraRoots: whole(reading.extraRoots ?? undefined),
     lightClient: {
       state: word(lightClient.state, STATES) ?? 'other',
       failure: word(lightClient.failure, LIGHT_CLIENT_FAILURES),
