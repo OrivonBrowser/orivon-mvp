@@ -479,14 +479,14 @@ export function installOrivon (
       udpBind: guarded(async (opts: { port: number, scope?: BindScope }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
       listen: guarded(async (opts: { port: number, scope?: BindScope }) => buildServer(await callRevived(bridge.netListen(opts)))),
       listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
-      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts)))
+      lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
+      localAddresses: guarded(async () => await callRevived(bridge.netLocalAddresses()))
     })
   }
   // Not on the child host's object: it never meets a page, so there is no call to attribute.
   if (attributeCallers) Object.defineProperty(api, Symbol.for('orivon.synchronous'), { value: Object.freeze({ fs: Object.freeze(synchronousFs) }) })
   // Not assignable: a page script could otherwise replace orivon.net.connect for every other script on the page.
   Object.defineProperty(target, 'orivon', { value: Object.freeze(api), writable: false, configurable: false, enumerable: true })
-
   // A private slot for the ../routed/ installers alone -- README.md's Design notes. `callerIsPage` is `guarded`'s own attribution, shared rather than copied a third time.
   try {
     Reflect.defineProperty(target, Symbol.for('orivon.internal-net'), {

@@ -282,6 +282,7 @@ describe('the fs capability works end to end for an origin that has never writte
       listenSecure: async () => { throw new Error('not used by this test') },
       resolve: async () => [],
       resolveLookup: async () => [],
+      localAddresses: () => [],
       proxyConfigured: async () => false,
       now: () => Date.now(),
       fs: nodeFs(userData),

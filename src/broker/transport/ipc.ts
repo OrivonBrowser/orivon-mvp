@@ -15,6 +15,7 @@
 // why. Only `brokerIpcSubsystem`, which nothing in ipc.test.ts calls,
 // touches the real `ipcMain`/`MessageChannelMain` value imports below.
 
+import { localAddresses } from '../adapters/local-addresses.js'
 import { ipcMain, MessageChannelMain, net } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
@@ -29,6 +30,7 @@ import { bindUdp } from '../adapters/udp-adapter.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
+import { tabKindShowing } from '../../main/route/tab-tunnel.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
@@ -152,6 +154,7 @@ async function dispatch (
     case 'net.setNoDelay':
     case 'net.setKeepAlive':
     case 'net.lookup':
+    case 'net.localAddresses':
     case 'net.cancel':
       return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
     case 'web.openContext':
@@ -411,8 +414,10 @@ export const brokerIpcSubsystem: Subsystem = {
       listenSecure: listenSecureTcp,
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
+      localAddresses,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.
       routeFor: routes.hub.routeFor,
+      tunnelledByTab: (origin) => tabKindShowing(origin) !== undefined,
       // T20's fail-closed check (security-model.md, docs/open-questions.md
       // A263): does the SYSTEM's proxy apply to this destination? Asked of a
       // session that only ever follows the system (../../main/route/system-proxy.ts),

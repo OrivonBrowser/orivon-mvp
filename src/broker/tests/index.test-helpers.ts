@@ -288,6 +288,7 @@ export function baseDeps (overrides: Partial<CreateBrokerOptions> = {}): CreateB
     listenSecure: async () => okListenedSecureServer(),
     resolve: async () => [],
     resolveLookup: async () => [],
+    localAddresses: () => [],
     // 'DIRECT': no proxy configured, matching every existing test's
     // expectations from before T20's check existed. A test exercising the
     // check itself overrides this with `async () => true`.

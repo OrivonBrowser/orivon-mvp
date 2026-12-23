@@ -159,6 +159,10 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly ownLoopbackPort?: (port: number) => boolean
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
+  /** `orivon.net.localAddresses` -- ../adapters/local-addresses.ts. */
+  readonly localAddresses: () => readonly LookupAddress[]
+  /** Whether a tab with a tunnel choice shows or is loading `origin`, which `routeFor` does not say. Omitted, none does. */
+  readonly tunnelledByTab?: (origin: string) => boolean
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
   readonly now: () => number
   readonly fs: BrokerFs
@@ -317,6 +321,8 @@ export interface Broker {
     listenSecure(origin: string, opts: SecureListenOptions): Promise<FailableSecureTcpServer>
     /** `orivon.net.lookup` (d-0030) -- bounded by the origin's tcp.connect/https.connect/udp.send grants; see capability-api.ts's own OrivonNet.lookup doc for the full spec. */
     lookup(origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]>
+    /** `orivon.net.localAddresses` -- needs `udp.bind.network`, and no route or proxy in force. */
+    localAddresses(origin: string): Promise<readonly LookupAddress[]>
   }
   /** `BrokerFsMethods` -- ./fs-contracts.js, alongside the types it is built from. */
   readonly fs: BrokerFsMethods

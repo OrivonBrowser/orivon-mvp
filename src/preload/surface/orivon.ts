@@ -3,7 +3,7 @@ import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
-import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLookupBridge, netUdpBindBridge } from './net.js'
+import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
@@ -297,7 +297,7 @@ function exposeFallback (): void {
     id: { publicKey: deniedRejection, sign: deniedRejection },
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection },
-    net: { lookup: deniedRejection },
+    net: { lookup: deniedRejection, localAddresses: deniedRejection },
     web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
   })
 }
@@ -362,7 +362,8 @@ export function buildOrivonBridge (): MainWorldBridge {
     netUdpBind: netUdpBindBridge,
     netListen: netListenBridge,
     netListenSecure: netListenSecureBridge,
-    netLookup: netLookupBridge
+    netLookup: netLookupBridge,
+    netLocalAddresses: netLocalAddressesBridge
   }
 }
 

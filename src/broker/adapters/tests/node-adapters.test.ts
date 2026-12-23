@@ -342,6 +342,7 @@ describe('net.listen end to end: a real accepted connection, a real denial, a re
       listenSecure: listenSecureTcp,
       resolve: async () => [],
       resolveLookup: async () => [],
+      localAddresses: () => [],
       proxyConfigured: async () => false,
       now: () => Date.now(),
       fs: nodeFs('/tmp/orivon-listen-e2e-unused'),

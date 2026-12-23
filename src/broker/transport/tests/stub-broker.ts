@@ -61,6 +61,7 @@ export function stubBroker (
     /** SYNCHRONOUS, like `socketAllowanceSync`: `Broker.app.tlsListenersSync` has no CONTROL_CHANNEL method (diagnostics' own call), but the stub satisfies `Broker`'s shape. */
     tlsListenersSync: Broker['app']['tlsListenersSync']
     lookup: (origin: string, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+    localAddresses: (origin: string) => Promise<readonly LookupAddress[]>
     readFile: (origin: string, path: string) => Promise<Uint8Array>
     writeFile: (origin: string, path: string, data: Uint8Array) => Promise<void>
     /** SYNCHRONOUS, unlike every other override here (ADR-0016's Broker.fs.confineSync) -- no test in this suite calls it via handleControlRequest, since it has no CONTROL_CHANNEL method of its own (sync-fs.ts's own channel), but the stub still needs to satisfy Broker's shape. */
@@ -176,6 +177,10 @@ export function stubBroker (
       lookup: async (origin, opts) => {
         calls.push({ method: 'net.lookup', origin, args: opts })
         return await (overrides.lookup?.(origin, opts) ?? notStubbed())
+      },
+      localAddresses: async (origin) => {
+        calls.push({ method: 'net.localAddresses', origin, args: undefined })
+        return await (overrides.localAddresses?.(origin) ?? notStubbed())
       }
     },
     fs: {
