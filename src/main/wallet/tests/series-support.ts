@@ -33,6 +33,13 @@ export function toldRead (): { readonly read: Replaced } {
   return { read: async (args) => await rules('read', ...args) }
 }
 
+/** `read` and `readMany` of the Crypto as its script runs it, with what the browser was told beside the bytes of each. */
+export function toldReads (): { readonly read: Replaced, readonly readMany: Replaced } {
+  const told = createEthTold()
+  const rules = rulesOver((fn) => { if (fn === 'getBalance') return '0xffffffffffffffffff'; throw new Error('no chain') }, told.told, told.risk)
+  return { read: async (args) => await rules('read', ...args), readMany: async (args) => await rules('readMany', ...args) }
+}
+
 export const transfer = (value = '0x16345785d8a0000'): { to: string, value: string, gas: number } => ({ to: PAYEE, value, gas: 21_000 })
 export const call = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ to: CONTRACT, data: UNKNOWN_CALL, gas: 100_000, ...extra })
 /** A call with no gas of its own, so that the wallet has to estimate it. */

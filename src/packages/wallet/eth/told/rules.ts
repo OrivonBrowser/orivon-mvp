@@ -3,11 +3,13 @@
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../../contracts/index.js'
 import type { AnsweredKey, CryptoFacts } from '../../../../wallet/crypto.js'
 import { ETH_CODE } from '../../../coin-lib/eth/eth-code.js'
-import type { ToldJob } from '../provider.js'
-import { codeId, createToldReader } from './index.js'
+import type { ToldJob, ToldRiskJob } from '../provider.js'
+import { codeId, createToldReader, toldRisk } from './index.js'
 
 export interface EthTold {
   readonly told: (job: ToldJob) => Promise<Record<string, unknown>>
+  /** The risk one request of several is left at by what the browser was told of it, for `readMany`. */
+  readonly risk: (job: ToldRiskJob) => number
   /** To be provided beside the functions of `createEthRules`. */
   readonly functions: IntegrationImplementation
 }
@@ -25,6 +27,7 @@ const answeredKeys = (keys: unknown): readonly AnsweredKey[] => (Array.isArray(k
 export function createEthTold (): EthTold {
   const reader = createToldReader()
   return {
+    risk: ({ request, keys, told, base }) => toldRisk(request, answeredKeys(keys), told, base),
     told: async ({ request, keys, about, told, reading, use }) => {
       const names = record(about)?.['names']
       // The first reading's `facts` and `risk` are its own: `createEthRules` made them.

@@ -58,6 +58,8 @@ export type CryptoRequestReading = RequestReading & {
   readonly names: readonly string[]
   /** The words of the conditions the request was read with. */
   readonly conditions: readonly string[]
+  /** What the Crypto was told beside the bytes, when it asked to be. */
+  readonly told?: Told
   /** Nothing could be read of the request: the facts say so and are nobody's. */
   readonly unread?: true
 }
@@ -140,7 +142,8 @@ export async function readCryptoRequest (deps: SignFlowDeps, sources: ReadingSou
     score: rating.score,
     ...(reading.explained === undefined ? {} : { explained: reading.explained }),
     names: reading.names,
-    conditions: reading.conditions
+    conditions: reading.conditions,
+    ...(told === null ? {} : { told })
   }
 }
 
