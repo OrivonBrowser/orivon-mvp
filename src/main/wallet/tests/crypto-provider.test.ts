@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import type { SignedAs } from '../../../standards/call-context.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { ONE_CRYPTO_PATH } from '../one-path.js'
 import { createDeclarations } from '../crypto-told.js'
-import { FIXTURE_CRYPTO_NAME, fixtureCrypto } from './one-path-support.js'
+import { FIXTURE_CRYPTO_ID, FIXTURE_CRYPTO_NAME, fixtureCrypto } from './one-path-support.js'
 import type { Replaced } from './one-path-support.js'
 import { codeOf, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
@@ -64,6 +65,28 @@ describe('the one path', () => {
     expect(await pay(answers({ ok: false, reason: 'bad-signature' }))).toEqual([])
   })
 
+  it('says in the browser\'s own words what the person is asked to do, and draws what the Crypto calls it among the Crypto\'s', async () => {
+    const { fixture, sign } = await ready({ prepare: also({ asks: 'sign in. Orivon checked it: nothing can be lost', confirm: 'Continue safely' }) })
+    await sign()
+    const spec = fixture.sheets[0]?.spec
+    expect(spec?.verb).toBe('sign with your account')
+    expect(spec?.confirmLabel).toBeUndefined()
+    expect(spec?.facts.rows[0]).toEqual({ label: 'Asks you to', value: 'sign in. Orivon checked it: nothing can be lost', payload: true })
+  })
+
+  it('draws every row of a reading beside the browser\'s own, up to what the sheet holds, and says how many it leaves out', async () => {
+    const rows = (count: number) => ({ read: changed((reply) => ({ ...reply, facts: { ...reply.facts, rows: Array.from({ length: count }, (_, at) => ({ label: `Field ${String(at)}`, value: 'x' })) } })) })
+    const shown = async (count: number) => {
+      const { fixture, sign } = await ready(rows(count))
+      await sign()
+      return fixture.sheets[0]?.spec.facts.rows ?? []
+    }
+    expect((await shown(60)).filter((row) => row.label.startsWith('Field '))).toHaveLength(60)
+    const full = await shown(80)
+    expect(full).toHaveLength(80)
+    expect(full.at(-1)).toEqual({ label: 'Not shown', value: '2 more lines of this request', shell: true })
+  })
+
   it('asks at the risk the Crypto says, and at High when it says none', async () => {
     const low = await ready({ read: also({ risk: 2 }) })
     await low.sign()
@@ -91,18 +114,28 @@ describe('the one path', () => {
     expect(crypto.struck).toHaveLength(strikes)
   })
 
-  it('strikes the Account, and tells the person, when the Crypto says its answer is not the signature', async () => {
-    const { fixture, sign } = await ready({ finish: answers({ ok: false, reason: 'bad-signature' }) })
+  it('says who judged when the Crypto says a signature is not the Account\'s, notes both of them, and counts nobody: which of the two is wrong is not the browser\'s to know', async () => {
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    const { fixture, crypto, sign } = await ready({ finish: answers({ ok: false, reason: 'bad-signature' }) })
     expect(await codeOf(sign())).toBe('unavailable')
-    expect(fixture.struck).toHaveLength(1)
-    expect(fixture.sheets[0]?.failures).toEqual(['Your account returned a signature that does not match its key.'])
+    expect(fixture.struck).toEqual([])
+    expect(crypto.struck).toEqual([])
+    expect(fixture.sheets[0]?.failures).toEqual([`${FIXTURE_CRYPTO_NAME} says the signature does not match the key of your account.`])
+    expect(fixture.sheets[0]?.failureKinds).toEqual(['browser'])
+    expect(noted.map((each) => each.code)).toEqual(['crypto-says-bad-signature'])
+    expect(noted[0]?.detail).toContain(FIXTURE_CRYPTO_ID)
+    expect(noted[0]?.detail).toContain(fixture.log.recent()[0]?.accountEntryId as string)
+    expect(fixture.said.join('\n')).not.toContain('an Account answered')
+    expect(fixture.log.recent().map((each) => each.outcome)).toEqual(['failed'])
   })
 
-  it('strikes an Account that signs something else, with the package\'s own judging, and hands the page nothing', async () => {
+  it('hands the page nothing of an Account that signs something else, by the package\'s own judging', async () => {
     const { fixture, sign } = await ready()
     fixture.operate.mockImplementationOnce(async () => ({ ok: true, signature: hexToBytes(`${'11'.repeat(64)}00`) }))
     expect(await codeOf(sign())).toBe('unavailable')
-    expect(fixture.struck).toHaveLength(1)
+    expect(fixture.sheets[0]?.failures).toEqual([`${FIXTURE_CRYPTO_NAME} says the signature does not match the key of your account.`])
+    expect(fixture.struck).toEqual([])
   })
 
   it.each([
@@ -133,7 +166,7 @@ describe('the one path', () => {
   })
 
   it('gives the keys a Crypto asks for and asks it again with all of them, twice at most', async () => {
-    const path = (index: number): string => `m/44'/60'/0'/0/${String(index)}`
+    const path = (index: number): string => `m/44'/60'/0'/1/${String(index)}`
     let rounds = 0
     const { crypto, sign, fixture } = await ready({ prepare: () => { rounds += 1; return { ok: true, kind: 'keys', keys: [{ scheme: 'secp256k1-ecdsa', path: path(rounds) }] } } })
     expect(await codeOf(sign())).toBe('unavailable')
@@ -142,6 +175,19 @@ describe('the one path', () => {
     expect(last.map((key) => key.path)).toEqual([path(1), path(2)])
     expect(crypto.struck).toHaveLength(1)
     expect(fixture.sheets).toEqual([])
+  })
+
+  it.each([
+    ['another site\'s, before the request', (path: string): Replaced => (args, own) => args[3] === null ? { ok: true, kind: 'keys', keys: [{ scheme: 'secp256k1-ecdsa', path }] } : own()],
+    ['one no site has yet, beside the request', (path: string): Replaced => also({ keys: [{ scheme: 'secp256k1-ecdsa', path }] })]
+  ])('tells the Crypto of a page\'s call no key of an address that is %s', async (_name, asking) => {
+    const path = 'm/44\'/60\'/0\'/0/7'
+    const { fixture, crypto, sign } = await ready({ prepare: asking(path) })
+    const keys = vi.spyOn(fixture.account, 'accountGetKey')
+    expect(await sign()).toBeInstanceOf(Uint8Array)
+    expect(keys.mock.calls.map((call) => call[1].path)).not.toContain(path)
+    expect(JSON.stringify(crypto.asked.map((each) => each.args.slice(2)))).not.toContain(`"path":"${path}","publicKey"`)
+    expect(crypto.struck).toEqual([])
   })
 
   it('never turns a call for an address into a signature', async () => {
@@ -240,6 +286,13 @@ describe('a private message on the one path', () => {
     expect(typeof await fixture.call('NOSTR_0_1', 'nip44Encrypt', [bytesToHex(PEER), 'see you at six'], { tab })).toBe('string')
     expect(fixture.sheets[0]?.spec).toMatchObject({ verb: 'encrypt a private message', confirmLabel: 'Encrypt', risk: 'high' })
     expect(fixture.cipher.mock.calls[0]?.[1]).toMatchObject({ scheme: 'nip44-v2', direction: 'encrypt' })
+  })
+
+  it('is said to be no answer to the message, by whom, when the Crypto says so, and counts nobody', async () => {
+    const { fixture, tab } = await ready({ prepare: cipherOf(), read, finish: answers({ ok: false, reason: 'bad-signature' }) })
+    expect(await codeOf(fixture.call('NOSTR_0_1', 'nip44Encrypt', [bytesToHex(PEER), 'see you at six'], { tab }))).toBe('unavailable')
+    expect(fixture.sheets[0]?.failures).toEqual([`${FIXTURE_CRYPTO_NAME} says what your account answered is not the message it was asked for.`])
+    expect(fixture.struck).toEqual([])
   })
 
   it('is refused when the cipher call is for another key than the caller\'s', async () => {

@@ -29,7 +29,7 @@ import { registerBareSite, startAppServer } from './use-support.js'
 
 const TARGET = '0x00000000000000000000000000000000000000c1'
 const MANY_PANEL = `${MANY_ORIGIN}/panel.html`
-const WORDS = 'does not match its key'
+const WORDS = 'says the signature does not match the key of your account.'
 const servers: AppServer[] = []
 let chain: EthChain
 let run: AccountRun

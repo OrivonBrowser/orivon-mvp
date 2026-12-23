@@ -47,33 +47,67 @@ const hostOf = (principal: string): string => {
 const callersOf = (deps: Pick<AddressCheckDeps, 'connections' | 'callersOf'>, code: string): string[] =>
   [...new Set([...deps.connections.list().filter((record) => record.code === code).map((record) => record.principal), ...deps.callersOf(code)])]
 
-/**
- * Whether every connected site keeps its address through a change of the files behind `row`: the addresses are spelled by the Crypto in place before the change, and the function answered
- * spells them again after it. A site whose key an Account does not give now is `unchecked`, and so is one the Crypto in place spelled nothing for.
- */
-export function addressKeeper (deps: Pick<AddressCheckDeps, 'service' | 'connections' | 'callersOf'> & Pick<AgainstActive, 'speller'>): (row: IntegrationEntry) => Promise<(moved: IntegrationEntry) => Promise<AddressProblem | undefined>> {
+/** The address of a connected site as the Crypto in place spells it, with the key and the path it is spelled from. */
+export interface HeldAddress {
+  readonly site: string
+  readonly publicKey: Uint8Array
+  readonly path: string
+  readonly format?: string
+  readonly address: string
+}
+
+/** The address of every connected site of a coin, and the first site, if any, that could not be compared now. */
+export interface HeldAddresses {
+  readonly addresses: readonly HeldAddress[]
+  readonly unchecked?: string
+}
+
+export interface ConnectedAddressDeps extends Pick<AddressCheckDeps, 'service' | 'connections' | 'callersOf'>, Pick<AgainstActive, 'speller'> {
+  /** Whether the person has an Account that is on. With one, a connected site that has no address now has one that cannot be read (the Account is locked); with none, there is none to keep. */
+  readonly accountOn?: () => boolean
+}
+
+/** The addresses the Crypto of `row` spells now for the sites connected to its coin. A site whose key an Account does not give now is `unchecked`, and so is one the Crypto spells nothing for. */
+export function connectedAddresses (deps: ConnectedAddressDeps): (row: IntegrationEntry) => Promise<HeldAddresses> {
   return async (row) => {
     const code = row.key
     const speller = deps.speller(row)
     const callers = callersOf(deps, code)
-    const spelled: Array<{ readonly principal: string, readonly key: Uint8Array, readonly request: AddressRequest, readonly text: string }> = []
+    const addresses: HeldAddress[] = []
     let unchecked: string | undefined = callers.length > MAX_SITES ? `${String(callers.length)} sites` : undefined
     for (const principal of callers.slice(0, MAX_SITES)) {
       const found = await deps.service.siteAddress(principal, code)
-      if (!found.ok) continue
+      if (!found.ok) {
+        if (deps.accountOn?.() === true && (found.reason === 'no-account' || found.reason === 'account-unavailable')) unchecked ??= hostOf(principal)
+        continue
+      }
       const { address } = found
       const key = await deps.service.accountOf(address.accountEntryId)?.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path })
       const request = { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }
       const text = key?.ok === true && speller !== undefined ? await speller.addressFromKey(key.publicKey, request) : null
       if (key?.ok !== true || text === null) unchecked ??= hostOf(principal)
-      else spelled.push({ principal, key: key.publicKey, request, text })
+      else addresses.push({ site: hostOf(principal), publicKey: key.publicKey, ...request, address: text })
     }
+    return { addresses, ...(unchecked === undefined ? {} : { unchecked }) }
+  }
+}
+
+/**
+ * Whether every connected site keeps its address through a change of the files behind `row`: the addresses are spelled by the Crypto in place before the change, and the function answered
+ * spells them again after it. A site that cannot be compared before the change is answered at once, in place of the function: nothing is moved to find out.
+ */
+export function addressKeeper (deps: ConnectedAddressDeps): (row: IntegrationEntry) => Promise<AddressProblem | ((moved: IntegrationEntry) => Promise<AddressProblem | undefined>)> {
+  const read = connectedAddresses(deps)
+  return async (row) => {
+    const held = await read(row)
+    if (held.unchecked !== undefined) return { site: held.unchecked, kind: 'unchecked' }
     return async (moved) => {
       const after = deps.speller(moved)
-      for (const { principal, key, request, text } of spelled) {
-        const now = after === undefined ? null : await after.addressFromKey(key, request)
-        if (now !== null && now !== text) return { site: hostOf(principal), kind: 'moved' }
-        if (now === null) unchecked ??= hostOf(principal)
+      let unchecked: string | undefined
+      for (const { site, publicKey, path, format, address } of held.addresses) {
+        const now = after === undefined ? null : await after.addressFromKey(publicKey, { path, ...(format === undefined ? {} : { format }) })
+        if (now !== null && now !== address) return { site, kind: 'moved' }
+        if (now === null) unchecked ??= site
       }
       return unchecked === undefined ? undefined : { site: unchecked, kind: 'unchecked' }
     }

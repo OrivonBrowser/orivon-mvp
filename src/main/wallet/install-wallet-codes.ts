@@ -42,7 +42,7 @@ import { createNetReads, WALLET_PRINCIPAL } from './net-reads.js'
 import { nameChangeForgetter } from './name-change-forget.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
-import { addressChecker, addressKeeper } from './crypto-address-check.js'
+import { addressChecker, addressKeeper, connectedAddresses } from './crypto-address-check.js'
 import { createCryptoReplace } from './crypto-replace.js'
 import { seatCryptoReplace } from './crypto-replace-seat.js'
 import { installedCryptosOf } from './installed-cryptos.js'
@@ -239,14 +239,16 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     service,
     connections: wallet.connections,
     callersOf: (code: string) => wallet.triage.state().choices.filter((choice) => choice.code === code).map((choice) => choice.principal),
-    speller: (row: IntegrationEntry) => cryptos.clientCandidate(row)
+    speller: (row: IntegrationEntry) => cryptos.clientCandidate(row),
+    accountOn: () => integrations.entries().some((entry) => entry.type === 'account' && entry.state === 'on')
   }
   seatCryptoReplace(createCryptoReplace({
     service: integrations,
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,
     onePath: ONE_CRYPTO_PATH,
     changesAddressOf: addressChecker({ ...addresses, cryptos, ...(ONE_CRYPTO_PATH ? { onePath: { activeRow: (code) => activeFor(cryptos.effective(integrations.entries()), 'crypto', code), speller: addresses.speller } } : {}) }),
-    addressesKept: addressKeeper(addresses)
+    addressesKept: addressKeeper(addresses),
+    addressesHeld: connectedAddresses(addresses)
   }))
   return { service }
 }

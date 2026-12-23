@@ -255,6 +255,25 @@ describe('a copy that provides the Crypto a coin uses', () => {
     expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
   })
 
+  it('is not moved at all while a connected site\'s address cannot be compared, which is said and looked at again at the next start', async () => {
+    const { made, held, listed } = await activeCoin()
+    const unchecked = { site: 'dapp.example', kind: 'unchecked' as const }
+    const addressesKept = vi.fn(async (): Promise<typeof unchecked | (() => Promise<undefined>)> => unchecked)
+    await laterStart(made, listed, extras({ addressesKept }))
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(held)
+    expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
+    addressesKept.mockResolvedValue(async () => undefined)
+    await laterStart(made, listed, extras({ addressesKept }))
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
+  })
+
+  it('is put back when the copy after the move answers nothing for a connected site', async () => {
+    const { made, held, listed } = await activeCoin()
+    await laterStart(made, listed, extras({ addressesKept: async () => async () => ({ site: 'dapp.example', kind: 'unchecked' as const }) }))
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(held)
+    expect(noted.map((problem) => problem.detail)).toEqual([expect.stringContaining('dapp.example')])
+  })
+
   it('stays moved when every connected site keeps its address', async () => {
     const { made, listed } = await activeCoin()
     expect(await laterStart(made, listed, extras({ addressesKept: async () => async () => undefined }))).toBe(true)

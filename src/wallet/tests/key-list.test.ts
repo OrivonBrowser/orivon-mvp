@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keyListCovers, keyListMatches, keyListsOverlap, parseKeyPattern, parsePath, parseTemplate, pathForIndex, templatesCollide } from '../key-list.js'
+import { indexOnTemplate, keyListCovers, keyListMatches, keyListsOverlap, parseKeyPattern, parsePath, parseTemplate, pathForIndex, templatesCollide } from '../key-list.js'
 import { READ_PATH_SPELLINGS, REFUSED_PATH_SPELLINGS } from './path-spellings.js'
 
 /** [key list, path, matches]. The mnemonic Account's `m/{*}` must reach every coin's subtree. */
@@ -189,6 +189,15 @@ describe('parseTemplate and pathForIndex', () => {
     expect(pathForIndex(plain, -1)).toBeNull()
     expect(pathForIndex(plain, 1.5)).toBeNull()
     expect(pathForIndex(plain, Number.NaN)).toBeNull()
+  })
+
+  it('reads the index back from a path the template gives, and none from any other', () => {
+    const plain = parseTemplate('m/44\'/60\'/0\'/0/{i}')
+    const hardened = parseTemplate('m/44\'/60\'/{i}\'/0/0')
+    if (plain === null || hardened === null) throw new Error('template not read')
+    expect(indexOnTemplate(plain, 'm/44\'/60\'/0\'/0/7')).toBe(7)
+    expect(indexOnTemplate(hardened, 'm/44\'/60\'/7\'/0/0')).toBe(7)
+    for (const path of ['m/44\'/60\'/0\'/1/7', 'm/44\'/60\'/0\'/0/7\'', 'm/44\'/60\'/0\'/0', 'm/44\'/60\'/0\'/0/7/0', 'm', 'not a path']) expect(indexOnTemplate(plain, path)).toBeNull()
   })
 
   it('writes a path every reader reads back the same way', () => {

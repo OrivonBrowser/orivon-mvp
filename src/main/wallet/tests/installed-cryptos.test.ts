@@ -108,6 +108,16 @@ describe('the installed Cryptos the wallet reads', () => {
   })
 
   describe('which Crypto answers', () => {
+    it('spells an address again once other files run, whatever their declaration says, and once for each key of the same files', async () => {
+      let files = 'one'
+      const { cryptos, calls } = cryptosOf(() => replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1'), { bundleOf: () => files, call: () => async (fn, args) => { calls.push({ principal: '', code: '', fn, args }); return `npub1${files}` } })
+      const spelled = async (): Promise<string | null | undefined> => await cryptos.clientFor('NOSTR_0_1', {} as never)?.addressFromKey(new Uint8Array(32), { path: 'm/44\'/1237\'/0\'/0/0' })
+      expect([await spelled(), await spelled()]).toEqual(['npub1one', 'npub1one'])
+      expect(calls).toHaveLength(1)
+      files = 'two'
+      expect(await spelled()).toBe('npub1two')
+    })
+
     it('is the build\'s while the installed one is idle, and the installed one once it is active', () => {
       const idle = registry(installed(nostr, 'NOSTR_0_1'))
       expect(idle.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')

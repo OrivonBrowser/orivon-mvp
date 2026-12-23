@@ -92,14 +92,14 @@ it('[app:crypto-hostile-words] says a request cannot be read, at Severe, when th
   expect((await pending).ok).toBe(false)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:crypto-hostile-signature] gives the page nothing when the signature is of something else, and says it does not match the key', async () => {
+it('[app:crypto-hostile-signature] gives the page nothing when the signature is of something else, and names the Crypto that says it does not match the key', async () => {
   await misbehave(rig.app, KEYS_PRINCIPAL, { lieAboutSignature: true })
   const pending = nostr(site, 'signEvent', EVENT)
   const sheet = await waitConfirm(rig.app)
   await pressConfirm(sheet)
   const { failure, reply } = await failedOn(sheet, pending)
   await misbehave(rig.app, KEYS_PRINCIPAL, { lieAboutSignature: false })
-  expect(failure).toContain('does not match its key')
+  expect(failure).toContain('says the signature does not match the key of your account.')
   expect(reply.ok).toBe(false)
 }, QA_TEST_TIMEOUT_MS)
 

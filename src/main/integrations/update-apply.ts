@@ -13,7 +13,7 @@ import { updateDeclaration } from '../../integrations/registry-edit.js'
 import { ownRowsOf } from './listed-origins.js'
 import type { ListedNames } from './listed-origins.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
-import { BROWSER_SCOPE, isPackagePage, isPageKey, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, isPackagePage, isPageKey, keysOf, scopeOfKey, type IntegrationEntry } from '../../integrations/registry-model.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
@@ -25,13 +25,14 @@ import type { IntegrationsService } from './integrations-service.js'
 import { movesKeptBundle } from './kept-bundle.js'
 import { reportLeftOff } from './left-off-uses.js'
 import type { LeftOffUse } from './left-off-uses.js'
+import type { HeldAddresses } from '../wallet/crypto-address-check.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { refusedCodesNow, refusedNow } from './rules-at-write.js'
 import { heldSchemes, readSystemApps } from './scheme-holder.js'
 import type { SystemApp } from './scheme-holder.js'
 import { withAskEachTime } from './link-scheme-rows.js'
-import { bundleUnavailable, fileMissing, filesChanged, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
+import { addressUnchecked, bundleUnavailable, fileMissing, filesChanged, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { createUpdatePin } from './update-pin.js'
 import type { UpdatePin } from './update-pin.js'
@@ -57,6 +58,8 @@ export interface ApplyDeps extends CheckDeps {
   readonly hosts: { readonly sleep: (principal: Principal) => Promise<void>, readonly end: (principal: Principal) => Promise<void> }
   /** Starts again the hosts that run in the background. Never rejects. */
   readonly relaunch: () => Promise<void>
+  /** The address each connected site has under the Crypto of a row that answers its coin now. An update of its files that would change one, or that cannot be compared, is refused before anything is written. */
+  readonly addressesHeld?: ((row: IntegrationEntry) => Promise<HeldAddresses>) | undefined
   /** The program the system hands a scheme's links to; a protocol row an update adds for a scheme it names, or one the person has the browser ask about each time, starts idle, as an install's does. */
   readonly systemApp?: SystemApp
   /** What pairs a package name with the origin the build lists for it: a scheme the update adds to such a package joins after the browser's own claims and ahead of a person's (`ownRowsOf`). Absent, only a built-in row is the browser's own. */
@@ -172,6 +175,24 @@ function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateIte
   }
 }
 
+/** The addresses the connected sites have under each Crypto of `items` that answers its coin, asked of the copy in place while it still runs; the refusal when one cannot be compared now. */
+async function addressesBefore (deps: ApplyDeps, items: readonly UpdateItem[]): Promise<{ readonly held: NonNullable<CheckDeps['heldAddresses']> } | { readonly refusal: RunRefusal }> {
+  const held = new Map<string, (code: string) => HeldAddresses['addresses']>()
+  if (deps.addressesHeld === undefined) return { held }
+  for (const { next, principal } of items) {
+    if (next?.declaration.type !== 'crypto') continue
+    const byCode = new Map<string, HeldAddresses['addresses']>()
+    for (const row of deps.integrations.entries()) {
+      if (row.principal !== principal || row.type !== 'crypto' || row.state !== 'on') continue
+      const { addresses, unchecked } = await deps.addressesHeld(row)
+      if (unchecked !== undefined) return { refusal: addressUnchecked(next.declaration.name, unchecked) }
+      byCode.set(row.key, addresses)
+    }
+    held.set(next.id, (code) => byCode.get(code) ?? [])
+  }
+  return { held }
+}
+
 /**
  * Moves every installed integration of `update.origin` to the offered version. `answers` is what the person agreed to, by
  * integration. Nothing is written until the files are fetched, every integration is checked on them and every host has stopped; an
@@ -218,7 +239,10 @@ async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMa
   const moved = staged === undefined ? undefined : await movesKeptBundle(deps, origin, staged.tree.root)
   if (moved !== undefined) return { ok: false, refusal: keptOtherBundle(origin, moved) }
   const moving = items.flatMap((item) => item.next === undefined ? [] : [item.next])
-  const checked = await checkAll(deps, plan, moving, staged, pin)
+  // Before the hosts stop: the copy in place is the one that says what the addresses are.
+  const before = await addressesBefore(deps, items)
+  if ('refusal' in before) return { ok: false, refusal: inUpdate(before.refusal) }
+  const checked = await checkAll({ ...deps, heldAddresses: before.held }, plan, moving, staged, pin)
   // A host that would not stop is what kept a page integration from being tested, whatever the refusal says.
   const running = hosts.failure()
   if ('refusal' in checked) return running === undefined ? { ok: false, refusal: inUpdate(checked.refusal) } : failed(running)

@@ -12,6 +12,7 @@ import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
 import { isOfficialPayloadType, payloadTypeFits } from '../../wallet/sign-payloads/by-code.js'
 import { isPayloadType } from '../../wallet/sign-payloads/index.js'
 import { CRYPTO_REQUIRES } from './builtins.js'
+import { MAX_ROW_VALUE } from '../shell/confirm-sheet/confirm-spec.js'
 
 /** The code the wallet asks a Crypto through. */
 export { CRYPTO_RULES_CODE } from '../../integrations/dependency-graph.js'
@@ -81,7 +82,7 @@ export function factsOf (value: unknown): CryptoFacts | undefined {
   const kept: { label: string, value: string }[] = []
   for (const each of rows as unknown[]) {
     const row = record(each)
-    if (row === undefined || !onlyKeys(row, ['label', 'value']) || typeof row['label'] !== 'string' || row['label'].length > MAX_LABEL || typeof row['value'] !== 'string' || row['value'].length > MAX_RULES_TEXT) return undefined
+    if (row === undefined || !onlyKeys(row, ['label', 'value']) || typeof row['label'] !== 'string' || row['label'].length > MAX_LABEL || typeof row['value'] !== 'string' || row['value'].length > MAX_ROW_VALUE) return undefined
     kept.push({ label: row['label'], value: row['value'] })
   }
   const cautions: { kind: 'danger' | 'caution', text: string }[] = []

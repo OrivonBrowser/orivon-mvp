@@ -731,7 +731,7 @@
                     },
                     "value": {
                       "kind": "string",
-                      "maxLength": 262144
+                      "maxLength": 327685
                     }
                   }
                 },
@@ -1250,7 +1250,7 @@
                     },
                     "value": {
                       "kind": "string",
-                      "maxLength": 262144
+                      "maxLength": 327685
                     }
                   }
                 },

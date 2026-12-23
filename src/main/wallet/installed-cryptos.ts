@@ -53,6 +53,8 @@ export interface InstalledCryptosDeps {
   readonly pinnedList: (principal: string, code: string) => string | undefined
   /** Told the answer of each signature of `code` its Crypto named a transaction, with the call it was made in. */
   readonly finished?: (code: string, result: PlainValue, serving: ProviderContext) => void
+  /** The hash of the files the integration of `principal` runs from: what it spelled is remembered for those files alone. Left out, its declaration's hash stands for them. */
+  readonly bundleOf?: (principal: string) => string | undefined
   readonly now?: () => number
 }
 
@@ -126,7 +128,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       code: row.key,
       by: { id: row.id, name: row.name },
       requires: CRYPTO_REQUIRES[row.key] as CryptoOffer['requires'],
-      ...(remembers ? { spelled: spelledBy(`${principal}\n${row.declarationHash ?? ''}`) } : {}),
+      ...(remembers ? { spelled: spelledBy(`${principal}\n${deps.bundleOf?.(principal) ?? row.declarationHash ?? ''}`) } : {}),
       call: async (fn, args) => await call(fn, args, serving),
       callAfter: async (fn, args) => await call(fn, args, undefined),
       ...(serving === undefined || deps.finished === undefined ? {} : { finished: (result: PlainValue) => { deps.finished?.(row.key, result, serving) } }),
@@ -367,7 +369,8 @@ export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
     call: (principal, code) => async (fn, args, serving, answered) => await callHost(ctx, principal, code, fn, args, serving, answered),
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
     pinnedList: (principal, code) => integrations.grants.get(principal)?.listPins?.[code],
-    finished: (code, result, serving) => { signedBytesOf(ctx).finished(code, result, standards.router.partiesOf(serving)) }
+    finished: (code, result, serving) => { signedBytesOf(ctx).finished(code, result, standards.router.partiesOf(serving)) },
+    bundleOf: (principal) => integrations.grants.get(principal)?.bundleHash
   })
   made.set(ctx, cryptos)
   return cryptos

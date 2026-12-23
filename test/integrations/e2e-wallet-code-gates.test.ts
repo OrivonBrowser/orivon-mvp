@@ -127,7 +127,7 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet naming the askin
   const [sheet] = confirmed.sheets
   expect(sheet?.asker).toContain(where.origin.replace('http://', ''))
   expect(sheet?.headline).toBe('Sign a message')
-  expect(sheet?.asks).toBe('asks you to sign a message')
+  expect(sheet?.asks).toBe('asks you to sign with your account')
   expect(sheet?.risk).toBe('Medium risk')
   expect(sheet?.readBy, 'the sheet names the installed Crypto that read the request').toMatch(ETH_CRYPTO_READ_BY)
   expect(sheet?.payloadRows).toEqual([`Message: ${message}`])
@@ -148,7 +148,7 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet naming the askin
   const transaction = { to, data: { $hex: '' }, value: '0x10', nonce: 3, gas: 21_000, maxFeePerGas: '0x77359400', maxPriorityFeePerGas: '0x3b9aca00', chainId: 1 }
   const sent = await ask(where, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction] }], ['confirm'])
   expect(sent.sheets[0]?.headline).toBe('Send a transaction')
-  expect(sent.sheets[0]?.asks).toBe('asks you to sign a transaction')
+  expect(sent.sheets[0]?.asks).toBe('asks you to sign with your account')
   expect(sent.sheets[0]?.risk).toBe('High risk')
   expect(sent.sheets[0]?.readBy).toMatch(ETH_CRYPTO_READ_BY)
   expect(sent.sheets[0]?.payloadRows).toEqual(['Chain: 1', 'Nonce: 3', `To: ${getAddress(to)}`, 'Value (wei): 16'])
@@ -170,7 +170,7 @@ it('[app:wallet-code-sign-asks-on-the-asking-tab] draws a sheet for each Bitcoin
   const [sheet] = paid.sheets
   expect(sheet?.asker).toContain(where.origin.replace('http://', ''))
   expect(sheet?.headline).toBe('Send 90000 sats')
-  expect(sheet?.asks).toBe('asks you to sign a Bitcoin payment')
+  expect(sheet?.asks).toBe('asks you to sign with your account')
   expect(sheet?.risk).toBe('High risk')
   expect(sheet?.readBy, 'the sheet names the installed Crypto that read the request').toMatch(BTC_CRYPTO_READ_BY)
   expect(sheet?.payloadRows).toEqual([`Pays: 90000 sats to ${OUTSIDE_ADDRESS}`, `Back to you: 9000 sats to ${FIXTURE_BTC_CHANGE}`, 'Fee: 1000 sats'])

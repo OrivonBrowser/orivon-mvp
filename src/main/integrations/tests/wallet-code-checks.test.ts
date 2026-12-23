@@ -327,3 +327,28 @@ describe('the tests of an installed Crypto that alone reads and checks its coin'
     expect(counts.started).toBe(0)
   })
 })
+
+describe('a Crypto that takes the place of an earlier version of itself', () => {
+  const [published] = addressRowsOf('NOSTR_0_1')
+  const row = { site: 'shop.example', publicKey: Uint8Array.from(published?.publicKey ?? [], (byte) => byte), path: 'm/44\'/1237\'/7\'/0/0', address: published?.address as string }
+  const held = (more: Partial<typeof row> = {}) => ({ heldAddresses: () => [{ ...row, ...more }], onePath: true as const })
+  const answering = (spell: (path: unknown, own: unknown) => unknown): StartedNode => {
+    const { call } = rulesHost(createNostrCrypto())
+    return started(() => async (fn, args) => fn === 'addressFromKey' ? spell(args[2], await call(fn, args)) : await call(fn, args))
+  }
+  const own = answering((_path, answer) => answer)
+
+  it('is taken when it spells the address of every connected site as before', async () => {
+    expect(await checkWalletCode(nostr, { ...depsOf(own), ...held() })).toHaveProperty('report')
+  })
+
+  it('is refused, naming the site, when it spells one differently though every published address is right', async () => {
+    const elsewhere = answering((path, answer) => path === row.path ? 'npub1elsewhere' : answer)
+    expect(await checkWalletCode(nostr, { ...depsOf(elsewhere), ...held() })).toEqual({ refusal: expect.objectContaining({ code: 'address-moved', words: expect.stringContaining('shop.example') }) })
+  })
+
+  it('is refused, naming the site, when it spells nothing for one: an address that was not compared is not one that stayed', async () => {
+    const silent = answering((path, answer) => path === row.path ? null : answer)
+    expect(await checkWalletCode(nostr, { ...depsOf(silent), ...held() })).toEqual({ refusal: expect.objectContaining({ code: 'address-unchecked', words: expect.stringContaining('shop.example') }) })
+  })
+})

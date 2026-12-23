@@ -1,4 +1,5 @@
 // The connect question when a shim noted that the page also gets the collectible address (sats-connect's `ordinals`).
+import { createDoorAlso } from '../page-door-also.js'
 import { describe, expect, it } from 'vitest'
 import { createConnectNotes } from '../connect-notes.js'
 import { createConnections } from '../connections.js'
@@ -37,6 +38,14 @@ describe('what the Bitcoin question says when the page also gets an ordinals add
     expect((await connect.offer(SITE, 'shop.example', BTC_ROWS, ASKED))?.lines).toEqual([`Address: ${shortAddress(BTC_ADDRESS_0)} (Main account)`])
     notes.note(SITE, 'BTC_0_1', ['ordinals'])()
     expect((await connect.offer(SITE, 'shop.example', BTC_ROWS, ASKED))?.lines).toEqual([`Address: ${shortAddress(BTC_ADDRESS_0)} (Main account)`])
+  })
+
+  it('puts the name of the Crypto that adds an address before its words, and never as the browser\'s own', async () => {
+    const { connections, notes, service, triage } = await connected()
+    const also = createDoorAlso()
+    const connect = createWalletConnect({ service, triage, connections, notes, also })
+    also.note(SITE, 'BTC_0_1', 'Orivon', [{ label: 'Checked by Orivon', address: BTC_ADDRESS_0 }])
+    expect((await connect.offer(SITE, 'shop.example', BTC_ROWS, ASKED))?.lines[1]).toBe(`Orivon (as it names itself) adds Checked by Orivon: ${shortAddress(BTC_ADDRESS_0)}`)
   })
 
   it('does not change a question for another site, or for the Ethereum code', async () => {
