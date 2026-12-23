@@ -5,7 +5,7 @@
 // A package the build carries is listed as a packet (the variable's `packets`): it is in the registry before the first web page may load, holds its `orivon.<name>`
 // package name for the origin its listing gives, is off in a private window as an added copy is, and stays removed across a restart until it is added again from its
 // site. One case lists the sites the build itself carries (`list`), whatever they are, and the last the packets it carries, whatever they are: each is in the registry
-// before the first web page may load, holds its package name, and is off in a private window. On a computer whose system hands the links of the schemes the packages serve to another program, a fresh profile still
+// before the first web page may load, holds its package name, and is off in a private window unless it is a tunnel. A packet whose integrations run a program is added by no start. On a computer whose system hands the links of the schemes the packages serve to another program, a fresh profile still
 // adds those packages' protocol rows in use, with no question from the launch to the end: an `ipfs://` address opens and the default Web3 search engine answers (`ORIVON_TEST_SYSTEM_LINK_APPS` stands the system's table in).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
@@ -29,7 +29,7 @@ import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { NO_ENGINE_WORDS } from '../../src/main/omnibox/verbatim-row.js'
 import type { PacketListing } from '../../src/main/shipped-bundle/packet.js'
-import { listFixtureSite, packageNameOf, packetDeclarations, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
+import { addedByNoStart, listFixtureSite, packageNameOf, packetDeclarations, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
 import type { PacketDeclaration } from './preinstalled-support.js'
 
 const SITE = 'fixturens-resolver.eth'
@@ -59,7 +59,12 @@ const listsOnlyExtensions = (declared: readonly PacketDeclaration[]): boolean =>
 /** The packets that declare a Web3 Score provider: nothing of the provider is read when one is added, so such a packet is added by the first pass as any other. */
 const declaresProvider = (declared: readonly PacketDeclaration[]): boolean => declared.some((declaration) => declaration.type === 'web3-score')
 
-/** The check of a packet the switch skips: nothing is tried, and no row or record is written. */
+/** Why no start tries a packet, or undefined for one a first start adds. */
+const whyNotTried = (declared: readonly PacketDeclaration[]): string | undefined => listsOnlyExtensions(declared)
+  ? 'it lists only an extension, so with the default-profile switch off it is skipped'
+  : addedByNoStart(declared) ? 'it runs a program on this computer, so no start adds it' : undefined
+
+/** The check of a packet no start tries: nothing is tried, and no row or record is written. */
 const skippedWhileOff = (packet: PacketListing, userData: string): { readonly held: boolean, readonly detail: string } => {
   const origin = originOf(packet)
   const found = [recordedOutcome(userData, origin), siteRows(userData, origin).length, siteRecords(userData, origin).length, recordedTries(userData, origin)]
@@ -247,9 +252,10 @@ it('the packets and sites the build lists are added at a first start, the rows f
       // A packet is added before the first web page may load, so its row, its record and its package name are there with no wait; the add records what 'Add from a site...' records.
       for (const packet of PREINSTALLED_PACKETS) {
         const origin = originOf(packet)
-        if (listsOnlyExtensions(declared.get(packet.name) ?? [])) {
+        const why = whyNotTried(declared.get(packet.name) ?? [])
+        if (why !== undefined) {
           const skipped = skippedWhileOff(packet, userData)
-          check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
+          check(`${packet.name}: ${why}: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
         check(`${packet.name}: the packet is added and written down by the time web pages may load`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
@@ -287,7 +293,7 @@ it('the packets and sites the build lists are added at a first start, the rows f
   })
 }, TEST_TIMEOUT_MS)
 
-it('the packets the build carries are added before the first web page may load, each under the package name its listing pairs with its origin, off in a private window, and a second start adds nothing again', async () => {
+it('the packets the build carries are added before the first web page may load, each under the package name its listing pairs with its origin, off in a private window unless it is a tunnel, and a second start adds nothing again', async () => {
   await runPhase('preinstalled-built-packets', async (check) => {
     check('the build lists at least one packet', PREINSTALLED_PACKETS.length > 0)
     const declared = await declarationsOfPackets()
@@ -302,9 +308,10 @@ it('the packets the build carries are added before the first web page may load, 
       // No wait here: the launch waited for web pages, and one that opened them before the packets were added would find neither the records nor the rows.
       for (const packet of PREINSTALLED_PACKETS) {
         const origin = originOf(packet)
-        if (listsOnlyExtensions(declared.get(packet.name) ?? [])) {
+        const why = whyNotTried(declared.get(packet.name) ?? [])
+        if (why !== undefined) {
           const skipped = skippedWhileOff(packet, userData)
-          check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
+          check(`${packet.name}: ${why}: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
           continue
         }
         check(`${packet.name}: added and written down by the time web pages may load`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
@@ -315,7 +322,7 @@ it('the packets the build carries are added before the first web page may load, 
       }
       // A packet is added by the first pass itself, never by a later round: its hosts start under the install's tests, and a refusal of that start (it is recorded with its code) is a failure here, not a try left for the next start.
       for (const packet of PREINSTALLED_PACKETS) {
-        if (listsOnlyExtensions(declared.get(packet.name) ?? [])) continue
+        if (whyNotTried(declared.get(packet.name) ?? []) !== undefined) continue
         check(`${packet.name}: it is added by the first start, with one counted try and no refusal of its hosts`, recordedOutcome(userData, originOf(packet)) === 'installed' && recordedTries(userData, originOf(packet)) === 1, `${String(recordedOutcome(userData, originOf(packet)))} ${String(recordedTries(userData, originOf(packet)))}`)
       }
       check('no question was asked', await questionGone(app))
@@ -334,7 +341,11 @@ it('the packets the build carries are added before the first web page may load, 
       privateApp = await launchPhase(rig, { names: {}, reuse: userData, args: ['--orivon-private'] })
       const session = await privateApp.evaluate(({ app: electron }) => electron.getPath('userData'))
       check('the private window runs in a folder of its own', session !== userData, session)
-      check('no packet\'s row is in the private window: an added copy is off there until the person allows it', PREINSTALLED_PACKETS.every((packet) => siteRows(session, originOf(packet)).length === 0), JSON.stringify(readInstalledEntries(session).map((entry) => entry.id)))
+      // A tunnel carries nothing until it is chosen, so its row runs in a private window unless the person says no: a window opened from a browser that is on it keeps it.
+      const tunnels = PREINSTALLED_PACKETS.flatMap((packet) => (declared.get(packet.name) ?? []).filter((declaration) => declaration.type === 'tunnel').map((declaration) => `${originOf(packet)}#${declaration.id}`))
+      check('the build lists a packet with a tunnel', tunnels.length > 0)
+      const inPrivate = PREINSTALLED_PACKETS.flatMap((packet) => siteRows(session, originOf(packet)).map((row) => row.id))
+      check('the private window holds the tunnels\' rows and no other packet\'s: an added copy is off there until the person allows it', JSON.stringify([...inPrivate].sort()) === JSON.stringify([...tunnels].sort()), JSON.stringify([inPrivate, tunnels]))
     } finally {
       if (privateApp !== undefined) await closeElectron(privateApp)
       if (app !== undefined) await closeElectron(app)
