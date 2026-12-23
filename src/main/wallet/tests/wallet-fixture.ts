@@ -7,6 +7,7 @@ import { NOT_RATED } from '../../../trust/operation-mix.js'
 import type { ProviderFunctions } from '../../../trust/operation-explain.js'
 import type { CodeNote, OperationMix, OperationNamed } from '../../../trust/operation-mix.js'
 import type { MixProvider } from '../../../trust/score-mix.js'
+import type { StandardCode } from '../../../contracts/index.js'
 import { caip10For } from '../../../trust/operation-subject.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
@@ -44,6 +45,9 @@ import { nostrPackageCrypto, nostrTestCryptoOffer, nostrTestCryptoRow } from './
 import { PHRASE_A } from './phrases.js'
 import { FIXTURE_ACCOUNT_ID, fixtureAccount, installFixtureAccount } from './test-account.js'
 import { seriesGrantFake } from './series-grant-fake.js'
+
+/** What spells a key in these tests: the browser's own spelling of the coin, standing in for the installed Crypto's `addressFromKey`. */
+export const testSpeller = (code: string): ReturnType<typeof builtinCryptoFor> => builtinCryptoFor(code as StandardCode)
 
 export const SITE = 'https://shop.example'
 export const OTHER_SITE = 'https://other.example'
@@ -138,6 +142,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     triage,
     kindOf: (code) => registry.asView().lookup(code)?.kind,
     installed,
+    speller: testSpeller,
     events
   })
 

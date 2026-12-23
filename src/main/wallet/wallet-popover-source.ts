@@ -28,6 +28,7 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
     allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.type === 'account' && allowedInPrivateWindows(entry)) ?? false,
     sources: async () => await (walletReaders()?.service.sources() ?? Promise.reject(new Error('the wallet has not started'))),
     accountOf: (entryId) => walletReaders()?.service.accountOf(entryId),
+    speller: (code) => walletReaders()?.service.speller(code),
     triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
     holdings: {
       peek: (query) => walletReaders()?.holdings.peek(query) ?? { balance: { state: 'none' } },

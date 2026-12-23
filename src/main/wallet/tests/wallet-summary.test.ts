@@ -13,7 +13,8 @@ import type { PopoverView } from '../wallet-popover-view.js'
 import { createWalletSummary, refOf } from '../wallet-summary.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
-import { BTC_ADDRESS_0, ETH_ADDRESS_0, SITE, walletFixture } from './wallet-fixture.js'
+import type { WalletService } from '../wallet-service.js'
+import { BTC_ADDRESS_0, ETH_ADDRESS_0, SITE, walletFixture, testSpeller } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 import { withTestLists } from './wallet-lists.js'
 
@@ -41,12 +42,13 @@ interface Options {
   readonly assets?: readonly CoinAsset[]
   readonly accounts?: readonly { readonly entryId: string, readonly provider: AccountProvider }[]
   readonly sources?: (real: TriageSources) => TriageSources
+  readonly speller?: WalletService['speller']
 }
 
 async function summaryOf (fixture: WalletFixture, options: Options = {}) {
   const service = options.accounts === undefined
     ? fixture.service
-    : createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, installed: fixture.installed, events: createWalletEvents() })
+    : createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, installed: fixture.installed, speller: testSpeller, events: createWalletEvents() })
   const sources = vi.fn(async () => options.sources === undefined ? await service.sources() : options.sources(await service.sources()))
   const peeked: Array<Pick<HoldingsQuery, 'accountKey' | 'code' | 'asset'>> = []
   const read = vi.fn(async (query: HoldingsQuery) => { void query })
@@ -63,6 +65,7 @@ async function summaryOf (fixture: WalletFixture, options: Options = {}) {
     sources,
     accountOf: (entryId) => entryId === FIXTURE_ACCOUNT_ID ? fixture.account : service.accountOf(entryId),
     triage: () => fixture.triage.state(),
+    speller: options.speller ?? testSpeller,
     holdings: { peek, read },
     assets: () => options.assets ?? ASSETS,
     title: (code) => TITLES[code] ?? code,
@@ -222,6 +225,12 @@ describe('the balances in the rows', () => {
     const { summary, read } = await summaryOf(fixture, { snapshot: { ethereum: verified(0n), bitcoin: { state: 'none' }, prices: {} } })
     await summary.build({})
     expect(read).not.toHaveBeenCalled()
+  })
+
+  it('has no row for a coin no Crypto spells the address of', async () => {
+    const fixture = await walletFixture()
+    const { summary } = await summaryOf(fixture, { speller: (code) => code === 'BTC_0_1' ? undefined : testSpeller(code) })
+    expect(ready((await summary.build({})).view).rows.map((row) => row.chain)).toEqual(['ethereum', 'nostr'])
   })
 
   it('says verifying while the light client starts and reading while it is on', async () => {

@@ -70,6 +70,22 @@ describe('the installed Cryptos the wallet reads', () => {
     })
   })
 
+  describe('who spells a key for the wallet\'s own views', () => {
+    const active = (): readonly IntegrationEntry[] => replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+
+    it('is the active installed Crypto, asked on the wallet\'s own behalf', async () => {
+      const { cryptos, calls } = cryptosOf(active)
+      await cryptos.speller('NOSTR_0_1')?.addressFromKey(new Uint8Array(32).fill(1), { path: 'm/44\'/1237\'/0\'/0/0' })
+      expect(calls.map((call) => call.fn)).toEqual(['addressFromKey'])
+    })
+
+    it('is nobody once the Crypto is revoked, keeps failing or is removed', () => {
+      expect(cryptosOf(active, { revocationOf: () => 'turned off' }).cryptos.speller('NOSTR_0_1')).toBeUndefined()
+      expect(cryptosOf(active, { skipped: () => true }).cryptos.speller('NOSTR_0_1')).toBeUndefined()
+      expect(cryptosOf(() => registry()).cryptos.speller('NOSTR_0_1')).toBeUndefined()
+    })
+  })
+
   describe('where a signed transaction goes', () => {
     const way = { code: 'NOSTR_0_1', node: 'BTC_NET_0_1', fn: 'broadcastTransaction', takes: 'bytes' } as const
     const sending = (): readonly IntegrationEntry[] => replaced(registry(installed({ ...nostr, sends: [way, { ...way, code: 'ETH_0_1' }] } as Integration, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')

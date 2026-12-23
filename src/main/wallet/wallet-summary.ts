@@ -15,7 +15,8 @@ import type { ChainBalance, HeldAsset, HoldingsQuery, WalletHoldings } from './h
 import { WALLET_PRINCIPAL } from './net-reads.js'
 import { ACCOUNTS_ADDRESS } from './wallet-notice.js'
 import { accountName } from './address-views.js'
-import { createDeriver, codesServedBy } from './wallet-addresses.js'
+import type { WalletService } from './wallet-service.js'
+import { WALLET_CODES, createDeriver, codesServedBy } from './wallet-addresses.js'
 import type { AccountRef, WalletCode } from './wallet-addresses.js'
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE, dollarsOf, formatUnits, shortAddress, shown } from './wallet-popover-view.js'
 import type { AccountView, ActivityView, BalanceView, NetworkOption, PopoverChain, PopoverView, RowView, WalletNetwork, WalletTarget } from './wallet-popover-view.js'
@@ -33,6 +34,7 @@ export interface SummaryDeps {
   readonly allowedInPrivate: () => boolean
   readonly sources: () => Promise<TriageSources>
   readonly accountOf: (entryId: string) => AccountProvider | undefined
+  readonly speller: WalletService['speller']
   readonly triage: () => TriageState
   readonly holdings: Pick<WalletHoldings, 'peek' | 'read'>
   /** What the active Cryptos declare can be held. */
@@ -176,7 +178,7 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
 
     const sources = await deps.sources()
     const offers = new Map<string, { readonly ref: AccountRef, readonly label: string, readonly backedUp: boolean }>()
-    for (const code of ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']) {
+    for (const code of WALLET_CODES) {
       for (const { offer } of compatibleAccounts(sources, code)) {
         const ref = { entryId: offer.entryId, accountId: offer.summary.id }
         if (!offers.has(refOf(ref))) offers.set(refOf(ref), { ref, label: shown(accountName(offer.summary), 60), backedUp: offer.summary.backedUp })
@@ -193,7 +195,7 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
     const networks = deps.testnets() ? networksOf(assets, deps.title) : [{ id: MAINNET, label: 'Mainnet', title: 'Mainnet' }]
     const network = networks.find((each) => each.id === selection.network)?.id ?? MAINNET
     const triage = deps.triage()
-    const derive = provider === undefined ? undefined : createDeriver(sources, chosen.ref, provider)
+    const derive = provider === undefined ? undefined : createDeriver(sources, chosen.ref, provider, deps.speller)
     const served = codesServedBy(sources, chosen.ref)
 
     const rows: RowView[] = []

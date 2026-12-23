@@ -13,7 +13,7 @@ import { ACCOUNT_DESCRIPTORS } from '../../../packages/wallet/integration/declar
 import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
-import { SITE, walletFixture } from './wallet-fixture.js'
+import { SITE, walletFixture, testSpeller } from './wallet-fixture.js'
 import { btcTestCryptoOffer } from './btc-package-support.js'
 import { ethTestCryptoOffer } from './eth-package-support.js'
 import { TEST_LISTS } from './wallet-lists.js'
@@ -57,6 +57,7 @@ async function slowAccount () {
     triage: fixture.triage,
     kindOf: () => undefined,
     events: createWalletEvents(),
+    speller: testSpeller,
     installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS })
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })
