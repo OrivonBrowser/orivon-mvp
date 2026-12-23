@@ -301,6 +301,7 @@ headers: [`sign-in-identity-headers.ts`](sign-in-identity-headers.ts) rewrites t
 [`sign-in-identity-tab.ts`](sign-in-identity-tab.ts) swaps `navigator.userAgent`, and
 `../../preload/sign-in-identity.ts` deletes `navigator.userAgentData` at document start. The
 preload runs in a tab's main frame only, so a sign-in page in another site's iframe keeps it.
+[`frame-chrome-object.ts`](frame-chrome-object.ts) gives a page's frames the members Chromium has on `window.chrome` ([`DESIGN.md`](DESIGN.md)).
 
 **[`navigation-referrer.ts`](navigation-referrer.ts): a navigation moved to another session keeps its referrer, never more than Chromium sends.**
 `pre-partition.ts` cancels a page's link, form or script navigation that would commit in the wrong session and loads the address

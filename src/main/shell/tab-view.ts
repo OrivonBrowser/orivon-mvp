@@ -39,6 +39,7 @@ import { loadServedAddresses } from './served-address.js'
 import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
 import { gatewayLinkTarget, loadInTab } from './load-in-tab.js'
 import { releaseOriginDocument, trackDocumentOrigin } from './tab-origin-liveness.js'
+import { giveFramesChromeObject } from './frame-chrome-object.js'
 import { watchLoadFailure } from './load-failure.js'
 import { trackInflightUrl } from './inflight-url.js'
 import { wireSignInIdentity } from './sign-in-identity-tab.js'
@@ -176,6 +177,7 @@ export function wireView (id: string, record: TabRecord): void {
   // it no longer shows.
   const shown = (): boolean => record.view === view
   wireSignInIdentity(wc) // ./sign-in-identity-tab.ts's own header says why this runs here.
+  giveFramesChromeObject(wc)
   trackInflightUrl(wc, record, shown)
   wc.on('page-title-updated', () => { record.host.emitState() })
   watchLoadFailure(wc, () => { record.host.emitState() }, () => record.host.services?.isPrivate === true)
