@@ -45,6 +45,8 @@ export interface UpdateExtras {
   readonly paused: (origin: string, suppliesTunnel: boolean) => boolean
   /** The tab a question about `origin` is drawn in, when one is open. */
   readonly callerFor?: (origin: string) => DialogCaller | undefined
+  /** What the update takes as agreed to, given what its question answered: for a caller that answers with nobody there. Absent, the answer as it is. */
+  readonly answered?: (update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>) => ReadonlyMap<string, ItemAnswer>
 }
 
 export type UpdateOutcome =
@@ -236,7 +238,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     }
     const answer = readUpdateAnswer(content, result)
     if (!answer.accepted || signal?.aborted === true) return { outcome: 'cancelled' }
-    return { outcome: 'update', answers: new Map(answer.items.map((given) => [given.id, given])) }
+    const answers = new Map(answer.items.map((given) => [given.id, given]))
+    return { outcome: 'update', answers: deps.answered?.(update, answers) ?? answers }
   }
 
   /** The move. A refusal carries what refused it (with the detail a report holds) unless `told` is `asked`: what the person's answer led to is told as it was. A `quiet` move shows no sheet. */

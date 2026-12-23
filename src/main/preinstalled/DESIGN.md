@@ -44,4 +44,6 @@ held is not made again once the record says `installed`.
 
 An active Crypto is asked, after the move, whether every connected site keeps its address (the check Replace uses), and the earlier files are moved back when one would not. A check that cannot be made (a locked Account) leaves the copy moved: the wallet holds an installed Crypto to the browser's own spelling of an address.
 
+**The person's record answers what the held declaration named.** The update is answered with nobody there, so of a use the held declaration named, the same code or the same but for its version, the move gives no group the record lacks, and keeps the daily limits they set (`carried-answers.ts`). A use that became one the package cannot do without while its record holds it in part or not at all leaves the held copy in place with a note: a required use is a label nobody can switch, so no smaller record is one a person could have made, and the site's own update asks them.
+
 **The files and the answer have no request field.** The files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install request, so no page, IPC message or test hook can take them.
