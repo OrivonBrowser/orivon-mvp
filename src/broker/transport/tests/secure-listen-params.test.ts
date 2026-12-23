@@ -19,6 +19,7 @@ describe('accepts every documented option', () => {
     const payload = {
       port: 0,
       scope: 'network',
+      family: 'both',
       cert: 'CERT',
       key: 'KEY',
       passphrase: 'pw',

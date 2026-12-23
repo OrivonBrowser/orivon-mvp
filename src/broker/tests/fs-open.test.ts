@@ -112,7 +112,7 @@ describe('fs.open -- the guard rail failure path', () => {
     // handles.ts's own unit tests. The origin declares a socket allowance
     // of exactly 1 -- if 'file' were wrongly counted against it, the SECOND
     // open below would fail with 'limit' long before LIMITS.
-    // concurrentFileHandles (64) is anywhere close.
+    // concurrentFileHandles is anywhere close.
     const broker = createBroker(baseDeps({ fs: stubFs() }))
     broker.registerApp(APP, manifestWith({ fs: {}, net: { concurrentSockets: 1 } }))
     await broker.grant(APP, 'fs', [])
@@ -418,6 +418,10 @@ describe('fs.open -- the per-origin in-flight budget and revocation mid-operatio
       writeFile: async () => { await never<void>() },
       mkdir: async () => {},
       readdir: async () => [],
+      readdirKinds: async () => [],
+      rmdir: async () => {},
+      utimes: async () => {},
+      chmod: async () => {},
       stat: async () => ({ size: 0, isFile: true, isDirectory: false, mtimeMs: 0 }),
       rm: async () => {},
       rename: async () => {},

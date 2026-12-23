@@ -17,14 +17,15 @@
 //
 // TESTABLE WITHOUT ELECTRON, same reason and same shape as
 // ./ipc.ts's handleControlRequest: `SyncControlEvent`, `SyncFsPolicy` and
-// `RateLimiter` are all structural.
+// `ControlLimiter` are all structural.
 
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import type { SenderFrameLike } from '../policy/origin.js'
 import { mapIoError } from '../io-errors.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { BrokerFsSyncMethods } from '../fs-contracts.js'
-import type { RateLimiter } from './token-bucket.js'
+import type { ControlLimiter } from './control-limiter.js'
+import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 import { toFailureResponse } from './response-envelope.js'
 
 export interface SyncControlEvent {
@@ -39,20 +40,31 @@ export interface SyncControlEvent {
   }
 }
 
-/** The seven names the page's synchronous twin has (`handle`-based calls are not among them). */
-export type SyncFsOp = 'stat' | 'readFile' | 'writeFile' | 'mkdir' | 'readdir' | 'rm' | 'rename'
+/** The names the page's synchronous twin has (`handle`-based calls are not among them). */
+export type SyncFsOp = 'stat' | 'readFile' | 'writeFile' | 'mkdir' | 'readdir' | 'rmdir' | 'utimes' | 'chmod' | 'rm' | 'rename'
 
 export interface SyncFsRequest {
   readonly op: SyncFsOp
   readonly args: readonly unknown[]
 }
 
-const SYNC_FS_OPS: ReadonlySet<string> = new Set<SyncFsOp>(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename'])
+const SYNC_FS_OPS: ReadonlySet<string> = new Set<SyncFsOp>(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rmdir', 'utimes', 'chmod', 'rm', 'rename'])
 
 function isRecursiveOptions (value: unknown): boolean {
   if (value === undefined) return true
   return typeof value === 'object' && value !== null &&
     ((value as { recursive?: unknown }).recursive === undefined || typeof (value as { recursive?: unknown }).recursive === 'boolean')
+}
+
+function isKindsOptions (value: unknown): boolean {
+  if (value === undefined) return true
+  return typeof value === 'object' && value !== null && typeof ((value as { kinds?: unknown }).kinds ?? false) === 'boolean'
+}
+
+function isTimes (value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const { atimeMs, mtimeMs } = value as { atimeMs?: unknown, mtimeMs?: unknown }
+  return (atimeMs === undefined || typeof atimeMs === 'number') && (mtimeMs === undefined || typeof mtimeMs === 'number')
 }
 
 /** The shape of `args` each op takes, mirroring `ipc-validation.ts`'s per-method checks for the async channel. */
@@ -61,8 +73,14 @@ function argsMatch (op: SyncFsOp, args: readonly unknown[]): boolean {
   switch (op) {
     case 'stat':
     case 'readFile':
-    case 'readdir':
+    case 'rmdir':
       return args.length === 1 && isString(args[0])
+    case 'readdir':
+      return args.length >= 1 && args.length <= 2 && isString(args[0]) && isKindsOptions(args[1])
+    case 'chmod':
+      return args.length === 2 && isString(args[0]) && typeof args[1] === 'number'
+    case 'utimes':
+      return args.length === 2 && isString(args[0]) && isTimes(args[1])
     case 'writeFile':
       return args.length === 2 && isString(args[0]) && args[1] instanceof Uint8Array
     case 'mkdir':
@@ -119,15 +137,15 @@ const NO_ID = ''
  * beyond what `policy` performs.
  *
  * Checks run in the same order `handleControlRequest` uses for parity: no
- * authenticated origin, then the rate limit (shared with CONTROL_CHANNEL via
- * the same `limiter` instance, so this path cannot be used to dodge it),
+ * authenticated origin, then the rate limit (the path-call budget CONTROL_CHANNEL
+ * draws on, via the same `limiter` instance, so this path cannot be used to dodge it),
  * then payload shape, then the policy decision itself.
  */
 export function handleSyncFsRequest (
   policy: SyncFsPolicy,
   event: SyncControlEvent,
   payload: unknown,
-  limiter?: RateLimiter,
+  limiter?: ControlLimiter,
   attributed?: (sender: unknown, origin: string) => boolean
 ): ResponseEnvelope<unknown> {
   const origin = callerKeyFromSenderFrame(event.senderFrame)
@@ -141,8 +159,9 @@ export function handleSyncFsRequest (
     return { id: NO_ID, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
 
-  if (limiter !== undefined && !limiter.tryConsume(origin)) {
-    return { id: NO_ID, ok: false, code: 'limit', message: 'this origin is calling too frequently; wait and retry' }
+  // Every op here is a path call, so it draws on that budget, without waiting: the renderer is blocked until this returns.
+  if (limiter !== undefined && !(limiter.tryPathIo?.(origin) ?? limiter.tryConsume(origin))) {
+    return { id: NO_ID, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
   }
 
   if (!isSyncFsRequest(payload)) {
@@ -150,7 +169,9 @@ export function handleSyncFsRequest (
   }
 
   try {
-    return { id: NO_ID, ok: true, result: runOp(policy, origin, payload) }
+    const result = runOp(policy, origin, payload)
+    limiter?.chargePathIo?.(origin, `fs.${payload.op}`, { data: payload.args[1] }, result)
+    return { id: NO_ID, ok: true, result }
   } catch (error) {
     return toFailureResponse(NO_ID, error)
   }
@@ -169,7 +190,12 @@ function runOp (policy: SyncFsPolicy, origin: string, { op, args }: SyncFsReques
   try {
     switch (op) {
       case 'stat': return policy.sync.stat(origin, args[0] as string)
-      case 'readdir': return policy.sync.readdir(origin, args[0] as string)
+      case 'readdir': return (args[1] as { kinds?: boolean } | undefined)?.kinds === true
+        ? policy.sync.readdirKinds(origin, args[0] as string)
+        : policy.sync.readdir(origin, args[0] as string)
+      case 'rmdir': policy.sync.rmdir(origin, args[0] as string); return undefined
+      case 'utimes': policy.sync.utimes(origin, args[0] as string, args[1] as { atimeMs?: number, mtimeMs?: number }); return undefined
+      case 'chmod': policy.sync.chmod(origin, args[0] as string, args[1] as number); return undefined
       case 'writeFile': policy.sync.writeFile(origin, args[0] as string, args[1] as Uint8Array); return undefined
       case 'mkdir': policy.sync.mkdir(origin, args[0] as string, args[1] as { recursive?: boolean } | undefined); return undefined
       case 'rm': policy.sync.rm(origin, args[0] as string, args[1] as { recursive?: boolean } | undefined); return undefined

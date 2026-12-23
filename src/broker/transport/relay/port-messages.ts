@@ -87,7 +87,13 @@ export function isSendMessage (value: unknown): value is SendMessage {
   return data instanceof Uint8Array && data.byteLength <= LIMITS.maxDatagramBytes &&
     (ttl === undefined || isDatagramTtl(ttl)) &&
     typeof address === 'string' && address.length > 0 &&
-    typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535
+    typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535 &&
+    isHopLimit((value as { ttl?: unknown }).ttl)
+}
+
+/** Absent, or a packet lifetime a socket can set. */
+function isHopLimit (ttl: unknown): boolean {
+  return ttl === undefined || (typeof ttl === 'number' && Number.isInteger(ttl) && ttl >= 1 && ttl <= 255)
 }
 
 /**

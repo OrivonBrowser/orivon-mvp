@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ANY_ADDRESS, LOOPBACK_ADDRESS, bindAddressFor, bindCapabilitiesFor, chooseBindGrant, isBindScope } from '../bind-scope.js'
-import type { BindScope } from '../../../contracts/index.js'
+import { ANY_ADDRESS, LOOPBACK_ADDRESS, bindAddressesFor, bindCapabilitiesFor, chooseBindGrant, isBindScope, isIpFamily } from '../bind-scope.js'
+import type { BindScope, IpFamily } from '../../../contracts/index.js'
 
 describe('isBindScope', () => {
   it('accepts exactly local and network', () => {
@@ -14,18 +14,29 @@ describe('isBindScope', () => {
   )
 })
 
-describe('bindAddressFor', () => {
-  it('binds loopback for local and every interface for network', () => {
-    expect(bindAddressFor('local')).toBe(LOOPBACK_ADDRESS)
-    expect(LOOPBACK_ADDRESS).toBe('127.0.0.1')
-    expect(bindAddressFor('network')).toBe(ANY_ADDRESS)
-    expect(ANY_ADDRESS).toBe('0.0.0.0')
+describe('bindAddressesFor', () => {
+  it('opens IPv4 loopback for local and every IPv4 interface for network when no family is named', () => {
+    expect(bindAddressesFor('local')).toEqual([LOOPBACK_ADDRESS])
+    expect(bindAddressesFor('network')).toEqual([ANY_ADDRESS])
   })
 
-  it('narrows, never widens, on a value that is neither scope', () => {
-    for (const wrong of [undefined, null, 'lan', 'NETWORK', 1, {}]) {
-      expect(bindAddressFor(wrong as unknown as BindScope)).toBe('127.0.0.1')
+  it('opens the IPv6 forms under ipv6, and both under both, IPv4 first', () => {
+    expect(bindAddressesFor('local', 'ipv6')).toEqual(['::1'])
+    expect(bindAddressesFor('network', 'ipv6')).toEqual(['::'])
+    expect(bindAddressesFor('local', 'both')).toEqual(['127.0.0.1', '::1'])
+    expect(bindAddressesFor('network', 'both')).toEqual(['0.0.0.0', '::'])
+  })
+
+  it('a scope or a family that is neither only ever narrows', () => {
+    for (const wrong of ['', 'all', 'NETWORK', undefined]) {
+      expect(bindAddressesFor(wrong as unknown as BindScope)).toEqual(['127.0.0.1'])
     }
+    expect(bindAddressesFor('local', 'IPV6' as unknown as IpFamily)).toEqual(['127.0.0.1'])
+  })
+
+  it('isIpFamily accepts exactly the three values', () => {
+    for (const good of ['ipv4', 'ipv6', 'both']) expect(isIpFamily(good)).toBe(true)
+    for (const bad of ['IPv4', 4, 6, '', undefined, null, 'dual']) expect(isIpFamily(bad)).toBe(false)
   })
 })
 

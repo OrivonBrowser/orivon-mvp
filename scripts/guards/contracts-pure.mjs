@@ -28,6 +28,8 @@ import { isInvokedDirectly, relativeToRoot } from '../lib/cli.mjs'
 export const REQUIRED_CONTRACT_FILES = [
   'errors.ts',
   'handles.ts',
+  'datagram.ts',
+  'fs-entries.ts',
   'manifest.ts',
   'manifest-net.ts',
   'embed.ts',
@@ -37,6 +39,7 @@ export const REQUIRED_CONTRACT_FILES = [
   'integration-search.ts',
   'wallet-integrations.ts',
   'capability-api.ts',
+  'fs.ts',
   'net-options.ts',
   'secure-listen.ts',
   'app.ts',
