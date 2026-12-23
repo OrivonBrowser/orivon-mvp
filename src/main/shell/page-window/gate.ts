@@ -1,6 +1,6 @@
 // A registered app's page calling window.open with window features: the browser asks before the page is shown in a
-// window of its own. The page Chromium made is held out of sight meanwhile (./held-guard.ts), so `window.open` answers
-// at once with a window the app can talk to. Types only from Electron, so it is unit tested without a window.
+// window of its own. The page Chromium made is held out of sight and unloaded meanwhile (./held-guard.ts), so
+// `window.open` answers at once with a window the app can talk to. Types only from Electron, so it is unit tested without a window.
 import type { HandlerDetails, LoadURLOptions, WebContents, WebContentsView, WebPreferences, WindowOpenHandlerResponse, BrowserWindowConstructorOptions } from 'electron'
 import { originFromUrl } from '../../../broker/policy/origin.js'
 import type { AskQuestion } from '../question/ask-question.js'
@@ -49,6 +49,27 @@ function fromOtherOrigin (details: HandlerDetails, openerUrl: string): boolean {
   return referrer !== '' && originFromUrl(referrer) !== originFromUrl(openerUrl)
 }
 
+/** Whether loading `url` would fetch or run something: every address but the empty document and the opener's own blob. */
+function isLoadable (url: string): boolean {
+  return !url.startsWith('blob:') && originFromUrl(url) !== null
+}
+
+/** Keeps `guest` on its first, empty document: it stays the window the opener holds, with nothing loaded into it.
+ * `wanted` is the address it was last sent to meanwhile; `stopHolding` lets it load again. */
+function holdLoad (guest: WebContents, first: string): { wanted: () => string | undefined, stopHolding: () => void } {
+  let wanted = isLoadable(first) ? first : undefined
+  let holding = true
+  const stop = (): void => { setImmediate(() => { if (holding && !guest.isDestroyed()) guest.stop() }) }
+  const onStart = (event: { readonly url: string, readonly isMainFrame: boolean, readonly isSameDocument: boolean }): void => {
+    if (!event.isMainFrame || event.isSameDocument || !isLoadable(event.url)) return
+    wanted = event.url
+    stop()
+  }
+  guest.on('did-start-navigation', onStart)
+  if (wanted !== undefined) stop()
+  return { wanted: () => wanted, stopHolding: () => { holding = false; guest.removeListener('did-start-navigation', onStart) } }
+}
+
 /** Whether the frame that opened `guest` is the tab's main frame. A link the page has cut reads as the tab's, which asks. */
 function openedByFrame (guest: WebContents, opener: WebContents): boolean {
   const frame = guest.opener
@@ -88,22 +109,29 @@ export function createAppWindowGate (deps: GateDeps): (request: GateRequest) => 
         const view = deps.makeView(options)
         const guest = view.webContents
         const held: HeldGuard = guardHeldPage(guest, fits)
+        const loading = holdLoad(guest, details.url)
+        /** Gives the page back, wired by `place`, then loads what it was sent to. */
+        const letGo = (place: () => void): void => {
+          const wanted = loading.wanted()
+          loading.stopHolding()
+          held.release()
+          place()
+          if (wanted === undefined || guest.isDestroyed()) return
+          void guest.loadURL(wanted, wanted === details.url ? request.loadOptions : undefined).catch((error: unknown) => { console.error('[shell] loading an allowed window failed:', error) })
+        }
         // Chromium may name the opener only after this call returns.
         setImmediate(() => {
           if (guest.isDestroyed()) return
-          if (!openedByFrame(guest, deps.opener)) { const replay = held.release(); deps.asTab(view, from.partition, details.url); replay(); return }
+          if (!openedByFrame(guest, deps.opener)) { letGo(() => { deps.asTab(view, from.partition, details.url) }); return }
           const close = (): void => { if (!guest.isDestroyed()) guest.close() }
           const drop = line.add({
             ask,
             allow: () => {
               if (guest.isDestroyed()) return
-              const url = guest.getURL()
-              const replay = held.release()
+              const wanted = loading.wanted()
               // The opener may have sent it elsewhere meanwhile: an address that is no popup of this session loads afresh.
-              if (url === '' || url === 'about:blank' || fits(url)) {
-                deps.openWindow({ view, partition: from.partition, url: details.url }, details.features)
-                replay()
-              } else { close(); deps.openWindow({ url, loadOptions: undefined }, details.features) }
+              if (wanted !== undefined && !fits(wanted)) { close(); deps.openWindow({ url: wanted, loadOptions: undefined }, details.features); return }
+              letGo(() => { deps.openWindow({ view, partition: from.partition, url: wanted ?? details.url }, details.features) })
             },
             refuse: close
           })

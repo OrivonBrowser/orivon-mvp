@@ -16,6 +16,8 @@ function guestContents (): any {
     getURL: () => `${APP}child`,
     setAudioMuted (muted: boolean) { this.muted = muted },
     setWindowOpenHandler: vi.fn(),
+    stop: vi.fn(),
+    loadURL: vi.fn(async () => {}),
     close (this: any) { this.closed = true; this.emit('destroyed') }
   })
 }
@@ -113,18 +115,33 @@ describe('the new window question', () => {
     expect(guest.ipc.listenerCount('orivon-page-print')).toBe(0)
   })
 
-  it('tells the opened page what it did while held: where it went, its icon, a load that failed', async () => {
-    const { gate, request, guest, openWindow } = setup(0)
-    const heard: unknown[][] = []
-    openWindow.mockImplementation(() => {
-      for (const name of ['did-navigate', 'page-favicon-updated', 'did-fail-provisional-load']) guest.on(name, (...args: unknown[]) => { heard.push([name, ...args]) })
-    })
+  it('loads nothing until Open, then loads the address the page was last sent to', async () => {
+    const { gate, request, guest, openWindow, ask } = setup(0)
+    let answer: (value: { response: number, checkboxChecked: boolean }) => void = () => {}
+    ask.mockImplementation(async () => await new Promise((resolve) => { answer = resolve }))
     create(gate(request()))
-    guest.emit('did-fail-provisional-load', {}, -105)
-    guest.emit('did-navigate', {}, `${APP}child`)
-    guest.emit('page-favicon-updated', {}, ['old'])
-    guest.emit('page-favicon-updated', {}, ['new'])
     await settle()
-    expect(heard).toEqual([['did-fail-provisional-load', {}, -105], ['did-navigate', {}, `${APP}child`], ['page-favicon-updated', {}, ['new']]])
+    expect(guest.stop).toHaveBeenCalled()
+    expect(guest.loadURL).not.toHaveBeenCalled()
+    guest.emit('did-start-navigation', { url: `${APP}later`, isMainFrame: true, isSameDocument: false })
+    answer({ response: 0, checkboxChecked: false })
+    await settle()
+    expect(openWindow).toHaveBeenCalledOnce()
+    expect(guest.loadURL).toHaveBeenCalledExactlyOnceWith(`${APP}later`, undefined)
+  })
+
+  it('loads nothing into an empty document it was opened with', async () => {
+    const { gate, request, guest } = setup(0)
+    create(gate(request({}, 'width=300', 'about:blank')))
+    await settle()
+    expect(guest.stop).not.toHaveBeenCalled()
+    expect(guest.loadURL).not.toHaveBeenCalled()
+  })
+
+  it('loads nothing on Refuse', async () => {
+    const { gate, request, guest } = setup(1)
+    create(gate(request()))
+    await settle()
+    expect(guest.loadURL).not.toHaveBeenCalled()
   })
 })
