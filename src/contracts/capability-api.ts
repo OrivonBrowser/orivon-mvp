@@ -27,9 +27,6 @@
 //   5. No capability is implicit.
 
 import type {
-  DirectoryHandle,
-  FileHandle,
-  FileStat,
   IdentityHandle,
   LookupAddress,
   SecureTcpSocket,
@@ -39,11 +36,12 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
-import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { OrivonFs } from './fs.js'
+import type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
 
-export type { ConnectOptions, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions }
 
 /** The root object injected into an app's page as `orivon`. */
 export interface Orivon {
@@ -61,7 +59,7 @@ export interface Orivon {
  * Which programs may reach a listening TCP port or a bound UDP socket
  * (ADR-0034, `manifest.js`'s `BindScopes`). `'local'` is reachable only by
  * other programs on this same device; `'network'` is reachable from the
- * local network, and the internet if the port is forwarded. Each is a
+ * local network, and the internet if the router lets it in. Each is a
  * separately declared and granted capability -- `'network'` covers
  * `'local'`, never the reverse.
  */
@@ -126,15 +124,18 @@ export interface OrivonNet {
    * granted `tcp.listen.local` or `tcp.listen.network` patterns depending
    * on `scope` (ADR-0034). Omitted `scope` means `'local'`: reachable only
    * by other programs on this device. `'network'` binds every interface,
-   * reachable from the local network and the internet if forwarded, and
-   * needs the `network` grant specifically -- a `local` grant does not
-   * cover it. `port: 0` asks the OS to pick; the real port is on the
+   * reachable from the local network and the internet if the router lets it
+   * in, and needs the `network` grant specifically -- a `local` grant does
+   * not cover it. `port: 0` asks the OS to pick; the real port is on the
    * returned `TcpServer.localPort` before this promise resolves (Handle
    * rule 3, ./handles.js). `TcpServer.localAddress` reports which
    * interface was actually bound (`127.0.0.1` for `'local'`, `0.0.0.0` for
-   * `'network'`).
+   * `'network'`; the IPv6 forms under `family`, ./net-options.js).
+   *
+   * An IPv6 listener, `family: 'ipv6'`, is not one a page's own media or a
+   * `web.embed` local pattern may load from: those reach IPv4 loopback only.
    */
-  listen(opts: { port: number, scope?: BindScope }): Promise<TcpServer>
+  listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
   /**
    * Opens a listener exactly as `listen` does and serves TLS on it: the
    * handshake runs IN THE BROKER with the encryption stack already in the
@@ -159,9 +160,9 @@ export interface OrivonNet {
   /**
    * Binds a UDP socket on `port`, checked against `udp.bind.local` or
    * `udp.bind.network` depending on `scope` (ADR-0034). Same `scope`
-   * default, grant relationship and `port: 0` behaviour as `listen`.
+   * default, grant relationship, `family` and `port: 0` behaviour as `listen`.
    */
-  udpBind(opts: { port: number, scope?: BindScope }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
   /**
    * Resolves `hostname` on the app's behalf -- DNS resolution happens IN
    * THE BROKER (D-0006), because a sandboxed renderer has no resolver of
@@ -202,94 +203,25 @@ export interface OrivonNet {
    * no second round trip either way.
    */
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
-}
-
-/**
- * Rooted at the app's files directory. `..` traversal is rejected, resolved
- * and confined IN THE BROKER, never trusted from the renderer. Outside access
- * exists only through userSelected.
- *
- * The app's CODE CACHE is read-only to the app (ADR-0003): an app that could
- * rewrite its own code would escape the manifest its grants were issued
- * against.
- *
- * BYTE-ORIENTED, SETTLED (owner decision, 2026-09-09, `open-questions.md`
- * A12). No encoding option anywhere on this interface -- text decoding is
- * `orivon-node-shim`'s job, one layer up, alongside the file cursor it
- * already owns (`handle-contracts.md`'s FileHandle section). This confirms the
- * reading these signatures already carried; nothing here changed shape to
- * reach this status, only the PROVISIONAL marker it used to carry is gone.
- */
-export interface OrivonFs {
-  readFile(path: string): Promise<Uint8Array>
-  writeFile(path: string, data: Uint8Array): Promise<void>
   /**
-   * Synchronous read (ADR-0016). The caller genuinely blocks until this
-   * returns: on the page, over the runtime's synchronous renderer-to-main
-   * channel; in a Worker of a cross-origin isolated app, in `Atomics.wait`
-   * over shared memory. Both present this exact signature, so no app can
-   * tell which one answered it.
+   * This computer's own addresses on the networks it is on, for a site that
+   * tells a peer where to reach it. Requires a `tcp.listen.network` or
+   * `udp.bind.network` grant; rejects with `'denied'` otherwise.
    *
-   * The one exception design rule 2 grants (see this file's header comment)
-   * and it is narrow on purpose: permitted because `readFileSync`-shaped
-   * calls are how a ported Node dependency reads its own configuration
-   * before anything else runs, usually from code the porting developer does
-   * not control, and an async-only `fs` did not make that call slow -- it
-   * made it absent, throwing the app before it ever renders.
+   * Answers addresses only: no interface names and no hardware addresses.
+   * Left out: loopback, link-local, an IPv6 address built from the card's
+   * hardware address, and the addresses of tunnels, VPNs and virtual cards,
+   * as far as the system lets them be told apart. Temporary IPv6 addresses
+   * cannot be told from stable ones, so both are listed. An address listed is
+   * not a promise that a peer reaches it: a firewall may refuse.
    *
-   * Same confinement and the same closed error set as `readFile`, but
-   * THROWN rather than rejected -- a synchronous call has no Promise to
-   * reject. On the page a chatty caller freezes the renderer for the
-   * duration of every call; that cost is the app's own and is visible, not a
-   * reason to widen this exception to any other `fs` method here.
+   * Empty when a listener reachable from the network would be refused: the
+   * app's traffic goes through the person's proxy or tunnel, or the system
+   * has a proxy configured.
+   *
+   * `undefined` in a browser that does not offer it.
    */
-  readFileSync(path: string): Uint8Array
-  open(path: string, flags: string): Promise<FileHandle>
-  mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
-  readdir(path: string): Promise<readonly string[]>
-  stat(path: string): Promise<FileStat>
-  rm(path: string, opts?: { recursive?: boolean }): Promise<void>
-  rename(from: string, to: string): Promise<void>
-  /**
-   * The OS picker -- files, or (`directory: true`) a single folder. The
-   * app declares which it needs; native chrome shows the matching dialog.
-   * The user's choice IS the consent for either shape -- no separate
-   * grant.
-   *
-   * FOLDERS ARE NOT FILES, by design, not oversight (d-0029): a picked
-   * folder becomes a `DirectoryHandle` (./handles.js), never a `FileHandle`
-   * wearing a directory's clothes -- see that interface's own doc comment
-   * for what operations it offers and how its confinement works, and
-   * `FileHandle`'s own doc comment for what persists across a restart and
-   * how to revoke it (both handles share the same D-0007 answer).
-   *
-   * OVERLOADED ON THE LITERAL `directory` VALUE, so the return type is
-   * honest for both shapes with no union and no cast at the call site:
-   * pass `directory: true` and the result is already typed
-   * `DirectoryHandle | null`. `multiple` applies only to the file shape -- a
-   * native folder picker offers one folder per pick, so pairing it with
-   * `directory: true` would be an option that silently does nothing,
-   * which is the same "no implicit capability" spirit design rule 5 states
-   * for grants, applied here to an option rather than a permission.
-   *
-   * A picked folder resolves `DirectoryHandle | null` -- null on
-   * cancellation, matching the true cardinality (at most one folder, never
-   * a list of them) rather than forcing an empty array the way the file
-   * shape below does. Cancelling the file picker resolves an empty array;
-   * declining either dialog is never a rejected promise, because declining
-   * a picker is not a failure.
-   *
-   * A USER ACTIVATION IS REQUIRED, as the web's own pickers require one: a
-   * click or key press in the calling page a moment before. Called without
-   * one, this rejects 'denied' and shows no dialog, so a page cannot raise an
-   * OS dialog on its own. SOME FOLDERS ARE REFUSED: the browser's own data
-   * directory, any folder inside it or containing it, a filesystem root, and
-   * the home folder itself. The picker says why, and the call resolves as a
-   * cancellation (null, or an empty array), since the person chose nothing
-   * the app may have.
-   */
-  userSelected(opts: { directory: true }): Promise<DirectoryHandle | null>
-  userSelected(opts?: { directory?: false, multiple?: boolean }): Promise<readonly FileHandle[]>
+  localAddresses(): Promise<readonly LookupAddress[]>
 }
 
 /**

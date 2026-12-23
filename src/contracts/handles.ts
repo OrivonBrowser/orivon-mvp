@@ -8,9 +8,9 @@
 // presented by orivon-node-shim one layer ABOVE this one, not here.
 //
 // ReadableStream, WritableStream and Uint8Array are ambient globals, available
-// via tsconfig.json's lib: ["ES2023", "DOM", "DOM.Iterable"]. The only import
-// below is OrivonErrorCode from ./errors.js -- a sibling, which
-// scripts/guards/contracts-pure.mjs treats as fine and necessary.
+// via tsconfig.json's lib: ["ES2023", "DOM", "DOM.Iterable"]. Every import
+// below is a sibling, which scripts/guards/contracts-pure.mjs treats as fine
+// and necessary.
 //
 // FOUR RULES THAT APPLY TO EVERYTHING BELOW. Each is a contract a future
 // implementer will otherwise violate:
@@ -40,6 +40,11 @@
 //    connect event. The shim reconciles this by buffering.
 
 import type { OrivonErrorCode } from './errors.js'
+import type { Datagram, SendRefusal } from './datagram.js'
+import type { DirectoryEntry, FileStat } from './fs-entries.js'
+
+export type { Datagram, SendRefusal }
+export type { DirectoryEntry, FileStat }
 
 /** The base every handle returned by `orivon.*` shares. */
 export interface Handle {
@@ -185,36 +190,11 @@ export interface TcpServer extends Handle {
    * Resolved before the acquisition promise settles, so requesting `port: 0`
    * (ask the OS to pick) still yields a real, populated value. Rule 3 above.
    * Reports which interface `listen`'s `scope` actually bound (ADR-0034):
-   * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`.
+   * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`; `::1` and `::`
+   * under `IpFamily` `'ipv6'` or `'both'` (./net-options.js).
    */
   readonly localAddress: string
   readonly localPort: number
-}
-
-/** One UDP packet. The broker never splits or coalesces a datagram. */
-export interface Datagram {
-  data: Uint8Array
-  address: string
-  port: number
-  family: 'IPv4' | 'IPv6'
-}
-
-/**
- * One outbound datagram the broker did not send, delivered on
- * `UdpSocket.refusals` (open-questions.md A87).
- *
- * `address` and `port` are exactly what the app passed to the write that
- * produced this refusal -- never a resolved form, and never anything about
- * WHICH granted pattern excluded it. Handing back more would let an app map
- * the shape of its own grant by probing addresses and reading the reason,
- * which is the same hazard `errors.ts` already avoids by keeping every
- * 'denied' uniform. `code` is that same closed enum, so 'denied' here never
- * carries a `platformCode` either.
- */
-export interface SendRefusal {
-  readonly address: string
-  readonly port: number
-  readonly code: OrivonErrorCode
 }
 
 /**
@@ -242,9 +222,12 @@ export interface UdpSocket extends Handle {
   readonly writable: WritableStream<Datagram>
   /**
    * Reports which interface `udpBind`'s `scope` actually bound (ADR-0034):
-   * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`.
+   * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`; `::1` and `::`
+   * under `IpFamily` `'ipv6'` or `'both'` (./net-options.js).
    */
   readonly localAddress: string
+  /** `true` where `Datagram.ttl` is applied; absent in a browser that ignores it. */
+  readonly datagramTtl?: true
   /**
    * Resolved and populated at acquisition. THIS IS WHAT REMOVES THE
    * SYNCHRONOUS address() PROBLEM that the week-0 spike's dgram shim worked
@@ -309,13 +292,6 @@ export interface UdpSocket extends Handle {
 export interface LookupAddress {
   readonly address: string
   readonly family: 'IPv4' | 'IPv6'
-}
-
-export interface FileStat {
-  size: number
-  isFile: boolean
-  isDirectory: boolean
-  mtimeMs: number
 }
 
 /**
@@ -390,9 +366,11 @@ export interface FileHandle extends Handle {
  * absolute paths, and symlinks that would escape the root are rejected
  * with 'denied' before any filesystem access (security-model.md T1/T10).
  * `path` is always relative to THIS root, never to the app's files
- * directory; omitting it on `readdir`/`stat` targets the root itself.
+ * directory; omitting it on `readdir`/`stat` targets the root itself, and so
+ * does '.'.
  *
- * SAME METHOD SET AS `OrivonFs`, MINUS `readFileSync` AND `userSelected` --
+ * SAME METHOD SET AS `OrivonFs`, MINUS `readFileSync`, `userSelected`, `utimes`
+ * AND `chmod` (dates and modes are set on the app's own files only) --
  * deliberately, not by omission. `readFileSync`'s one narrow exception
  * (`OrivonFs.readFileSync`'s own doc comment) is justified by a ported
  * dependency reading ITS OWN startup config before anything else runs; a
@@ -411,10 +389,14 @@ export interface FileHandle extends Handle {
  * grant.
  */
 export interface DirectoryHandle extends Handle {
+  /** `kinds: true` as `OrivonFs.readdir`'s; `path` is then given as `undefined` or '.' for the folder itself. */
+  readdir(path: string | undefined, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
   readdir(path?: string): Promise<readonly string[]>
   stat(path?: string): Promise<FileStat>
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>
   rm(path: string, opts?: { recursive?: boolean }): Promise<void>
+  /** As `OrivonFs.rmdir`, on a folder inside this one. `undefined` on a browser without it. */
+  rmdir(path: string): Promise<void>
   rename(from: string, to: string): Promise<void>
   readFile(path: string): Promise<Uint8Array>
   writeFile(path: string, data: Uint8Array): Promise<void>

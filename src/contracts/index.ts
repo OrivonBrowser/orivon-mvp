@@ -33,6 +33,7 @@ export type {
   LookupAddress,
   FileHandle,
   FileStat,
+  DirectoryEntry,
   DirectoryHandle,
   IdentityHandle,
   WebContext
@@ -61,10 +62,11 @@ export type {
   Pattern
 } from './manifest.js'
 
+export type { OrivonFs } from './fs.js'
+
 export type {
   Orivon,
   OrivonNet,
-  OrivonFs,
   OrivonId,
   OrivonWeb,
   EmbedPopup,
@@ -73,6 +75,7 @@ export type {
   WebContextOptions,
   OrivonSecrets,
   ConnectOptions,
+  IpFamily,
   SecureConnectOptions,
   SecureListenOptions,
   BindScope

@@ -28,6 +28,7 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
     },
     net: {
       connect: notImplemented('net.connect'),
+      localAddresses: notImplemented('net.localAddresses'),
       connectSecure: notImplemented('net.connectSecure'),
       listen: notImplemented('net.listen'),
       listenSecure: notImplemented('net.listenSecure'),
@@ -44,6 +45,9 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
       stat: notImplemented('fs.stat'),
       rm: notImplemented('fs.rm'),
       rename: notImplemented('fs.rename'),
+      rmdir: notImplemented('fs.rmdir'),
+      utimes: notImplemented('fs.utimes'),
+      chmod: notImplemented('fs.chmod'),
       userSelected: notImplemented('fs.userSelected')
     },
     id: {

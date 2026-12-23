@@ -282,8 +282,7 @@ export interface DatagramCreditMessage {
  * `data.byteLength` MUST NOT exceed `LIMITS.maxDatagramBytes`. Same obligation
  * on the sender as WriteMessage's, and for the same reason: the broker does
  * not split, truncate or buffer an oversized one on the caller's behalf. A
- * datagram cannot be split anyway without ceasing to be the packet the app
- * asked to send.
+ * datagram cannot be split without ceasing to be the packet the app sent.
  */
 export interface SendMessage {
   readonly kind: 'send'
@@ -291,6 +290,7 @@ export interface SendMessage {
   readonly data: Uint8Array
   readonly address: string
   readonly port: number
+  readonly ttl?: number
 }
 
 /**
