@@ -289,6 +289,12 @@ jobs:
         run: |
           exe="$(node scripts/ci/install-package.mjs "$RUNNER_TEMP/package")"
           echo "EXE=$exe" >> "$GITHUB_ENV"
+          # An ad-hoc signed dmg is another program to the macOS keychain than the signed release that wrote the key, so
+          # the system asks to allow it, on a screen nobody sees, and no page loads until answered. A release signed like
+          # the one it replaces is not asked, so the item goes only for an unsigned build.
+          if [ "$PLATFORM" = mac ] && codesign -dv "$exe" 2>&1 | grep -q 'flags=.*adhoc'; then
+            security delete-generic-password -s 'orivon Safe Storage' > /dev/null || true
+          fi
           ORIVON_ETH_LIVE_OUT=qa-artifacts/eth-installed/update ORIVON_ETH_LIVE_DEFAULT_PROFILE=1 node scripts/ci/eth-canary-packaged.mjs "$exe"
 
       - name: Fresh profiles, as installed and behind a system proxy

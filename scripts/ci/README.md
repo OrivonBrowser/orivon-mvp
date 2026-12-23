@@ -186,7 +186,10 @@ the workflow, the live spec, these scripts or the default servers' test. It is n
   `install-package.mjs` and opening one site, so a fault only a package has shows before a release is cut.
 - **installed**, on demand with `package_run`: the packages of one `release.yml` run installed on every Windows and
   macOS runner image. Release 0.1.1 is used once and then updated in place, keeping its profile; fresh profiles follow,
-  under a system proxy, a folder path with letters outside ASCII and wrong clocks (`eth-canary.mjs --package`).
+  under a system proxy, a folder path with letters outside ASCII and wrong clocks (`eth-canary.mjs --package`). On a
+  Mac, a dmg signed ad hoc (a pull request's `release.yml` run) asks the keychain's permission for the key a signed
+  release wrote, which blocks every page, so the job removes that item first; a signed run's dmg tests the update as a
+  person gets it.
 
 ```bash
 gh workflow run release.yml --ref main                                  # build the packages, note the run id
