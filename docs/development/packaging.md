@@ -953,6 +953,13 @@ the computer for no library, but it does need `/dev/fuse` and a setuid `fusermou
 `APPIMAGE_EXTRACT_AND_RUN=1` does the same. The one-line install (the Linux one-line install
 paragraph of section Windows and macOS) unpacks the AppImage once and never mounts it.
 
+**The program inside an AppImage is not compressed.** The mount unpacks what it is asked for on one thread, and keeps
+nothing for the next start. Electron's program file is about 230 MB and most of what a start reads, so
+`scripts/build/appimage-program.mjs` packs the image again with that one file left as it is. On a quiet machine this takes
+about 0.5 s off every start and makes the file about 305 MB instead of 165 MB, which the one-line install downloads as
+well. Leaving more files uncompressed gains little more. To go back, remove the `artifactBuildCompleted` line of
+`electron-builder.yml`.
+
 **The `chrome-sandbox` SUID error.** Chromium's sandbox needs a small helper binary,
 `chrome-sandbox`, owned by `root` with the SUID bit set (`4755`), so it can set up an
 unprivileged renderer's namespaces before dropping root. AppImages mount as a **read-only**
