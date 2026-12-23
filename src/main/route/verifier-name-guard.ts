@@ -40,7 +40,7 @@ function refusalWords (refusal: NameRefusal): string {
 /** What the sheet over a tab is told about a refused load. */
 function loadRefusalOf (refusal: NameRefusal): LoadRefusal {
   if (refusal.kind !== 'unasked') return refusal.kind
-  return refusal.later === true ? 'untold' : 'unsure'
+  return refusal.later === true ? 'untold' : 'unasked'
 }
 
 /** Every scheme a request that can go to a proxy can use. */

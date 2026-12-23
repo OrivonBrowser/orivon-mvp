@@ -140,11 +140,13 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** Chromium's own answer for the ordinary addresses, kept as the probe when no read has come in since it was asked. */
   async function sample (): Promise<string> {
     const generation = readGeneration
+    // An answer is as old as its question: a stall or a sleep between the two must not make it look fresh.
+    const at = Date.now()
     const answers = await Promise.all(BASE_CANARIES.map(async (url) => await ask(deps.systemAnswer, url) ?? 'unanswered'))
     const direct = answers.every((answer) => answer === 'DIRECT')
     // A proxy in one answer is a finding; a question that got none tells nothing.
     const answered = direct || answers.some((answer) => answer !== 'DIRECT' && answer !== 'unanswered')
-    if (generation === readGeneration) probe = { direct, answered, at: Date.now(), generation }
+    if (generation === readGeneration) probe = { direct, answered, at, generation }
     return answers.join('\n')
   }
 
@@ -178,10 +180,13 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
    * read, since the settings may have changed between the read and the question. With `keepable` (a checked copy is applied and
    * Chromium's base answers have not moved), a read that failed or a check that got no answer decides nothing: the copy stays.
    */
-  async function decide (settings: SystemSettings, read: () => Promise<SystemSettings>, keepable: boolean): Promise<Decision> {
+  async function decide (settings: SystemSettings, read: (patient?: boolean) => Promise<SystemSettings>, keepable: boolean): Promise<Decision> {
     let current = settings
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (attempt === 1) current = await read()
+      if (attempt === 1) {
+        current = await read(true)
+        if (current.kind === 'unreadable') countFailure(true)
+      }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
       if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind }
       // A difference that stays means Chromium's session may hold another text than the fetch did: it is made to read the script again.
@@ -302,7 +307,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     again.unref()
   }
 
-  async function settle (read: () => Promise<SystemSettings>, settings: SystemSettings): Promise<string | undefined> {
+  async function settle (read: (patient?: boolean) => Promise<SystemSettings>, settings: SystemSettings): Promise<string | undefined> {
     let answers = await sample()
     if (settings.kind === 'script') {
       if (await updateScript(settings.url, false, answers !== lastAnswers)) answers = await sample()

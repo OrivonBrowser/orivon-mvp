@@ -97,7 +97,7 @@ describe('the load-error watcher', () => {
 
   describe('a load cancelled because nothing could be told yet', () => {
     const URL_ = 'https://vitalik.eth/'
-    function told (refusal: 'untold' | 'unsure' | 'would-see'): { s: ReturnType<typeof setup>, reload: ReturnType<typeof vi.fn>, tell: () => void } {
+    function told (refusal: 'untold' | 'unsure' | 'would-see' | 'unasked'): { s: ReturnType<typeof setup>, reload: ReturnType<typeof vi.fn>, tell: () => void } {
       const s = setup()
       const reload = vi.fn()
       const listeners = new Set<() => void>()
@@ -139,10 +139,12 @@ describe('the load-error watcher', () => {
     })
 
     it('is not made again where the reason is one that stays', () => {
-      const { s, reload, tell } = told('would-see')
-      fail(s, -20, URL_)
-      tell()
-      expect(reload).not.toHaveBeenCalled()
+      for (const refusal of ['would-see', 'unasked'] as const) {
+        const { s, reload, tell } = told(refusal)
+        fail(s, -20, URL_)
+        tell()
+        expect(reload).not.toHaveBeenCalled()
+      }
     })
   })
 

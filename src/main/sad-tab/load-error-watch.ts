@@ -19,6 +19,8 @@ const ERR_ABORTED = -3
 
 /** How many times one address is loaded again by itself, so that an answer that keeps changing cannot reload a tab for ever. */
 export const MOST_RELOADS = 3
+/** How long after the last of those the count starts over. */
+export const RELOADS_FORGOTTEN_MS = 60_000
 
 export interface LoadErrorDeps {
   readonly findTab: (contents: WebContents) => { window: ShellWindow, tabId: string } | null
@@ -50,7 +52,7 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
   if (watched.has(contents)) return
   let pending: { cancel: () => void } | undefined
   let stopWaiting: (() => void) | undefined
-  let reloaded = { url: '', times: 0 }
+  let reloaded = { url: '', times: 0, at: 0 }
   const withdraw = (): void => {
     stopWaiting?.()
     stopWaiting = undefined
@@ -58,6 +60,7 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
     pending = undefined
   }
   watched.set(contents, withdraw)
+  contents.once('destroyed', withdraw)
   // Electron emits `did-fail-load` both for a load that failed before its page showed and for a page that showed and then
   // lost its connection; only the first comes straight after `did-fail-provisional-load` for the same address.
   let failedBeforeShowing: string | undefined
@@ -78,14 +81,17 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
     if (deps.movesTab?.(found.window.tabs.partitionOf(found.tabId), url, code) === true) return
     withdraw()
     const refusal = deps.refused?.(contents.id, url)
-    if (reloaded.url !== url) reloaded = { url, times: 0 }
+    if (reloaded.url !== url || Date.now() - reloaded.at > RELOADS_FORGOTTEN_MS) reloaded = { url, times: 0, at: 0 }
     if ((refusal === 'untold' || refusal === 'unsure') && reloaded.times < MOST_RELOADS) {
       stopWaiting = deps.whenTold?.(() => {
         stopWaiting?.()
         stopWaiting = undefined
         if (contents.isDestroyed() || contents.getURL() !== url) return
-        reloaded.times += 1
-        found.window.tabs.reload(found.tabId)
+        // Asked again: the tab may have moved to another window meanwhile.
+        const now = deps.findTab(contents)
+        if (now === null) return
+        reloaded = { url, times: reloaded.times + 1, at: Date.now() }
+        now.window.tabs.reload(now.tabId)
       })
     }
     pending = deps.ask({

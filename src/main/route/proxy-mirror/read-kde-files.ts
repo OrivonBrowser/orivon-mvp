@@ -59,14 +59,14 @@ export async function kdeConfigDirectories (env: Environment, files: Pick<KdeFil
 }
 
 /** KDE's proxy settings; `unreadable` when no place can be worked out to look in, or a read fails or takes too long. A computer with no `kioslaverc` has no KDE proxy settings, which reads as `none`. */
-export async function readKdeSettings (env: Environment = process.env, files: KdeFileSystem = nodeFileSystem): Promise<SystemSettings> {
+export async function readKdeSettings (env: Environment = process.env, files: KdeFileSystem = nodeFileSystem, limitMs: number = READ_TIMEOUT_MS): Promise<SystemSettings> {
   try {
     return await withinAwake((async (): Promise<SystemSettings> => {
       const directories = await kdeConfigDirectories(env, files)
       if (directories === undefined) return { kind: 'unreadable' }
       const texts = await Promise.all(directories.map(async (dir) => await files.read(join(dir, 'kioslaverc'))))
       return parseKdeSettings(texts.filter((text): text is string => text !== undefined))
-    })(), READ_TIMEOUT_MS, 'the settings files could not be read in time')
+    })(), limitMs, 'the settings files could not be read in time')
   } catch {
     return { kind: 'unreadable' }
   }

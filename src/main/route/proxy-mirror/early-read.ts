@@ -5,7 +5,7 @@
 import { parseLaunch } from '../../launch/launch-context.js'
 import { environmentReader } from './read-environment.js'
 import { readKdeSettings } from './read-kde-files.js'
-import { commandRunner, PATIENT_READ_TIMEOUT_MS, readGnomeSettings, readMacosSettings, readWindowsSettings, runCommand } from './run-readers.js'
+import { commandRunner, PATIENT_READ_TIMEOUT_MS, READ_TIMEOUT_MS, readGnomeSettings, readMacosSettings, readWindowsSettings, runCommand } from './run-readers.js'
 import { sourceOf } from './settings-source.js'
 import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 
@@ -21,7 +21,7 @@ const runFor = (patient: boolean | undefined): typeof runCommand => patient === 
 export function readerFor (source: SettingsSourceName, env: Environment): SettingsReader | undefined {
   switch (source) {
     case 'gnome': return async (patient) => await readGnomeSettings(runFor(patient))
-    case 'kde': return async () => await readKdeSettings()
+    case 'kde': return async (patient) => await readKdeSettings(undefined, undefined, patient === true ? PATIENT_READ_TIMEOUT_MS : READ_TIMEOUT_MS)
     case 'windows': return async (patient) => await readWindowsSettings(runFor(patient))
     case 'macos': return async (patient) => await readMacosSettings(runFor(patient))
     case 'environment': return environmentReader(env)

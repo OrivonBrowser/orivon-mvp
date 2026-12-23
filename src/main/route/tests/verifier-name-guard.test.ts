@@ -325,7 +325,7 @@ describe('the guard of a session on the system\'s config while the system\'s set
     expect(await handler(details('https://leaky.eth/'), {})).toEqual({ cancel: true })
     expect(await handler(details('https://sub.leaky.eth/a.js', 'script', 22), {})).toEqual({ cancel: true })
     expect(ask).not.toHaveBeenCalled()
-    expect(loadRefusals.claims(21, 'https://leaky.eth/')).toBe('unsure')
+    expect(loadRefusals.claims(21, 'https://leaky.eth/')).toBe('unasked')
     expect(loadRefusals.claims(22, 'https://sub.leaky.eth/a.js')).toBeUndefined()
     expect(note).toHaveBeenCalledWith('https://leaky.eth/', { kind: 'unasked' })
   })

@@ -772,3 +772,19 @@ describe('a read that failed or was late', () => {
     running.mirror.stop()
   })
 })
+
+describe('an answer that came after a stall', () => {
+  it('is as old as its question, so it says nothing of the network main is on now', async () => {
+    const { mirror, world } = setup({ settings: { kind: 'detect' } })
+    await mirror.start()
+    let release: () => void = () => {}
+    world.gates.answer = new Promise<void>((resolve) => { release = resolve })
+    const asked = vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
+    await asked
+    vi.setSystemTime(Date.now() + PROBE_FRESH_MS * 6)
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mirror.status()).toMatchObject({ probe: 'unsure' })
+    mirror.stop()
+  })
+})

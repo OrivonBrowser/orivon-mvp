@@ -56,10 +56,10 @@ const DEFAULT_TEXT: LoadErrorText = { title: 'This page couldn\'t be loaded', bo
 
 /** Whether `value` is one of the reasons Orivon cancels a load before sending it (`../route/load-refusals.ts`). */
 export function isLoadRefusal (value: unknown): value is LoadRefusal {
-  return value === 'onion' || value === 'would-see' || value === 'unsure' || value === 'plain' || value === 'untold'
+  return value === 'onion' || value === 'would-see' || value === 'unsure' || value === 'plain' || value === 'untold' || value === 'unasked'
 }
 
-const BY_REFUSAL: Readonly<Record<LoadRefusal, LoadErrorText>> = { onion: ONION_NEEDS_TOR, 'would-see': NAME_NOT_OPENED, unsure: NAME_NOT_KNOWN, plain: NAME_NOT_PLAIN, untold: NAME_NOT_KNOWN }
+const BY_REFUSAL: Readonly<Record<LoadRefusal, LoadErrorText>> = { onion: ONION_NEEDS_TOR, 'would-see': NAME_NOT_OPENED, unsure: NAME_NOT_KNOWN, plain: NAME_NOT_PLAIN, untold: NAME_NOT_KNOWN, unasked: NAME_NOT_KNOWN }
 
 /** Why the name relay did not carry a connection, and the provider its lookups ask, in words. */
 export interface RelaySheet {

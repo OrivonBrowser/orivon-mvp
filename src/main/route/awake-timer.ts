@@ -11,7 +11,8 @@ export function awakeTimer (ms: number, onExpire: () => void): () => void {
   let last = Date.now()
   const timer = setInterval(() => {
     const now = Date.now()
-    left -= Math.min(now - last, tick)
+    // A clock set back must not add time to what is left.
+    left -= Math.max(0, Math.min(now - last, tick))
     last = now
     if (left > 0) return
     clearInterval(timer)
