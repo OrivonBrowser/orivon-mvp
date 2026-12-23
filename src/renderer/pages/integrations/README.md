@@ -21,7 +21,7 @@ Health view (`health.ts`), the Loading view (`loading.ts`) and the Unpacked view
 
 **What it depends on.** `../shared/` (the DOM helpers, the vertical drag engine, the row menu, the letter
 tile and `service-icon.ts`, which draws the bundled mark a built-in row names, the `data:` icon main vetted for an installed row (`iconUrl`, set from the list's `icons` by `withIcons` in `model.ts`) or the tile, the load order table and the kit styles) the list of integration types in `../../../contracts/integrations.ts`, and the rule and payment-type types of [`src/payments/`](../../../payments/) (`rules.ts`, `types.ts`), types only, and `package-name.ts` of [`../../../integrations/`](../../../integrations/), the pure rule for a package's name, which `router.ts` reads.
-The row, group and package types in `types.ts` and `package-types.ts` copy main's `page-rows.ts` and `packages.ts`, because a page imports types, never
+The row, group and package types in `types.ts`, `grant-types.ts` and `package-types.ts` copy main's `page-rows.ts` and `packages.ts`, because a page imports types, never
 values, from main; a change to one is made in both. The one exception is the mark a row carries (`IntegrationMark`): it is a pure type of [`../../../trust/integration-mark.ts`](../../../trust/integration-mark.ts), imported as a type, and `../shared/integration-mark-view.ts` reads it before it draws a chip between a row's name and its health dot, in a Loading step on the line of its name, after the name on the card of an extension, or beside the entry's name in its header.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
