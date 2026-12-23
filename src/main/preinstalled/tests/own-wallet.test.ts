@@ -5,6 +5,8 @@ import type { Integration } from '../../../contracts/index.js'
 import { createTurns } from '../../integrations/turns.js'
 import { ORIGIN, createRig } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
+import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
+import { PREINSTALLED_SITES } from '../sites.js'
 import { startPreinstalls } from '../start.js'
 import { listedFrom } from './site-fixture.js'
 import type { PreinstalledSite } from '../sites.js'
@@ -43,6 +45,11 @@ describe('the build answering its own install question', () => {
     expect(outcome).toBe('installed')
     expect(rows).toHaveLength(1)
     expect(JSON.stringify(made.integrations.grants.list())).not.toContain('manage')
+  })
+
+  it('lists the wallet package and the air-gapped wallet site as the build\'s own, and nothing else', () => {
+    expect(PREINSTALLED_PACKETS.filter((packet) => packet.ownWallet === true).map((packet) => packet.name)).toEqual(['wallet'])
+    expect(PREINSTALLED_SITES.filter((site) => site.ownWallet === true).map((site) => site.folder)).toEqual(['qr-wallet'])
   })
 
   it('leaves the same install by the person as it was', async () => {
