@@ -283,7 +283,9 @@ async function fetchesOnceReachable (phase: string, restored: boolean): Promise<
       await waitForAddressBarStable(findChrome(app))
       await openEthAddress(app, 'checkpoint-late.eth')
       if (restored) {
-        await waitFor(() => beacons.every((beacon) => beacon.seen.length > 0), 30_000)
+        // Only a tab whose page is there is kept for the next start.
+        const shown = await waitFor(async () => await (app as ElectronApplication).evaluate(({ webContents }) => webContents.getAllWebContents().some((c) => c.getURL() === 'https://checkpoint-late.eth/' && !c.isLoading())), 90_000)
+        check('the first run shows a page for the name', shown)
         profile = profileDirOf(app) ?? ''
         await closeElectron(app, { keepProfile: true })
         app = undefined

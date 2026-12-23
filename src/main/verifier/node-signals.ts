@@ -3,7 +3,7 @@
 
 type Listener = () => void
 
-/** What a node serves, as the code that ships it says it: the network a person knows it by, and the schemes of the addresses it reads (`bzz:`). */
+/** What a node serves, as the code that ships it says it: the network a person knows it by, and the schemes of the addresses it reads. */
 export interface NodeReads { readonly network: string, readonly schemes: readonly string[] }
 
 const listeners = new Set<Listener>()

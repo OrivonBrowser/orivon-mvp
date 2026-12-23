@@ -206,13 +206,11 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
    * unavailable; throws to end the call.
    */
   function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): string | undefined {
-    // A caller that gave up on a silent provider before its deadline (`OVERDUE`) saw it miss that deadline, not left.
-    const overdue = abandoned.aborted && abandoned.reason === OVERDUE
+    const overdue = abandoned.aborted && abandoned.reason === OVERDUE // the caller gave up on a silent provider early: it missed its deadline, nobody left
     if (abandoned.aborted && !overdue) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
     const kind = unreachable(error)
     // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
-    // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
-    // A call with no deadline has none to miss: its provider may take as long as the person at the Account's device does, and is never counted as failing for it.
+    // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears. A call with no deadline has none to miss: its provider may take as long as the person at the Account's device does, and is never counted as failing for it.
     const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && (overdue || now() + CLOCK_SLACK_MS >= deadlineAt)
     if (late && (overdue ? now() : deadlineAt) - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
