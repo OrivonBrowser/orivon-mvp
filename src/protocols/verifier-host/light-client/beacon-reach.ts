@@ -20,6 +20,8 @@ export interface BeaconReach {
   readonly heldBack: (server: string) => boolean
   /** Whether every server stopped part way through the last long answer it began: this network lets none through. */
   readonly allCut: () => boolean
+  /** The computer is back online, perhaps elsewhere: what was cut short says nothing of this network. */
+  readonly networkBack: () => void
   /** Asks a held-back server once, so that it takes its place again as soon as it answers. Never rejects. */
   readonly tryAgain: (fetch: WebFetch) => Promise<void>
 }
@@ -63,6 +65,7 @@ export function firstBeaconReach (servers: readonly string[], config: Pick<Light
       report({ type: 'beacon-reach', silent: false, cut: true })
     },
     allCut: () => several && cut.size === servers.length,
+    networkBack: () => { cut.clear() },
     heldBack: (server) => held && server === first,
     tryAgain: async (fetch) => {
       if (!held) return

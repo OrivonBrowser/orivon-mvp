@@ -422,6 +422,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   }
   /** Makes the scheduled attempt now: for a load, when the last one ended more than `RETRY_GAP_MS` ago, and at once when `atOnce`. */
   const retryNow = (atOnce = false): void => {
+    if (atOnce) reach.networkBack()
     if (next === undefined || (!atOnce && performance.now() - failedAt < RETRY_GAP_MS)) return
     const { attempt, timer } = next
     clearTimeout(timer)

@@ -82,6 +82,9 @@ describe('firstBeaconReach', () => {
     expect(r.it.allCut()).toBe(true)
     r.it.arrivedWhole(B)
     expect(r.it.allCut()).toBe(false)
+    r.it.note(B, CUT_SHORT)
+    r.it.networkBack()
+    expect(r.it.allCut()).toBe(false)
   })
 
   it('does not take one server alone, cut short, for the network', () => {
