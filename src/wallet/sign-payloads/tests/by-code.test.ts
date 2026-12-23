@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { payloadTypeFits, payloadTypesFor } from '../by-code.js'
-import { DIGEST_ECDSA, DIGEST_SCHNORR } from '../digest.js'
+import { DIGEST_ECDSA, DIGEST_SCHNORR } from '../../digest-check.js'
 import { PAYLOAD_TYPES, isPayloadType } from '../index.js'
 
 describe('the payload types of each crypto code', () => {

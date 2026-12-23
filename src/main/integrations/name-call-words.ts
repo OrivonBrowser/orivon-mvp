@@ -2,7 +2,7 @@
 // Every sentence is the browser's own. A refusal names the integration, and the contract by its address once that is well formed,
 // and never repeats text a declaration wrote.
 import type { NameCallContract } from '../../contracts/index.js'
-import { chainTitle } from '../../wallet/eth/eth-known.js'
+import { chainTitle } from '../../trust/payment-pins.js'
 import { NAME_CALL_LIMITS } from './name-call-check.js'
 import type { NameCallRefusal } from './name-call-check.js'
 

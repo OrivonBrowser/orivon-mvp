@@ -6,7 +6,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import { WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider, CallScope } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
-import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
+import type { CoreCrypto, SigningSource } from '../../wallet/crypto.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { isOwnSend, rootOf } from './asking-place.js'
@@ -154,7 +154,7 @@ export interface SessionOptions {
   readonly forSite?: true
 }
 
-export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address', options: SessionOptions = {}): Promise<Session> {
+export async function openSession (deps: SessionDeps, crypto: Pick<CoreCrypto, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address', options: SessionOptions = {}): Promise<Session> {
   const parties = partiesOfCall(deps, context, code)
   const principal = parties.caller
   if (options.forSite === true && parsePrincipal(rootOf(parties))?.kind !== 'site') {
