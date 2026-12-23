@@ -28,7 +28,8 @@ export const DOH_PAUSE_MS = 60_000
 export const DOH_PAUSE_STEPS_MS: readonly number[] = [3_000, 10_000, 30_000, DOH_PAUSE_MS]
 /** A name both record types say has no address is remembered this long, so a retry storm does not become a query storm. */
 export const NEGATIVE_TTL_SECONDS = 30
-const QUERY_TIMEOUT_MS = 4_000
+/** Past the 5 seconds a resolver with a dead first server takes to find the endpoint itself. */
+const QUERY_TIMEOUT_MS = 8_000
 /** How long each endpoint gets when the system resolver's answer was found to be wrong. */
 export const PATIENT_QUERY_TIMEOUT_MS = 10_000
 
