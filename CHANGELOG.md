@@ -58,6 +58,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **IPFS and Swarm pages on a computer that uses a proxy**: on a company network, or with a VPN program in "system proxy" mode, Orivon's IPFS and Swarm nodes now connect through the proxy your settings or their script name, where they did not start before and every such page showed an error. Nothing goes around it, and no `.eth` name is shown to it. A proxy that asks for a sign-in stops the node, and the page says so.
 - **A Swarm page says when the network keeps Orivon's node from its peers**: on a network that lets out only web traffic it said, for ever, to try again in a moment.
 - **`.eth` names that read off chain, behind a proxy**: the check of such a name's server now works on a network where this computer has no DNS of its own for public names.
+- **A `.eth` page no longer takes a minute or more where the first beacon server cannot be reached.** A server that has sent nothing is asked alongside the next after 2 s, and one found unreachable is asked last for the next hour, a restart included.
 - On a network with only IPv6 and NAT64 (some mobile operators and offices), websites with no IPv6 address and most
   `.eth` sites now open: the default Secure DNS uses the network's own DNS there, and the IPFS and Swarm nodes reach
   IPv4 peers through the translator.
