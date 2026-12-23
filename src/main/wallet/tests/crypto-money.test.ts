@@ -192,10 +192,16 @@ describe('an answer that is not one', () => {
     ['holdings spendable above the balance', async (money) => await money.holdings([{ path: 'm', address: 'a' }], ['BTC']), [{ asset: 'BTC', units: '1', spendable: '2', proven: false }]],
     ['a negative amount', async (money) => await money.holdings([{ path: 'm', address: 'a' }], ['BTC']), [{ asset: 'BTC', units: '-1', proven: false }]],
     ['a cost with no fee', async (money) => await money.cost([pay(1)]), { ok: true }],
-    ['a place with no next', async (money) => await money.place({ name: 'x', args: [] }, BTC_FROM), { key: 'a' }],
+    ['a place whose next is no number of a line', async (money) => await money.place({ name: 'x', args: [] }, BTC_FROM), { key: 'a', next: -1 }],
     ['a built operation that is not one', async (money) => await money.build(pay(1), BTC_FROM, context), { ok: true, operation: 'nonsense' }],
     ['a state it has not', async (money) => await money.look('a', '00', null), { state: 'dead', proven: false }]
   ]
+
+  it('is not struck for a line the Crypto could not count, which has no next', async () => {
+    const strikes: string[] = []
+    expect(await client('BTC_0_1', async () => ({ key: 'a' }), strikes).place({ name: 'x', args: [] }, BTC_FROM)).toEqual({ ok: true, value: { key: 'a' } })
+    expect(strikes).toEqual([])
+  })
 
   it.each(cases)('is struck: %s', async (_name, run, reply) => {
     const strikes: string[] = []
