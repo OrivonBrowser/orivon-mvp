@@ -104,12 +104,16 @@ function authorOf (author: unknown): string {
 
 /**
  * The notices of the programs the package ships beside the app, which no build loads, so no module id names them: the
- * Bare runtime, whose licence text is committed next to its pin (`resources/bare-runtime/`).
+ * Bare runtime and the libraries linked into it, whose licence texts are committed next to its pin (`resources/bare-runtime/`).
  */
 export function shippedProgramNotices (root: string): Notice[] {
   const folder = posix.join(slashed(root), 'resources', 'bare-runtime')
-  const pin = JSON.parse(readFileSync(posix.join(folder, 'bare-runtime.json'), 'utf8')) as { version: string, licence: { spdx: string, file: string } }
-  return [{ name: 'bare-runtime', version: pin.version, licence: pin.licence.spdx, texts: [{ file: pin.licence.file, text: readFileSync(posix.join(folder, pin.licence.file), 'utf8').trim() }] }]
+  const pin = JSON.parse(readFileSync(posix.join(folder, 'bare-runtime.json'), 'utf8')) as { version: string, licence: { spdx: string, file: string }, linked?: ReadonlyArray<{ name: string, version: string, spdx: string, file: string }> }
+  const textOf = (file: string): { file: string, text: string } => ({ file, text: readFileSync(posix.join(folder, file), 'utf8').trim() })
+  return [
+    { name: 'bare-runtime', version: pin.version, licence: pin.licence.spdx, texts: [textOf(pin.licence.file)] },
+    ...(pin.linked ?? []).map(({ name, version, spdx, file }) => ({ name: `bare-runtime/${name}`, version, licence: spdx, texts: [textOf(file)] }))
+  ]
 }
 
 /** The copyright holder of a package that ships no licence file: its author, else the project its repository field names. */

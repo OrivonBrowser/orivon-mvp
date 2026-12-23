@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -147,6 +147,17 @@ describe('shippedProgramNotices', () => {
     expect(text).toMatch(/^bare-runtime@\d+\.\d+\.\d+ \(licence: Apache-2\.0\)$/m)
     expect(text).toContain('Apache License')
     expect(text).toContain('Version 2.0, January 2004')
+  })
+
+  it('gives each library linked into it a section too, and names every text kept for one', () => {
+    const repository = fileURLToPath(new URL('../../../', import.meta.url))
+    const text = renderNotices(shippedProgramNotices(repository))
+    expect(text).toMatch(/^bare-runtime\/v8@15\.9\.128\.73 \(licence: BSD-3-Clause\)$/m)
+    expect(text).toContain('the V8 project authors')
+    expect(text).toMatch(/^bare-runtime\/libuv@1\.53\.0 \(licence: MIT\)$/m)
+    expect(text).toContain('libuv project contributors')
+    const pin = JSON.parse(readFileSync(join(repository, 'resources/bare-runtime/bare-runtime.json'), 'utf8')) as { linked: Array<{ file: string }> }
+    expect(readdirSync(join(repository, 'resources/bare-runtime/linked')).map((file) => `linked/${file}`).sort()).toEqual(pin.linked.map(({ file }) => file).sort())
   })
 })
 
