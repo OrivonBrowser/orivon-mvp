@@ -33,7 +33,6 @@ export interface AccountSpecificNoticeAsk {
   readonly signal: AbortSignal
 }
 
-const SHOWN_HEX_CHARS = 400
 const SIGN_VERB = 'sign something with your account'
 
 export interface AccountSpecificWiringDeps {
@@ -63,10 +62,7 @@ const whereOf = (providerOrigin: string): string => {
   return URL.canParse(providerOrigin) ? new URL(providerOrigin).host : providerOrigin
 }
 
-const hexOf = (bytes: Uint8Array): string => {
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return hex.length > SHOWN_HEX_CHARS ? `${hex.slice(0, SHOWN_HEX_CHARS)}...` : hex
-}
+const hexOf = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): AccountDoorSeat {
   /** The tab the chain serves, only while it is still on the site: a question about a site is never drawn anywhere else. */
