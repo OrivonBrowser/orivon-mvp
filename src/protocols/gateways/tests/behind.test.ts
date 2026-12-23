@@ -20,7 +20,7 @@ describe('hedging a read from behind', () => {
     pool.note(A, { kind: 'ok', latencyMs: 10 })
     const asked: string[] = []
     const left = new AbortController()
-    const read = fetchAcrossGateways('block x', { pool, hedgeDelayMs: MAX_HEDGE_MS, claim }, async (gateway, signal) => {
+    const read = fetchAcrossGateways('block x', { network: 'IPFS', pool, hedgeDelayMs: MAX_HEDGE_MS, claim }, async (gateway, signal) => {
       asked.push(gateway)
       return await new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(signal.reason) }) })
     }, left.signal).catch(() => {})

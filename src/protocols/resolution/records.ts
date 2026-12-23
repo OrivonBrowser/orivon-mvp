@@ -249,6 +249,8 @@ export class ResolutionError extends Error {
   override readonly name = 'ResolutionError'
   /** Set when trying again soon cannot help: what failed is switched off or absent, not slow. */
   lasting?: true
+  /** The failure in words for the person (`page`), and what the log keeps of it: sources and their answers, never the content asked for. */
+  plain?: { readonly page: string, readonly log: string }
 
   /**
    * `sourceFault`: the source Orivon asked (a gateway, an IPNS source, an RPC provider) sent what failed its proof or its hash, and nothing
@@ -282,6 +284,13 @@ export class SourceOffered extends ResolutionError {
 export class SourceNotRunning extends ResolutionError {
   constructor (message: string) {
     super('unavailable', message)
+  }
+}
+
+/** A file of the site's that tells Orivon how to serve it does not read: the page says why, with a 500. */
+export class SiteFileError extends ResolutionError {
+  constructor (message: string) {
+    super('unsupported', message)
   }
 }
 

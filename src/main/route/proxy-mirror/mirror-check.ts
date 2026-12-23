@@ -4,7 +4,7 @@
 // report carry fixed words and no address of the computer's setting. Electron-free over the calls it is handed.
 
 import type { SystemProxyConfig } from '../system-follow.js'
-import { within } from '../within.js'
+import { withinAwake } from '../within.js'
 import { ADDRESS_CANARIES, BASE_CANARIES } from './canaries.js'
 import type { ProxyMirrorDeps, Verdict } from './mirror-types.js'
 import type { SettingsSourceName } from './settings-source.js'
@@ -84,7 +84,7 @@ export function createMirrorChecker (deps: MirrorCheckerDeps): MirrorChecker {
 
   const ask = async (question: Question, url: string): Promise<string | undefined> => {
     try {
-      return (await within(question(url), CALL_MS, 'a session did not answer')).trim()
+      return (await withinAwake(question(url), CALL_MS, 'a session did not answer')).trim()
     } catch {
       return undefined
     }
@@ -93,7 +93,7 @@ export function createMirrorChecker (deps: MirrorCheckerDeps): MirrorChecker {
   async function check (config: SystemProxyConfig, urls: readonly string[], of: CheckOf): Promise<Verdict> {
     if (deps.stopped()) return 'unanswered'
     try {
-      await within(deps.check.set(config), CALL_MS, 'the check session was not set')
+      await withinAwake(deps.check.set(config), CALL_MS, 'the check session was not set')
     } catch {
       return 'unanswered'
     }

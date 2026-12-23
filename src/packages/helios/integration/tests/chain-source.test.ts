@@ -199,6 +199,37 @@ describe('the source of one network in the page', () => {
     expect(asked, 'the person asked').toBeGreaterThan(twice)
   })
 
+  it('ends the wait of a failed checkpoint fetch at once when the person signed in to the proxy, however recent the attempt', async () => {
+    let asked = 0
+    const fetch = async (): Promise<Response> => { asked += 1; throw new TypeError('no beacon server answers') }
+    let signed = false
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => NOW + 30 * 24 * 60 * 60 * 1000, start: standIn().start, signedIn: async () => { const now = signed; signed = false; return now } })
+    const read = async (): Promise<unknown> => await source.provider.request({ method: 'eth_blockNumber' }).catch((error: unknown) => error)
+    await read()
+    const once = asked
+    await read()
+    expect(asked, 'no sign-in, and the wait stands').toBe(once)
+    signed = true
+    await read()
+    expect(asked).toBeGreaterThan(once)
+  })
+
+  it('tells a client that failed to start to try at once after a sign-in', async () => {
+    const stand = standIn()
+    let retried = 0
+    const start = ((...args: Parameters<typeof startHeliosLightClient>) => ({ ...stand.start(...args), retryNow: () => { retried++ } })) as typeof startHeliosLightClient
+    let signed = false
+    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, signedIn: async () => { const now = signed; signed = false; return now } })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    stand.started[0]!.report({ type: 'status', status: { state: 'failed', reason: 'the server did not answer', retryAt: undefined } })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    expect(retried).toBe(0)
+    signed = true
+    await source.provider.request({ method: 'eth_blockNumber' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(retried).toBe(1)
+  })
+
   it('asks again at once when the person names only an Ethereum server of their own, whose clock may settle what the beacon servers could not', async () => {
     const { start } = standIn()
     const asked: string[] = []

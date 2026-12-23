@@ -11,6 +11,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-bare-worker.test.ts
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { EOL } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, mainOutput } from '../support/launch-electron.mjs'
@@ -28,6 +29,9 @@ import {
 } from './bare-worker-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS + 120_000
+
+/** What echo.js prints of its arguments: Bare ends a printed line as the system does. */
+const ARGUMENTS_LINE = `["a","b"]${EOL}`
 
 /** The two places that name the page's origin, masked because its port changes every run: the address bar, and the question's own line, which the band of the highest level puts lower than on other questions. */
 const ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 21 }
@@ -88,7 +92,7 @@ it('[app:bare-worker-starts-and-talks-over-ipc] a loopback page is asked at the 
 
       // 5. Its arguments, its IPC connection and its exit.
       const stdout = await waitForFact(app, url, 'stdout')
-      check(`its standard output carries Bare.argv.slice(2) as JSON (${JSON.stringify(stdout)})`, stdout === '["a","b"]\n')
+      check(`its standard output carries Bare.argv.slice(2) as JSON (${JSON.stringify(stdout)})`, stdout === ARGUMENTS_LINE)
       await press(app, url, 'ping')
       const echo = await waitForFact(app, url, 'echo')
       check(`the IPC connection echoes what the page writes (${JSON.stringify(echo)})`, echo === 'echo:ping')
@@ -195,7 +199,7 @@ it('a listed publisher\'s app starts its worker with no question, from the pack 
       const echoFile = join(native, packHash, 'echo.js')
       check(`the pack is under native/<sha256 of pack.json> (${JSON.stringify(folders)})`, folders.includes(packHash) && existsSync(echoFile) && statSync(echoFile).isFile() && readFileSync(echoFile, 'utf8') === appFiles()['worker/echo.js'])
 
-      check('the worker prints its arguments', await waitForFact(app, url, 'stdout') === '["a","b"]\n')
+      check('the worker prints its arguments', await waitForFact(app, url, 'stdout') === ARGUMENTS_LINE)
       await press(app, url, 'ping')
       check('and echoes over IPC', await waitForFact(app, url, 'echo') === 'echo:ping')
       await press(app, url, 'endIpc')

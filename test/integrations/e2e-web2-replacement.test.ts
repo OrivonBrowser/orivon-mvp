@@ -34,7 +34,7 @@ import { selfSigned } from '../support/self-signed.js'
 import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startRecordServer } from '../web3/record-server-support.js'
-import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, startLoggingProxy, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
+import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, carryContent, startLoggingProxy, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
 import type { LoggingProxy, Visit } from '../web3/system-proxy-support.js'
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 import type { FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
@@ -176,6 +176,7 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
     const proxy = await startLoggingProxy()
     const resolver = await withDeclaredTree(web2ResolverFiles({ title: RESOLVER, namespaces: [target.namespace], addresses: { [target.answered]: '127.0.0.1' } }))
     const rig = await startRig({ resolver }, {})
+    carryContent(proxy, rig.gateway)
     let running: ElectronApplication | undefined
     try {
       const desktop = gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port)

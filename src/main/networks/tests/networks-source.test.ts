@@ -179,6 +179,20 @@ describe('moving a card\'s switch', () => {
     for (const [id, on] of [['nope', true], [5, true], [undefined, false], [A, 'yes'], [A, 1], [B, undefined]] as const) expect(source.setSwitch(id, on)).toBe(false)
   })
 
+  it('tells a node\'s card that the system\'s proxy carries it, once one of its connections went that way, and nothing of it while a tunnel carries the node', () => {
+    const r = rig()
+    r.run()
+    const source = createNetworksSource(r.env)
+    expect(source.view().cards[0]?.note).toBeUndefined()
+    r.nodes = r.nodes.map((node) => node.id === A ? { ...node, atProxy: 'through' } : node)
+    expect(source.view().cards[0]?.note).toBe('Connected through your system\'s proxy, as your pages are.')
+    expect(source.states()[0], 'a bug report says it too').toMatchObject({ id: A, atProxy: 'through' })
+    expect(source.states()[1]).not.toHaveProperty('atProxy')
+    r.values['network.tunnel.everywhere'] = true
+    r.values['network.tunnel.nodes'] = true
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through Nym/)
+  })
+
   it('tells the nodes\' cards which tunnel carries them while the whole browser and the nodes are on it, and redraws when that setting moves', () => {
     const r = rig()
     r.run()

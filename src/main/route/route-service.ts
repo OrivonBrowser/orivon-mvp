@@ -249,7 +249,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     // A tunnel is not carried by the route it carries: ending its sockets when that route moves would take down the tunnel the person has just chosen.
     const stayed = settleDirect(reached)
     const affected = (principal: string): boolean => reached(principal) && !stayed(principal)
-    options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
+    options.integrationBroker?.()?.revokeIntegrations(affected, 'route-moved').catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
     // The whole browser going onto a tunnel puts the nodes' hosts on it too, when they follow the shared identity: a call one began while it left directly carries no tunnel (`nodesSettingMoved`), so it ends with every
     // other running node host, not only if it holds a call handed for a tunnel. The same when the tunnel the nodes follow goes to another one: a call a node's host began keeps the tunnel it was handed, which the person
     // has left, and a call it makes on its own behalf holds nothing. Any other move of the shared identity (an address of the tunnel, read for each connection) leaves a node where it was.
@@ -266,7 +266,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
    */
   const proxyDecidesNodes = (): boolean => everywhere() && !nodesFollow()
   const endNodeSockets = (): void => {
-    options.integrationBroker?.()?.revokeIntegrations(isNodeHost).catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
+    options.integrationBroker?.()?.revokeIntegrations(isNodeHost, 'route-moved').catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
   }
   /**
    * The route of the nodes' hosts moved without the shared identity's: their sockets end, each holds the route it was opened on, and so do the hosts that hold a call for a tunnel, when the move is one of the route

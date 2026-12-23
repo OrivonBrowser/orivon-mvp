@@ -9,10 +9,10 @@ export type FoundRefusal = 'found-proxy' | 'found-tunnel' | 'found-off'
 
 /**
  * Why a load was cancelled: a `FoundRefusal`; `would-see`, its name is one the verifier serves and the session's proxy would carry it; `unsure`, the
- * session did not say which proxy it would use; `plain`, its name is one the verifier serves and it asked for plain http; `sign-in`, its name is
- * on the integration path and the computer's proxy asks for a sign-in that Orivon cannot pass on.
+ * session did not say which proxy it would use; `unasked`, it was not asked, since the system's settings may run a script; `plain`, its name is one the verifier serves and it asked for plain http; `sign-in`, its name is
+ * on the integration path and the computer's proxy asks for a sign-in that Orivon cannot pass on; `untold`, its name is on the integration path and nothing could be told yet of the system's proxy settings.
  */
-export type LoadRefusal = FoundRefusal | 'would-see' | 'unsure' | 'plain' | 'sign-in'
+export type LoadRefusal = FoundRefusal | 'would-see' | 'unsure' | 'plain' | 'sign-in' | 'untold' | 'unasked'
 
 /** What the sheet over a tab needs to tell a cancelled load from any other failed one. */
 export interface LoadRefusals<Reason extends string = LoadRefusal> {

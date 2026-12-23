@@ -20,7 +20,8 @@ vi.mock('../host-proxy.js', () => ({
   tunnelFront: vi.fn(async (): Promise<{ port: number } | undefined> => undefined),
   ccipDirectFor: async () => false,
   recordHttpDirectFor: vi.fn(async () => false),
-  tunnelProfileFronts: async () => ({})
+  tunnelProfileFronts: async () => ({}),
+  proxyAsksNow: () => ({})
 }))
 vi.mock('../test-seam.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../test-seam.js')>(), ethTestSeam: vi.fn(() => undefined) }))
 

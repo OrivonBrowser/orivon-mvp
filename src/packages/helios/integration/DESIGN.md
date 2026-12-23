@@ -69,3 +69,7 @@ What it costs and what it does, on one connection to the default servers, Linux 
 The price of the pieces is on a wide range with few logs: each waits for the slowest request of its own, so on Gnosis Chain it takes 0.7 to 2.1 s longer, and on Ethereum the difference is inside the servers' own variation.
 The table is of pieces alone; the single request spares a stretch no log is named in. A range that is quiet at first and dense after is the limit: its next piece can be as wide as the last four times over, up to 256 blocks,
 and 256 dense blocks take about 97 s on Ethereum, so the call ends at its deadline there. A log left out of an answer is seen by no one, here or in the client: logs are proven present, never complete.
+
+**A sign-in to the system's proxy ends a wait however recent it is** (`asked.ts`, `chain-source.ts`). A person asking again ends the
+wait after a failed checkpoint fetch at most once in ten seconds, which protects the servers; an attempt the proxy refused never
+reached them, so the next start after a sign-in fetches at once, and a client that had failed to start is told to try again.

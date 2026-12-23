@@ -19,6 +19,7 @@ import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
 import { bindGrantFor, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
+import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 import type {
   AcceptedSecureDialed, CreateBrokerOptions, DialedSocket, FailableSecureTcpServer, ListenedSecureServer
 } from '../broker-contracts.js'
@@ -34,6 +35,8 @@ export interface ListenOptions {
   readonly listeners: ListenerRegistry
   /** ./net.ts's own wrapper, shared so an accepted connection gets the same handle-table escape hatches a dialled one does (Rule 3). */
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
+  /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
+  readonly ways?: IntegrationWays | undefined
 }
 
 /** What a listener `deps` opened: both `ListenedServer` and `ListenedSecureServer` fit, as `S` is what each connection is. */
@@ -54,7 +57,7 @@ export interface Listeners {
   readonly listenSecure: (origin: string, opts: SecureListenOptions) => Promise<FailableSecureTcpServer>
 }
 
-export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket }: ListenOptions): Listeners {
+export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket, ways }: ListenOptions): Listeners {
   /**
    * `checkBind` is shared with `udpBind` (./net-udp.ts) -- its own header has
    * always anticipated a second caller (policy/bind.ts). What differs from
@@ -84,6 +87,8 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const route = deps.routeFor?.(key)
     const routed = route !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
+    const own = !routed && ways?.carries(key) === true ? ways : undefined
+    const since = own?.now()
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
     // A port Orivon's own listeners hold, the port kept closed, or a listener of another principal holds is taken, to the adapter's bind loop, as one another program holds is: nothing is listened on there.
     // A port an integration's declaration lists and nothing has opened is not taken: a declaration holds nothing for a bind. Every check below runs for a taken port as for any other.
@@ -92,8 +97,10 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
       try {
-        // T20, as `udpBind`'s own check (./net-udp.ts).
-        if (!routed && await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)) {
+        // T20, as `udpBind`'s own check (./net-udp.ts). A listener on loopback is reached from this computer alone, so an
+        // integration, whose connections go the system's own way, may hold one behind a proxy: a node serves its reads there.
+        const behindProxy = async (): Promise<boolean> => own === undefined ? await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) : scope === 'network' && await own.behindProxy()
+        if (!routed && await behindProxy()) {
           throw fail('denied', 'a system proxy is configured; tcp.listen refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
@@ -152,6 +159,8 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       })
       forgets.push(listeners.add(key, listened.localPort, () => { handleTable.fail(key, entry.id, 'denied') }))
       if (track !== undefined) forgets.push(track(listened, scope))
+      // One the network reaches was opened because no proxy applied: it goes when one appears, and what listens on loopback stays.
+      if (own !== undefined && since !== undefined && scope === 'network') own.keep({ closed: entry.closed, end: () => { handleTable.fail(key, entry.id, 'unreachable') } }, since)
 
       // `highWaterMark: 0`: handle-contracts.md's "TcpServer" section --
       // "the broker never pre-accepts a connection the app has not asked for

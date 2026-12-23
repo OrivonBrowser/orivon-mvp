@@ -7,10 +7,12 @@ import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
 import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
-import { BOOTSTRAP_SEGMENT, CheckpointFetcher, MalformedAnswer, NotFoundAnswer, RateLimited, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
+import { BOOTSTRAP_SEGMENT, CheckpointFetcher, CutShort, MalformedAnswer, NotFoundAnswer, RateLimited, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
 import type { BeaconGet, FetchOutcome, FetchProblem, ToldSilence } from './checkpoint-fetch.js'
 import { readClocks } from './light-client/clock.js'
 import type { ClockLead } from './light-client/clock.js'
+import { CUT_SHORT_REASON } from './light-client/helios-errors.js'
+import { BEACON_SILENCE_MS } from './light-client/pace.js'
 import { problemOf } from './light-client/rpc-failover.js'
 import { outcomeOf } from './light-client/server-tally.js'
 import type { ServerOutcome } from './light-client/server-tally.js'
@@ -48,9 +50,10 @@ const SHIPPED: Readonly<Record<EthereumNetwork, Checkpoint>> = {
   hoodi: parseCheckpoint(hoodiShipped) as Checkpoint
 }
 
-/** How long a beacon server found unreachable is held back: past it, one start pays for finding it so again. */
+/** How long a beacon server found unreachable is held back, and one that cut an answer short is asked only for short ones: past it, one start pays for finding it so again. */
 export const SILENT_BEACON_MS = 60 * 60_000
 const SILENT_BEACON_KEY = 'silent-beacon'
+const CUT_BEACON_KEY = 'cut-beacon'
 
 /** Where the newest checkpoint a network's client reported is kept, and what was lately found of a beacon server. */
 export interface CheckpointStore {
@@ -60,31 +63,42 @@ export interface CheckpointStore {
   readonly beaconSilent: (server: string, now?: number) => boolean
   /** Remembers that `server` could not be reached, or forgets it. Only a server's address and the time are kept, and a storage that refuses is no error. */
   readonly saveBeaconSilent: (server: string, silent: boolean, now?: number) => void
+  /** Whether `server` was found to stop part way through a long answer within the last `SILENT_BEACON_MS`. */
+  readonly beaconCut: (server: string, now?: number) => boolean
+  /** Remembers that it was. Nothing takes it back but time: a short answer from it says nothing of a long one. */
+  readonly saveBeaconCut: (server: string, now?: number) => void
 }
 
 const keyOf = (network: EthereumNetwork): string => `checkpoint-${network}`
 
 export function storedCheckpoints (storage: Pick<Storage, 'getItem' | 'setItem'>): CheckpointStore {
-  const silent = (): { server?: unknown, at?: unknown } | null => {
+  /** What was found of a beacon server and is kept under `key`. */
+  const found = (key: string): { server?: unknown, at?: unknown } | null => {
     try {
-      return JSON.parse(storage.getItem(SILENT_BEACON_KEY) ?? 'null') as { server?: unknown, at?: unknown } | null
+      return JSON.parse(storage.getItem(key) ?? 'null') as { server?: unknown, at?: unknown } | null
     } catch {
       return null
     }
   }
+  const lately = (key: string, server: string, now: number): boolean => {
+    const kept = found(key)
+    return kept?.server === server && typeof kept.at === 'number' && now >= kept.at && now - kept.at < SILENT_BEACON_MS
+  }
+  const keep = (key: string, value: { readonly server: string, readonly at: number } | null): void => {
+    try {
+      storage.setItem(key, JSON.stringify(value))
+    } catch {
+      // A full or refused storage only costs the next start the wait.
+    }
+  }
   return {
-    beaconSilent: (server, now = Date.now()) => {
-      const kept = silent()
-      return kept?.server === server && typeof kept.at === 'number' && now >= kept.at && now - kept.at < SILENT_BEACON_MS
-    },
+    beaconSilent: (server, now = Date.now()) => lately(SILENT_BEACON_KEY, server, now),
     saveBeaconSilent: (server, isSilent, now = Date.now()) => {
-      try {
-        if (isSilent) storage.setItem(SILENT_BEACON_KEY, JSON.stringify({ server, at: now }))
-        else if (silent()?.server === server) storage.setItem(SILENT_BEACON_KEY, 'null')
-      } catch {
-        // A full or refused storage only costs the next start the wait.
-      }
+      if (isSilent) keep(SILENT_BEACON_KEY, { server, at: now })
+      else if (found(SILENT_BEACON_KEY)?.server === server) keep(SILENT_BEACON_KEY, null)
     },
+    beaconCut: (server, now = Date.now()) => lately(CUT_BEACON_KEY, server, now),
+    saveBeaconCut: (server, now = Date.now()) => { keep(CUT_BEACON_KEY, { server, at: now }) },
     read: (network) => {
       try {
         const text = storage.getItem(keyOf(network))
@@ -108,6 +122,11 @@ export function storedCheckpoints (storage: Pick<Storage, 'getItem' | 'setItem'>
  * spends several seconds on the name lookup, the handshakes and their retransmissions before the answer starts. A silent server does not cost this long when others agree.
  */
 const BEACON_TIMEOUT_MS = 15_000
+/**
+ * How long an answer that has begun may send nothing more before it is given up on, whatever is left of its time: the light client's own limit. Some networks let a connection bring in
+ * about 16 kB and then nothing.
+ */
+const BODY_SILENCE_MS = BEACON_SILENCE_MS
 const MAX_ANSWER_BYTES = 64 * 1024
 const MAX_BOOTSTRAP_BYTES = 512 * 1024
 
@@ -117,9 +136,34 @@ function retryAfterMs (header: string | null): number | undefined {
   return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined
 }
 
-/** A GET of a beacon server's JSON, through the page's `fetch`: a 404 is an answer, and a body too large to be what was asked for is refused. `heard` is told the answer's `Date`. */
+/** The body as text, at most `limit` bytes of it. Rejects with `CutShort` when it stops part way; `arriving` is told each time more of it is in. Exported for its test. */
+export async function readCapped (response: Response, limit: number, arriving?: () => void, shown = 'the server', silenceMs = BODY_SILENCE_MS): Promise<string> {
+  if (response.body === null) return ''
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  let size = 0
+  for (;;) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stopped = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new CutShort(`${shown} stopped part way through its answer, after ${String(size)} bytes`)) }, silenceMs) })
+    const { done, value } = await Promise.race([reader.read(), stopped]).catch((error: unknown) => {
+      reader.cancel().catch(() => {})
+      throw error
+    }).finally(() => { clearTimeout(timer) })
+    if (done) return text + decoder.decode()
+    arriving?.()
+    size += value.byteLength
+    if (size > limit) {
+      reader.cancel().catch(() => {})
+      throw new MalformedAnswer('the answer is larger than a header can be')
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+}
+
+/** A GET of a beacon server's JSON, through the page's `fetch`: a 404 is an answer, and a body too large to be what was asked for, or one that stops part way, is refused. `heard` is told the answer's `Date`, `arriving` each time more of its body is in. */
 export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<Response>): BeaconGet {
-  return async (url, heard) => {
+  return async (url, heard, arriving) => {
     const sentAt = Date.now()
     // A cached answer would carry the time it was made, not the server's time now.
     const response = await fetch(url, { headers: { accept: 'application/json' }, cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(BEACON_TIMEOUT_MS) })
@@ -132,11 +176,9 @@ export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<
     // A checkpoint server says 500 "block not found" for a slot it has no block for.
     if (response.status === 500 && url.endsWith('/root') && (await response.text()).slice(0, MAX_ANSWER_BYTES).includes('block not found')) throw new NotFoundAnswer(`${shown} has no block there`)
     if (!response.ok) throw new Error(`${shown} answered ${String(response.status)}`)
-    const limit = url.includes(BOOTSTRAP_SEGMENT) ? MAX_BOOTSTRAP_BYTES : MAX_ANSWER_BYTES
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    if (bytes.byteLength > limit) throw new MalformedAnswer('the answer is larger than a header can be')
+    const text = await readCapped(response, url.includes(BOOTSTRAP_SEGMENT) ? MAX_BOOTSTRAP_BYTES : MAX_ANSWER_BYTES, arriving, shown)
     try {
-      return JSON.parse(new TextDecoder().decode(bytes)) as unknown
+      return JSON.parse(text) as unknown
     } catch {
       throw new MalformedAnswer(`${shown} did not answer with JSON`)
     }
@@ -145,16 +187,17 @@ export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<
 
 /** A 404 or a body that does not read is still an answer; an error status is a refusal. */
 function beaconOutcome (error: unknown): ServerOutcome {
+  if (error instanceof CutShort) return 'cut'
   if (error instanceof NotFoundAnswer || error instanceof MalformedAnswer) return 'answered'
   return error instanceof Error && / answered \d+$/.test(error.message) ? 'refused' : outcomeOf(problemOf(error))
 }
 
 /** `get`, telling `heard` how each request ended by the place in `listed` of the server it asked. */
 export function countedCheckpointGet (get: BeaconGet, listed: readonly string[], heard: CheckpointDeps['heard']): BeaconGet {
-  return async (url, told) => {
+  return async (url, told, arriving) => {
     const place = listed.findIndex((server) => url.startsWith(`${server}/`)) + 1
     try {
-      const body = await get(url, told)
+      const body = await get(url, told, arriving)
       if (place > 0) heard?.(place, 'answered')
       return body
     } catch (error) {
@@ -208,6 +251,8 @@ export interface Checkpoints {
   readonly silent?: () => readonly ToldSilence[]
   /** The computer is back online: the wait after a failed fetch ends, unless an attempt began moments ago. */
   readonly hurry?: () => void
+  /** The person signed in to the system's proxy: the wait after a failed fetch ends however recent it was, since what refused it was not the servers. */
+  readonly proxyAnswers?: () => void
   /** The lead the last beacon servers' time gave for this computer's clock, 0 when the clock is right or nothing was measured. */
   readonly clockLeadMs?: () => number
 }
@@ -256,7 +301,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
       chain,
       unserved,
       rootOnly,
-      laggards: new Set(remembered && store.beaconSilent(servers.consensusRpc) ? [servers.consensusRpc] : []),
+      laggards: new Set(remembered && (store.beaconSilent(servers.consensusRpc) || store.beaconCut(servers.consensusRpc)) ? [servers.consensusRpc] : []),
       bootstrapFallbacks: servers.consensusFallbackRpcs ?? [],
       // The light client's other servers, asked the time when a lead past a day needs a third operator.
       otherClocks: async (beacons) => {
@@ -276,6 +321,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
       return { problem: found.problem }
     }
     if (remembered) {
+      if (found.silent?.some(({ server, problem }) => server === servers.consensusRpc && problem === 'cut-short') === true) store.saveBeaconCut(servers.consensusRpc)
       if (found.checkpoint.servers.includes(servers.consensusRpc)) store.saveBeaconSilent(servers.consensusRpc, false)
       else if (found.silent?.some(({ server, problem }) => server === servers.consensusRpc && problem === 'unreachable') === true) store.saveBeaconSilent(servers.consensusRpc, true)
     }
@@ -325,6 +371,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
     note,
     silent: () => lastSilent,
     hurry: () => { fetcher.hurry() },
+    proxyAnswers: () => { fetcher.reset() },
     clockLeadMs: () => leadMs(),
     reading: () => {
       forgetSetClock()
@@ -362,6 +409,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
       if (fresh?.ok === true) return (startedFrom = fresh.checkpoint.root)
       if (fetcher.lastProblem() === 'wrong-date') throw new ResolutionError('unavailable', wrongDateReason(new Date(now())))
       if (fetcher.lastProblem() === 'certificate-refused') throw new ResolutionError('unavailable', UNTRUSTED_REASON)
+      if (fetcher.lastProblem() === 'cut-short') throw new ResolutionError('unavailable', CUT_SHORT_REASON)
       const off = fetcher.lastProblem() === 'clock-off'
       throw new ResolutionError('unavailable', off ? "this computer's clock is too far off the servers' for a checkpoint to be dated: set the date and time in the system's settings" : choice.problem === 'clock-behind' ? "this computer's clock is behind the chain's checkpoint" : `no recent ${chain.name} checkpoint could be had`)
     }

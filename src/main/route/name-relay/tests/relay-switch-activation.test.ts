@@ -54,6 +54,11 @@ describe('no proxy in the settings', () => {
     expect(activation(facts({ mirror: status({ mode: 'unknown', reason: 'starting' }), answers: undefined }))).toBe('keep')
   })
 
+  it('keeps what it is doing when the ordinary addresses go direct now and nobody has read the settings since', () => {
+    expect(activation(facts({ mirror: status({ mode: 'unknown', reason: 'starting' }), answers: ['DIRECT', 'DIRECT'] }))).toBe('keep')
+    expect(activation(facts({ mirror: status({ mode: 'unknown', reason: 'starting' }), answers: ['PROXY a:1', 'DIRECT'] }))).toBe('on')
+  })
+
   it('is off for a computer whose settings were never read and whose environment names nothing', () => {
     expect(activation(facts({ mirror: status({ source: 'environment', mode: 'unknown', reason: 'no-reader' }), answers: undefined }))).toBe('off')
   })

@@ -24,6 +24,8 @@ export interface World {
   /** How many times the check session was set to a config, and the settings were read. */
   checks: number
   reads: number
+  /** A read waits for this before it ends, and gives the settings as they were when it began. */
+  readGate?: Promise<void> | undefined
   bridgePort: number | undefined
   fetched: boolean
   applied: SystemProxyConfig[]
@@ -41,7 +43,12 @@ export function setup (settings: SystemSettings, options: { source?: SettingsSou
   const mirror = createProxyMirror({
     source: options.source ?? 'gnome',
     environment: options.environment ?? {},
-    read: async () => { world.reads += 1; return world.settings },
+    read: async () => {
+      world.reads += 1
+      const found = world.settings
+      if (world.readGate !== undefined) await world.readGate
+      return found
+    },
     fetchScript: async () => {
       if (!world.fetched) throw new Error('no script')
       return 'function FindProxyForURL() { return "DIRECT" }'

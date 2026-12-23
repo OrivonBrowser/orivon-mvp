@@ -377,3 +377,34 @@ describe('the servers the IPFS row reaches', () => {
     expect(reached.every((path) => path.startsWith('/'))).toBe(true)
   })
 })
+
+describe('what a site\'s own rules answer through the IPFS row', () => {
+  async function mounted (redirects: string) {
+    const site = await buildDag({ _redirects: redirects, 'index.html': 'home', '404.html': 'own missing page' })
+    const { row, gw } = rowOver(site.blocks)
+    gw.missing.delete(GATEWAY)
+    const { mountId } = await row.mount(contextOf(AS_NODE), 'ipfs', site.root.toString(), 'partition-a') as { mountId: string }
+    return async (path: string, query = '') => await row.read(contextOf(), mountId, path, query, 0, 1000) as { status: number, headers: Array<{ name: string, value: string }>, size: number, bytes: Uint8Array }
+  }
+
+  it('redirects, with the person\'s query over the rule\'s', async () => {
+    const read = await mounted('/old /new?b=rule&a=rule 302\n')
+    expect(await read('/old', 'a=mine&c=3')).toMatchObject({ status: 302, size: 0, headers: [{ name: 'location', value: '/new?b=rule&a=mine&c=3' }] })
+  })
+
+  it('sends the page a rule names with its status, and serves a rewrite at the address asked', async () => {
+    const read = await mounted('/gone /404.html 410\n/swap /404.html 200\n')
+    const gone = await read('/gone')
+    expect([gone.status, text(gone.bytes)]).toEqual([410, 'own missing page'])
+    const swap = await read('/swap')
+    expect([swap.status, text(swap.bytes)]).toEqual([200, 'own missing page'])
+  })
+
+  it('answers 500 with the line when the site\'s file does not read, as a page of its own', async () => {
+    const read = await mounted('nonsense\n')
+    const broken = await read('/missing')
+    expect(broken.status).toBe(500)
+    expect(text(broken.bytes)).toContain('This site has a mistake in it')
+    expect(text(broken.bytes)).toContain('line 1')
+  })
+})

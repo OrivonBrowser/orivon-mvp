@@ -57,3 +57,5 @@ An integration's reader leaves by main, so no fetch of the host's tells the tunn
 **A call whose content still arrives is made again** ([`moving-call.ts`](moving-call.ts)): the one rule for every call that loads a mount, the mount of a source that runs as a page and the mount and reads of
 the row of a scheme. Lines that arrive move the mount's deadline, a call that runs out of its time while they do is asked again (whoever answers keeps what it verified for the partition), and a silent one is not.
 A new kind of such call goes through it.
+
+**The host's own lookup for a CCIP-Read check, while a proxy applies, is [`proxied-addresses.ts`](proxied-addresses.ts)'s.** This computer's resolver, and where that has no answer (a network whose one way out is the proxy gives it none for a public name) DNS-over-HTTPS asked through the same proxy. An address of the network's own that this computer resolves still refuses the host.

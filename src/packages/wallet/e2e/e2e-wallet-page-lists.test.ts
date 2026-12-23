@@ -196,7 +196,9 @@ it('lists a signature and a rejection at orivon://wallet/activity, newest first,
   expect(await page.locator('.side-item[aria-current="page"]').textContent()).toBe('Activity')
   await page.locator('.atable.log tbody tr').nth(2).waitFor()
   const rows = await page.locator('.atable.log tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.children, (cell) => cell.textContent ?? '')))
-  expect(rows.map((cells) => cells.slice(2))).toEqual([[WALLET_ACCOUNT_NAME, 'Sign a message', 'Signed'], [WALLET_ACCOUNT_NAME, 'Sign a message', 'Rejected'], [WALLET_ACCOUNT_NAME, 'Sign a message', 'Signed']])
+  // The words of a line are the Crypto's, so it is named before them; its name holds the browser's, so it is said to be its own.
+  const what = 'Orivon Ethereum (as it names itself): Sign a message'
+  expect(rows.map((cells) => cells.slice(2))).toEqual([[WALLET_ACCOUNT_NAME, what, 'Signed'], [WALLET_ACCOUNT_NAME, what, 'Rejected'], [WALLET_ACCOUNT_NAME, what, 'Signed']])
   expect(rows[0]?.[1]).toContain(second.origin.replace('http://', ''))
   expect(rows[1]?.[1]).toContain(first.origin.replace('http://', ''))
   expect(await page.locator('.atable.log th').allTextContents()).toEqual(['Time', 'Site', 'Account', 'What', 'Result'])

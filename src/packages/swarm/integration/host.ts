@@ -123,12 +123,16 @@ const chainReporter = createChainReporter()
 const clock = createPageClock(async (path) => await fetch(path))
 clock.watch()
 
+/** What keeps the node that runs from serving, as it last said. */
+let standstill: string | undefined
+
 const lifecycle = createNodeLifecycle({
   start: tracked(facts, async () => {
     // A port another program held when the page loaded may be free now: the node takes it, or fails saying which port is not its own.
     await api.ensure()
     await beforeNodeStarts(earlier, (words) => surface.unsent(words))
-    const { secret, address } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
+    const { secret, address, setAside } = await keptKeyFor(store, await keySecretOf(surface.secrets, cipher))
+    if (setAside === true) console.warn('[orivon][swarm-node] the key the node kept could not be opened; it is kept beside the new one the node made')
     // The key the node starts with: a kept password whose keystore could not be made ready starts it for this run only.
     chainReporter.keyed(secret.kept)
     await clock.refresh()
@@ -150,6 +154,10 @@ const lifecycle = createNodeLifecycle({
       onState: (state) => {
         if (state.state === 'failed') { surface.condition('node', state.reason.slice(0, 80)); facts.failed(state.reason) }
         else surface.condition('node')
+        // The node goes on trying, so this is no failure of it: its card's page says it, a read that got no answer says it, and so does the log a report carries.
+        standstill = state.state === 'starting' ? state.reason : undefined
+        if (standstill !== undefined) console.warn(`[orivon][swarm-node] ${standstill}`)
+        if (state.state === 'starting' && lifecycle.running()) facts.running(standstill)
         if (state.state === 'off') facts.stopped()
       }
     })
@@ -167,10 +175,10 @@ const lifecycle = createNodeLifecycle({
 const log = (line: string): void => { console.warn(line) }
 // No more than six reads are open to the node at once, as the page's own `fetch` was held to: each is a connection of the page and an accepted one of the node's listener, and both count against the sockets the declaration grants.
 const reader = createReader({ fetch: nodeFetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), kept: createKeptStore('swarm-kept'), log, limits: { perEndpointConcurrency: 6 } })
-const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
+const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable, standstill: () => standstill })
 surface.provide('SWARM_0_1', { get })
 // The third code adds the newest update of a feed, read through the node for each call.
-const feedGet = createFeedGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable })
+const feedGet = createFeedGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, limit: surface.limit, unavailable: surface.unavailable, standstill: () => standstill })
 
 // The fourth code: reads as the third, and the publish and keep groups. A folder is staged in this page's memory for the space of the site that sends it and never written to disk.
 useErrorMakers({ refusal: (reason) => surface.refusal(reason), unavailable: (words) => surface.unavailable(words), limit: (words) => surface.limit(words, words), unsent: (words) => surface.unsent(words) })

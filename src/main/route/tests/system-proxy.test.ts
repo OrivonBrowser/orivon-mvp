@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
-import { SNAPSHOT_ASK_TIMEOUT_MS, SNAPSHOT_TTL_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
+import { SNAPSHOT_ASK_TIMEOUT_MS, SNAPSHOT_TTL_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemOnlySession, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
 
@@ -139,6 +139,19 @@ describe('the question about a name under a found domain', () => {
     setSystemProxyProbe(ordinary)
     for (const url of ['https://shop.tunnelled/', 'https://SHOP.Tunnelled.:8443/', 'http://a.b.tunnelled/', 'https://x.hushed/']) await systemProxyForApp(url)
     expect(ordinary.mock.calls.map(([url]) => url).sort()).toEqual(['http://192.0.2.1/', 'https://192.0.2.1/', 'https://192.0.2.1/', 'https://192.0.2.1:8443/'])
+  })
+
+  it('leaves no session for a request of Orivon\'s own that names it, nor for a name on the integration path, and one for any other host', async () => {
+    await open({ domain: '.tunnelled', state: 'on' }, { domain: '.hushed', state: 'off' })
+    const only = { id: 'follows the system' } as never
+    setSystemProxyProbe(async () => 'DIRECT', () => only)
+    NAME_ROUTER.setGroups([{ key: '.foo', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    try {
+      expect(['https://shop.tunnelled/', 'https://x.hushed/', 'https://name.foo/', 'https://name.foo./'].map(systemOnlySession)).toEqual([undefined, undefined, undefined, undefined])
+      expect(systemOnlySession('https://shop.example/')).toBe(only)
+    } finally {
+      NAME_ROUTER.setGroups([])
+    }
   })
 
   it('is asked about the name for every other host, and for any asker but an app\'s call', async () => {

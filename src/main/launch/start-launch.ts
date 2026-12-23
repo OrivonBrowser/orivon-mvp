@@ -16,6 +16,7 @@ import { forceSettingsFile, heldSettings } from '../settings/settings-file.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
 import { createPrivateDir, markPrivate, privateDirAt, removePrivateDir } from './private-session.js'
 import { holdsTunnel } from './private-tunnel.js'
+import { canWrite } from './unwritable-profile.js'
 import { ProfileStore } from './profile-store.js'
 import type { PeerSource } from './peer-spawn.js'
 
@@ -58,7 +59,7 @@ export function takeSourceIdentity (app: Pick<LaunchApp, 'isPackaged' | 'setName
 }
 
 /** Null when this process is not to go on: a launch that could not be understood, or a profile that is already open. */
-export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJS.ProcessEnv = process.env, execPath = process.execPath, tmp = tmpdir()): Runtime | null {
+export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJS.ProcessEnv = process.env, execPath = process.execPath, tmp = tmpdir(), cannotWrite: (dir: string) => void = () => { app.exit(2) }): Runtime | null {
   takeSourceIdentity(app)
   const home = app.getPath('userData')
   const fail = (problem: string): null => {
@@ -120,7 +121,9 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
   if (launch.kind !== 'private') {
     const request = requestFromArgv(argv, app.isPackaged)
     if (!app.requestSingleInstanceLock(launchData(request))) {
-      app.exit(0)
+      // The lock is a file in the profile: one that cannot be made at all looks the same as another browser holding it.
+      if (canWrite(dir)) app.exit(0)
+      else cannotWrite(dir)
       return null
     }
     if (request.kind === 'private') {

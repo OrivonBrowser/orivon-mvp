@@ -18,22 +18,26 @@ export interface LoadErrorView {
   readonly title: string
   readonly body: string
   readonly address: string
+  /** That the page is loaded again by itself, where it is; else empty. */
+  readonly note: string
   /** Chromium's short name for the error, or empty. */
   readonly name: string
   /** Offers "Report this problem": the failure may be Orivon's and is noted, so a report can be about it. */
   readonly canReport: boolean
 }
 
-function asPayload (payload: unknown): { code: number, name: string, refusal: LoadRefusal | undefined, url: string, relay: RefusalWord | undefined, bridge: BridgeSheetWord | undefined } | undefined {
+function asPayload (payload: unknown): { code: number, name: string, refusal: LoadRefusal | undefined, url: string, relay: RefusalWord | undefined, bridge: BridgeSheetWord | undefined, again: boolean } | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
-  const { code, name, refusal, url, relay, bridge } = payload as { code?: unknown, name?: unknown, refusal?: unknown, url?: unknown, relay?: unknown, bridge?: unknown }
+  const { code, name, refusal, url, relay, bridge, again } = payload as { code?: unknown, name?: unknown, refusal?: unknown, url?: unknown, relay?: unknown, bridge?: unknown, again?: unknown }
   if (typeof code !== 'number' || !Number.isInteger(code) || code >= 0 || (name !== '' && !isErrorName(name))) return undefined
-  return { code, name, refusal: isLoadRefusal(refusal) ? refusal : undefined, url: typeof url === 'string' ? url : '', relay: isRefusalWord(relay) ? relay : undefined, bridge: isBridgeSheetWord(bridge) ? bridge : undefined }
+  return { code, name, refusal: isLoadRefusal(refusal) ? refusal : undefined, url: typeof url === 'string' ? url : '', relay: isRefusalWord(relay) ? relay : undefined, bridge: isBridgeSheetWord(bridge) ? bridge : undefined, again: again === true }
 }
 
 /** The one command the sheet takes besides Try again. */
 const isCommand = (command: unknown, type: 'retry' | 'report'): boolean =>
   typeof command === 'object' && command !== null && (command as { type?: unknown }).type === type && Object.keys(command).length === 1
+
+const TRIES_AGAIN = 'Orivon tries again by itself.'
 
 export const loadErrorOverlay: OverlayDef = {
   name: LOAD_ERROR_OVERLAY,
@@ -63,7 +67,7 @@ export const loadErrorOverlay: OverlayDef = {
         const relay = asked.relay === undefined ? undefined : { word: asked.relay, provider: providerName(currentNameRelayStatus().provider) }
         const text = loadErrorText(asked.code, asked.refusal, relay, asked.bridge, foundDomainOfUrl(asked.url))
         if (mayBeOrivonsFailure(asked)) problem = noted.once(`${tabId ?? ''} ${String(asked.code)} ${asked.url}`, () => noteProblem(loadErrorProblem(text, asked)))
-        return { ...text, address: address.slice(0, ADDRESS_LIMIT), name: asked.name, canReport: problem !== undefined }
+        return { ...text, address: address.slice(0, ADDRESS_LIMIT), note: asked.again ? TRIES_AGAIN : '', name: asked.name, canReport: problem !== undefined }
       },
       request: (command) => {
         const id = tabId

@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRelayCallers } from '../../route/name-relay/pinned-endpoint.js'
 import type { PinnedEndpoint } from '../../route/name-relay/pinned-endpoint.js'
 import { RelayRefusal } from '../../route/name-relay/relay-failures.js'
-import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../route/name-relay/tests/upstream-fixtures.test-helpers.js'
-import type { ConnectProxy } from '../../route/name-relay/tests/upstream-fixtures.test-helpers.js'
+import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
+import type { ConnectProxy } from '../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 
 const { madeSessions } = vi.hoisted(() => ({ madeSessions: [] as Array<{ partition: string, setProxy: ReturnType<typeof vi.fn>, setSpellCheckerEnabled: ReturnType<typeof vi.fn>, setSpellCheckerLanguages: ReturnType<typeof vi.fn> }> }))
 vi.mock('electron', () => ({

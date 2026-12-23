@@ -378,6 +378,7 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
       ok: true,
       facts: { headline: `Send ${String(steps)} transactions in a row`, rows: [{ label: 'Chain', value: chain }, { label: 'Steps', value: String(steps) }, { label: 'Nonces', value: steps === 1 ? String(first) : `${String(first)} to ${String(first + steps - 1)}` }], chips: [] },
       risk: 5,
+      network: { title: 'Ethereum', coin: 'ETH' },
       soFar: JSON.stringify({ steps, chain, first })
     }
   },

@@ -83,6 +83,7 @@ describe('a setting whose composed script differs from Chromium\'s answers, wher
     await mirror.start()
     expect(mirror.config()).toEqual(BRIDGE)
     expect(mirror.status()).toMatchObject({ mode: 'manual', reason: 'disagrees', state: 'bridged', config: 'bridge', check: 'differs' })
+    expect(mirror.status().codeFree, 'no session is on the system\'s config to be asked').toBeUndefined()
     mirror.stop()
   })
 

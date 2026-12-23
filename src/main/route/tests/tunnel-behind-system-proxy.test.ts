@@ -1,11 +1,12 @@
 // A proxy of the system that comes while a tunnel runs: the tunnel's own connections were allowed when none applied, and would go on around it. Its sockets and its host end, so what it carried
-// stops, and its next connection is the broker's to refuse (T20).
+// stops, and its next connection goes the way the system sends it (T20).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { createRouteService } from '../route-service.js'
 import type { HostsEnded, RouteServiceOptions } from '../route-service.js'
 import { RouteStore } from '../route-store.js'
 import { SNAPSHOT_ASK_TIMEOUT_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyForApp } from '../system-proxy.js'
+import { WAY_ASK_MS, systemUsesProxy, systemWayTo } from '../system-ways.js'
 import { tunnelKeyOf } from '../tunnel-keys.js'
 
 const X = 'integration:https://x.example#tunnel'
@@ -69,7 +70,7 @@ describe('a tunnel whose own connections leave directly', () => {
     expect(stopped(X, Y)).toEqual({ hosts: [Y], sockets: [Y] })
   })
 
-  it('keeps running when one question about the proxy only runs into its limit, while a connection opened then is refused, and stops when the next one does too', async () => {
+  it('keeps running when one question about the proxy only runs into its limit, while nothing new is opened past a proxy, and stops when the next one does too', async () => {
     vi.useFakeTimers()
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -83,13 +84,19 @@ describe('a tunnel whose own connections leave directly', () => {
       await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
       expect(stopped(X, Y), 'no answer is no proxy that came').toEqual({ hosts: [], sockets: [] })
 
-      const opened = cachingProxyProbe(async (url) => await systemProxyForApp(url))('https://gateway.example:443/')
+      // What the broker asks before it opens anything new: for a site, for a datagram socket of an integration, and for one of its connections.
+      const site = cachingProxyProbe(async (url) => await systemProxyForApp(url))('https://gateway.example:443/')
+      const datagrams = systemUsesProxy()
+      const connection = systemWayTo('93.184.216.34', 443)
       await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS / 2)
-      await expect(opened, 'what the broker asks before it opens anything new').resolves.toBe(true)
+      await expect(site).resolves.toBe(true)
+      await expect(datagrams, 'no socket is bound').resolves.toBe(true)
       expect(stopped(X, Y)).toEqual({ hosts: [], sockets: [] })
 
       await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS / 2)
       expect(stopped(X, Y)).toEqual({ hosts: [X, Y], sockets: [X, Y] })
+      await vi.advanceTimersByTimeAsync(WAY_ASK_MS)
+      await expect(connection, 'no answer is never a direct connection').resolves.toEqual({ kind: 'refused' })
     } finally {
       quiet.mockRestore()
       vi.useRealTimers()

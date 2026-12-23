@@ -109,8 +109,8 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, rootDot: Record<string, string>, ordinarySessions: Record<string, string>, exempt: Record<string, string>, local: Record<string, string>, fromMain: string, refusals: string[], rootDotFetch: string, rootDotRefusals: string[], rootDotLog: NetLogFacts }
 
   beforeAll(async () => {
-    first = await startLoggingProxy()
-    second = await startLoggingProxy()
+    first = await startLoggingProxy({ content: rig.gateway })
+    second = await startLoggingProxy({ content: rig.gateway })
     serveOrdinary(first, 'ordinary via the first proxy')
     serveOrdinary(second, 'ordinary via the second proxy')
     desktop = computer.set(first.port)
@@ -236,7 +236,7 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings carry a manual proxy th
   let reported: Awaited<ReturnType<typeof reportedMirror>>
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('plain.eth', 'served by the proxy as plain.eth')
     // Chromium reads the settings in process; the program Orivon asks for them is not found.
     running = await launchShell({ ...desktopProxy(proxy.port).env, PATH: join(scratch, 'no-programs') })
@@ -302,8 +302,8 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', ()
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, ordinarySessions: Record<string, string>, suffixed: Record<string, Record<string, string>>, corp: Record<string, string>, fromMain: string, refusals: string[] }
 
   beforeAll(async () => {
-    first = await startLoggingProxy()
-    second = await startLoggingProxy()
+    first = await startLoggingProxy({ content: rig.gateway })
+    second = await startLoggingProxy({ content: rig.gateway })
     serveOrdinary(first, 'ordinary via the first proxy')
     serveOrdinary(second, 'ordinary via the second proxy')
     desktop = kdeProxy(mkdtempSync(join(scratch, 'kde-home-')), first.port, KDE_EXCEPTIONS)
@@ -409,7 +409,7 @@ describe.skipIf(!LINUX)('a computer whose KDE settings reverse the exceptions, w
   let reported: Awaited<ReturnType<typeof reportedMirror>>
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     // Only the hosts listed use the proxy, and the list names the .eth names.
     running = await launchShell(kdeProxy(mkdtempSync(join(scratch, 'kde-home-')), proxy.port, ['.eth', 'lan.test'], true).env)
     const { app, chrome } = running
@@ -445,7 +445,7 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy with
   let reported: Awaited<ReturnType<typeof reportedMirror>>
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     serveOrdinary(proxy, 'ordinary via the proxy')
     running = await launchShell(kdeProxy(mkdtempSync(join(scratch, 'kde-home-')), proxy.port, KDE_EXCEPTIONS_THE_COMPOSER_REFUSES).env)
     const { app, chrome } = running
@@ -512,8 +512,8 @@ describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry a manual prox
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, rootDot: Record<string, string>, ordinarySessions: Record<string, string>, listed: Record<string, string>, shipped: Record<string, string>, linkLocal: Record<string, string>, simple: Record<string, string>, fromMain: string, refusals: string[], rootDotFetch: string, rootDotRefusals: string[], rootDotLog: NetLogFacts }
 
   beforeAll(async () => {
-    first = await startLoggingProxy()
-    second = await startLoggingProxy()
+    first = await startLoggingProxy({ content: rig.gateway })
+    second = await startLoggingProxy({ content: rig.gateway })
     serveOrdinary(first, 'ordinary via the first proxy')
     serveOrdinary(second, 'ordinary via the second proxy')
     mac = macosProxy()

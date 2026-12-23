@@ -171,7 +171,8 @@ export async function netFetch (url: string, signal: AbortSignal, headers?: Requ
   }
   return await new Promise<FetchResponse>((resolve, reject) => {
     const request = net.request({ url, method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', ...(used === undefined ? {} : { session: used as Session }) })
-    request.on('login', (info, callback) => { answerRouteChallenge(info, callback) })
+    const asked = { url }
+    request.on('login', (info, callback) => { answerRouteChallenge(info, callback, asked) })
     for (const [name, value] of Object.entries(asOwnRead(url, headers))) request.setHeader(name, value)
     let hops = 0
     let settled = false

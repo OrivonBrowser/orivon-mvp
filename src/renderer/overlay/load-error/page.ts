@@ -12,8 +12,8 @@ const ADDRESS_FIT = 52
 
 export function isLoadErrorView (value: unknown): value is LoadErrorView {
   if (typeof value !== 'object' || value === null) return false
-  const { title, body, address, name, canReport } = value as Record<string, unknown>
-  return typeof title === 'string' && typeof body === 'string' && typeof address === 'string' && typeof name === 'string' && typeof canReport === 'boolean'
+  const { title, body, address, note, name, canReport } = value as Record<string, unknown>
+  return typeof title === 'string' && typeof body === 'string' && typeof address === 'string' && typeof note === 'string' && typeof name === 'string' && typeof canReport === 'boolean'
 }
 
 export type LoadErrorAction = 'report' | 'retry'
@@ -45,6 +45,7 @@ export const loadErrorPage: OverlayPage = {
           h('h1', { className: 'sheet-title', id: 'load-error-title' }, payload.title),
           ...(payload.address === '' ? [] : [h('p', { className: 'origin load-error-address', title: payload.address }, shortenMiddle(payload.address, ADDRESS_FIT))]),
           h('p', { className: 'load-error-text', id: 'load-error-text' }, payload.body),
+          ...(payload.note === '' ? [] : [h('p', { className: 'load-error-note' }, payload.note)]),
           ...(payload.name === '' ? [] : [h('p', { className: 'load-error-name' }, payload.name)]),
           h('div', { className: 'btn-row' }, ...buttons))
         buttons.at(-1)?.focus()

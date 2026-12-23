@@ -11,8 +11,8 @@ import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 /** What the status says of the config a pass chose, beside its reason. */
 export type ConfigFacts = Pick<MirrorStatus, 'config' | 'composedFrom' | 'check' | 'bytes'>
 
-/** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. `copy` is the system's own settings as a plain copy, for whoever reads the exceptions from it. `state` is given where it is not told by the config (the bridge). */
-export type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly facts: ConfigFacts, readonly copy?: SystemProxyConfig, readonly base?: ScriptBase, readonly state?: MirrorStatus['state'] } | 'kept'
+/** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. `copy` is the system's own settings as a plain copy, for whoever reads the exceptions from it. `state` is given where it is not told by the config (the bridge). `codeFree` says that both reads of a disagreement found manual settings with no search for a script. */
+export type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly facts: ConfigFacts, readonly copy?: SystemProxyConfig, readonly base?: ScriptBase, readonly state?: MirrorStatus['state'], readonly codeFree?: boolean } | 'kept'
 /** How a copy answered against Chromium's own: the same, otherwise, or a question that got no answer. */
 export type Verdict = 'agrees' | 'differs' | 'unanswered'
 
@@ -21,7 +21,7 @@ export interface ProxyMirrorDeps {
   /** What the sessions are set to where nothing is copied or composed, in place of `{ mode: 'system' }`, which reads the computer's setting: the proxy the start names, whose settings `read` gives and whose answers `systemAnswer` is asked of. */
   readonly fallback?: SystemProxyConfig
   /** Reads the settings, or undefined when this computer's cannot be read yet: the mirror then does nothing at all. Never rejects. */
-  readonly read: (() => Promise<SystemSettings>) | undefined
+  readonly read: ((patient?: boolean) => Promise<SystemSettings>) | undefined
   /** Nothing follows the system (a window held to a tunnel). */
   readonly held?: boolean
   /** The text of the proxy script at `url`, fetched direct; rejects when it cannot be. Without it, a script stays with the system. */
@@ -56,6 +56,8 @@ export interface MirrorPass {
   readonly status: MirrorStatus
   /** Chromium's own answer for each of `BASE_CANARIES`, in their order, as the pass asked it; `unanswered` for a question that got none. */
   readonly answers: readonly string[]
+  /** Moves when a read found other settings, or another text of the script they name. A failed read moves nothing. */
+  readonly revision: number
 }
 
 export interface ProxyMirror {
@@ -77,11 +79,15 @@ export interface ProxyMirror {
    */
   signIn: (connectionBased?: boolean) => void
   status: () => MirrorStatus
-  /** Calls `listener` at the end of every pass, including one that changed nothing, with what that pass saw. Returns the call that removes it. A listener that throws is skipped and the mirror goes on. */
+  /** Calls `listener` at the end of every pass, including one that changed nothing, with what that pass saw, and when Chromium's answers move between two or during one, with nothing told of the settings yet. Returns the call that removes it. A listener that throws is skipped and the mirror goes on. */
   onPass: (listener: (pass: MirrorPass) => void) => () => void
   /** Reads once (bounded), then keeps reading. Resolves with nothing read at all when this computer's settings cannot be read yet. */
   start: () => Promise<void>
   /** Reads, checks and applies once; resolves when that ended. */
   refresh: () => Promise<void>
+  /** Resolves when the read or question that may say something has ended, starting one where none is under way (`mirror-status.ts`). */
+  nextFinding: () => Promise<void>
+  /** Calls `listener` whenever the mirror has just looked and can tell. Returns the call that removes it. */
+  onTold: (listener: () => void) => () => void
   stop: () => void
 }

@@ -19,14 +19,14 @@ import type { FrontCounts } from '../integration-counts.js'
 import { NAME_NO_PUBLIC_ADDRESS } from '../integration-opener.js'
 import type { IntegrationOpen } from '../integration-opener.js'
 import { keepResolverOrder, MAX_ADDRESSES, orderForProxy } from './addresses.js'
-import { onAnonymityPort, parseProxyAnswer, stricterAnswer } from './proxy-answer.js'
+import { answerForConnection, onAnonymityPort } from './proxy-answer.js'
 import type { ProxyAnswer } from './proxy-answer.js'
 import { LookupRefusal } from './proxied-lookup.js'
-import type { LookupAbout, LookupAnswer, NameLookup, ProxyEntry } from './proxied-lookup.js'
+import type { LookupAbout, LookupAnswer, NameLookup } from './proxied-lookup.js'
 import { RelayRefusal } from './relay-failures.js'
 import type { RelayFailures } from './relay-failures.js'
-import { abandoned, connectDirect, connectThroughProxy, connectThroughProxyByName, dialProxy, UpstreamFailure } from './upstream.js'
-import type { UpstreamOptions } from './upstream.js'
+import { abandoned, connectDirect, connectThroughProxy, connectThroughProxyByName, dialProxy, UpstreamFailure } from '../../../broker/route/proxy-upstream.js'
+import type { ProxyEntry, UpstreamOptions } from '../../../broker/route/proxy-upstream.js'
 
 /** How many connections the relay carries at once, the opening ones included. */
 export const RELAY_MAX_OPEN = 512
@@ -287,22 +287,17 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
     throw new RelayRefusal('unreachable')
   }
 
-  /** The URLs the system is asked about, the connection's own first, and the question that answers each: a pinned address is asked about as an address, so a script of the system never sees the name. */
-  function questionsFor (target: FrontTarget, options: CarryOptions): ReadonlyArray<{ readonly url: string, readonly ask: (url: string) => Promise<string> }> {
+  /** What the system is asked about, the connection's own URL first: a pinned address is asked about as an address, so a script of the system never sees the name. */
+  async function systemSays (target: FrontTarget, options: CarryOptions): Promise<ProxyAnswer> {
     const urls = [target.url, ...(target.alsoAsk ?? [])]
-    if (options.pinned !== undefined) return options.pinned.flatMap((address) => urls.map((url) => ({ url: urlAboutAddress(url, address), ask: deps.systemAnswer })))
-    return urls.map((url) => ({ url, ask: options.engine === true ? deps.engineAnswer ?? deps.systemAnswer : deps.systemAnswer }))
+    if (options.pinned !== undefined) return await answerForConnection(options.pinned.flatMap((address) => urls.map((url) => urlAboutAddress(url, address))), deps.systemAnswer)
+    return await answerForConnection(urls, options.engine === true ? deps.engineAnswer ?? deps.systemAnswer : deps.systemAnswer)
   }
 
   return async (target, options) => {
     let answer: ProxyAnswer
     try {
-      answer = { kind: 'direct' }
-      // The other URLs the connection may be for are asked only while no proxy has been named: a proxy is taken whenever one URL names it.
-      for (const { url, ask } of questionsFor(target, options)) {
-        if (answer.kind === 'proxies') break
-        answer = stricterAnswer(answer, parseProxyAnswer(await ask(url)))
-      }
+      answer = await systemSays(target, options)
     } catch {
       throw new RelayRefusal('unsure')
     }

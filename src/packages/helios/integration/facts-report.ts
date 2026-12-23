@@ -93,8 +93,9 @@ export function factsOfReport (report: Readonly<Record<string, string | number |
   for (const role of SERVER_ROLES) {
     for (let place = 1; place <= MAX_PLACES[role]; place++) {
       const text = report[placeKey(role, place)]
-      if (typeof text !== 'string' || !/^\d{1,7}(,\d{1,7}){4}$/.test(text)) continue
+      if (typeof text !== 'string' || !/^\d{1,7}(,\d{1,7})*$/.test(text)) continue
       const counts = text.split(',').map(Number)
+      if (counts.length !== SERVER_OUTCOMES.length) continue
       servers.push({ role, place, ...Object.fromEntries(SERVER_OUTCOMES.map((outcome, index) => [outcome, counts[index]!])) } as ServerCounts)
     }
   }
@@ -247,7 +248,7 @@ export function createFactsReporter (deps: FactsReporterDeps): ChainFactsNotes {
     checkpointServer: (place, outcome, roles) => {
       own = roles
       if (roles.consensus) return
-      checkpoints = addedServers(checkpoints, [{ role: 'checkpoint', place, answered: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0, [outcome]: 1 }])
+      checkpoints = addedServers(checkpoints, [{ role: 'checkpoint', place, answered: 0, cut: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0, [outcome]: 1 }])
       soon()
     },
     lead: (lead) => {

@@ -104,6 +104,8 @@ export interface NetworkReading {
   readonly tone: string
   /** The person's switch for it. */
   readonly on: boolean
+  /** How a node's connections fare at the proxy the system sets: `through` it, or stopped by a `sign-in` nobody gave or one of a kind (`sign-in-kind`) that cannot be given. Absent for a node that met none. */
+  readonly atProxy?: string
 }
 
 /** One tunnel, as a report states it: a name the build knows, a switch, a fixed word and counts, never a site, an address or a reason. */
@@ -424,7 +426,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
     browser: { ...facts.browser, secureDnsAnswering: DNS_ANSWERING.includes(facts.browser.secureDnsAnswering) ? facts.browser.secureDnsAnswering : 'other', aiAgent: agentSummary(facts.browser.aiAgent), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), confirmCalls: confirmCallsStated(facts.browser.confirmCalls), walletSends: sendsStated(facts.browser.walletSends), pinFormat: pinFormatStated(facts.browser.pinFormat), systemSchemeApps: schemeAppsStated(facts.browser.systemSchemeApps), installedPins: pinCountsStated(facts.browser.installedPins) },
-    networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
+    networks: facts.networks.map(({ id, status, tone, on, atProxy }) => ({ id, status, tone, on, ...(atProxy === undefined ? {} : { atProxy }) })),
     tunnels: facts.tunnels.map(({ id, on, state, connections, strikes }) => ({ id, on, state, connections, strikes })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     integrationHosts: integrationHostsStated(facts.integrationHosts),

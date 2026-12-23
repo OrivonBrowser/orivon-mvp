@@ -61,9 +61,9 @@ describe.skipIf(!LINUX)('a computer whose environment names a proxy script, besi
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, other: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, ethRootDot: Record<string, string>, ordinarySessions: Record<string, string>, otherSessions: Record<string, string>, fromMain: string, refusals: string[] }
 
   beforeAll(async () => {
-    first = await startLoggingProxy()
-    second = await startLoggingProxy()
-    manual = await startLoggingProxy()
+    first = await startLoggingProxy({ content: rig.gateway })
+    second = await startLoggingProxy({ content: rig.gateway })
+    manual = await startLoggingProxy({ content: rig.gateway })
     first.serve('ordinary.test:8080', 'ordinary via the first proxy')
     second.serve('other.test:8080', 'other via the second proxy')
     scripts = await startScriptServer()
@@ -149,7 +149,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries a manual proxy and
 
   beforeAll(async () => {
     // A stock proxy tunnels only to 443, so the site reaches it only if the bridge sends it a plain request as Chromium does.
-    proxy = await startLoggingProxy({ tunnelPorts: [443] })
+    proxy = await startLoggingProxy({ tunnelPorts: [443], content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary through the bridge')
     running = await launchShell(proxyEnvironment(proxy.url))
     const { app, chrome } = running
@@ -193,7 +193,7 @@ describe.skipIf(!LINUX)('a computer whose environment sets auto_proxy and leaves
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, ordinarySessions: Record<string, string>, refusals: string[] }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell({ auto_proxy: '', ...proxyEnvironment(proxy.url) })
     const { app, chrome } = running

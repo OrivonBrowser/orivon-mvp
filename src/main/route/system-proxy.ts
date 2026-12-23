@@ -10,6 +10,7 @@
 // asked by `systemProxyForEngineName`, whose name is Chromium's own. An app's own call is asked about a placeholder address in place of
 // such a name, or of a name under a domain found for a proxy, so that it cannot tell which top-level domains the person's integrations take, or a proxy resolves, from a name nobody has.
 
+import type { Session } from 'electron'
 import { isIntegrationHost } from '../../protocols/integration-path-host.js'
 import { isFoundName } from './found-names.js'
 import { urlAboutAddress } from './front-addresses.js'
@@ -17,6 +18,7 @@ import { urlAboutAddress } from './front-addresses.js'
 type SystemProxyProbe = (url: string) => Promise<string>
 
 let probe: SystemProxyProbe | undefined
+let only: (() => Session) | undefined
 
 /** The last answer to "does a proxy of the system's own apply?" for an ordinary host (`systemProxyAppliesNow`). */
 interface Snapshot { readonly applies: boolean, readonly at: number }
@@ -30,8 +32,8 @@ export const SNAPSHOT_ASK_TIMEOUT_MS = 10_000
 const TIMED_OUT = Symbol('timed out')
 /**
  * What the questions that ran into their limit have come to since the last one that ended, each step said once in the log. The first after an answer ends nothing (`asked again`): a busy computer is no proxy, what is open
- * keeps the last answer, and the next question goes out at once. Nothing opens past a proxy meanwhile, because the broker asks for each connection itself and refuses it while nothing answers
- * (`broker/transport/proxy-probe.ts`). A proxy that did come is gone around by what was open for one more limit at most: a second limit in a row is `closed`, a proxy applies, as before any answer (T20).
+ * keeps the last answer, and the next question goes out at once. Nothing opens past a proxy meanwhile, because the broker asks for each new use itself and opens nothing while nothing answers, a site's
+ * (`broker/transport/proxy-probe.ts`) and an integration's (`system-ways.ts`). A proxy that did come is gone around by what was open for one more limit at most: a second limit in a row is `closed`, a proxy applies, as before any answer (T20).
  */
 let unanswered: 'no' | 'asked again' | 'closed' = 'no'
 let snapshot: Snapshot = UNKNOWN
@@ -74,9 +76,15 @@ export function onSystemProxyAppliesChanged (listener: () => void, decides?: () 
   return () => { moved.delete(listener) }
 }
 
-/** Called once at start by whoever owns the routes: `next` answers for ordinary hosts. */
-export function setSystemProxyProbe (next: SystemProxyProbe | undefined): void {
+/** The session that only ever follows the system, for a request of Orivon's own that must share its sign-in with no other. Undefined for a host on the integration path and one under a found domain, whose names are never put to it. */
+export function systemOnlySession (url: string): Session | undefined {
+  return namesIntegrationHost(url) || namesFoundHost(url) ? undefined : only?.()
+}
+
+/** Called once at start by whoever owns the routes: `next` answers for ordinary hosts, from the session `from` gives. */
+export function setSystemProxyProbe (next: SystemProxyProbe | undefined, from?: () => Session): void {
   probe = next
+  only = from
   unanswered = 'no'
   clearTimeout(recheck)
   recheck = undefined

@@ -3,7 +3,7 @@
 
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { closeAll, listening, startSocks4Proxy } from '../../name-relay/tests/upstream-fixtures.test-helpers.js'
+import { closeAll, listening, startSocks4Proxy } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 import { closeFronts, getThrough, rig, startPlainProxy } from './bridge-rig.test-helpers.js'
 
 afterEach(async () => {

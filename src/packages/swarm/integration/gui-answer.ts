@@ -30,7 +30,8 @@ export interface GuiChannel {
 /** How the node stands, as the page itself last saw it. */
 export interface NodeFacts {
   readonly starting: () => void
-  readonly running: () => void
+  /** The node runs; `why` says what keeps it from serving yet. */
+  readonly running: (why?: string) => void
   readonly failed: (why: string) => void
   readonly stopped: () => void
   readonly now: () => GuiView['node']
@@ -47,7 +48,7 @@ export function createNodeFacts (onChange: () => void = () => {}): NodeFacts {
   }
   return {
     starting: () => { set('starting', undefined) },
-    running: () => { set('ready', undefined) },
+    running: (reason) => { set('ready', reason) },
     failed: (reason) => { set('failed', reason.slice(0, MAX_WHY)) },
     stopped: () => { set('off', NODE_ASLEEP_WORDS) },
     now: () => ({ state, ...(why === undefined ? {} : { why }) })

@@ -74,7 +74,12 @@ export interface KeepDeps {
    * the call is then refused `unavailable` and the node is not asked to keep anything.
    */
   readonly kept?: (space: string) => Promise<boolean>
+  /** Whether the node that runs has no store (`store-recovery.ts`): what it were asked to keep would be gone with the run, so nothing is, and what it kept before is not let go of. */
+  readonly storeless?: () => boolean
 }
+
+/** What a node does with its store: refused as a fault of this computer, before anything is sent, while it has none. A node with none announces and names nothing by itself. */
+const NEEDS_STORE: ReadonlySet<NodeFeature> = new Set<NodeFeature>(['add', 'pin', 'car'])
 
 export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
 
@@ -127,6 +132,8 @@ export async function prepare (deps: KeepDeps, space: string | undefined, featur
     if (!health.ok) return failUnsent('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
     advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
     const missing = [features].flat().find((feature) => !advertised.includes(feature))
+    // Asked after the health check, whose connection starts a node that sleeps: only then is it known what it runs over.
+    if (deps.storeless?.() === true && [features].flat().some((feature) => NEEDS_STORE.has(feature))) return failUnsent('unavailable', NODE_FAULT_WORDS)
     if (missing !== undefined) return failUnsent('unavailable', lacksWords(missing))
     deps.readied?.()
   } catch (error) {

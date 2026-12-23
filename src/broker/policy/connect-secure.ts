@@ -184,3 +184,12 @@ export function checkConnectSecure (
 
   return Object.freeze({ allowed: true, host: requested })
 }
+
+/**
+ * Whether a pattern of `patterns` writes out `host` itself at `port`, as a name: a wildcard names nobody, and an address
+ * literal is not a name. What a proxy may be given by name (../system-proxy/README.md), since the person was shown that very host.
+ */
+export function namesHostItself (patterns: readonly Pattern[], host: string, port: number): boolean {
+  const pre = preflightConnect(patterns, host, port)
+  return pre.ok && !pre.isLiteral && pre.eligible.some((pattern) => pattern !== null && pattern.host !== '*' && hostMatchesSecure(pattern, pre.requested, port))
+}

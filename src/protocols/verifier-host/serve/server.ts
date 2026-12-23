@@ -26,12 +26,12 @@ import { parseRange } from '../../../loader/serve/range.js'
 import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
-import { ERROR_PAGE_CSP, errorPageHeaders, reloadSeconds, renderErrorPage } from './error-pages.js'
+import { ERROR_PAGE_CSP, errorPageHeaders, reloadSeconds, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
 import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
-import { entityTagOf, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
+import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
 import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
@@ -135,7 +135,7 @@ export function pageFetcher (claim: SchemeClaim | undefined, served: ServedFrom 
 }
 
 /** `servedRoot` is the root the name resolved to, when the failure was reached after it, and `readFacts` how that root was checked, for a read made for a page (`errorPageHeaders` says what a page does with them). */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows, readFacts?: Pick<PageFacts, 'checkedBy' | 'loadedUnder'>, again?: () => number | undefined): void {
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows, readFacts?: Pick<PageFacts, 'checkedBy' | 'loadedUnder'>, again?: () => number | undefined, proxyAsks = false): void {
   if (error instanceof OpensOnlyFrom) {
     const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
     res.writeHead(status, errorPageHeaders('opens-only')).end(html)
@@ -154,8 +154,9 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   // times (`again`); one that offers a source only when time ran out, not when the source answered that it cannot serve it.
   const content = servedRoot !== undefined || failedLoadingContent(error)
   const passes = content && page === 'unavailable' && !(error instanceof ResolutionError && error.lasting === true) && (offer === undefined || timedOutLoadingContent(error))
-  const reloadAfter = retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
-  const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed, reloadAfter)
+  const asks = proxyAsks ? renderProxyAsksPage(page, shown) : undefined
+  const reloadAfter = asks !== undefined ? undefined : retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
+  const { status, html } = asks ?? renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed, reloadAfter)
   res.writeHead(status, errorPageHeaders(page, { ...(reloadAfter === undefined ? {} : { reloadAfter }), sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) })).end(html)
 }
 
@@ -418,6 +419,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       'cache-control': etag === undefined || !plain ? 'no-store' : 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
       ...(etag === undefined || !plain ? {} : { etag }),
+      ...missingUnder(root, answered),
       ...loadedUnder
     }
     const range = file.listing === true || !plain ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
@@ -467,7 +469,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), ...(error.through?.row !== undefined && { resolverRow: error.through.row }), ...(error.through !== undefined && error.through.nodes.length > 0 && { readThrough: error.through.nodes }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? { ...(checkedBy === undefined ? {} : { checkedBy }), ...(loadedUnderWord === undefined ? {} : { loadedUnder: loadedUnderWord }) } : undefined, isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined)
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? { ...(checkedBy === undefined ? {} : { checkedBy }), ...(loadedUnderWord === undefined ? {} : { loadedUnder: loadedUnderWord }) } : undefined, isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, route === 'direct' && routes.proxyAsks?.() === true)
     }
   } finally {
     const unsent = failed || res.statusCode >= 400

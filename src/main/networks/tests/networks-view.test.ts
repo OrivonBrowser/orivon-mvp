@@ -168,6 +168,24 @@ describe('a node while the whole browser is on a tunnel', () => {
   })
 })
 
+describe('a node at the system\'s proxy', () => {
+  const at = (atProxy: NonNullable<NodeFacts['atProxy']>, over: Partial<NodeFacts> = {}): NetworkFacts => only({ atProxy, started: true, ...over })
+
+  it('runs through it, as the pages do', () => {
+    expect(card(buildNetworksView(at('through')), ONE)).toMatchObject({ status: 'Running', tone: 'ok', note: 'Connected through your system\'s proxy, as your pages are.' })
+  })
+
+  it('gets no further while it asks for a sign-in, and says which kind of answer is wanting', () => {
+    expect(card(buildNetworksView(at('sign-in')), ONE)).toMatchObject({ status: 'Starting', tone: 'busy', note: expect.stringContaining('asks for a sign-in, and it has not been given one') as string })
+    expect(card(buildNetworksView(at('sign-in-kind')), ONE)).toMatchObject({ status: 'Starting', tone: 'busy', note: expect.stringContaining('of a kind this node cannot give it') as string })
+  })
+
+  it('says why it failed, and that it sleeps, before anything of the proxy', () => {
+    expect(card(buildNetworksView(at('sign-in', { health: { status: 'failing', reason: 'it stopped', since: 1, strikes: 3 } })), ONE)).toMatchObject({ status: 'Not running', note: 'it stopped.' })
+    expect(card(buildNetworksView(at('through', { started: false })), ONE)).toMatchObject({ status: 'Asleep' })
+  })
+})
+
 describe('the integrations that do not work', () => {
   const fact = (id: string, health: IntegrationFacts['health']): IntegrationFacts => ({ id, name: `Row ${id}`, typeWords: 'Ethereum node', health })
 

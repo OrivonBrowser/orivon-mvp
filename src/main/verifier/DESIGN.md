@@ -98,3 +98,21 @@ the host was put to sleep, restarted or crashed under its load, reloads once for
 until a page loads. It acts only on a load that got no answer. A page of Orivon's own is an answer, and reloads by
 its own meta refresh (`serve/reload-schedule.ts` bounds that for content that does not arrive), so one failure is never
 reloaded by both; neither count restarts the other while one host stands. Only a `GET` is sent again. A subresource that was cut stays failed, as with any server.
+
+## A question over a tab that waits
+
+**Which tabs wait is known here, because a question may be asked only over one.** A page of the verifier's asks the network for nothing
+itself: a package's page reads the chain, the host reads the files. When one of them meets a proxy that asks for a sign-in, the sheet
+goes over a tab that waits ([`waiting-pages.ts`](waiting-pages.ts)): one that asked for such a page and still loads, or was left at the
+page that says it could not be checked now (502 and 503, the failures that may pass). A tab that shows anything else waits for
+nothing, and a sheet over it is withdrawn. [`retry-now.ts`](retry-now.ts) is what the answer sets going: those tabs load again, and the
+number of sign-ins given rises (`../integration-host/pages-asked.ts`), which a package's page reads to end a wait that the proxy, not a
+server, caused. It also keeps the host told that a proxy still asks, which its pages say in place of "syncing", with no reload of their
+own: each would fail as the last did, and the person's press on the button, a load of the page, is what allows the next question.
+
+## A file that cannot be read or written
+
+**The state of the profile's own files never stops a name page.** A small file that a power cut left empty, cut short or full of noise
+reads as missing and the log says so once ([`kept-json.ts`](kept-json.ts)). A salt that cannot be written is made for the run
+(`verifier-store.ts`), so what is kept under it is not found again. A file whose damage would hand back an id or a partition that a
+Delete ended (`site-ids.ts`, `code-partitions.ts`) is not treated this way: it stops what depends on it.

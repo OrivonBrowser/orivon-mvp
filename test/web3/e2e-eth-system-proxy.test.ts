@@ -28,7 +28,7 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, readShield } from '../support/e2e-helpers.js'
 import { activeTabInfo } from '../support/smoke-helpers.mjs'
-import { bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolvedOnRoute, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
+import { bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolvedOnRoute, startLoggingProxy, SUBRESOURCES_BODY, tunnelsOpened, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
 import { askedForRigContent, startRig, tunnelNamesOf } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
@@ -102,7 +102,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the bro
 
   beforeAll(async () => {
     // A stock proxy tunnels only to 443, so a plain site reaches it only if the bridge sends it a plain request as Chromium does.
-    proxy = await startLoggingProxy({ tunnelPorts: [443] })
+    proxy = await startLoggingProxy({ tunnelPorts: [443], content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     proxy.serve('plain.eth', 'served by the proxy as plain.eth')
     proxy.serve('subresources.test:8080', 'subresources', SUBRESOURCES_BODY)
@@ -187,7 +187,7 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, which 
   let front = ''
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     proxy.serve('plain.eth', 'served by the proxy as plain.eth')
     proxy.serve('subresources.test:8080', 'subresources', SUBRESOURCES_BODY)
@@ -230,7 +230,7 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, which 
 
   it('the proxy is never asked about a name the verifier serves, a CONNECT included', () => {
     expect(verifierNames(proxy.seen)).toEqual([])
-    expect(proxy.seen.filter((line) => line.startsWith('CONNECT') && !line.includes('gvt1.com'))).toEqual([])
+    expect(tunnelsOpened(proxy.seen), 'but for the servers the site\'s files are read from').toEqual([])
   })
 
   it('a plain-http page under a .eth name is refused, saying it opens only over https, and nothing the proxy would serve is shown', () => {
@@ -263,7 +263,7 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, the wh
   let facts: { ordinary: Visit, eth: Visit, offsite: Visit, directEth: Visit, fromMain: string, refusals: string[] }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('offsite.test:8080', 'off site via the proxy')
     ordinaryServer = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary via the tunnel</title><body>tunnel</body>') })
     await new Promise<void>((resolve) => { ordinaryServer.listen(0, '127.0.0.1', resolve) })
@@ -322,7 +322,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
   let facts: { ordinary: Visit, eth: Visit, offsite: Visit, directEth: Visit, sessions: Record<string, Record<string, string>> }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy({ tunnelPorts: [443] })
+    proxy = await startLoggingProxy({ tunnelPorts: [443], content: rig.gateway })
     proxy.serve('offsite.test:8080', 'off site via the proxy')
     ordinaryServer = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary via the tunnel</title><body>tunnel</body>') })
     await new Promise<void>((resolve) => { ordinaryServer.listen(0, '127.0.0.1', resolve) })
@@ -389,11 +389,13 @@ describe.skipIf(!WINDOWS)('a computer whose Windows settings detect the proxy au
 })
 
 describe.skipIf(!LINUX)('an environment proxy that is down', () => {
-  it('does not stop a .eth name loading, since the name never goes to the proxy', async () => {
+  it('leaves a .eth name with the verifier, whose own page says the files could not be had: the name never goes to the proxy, so no load of it fails there', async () => {
     const { app, chrome } = await launchShell(proxyEnvironment('http://127.0.0.1:1'))
     try {
-      const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
-      report('proxy down', { eth, failures: await loadFailures(app) })
+      const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'Cannot check this site right now', 120_000)
+      const failures = await loadFailures(app)
+      report('proxy down', { eth, failures })
+      expect(failures).toEqual([])
       expect(eth.result, JSON.stringify(eth)).toBe('page')
     } finally {
       await closeElectronApp(app)

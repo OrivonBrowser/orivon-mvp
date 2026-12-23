@@ -24,7 +24,7 @@ afterEach(() => {
   tellClockLead('helios:gnosis', undefined)
 })
 
-const server = (role: ServerRole, place: number, over: Partial<Record<'answered' | 'refused' | 'silent' | 'nameNotFound' | 'unreachable', number>> = {}): ServerCounts => ({ role, place, answered: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0, ...over })
+const server = (role: ServerRole, place: number, over: Partial<Record<'answered' | 'cut' | 'refused' | 'silent' | 'nameNotFound' | 'unreachable', number>> = {}): ServerCounts => ({ role, place, answered: 0, cut: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0, ...over })
 
 const FACTS: ChainFacts = {
   chain: 'ethereum',
@@ -71,9 +71,9 @@ describe('a chain\'s facts in the bug report', () => {
       'Light client: failed; failed to start 2 times, last because: clock-behind; never synced in this run.',
       'Checkpoint: release, 25 hours old.',
       'Clock: 31 s behind the servers.',
-      'Ethereum server 2: answered 3, refused 0, silent 1, name not found 0, unreachable 0.'
+      'Ethereum server 2: answered 3, stopped part way 0, refused 0, silent 1, name not found 0, unreachable 0.'
     ])
-    expect(said[1]?.lines).toContain('Gnosis server 2: answered 3, refused 0, silent 1, name not found 0, unreachable 0.')
+    expect(said[1]?.lines).toContain('Gnosis server 2: answered 3, stopped part way 0, refused 0, silent 1, name not found 0, unreachable 0.')
   })
 
   it('says of a server the person named only that it is in use', () => {
@@ -104,7 +104,7 @@ describe('a chain\'s facts in the bug report', () => {
 
   it('stays within a section\'s limits and a report\'s keys with every server of every role having failed every way', () => {
     install()
-    const servers = SERVER_ROLES.flatMap((role) => Array.from({ length: MAX_PLACES[role] }, (_, at) => server(role, at + 1, { answered: 1_000_000, refused: 1, silent: 1, nameNotFound: 1, unreachable: 1 })))
+    const servers = SERVER_ROLES.flatMap((role) => Array.from({ length: MAX_PLACES[role] }, (_, at) => server(role, at + 1, { answered: 1_000_000, cut: 1, refused: 1, silent: 1, nameNotFound: 1, unreachable: 1 })))
     const report = factsReport({ ...FACTS, msToFirstSync: 1, problem: 'too-old', fetchProblem: 'disagree', own: { execution: true, consensus: true }, lead: { ms: 5, broad: true }, servers })
     expect(Object.keys(report).length).toBeLessThanOrEqual(MAX_REPORT_KEYS)
     take(report)

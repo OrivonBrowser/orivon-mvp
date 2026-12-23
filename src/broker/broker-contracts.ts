@@ -430,9 +430,9 @@ export interface Broker extends BrokerPresenceGrants {
    * Ends every socket, listener and call in flight that the integrations `match` accepts opened under a network grant (all
    * of them when omitted), `revoked`, and leaves their grants as they are: the next connect is served. For a change under a live
    * socket that no grant made: the route of the site that offers the integration or of the whole browser moved, or the integration
-   * was turned off. Resolves once they are told, as `revoke` does.
+   * was turned off. For a route that moved (`cause`), what is held under `tcp.listen.local` stays. Resolves once they are told, as `revoke` does.
    */
-  revokeIntegrations(match?: (principal: string) => boolean): Promise<void>
+  revokeIntegrations(match?: (principal: string) => boolean, cause?: 'route-moved'): Promise<void>
   /**
    * The origin's last document closed: what its site was given for this visit only (a code grant answered
    * Only this time, a Not now) ends. A remembered grant stays, and so does everything of an integration the

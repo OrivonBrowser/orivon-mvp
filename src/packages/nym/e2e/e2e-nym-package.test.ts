@@ -1,5 +1,5 @@
 // The Nym package as an installed site, in the real browser, over a stand-in for the mixnet client: the packet's own page, Worker, relay and page of
-// its own, with only the client's two files replaced. A stream and a datagram reach the far end through the browser's tunnel server, a name is looked
+// its own, bundled as the build bundles them, with only the client's two files replaced. A stream and a datagram reach the far end through the browser's tunnel server, a name is looked
 // up through the tunnel's datagrams, a tunnel that carries nothing is replaced, and the level the person picks reaches the next tunnel.
 import { fileURLToPath } from 'node:url'
 import { createSocket } from 'node:dgram'
@@ -11,7 +11,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { assertNoElectronSurvivors } from '../../../../test/support/launch-electron.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../../../../test/support/e2e-helpers.js'
-import { bundleForApp } from '../../../../test/node-runtime/pinned-app.js'
+import { pageScript } from '../../../../scripts/build/bundles/page-script.js'
 import { drawnPage, openPackagePage } from '../../../../test/support/package-gui-support.js'
 import { devGrant, grantRequest, manifestOf } from '../../../../test/support/web3sites-kept-support.js'
 import { waitForChromeView } from '../../../../test/support/smoke-helpers.mjs'
@@ -20,7 +20,6 @@ import type { Rig } from '../../../../test/web3/app-update-support.js'
 import { withDeclaredTree } from '../../../../test/web3/first-visit-support.js'
 import { seam } from '../../../../test/integrations/channel-support.js'
 import { packet } from '../packet.js'
-import { PAGE_SCRIPT_PATH, WORKER_SCRIPT_PATH, GUI_SCRIPT_PATH } from '../paths.js'
 import { IDS } from '../gui/ids.js'
 
 const SITE = 'nympkg.eth'
@@ -114,8 +113,9 @@ describe('the Nym package in the browser, over a stand-in client', () => {
     const files: Record<string, string | Uint8Array> = Object.fromEntries(Object.entries(pages).map(([path, content]) => [path.slice(1), content]))
     files['smolmix_wasm.js'] = STAND_IN
     files['smolmix_wasm_bg.wasm'] = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])
-    for (const [path, source] of Object.entries({ [PAGE_SCRIPT_PATH]: 'integration/page.ts', [WORKER_SCRIPT_PATH]: 'integration/tunnel-worker.ts', [GUI_SCRIPT_PATH]: 'gui/gui.ts' })) {
-      files[path.slice(1)] = await bundleForApp(fileURLToPath(new URL(`../${source}`, import.meta.url)))
+    const root = fileURLToPath(new URL('../../../../', import.meta.url))
+    for (const [path, source] of Object.entries(packet.scripts)) {
+      files[path.slice(1)] = await pageScript(root, source, 'orivonPacket')
     }
     const manifest = JSON.parse(packet.manifest(Object.keys(files))) as Record<string, unknown>
     // Only a build's own packet may take a name under `orivon.`.

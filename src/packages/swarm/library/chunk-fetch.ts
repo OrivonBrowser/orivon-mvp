@@ -70,7 +70,17 @@ async function attemptEndpoint<T> (endpoint: string, address: string, accept: Ac
 }
 
 async function fetchChunk<T> (address: string, accept: Acceptance<T>, deps: ChunkDeps, signal: AbortSignal, onRefusal: (refusal: Refusal) => void, answers: Answers = new Map()): Promise<T> {
-  return await fetchAcrossGateways(`chunk ${address}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs, resource: address, claim: deps.claim }, (endpoint, attemptSignal, unwell) => attemptEndpoint(endpoint, address, accept, deps, attemptSignal, onRefusal, unwell, answers), signal)
+  let refused = false
+  const onForged = (refusal: Refusal): void => { refused = true; onRefusal(refusal) }
+  try {
+    return await fetchAcrossGateways(`chunk ${address}`, { network: 'Swarm', pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs, resource: address, claim: deps.claim }, (endpoint, attemptSignal, unwell) => attemptEndpoint(endpoint, address, accept, deps, attemptSignal, onForged, unwell, answers), signal)
+  } catch (error) {
+    // A read that ends as a forgery it was not sent itself names the endpoint that sent it.
+    if (!refused && !signal.aborted && error instanceof ResolutionError && error.failure === 'unverifiable') {
+      for (const source of deps.pool.forgersOf(address)) onRefusal({ source, resource: address })
+    }
+    throw error
+  }
 }
 
 function cacOf (deps: ChunkDeps): Acceptance<Uint8Array> {
@@ -103,7 +113,9 @@ export async function lookUpSoc (address: string, deps: ChunkDeps, signal: Abort
     if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') throw error
     const endpoints = deps.pool.usable()
     if (endpoints.length > 0 && endpoints.every((endpoint) => answers.get(endpoint) === 'absent')) return undefined
-    throw new ResolutionError('unavailable', `no answer from the Swarm node about whether ${address} exists: ${error.message}`)
+    const unknown = new ResolutionError('unavailable', `no answer from the Swarm node about whether ${address} exists: ${error.message}`)
+    if (error.plain !== undefined) unknown.plain = error.plain
+    throw unknown
   }
 }
 

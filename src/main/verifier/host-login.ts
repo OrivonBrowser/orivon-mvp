@@ -34,8 +34,11 @@ function challengeOf (info: unknown): Parameters<RouteChallengeSource>[0] | unde
   return typeof isProxy === 'boolean' && typeof host === 'string' && typeof port === 'number' ? { isProxy, host, port } : undefined
 }
 
-/** `credentials` answers the challenge of the front the host's requests are pointed at, for that front's own port on this computer, and of no other. */
-export function createHostLogin (credentials: RouteChallengeSource): HostLogin {
+/**
+ * `credentials` answers the challenge of the front the host's requests are pointed at, for that front's own port on this computer, and of no other. A proxy's challenge it has nothing for is
+ * left to the other listeners while `systemProxy` says the host's requests leave by the system's own settings: that proxy is the person's to sign in to. Every other is cancelled here.
+ */
+export function createHostLogin (credentials: RouteChallengeSource, systemProxy: () => boolean = () => false): HostLogin {
   const live = new Set<number>()
   return {
     forked: (child) => {
@@ -54,6 +57,7 @@ export function createHostLogin (credentials: RouteChallengeSource): HostLogin {
       if (contents !== null || pid === undefined || !live.has(pid)) return false
       const asked = challengeOf(info)
       const given = asked === undefined ? undefined : credentials(asked)
+      if (given === undefined && asked?.isProxy === true && systemProxy()) return false
       if (given === undefined) callback()
       else callback(given.username, given.password)
       return true
