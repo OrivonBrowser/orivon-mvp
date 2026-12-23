@@ -3,11 +3,10 @@
 // request it is written into never reaches one.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { startSocks5Fixture } from '../../../../broker/route/tests/socks5-fixture.test-helpers.js'
-import type { ProxyEntry } from '../proxied-lookup.js'
-import { connectThroughProxyByName, UpstreamFailure } from '../upstream.js'
-import type { UpstreamEffect } from '../upstream.js'
-import { closeAll, closedPort, closeLater, keep, readBytes, startConnectProxy, startEcho, startSocks4aProxy } from './upstream-fixtures.test-helpers.js'
+import { startSocks5Fixture } from './socks5-fixture.test-helpers.js'
+import { connectThroughProxyByName, UpstreamFailure } from '../proxy-upstream.js'
+import type { ProxyEntry, UpstreamEffect } from '../proxy-upstream.js'
+import { closeAll, closedPort, closeLater, keep, readBytes, startConnectProxy, startEcho, startSocks4aProxy } from './proxy-upstream-fixtures.test-helpers.js'
 
 afterEach(closeAll)
 

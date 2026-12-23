@@ -21,7 +21,7 @@ export interface ProxyMirrorDeps {
   /** What the sessions are set to where nothing is copied or composed, in place of `{ mode: 'system' }`, which reads the computer's setting: the proxy the start names, whose settings `read` gives and whose answers `systemAnswer` is asked of. */
   readonly fallback?: SystemProxyConfig
   /** Reads the settings, or undefined when this computer's cannot be read yet: the mirror then does nothing at all. Never rejects. */
-  readonly read: (() => Promise<SystemSettings>) | undefined
+  readonly read: ((patient?: boolean) => Promise<SystemSettings>) | undefined
   /** Nothing follows the system (a window held to a tunnel). */
   readonly held?: boolean
   /** The text of the proxy script at `url`, fetched direct; rejects when it cannot be. Without it, a script stays with the system. */
@@ -56,6 +56,8 @@ export interface MirrorPass {
   readonly status: MirrorStatus
   /** Chromium's own answer for each of `BASE_CANARIES`, in their order, as the pass asked it; `unanswered` for a question that got none. */
   readonly answers: readonly string[]
+  /** Moves when a read found other settings, or another text of the script they name. A failed read moves nothing. */
+  readonly revision: number
 }
 
 export interface ProxyMirror {
@@ -83,5 +85,9 @@ export interface ProxyMirror {
   start: () => Promise<void>
   /** Reads, checks and applies once; resolves when that ended. */
   refresh: () => Promise<void>
+  /** Resolves when the read or question that may say something has ended, starting one where none is under way (`mirror-status.ts`). */
+  nextFinding: () => Promise<void>
+  /** Calls `listener` whenever the mirror has just looked and can tell. Returns the call that removes it. */
+  onTold: (listener: () => void) => () => void
   stop: () => void
 }

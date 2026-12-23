@@ -6,6 +6,7 @@
 import { isIP } from 'node:net'
 import type { Session } from 'electron'
 import { isIntegrationHost } from '../../../protocols/integration-path-host.js'
+import type { ProxyEntry } from '../../../broker/route/proxy-upstream.js'
 import type { SecureDnsValue } from '../../privacy/secure-dns.js'
 import { isFoundName } from '../found-names.js'
 import type { IsFoundName } from '../found-names.js'
@@ -17,14 +18,6 @@ import type { CachedResult, Fetched, NameCache } from './name-cache.js'
 import { dohUrlOverride } from './name-relay-test-seam.js'
 import { quietSession } from './quiet-session.js'
 import type { QuietableSession } from './quiet-session.js'
-
-/** A proxy the system names, as the URL scheme a session's proxy rules give it (`SOCKS` is `socks4`). */
-export interface ProxyEntry {
-  readonly scheme: 'http' | 'https' | 'socks5' | 'socks4'
-  /** A name, or an IP literal without brackets. */
-  readonly host: string
-  readonly port: number
-}
 
 /** Why a name was not looked up. The words are all a log or a report may carry. */
 export type LookupWord = 'not-found' | 'no-answer' | 'unreachable' | 'sign-in' | 'refused'

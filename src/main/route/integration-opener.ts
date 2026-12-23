@@ -19,7 +19,7 @@ import type { HostConnections } from './host-connections.js'
 import type { FrontCounts, RefusalReason } from './integration-counts.js'
 import { NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NOT_REACHED, NAME_NO_PUBLIC_ADDRESS, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED } from './name-refusals.js'
 import { RelayRefusal } from './name-relay/relay-failures.js'
-import { connectDirect } from './name-relay/upstream.js'
+import { connectDirect } from '../../broker/route/proxy-upstream.js'
 import type { TunnelKind } from './route-state.js'
 
 /** How many addresses of one answer a front tries before it gives up: the relay's own bound. */

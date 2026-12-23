@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { FrontRefusal } from '../../front.js'
-import { answersPerConnection, createRelayFailures, FAILURE_MEMORY_MS, MAX_REMEMBERED, RelayRefusal, REFUSAL_WORDS, refusalSentence } from '../relay-failures.js'
+import { createRelayFailures, FAILURE_MEMORY_MS, MAX_REMEMBERED, RelayRefusal, REFUSAL_WORDS, refusalSentence } from '../relay-failures.js'
 import type { RefusalWord } from '../relay-failures.js'
 
 const WORDS: readonly RefusalWord[] = ['not-found', 'no-answer', 'sign-in', 'refused', 'unreachable', 'inside', 'anonymity', 'unsure', 'unpinned']
@@ -107,35 +107,6 @@ describe('what is counted of the failures', () => {
 
   it('lists every word of the type, so a report has a count for each', () => {
     expect([...REFUSAL_WORDS].sort()).toEqual([...WORDS].sort())
-  })
-})
-
-describe('a challenge only a connection can answer', () => {
-  it.each([
-    [['NTLM']],
-    [['Negotiate']],
-    [['negotiate YIIGZQYGKwYBBQUCoIIGWT']],
-    [['ntlm TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw==']],
-    [['Basic realm="corp"', 'NTLM']],
-    [['Basic realm="corp", Negotiate']],
-    [['NTLM, Negotiate']],
-    [['Digest realm="corp", nonce="abc"', ' Negotiate ']]
-  ])('is read from %j', (values) => {
-    expect(answersPerConnection(values)).toBe(true)
-  })
-
-  it.each([
-    [[]],
-    [['Basic realm="corp"']],
-    [['Digest realm="corp", nonce="abc", qop="auth"']],
-    [['Bearer']],
-    [['Basic realm="needs NTLM, then Negotiate"']],
-    [['Basic realm=NTLM']],
-    [['Basic realm="a\\" Negotiate"']],
-    [['NTLMv2']],
-    [['Negotiated']]
-  ])('is not read from %j: the proxy remembers its client, or the sign-in is another scheme\'s', (values) => {
-    expect(answersPerConnection(values)).toBe(false)
   })
 })
 

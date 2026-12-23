@@ -96,3 +96,15 @@ export function proxyAuthorization (challenge: ProxyChallenge, login: { readonly
     ...(digest.opaque === undefined ? [] : [`opaque=${quote(digest.opaque)}`])
   ].join(', ')}`
 }
+
+/** The schemes of a proxy's challenge that authenticate a connection, not a client: once the connection is made the proxy has no memory of who signed in. */
+const PER_CONNECTION_SCHEME = /(?:^|,)\s*(?:negotiate|ntlm)(?=[\s,]|$)/i
+const QUOTED_STRING = /"(?:[^"\\]|\\.)*"/g
+
+/**
+ * Whether a proxy's 407 asks for a sign-in that only the connection it came on can answer (NTLM or Negotiate, whatever else the proxy offers beside them: Chromium takes the strongest).
+ * `challenges` are the values of the `Proxy-Authenticate` headers it carried. A realm is skipped, so a word inside one names no scheme.
+ */
+export function answersPerConnection (challenges: readonly string[]): boolean {
+  return challenges.some((challenge) => PER_CONNECTION_SCHEME.test(challenge.replace(QUOTED_STRING, '""')))
+}

@@ -26,6 +26,7 @@ import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow
 import { noteHostRoad } from './host-road.js'
 import { HOST_LOGIN, setHostLoginCredentials } from '../verifier/host-login-fork.js'
 import { hostFrontCredentials } from './host-front-credentials.js'
+import { noteSystemPass, setSystemRefresh } from './system-ways.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -46,7 +47,7 @@ import { createBridgePriming } from './bridge-priming.js'
 import { isPrimingRequest, primingGate } from './priming-gate.js'
 import { letThroughNetworkServiceHold } from '../sessions/network-service-hold.js'
 import { createDirectFetch } from './direct-fetch.js'
-import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
+import { setMirrorStatusSource, setMirrorWaits } from './proxy-mirror/mirror-status.js'
 import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
@@ -284,6 +285,7 @@ export const routeSubsystem: Subsystem = {
     })
     proxyMirror = mirror
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
+    setMirrorWaits({ next: mirror.nextFinding, onTold: mirror.onTold })
     // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.
     setNameFrontAnswer(() => { const port = integrationFronts.nameFront()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
     // The same for a session set to the bridge, which hands a name on the integration path to the name chain.
@@ -357,6 +359,8 @@ export const routeSubsystem: Subsystem = {
     await integrationFronts.start().catch((error: unknown) => { console.error('[route]', error instanceof Error ? error.message : 'a front did not start') })
     installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
     mirror.onPass((pass) => { relay.onPass(pass) })
+    mirror.onPass(noteSystemPass)
+    setSystemRefresh(mirror.refresh)
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
     const onIntegrationPath = (url: string): boolean => {
@@ -387,7 +391,7 @@ export const routeSubsystem: Subsystem = {
       ensureSiteSession(partition, false)
       return createRequestFetch({ net, session: session.fromPartition(partition), answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundRefusal(record, tunnel ?? lookupKind(origin), routes.activeTunnel()?.principal) === undefined })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, signingIn: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundRefusal(record, tunnel ?? lookupKind(origin), routes.activeTunnel()?.principal) === undefined })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,

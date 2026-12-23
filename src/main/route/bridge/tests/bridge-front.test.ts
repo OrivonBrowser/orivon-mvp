@@ -4,7 +4,7 @@
 
 import dns from 'node:dns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { closeAll, startConnectProxy, startEcho } from '../../name-relay/tests/upstream-fixtures.test-helpers.js'
+import { closeAll, startConnectProxy, startEcho } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 import { closeFronts, connectThrough, echoed, rig } from './bridge-rig.test-helpers.js'
 
 afterEach(async () => {
