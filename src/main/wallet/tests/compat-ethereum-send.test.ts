@@ -7,8 +7,8 @@ describe('telling the nonces how the send of a transaction ended', () => {
   const transaction = { to: OTHER, value: '0xde0b6b3a7640000', gas: '0x5208' }
 
   const told = () => {
-    const sent: Array<{ address: string, raw: Uint8Array, outcome: string }> = []
-    return { sent, nonces: { sent: (address: string, raw: Uint8Array, outcome: string) => { sent.push({ address, raw, outcome }) } } }
+    const sent: Array<{ address: string | undefined, raw: Uint8Array, outcome: string }> = []
+    return { sent, nonces: { sent: (address: string | undefined, raw: Uint8Array, outcome: string) => { sent.push({ address, raw, outcome }) } } }
   }
   const at = (fn: string, answer: () => unknown) => (_code: string, called: string): unknown => {
     if (called === 'getAddresses') return [MINE]
