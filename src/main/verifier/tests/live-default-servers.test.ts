@@ -1,6 +1,7 @@
 import { connect } from 'node:http2'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ENDPOINTS } from '../endpoints.js'
+import { NotAnswered, QUAD9_PAUSE_MS, QUAD9_TRIES, askingAgain } from './quad9-again.js'
 
 // Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run src/main/verifier/tests/live-default-servers.test.ts
 // It asks each default mainnet server what the browser needs of it, with no key: its host resolves on Quad9, the default
@@ -15,8 +16,10 @@ const ACCOUNT = '0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e'
 /** A server behind a load balancer may refuse a recent block's proof from one backend and give it from the next, so one proof in these tries is what is asked. */
 const PROOF_TRIES = 5
 const REQUEST_MS = 20_000
+/** Longest a resolution can take when Quad9 is slow to answer (quad9-again.ts). */
+const RESOLVE_MS = QUAD9_TRIES * (REQUEST_MS + QUAD9_PAUSE_MS)
 /** Longer than every request of one server's check running to its limit, so a hanging server fails with its refusals said. */
-const SERVER_CHECK_MS = (2 + 2 * PROOF_TRIES) * REQUEST_MS + 30_000
+const SERVER_CHECK_MS = RESOLVE_MS + (1 + 2 * PROOF_TRIES) * REQUEST_MS + 30_000
 
 // Written past the console, which the default reporter shows nothing of for a file whose tests all skip.
 if (!LIVE) process.stderr.write('The default servers were not asked: skipped. Set ORIVON_LIVE_ETH=1 to ask them over the network.\n')
@@ -54,7 +57,7 @@ function readAnswer (message: Buffer): DnsAnswer {
 }
 
 /** What Quad9's DNS-over-HTTPS says of `host`, asked as the browser asks it: an RFC 8484 message over HTTP/2, the only version Quad9 takes. */
-async function askQuad9 (host: string): Promise<DnsAnswer> {
+async function askQuad9Once (host: string): Promise<DnsAnswer> {
   const session = connect('https://dns.quad9.net')
   try {
     return await new Promise((resolve, reject) => {
@@ -62,12 +65,12 @@ async function askQuad9 (host: string): Promise<DnsAnswer> {
       const request = session.request({ ':method': 'POST', ':path': '/dns-query', 'content-type': 'application/dns-message', accept: 'application/dns-message' }, { signal: AbortSignal.timeout(REQUEST_MS) })
       const chunks: Buffer[] = []
       let status: number | undefined
-      request.on('error', reject)
+      request.on('error', (error) => { reject(error.name === 'AbortError' ? new NotAnswered('no answer in time') : error) })
       request.on('response', (headers) => { status = headers[':status'] })
       request.on('data', (chunk: Buffer) => { chunks.push(chunk) })
       request.on('end', () => {
         if (status === 200) resolve(readAnswer(Buffer.concat(chunks)))
-        else reject(new Error(`Quad9 answered HTTP ${String(status)}`))
+        else reject(new (status !== undefined && status >= 500 ? NotAnswered : Error)(`Quad9 answered HTTP ${String(status)}`))
       })
       request.end(question(host))
     })
@@ -105,7 +108,7 @@ async function beacon (base: string, path: string): Promise<{ status: number, bo
 
 async function expectResolvesOnQuad9 (url: string): Promise<void> {
   const host = new URL(url).hostname
-  const dns = await askQuad9(host)
+  const dns = await askingAgain(async () => await askQuad9Once(host), host)
   expect({ rcode: dns.rcode, resolved: dns.addresses.length > 0 }, `Quad9 on ${host}`).toEqual({ rcode: 0, resolved: true })
 }
 
@@ -122,7 +125,7 @@ describe.skipIf(!LIVE)('the default beacon servers, live', () => {
       const answer = await beacon(url, `/eth/v1/beacon/light_client/${update}`)
       expect({ status: answer.status, data: answer.body.data !== undefined }, update).toEqual({ status: 200, data: true })
     }
-  }, 6 * REQUEST_MS)
+  }, RESOLVE_MS + 5 * REQUEST_MS)
 })
 
 describe.skipIf(!LIVE)('the default execution servers, live', () => {
