@@ -26,6 +26,9 @@ export interface FakeNative {
   running: () => number
   /** Makes `connect` reject as the browser does. */
   refuse: (error: { code: string, platformCode?: string } | undefined) => void
+  /** Makes each `connect` wait, as a program that is slow to start does, until `letGo`. */
+  hold: () => void
+  letGo: () => void
   dispose: () => Promise<void>
 }
 
@@ -36,6 +39,8 @@ export function fakeNative (config: Record<string, unknown> = {}): FakeNative {
   const turns = join(dir, 'turns.jsonl')
   const connects: string[] = []
   const children = new Set<ChildProcess>()
+  let held: Promise<void> | undefined
+  let release: () => void = () => {}
   let refused: { code: string, platformCode?: string } | undefined
   const be = (next: Record<string, unknown>): void => { writeFileSync(file, JSON.stringify({ record, turns, asks: record, ...next })) }
   be(config)
@@ -44,6 +49,7 @@ export function fakeNative (config: Record<string, unknown> = {}): FakeNative {
   }
 
   const connect: OrivonNative['connect'] = async ({ program, command }) => {
+    await held
     if (refused !== undefined) throw Object.assign(new Error('refused'), refused)
     const args = PROGRAM.commands[command]
     if (program !== PROGRAM.name || args === undefined) throw Object.assign(new Error('not declared'), { code: 'invalid' })
@@ -80,6 +86,8 @@ export function fakeNative (config: Record<string, unknown> = {}): FakeNative {
     connects,
     running: () => children.size,
     refuse: (error) => { refused = error },
+    hold: () => { held = new Promise((resolve) => { release = resolve }) },
+    letGo: () => { held = undefined; release() },
     async dispose () {
       for (const child of children) child.kill('SIGKILL')
       rmSync(dir, { recursive: true, force: true })

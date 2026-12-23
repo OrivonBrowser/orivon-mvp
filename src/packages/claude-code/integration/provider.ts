@@ -14,7 +14,7 @@ import { claudeFailureKind } from './cli-events.js'
 import type { RetryError, StartupRefusal } from './cli-events.js'
 import { askForModels } from './detect.js'
 import type { AskOptions } from './detect.js'
-import { MAX_INSTRUCTIONS_CHARS, USAGE_PROBE_MS } from './limits.js'
+import { FIRST_ITEM_MS, MAX_INSTRUCTIONS_CHARS, USAGE_PROBE_MS } from './limits.js'
 import type { EffortLevel } from './limits.js'
 import { checkProgram, CHECK_WORDS } from './login.js'
 import type { CheckCode, CheckResult } from './login.js'
@@ -63,6 +63,7 @@ export interface ProviderDeps {
   readonly checkTimeoutMs?: number
   readonly detect?: AskOptions
   readonly startTimeoutMs?: number
+  readonly firstItemMs?: number
 }
 
 export interface ClaudeProvider {
@@ -89,7 +90,9 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
   let last: CheckResult | undefined
   let spent: number | undefined
 
-  const detector = createModelDetector({ ask: async () => await askForModels(deps.native, deps.detect), now: deps.now })
+  const detector = createModelDetector({ ask: async () => await askForModels(deps.native, deps.detect), kept: deps.settings, now: deps.now })
+  let renewing: Promise<unknown> | undefined
+  let checking: Promise<CheckResult> | undefined
 
   async function check (): Promise<CheckResult> {
     const result = await checkProgram(deps.native, deps.checkTimeoutMs)
@@ -116,13 +119,28 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
     onStartRefused: (why: StartupRefusal) => { bump(counts.sessionsRefused, why) }
   })
 
-  /** The list for a listing or a call: asked of a program that passes the check, and the fallback for this time when it does not. */
+  /** The list for a call: asked of a program that passes the check, and the one it gave last, or the fallback, for this time when it does not. */
   async function models (): Promise<ClaudeModelList> {
-    if (last?.ok !== true && !(await check()).ok) return fallbackList('no-program')
+    if (last?.ok !== true) {
+      // A site's call asks for the list and then for the answer: the two share one check.
+      checking ??= check().finally(() => { checking = undefined })
+      if (!(await checking).ok) return detector.known() ?? fallbackList('no-program')
+    }
     const before = detector.held()
     const list = await detector.list().catch(() => fallbackList('no-program'))
     if (list !== before) deps.changed()
     return list
+  }
+
+  /**
+   * The list for a listing: the one the program gave last, at once and whatever the check would say, renewed behind the answer. A plan that is signed out or slow to start still says which
+   * models are its own, so a call for one reaches `respond`, which ends it, and does not pass to a provider that bills.
+   */
+  async function listing (): Promise<ClaudeModelList> {
+    const known = detector.known()
+    if (known === undefined) return await models()
+    renewing ??= models().catch(() => undefined).finally(() => { renewing = undefined })
+    return known
   }
 
   function spentUntil (): number | undefined {
@@ -152,19 +170,32 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
     let lease: Lease | undefined
     let readToEnd = false
     let waited = false
+    /** The program's list holds the model asked for: from here on a failure is the plan's, a model it then refuses included. */
+    let offered = false
     const items: ModelItem[] = []
     const stop = (): void => { controller.abort() }
     context.signal.addEventListener('abort', stop, { once: true })
     if (context.signal.aborted) stop()
-    const timer = Number.isFinite(context.deadlineAt) ? setTimeout(() => { timedOut = true; stop() }, Math.max(0, context.deadlineAt - started)) : undefined
+    const overdue = (): void => { timedOut = true; stop() }
+    const timer = Number.isFinite(context.deadlineAt) ? setTimeout(overdue, Math.max(0, context.deadlineAt - started)) : undefined
+    const starting = setTimeout(overdue, deps.firstItemMs ?? FIRST_ITEM_MS)
+    /** `work`, given up when the call is over: neither a check nor a start of the program is waited for past that. */
+    const whileWanted = async <T>(work: Promise<T>): Promise<T> => {
+      let over: () => void = () => {}
+      const ended = new Promise<never>((_resolve, reject) => { over = () => { reject(failureError('timeout')) } })
+      if (controller.signal.aborted) over()
+      controller.signal.addEventListener('abort', over, { once: true })
+      try { return await Promise.race([work, ended]) } finally { controller.signal.removeEventListener('abort', over) }
+    }
     try {
       // A plan that is spent is left alone until it is next tried: no program is looked for or started, and nothing is sent.
       if (spentUntil() !== undefined) {
         waited = true
         throw failureError('usage-limit')
       }
-      const chosen = runsFrom(await models(), request.model, deps.settings.model())
+      const chosen = runsFrom(await whileWanted(models()), request.model, deps.settings.model())
       if (chosen === undefined) throw failureError('model-unavailable')
+      offered = true
       // A program that cannot be used says so before a session is started for it.
       if (last?.ok !== true) throw failureError(kindOfCheck(last?.code ?? 'not-started'))
       const unfit = capabilityProblem(request, chosen.entry)
@@ -178,7 +209,14 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
       if (wanted !== undefined && effort === undefined) counts.effortsDropped += 1
       const caller = context.siteId ?? context.partition ?? 'unknown'
       const key = request.conversationId === undefined ? undefined : await keyOf(caller, request.conversationId)
-      lease = await manager.lease(request, chosen.entry.id, effort, key)
+      const leasing = manager.lease(request, chosen.entry.id, effort, key)
+      try {
+        lease = await whileWanted(leasing)
+      } catch (error) {
+        // A session that opens after the call gave up is ended.
+        void leasing.then(async (late) => { await manager.drop(late.session) }).catch(() => undefined)
+        throw error
+      }
       const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS, {
         onKept: () => { counts.keptAlive += 1 },
         onRetry: (why: RetryError) => { counts.apiRetries += 1; bump(counts.apiRetriesBy, why) }
@@ -196,6 +234,7 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
           return final
         }
         if (itemProblem(step.value) !== undefined) throw failureError('rejected')
+        clearTimeout(starting)
         items.push(step.value)
         yield step.value
       }
@@ -208,10 +247,11 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
       // A model the provider does not list says nothing about the connection, and a call that was held moves neither the time it is next tried nor the count.
       if (kind !== 'model-unavailable' && !waited) failed(kind)
       // The plan was tried and nothing else of its own can answer: with paying per request off, no other provider is asked. No words: the asker may be a site.
-      if (items.length === 0 && kind !== 'model-unavailable' && !deps.settings.paid()) throw deps.host.limit('a plan could not answer, and paying per request is off')
+      if (items.length === 0 && (offered || kind !== 'model-unavailable') && !deps.settings.paid()) throw deps.host.limit('a plan could not answer, and paying per request is off')
       throw known === undefined ? failureError(kind) : error
     } finally {
       clearTimeout(timer)
+      clearTimeout(starting)
       context.signal.removeEventListener('abort', stop)
       stop()
       if (lease !== undefined) await (readToEnd ? manager.finish(lease, items, true) : manager.drop(lease.session)).catch(() => undefined)
@@ -225,7 +265,7 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
 
   return {
     implementation: {
-      models: async () => (await models()).models.map(listedEntry),
+      models: async () => (await listing()).models.map(listedEntry),
       respond: (context, request) => respond(context, request as ModelRequest)
     },
     manager,
