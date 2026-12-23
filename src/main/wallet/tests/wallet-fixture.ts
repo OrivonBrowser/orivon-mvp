@@ -255,10 +255,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
         return code === 'BTC_NET_0_1' ? reply.btc(fn, args) : reply.eth(fn, args)
       })).clientFor,
       // The active Crypto holds and pays, so a transaction takes its place as it says.
-      placesFor: (code: string) => code !== 'ETH_0_1' ? undefined : ethMoneyOver((fn, args) => {
-          netCalls.push({ code: 'ETH_NET_0_1', fn })
-          return reply.eth(fn, args)
-        })
+      placesFor: (code: string) => code !== 'ETH_0_1' ? undefined : ethMoneyOver((fn, args) => reply.eth(fn, args), () => {}, (through, fn) => { netCalls.push({ code: through, fn }) })
     },
     ...(series === undefined ? {} : { series }),
     ...options.over,
