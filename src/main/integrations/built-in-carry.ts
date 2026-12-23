@@ -8,6 +8,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import { agentModes } from '../agent-floor/seat.js'
 import type { SubsystemContext } from '../registry.js'
 import type { IntegrationsService } from './integrations-service.js'
 
@@ -81,8 +82,9 @@ export function carryBuiltInRecords (deps: BuiltInCarryDeps, carries: readonly B
   }
 }
 
-/** The moves still owed, as one step a start runs: nothing while the registry or the broker is not there yet. */
-export function builtInCarryStep (ctx: Pick<SubsystemContext, 'integrations' | 'broker' | 'integrationInstall'>, moveMode: BuiltInCarryDeps['moveMode']): () => void {
+/** The moves still owed, as one step a start runs: nothing while the registry or the broker is not there yet, and none made before the modes of the agents are read. */
+export function builtInCarryStep (ctx: Pick<SubsystemContext, 'integrations' | 'broker' | 'integrationInstall'>): () => void {
+  const moveMode: BuiltInCarryDeps['moveMode'] = (was, now) => agentModes()?.move(was, now) ?? false
   return () => {
     const { integrations, broker } = ctx
     if (integrations === undefined || broker === undefined) return
