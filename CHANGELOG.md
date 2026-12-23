@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- Closing a tab, a window or the browser lost unsaved work without a word: a page that objects now stays, and Leave or Stay is asked first.
 - A checkpoint for `.eth` names is refused when a beacon server that was unreachable earlier answers again and contradicts the other two. On Windows, a profile file that stays unreadable no longer freezes the browser at every `.eth` page.
 - A Swarm website that has its own error page is recognised as a website again, and a `_redirects` rule that names a folder without an `index.html` shows the folder's list instead of a blank page.
 - A file of the profile left damaged by a power cut, or a full or read-only disk, no longer stops `.eth` pages from opening: the IPFS node's database is made again (or kept in memory), the Swarm node's keys are set aside, and the log says so. A profile nothing can be written in now says so instead of closing without a word.
@@ -27,6 +28,7 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`close-asks-before-losing-work`**: new. A page the person pressed into runs `beforeunload` when its tab, window or the browser closes. An app that sets a handler it does not need now gets a Leave or Stay question; set it only while something is unsaved. No port needs a change to keep working.
 - **`contracts/dns.ts`**, **`contracts/fs-watch.ts`** (new), **`contracts/capability-api.ts`**, **`contracts/handles.ts`**, **`contracts/app.ts`**, **`contracts/limits.ts`** and **`contracts/index.ts`**: types only, ahead of the code. `orivon.net.resolve` for DNS records of any kind, `watch` on a picked folder, `orivon.app.setProgress` and `orivon.app.openDevTools`; a browser without one answers `undefined` for it. Apps change nothing. Recheck: none.
 - **`contracts/net-options.ts`**, **`contracts/capability-api.ts`**: `listen`, `listenSecure` and `udpBind` take `family: 'ipv4' | 'ipv6' | 'both'`, and `net.localAddresses()` answers this computer's network addresses to a site that may be reached from the network. A browser without them opens IPv4 and has no `localAddresses`. Apps change nothing. Recheck: none.
 - **`contracts/datagram.ts`** (split from `contracts/handles.ts`), **`contracts/handles.ts`**, **`contracts/ipc.ts`**: a datagram an app sends may carry `ttl`; `UdpSocket.datagramTtl` says it is applied. Apps change nothing. Recheck: none.

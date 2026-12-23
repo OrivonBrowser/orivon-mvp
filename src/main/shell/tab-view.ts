@@ -16,6 +16,7 @@ import { showContextMenu } from './context-menu.js'
 import { pageMenuItems } from './page-menu-items.js'
 import { forgetNavigation, leaveAllowed } from './leave-page-prompt.js'
 import { watchPageDialogs } from './page-dialogs.js'
+import { watchTouch } from './closing/page-unload.js'
 import { windowOpenHandler } from './popups.js'
 import { watchFileNavigation } from './local-file-navigation.js'
 import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition.js'
@@ -361,6 +362,7 @@ export function wireView (id: string, record: TabRecord): void {
   })
   wc.on('did-start-navigation', (details) => { if (details.isMainFrame && !details.isSameDocument) forgetNavigation(wc) })
   watchPageDialogs(wc, shown)
+  watchTouch(wc)
   refuseHeldNavigation(wc)
   const gatewayTarget = (url: string): string | undefined => gatewayRedirectFor(record.host.services?.settings, url)
   loadServedAddresses(wc, () => record.internalPage !== null, {

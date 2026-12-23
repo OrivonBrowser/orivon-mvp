@@ -282,10 +282,9 @@ network-served apps both carry `partition: undefined`, and so does an app that r
 only thing that drops `window.opener` at all. This is also the one case `keepsOpenerSession`
 exempts: the opener link is exactly what must not survive here. The same cut applies when the popup stays on the origin it is in and its opener is a website's page of an app the shell now serves (`isWebsitePageOfApp`, the opener's view having no app-tab flag): that page shares the origin with the popup, so it would script a page that runs with the app's grants.
 
-**[`leave-page-prompt.ts`](leave-page-prompt.ts): closing a tab never asks.** `closeTab()`
-closes the webContents without running `beforeunload` (A231). A navigation does: Electron settles an unload from the
-`will-prevent-unload` event and cannot be told later, so the page is kept, the question is asked in the panel, and Leave
-lets the next attempt through. A navigation the page started is repeated by the person.
+**[`leave-page-prompt.ts`](leave-page-prompt.ts): a navigation is repeated, a close is not.** Electron settles an unload
+from `will-prevent-unload` and cannot be told later, so a navigation is stopped and Leave lets the next attempt
+through. Closing asks first: [`closing/`](closing/README.md).
 
 **[`user-agent.ts`](user-agent.ts): the string, not the brand list.** `navigator.userAgentData`
 lists Chromium rather than Google Chrome, and Electron has no API to change it. Google's sign-in

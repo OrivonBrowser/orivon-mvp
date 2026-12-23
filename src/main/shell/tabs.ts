@@ -14,6 +14,7 @@ import { clampToRun, clearOfPairs, moveInOrder, pinnedCount } from './tab-order.
 import { SplitController } from './split-controller.js'
 import { MAX_TABS } from './tab-view.js'
 import { closeParkedViews } from './tab-parking.js'
+import { closeAsking } from './closing/close-tabs.js'
 import { buildTabState } from './tab-state.js'
 import type { TabStateEnv } from './tab-state.js'
 import { openTypedViewSource } from '../page-tools/view-source.js'
@@ -258,9 +259,19 @@ export class TabManager {
   /** Asks a tab's page to leave HTML fullscreen. */
   exitHtmlFullscreen (id: string): void { exitHtmlFullscreen(this.navigation, id) }
 
-  closeTab (id: string): void {
-    this.forgetTab(id, true)
-  }
+  /** Closes a tab, asking its page first when it may hold unsaved work (./closing/); the answer is then still to come. */
+  // orivon:floating-ok -- closeAsking logs its own failure and never rejects
+  closeTab (id: string): void { void closeAsking(this, [id]) }
+
+  /** `closeTab` for several at once, whose objectors are asked one after another. */
+  // orivon:floating-ok -- as above
+  closeTabs (ids: readonly string[]): void { void closeAsking(this, ids) }
+
+  /** `closeTab`, saying when the answer is in: undefined when nothing had to be asked. */
+  closeTabAsked (id: string): Promise<void> | undefined { return closeAsking(this, [id]) }
+
+  /** Closes a tab without asking its page. */
+  discardTab (id: string): void { this.forgetTab(id, true) }
 
   /** Puts a tab at `index` in the strip, kept within the pinned run or outside it, as the tab is pinned or not. */
   moveTab (id: string, index: number): void {

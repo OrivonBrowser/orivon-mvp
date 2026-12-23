@@ -45,6 +45,7 @@ import { showToast } from '../page-tools/toast.js'
 import { relayoutOnSizeChange } from './window-size-settle.js'
 import { markStartup } from '../startup/startup-marks-runner.js'
 import { noteWindowSystemEnd } from '../diagnostics/diagnostics-runner.js'
+import { holdWindowClose } from './closing/quit-gate.js'
 
 /** The new-tab page's own URL: the dev server's nested path, or its address on the shell scheme. */
 export function resolveDashboardUrl (): string {
@@ -272,7 +273,9 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   }))
   const forgetWindow = services.windows.add(entry)
   let closeRan = false
-  win.on('close', () => {
+  win.on('close', (event) => {
+    // Pages with unsaved work are asked first; the close is then repeated.
+    if (holdWindowClose(event, entry)) return
     closeRan = true
     runWindowHooks('closing', context, options)
     tabs.dispose()

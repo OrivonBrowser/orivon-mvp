@@ -5,6 +5,7 @@ import type { WindowContext } from './window-context.js'
 import type { ShellWindowOptions } from './window-options.js'
 import { restoreOffer } from '../session-restore/restore-offer.js'
 import { sessionRecorder } from '../session-restore/session-hook.js'
+import { unsavedPagesHook } from './closing/unsaved-pages-hook.js'
 import { sidePanelHook } from '../side-panel/side-panel-hook.js'
 import { tabGroupsHook } from '../tab-groups/groups-hook.js'
 import { windowsTaskbar } from '../os/windows-taskbar-real.js'
@@ -22,6 +23,8 @@ export const WINDOW_HOOKS: readonly WindowHook[] = [
   sessionRecorder,
   sidePanelHook,
   tabGroupsHook,
+  // Stays after sessionRecorder: closing/quit-gate.ts's listener has to run ahead of the recorder's.
+  unsavedPagesHook,
   windowStateRecorder,
   windowsTaskbar
 ]

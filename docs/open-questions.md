@@ -600,16 +600,6 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing
 
-### A231: Leave/Stay blocks the main process; closing a tab never asks **[AI-REC]**
-
-- **Question:** `will-prevent-unload` settles synchronously, so its prompt stalls every tab's broker
-  traffic (d-0082); `closeTab()` destroys the view without running `beforeunload`.
-- **Why it matters:** Chrome asks on tab close; here unsaved work can be lost silently.
-- **Options:** wait for a report (rec.); run `beforeunload` from `closeTab()` first; an asynchronous
-  `will-prevent-unload` if Electron adds one.
-- **Who decides:** AI, the recommendation stands unless the owner objects
-- **Blocks:** nothing
-
 ### A233: A form `POST` that changes a tab's partition loses its body **[AI-REC]**
 
 - **Question:** The shell swaps partitions after commit (`did-navigate`) and reloads as a `GET`, so

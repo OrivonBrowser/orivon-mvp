@@ -10,6 +10,7 @@
 // "Leave"; one the page started (a link, a script) has nothing to run again, so
 // the person repeats it.
 import type { WebContents } from 'electron'
+import { closeAsking } from './closing/page-unload.js'
 import { askQuestion, type AskQuestion } from './question/ask-question.js'
 
 const LEAVE = 0
@@ -22,9 +23,31 @@ const APPROVAL_MS = 20_000
 
 const intents = new WeakMap<WebContents, { at: number, run: () => void }>()
 const approvals = new WeakMap<WebContents, number>()
-const asking = new WeakSet<WebContents>()
+/** The leave question open for a page, so a second asker gets its answer and none is stacked. */
+const open = new WeakMap<WebContents, Promise<boolean>>()
 /** What "Leave" runs again: the newest shell navigation the page refused while the question was open. */
 const replays = new WeakMap<WebContents, () => void>()
+
+export function leaveQuestionOpen (contents: WebContents): boolean {
+  return open.has(contents)
+}
+
+/** Asks the person whether to leave the page; true for "Leave". A page that goes away or navigates meanwhile is a "Stay". */
+export function askToLeave (contents: WebContents, ask: AskQuestion = askQuestion): Promise<boolean> {
+  const running = open.get(contents)
+  if (running !== undefined) return running
+  const answer = ask({ contents }, {
+    kind: 'confirm',
+    message: 'Leave this page?',
+    detail: 'Changes you made may not be saved.',
+    buttons: ['Leave', 'Stay'],
+    cancelId: STAY,
+    guarded: [LEAVE],
+    focus: STAY
+  }, { endOnNavigation: true }).then((result) => result.response === LEAVE, () => false).finally(() => { open.delete(contents) })
+  open.set(contents, answer)
+  return answer
+}
 
 /** Runs a navigation the shell started, remembering how to run it again if the page asks the person first. */
 export function startNavigation (contents: WebContents, go: () => void): void {
@@ -40,6 +63,8 @@ export function forgetNavigation (contents: WebContents): void {
 
 /** What `will-prevent-unload` does: true to let the page go (call `preventDefault`), false to keep it, with the question asked meanwhile. */
 export function leaveAllowed (contents: WebContents, ask: AskQuestion = askQuestion): boolean {
+  // A close asks in its own words and acts on the answer itself (./closing/).
+  if (closeAsking(contents)) return false
   const until = approvals.get(contents)
   const recent = intents.get(contents)
   intents.delete(contents)
@@ -48,32 +73,19 @@ export function leaveAllowed (contents: WebContents, ask: AskQuestion = askQuest
     if (until > Date.now()) return true
   }
   const replay = recent !== undefined && Date.now() - recent.at < INTENT_MS ? recent.run : undefined
-  if (asking.has(contents)) {
+  if (open.has(contents)) {
     // An address typed while the question is open is the one "Leave" must go to.
     if (replay !== undefined) replays.set(contents, replay)
     return false
   }
   if (replay === undefined) replays.delete(contents)
   else replays.set(contents, replay)
-  asking.add(contents)
-  ask({ contents }, {
-    kind: 'confirm',
-    message: 'Leave this page?',
-    detail: 'Changes you made may not be saved.',
-    buttons: ['Leave', 'Stay'],
-    cancelId: STAY,
-    guarded: [LEAVE],
-    focus: STAY
-  }, { endOnNavigation: true }).then((result) => {
-    asking.delete(contents)
+  void askToLeave(contents, ask).then((leave) => {
     const run = replays.get(contents)
     replays.delete(contents)
-    if (result.response !== LEAVE || contents.isDestroyed()) return
+    if (!leave || contents.isDestroyed()) return
     approvals.set(contents, Date.now() + APPROVAL_MS)
     run?.()
-  }, () => {
-    asking.delete(contents)
-    replays.delete(contents)
-  })
+  }).catch((error: unknown) => { console.error('[shell] leaving the page failed:', error) })
   return false
 }
