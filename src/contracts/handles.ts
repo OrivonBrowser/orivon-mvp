@@ -109,10 +109,9 @@ export interface TcpSocket extends Handle {
    * Cuts the connection at once: sends RST and drops everything not yet sent,
    * a write under way included, which rejects `'reset'`. `writable.abort()`
    * waits for that write, so it never returns while the other side has
-   * stopped reading. Does nothing on a connection already closed, `close()`
-   * and both halves ending included. Through the person's proxy or tunnel
-   * the connection reset is the one to the proxy, and what the far end then
-   * sees is the proxy's choice. `undefined` in a browser that does not offer it.
+   * stopped reading. Does nothing on a connection already closed, by `close()`
+   * or by both halves ending. Through the person's proxy or tunnel only the
+   * connection to the proxy is reset. `undefined` in a browser without it.
    */
   reset?(): Promise<void>
 }
