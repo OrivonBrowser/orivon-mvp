@@ -1,28 +1,22 @@
-// How a local node signs in to the system's proxy: main has the person's answer and gives it for the proxy, kind and realm the
-// proxy itself named; it is kept here, in this process and never in the component's reach, and goes into the `CONNECT` to that
-// proxy alone. A new answer is tried by one connection while the others wait for the proxy's word on it: a password refused
-// sixty-four times at once locks an account. README.md says which kinds are answered.
+// How the connections of integrations sign in to the system's proxy: the browser has the person's answer and gives it for the proxy, kind and realm the proxy itself named; it is kept here, never in
+// reach of the page a connection is for, and goes into the `CONNECT` to that proxy alone. There is one record for all integrations, and a new answer is tried by one connection while the others
+// wait for the proxy's word on it: a password refused sixty-four times at once locks an account. README.md says which kinds are answered.
 
-import { abandoned } from '../../broker/route/proxy-upstream.js'
-import type { ProxyEntry, ProxySignIn, ProxySignInHeader } from '../../broker/route/proxy-upstream.js'
-import { proxyAuthorization, readProxyChallenge } from '../../broker/route/proxy-authorization.js'
-import type { ProxyChallenge } from '../../broker/route/proxy-authorization.js'
-import { MAX_SIGN_IN_REALM } from './protocol.js'
-import type { SignInAnswer, SignInAsk } from './protocol.js'
-import type { ParentChannel } from './route-source.js'
+import { abandoned } from '../route/proxy-upstream.js'
+import type { ProxyEntry, ProxySignIn, ProxySignInHeader } from '../route/proxy-upstream.js'
+import { proxyAuthorization, readProxyChallenge } from '../route/proxy-authorization.js'
+import type { ProxyChallenge } from '../route/proxy-authorization.js'
+import { MAX_SIGN_IN_REALM } from './way.js'
+import type { SignInAnswer, SignInAsk } from './way.js'
 
 export type AskSignIn = (ask: SignInAsk) => Promise<SignInAnswer>
-
-export interface SignInSource {
-  readonly ask: AskSignIn
-  /** Called when main's answers changed: those kept here are asked for again. */
-  readonly onRenew: (listener: () => void) => void
-}
 
 /** A proxy refuses a wrong password at once; one that says nothing for this long is busy reaching the address. */
 export const TRIAL_MS = 2_000
 /** How often one connection may come back to an answer that is not the one it needs. */
 const MAX_ROUNDS = 8
+/** How many kinds and realms the browser is asked about until the system's proxy moves: a proxy has one or two, and each may put a sheet before the person. */
+export const MAX_REALMS = 3
 
 type Given = Extract<SignInAnswer, { username: string }>
 interface Header extends ProxySignInHeader {
@@ -46,10 +40,12 @@ interface Held {
   trial?: Promise<void> | undefined
 }
 
-export interface NodeSignIn extends ProxySignIn {
+export interface SharedSignIn {
+  /** The sign-in as the connections of one integration use it: `unanswered` is told when a proxy asks them for one nobody gave, and with true when it is of a kind that cannot be given here. */
+  readonly telling: (unanswered: (unsupported: boolean) => void) => ProxySignIn
   /** Forgets every answer and drops those on their way: the system's proxy moved. */
   readonly forget: () => void
-  /** Main's answers changed: those kept are dropped, and asked for again when a proxy wants one. */
+  /** The browser's answers changed: those kept are dropped, and asked for again when a proxy wants one. */
   readonly renew: () => void
 }
 
@@ -65,10 +61,10 @@ async function unless<T> (signal: AbortSignal, answer: Promise<T>): Promise<T> {
   })
 }
 
-/** `unanswered` is told when a proxy asks for a sign-in nobody gave, and with true when it is of a kind that cannot be given here. */
-export function createNodeSignIn (ask: AskSignIn, unanswered: (unsupported: boolean) => void, trialMs = TRIAL_MS): NodeSignIn {
+export function createSharedSignIn (ask: AskSignIn, trialMs = TRIAL_MS): SharedSignIn {
   let held = new Map<string, Held>()
   let asking = new Map<string, Promise<SignInAnswer>>()
+  let realms = new Set<string>()
 
   function headerFor (own: Held, authority: string, fresh: boolean, settle?: () => void): Header | undefined {
     own.count += 1
@@ -96,6 +92,8 @@ export function createNodeSignIn (ask: AskSignIn, unanswered: (unsupported: bool
   function question (key: string, asks: SignInAsk): Promise<SignInAnswer> {
     const questions = asking
     const open = `${key} ${asks.kind} ${asks.realm}`
+    if (!realms.has(open) && realms.size >= MAX_REALMS) return Promise.resolve({ none: 'unanswered' })
+    realms.add(open)
     let pending = questions.get(open)
     if (pending === undefined) {
       pending = ask(asks).finally(() => { questions.delete(open) })
@@ -104,7 +102,7 @@ export function createNodeSignIn (ask: AskSignIn, unanswered: (unsupported: bool
     return pending
   }
 
-  return {
+  const telling = (unanswered: (unsupported: boolean) => void): ProxySignIn => ({
     ahead: (proxy, authority) => {
       const own = held.get(keyOf(proxy))
       return own !== undefined && (own.taken || own.passed) ? headerFor(own, authority, false) : undefined
@@ -157,30 +155,11 @@ export function createNodeSignIn (ask: AskSignIn, unanswered: (unsupported: bool
       if (own !== undefined && own.given.revision === sent.revision) own.taken = true
       sent.settle?.()
     },
-    over: (sent) => { (sent as Header).settle?.() },
-    forget: () => { held = new Map(); asking = new Map() },
-    renew: () => { held.clear() }
-  }
-}
-
-/** Main's answers over the parent port. One that does not come is waited for as long as the connection that needs it: a person may be typing. */
-export function createParentSignIn (channel: ParentChannel): SignInSource {
-  let nextId = 0
-  const waiting = new Map<number, (answer: SignInAnswer) => void>()
-  const renewals: Array<() => void> = []
-  channel.listen((message) => {
-    if (message.type === 'sign-in-renew') { for (const listener of renewals) listener(); return }
-    if (message.type !== 'sign-in') return
-    const answer = waiting.get(message.id)
-    waiting.delete(message.id)
-    answer?.(message.answer)
+    over: (sent) => { (sent as Header).settle?.() }
   })
   return {
-    ask: async (ask) => await new Promise<SignInAnswer>((resolve) => {
-      nextId += 1
-      waiting.set(nextId, resolve)
-      channel.post({ type: 'sign-in-ask', id: nextId, ask })
-    }),
-    onRenew: (listener) => { renewals.push(listener) }
+    telling,
+    forget: () => { held = new Map(); asking = new Map(); realms = new Set() },
+    renew: () => { held.clear() }
   }
 }

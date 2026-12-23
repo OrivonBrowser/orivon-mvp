@@ -31,6 +31,13 @@ describe('a node\'s dial on a network with only IPv6', () => {
     expect(bind4).not.toHaveBeenCalled()
   })
 
+  it('dials from the port its holder named, on either network: a hole is punched from that port alone', async () => {
+    const dial = vi.fn<Dial>(async () => answering('1.1.1.1'))
+    await throughNat64(dial, async () => undefined)(['1.1.1.1'], 4001, signal, 40_001)
+    await throughNat64(dial, async () => '64:ff9b:0:0:0:0')(['1.1.1.1'], 4001, signal, 40_001)
+    expect(dial.mock.calls).toEqual([[['1.1.1.1'], 4001, signal, 40_001], [['64:ff9b:0:0:0:0:1.1.1.1'], 4001, signal, 40_001]])
+  })
+
   it('changes nothing on any other network', async () => {
     const socket = answering('1.1.1.1')
     const dial = vi.fn<Dial>(async () => socket)

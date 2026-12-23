@@ -22,6 +22,7 @@ import { cachingProxyProbe } from './proxy-probe.js'
 import { foundNameJudge } from '../../main/route/found-domain-reading.js'
 import { withoutIntegrationNames, withoutNames } from '../../main/route/integration-names.js'
 import { systemProxyForApp } from '../../main/route/system-proxy.js'
+import { systemProxyForIntegrations } from '../../main/route/integration-system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { QUIET_PORTS, heldNodePorts, keepClear, verifierPorts } from '../../main/verifier/loopback-port.js'
 import { declaredListensOf } from '../../main/verifier/page-node.js'
@@ -144,6 +145,8 @@ export const brokerIpcSubsystem: Subsystem = {
       // proxy", refusing every app the person left off the tunnel. It is one
       // question for every net capability, not an app-scoped one.
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
+      // An integration on no tunnel is not refused behind that proxy: each of its connections goes the way the system sends it.
+      systemProxy: systemProxyForIntegrations({ privateSession: ctx.privateSession }),
       // Told at each change of the integration registry and at no other moment: a route front or a node port that came up on a port a page listens on ends that listener at the next change, not when it comes up.
       // The registry is subscribed to once, as the broker is built, so it must be up by then (`main/subsystems.ts` lists it above this subsystem).
       heldPortsChanged: (listener) => ctx.integrations?.onChange(listener) ?? (() => {}),

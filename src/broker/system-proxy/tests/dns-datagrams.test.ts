@@ -1,42 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import type { Datagram } from '../../../contracts/index.js'
-import type { WebFetch } from '../../gateways/allowlisted-fetch.js'
-import { MAX_QUESTIONS, dnsOverHttpsBind } from '../dns-datagrams.js'
+import type { NamesOverHttps } from '../way.js'
+import { MAX_QUESTIONS, dnsOnlySocket } from '../dns-datagrams.js'
 
-const ENDPOINTS = ['https://one.test/dns-query', 'https://two.test/resolve']
+const ANSWER = [0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0]
 const question = (id: number): Uint8Array => new Uint8Array([id, 7, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 97, 0, 0, 16, 0, 1])
-const to = (data: Uint8Array, port = 53): Datagram => ({ data, address: '1.1.1.1', port, family: 'IPv4' })
-const bound = async (fetch: WebFetch, timeoutMs = 1_000): Promise<Awaited<ReturnType<ReturnType<typeof dnsOverHttpsBind>>>> => await dnsOverHttpsBind(ENDPOINTS, fetch, timeoutMs)([], new AbortController().signal, 'network')
+const to = (data: Uint8Array, port = 53, address = '1.1.1.1'): Datagram => ({ data, address, port, family: 'IPv4' })
+const bound = (ask: NamesOverHttps['ask'], ranges = [{ lo: 5_000, hi: 5_000 }]): ReturnType<typeof dnsOnlySocket> => dnsOnlySocket(ask, ranges)
 
-describe('a node\'s DNS questions behind a proxy', () => {
-  it('go as DNS-over-HTTPS in the same bytes, and the answer comes back from the resolver the node asked, under the node\'s own id', async () => {
-    const seen: Array<{ url: string, method: string | undefined, type: string | null, body: Uint8Array }> = []
-    const socket = await bound(async (url, init) => {
-      seen.push({ url, method: init?.method, type: new Headers(init?.headers).get('content-type'), body: init?.body as Uint8Array })
-      return new Response(new Uint8Array([0, 0, 0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0]))
-    })
-    expect(await socket.send(to(question(9)))).toEqual({ sent: true })
+describe('the DNS questions of an integration behind a proxy', () => {
+  it('are asked in the same bytes, and the answer comes back from the resolver that was named, under the question\'s own id', async () => {
+    const asked: Uint8Array[] = []
+    const socket = bound(async (sent) => { asked.push(sent); return new Uint8Array([0, 0, ...ANSWER]) })
+    const mine = question(9)
+    expect(await socket.send(to(mine))).toEqual({ sent: true })
+    mine.fill(0)
     const { value } = await socket.readable.getReader().read()
-    expect(value).toEqual({ ...to(new Uint8Array([9, 7, 0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0])) })
-    expect(seen).toEqual([{ url: 'https://one.test/dns-query', method: 'POST', type: 'application/dns-message', body: question(9) }])
+    expect(value).toEqual(to(new Uint8Array([9, 7, ...ANSWER])))
+    expect(asked).toEqual([question(9)])
   })
 
-  it('go to the next provider, at its own wire address, when one fails', async () => {
-    const asked: string[] = []
-    const socket = await bound(async (url) => {
-      asked.push(url)
-      if (url.startsWith('https://one.test')) return new Response('no', { status: 503 })
-      return new Response(new Uint8Array(12))
-    })
-    await socket.send(to(question(1)))
-    await socket.readable.getReader().read()
-    expect(asked).toEqual(['https://one.test/dns-query', 'https://two.test/dns-query'])
-  })
-
-  it('are the only datagrams there are: another port, something that is no question and one too many are refused, and nothing is sent', async () => {
+  it('are the only datagrams there are: another port, an address of a network of one\'s own, something that is no question and one too many are refused, and nothing is asked', async () => {
     let asked = 0
-    const socket = await bound(async () => { asked += 1; return await new Promise<Response>(() => {}) })
+    const socket = bound(async () => { asked += 1; return await new Promise<undefined>(() => {}) })
     expect(await socket.send(to(question(1), 4001))).toEqual({ sent: false, code: 'denied' })
+    for (const address of ['127.0.0.1', '192.168.1.1', '::1', 'resolver.test']) expect(await socket.send(to(question(1), 53, address)), address).toEqual({ sent: false, code: 'denied' })
     expect(await socket.send(to(new Uint8Array(3)))).toEqual({ sent: false, code: 'invalid' })
     expect(await socket.send(to(new Uint8Array(2_000)))).toEqual({ sent: false, code: 'invalid' })
     expect(asked).toBe(0)
@@ -44,12 +32,26 @@ describe('a node\'s DNS questions behind a proxy', () => {
     expect(await socket.send(to(question(1)))).toEqual({ sent: false, code: 'limit' })
   })
 
-  it('end with the socket: what is still being asked is dropped, and the stream closes', async () => {
+  it('that get no answer, or one too short to be one, say nothing, as a lost datagram does', async () => {
+    const answers = [undefined, new Uint8Array(3), new Uint8Array([0, 0, ...ANSWER])]
+    const socket = bound(async () => answers.shift())
+    for (const id of [1, 2, 3]) await socket.send(to(question(id)))
+    expect((await socket.readable.getReader().read()).value?.data[0]).toBe(3)
+  })
+
+  it('end with the socket: what is still being asked is dropped, the stream closes and nothing more is taken', async () => {
     let aborted = false
-    const socket = await bound(async (_url, init) => await new Promise<Response>((_resolve, reject) => { init?.signal?.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')) }) }))
+    const socket = bound(async (_question, ended) => await new Promise<undefined>((_resolve, reject) => { ended.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')) }) }))
     await socket.send(to(question(1)))
     await socket.destroy('closed')
     expect(aborted).toBe(true)
     expect(await socket.readable.getReader().read()).toEqual({ done: true, value: undefined })
+    expect(await socket.send(to(question(1)))).toEqual({ sent: false, code: 'closed' })
+  })
+
+  it('come from a port of the ranges the holder may bind', () => {
+    const ask = async (): Promise<undefined> => undefined
+    const told = [1, 2, 3].map(() => bound(ask, [{ lo: 6_000, hi: 6_001 }]).localPort)
+    expect(new Set(told)).toEqual(new Set([6_000, 6_001]))
   })
 })

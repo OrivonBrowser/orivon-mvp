@@ -24,6 +24,7 @@ import { classifyAddress } from '../policy/address.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, isLoopbackTarget } from '../policy/connect-routed.js'
 import { dialSecureThroughRoute } from '../route/routed-secure.js'
+import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 
 export interface ConnectSecureOptions {
   readonly deps: CreateBrokerOptions
@@ -33,6 +34,8 @@ export interface ConnectSecureOptions {
   readonly socketAllowance: (origin: string) => number
   /** ./net.ts's own wrapper, shared so both paths attach the same handle-table escape hatches (Rule 3). */
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
+  /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
+  readonly ways?: IntegrationWays | undefined
 }
 
 /**
@@ -57,7 +60,7 @@ function isLiteral (host: string): boolean {
   return classifyAddress(host) !== 'unparseable'
 }
 
-export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions) => Promise<FailableSecureTcpSocket> {
+export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, ways }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions) => Promise<FailableSecureTcpSocket> {
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve, fakeIpAnswers = false): Promise<SecureDialTarget> {
     const decision = await checkConnect(patterns, host, port, resolve, undefined, { fakeIpAnswers, ...(deps.ownAddress === undefined ? {} : { ownAddress: deps.ownAddress }) })
@@ -76,9 +79,9 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
    * by the injected resolver, and dialled as addresses under the name (`servername` and the certificate identity stay the
    * name): handing the bare name to the TLS dial would have Node's system resolver look it up instead.
    */
-  async function nameBoundTarget (host: string, port: number): Promise<SecureDialTarget> {
+  async function nameBoundTarget (host: string, port: number, resolve: Resolver = deps.resolve): Promise<SecureDialTarget> {
     if (isLiteral(host)) return { host, port }
-    const addresses = await deps.resolve(host)
+    const addresses = await resolve(host)
     if (addresses.length === 0) throw fail('unreachable', `could not resolve ${host}`)
     return { host, port, addresses }
   }
@@ -134,6 +137,9 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     // Only a peer other than this machine goes through it.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(hostArg)
+    // An integration on no route: the way the system sends it, as ./net.ts's connect. This machine is reached directly, and the system is not asked about it.
+    const ownWay = route === undefined && ways?.carries(key) === true
+    const leg = ownWay && !isLoopbackTarget(hostArg) ? ways?.leg(key, hostArg, port) : undefined
 
     /**
      * Whether `port` on any of `hosts` (the name asked and the addresses it resolved to, or the one a test's stand-in answers for) is held for another principal: a loopback listener Orivon runs, a port
@@ -166,8 +172,9 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         answersChecked = bound && route === undefined && deps.checkResolvedAnswers === true && deps.ownAddress !== undefined && !isLiteral(host)
         // Test builds only (`CreateBrokerOptions.testServer`), and only after the name's own pattern check above: a loopback port answers for the
         // granted name, which stays the handshake's (`servername` and the certificate identity). It never widens a pattern: a name no pattern names never gets here.
-        // A caller on a route has none: its connection goes by the route, as a plain connection's does, so a test sees what the route carried.
+        // A caller on a route has none, nor has one whose connection the system sends through a proxy: it goes that way, as a plain connection's does, so a test sees what the route or the proxy carried.
         standIn = viaRoute ? undefined : deps.testServer?.(`${host}:${String(port)}`)
+        if (standIn !== undefined && leg !== undefined && !await leg.goesDirect()) standIn = undefined
         if (standIn !== undefined) {
           const standPort = standIn
           held = held || reachesOwnLoopbackPort(['127.0.0.1'], standPort, deps.ownLoopbackPort, key)
@@ -189,12 +196,12 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           // resolve `host` through `deps.resolve`, a lookup no configured
           // proxy ever sees (T20). A routed app reaching this machine is
           // checked without a resolver and dialled as literals.
-          if (route === undefined) {
+          if (route === undefined && !ownWay) {
             const probeUrl = proxyProbeUrl(host, port)
             if (probeUrl === null) throw fail('denied', 'the connection was not authorised')
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; connectSecure refuses to bypass it')
           }
-          const target = nameBound ? await nameBoundTarget(host, port) : await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER, answersChecked)
+          const target = nameBound ? await nameBoundTarget(host, port, leg?.resolve) : await addressCheckedTarget(current.patterns, host, port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER), answersChecked)
           // The addresses the name resolved to are judged as the name is: a name that resolves to a port held for another principal is that port.
           held = held || holds(target.addresses ?? [], port)
           // Without this, a grant revoked between the policy check and the
@@ -202,7 +209,9 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           // completion for a capability the app no longer holds.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = await dialSecureOrClosed(target, held, async (at) => await deps.dialSecure(at, options, signal), () => reachesThisComputer([host, ...(target.addresses ?? [])]) && (holds([host], port) || holds(target.addresses ?? [], port)))
+          const onThisComputer = reachesThisComputer([host, ...(target.addresses ?? [])])
+          const secureDial = async (at: SecureDialTarget): Promise<DialedSecureSocket> => leg === undefined || onThisComputer ? await deps.dialSecure(at, options, signal) : await leg.dialSecure(at, options, signal, deps.dialSecure)
+          dialed = await dialSecureOrClosed(target, held, secureDial, () => onThisComputer && (holds([host], port) || holds(target.addresses ?? [], port)))
         }
       } catch (error) {
         // mapTlsError, NOT mapIoError: a failed handshake or a certificate/
@@ -239,6 +248,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           return decision === 'covered'
         }
       })
+
+      leg?.keep({ closed: entry.closed, end: () => { handleTable.abort(key, entry.id) } })
 
       const handshake = authorizationError === undefined
         ? { authorized, alpnProtocol, peerCertificate }
