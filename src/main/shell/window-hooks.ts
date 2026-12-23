@@ -29,6 +29,9 @@ export const WINDOW_HOOKS: readonly WindowHook[] = [
   windowsTaskbar
 ]
 
+/** A page window is not part of the session, is not remembered as where the window was, and has no panel or groups. */
+export const PAGE_WINDOW_HOOKS: readonly WindowHook[] = [windowsTaskbar]
+
 /** A hook that throws is logged and skipped: a throw out of a window event would reach Electron's error dialog. */
 export function runWindowHooks (
   phase: 'opened' | 'closing', ctx: WindowContext, options: ShellWindowOptions, hooks: readonly WindowHook[] = WINDOW_HOOKS

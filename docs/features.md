@@ -72,6 +72,7 @@ rely on, row by row. A new feature adds its line here when it lands.
 - **Keyboard**: remappable shortcuts, F6 focus cycling, a focus ring on every control, and caret browsing.
 - **Tabs**: reorder, move between windows and tear off; pinned, muted and audible tabs; duplicate; reopen closed tabs and windows; tab search; split view.
 - **An app's marks on its tab**: progress (also on the taskbar), the web's app badge count, and a button that opens developer tools.
+- **A Web3site's second window**: when an app's page asks for a window of a given size, Orivon asks "This Web3site wants to open a page in a new Window"; Open makes a window that always shows the site's host above the page. A website's popup stays a tab.
 - **Tab groups and sleeping tabs**: named, coloured groups that survive a restart, and idle tabs that sleep.
 - **Profiles and private windows**: a profile is a separate browser; a private window starts empty and is deleted when closed.
 - **Start-up and windows**: the new-tab page, the last session or chosen pages, crash restore, a Home button, window placement, `--orivon-kiosk`, and on macOS the window buttons kept in the tab strip in full screen.

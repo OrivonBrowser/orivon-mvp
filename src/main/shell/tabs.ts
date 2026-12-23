@@ -112,14 +112,14 @@ export class TabManager {
       adoptPopup: (view, partition, active, choice) => {
         const before = this.order.length
         const opener = this.activeId
-        this.opener.adoptPopup(view, partition, active, choice)
+        this.adoptPopup(view, partition, active, choice)
         const id = this.order.at(-1)
         if (id !== undefined && this.order.length > before) this.afterOpen?.(id, opener)
       },
-      openBlobTab: (url, partition, active, loadOptions, choice) => this.liveWebContents(this.openedByPage(() => this.opener.openBlobTab(url, partition, active, loadOptions, choice))),
+      openBlobTab: (url, partition, active, loadOptions, choice) => this.liveWebContents(this.openedByPage(() => this.openBlobTab(url, partition, active, loadOptions, choice))),
       openLocalFile: async (url, active) => {
         const opener = this.activeId
-        const id = await this.opener.openLocalFile(url, active)
+        const id = await this.openLocalFile(url, active)
         if (id === undefined) return undefined
         this.afterOpen?.(id, opener)
         return this.liveWebContents(id)

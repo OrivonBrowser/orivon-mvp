@@ -18,6 +18,7 @@ import { forgetNavigation, leaveAllowed } from './leave-page-prompt.js'
 import { watchPageDialogs } from './page-dialogs.js'
 import { watchTouch } from './closing/page-unload.js'
 import { windowOpenHandler } from './popups.js'
+import { appWindowFor } from './page-window/for-tab.js'
 import { watchFileNavigation } from './local-file-navigation.js'
 import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition.js'
 import { askBeforeLeavingRoute, chooseLeave, leaveForOpen } from './leaving-route.js'
@@ -427,6 +428,7 @@ export function wireView (id: string, record: TabRecord): void {
             record.host.adoptWindow?.(view, partition, record.tunnelChoice)
           }
         }),
+    appWindow: appWindowFor(wc, record, (view, url) => { watchAppTab(view, appTabArgsFor(url, record.host.broker), url) }),
     partitionFor: (url) => partitionForTab(url, record.tunnelChoice),
     webPreferencesFor: (url) => tabWebPreferences(record.host.preloadPath, undefined, appTabArgsFor(url, record.host.broker)),
     isApp: (url) => popupTargetIsApp(url, record.host.broker),
