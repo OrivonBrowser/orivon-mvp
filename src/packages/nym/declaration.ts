@@ -7,7 +7,7 @@ export const NYM_PACKAGE = 'nym'
 export const NYM_APP_ID = `orivon.${NYM_PACKAGE}`
 export const NYM_ID = 'nym'
 export const NYM_NAME = 'Nym mixnet'
-export const NYM_SUMMARY = 'A mixnet: each site gets a tunnel of its own, and the sites it reaches see an exit address, not this computer.'
+export const NYM_SUMMARY = 'A mixnet: sites see its exit address. The websites you put on it share one tunnel; each installed app has its own.'
 export const NYM_VERSION = '1.0.0'
 
 export const NYM_DECLARATION: TunnelIntegration = {
