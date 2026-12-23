@@ -1,8 +1,11 @@
 # `src/shared/`: helpers needed on both sides of a trust boundary
 
-**Empty by design.** It exists so that Rule 3 of
-[`code-guidelines.md`](../../docs/development/code-guidelines.md) has a legal answer, not
-because anything needs to live here yet.
+**Nearly empty by design.** It exists so that Rule 3 of
+[`code-guidelines.md`](../../docs/development/code-guidelines.md) has a legal answer. One file needs it:
+
+| File | Its two callers |
+|---|---|
+| [`chrome-object.ts`](chrome-object.ts) | The script that gives a document the `chrome.loadTimes`, `chrome.csi` and `chrome.app` of Chromium: `src/preload/chrome-object.ts` runs it in a tab's top frame, and `src/main/shell/frame-chrome-object.ts` in the frames below, where no preload runs |
 
 **What lives here.** Pure, dependency-free helpers that **more than one stream genuinely needs**
 and that no single stream can own: byte and string utilities, encoding primitives, small
@@ -51,8 +54,7 @@ later. Extract when the *reason* is shared.
 
 ## Known candidates
 
-**None.** Every duplicate found in the tree so far sat inside a single directory and belongs
+**None.** Every other duplicate found in the tree so far sat inside a single directory and belongs
 there: `concat`/`encodeField`, for instance, both live in
 [`policy/bytes.ts`](../broker/policy/bytes.ts), because both callers are in `src/broker/policy/`.
-Nothing in the current tree crosses the `src/broker/` <-> `src/preload/` boundary this directory
-exists to serve.
+Nothing in the current tree crosses the `src/broker/` <-> `src/preload/` boundary.

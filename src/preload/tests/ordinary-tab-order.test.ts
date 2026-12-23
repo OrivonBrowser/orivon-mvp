@@ -13,6 +13,7 @@ vi.mock('../embed-event-relay.js', () => ({ installEmbedEventRelay: () => { orde
 vi.mock('../display-capture.js', () => ({ installDisplayCapture: () => { order.push('display-capture') } }))
 vi.mock('../permission-query.js', () => ({ installPermissionQuery: () => { order.push('permission-query') } }))
 vi.mock('../worker-control.js', () => ({ installWorkerControlReport: () => { order.push('worker-control') } }))
+vi.mock('../chrome-object.js', () => ({ installPageChromeObject: () => { order.push('chrome-object') } }))
 vi.mock('../webgpu-ask.js', () => ({ installWebGpuAsk: () => { order.push('webgpu-ask') } }))
 vi.mock('../hid-announce.js', () => ({ installHidAnnounce: () => { order.push('hid-announce') } }))
 vi.mock('../page-visibility.js', () => ({ installPageVisibility: () => { order.push('page-visibility') } }))
@@ -65,6 +66,10 @@ it('wraps the page\'s permission query for every ordinary tab', async () => {
 
 it('asks the person before a page keeps a WebGPU adapter, in every ordinary tab', async () => {
   expect(order).toContain('webgpu-ask')
+})
+
+it('gives every ordinary tab the members of window.chrome Chromium gives a page', async () => {
+  expect(order).toContain('chrome-object')
 })
 
 it('draws the page\'s Web3 marks in every ordinary tab', async () => {
