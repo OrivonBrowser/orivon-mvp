@@ -204,6 +204,8 @@ network node only (`src/broker/adapters/node-nat64.ts`): an app's own socket is 
 
 ## A start
 
+**How long it took** is one line in the page's console, `[ipfs-node] started in N ms: ...` (`start-table.ts`): whole milliseconds for each step, and no address, key or path. Steps run side by side, so they add up to more than the total.
+
 **The files are on their way while the options are asked.** The secret, the clock, the router, the routing choice, the extra roots and the component's files do not depend on each other, so they are asked at once. Only the port is in an order: the person's earlier choice is read, then the port settled, then the options read.
 
 **What was compiled is kept for the life of the page.** A node stopped for being idle, or started again for a changed setting, instantiates the modules it has, so it reads, hashes and compiles nothing. The price is that the compiled modules stay in the page's memory while the node is stopped. A preparation that failed is forgotten, so the next start reads again.
