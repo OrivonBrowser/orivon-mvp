@@ -15,18 +15,30 @@ const APP_PATH = '/orivon/app/.orivon/install/app'
 const inRepo = (path: string): string => fileURLToPath(new URL(path, import.meta.url))
 const text = (content: string): Uint8Array => new TextEncoder().encode(content)
 
+/** A preload of every window, and the pages later windows load, each an empty page under its title. */
+export interface MoreFiles {
+  readonly preload?: string
+  readonly pages?: Readonly<Record<string, string>>
+}
+
 /** The files, by path from the origin's root, of a build of an app whose main process is `entry` (beside this file). */
-export async function builtElectronApp (entry: string, title: string): Promise<Record<string, Uint8Array>> {
-  const main = await esbuild.build({
-    entryPoints: [inRepo(`./${entry}`)], bundle: true, platform: 'browser', format: 'iife', target: 'es2022',
-    write: false, absWorkingDir: REPO_ROOT, logLevel: 'silent', tsconfigRaw: shimTsconfigRaw, plugins: [orivonShimPlugin({ modules: 'shared', role: 'main' })]
-  })
+export async function builtElectronApp (entry: string, title: string, more: MoreFiles = {}): Promise<Record<string, Uint8Array>> {
+  const bundled = async (file: string, role: 'main' | 'preload'): Promise<Uint8Array> => {
+    const built = await esbuild.build({
+      entryPoints: [inRepo(`./${file}`)], bundle: true, platform: 'browser', format: 'iife', target: 'es2022',
+      write: false, absWorkingDir: REPO_ROOT, logLevel: 'silent', tsconfigRaw: shimTsconfigRaw, plugins: [orivonShimPlugin({ modules: 'shared', role })]
+    })
+    return (built.outputFiles[0] as { contents: Uint8Array }).contents
+  }
+  const main = await bundled(entry, 'main')
+  const preload = more.preload === undefined ? undefined : await bundled(more.preload, 'preload')
+  const pages = Object.entries(more.pages ?? {})
   const config = {
     schema: 1,
     runtime: 'runtime.js',
     main: { url: 'main.js', format: 'iife' },
-    preload: null,
-    pages: [{ path: 'index.html', hidden: false, require: false }],
+    preload: preload === undefined ? null : { url: 'preload.js', format: 'iife' },
+    pages: [{ path: 'index.html', hidden: false, require: false }, ...pages.map(([path]) => ({ path, hidden: true, require: false }))],
     processes: {},
     dev: false,
     files: null,
@@ -35,11 +47,14 @@ export async function builtElectronApp (entry: string, title: string): Promise<R
     mainDirname: APP_PATH
   }
   const boot = await readFile(inRepo('../../node_modules/@orivon/shim/dist/electron/boot.js'), 'utf8')
+  const page = (name: string): Uint8Array => text(`<!doctype html><html><head><script src="/boot.js"></script><title>${name}</title></head><body><h1>${name}</h1></body></html>`)
   return {
-    '/index.html': text(`<!doctype html><html><head><script src="/boot.js"></script><title>${title}</title></head><body><h1>${title}</h1></body></html>`),
+    '/index.html': page(title),
+    ...Object.fromEntries(pages.map(([path, name]) => [`/${path}`, page(name)])),
+    ...(preload === undefined ? {} : { '/preload.js': preload }),
     '/boot.js': text(`${boot}\n__orivonElectronBoot(${JSON.stringify(config)})\n`),
     '/runtime.js': await bundleForApp(inRepo('../../node_modules/@orivon/shim/src/shim/bundler/shared-runtime.ts')),
-    '/main.js': (main.outputFiles[0] as { contents: Uint8Array }).contents
+    '/main.js': main
   }
 }
 
