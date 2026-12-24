@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDatagramSink } from '../datagram-sink.js'
+import { WRITE_HEARTBEAT_MS } from '../../../../contracts/ipc.js'
 import type { BrokerToRendererMessage, SendMessage } from '../../../../contracts/index.js'
 import type { SendOutcome } from '../../../broker-contracts.js'
 
@@ -37,6 +38,32 @@ function harness (sendDatagram: () => Promise<SendOutcome>, windowDatagrams = 4)
   })
   return { sent, sink, onSinkFailed }
 }
+
+describe('createDatagramSink -- a datagram that waits', () => {
+  it('says every few seconds that it is still there, and no more once it is answered or the sink has stopped', async () => {
+    vi.useFakeTimers()
+    try {
+      const answers: Array<(outcome: SendOutcome) => void> = []
+      const { sent, sink } = harness(async () => await new Promise((resolve) => { answers.push(resolve) }))
+      const alive = { kind: 'send-ack', handleId: 'h1', datagramsAccepted: 0 }
+      sink.handleSend(sendMessage())
+      await vi.advanceTimersByTimeAsync(2 * WRITE_HEARTBEAT_MS)
+      expect(sent).toEqual([alive, alive])
+
+      answers[0]?.({ sent: true })
+      await vi.advanceTimersByTimeAsync(2 * WRITE_HEARTBEAT_MS)
+      expect(sent.slice(2)).toEqual([{ ...alive, datagramsAccepted: 1 }])
+
+      sink.handleSend(sendMessage())
+      sink.stop()
+      await vi.advanceTimersByTimeAsync(2 * WRITE_HEARTBEAT_MS)
+      expect(sent).toHaveLength(3)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 describe('createDatagramSink -- the happy path', () => {
   it('hands the datagram to the socket whole', async () => {

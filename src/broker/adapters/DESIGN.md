@@ -12,3 +12,21 @@ This holds why the code here has the shape it has, and is read only when changin
 
 **Credentials that need a key derivation are opened on a worker first (`credential-probe.ts`).** `node:tls` opens a PKCS#12 bundle or a passphrase-protected key synchronously, and the time follows the iteration count inside the file. The worker runs `createSecureContext` with the same options under a deadline that starts when the worker reports it is ready, after its start and its loading of `node:tls` (a slow start is not the credentials' cost); a bundle or key that takes longer is refused naming `pfx` or `key`. A worker cannot be stopped inside the runtime's native call, which was measured (a 3 s derivation ran to its end after a terminate at 0.3 s, and the process, Electron's included, exits only when it has), so a refused bundle's thread keeps its core until the derivation ends and counts against `MAX_CONCURRENT_PROBES` until it exits; a stream of costly bundles would otherwise start threads without bound. A bundle that loads in time is opened again on the main thread, which costs about what it cost the worker, so that cost is taken from a budget (`MAIN_THREAD_BUDGET_MS`, refilled at a tenth of every second) and a call that finds it spent is refused `'limit'`; bundles that each fit the deadline cannot keep the thread busy. The worker, the cap and the budget are shared by every app, so one app's stream of costly bundles makes another's encrypted credentials wait. A dial opens its bundle once on the main thread and hands that context to every address it tries, as a re-derivation per address would multiply the cost. When the deadline's timer runs before the main thread has read an answer that already arrived (a busy main thread), the answer is read first. The worker's source is a string run with `eval: true`, so no separate file has to be bundled. Both `listenSecure` and `connectSecure`, direct or routed, use it, once per call. A process that could be killed would remove the unstoppable thread and the exit wait; starting one is the shell's to do (this layer imports no `electron`), and nothing starts one for this yet.
 
+## Watching a folder
+
+**Linux keeps one watch for each folder (`folder-watcher.ts`).** Node's own recursive `fs.watch` there opens a watch for
+every folder with no bound, and every program of the person shares one supply of inotify watches, so a large tree would
+take the person's editor's. Each watch is counted against `LIMITS.watchedFolders` and against a quarter of
+`/proc/sys/fs/inotify/max_user_watches` for all apps together. macOS and Windows watch a tree with one call.
+
+**A folder is watched through an open descriptor** (`/proc/self/fd/N/.`), opened without following a link and checked
+to be where the path says, so what is watched cannot be swapped for a link between the check and the watch. The `/.`
+also makes the system name the folder's own changes `.`, which no child can be; watched by path, they carry the
+folder's own name and look like a child of it.
+
+**Windows says a removal without end.** While a watched folder is being removed, Windows names it by its full `\\?\` path,
+over and over, and it still answers `lstat` until the watch lets go of it (measured). A name inside the folder is always
+relative, so a full path ends the watch.
+
+**What is not heard.** A folder above the watched one that is renamed or moved says nothing: the watch stays with the
+folder itself.

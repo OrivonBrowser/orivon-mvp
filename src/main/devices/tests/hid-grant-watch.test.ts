@@ -6,7 +6,7 @@ const APP = 'https://wallet.example'
 const SITE = 'https://shop.example'
 const NANO = { vendorId: 0x2c97, productId: 0x4011, serialNumber: '0001', name: 'Nano X' }
 
-function setup (state: { live?: boolean, registered?: boolean, persisted?: boolean | 'record-only', patterns?: string[] } = {}) {
+function setup (state: { live?: boolean, registered?: boolean, persisted?: boolean | 'record-only', patterns?: string[], declares?: boolean } = {}) {
   const approvals = new HidApprovals(null)
   approvals.approve(APP, NANO)
   approvals.approve(SITE, NANO)
@@ -18,6 +18,7 @@ function setup (state: { live?: boolean, registered?: boolean, persisted?: boole
       heldSync: (_origin, capability) => capability === 'devices.hid' && status.live,
       grantedPatternsSync: (_origin, capability) => capability === 'devices.hid' && status.live ? status.patterns : undefined,
       isRegisteredSync: () => status.registered,
+      declaresSync: () => state.declares ?? true,
       persistedAppsSync: () => status.persisted === false
         ? []
         : [{ origin: APP, appName: 'Wallet', grants: status.persisted === true ? { 'devices.hid': { patterns: status.patterns, grantedAt: 0 } } : {}, pickedPaths: {} }]
@@ -67,6 +68,12 @@ describe('forgetDevicesWhenGrantEnds', () => {
     status.patterns = ['vendor=2c97']
     approvals.approve(APP, NANO)
     status.patterns = ['vendor=2c97,product=4011,usagePage=ffa0']
+    fire(APP)
+    expect(approvals.list(APP)).toHaveLength(1)
+  })
+
+  it('leaves alone the devices of an app that declares no HID, which uses it as a website does', () => {
+    const { approvals, fire } = setup({ live: false, persisted: 'record-only', declares: false })
     fire(APP)
     expect(approvals.list(APP)).toHaveLength(1)
   })

@@ -1,11 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
+import { SYNC_CONTROL_CHANNEL, type SyncTurn } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
 import { releaseSurfaceBuilders, SURFACE_BUILDERS } from './main-world-install.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
-import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netUdpBindBridge } from './net.js'
+import { watchFolder } from './folder-watch.js'
+import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netResolveBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
+import { appOpenDevTools, appSetProgress } from './tab-marks.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
@@ -181,6 +183,7 @@ function buildDirectoryBridge (id: string): MainWorldDirectoryBridge {
     open: async (path, flags) => {
       return buildFileBridge(await call<FsFileDescriptor>('fs.dirOpen', { id, path, flags }, TIMEOUT_MS.fs))
     },
+    watch: async (opts) => await watchFolder(id, opts),
     close: async () => { await call('fs.close', { id }, TIMEOUT_MS.fs) }
   }
 }
@@ -191,6 +194,9 @@ async function fsUserSelectedDirectory (): Promise<MainWorldDirectoryBridge | nu
   const descriptor = await call<FsHandleDescriptor | null>('fs.userSelected', { directory: true }, PICKER_TIMEOUT_MS)
   return descriptor === null ? null : buildDirectoryBridge(descriptor.id)
 }
+
+/** What the browser's last answer said the next synchronous call must show (../../broker/transport/sync-turns.ts). */
+let syncTicket: string | undefined
 
 /**
  * ADR-0016's synchronous calls. `ipcRenderer.sendSync` blocks THIS
@@ -217,7 +223,13 @@ async function fsUserSelectedDirectory (): Promise<MainWorldDirectoryBridge | nu
  * no synchronous twin.
  */
 function fsSyncEnvelope (op: string, args: unknown[]): ResponseEnvelope<unknown> {
-  return ipcRenderer.sendSync(SYNC_CONTROL_CHANNEL, { op, args }) as ResponseEnvelope<unknown>
+  // The first call of a document has no ticket yet, or its predecessor's: it is told the right one and made again.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const turn = ipcRenderer.sendSync(SYNC_CONTROL_CHANNEL, { op, args }, syncTicket) as SyncTurn
+    syncTicket = turn.ticket
+    if (turn.answer !== undefined) return turn.answer
+  }
+  return { id: '', ok: false, code: 'internal', message: 'the browser took no synchronous call' }
 }
 
 async function idPublicKey (curve: string): Promise<Uint8Array> { return await call('id.publicKey', { curve }, TIMEOUT_MS.id) }
@@ -292,7 +304,7 @@ function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
-    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection },
+    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection, undeclaredResources: LIMITS.undeclaredResources },
     fs: {
       readFile: deniedRejection,
       writeFile: deniedRejection,
@@ -311,7 +323,7 @@ function exposeFallback (): void {
     id: { publicKey: deniedRejection, sign: deniedRejection },
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection },
-    net: { lookup: deniedRejection, localAddresses: deniedRejection },
+    net: { lookup: deniedRejection, resolve: deniedRejection, localAddresses: deniedRejection },
     web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
   })
 }
@@ -348,10 +360,13 @@ export function buildOrivonBridge (): MainWorldBridge {
   return {
     appManifest,
     appGrants,
+    undeclaredResources: LIMITS.undeclaredResources,
     appRequestGrant,
     appOnOpenUrl,
     appRequestSchemeHandler,
     appIsSchemeHandler,
+    appSetProgress,
+    appOpenDevTools,
     fsReadFile,
     fsWriteFile,
     fsSync: fsSyncEnvelope,
@@ -380,6 +395,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     netListen: netListenBridge,
     netListenSecure: netListenSecureBridge,
     netLookup: netLookupBridge,
+    netResolve: netResolveBridge,
     netLocalAddresses: netLocalAddressesBridge
   }
 }

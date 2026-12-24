@@ -18,7 +18,7 @@ beforeEach(() => {
 const { clearStorageData } = vi.hoisted(() => ({ clearStorageData: vi.fn(async () => {}) }))
 vi.mock('electron', () => ({ session: { defaultSession: { name: 'default', clearStorageData } } }))
 vi.mock('../../sessions/web-request-owner.js', () => ({ webRequestOwnerFor: vi.fn(() => owner) }))
-vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: () => false }))
+vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: () => false, forEachAppSession: () => {} }))
 
 const { installContentSettings } = await import('../install-content-settings.js')
 const { webRequestOwnerFor } = await import('../../sessions/web-request-owner.js')
@@ -147,12 +147,12 @@ describe('the content-settings installer', () => {
       expect(result.responseHeaders['Content-Security-Policy']).toEqual([SCRIPT_BLOCK_POLICY])
     })
 
-    it('leaves an origin that holds grants alone: an app\'s permissions are its manifest\'s', () => {
+    it('blocks scripts on an origin that holds grants too: the person\'s rule wins over an app', () => {
       const ctx = { broker: { app: { isRegisteredSync: () => true, hasGrantsSync: () => true } } }
       const { store } = rig({}, [], ctx)
       store.set(SITE, 'javascript', 'block')
       const current = { responseHeaders: { 'Content-Type': ['text/html'] } }
-      expect(headersHandler()(page, current)).toBe(current)
+      expect(headersHandler()(page, current)).not.toBe(current)
     })
 
     it('takes the service workers off a site told to block JavaScript, and off every site when blocking becomes the default', () => {

@@ -167,6 +167,7 @@ export function fakeDirectoryBridgeResult (overrides: Partial<MainWorldDirectory
     readFile: async () => new Uint8Array([1, 2, 3]),
     writeFile: async () => {},
     open: async () => fakeFileBridgeResult(),
+    watch: async () => ({ id: 'w1', closed: new Promise<void>(() => {}), next: async () => ({ changes: [], done: true }), close: async () => {} }),
     close: async () => {},
     ...overrides
   }
@@ -183,6 +184,7 @@ export function fakeBridge (
   appRequestGrant: (request: { capability: string, patterns?: readonly string[] }) => Promise<boolean>
   appOnOpenUrl: (listener: (url: string) => void) => () => void
   appRequestSchemeHandler: (scheme: string) => Promise<boolean>, appIsSchemeHandler: (scheme: string) => Promise<boolean>
+  appSetProgress: (value: number | 'busy' | null) => Promise<void>, appOpenDevTools: () => Promise<boolean>
   fsReadFile: (path: string) => Promise<Uint8Array>, fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   fsSync: (op: string, args: unknown[]) => ResponseEnvelope<unknown>
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
@@ -209,6 +211,7 @@ export function fakeBridge (
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
+  netResolve: () => Promise<readonly never[]>
   netLocalAddresses: () => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
 } {
   return {
@@ -218,6 +221,8 @@ export function fakeBridge (
     appOnOpenUrl: () => () => {},
     appRequestSchemeHandler: async () => false,
     appIsSchemeHandler: async () => false,
+    appSetProgress: async () => {},
+    appOpenDevTools: async () => false,
     fsReadFile: async () => new Uint8Array(),
     fsWriteFile: async () => {},
     fsSync,
@@ -263,6 +268,7 @@ export function fakeBridge (
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
     netLookup: async () => [],
+    netResolve: async () => [],
     netLocalAddresses: async () => []
   }
 }
@@ -295,6 +301,10 @@ export function fakeUdpBridgeResult (): MainWorldUdpBridge & {
     onFatal: (cb) => { onFatal = cb },
     reportConsumed: (datagrams, bytes) => { consumed.push({ datagrams, bytes }) },
     send: async (datagram) => { sent.push(datagram) },
+    joinGroup: async () => {},
+    leaveGroup: async () => {},
+    setMulticastInterface: async () => {},
+    setMulticastLoopback: async () => {},
     closed: new Promise<void>(() => {}),
     close: async () => {},
     emit: (datagram) => { onDatagram(datagram) },

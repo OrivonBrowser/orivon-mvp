@@ -13,6 +13,8 @@ decline-tracking surface (A145) `createBroker` returns directly, split out here 
 "no state of its own, only `GrantLedger` and `canonical` taken as constructed dependencies" shape
 as `id.ts`.
 
+`folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end; `user-selected.ts` confines the folder and ties each watch to the folder's handle.
+
 **Breaking an app.** What a working app relies on is a row of
 [`test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md), proven by an end-to-end spec, so a
 change here that breaks one fails a test that names it. A new or changed capability needs its rows and specs
@@ -68,6 +70,13 @@ from a loopback listener, but not an IPv6-only listener: what loads from it load
 `net-local-addresses.ts` answers `localAddresses` for an origin holding a `.network` bind grant,
 and with nothing where such a bind would be refused (a route, a system proxy).
 
+`net-udp-discovery.ts` is what `udp.discovery` adds to a UDP socket: group memberships, the sends that need no
+`udp.send` pattern, their pace per origin, and which origin holds which port, so a shared one is never another's.
+
+[`chosen-endpoint.ts`](chosen-endpoint.ts) holds what a named address or outgoing port may be: the
+addresses a bind's scope covers, `localPort`'s range, and the refusal of a port Orivon or another
+origin holds. A listener registers for `web.embed` and media only when it holds `127.0.0.1`.
+
 A connection the listener accepts while the origin is at its socket allowance is destroyed, and the
 same pending read waits for the next one, so a full allowance never stops the listener from
 accepting once a slot frees.
@@ -102,7 +111,7 @@ the count (`ensureMeasured`), so nothing is persisted and nothing drifts across 
   charge every byte, so a rewrite in place is charged again; concurrent `writeFile`s to one
   path each charge their own growth.
 - **Under-counts, bounded.** A removed or replaced file still open through a handle keeps its
-  bytes on disk after they are given back, bounded by `LIMITS.concurrentFileHandles` and ending
+  bytes on disk after they are given back, bounded by the files the origin may hold open and ending
   when the handles close.
 - Files picked with `fs.userSelected` charge the same count but are outside the measurement.
 

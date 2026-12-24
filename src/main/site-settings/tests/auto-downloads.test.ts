@@ -146,10 +146,21 @@ describe('automatic downloads', () => {
     expect(r.ask).not.toHaveBeenCalled()
   })
 
-  it('leaves a registered app, a download with no tab and one from a page that is not a tab alone', () => {
+  it('never asks for an app\'s repeat downloads', () => {
     const app = rig({ apps: [SITE] })
     app.start(false)
     expect(app.start(false).pause).not.toHaveBeenCalled()
+    expect(app.ask).not.toHaveBeenCalled()
+  })
+
+  it.each([['the site is set to Block', 'ask', true], ['the default is Block', 'block', false]] as const)('stops an app\'s repeat download when %s', (_name, fallback, stored) => {
+    const app = rig({ apps: [SITE], defaultFor: fallback })
+    if (stored) app.store.set(SITE, 'autoDownloads', 'block')
+    app.start(false)
+    expect(app.start(false).cancel).toHaveBeenCalled()
+  })
+
+  it('leaves a download with no tab and one from a page that is not a tab alone', () => {
     const noTab = rig()
     noTab.start(false, null)
     expect(noTab.start(false, null).pause).not.toHaveBeenCalled()

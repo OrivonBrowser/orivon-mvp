@@ -4,6 +4,7 @@ import { TabLifecycle } from '../../shell/tab-lifecycle.js'
 import type { TabClosingReason } from '../../shell/tab-lifecycle.js'
 import type { TabRecord } from '../../shell/tab-types.js'
 import { ClosedStack } from '../closed-stack.js'
+import { markPageWindow } from '../../shell/page-window/marks.js'
 import { watchClosedTabs } from '../closed-tabs.js'
 
 const record = { view: { webContents: {} } } as unknown as TabRecord
@@ -37,6 +38,14 @@ describe('watchClosedTabs', () => {
     const stack = new ClosedStack()
     watchClosedTabs(lifecycle, stack, () => null)
     closing(lifecycle, 'closed')
+    expect(stack.size).toBe(0)
+  })
+
+  it('pushes nothing for the page of an app\'s second window', () => {
+    const { lifecycle, stack } = setup()
+    const window = { id: 9 } as BaseWindow
+    markPageWindow(window)
+    closing(lifecycle, 'closed', window)
     expect(stack.size).toBe(0)
   })
 

@@ -14,7 +14,12 @@
 // hint in HTML already delivered -- the only trigger; there is no separate
 // user action (capability-api.md's 2026-09-03 correction).
 
+import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
+import type { ResourcesCapability } from './resources.js'
+import type { UdpCapability } from './datagram.js'
+
+export type { UdpCapability }
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
@@ -28,30 +33,6 @@ export type GrantId = string
  * hostname is still fully defeated by DNS rebinding).
  */
 export type Pattern = string
-
-/**
- * Whether this app's code copes with holding only part of the capabilities it
- * declares. The person chooses either way: the install question has one switch
- * per capability for every app. See `Manifest.consentGranularity`, which is
- * where the default-when-absent and the reason the app (not Orivon) declares it
- * are argued.
- */
-export type ConsentGranularity =
-  /**
-   * The app asked for its capabilities together, and its code may break
-   * without one of them. The install question and the key popup warn that
-   * turning one off may break it, and a person can still keep a subset, so
-   * the app can run holding part of what it declared. It finds out what it
-   * holds from `orivon.app.grants()`.
-   */
-  | 'all-or-nothing'
-  /**
-   * Each declared capability is its own decision, and the app handles a
-   * refused one: no warning shows when a switch is off. The app finds out
-   * what it actually got from `orivon.app.grants()`, which may report less
-   * than its manifest declared.
-   */
-  | 'per-capability'
 
 export interface Manifest {
   /** 0 means UNSTABLE: breaking changes are permitted until it reaches 1. */
@@ -170,6 +151,11 @@ export interface Capabilities {
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
   /**
+   * How much of this computer the app needs above what any site may use
+   * without asking. See `ResourcesCapability`.
+   */
+  readonly resources?: ResourcesCapability
+  /**
    * Schemes the shell may route to this app, e.g. `["magnet"]`, delivered to
    * `orivon.app.onOpenUrl`. Declaration alone never wins the default: the
    * person chooses, per scheme, which app a link opens in. `http`, `https`,
@@ -228,16 +214,6 @@ export interface TcpCapability {
    * them (ADR-0034). See `BindScopes`.
    */
   readonly listen?: BindScopes
-}
-
-export interface UdpCapability {
-  /**
-   * Port ranges to receive datagrams on, split by who may reach them
-   * (ADR-0034). Same rules as `TcpCapability.listen`.
-   */
-  readonly bind?: BindScopes
-  /** host:port patterns, same rules as tcp.connect. */
-  readonly send?: readonly Pattern[]
 }
 
 /**
@@ -484,6 +460,8 @@ export type CapabilityKind =
   /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'udp.bind.network'
   | 'udp.send'
+  /** Multicast and broadcast on the local network (`UdpCapability.discovery`); no patterns. */
+  | 'udp.discovery'
   | 'https.connect'
   | 'fs'
   | 'id'
@@ -498,3 +476,5 @@ export type CapabilityKind =
   | 'trust.score'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'
+  /** More of this computer than the safe values; its patterns are `ResourcesCapability`'s members above them. */
+  | 'resources'

@@ -16,6 +16,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `linux-distros.sh` | Run by [`linux-distros.yml`](../../.github/workflows/linux-distros.yml), weekly and on a change to the Linux packaging, inside the bare image of a distribution: installs the package, fails on a library nothing brought in, and opens a `.eth` site in it |
 | `eth-canary.mjs` | Runs the live `.eth` spec once per setting a computer can have (clock, time zone, language, profile path) and writes the table of what opened; `eth-canary-packaged.mjs` opens one `.eth` site in an installed package over Chromium's DevTools port; `eth-canary-sites.mjs` is the list of sites (section The eth canary) |
 | `eth-canary-profile.mjs` | Opens a `.eth` site over each state a profile can be left in: an older release's, weeks old, damaged, on a full or read-only disk, held, or in use |
+| `install-package.mjs` | Installs a package the way a person does (the NSIS installer, the dmg, the deb) and prints the program's path |
 | `eth-canary-network.mjs` | Opens a `.eth` site once on each bad network (servers blocked, lines slow or lost) and on a weak computer, each in a network namespace of its own, and writes the table (section The eth canary); `eth-canary-probe.mjs` shows from inside that a row's blocks took, `eth-canary-ipv6.mjs` makes the network with only IPv6, `eth-canary-weak.mjs` the weak computer |
 | `eth-canary-network-table.mjs` | The words of that table |
 | `eth-canary-sleep.mjs` | The bad-network rows where the computer sleeps and wakes |
@@ -164,7 +165,7 @@ changes the live session's files starts one on each system and drives it once th
 ## The eth canary
 
 [`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night (in the official repository only), on demand, and on a pull request that changes
-the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Four kinds of job:
+the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Six kinds of job:
 
 - **default servers**: `src/main/verifier/tests/live-default-servers.test.ts` with `ORIVON_LIVE_ETH=1`: every server
   in the defaults resolves on Quad9 and answers. The job reads the `Tests` line, because a skipped test exits 0.
@@ -183,6 +184,19 @@ the workflow, the live spec, these scripts or the default servers' test. It is n
   a row that should open and did not, or could not be tried. A row marked `known` in the script says why it fails
   today and does not turn a job red; when one opens, the table says to remove the mark.
 - **newest release**, nightly and on demand: the published package installed and started, opening one site.
+- **package of this commit**: the deb and the Windows installer built from the commit, installed by
+  `install-package.mjs` and opening one site, so a fault only a package has shows before a release is cut.
+- **installed**, on demand with `package_run`: the packages of one `release.yml` run installed on every Windows and
+  macOS runner image. Release 0.1.1 is used once and then updated in place, keeping its profile; fresh profiles follow,
+  under a system proxy, a folder path with letters outside ASCII and wrong clocks (`eth-canary.mjs --package`). On a
+  Mac, a dmg signed ad hoc (a pull request's `release.yml` run) asks the keychain's permission for the key a signed
+  release wrote, which blocks every page, so the job removes that item first; a signed run's dmg tests the update as a
+  person gets it.
+
+```bash
+gh workflow run release.yml --ref main                                  # build the packages, note the run id
+gh workflow run eth-canary.yml --ref <branch> -f package_run=<run id>    # -f package_platform=win or mac for one system
+```
 
 A clock that jumps hours or days forward makes Windows start every overdue task (Defender's update among them), which
 fills a runner's processors and disk for a minute or more and is nothing a person with a wrong clock meets. So on

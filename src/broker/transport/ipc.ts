@@ -13,12 +13,12 @@
 // `Broker` and structurally-typed event/ipcMain/`PortTransport` rather than
 // reaching for `electron` themselves -- see README.md's Design notes for
 // why. Only `brokerIpcSubsystem`, which nothing in ipc.test.ts calls,
-// touches the real `ipcMain`/`MessageChannelMain` value imports below.
+// touches the real `ipcMain` and `net` value imports below.
 
 import { networkInterfaces } from 'node:os'
-import { ipcMain, MessageChannelMain, net } from 'electron'
-import type { MessagePortMain, WebContents } from 'electron'
-import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
+import { ipcMain, net } from 'electron'
+import type { WebContents } from 'electron'
+import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL, type SyncTurn } from '../../main/channels.js'
 import { publishBroker } from '../../main/registry.js'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
 import { createBroker } from '../index.js'
@@ -30,12 +30,14 @@ import { bindUdp } from '../adapters/udp-adapter.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
+import { dnsResolveOptions } from '../../main/privacy/dns-ask.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
 import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
+import { realPortPair } from './relay/electron-port-pair.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
 import { admitControlCall, createControlLimiter, runAdmittedCall } from './control-limiter.js'
@@ -46,19 +48,21 @@ import { createPickPath } from './picker-dialog.js'
 import { createSyncFsPolicy } from './sync-fs-policy.js'
 import { handleSyncFsRequest } from './sync-fs.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
+import { createSyncTurns } from './sync-turns.js'
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import { fail } from '../errors.js'
 import { toFailureResponse } from './response-envelope.js'
 import { dispatchApp } from './dispatch/app.js'
 import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
+import { createWatchTransport } from './dispatch/fs-watch.js'
 import { dispatchId } from './dispatch/id.js'
-import { dispatchNet } from './dispatch/net.js'
+import { dispatchNet, isNetControlMethod } from './dispatch/net.js'
 import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
-import type { ControlEvent, PortLike, PortPair, PortTransport } from './relay/port-transport.js'
+import type { ControlEvent, PortTransport } from './relay/port-transport.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/index.js'
 
 export { CONTROL_CHANNEL, PORT_CHANNEL }
@@ -99,6 +103,8 @@ async function dispatch (
 ): Promise<unknown> {
   if (!isControlMethod(method)) throw fail('invalid', `unknown control method: ${method}`)
 
+  // Every `net.*` call has one dispatcher, which routes each of its own exhaustively.
+  if (isNetControlMethod(method)) return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
   switch (method) {
     case 'app.manifest':
     case 'app.grants':
@@ -106,6 +112,7 @@ async function dispatch (
     case 'app.nextOpenUrl':
     case 'app.requestSchemeHandler':
     case 'app.isSchemeHandler':
+    case 'app.setProgress': case 'app.setBadge': case 'app.openDevTools':
       // Both closures re-read `event.sender` LIVE, whenever the dialog
       // actually calls them (A153), never a value captured here. `id` is
       // `event.sender` itself: a stable per-tab identity for
@@ -115,7 +122,8 @@ async function dispatch (
         window: () => windowForSender?.(event.sender),
         stillOn: (checkedOrigin) => !event.sender.isDestroyed() && callerKeyFromSenderFrame(event.sender.mainFrame) === checkedOrigin,
         id: event.sender,
-        contents: () => event.sender
+        contents: () => event.sender,
+        topFrame: () => event.senderFrame === event.sender.mainFrame
       }, abandoned)
     case 'fs.readFile':
     case 'fs.writeFile':
@@ -144,22 +152,11 @@ async function dispatch (
     case 'fs.dirReadFile':
     case 'fs.dirWriteFile':
     case 'fs.dirOpen':
-      return await dispatchFs(broker, origin, method, payload, fsTransport, abandoned)
+    case 'fs.dirWatch': case 'fs.watchNext':
+      return await dispatchFs(broker, origin, method, payload, fsTransport, abandoned, event)
     case 'id.publicKey':
     case 'id.sign':
       return await dispatchId(broker, origin, method, payload)
-    case 'net.connect':
-    case 'net.connectSecure':
-    case 'net.udpBind':
-    case 'net.listen':
-    case 'net.listenSecure':
-    case 'net.close':
-    case 'net.setNoDelay':
-    case 'net.setKeepAlive':
-    case 'net.lookup':
-    case 'net.cancel':
-    case 'net.localAddresses':
-      return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
     case 'web.openContext':
     case 'web.evaluate':
     case 'web.close':
@@ -283,7 +280,7 @@ export async function handleControlRequest (
 
   // A dial is findable by its request id from here on, even while the limiter below holds it, so a cancel sent
   // right behind it always finds it (ADR-0071).
-  const dial = (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') && event.senderFrame !== null
+  const dial = (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure' || envelope.method === 'net.resolve') && event.senderFrame !== null
     ? transport?.dials.begin(event.senderFrame, origin, envelope.id)
     : undefined
   try {
@@ -293,13 +290,14 @@ export async function handleControlRequest (
     if (!(await admitControlCall(limiter, origin, envelope.method, envelope.payload))) {
       return { id: envelope.id, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
     }
-    // The wait can outlast the page, whose files were closed when it went: nothing would close one opened now (./DESIGN.md).
-    if (envelope.method === 'fs.open' && callerKeyFromSenderFrame(event.senderFrame) !== origin) return { id: envelope.id, ok: false, code: 'closed', message: 'the page that asked has gone' }
-
     try {
       const result = await withTimeout(
         async (abandoned) => await runAdmittedCall(limiter, origin, envelope.method, envelope.payload, abandoned,
-          async () => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)),
+          async () => {
+            // The wait in line can outlast the page, whose files were closed when it went: nothing would close one opened now (./DESIGN.md).
+            if (envelope.method === 'fs.open' && callerKeyFromSenderFrame(event.senderFrame) !== origin) throw fail('closed', 'the page that asked has gone')
+            return await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)
+          }),
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }
@@ -343,47 +341,18 @@ export function registerBrokerIpc (
 export interface IpcMainOnLike {
   on (
     channel: string,
-    listener: (event: SyncControlEvent & { returnValue: unknown }, payload: unknown) => void
+    listener: (event: SyncControlEvent & { returnValue: unknown }, payload: unknown, ticket?: unknown) => void
   ): void
 }
 
-/** Thin wiring over `handleSyncFsRequest`, sharing `limiter` with `registerBrokerIpc` so this channel cannot be used to dodge CONTROL_CHANNEL's rate limit. */
-export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, limiter?: ControlLimiter, attributed?: (sender: unknown, origin: string) => boolean): void {
-  ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
-    event.returnValue = handleSyncFsRequest(policy, event, payload, limiter, attributed)
+/** Wiring over `handleSyncFsRequest`, for the one call of a page that holds the ticket (./sync-turns.ts). */
+export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, attributed?: (sender: unknown, origin: string) => boolean): void {
+  const turns = createSyncTurns()
+  ipc.on(SYNC_CONTROL_CHANNEL, (event, payload, ticket) => {
+    const { granted, next } = turns.take(event.sender, ticket)
+    const turn: SyncTurn = granted ? { ticket: next, answer: handleSyncFsRequest(policy, event, payload, attributed) } : { ticket: next }
+    event.returnValue = turn
   })
-}
-
-/** A real `PortPair`, backed by an actual `MessageChannelMain`. The one place this module constructs one. */
-function realPortPair (): PortPair {
-  const { port1, port2 } = new MessageChannelMain()
-  const wrapped: PortLike = {
-    // `transfer` is `readonly unknown[]` at this structural boundary
-    // (./relay/port-transport.ts's own PortPair.port2, `unknown` for the same
-    // reason) but is ALWAYS, in production, an array of this module's own
-    // freshly-minted MessagePortMain values -- the only thing anything in
-    // this file ever puts in one (transport/relay/server.ts's AcceptedMessage.port,
-    // the sole BrokerToRendererMessage member that carries a transferable
-    // -- contracts/ipc.ts's own header rule 1). Cast at this one real-
-    // Electron call site rather than widening MessagePortMain's own
-    // `.postMessage` signature.
-    // PASSING `undefined` AS THE TRANSFER LIST IS NOT THE SAME AS OMITTING
-    // IT. Electron's MessagePortMain binding validates the argument when it
-    // is present at all, so `postMessage(message, undefined)` throws
-    // "transferables must be an array of MessagePorts" -- and that is every
-    // ordinary data message, not just an accept. A plain object PortLike
-    // accepts `undefined` happily, so unit tests cannot see this; the real
-    // e2e caught it as every socket byte pump failing at once.
-    postMessage: (message, transfer) => {
-      if (transfer === undefined) port1.postMessage(message)
-      else port1.postMessage(message, transfer as MessagePortMain[])
-    },
-    onMessage: (listener) => { port1.on('message', (event) => { listener(event.data) }) },
-    onClose: (listener) => { port1.on('close', listener) },
-    close: () => { port1.close() }
-  }
-  port1.start()
-  return { port1: wrapped, port2 }
 }
 
 /**
@@ -421,6 +390,7 @@ export const brokerIpcSubsystem: Subsystem = {
       interfaces: () => networkInterfaces(),
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
+      dns: dnsResolveOptions(net),
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.
       routeFor: routes.hub.routeFor,
       // T20's fail-closed check (security-model.md, docs/open-questions.md
@@ -469,13 +439,11 @@ export const brokerIpcSubsystem: Subsystem = {
     // FailableFileHandle instead of RegisteredSocket. One instance for the
     // subsystem's whole lifetime, exactly like `transport`. `dirRegistry`
     // (A195) is its DirectoryHandle counterpart, over FailableDirectoryHandle.
-    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry() }
+    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry(), watches: createWatchTransport() }
     const limiter = createControlLimiter(realNow)
     const broker = createBroker(deps)
-    // publishBroker (src/main/registry.ts) is the one sanctioned way to set
-    // ctx.broker -- it throws instead of silently overwriting if this ever
-    // runs twice, so a later subsystem is guaranteed to read this same
-    // instance rather than a second, disagreeing one.
+    // publishBroker (src/main/registry.ts) is the one sanctioned way to set ctx.broker -- it throws instead of silently
+    // overwriting if this ever runs twice, so a later subsystem reads this same instance and no second one.
     publishBroker(ctx, broker)
     // subsystems.ts lists ../../main/sessions/session-attribution.ts's own
     // subsystem above this one precisely so this is never undefined here --
@@ -495,6 +463,6 @@ export const brokerIpcSubsystem: Subsystem = {
     // just wired, so a grant issued through any route (the app loader's
     // permission prompt later, src/main/dev-grant.ts's hook today) is live
     // for this channel the instant it lands on that one instance.
-    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), limiter, ctx.senderAttributed)
+    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), ctx.senderAttributed)
   }
 }

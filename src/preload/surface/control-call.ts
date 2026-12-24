@@ -9,6 +9,7 @@ import { CONTROL_CHANNEL } from '../../main/channels.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
+import { FILE_CALL_METHODS, createFileTurns } from '../../shared/file-turns.js'
 
 /** Every call through `call()` below carries an explicit timeout (../../contracts/ipc.ts's rule 2) -- this is where each capability's own budget is picked. */
 export const TIMEOUT_MS = {
@@ -141,8 +142,23 @@ let nextRequestId = 0
  */
 export type OnAbandon = (listener: () => void) => void
 
+// A page sends only so many file calls at once; the rest wait here, in order, in the page's own process, and a call's
+// time limit starts when it is sent. So a burst of any size is neither refused nor timed out for being many.
+const fileTurns = createFileTurns()
+
 /** One CONTROL_CHANNEL round trip: builds the envelope, races it against `timeoutMs`, and throws the real `OrivonError` on any failure shape. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
 export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
+  if (!FILE_CALL_METHODS.has(method)) return await send<TResult>(method, payload, timeoutMs, onAbandon)
+  // A call with a free turn is sent in the same tick it was made.
+  const leave = fileTurns.tryEnter(method) ?? await fileTurns.enter(method)
+  try {
+    return await send<TResult>(method, payload, timeoutMs, onAbandon)
+  } finally {
+    leave()
+  }
+}
+
+async function send<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
   const envelope: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method, payload, timeoutMs }
   if (onAbandon !== undefined) watchForAbandon(onAbandon, envelope.id)
   let pending: Promise<ResponseEnvelope<TResult>>

@@ -16,6 +16,7 @@ import type { AppServer } from './app-behaviour-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
+import { answerAndRead, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { tabIds, waitFor } from '../support/smoke-helpers.mjs'
 
 const STATE = 'state-7f3a'
@@ -25,6 +26,8 @@ const CODE = 'code-91b2'
 const MAIN_SCRIPT = `window.results = []
 const record = (via, data) => { if (data && data.type === 'oauth') window.results.push({ via, code: data.code, state: data.state, hadOpener: data.hadOpener }) }
 window.addEventListener('message', (event) => { if (event.origin === location.origin) record('opener', event.data) })
+window.direct = []
+window.addEventListener('message', (event) => { if (event.data && event.data.type === 'direct') window.direct.push({ from: event.origin, code: event.data.code }) })
 new BroadcastChannel('oauth').addEventListener('message', (event) => { record('channel', event.data) })
 document.getElementById('signin').addEventListener('click', () => {
   window.open(document.getElementById('signin').dataset.target, 'oauth', 'width=500,height=600')
@@ -51,11 +54,15 @@ beforeAll(async () => {
       // The provider approves at once and sends the popup back with a code, the way a signed-in session does.
       response.writeHead(302, { location: `${url.searchParams.get('redirect_uri') ?? ''}?code=${CODE}&state=${url.searchParams.get('state') ?? ''}` })
       response.end()
+    } else if (url.pathname === '/direct') {
+      // A provider that answers the page that opened it itself, with no redirect back.
+      html(response, `<!doctype html><title>direct</title><body>signing in<script>if (window.opener) window.opener.postMessage({ type: 'direct', code: '${CODE}' }, '*')</script>`)
     } else html(response, '<!doctype html><title>provider</title>', 404)
   })
   const launched = await launchShell()
   shell = launched.app
   chrome = launched.chrome
+  await stubNativeDialogs(shell)
 }, 120_000)
 afterAll(async () => {
   if (shell !== undefined) await closeElectron(shell)
@@ -81,7 +88,14 @@ async function signIn (options: { installed: boolean, viaProvider: boolean, repo
   const target = options.viaProvider ? `${provider.origin}/authorize?state=${STATE}&redirect_uri=${encodeURIComponent(callback)}` : `${callback}?code=${CODE}&state=${STATE}`
   await view.evaluate((url) => { (document.getElementById('signin') as HTMLElement).dataset['target'] = url }, target)
   const tabsBefore = (await tabIds(chrome)).length
+  const seenBefore = providerSeen.length
   await view.click('#signin')
+  // A Web3site's popup waits for the person (./e2e-app-second-window.test.ts).
+  if (options.installed) {
+    await waitQuestion(shell)
+    expect(providerSeen.length, 'nothing is fetched before the answer').toBe(seenBefore)
+    await answerAndRead(shell, 'Open')
+  }
   const read = async (): Promise<Result[]> => await view.evaluate(() => (window as unknown as { results: Result[] }).results)
   expect(await waitFor(async () => (await read()).length >= options.reports), 'the page heard from the popup').toBe(true)
   const popupClosed = await waitFor(async () => (await tabIds(chrome)).length === tabsBefore)
@@ -113,4 +127,47 @@ it('a website\'s popup that goes through the provider and comes back to the webs
     { via: 'opener', code: CODE, state: STATE, hadOpener: true }
   ])
   expect(popupClosed, 'the popup closed itself').toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+/** An installed app whose button opens `target` in a popup. */
+async function appWithPopupTo (target: string): Promise<Page> {
+  const server = await startAppServer({
+    '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>app</title><body><button id="signin">sign in</button><script src="/main.js"></script>' },
+    '/main.js': { type: 'text/javascript', body: MAIN_SCRIPT }
+  })
+  servers.push(server)
+  await grantApp(shell, server.origin, appManifest('oauth-popup', { fs: { quotaBytes: 1024 } }), [{ capability: 'fs', patterns: [] }])
+  const view = await visit(shell, chrome, `${server.origin}/`)
+  await view.evaluate((url) => { (document.getElementById('signin') as HTMLElement).dataset['target'] = url }, target)
+  return view
+}
+const direct = async (view: Page): Promise<unknown[]> => await view.evaluate(() => (window as unknown as { direct: unknown[] }).direct)
+
+it('[app:oauth-popup-allowed-provider-answers-opener] an installed app\'s popup to a provider loads it after Open, and the provider answers the app through window.opener', async () => {
+  const view = await appWithPopupTo(`${provider.origin}/direct`)
+  const before = providerSeen.length
+  await view.click('#signin')
+  expect(providerSeen.length).toBe(before)
+  await answerAndRead(shell, 'Open')
+  expect(await waitFor(async () => (await direct(view)).length === 1), 'the app heard the provider').toBe(true)
+  expect(await direct(view)).toEqual([{ from: provider.origin, code: CODE }])
+  // Closed, so the next open of the same window name makes a window of its own. The window has its title a moment after its page loads.
+  const closed = async (): Promise<boolean> => {
+    await shell.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows().forEach((win) => { if (win.getTitle().startsWith('direct - ')) win.close() }) })
+    return !shell.windows().some((page) => page.url().startsWith(`${provider.origin}/direct`))
+  }
+  expect(await waitFor(closed), 'the popup is gone').toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:oauth-popup-refused-reaches-nothing] an installed app\'s popup to a provider that is refused fetches nothing and answers nothing', async () => {
+  const view = await appWithPopupTo(`${provider.origin}/direct`)
+  const before = providerSeen.length
+  await view.click('#signin')
+  await waitQuestion(shell)
+  await view.evaluate(async () => { await new Promise((resolve) => setTimeout(resolve, 500)) })
+  expect(providerSeen.length).toBe(before)
+  await answerAndRead(shell, 'Refuse')
+  await view.evaluate(async () => { await new Promise((resolve) => setTimeout(resolve, 500)) })
+  expect(providerSeen.length).toBe(before)
+  expect(await direct(view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

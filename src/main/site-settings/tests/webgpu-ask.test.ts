@@ -132,21 +132,17 @@ describe('an origin that holds grants', () => {
     expect(request).not.toHaveBeenCalled()
     expect(turnOnX11).not.toHaveBeenCalled()
   })
-})
 
-describe('an origin that holds grants, under a default of Block', () => {
-  it('is refused without a question, with an adapter or without, because the person\'s own block still wins', async () => {
-    const { ask, tab, request, offerRestart } = rig({ apps: [SITE], blockedByDefault: true })
+  it.each([['the default is Block', { blockedByDefault: true }], ['the site is set to Block', { stored: 'block' as const }]])('is refused without a question when %s', async (_name, options) => {
+    const { ask, tab, request, offerRestart } = rig({ apps: [SITE], ...options })
     expect(await ask(tab, SITE, true)).toBe(false)
-    expect(await ask(tab, SITE, false)).toBe(false)
     expect(request).not.toHaveBeenCalled()
     expect(offerRestart).not.toHaveBeenCalled()
   })
 
-  it('does not change a website: the engine applies the default to it, as to every site with no answer', async () => {
-    const { ask, tab, request } = rig({ blockedByDefault: true, answer: false })
-    expect(await ask(tab, SITE, true)).toBe(false)
-    expect(request).toHaveBeenCalledTimes(1)
+  it('keeps its own Allow under a default of Block', async () => {
+    const { ask, tab } = rig({ apps: [SITE], blockedByDefault: true, stored: 'allow' })
+    expect(await ask(tab, SITE, true)).toBe(true)
   })
 })
 

@@ -30,7 +30,9 @@ import { Readable, Writable } from 'node:stream'
 import { dirname, join } from 'node:path'
 import type { BrokerFs, BrokerFsSync, FileTimes, OpenedFile, RawDirEntry } from '../broker-contracts.js'
 import type { CloseReason } from '../handles/handle-contracts.js'
+import { createFolderWatcher } from './folder-watcher.js'
 import { appDataRoot, originHash } from '../grants/origin-hash.js'
+import { readDescriptorLimit } from './descriptor-limit.js'
 
 /**
  * `OpenedFile` over a real `fs.promises.FileHandle`. `readable`/`writable`
@@ -304,6 +306,7 @@ export function nodeFs (userDataPath: string): BrokerFs {
   // would be wrong, not just wasteful.
   const migratedOrigins = new Set<string>()
   return {
+    descriptorLimit: readDescriptorLimit(),
     // CREATES the root, it does not merely name it. confinePath's very first
     // act is realpath(root), and its own doc calls a root that will not
     // resolve "a broker bug, not an app's" -- so a root that has never been
@@ -328,6 +331,7 @@ export function nodeFs (userDataPath: string): BrokerFs {
     },
     dataRoot: () => userDataPath,
     realpathSync,
+    watcher: createFolderWatcher(),
     // NEITHER readFile NOR writeFile CATCHES. capabilities/fs.ts's `mapIoError`
     // is the one place an errno becomes an OrivonError; a catch here that
     // produced one instead would BYPASS that mapping, forwarding the

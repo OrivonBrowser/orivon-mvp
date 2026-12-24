@@ -1,5 +1,5 @@
 // `orivon.net`'s entry points -- connect, connectSecure, udpBind, listen,
-// listenSecure, lookup, localAddresses; udpBind and the listeners live in
+// listenSecure, lookup, resolve, localAddresses; udpBind and the listeners live in
 // ./net-udp.ts and ./net-listen.ts. Split
 // from ../index.ts along Rule 2's seam (README.md's Design notes). SAME
 // DEPENDENCY SHAPE AS ../index.ts ITSELF: the HandleTable, GrantLedger and
@@ -17,10 +17,15 @@ import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorise
 import { dialThroughRoute } from '../route/routed-socket.js'
 import { checkLookup } from '../policy/lookup.js'
 import { createConnectSecure } from './net-connect-secure.js'
+import { createResolve } from './net-resolve.js'
 import { createLocalAddresses } from './net-local-addresses.js'
 import { createListen } from './net-listen.js'
+import { assertStillDirect } from './still-direct.js'
+import { dialFromPort, requestedLocalPort } from './chosen-endpoint.js'
+import { createListenerRegistry } from './listener-registry.js'
 import { createUdpBind } from './net-udp.js'
 import type { ListenerRegistry } from './listener-registry.js'
+import type { GrantsChangeListener } from '../grants/grant-events.js'
 import { assertSocketRoom } from './socket-room.js'
 import { isPublicUnicast } from '../policy/address.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
@@ -63,10 +68,12 @@ export interface NetCapabilityOptions {
   readonly socketAllowance?: (origin: string) => number
   /** Where each successful `listen` is recorded for `web.embed`'s local pattern (ADR-0047). */
   readonly listeners: ListenerRegistry
+  /** The broker's grants-changed signal (../grants/grant-events.js). */
+  readonly onGrantsChanged: (listener: GrantsChangeListener) => () => void
 }
 
 /** Builds `Broker['net']` -- see this file's header for why it takes the broker's own state rather than owning any of it. */
-export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
+export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, onGrantsChanged, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
   /**
    * Builds a `FailableTcpSocket` over an already-registered handle entry --
    * shared by `connect`'s own direct acquisition and `listen`'s
@@ -90,8 +97,12 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     }
   }
 
+  // Which TCP ports each origin holds, listeners and chosen outgoing ports alike (./chosen-endpoint.ts).
+  const tcpPorts = createListenerRegistry()
+
   async function connect (origin: string, opts: ConnectOptions): Promise<FailableTcpSocket> {
     const key = canonical(origin)
+    const localPort = requestedLocalPort(opts.localPort, 'net.connect')
 
     // THE NARROWING. `current.patterns` is what the user granted; nothing
     // below ever reads `manifest.capabilities.net.tcp.connect`, which is what
@@ -123,6 +134,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // name goes to the route unresolved (policy/connect-routed.ts).
           const decision = await checkRoutedConnect(current.patterns, opts.host, opts.port)
           if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
+          if (localPort !== undefined) throw fail('denied', 'a connection through a proxy or tunnel has no port of the app\'s choosing')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialThroughRoute(route, decision.host, opts.port, signal)
@@ -138,6 +150,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             const probeUrl = proxyProbeUrl(opts.host, opts.port)
             if (probeUrl === null) throw fail('denied', 'the connection was not authorised')
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; tcp.connect refuses to bypass it')
+            if (!isLoopbackTarget(opts.host)) assertStillDirect(deps, key)
           }
           const decision = await checkConnect(current.patterns, opts.host, opts.port, route === undefined ? deps.resolve : NO_RESOLVER)
           if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort)) throw fail('denied', 'the connection was not authorised')
@@ -147,8 +160,9 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // INJECTED dial implementation independently honouring an
           // already-aborted signal rather than on the broker itself.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          if (!isLoopbackTarget(opts.host)) assertStillDirect(deps, key)
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = await deps.dial(decision.addresses, opts.port, signal)
+          dialed = await dialFromPort(tcpPorts, key, localPort, deps, async () => await deps.dial(decision.addresses, opts.port, signal, ...(localPort === undefined ? [] as const : [localPort] as const)))
           stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, dialed.remoteAddress, opts.port)
         }
       } catch (error) {
@@ -184,13 +198,13 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   }
 
   /** `orivon.net.connectSecure` (ADR-0017) -- ./net-connect-secure.ts, sharing this file's state and `toFailableSocket`. */
-  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket })
+  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, tcpPorts })
 
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
-  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance })
+  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged })
 
   /** `orivon.net.listen` and `listenSecure` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
-  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket })
+  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, tcpPorts, toFailableSocket })
 
   /**
    * `orivon.net.lookup` (d-0030, narrowed by d-0031). Reads across
@@ -261,6 +275,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         if (await deps.proxyConfigured(probeUrl)) {
           throw fail('denied', 'a system proxy is configured; net.lookup refuses to bypass it')
         }
+        assertStillDirect(deps, key)
         try {
           resolved = await deps.resolveLookup(authorisedHostname)
         } catch (error) {
@@ -293,5 +308,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
 
   const localAddresses = createLocalAddresses({ deps, ledger, canonical })
 
-  return { connect, connectSecure, udpBind, listen, listenSecure, lookup, localAddresses }
+  const resolve = createResolve({ deps, handleTable, ledger, canonical, outbound: OUTBOUND_CAPABILITIES })
+
+  return { connect, connectSecure, udpBind, listen, listenSecure, lookup, resolve, localAddresses }
 }

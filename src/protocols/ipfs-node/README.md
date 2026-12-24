@@ -35,12 +35,11 @@ DNS-over-HTTPS first, so a resolver that hijacks DNS does not steer it at a serv
 no service. An option that is missing or unknown means `light-dht`, the mode that tells no service anything. A change of the setting stops the node, and its next
 start has the new argument.
 
-**Two ways to resolve a name.** An HTTP client in the node (a lookup service, DNS-over-HTTPS, an HTTP provider) resolves its
-host through the host's name lookup, which asks DNS-over-HTTPS first (`../local-node/node-dns.ts`). The node's peer-to-peer
-layers resolve the `/dns4`, `/dns6` and `/dnsaddr` names of peers themselves, over TCP to port 53 of `1.1.1.1` and `1.0.0.1`
-(Cloudflare's resolvers, never this computer's own), so the host sees them as TCP connections to two public addresses and
-the node needs no datagram. They are plain DNS, asked of Cloudflare whatever the Secure DNS setting says. With the whole browser on a tunnel and nodes following it, those connections go through the
-tunnel like the node's other streams.
+**How a name is resolved.** Every address the node needs (of a lookup service, an HTTP provider, or a peer's `/dns`, `/dns4` or
+`/dns6` name) comes from the host's name lookup, which asks DNS-over-HTTPS first and, where that says nothing, this computer's
+DNS (`../local-node/node-dns.ts`). A `/dnsaddr` name is a TXT record, which that lookup has no word for: the node asks
+DNS-over-HTTPS for it itself, as for a DNSLink. No name is asked in plain text by the node. With the whole browser on a tunnel
+and nodes following it, all of this goes through the tunnel.
 
 **A provider behind a relay.** A provider whose only address is `<relay address>/p2p/<relay id>/p2p-circuit/p2p/<peer>`
 can be fetched from: the node ranks it after every provider with a direct address, and reaches it through a circuit relay
@@ -54,7 +53,9 @@ fetched from a moment ago for the next block, it waits 2 seconds for the answer,
 is a relay address: a provider whose idle connection has closed needs about 2.5 seconds to be reached again.
 
 **How a provider is found.** The network side of a lookup (`light-dht`, and `auto` beside its services) walks the public
-DHT on a swarm built for that one lookup and dropped after it. It asks 10 peers at a time and holds at most 64
+DHT on a swarm of its own. It starts from the peers whose address needs no lookup, and has the names of the others looked up only when
+those are not reached or know nobody. A walk outlives the request that began it by 15 seconds, at most three such at once: the next request
+for the same block joins it, and one for another block takes its connections over while it has met only its starting peers. It asks 10 peers at a time and holds at most 64
 connections and 32 dials in progress; a dial gets 5 seconds and a connection closes 5 seconds after its last request,
 because most peers a walk meets never answer, and a walk that kept the ones that did would reach its own limits before
 the peers nearest the key. A provider behind a relay is in no peer's routing table, so the only address of it is the one in
@@ -80,6 +81,12 @@ to IPv4), so each has its own five dials and a peer keeps an address of each. A 
 answered: the fetch goes on without it at once, and it is asked for the next block. One that says nothing is passed over for
 1 second, then 2, 5, 15 and at most 60 if it answered anything in the last minute, and for 30 if it never did.
 
+**A block a network cuts short is fetched in pieces.** Some networks freeze a connection to a hosting company after some 16 kB.
+When an answer has been silent for 3 seconds its next piece is asked for beside it, as a byte range on a new connection; when
+that arrives and the first is still silent, the rest comes in pieces, eight at a time, and that server is asked in pieces for
+ten minutes. Only for blocks, which are checked against their CID whole. A provider's name is waited for 5 seconds. What peers
+send at once is held to 64 MiB in all and 16 MiB for one, those the node asked first.
+
 **The computer's own trusted roots.** The node checks certificates against the list compiled into it. Where an antivirus or a
 company proxy inspects HTTPS, every certificate chains to a root only the operating system holds, so the host writes the
 system's extra roots to `extra-roots.pem` in the data directory before each start, and the node trusts those as well.
@@ -88,8 +95,8 @@ system's extra roots to `extra-roots.pem` in the data directory before each star
 `GET /health` first answers (as soon as its listener is up; lookups happen on first use): it holds no peer set
 to count, so there is nothing to wait for beyond that.
 
-**What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS, and the two resolvers above),
-one TCP listener on its loopback address, no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
+**What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers and DNS-over-HTTPS),
+one TCP listener on its loopback address, no UDP in this build (it has no QUIC), and in its
 data directory `blocks.db` with its
 `-wal` and `-shm` files (SQLite, its cache capped at 256 MB inside the node) and, to read, `extra-roots.pem`. Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8

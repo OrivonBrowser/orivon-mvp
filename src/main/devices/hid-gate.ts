@@ -6,11 +6,11 @@ import { decideHid, matchesAny, filtersFromPatterns, type HidDecision, type HidD
 
 export interface HidGateDeps {
   readonly approvals: { has: (origin: string, key: string) => boolean }
-  /** A registered app's origin, with or without a grant. */
-  readonly isApp: (origin: string) => boolean
+  /** The manifest declares `devices.hid`, or the origin holds it: the grant decides which devices. Otherwise a website. */
+  readonly declaresHid: (origin: string) => boolean
   /** The app's `devices.hid` patterns, or undefined when it holds none. */
   readonly appPatterns: (origin: string) => readonly Pattern[] | undefined
-  /** The person's Block for "USB and HID devices" applies to this website. */
+  /** The person's Block for "USB and HID devices", for this site or as the default. It wins over a grant. */
   readonly siteBlocked: (origin: string) => boolean
   /** Opens the question "connect this device to this app?"; the asker keeps it to one open question per origin and device. */
   readonly requestAsk: (origin: string, device: HidDeviceInfo) => void
@@ -32,11 +32,12 @@ export function createHidGate (deps: HidGateDeps): HidGate {
   const declined = new Set<string>()
   const declinedKey = (origin: string, device: HidDeviceInfo): string => `${origin}\n${deviceKey(device)}`
 
-  const partyOf = (origin: string): HidParty => deps.isApp(origin)
+  const partyOf = (origin: string): HidParty => deps.declaresHid(origin)
     ? { kind: 'app', patterns: deps.appPatterns(origin) }
     : { kind: 'website', blocked: deps.siteBlocked(origin) }
 
   function decide (origin: string, device: HidDeviceInfo): HidDecision {
+    if (deps.siteBlocked(origin)) return 'deny'
     return decideHid({
       party: partyOf(origin),
       device,
@@ -48,7 +49,7 @@ export function createHidGate (deps: HidGateDeps): HidGate {
   return {
     mayUse (origin) {
       const party = partyOf(origin)
-      return party.kind === 'app' ? party.patterns !== undefined : !party.blocked
+      return !deps.siteBlocked(origin) && (party.kind !== 'app' || party.patterns !== undefined)
     },
     decide,
     devicePermission (origin, device) {
@@ -61,7 +62,8 @@ export function createHidGate (deps: HidGateDeps): HidGate {
     },
     chooserDevices (origin, listed) {
       const party = partyOf(origin)
-      if (party.kind === 'website') return party.blocked ? null : [...listed]
+      if (deps.siteBlocked(origin)) return null
+      if (party.kind === 'website') return [...listed]
       if (party.patterns === undefined) return null
       const filters = filtersFromPatterns(party.patterns)
       return listed.filter((device) => matchesAny(device, filters))

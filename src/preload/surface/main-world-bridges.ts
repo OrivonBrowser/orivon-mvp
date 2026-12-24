@@ -16,9 +16,10 @@
 // there is no JS output for an `interface` at all -- so nothing in this file
 // ever reaches the main world; only the installers' own compiled bodies do.
 
+import type { DnsRecord, DnsRecordType } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { DirectoryEntry, FileStat, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
-import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { DirectoryEntry, FileStat, FolderChange, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
+import type { AcceptedHandshake, BindScope, CapabilityRequest, GroupOptions, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
 
@@ -86,11 +87,28 @@ export interface MainWorldDirectoryBridge {
   readFile: (path: string) => Promise<Uint8Array>
   writeFile: (path: string, data: Uint8Array) => Promise<void>
   open: (path: string, flags: string) => Promise<MainWorldFileBridge>
+  watch: (opts?: { path?: string, recursive?: boolean }) => Promise<MainWorldWatchBridge>
+  close: () => Promise<void>
+}
+
+/** One hand-over of a watch's changes; `done` ends it, `code` saying why when it did not end cleanly. */
+export interface WatchBatch {
+  readonly changes: readonly FolderChange[]
+  readonly done: boolean
+  readonly code?: OrivonErrorCode
+}
+
+/** A `FolderWatch` before the main world builds its `changes` stream over `next`. */
+export interface MainWorldWatchBridge {
+  readonly id: string
+  readonly closed: Promise<void>
+  next: () => Promise<WatchBatch>
   close: () => Promise<void>
 }
 
 /** The folder handle a page holds: the bridge's calls, with `readdir` taking `DirectoryHandle`'s own options. */
-export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir'> {
+export interface MainWorldDirectory extends Omit<MainWorldDirectoryBridge, 'readdir' | 'watch'> {
+  watch: (opts?: { path?: string, recursive?: boolean }) => Promise<unknown>
   readdir: (path?: string, opts?: { kinds?: boolean }) => Promise<readonly string[] | readonly DirectoryEntry[]>
 }
 
@@ -132,6 +150,11 @@ export interface MainWorldUdpBridge {
   readonly onFatal: (cb: (code: OrivonErrorCode) => void) => void
   readonly reportConsumed: (datagrams: number, bytes: number) => void
   readonly send: (datagram: MainWorldDatagram) => Promise<void>
+  /** `UdpMulticast` (contracts/datagram.ts), one control-channel call each. */
+  readonly joinGroup: (group: string, options?: GroupOptions) => Promise<void>
+  readonly leaveGroup: (group: string, options?: GroupOptions) => Promise<void>
+  readonly setMulticastInterface: (address: string) => Promise<void>
+  readonly setMulticastLoopback: (on: boolean) => Promise<void>
   readonly closed: Promise<void>
   readonly close: () => Promise<void>
 }
@@ -194,11 +217,15 @@ export interface MainWorldSocketBridge {
 export interface MainWorldBridge {
   appManifest: () => Promise<unknown>
   appGrants: () => Promise<unknown>
+  /** `LIMITS.undeclaredResources`: a value, since the page world imports nothing. */
+  undeclaredResources?: Readonly<Record<string, number>>
   appRequestGrant: (request: CapabilityRequest) => Promise<boolean>
   /** Registers a page's listener in the isolated world, which runs the poll for links (./open-url.ts); returns the removal. */
   appOnOpenUrl: (listener: (url: string) => void) => () => void
   appRequestSchemeHandler: (scheme: string) => Promise<boolean>
   appIsSchemeHandler: (scheme: string) => Promise<boolean>
+  appSetProgress: (value: number | 'busy' | null) => Promise<void>
+  appOpenDevTools: () => Promise<boolean>
   fsReadFile: (path: string) => Promise<Uint8Array>
   fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   /**
@@ -254,12 +281,14 @@ export interface MainWorldBridge {
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-sockets.ts`'s `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
-  netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
+  netUdpBind: (opts: { port: number, scope?: BindScope, reuseAddress?: true }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   /** net.listenSecure's own closure -- resolves to netListen's bridge shape, each connection's bridge carrying its `tls`. The options, key material included, cross once, here, and the broker validates them. */
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+  /** `net.resolve`, plain data too; `onAbandon` as `netConnect`'s. */
+  netResolve: (opts: { hostname: string, type: DnsRecordType }, onAbandon?: (listener: () => void) => void) => Promise<readonly DnsRecord[]>
   /** `net.localAddresses`, plain data as `netLookup`. */
   netLocalAddresses: () => Promise<readonly LookupAddress[]>
 }

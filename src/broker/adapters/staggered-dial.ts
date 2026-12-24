@@ -15,6 +15,8 @@ export interface RaceOptions<T> {
   readonly timeoutError: () => Error
   /** A failure the next address would share (a TLS handshake the server answered): it ends the race instead of starting another attempt. */
   readonly isFatal?: (error: unknown) => boolean
+  /** A failure to report when every address fails, whatever failed after it. */
+  readonly preferred?: (error: unknown) => boolean
   /** Releases an attempt that connected after another had already won. */
   readonly discard: (value: T) => void | Promise<void>
 }
@@ -42,7 +44,7 @@ export async function raceAddresses<T> (
   attempt: (address: string, signal: AbortSignal) => Promise<T>,
   options: RaceOptions<T>
 ): Promise<T> {
-  const { signal, deadlineMs, staggerMs, timeoutError, isFatal, discard } = options
+  const { signal, deadlineMs, staggerMs, timeoutError, isFatal, preferred, discard } = options
   const revoked = (): Error => fail('revoked', 'the grant authorising this connection was withdrawn')
   if (signal.aborted) throw revoked()
 
@@ -51,6 +53,7 @@ export async function raceAddresses<T> (
     const running = new Set<AbortController>()
     let settled = false
     let lastError: unknown
+    let keptError: unknown
     let staggerTimer: NodeJS.Timeout | undefined
 
     const finish = (): void => {
@@ -68,7 +71,7 @@ export async function raceAddresses<T> (
       if (settled) return
       const address = queue.shift()
       if (address === undefined) {
-        if (running.size === 0) abandon(lastError ?? fail('unreachable', 'no address to connect to'))
+        if (running.size === 0) abandon(keptError ?? lastError ?? fail('unreachable', 'no address to connect to'))
         return
       }
       const controller = new AbortController()
@@ -84,6 +87,7 @@ export async function raceAddresses<T> (
           running.delete(controller)
           if (settled) return
           lastError = error
+          if (preferred?.(error) === true) keptError = error
           if (isFatal?.(error) === true) { abandon(error); return }
           startNext()
         }

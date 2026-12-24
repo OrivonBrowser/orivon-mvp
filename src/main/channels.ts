@@ -8,6 +8,8 @@
 // the channel name it shares with src/broker/transport/ipc.ts has nowhere
 // else neutral to live.
 
+import type { ResponseEnvelope } from '../contracts/ipc.js'
+
 /** Main -> chrome view: a command for the chrome itself to carry out, such as focusing the address bar. */
 export const SHELL_EVENT_CHANNEL = 'orivon-shell:event'
 
@@ -55,6 +57,8 @@ export const PORT_CHANNEL = 'orivon:port'
  * only thing distinguishing which shape a given message expects). See
  * ../broker/transport/sync-fs.ts. */
 export const SYNC_CONTROL_CHANNEL = 'orivon:control-sync'
+/** What a synchronous call answers: the ticket the page's next one must show, and the call's own answer unless its ticket was not the one given last (../broker/transport/sync-turns.ts). */
+export interface SyncTurn { readonly ticket: string, readonly answer?: ResponseEnvelope<unknown> }
 
 /** The Available networks popup's own WebContentsView -> main: the cards
  * and the switches (`./networks/networks-ipc.ts`). A separate channel from
@@ -197,6 +201,8 @@ export const EMBED_EVENT_CHANNEL = 'orivon-embed:event'
 
 /** A page's `alert`, `confirm` or `prompt`, from the wrapper a tab's preload puts over them: a synchronous send from any frame of the tab, answered by main once the person has. */
 export const PAGE_DIALOG_CHANNEL = 'orivon-page-dialog'
+/** A page's `window.print()`, asking synchronously whether it may print: a page held for a window may not. */
+export const PAGE_PRINT_CHANNEL = 'orivon-page-print'
 
 /** A top frame's preload -> main, `ipcRenderer.invoke`: `{ name }`, the name a page gave `navigator.permissions.query` when the engine read it as denied. Main answers `granted`, `denied`, `prompt` or null from the sender's own frame (src/main/sessions/permission-query-ipc.ts). */
 export const PERMISSION_QUERY_CHANNEL = 'orivon-permission-query'
@@ -236,3 +242,6 @@ export const STORAGE_CARRY_PORT_MESSAGE = 'orivon-storage-carry-port:'
 
 /** Ordinary tab's top frame -> main: a service worker controls the document that just began, so the shell can tell a page its worker answered from one nothing answered. See ./sessions/worker-control.ts. */
 export const WORKER_CONTROL_CHANNEL = 'orivon-worker-control:report'
+
+/** A tab's page asks to come to the front after a click on its notification (preload/notification-focus.ts). */
+export const NOTIFICATION_FOCUS_CHANNEL = 'orivon-notification:focus'

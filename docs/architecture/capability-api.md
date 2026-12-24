@@ -158,6 +158,8 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
     "devices": {                                      // ADR-0068; USB HID devices, used through navigator.hid
       "hid": [{ "vendorId": 11415 }]                  // each filter needs a vendorId (0..65535); 16 filters at most
     },
+    "resources": { "openFiles": 200000, "threads": 1000 }, // above the safe values only the person allows it;
+                                       // openFiles, programs, threads, sharedMemoryBytes; no ceiling
     "protocols": ["magnet"]            // shell routes magnet: links to this app
                                        // (first registrant is default; conflicts → user chooses)
   },
@@ -314,23 +316,35 @@ orivon.app.requestGrant(cap)         // => Promise<boolean>  (may prompt the use
 orivon.app.onOpenUrl(fn)             // => () => void  (a link the person sent to this app; manifest `protocols`)
 orivon.app.requestSchemeHandler(s)   // => Promise<boolean>  (asks to be the default for a scheme; needs a click)
 orivon.app.isSchemeHandler(s)        // => Promise<boolean>
+orivon.app.undeclaredResources       // => { openFiles, programs, threads, sharedMemoryBytes }: the safe values
 
 // --- net ---
-orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
+orivon.net.connect({ host, port, localPort?, signal? }) // => Promise<TcpSocket>
+                                          //   localPort (1024-65535) is the port to leave from;
+                                          //   'denied' through a proxy or tunnel
                                           //   aborting `signal` before it settles abandons the
                                           //   dial and rejects 'closed' (ADR-0071); connectSecure too
 orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket>  TLS terminated
                                           //   in the broker (ADR-0017) under the app's own
                                           //   Node TLS options; connect()'s handle plus the
                                           //   handshake; a SEPARATE grant (https.connect)
-orivon.net.listen({ port, scope, family })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
+orivon.net.listen({ port, scope, family, address }) // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
                                       //   scope: 'local' | 'network' (ADR-0034), default 'local'
-orivon.net.listenSecure({ port, scope, family, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
+orivon.net.listenSecure({ port, scope, family, address, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
                                       //   the broker (ADR-0120) under the app's own certificate and
                                       //   key; listen()'s grant, no capability of its own
-orivon.net.udpBind({ port, scope, family })  // => Promise<UdpSocket>   // same scope, same default
+orivon.net.udpBind({ port, scope, family, address }) // => Promise<UdpSocket>   // same scope, same default
                                       //   family: 'ipv4' (default) | 'ipv6' | 'both'; a datagram
+                                      //   sent may carry ttl (1-255); reuseAddress shares a
+                                      //   discovery port (udp.discovery)
+socket.joinGroup(group, { address, source }) / leaveGroup / setMulticastInterface(address)
+                                      //   / setMulticastLoopback(on)  needs udp.discovery and
+                                      //   scope 'network'; multicast and broadcast sends then
+                                      //   need no udp.send pattern
                                       //   sent may carry ttl (1-255)
+                                      // address: one literal address to open, of the
+                                      //   computer's networks ('network') or loopback
+                                      //   ('local'); it decides the family
 orivon.net.localAddresses()          // => Promise<LookupAddress[]>  needs tcp.listen.network or
                                       //   udp.bind.network; empty behind a proxy or tunnel
 
@@ -539,6 +553,8 @@ interface SecureListenOptions {
   readonly port: number
   /** `listen`'s `scope`, with its default (`'local'`) and its grant. */
   readonly scope?: BindScope
+  /** `listen`'s `address`: one literal address to open. */
+  readonly address?: ListenAddress
   /** The server's certificate chain in PEM. Paired with `key`; `pfx` is the alternative. */
   readonly cert?: string
   /** The private key for `cert`, in PEM. */

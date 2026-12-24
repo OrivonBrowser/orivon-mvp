@@ -526,7 +526,7 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Question:** A `FileHandle`'s `write` and `writable()` charge every byte, so a rewrite counts
   twice until the next session reconciles; a file removed while open is released early.
 - **Why it matters:** An app rewriting a large file near its quota is refused early. The under-count
-  is bounded by `LIMITS.concurrentFileHandles`.
+  is bounded by the files the origin may hold open.
 - **Options:** charge a handle write as growth of the file's end (rec.).
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing
@@ -597,16 +597,6 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Why it matters:** A port speaking those protocols fails.
 - **Options:** keep refused until a port needs it (rec.); `orivon.net.upgradeSecure` (contracts op,
   detachable socket in `dialOne`, a transport quiesce protocol, revocation by either grant).
-- **Who decides:** AI, the recommendation stands unless the owner objects
-- **Blocks:** nothing
-
-### A231: Leave/Stay blocks the main process; closing a tab never asks **[AI-REC]**
-
-- **Question:** `will-prevent-unload` settles synchronously, so its prompt stalls every tab's broker
-  traffic (d-0082); `closeTab()` destroys the view without running `beforeunload`.
-- **Why it matters:** Chrome asks on tab close; here unsaved work can be lost silently.
-- **Options:** wait for a report (rec.); run `beforeunload` from `closeTab()` first; an asynchronous
-  `will-prevent-unload` if Electron adds one.
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing
 

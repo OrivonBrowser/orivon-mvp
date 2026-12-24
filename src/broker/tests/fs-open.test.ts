@@ -92,18 +92,19 @@ describe('fs.open -- the guard rail failure path', () => {
     await second.close()
   })
 
-  it('LIMITS.concurrentFileHandles refuses a handle beyond the per-origin cap', async () => {
-    const broker = await fsBroker()
-    const opened = []
-    for (let i = 0; i < LIMITS.concurrentFileHandles; i++) {
-      opened.push(await broker.fs.open(APP, `f${String(i)}.bin`, 'w+'))
-    }
+  it('holds an app to the files its resources grant says, above the safe value', async () => {
+    const declared = LIMITS.undeclaredResources.openFiles + 1
+    const broker = createBroker(baseDeps({ fs: { ...stubFs(), descriptorLimit: 1_000_000 } }))
+    broker.registerApp(APP, manifestWith({ fs: {}, resources: { openFiles: declared } }))
+    await broker.grant(APP, 'fs', [])
+    const open = async (): Promise<unknown> => await broker.fs.open(APP, 'f.bin', 'w+')
+    for (let i = 0; i < LIMITS.undeclaredResources.openFiles; i++) await open()
 
-    const error = await rejection(broker.fs.open(APP, 'one-too-many.bin', 'w+'))
-
-    expect(error.code).toBe('limit')
-    await Promise.all(opened.map(async (handle) => { await handle.close() }))
-  })
+    expect((await rejection(open())).code).toBe('limit')
+    await broker.grant(APP, 'resources', [`openFiles:${String(declared)}`])
+    await open()
+    expect((await rejection(open())).code).toBe('limit')
+  }, 60_000)
 
   it('an open FileHandle does NOT consume the socket budget (SOCKET_KINDS excludes \'file\')', async () => {
     // A regression this lane's brief calls out by name: HandleKind already
@@ -111,17 +112,17 @@ describe('fs.open -- the guard rail failure path', () => {
     // that stays true through capabilities/fs.ts's own wiring, not only
     // handles.ts's own unit tests. The origin declares a socket allowance
     // of exactly 1 -- if 'file' were wrongly counted against it, the SECOND
-    // open below would fail with 'limit' long before LIMITS.
-    // concurrentFileHandles is anywhere close.
+    // open below would fail with 'limit' long before the file
+    // allowance is anywhere close.
     const broker = createBroker(baseDeps({ fs: stubFs() }))
     broker.registerApp(APP, manifestWith({ fs: {}, net: { concurrentSockets: 1 } }))
     await broker.grant(APP, 'fs', [])
     const files = []
-    for (let i = 0; i < LIMITS.concurrentFileHandles; i++) {
+    for (let i = 0; i < 64; i++) {
       files.push(await broker.fs.open(APP, `f${String(i)}.bin`, 'w+'))
     }
 
-    expect(files).toHaveLength(LIMITS.concurrentFileHandles)
+    expect(files).toHaveLength(64)
     await Promise.all(files.map(async (handle) => { await handle.close() }))
   })
 })

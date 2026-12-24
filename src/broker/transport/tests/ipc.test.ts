@@ -49,6 +49,18 @@ describe('origin derivation (DoD rule 1 -- never the payload)', () => {
   })
 })
 
+describe('the envelope around a call', () => {
+  it('is refused with a field nobody reads or an id no page makes, since it is kept whole while its call waits', async () => {
+    const calls: BrokerCall[] = []
+    const good = envelope('app.manifest', undefined)
+    for (const bad of [{ ...good, extra: new ArrayBuffer(8) }, { ...good, id: 'x'.repeat(129) }]) {
+      const response = await handleControlRequest(stubBroker(calls), frameFor(APP), bad)
+      expect(response).toMatchObject({ ok: false, code: 'invalid' })
+    }
+    expect(calls).toEqual([])
+  })
+})
+
 describe('the app/id control operations', () => {
   it('app.manifest calls broker.app.manifest with the derived origin', async () => {
     const calls: BrokerCall[] = []

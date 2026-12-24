@@ -10,8 +10,8 @@
 // knows is listed.
 
 import type { LookupAddress } from '../../contracts/index.js'
-import { classifyAddress } from './address.js'
-import { parseIpv6 } from './address-parse.js'
+import { classifyAddress, formatIpv4 } from './address.js'
+import { parseIpv4, parseIpv6 } from './address-parse.js'
 
 /** The part of `os.NetworkInterfaceInfo` this reads. */
 export interface InterfaceAddress {
@@ -20,6 +20,8 @@ export interface InterfaceAddress {
   readonly internal: boolean
   readonly mac: string
   readonly netmask: string
+  /** IPv6 only: the card's index where the address is link-local, else 0. */
+  readonly scopeid?: number
 }
 
 /** `os.networkInterfaces()`'s shape: card name to its addresses. */
@@ -52,16 +54,49 @@ function reachableIpv6 (address: string): boolean {
   return !(bytes[11] === 0xff && bytes[12] === 0xfe)
 }
 
-export function reachableAddresses (interfaces: InterfaceTable): readonly LookupAddress[] {
-  const found = new Map<string, LookupAddress>()
+/** A network card a peer on the local network is reached through, with the addresses of it that are told. */
+export interface ReachableCard {
+  readonly name: string
+  readonly addresses: readonly LookupAddress[]
+  /** The card's index, where an address of it says one. */
+  readonly scopeid: number | undefined
+  /** The directed broadcast address of each IPv4 network told. */
+  readonly broadcasts: readonly string[]
+}
+
+/** `address` with every bit outside `netmask` set; none for a mask that leaves fewer than two host bits. */
+function directedBroadcast (address: string, netmask: string): string | undefined {
+  const host = parseIpv4(address)
+  const mask = parseIpv4(netmask)
+  if (host === null || mask === null || (~mask >>> 0) < 3) return undefined
+  return formatIpv4((host | ~mask) >>> 0)
+}
+
+export function reachableCards (interfaces: InterfaceTable): readonly ReachableCard[] {
+  const cards: ReachableCard[] = []
   for (const [name, entries] of Object.entries(interfaces)) {
     if (VIRTUAL_UNIX.test(name) || VIRTUAL_WINDOWS.test(name)) continue
+    const addresses: LookupAddress[] = []
+    const broadcasts: string[] = []
     for (const entry of entries ?? []) {
       if (entry.internal || entry.mac === '00:00:00:00:00:00' || entry.address.includes('%')) continue
       const family = entry.family === 'IPv4' ? 'IPv4' : entry.family === 'IPv6' ? 'IPv6' : undefined
       if (family === undefined) continue
-      if (family === 'IPv4' ? reachableIpv4(entry) : reachableIpv6(entry.address)) found.set(entry.address, { address: entry.address, family })
+      if (!(family === 'IPv4' ? reachableIpv4(entry) : reachableIpv6(entry.address))) continue
+      addresses.push({ address: entry.address, family })
+      const broadcast = family === 'IPv4' ? directedBroadcast(entry.address, entry.netmask) : undefined
+      if (broadcast !== undefined) broadcasts.push(broadcast)
     }
+    const scopeid = entries?.find((entry) => (entry.scopeid ?? 0) > 0)?.scopeid
+    if (addresses.length > 0) cards.push({ name, addresses, scopeid, broadcasts })
+  }
+  return cards
+}
+
+export function reachableAddresses (interfaces: InterfaceTable): readonly LookupAddress[] {
+  const found = new Map<string, LookupAddress>()
+  for (const card of reachableCards(interfaces)) {
+    for (const entry of card.addresses) found.set(entry.address, entry)
   }
   return [...found.values()].slice(0, MAX_ADDRESSES)
 }

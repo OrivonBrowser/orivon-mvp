@@ -10,10 +10,12 @@
 // trusted because the preload is well-behaved -- not the payload, and not
 // the envelope carrying it.
 
+import type { DnsRecordType } from '../../contracts/index.js'
 import type { BindScope, CapabilityRequest, IpFamily, Pattern, RequestEnvelope, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import { isBindScope, isIpFamily } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
+import type { TabSurfaceCtx } from './tab-surface.js'
 
 /**
  * The wired control operations. Anything else is 'invalid'.
@@ -29,22 +31,23 @@ import { MAX_PATTERNS } from '../policy/connect.js'
  * the correct reuse, not a second mechanism).
  */
 export type ControlMethod =
-  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'fs.readFile' | 'fs.writeFile'
+  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.setProgress' | 'app.setBadge' | 'app.openDevTools' | 'fs.readFile' | 'fs.writeFile'
   | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes' | 'fs.chmod'
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
   | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
-  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir'
+  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir' | 'fs.dirWatch' | 'fs.watchNext'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
-  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel' | 'net.localAddresses'
+  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.resolve' | 'net.cancel' | 'net.localAddresses'
+  | 'net.udpJoinGroup' | 'net.udpLeaveGroup' | 'net.udpMulticastInterface' | 'net.udpMulticastLoopback'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
 
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
-    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' ||
+    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' || method === 'app.setProgress' || method === 'app.setBadge' || method === 'app.openDevTools' ||
     method === 'fs.readFile' || method === 'fs.writeFile' ||
     method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
     method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' || method === 'fs.chmod' ||
@@ -54,11 +57,14 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'fs.dirReaddir' || method === 'fs.dirStat' || method === 'fs.dirMkdir' ||
     method === 'fs.dirRm' || method === 'fs.dirRename' || method === 'fs.dirReadFile' ||
     method === 'fs.dirWriteFile' || method === 'fs.dirOpen' || method === 'fs.dirRmdir' ||
+    method === 'fs.dirWatch' || method === 'fs.watchNext' ||
     method === 'id.publicKey' || method === 'id.sign' ||
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
     method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
-    method === 'net.lookup' || method === 'net.cancel' || method === 'net.localAddresses' ||
+    method === 'net.lookup' || method === 'net.resolve' || method === 'net.cancel' || method === 'net.localAddresses' ||
+    method === 'net.udpJoinGroup' || method === 'net.udpLeaveGroup' ||
+    method === 'net.udpMulticastInterface' || method === 'net.udpMulticastLoopback' ||
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
@@ -106,7 +112,7 @@ export interface WebCloseParams { readonly id: string }
 /** `web.setEmbedScript` (ADR-0039). The byte cap is the broker's check (capabilities/embed.ts); the length bound here is shape hygiene against a payload no honest caller sends. */
 export interface WebSetEmbedScriptParams { readonly source: string }
 /** net.connect's payload. net.connectSecure's adds TLS options and has its own validator, ./secure-connect-params.ts. */
-export interface NetConnectParams { readonly host: string, readonly port: number }
+export interface NetConnectParams { readonly host: string, readonly port: number, readonly localPort?: number }
 /**
  * Shared by net.udpBind and net.listen -- both take `{ port }` and an optional
  * `scope` (ADR-0034) and `family`, and
@@ -117,7 +123,7 @@ export interface NetConnectParams { readonly host: string, readonly port: number
  * file where zero is not a shape error. policy/bind.ts decides what it is
  * allowed to resolve to; this only checks it is an integer in range.
  */
-export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily }
+export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily, readonly address?: string, readonly reuseAddress?: boolean }
 export interface NetCloseParams { readonly id: string }
 /** `net.cancel` (ADR-0071): the id of the page's own pending `net.connect` or `net.connectSecure` request, not a handle id. */
 export interface NetCancelParams { readonly requestId: string }
@@ -150,6 +156,8 @@ export interface RequestGrantCaller {
   readonly id?: unknown
   /** The calling tab's `WebContents`, opaque here: `../../main/consent/request-grant.js`'s `DialogCaller.contents`. */
   readonly contents?: () => unknown
+  /** Whether the calling frame is the tab's own top document. */
+  readonly topFrame?: () => boolean
 }
 
 /**
@@ -199,7 +207,7 @@ export interface SchemeCtx {
 }
 
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & TabSurfaceCtx
 
 /** A URI scheme name, lower case as the manifest holds it (RFC 3986), short enough that no honest caller is refused. */
 export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams {
@@ -210,7 +218,10 @@ export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams
 
 export function isNetUdpBindParams (payload: unknown): payload is NetUdpBindParams {
   if (typeof payload !== 'object' || payload === null) return false
-  const { port, scope, family } = payload as { port?: unknown, scope?: unknown, family?: unknown }
+  const { port, scope, family, address, reuseAddress } = payload as { port?: unknown, scope?: unknown, family?: unknown, address?: unknown, reuseAddress?: unknown }
+  // What an address may be is the broker's to say (../capabilities/chosen-endpoint.ts).
+  if (address !== undefined && typeof address !== 'string') return false
+  if (reuseAddress !== undefined && typeof reuseAddress !== 'boolean') return false
   // `scope` is exactly 'local', 'network' or absent (an explicit `undefined`
   // is absent: it is what a caller that omitted it looks like after a
   // structured clone). Anything else is a shape error, never a default.
@@ -386,7 +397,8 @@ export function isWebSetEmbedScriptParams (payload: unknown): payload is WebSetE
 export function isNetConnectParams (payload: unknown): payload is NetConnectParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { host?: unknown }).host === 'string' &&
-    typeof (payload as { port?: unknown }).port === 'number'
+    typeof (payload as { port?: unknown }).port === 'number' &&
+    ['undefined', 'number'].includes(typeof (payload as { localPort?: unknown }).localPort)
 }
 
 export function isNetSetNoDelayParams (payload: unknown): payload is NetSetNoDelayParams {
@@ -416,6 +428,13 @@ export function isNetCancelParams (payload: unknown): payload is NetCancelParams
 export function isNetLookupParams (payload: unknown): payload is NetLookupParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { hostname?: unknown }).hostname === 'string'
+}
+
+/** `net.resolve`: shape only; which names and types can be asked is the broker's to decide. */
+export function isNetResolveParams (payload: unknown): payload is { readonly hostname: string, readonly type: DnsRecordType } {
+  if (!isNetLookupParams(payload)) return false
+  const { type } = payload as { type?: unknown }
+  return typeof type === 'string' || typeof type === 'number'
 }
 
 /**
@@ -449,10 +468,16 @@ export function envelopeId (value: unknown): string {
     : ''
 }
 
+const ENVELOPE_KEYS: ReadonlySet<string> = new Set(['id', 'method', 'payload', 'timeoutMs'])
+/** Far longer than the ids the page's side makes. */
+const MAX_REQUEST_ID_LENGTH = 128
+
 export function isRequestEnvelope (value: unknown): value is RequestEnvelope<unknown> {
   if (typeof value !== 'object' || value === null) return false
+  // Kept whole while its call waits (./file-calls.ts), so it holds nothing beside its payload that could be large.
+  if (!Object.keys(value).every((key) => ENVELOPE_KEYS.has(key))) return false
   const { id, method, timeoutMs } = value as { id?: unknown, method?: unknown, timeoutMs?: unknown }
-  return typeof id === 'string' && typeof method === 'string' &&
+  return typeof id === 'string' && id.length <= MAX_REQUEST_ID_LENGTH && typeof method === 'string' &&
     typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) &&
     timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS
 }

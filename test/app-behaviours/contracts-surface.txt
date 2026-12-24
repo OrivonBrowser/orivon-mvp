@@ -1,6 +1,8 @@
 == app.ts
 import type { Grant, Manifest, Pattern } from './manifest.js'
+import type { ResourcesCapability } from './resources.js'
 export interface OrivonApp {
+  readonly undeclaredResources?: Readonly<Required<ResourcesCapability>>
   manifest(): Promise<Manifest>
   grants(): Promise<readonly Grant[]>
   requestGrant(capability: CapabilityRequest): Promise<boolean>
@@ -27,10 +29,10 @@ import type {
 import type { OrivonApp } from './app.js'
 import type { DnsRecord, DnsRecordType, ResolveOptions } from './dns.js'
 import type { OrivonFs } from './fs.js'
-import type { ConnectOptions, IpFamily, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { ConnectOptions, IpFamily, ListenAddress, OutgoingPort, SecureConnectOptions, SecureListenOptions } from './net-options.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
-export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ResolveOptions, SecureConnectOptions, SecureListenOptions }
+export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ListenAddress, OutgoingPort, ResolveOptions, SecureConnectOptions, SecureListenOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
@@ -45,9 +47,9 @@ export type BindScope = 'local' | 'network'
 export interface OrivonNet {
   connect(opts: ConnectOptions): Promise<TcpSocket>
   connectSecure(opts: SecureConnectOptions): Promise<SecureTcpSocket>
-  listen(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<TcpServer>
+  listen(opts: { port: number, scope?: BindScope, family?: IpFamily, address?: ListenAddress }): Promise<TcpServer>
   listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
-  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<UdpSocket>
+  udpBind(opts: { port: number, scope?: BindScope, family?: IpFamily, address?: ListenAddress, reuseAddress?: true }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
   resolve(opts: ResolveOptions): Promise<readonly DnsRecord[]>
   localAddresses(): Promise<readonly LookupAddress[]>
@@ -87,8 +89,13 @@ export interface OrivonSecrets {
   encrypt(plaintext: Uint8Array): Promise<Uint8Array>
   decrypt(ciphertext: Uint8Array): Promise<Uint8Array>
 }
+== consent.ts
+export type ConsentGranularity =
+  | 'all-or-nothing'
+  | 'per-capability'
 == datagram.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { BindScopes, Pattern } from './manifest.js'
 export interface Datagram {
   data: Uint8Array
   address: string
@@ -100,6 +107,21 @@ export interface SendRefusal {
   readonly address: string
   readonly port: number
   readonly code: OrivonErrorCode
+}
+export interface GroupOptions {
+  address?: string
+  source?: string
+}
+export interface UdpMulticast {
+  joinGroup?: (group: string, options?: GroupOptions) => Promise<void>
+  leaveGroup?: (group: string, options?: GroupOptions) => Promise<void>
+  setMulticastInterface?: (address: string) => Promise<void>
+  setMulticastLoopback?: (on: boolean) => Promise<void>
+}
+export interface UdpCapability {
+  readonly bind?: BindScopes
+  readonly send?: readonly Pattern[]
+  readonly discovery?: true
 }
 == devices.ts
 export interface HidDeviceFilter {
@@ -192,10 +214,11 @@ export interface OrivonFs {
 }
 == handles.ts
 import type { OrivonErrorCode } from './errors.js'
-import type { Datagram, SendRefusal } from './datagram.js'
+import type { Datagram, SendRefusal, UdpMulticast } from './datagram.js'
 import type { DirectoryEntry, FileStat } from './fs-entries.js'
 import type { FolderChange, FolderWatch, FolderWatchOptions } from './fs-watch.js'
 export type { Datagram, SendRefusal }
+export type { GroupOptions, UdpMulticast } from './datagram.js'
 export type { DirectoryEntry, FileStat, FolderChange, FolderWatch, FolderWatchOptions }
 export interface Handle {
   readonly id: string
@@ -211,6 +234,7 @@ export interface TcpSocket extends Handle {
   readonly localPort: number
   setNoDelay(on: boolean): Promise<void>
   setKeepAlive(on: boolean, initialDelayMs?: number): Promise<void>
+  reset?(): Promise<void>
 }
 export interface PeerCertificate {
   readonly subject: Readonly<Record<string, string | readonly string[]>>
@@ -236,7 +260,7 @@ export interface TcpServer extends Handle {
   readonly localAddress: string
   readonly localPort: number
 }
-export interface UdpSocket extends Handle {
+export interface UdpSocket extends Handle, UdpMulticast {
   readonly readable: ReadableStream<Datagram>
   readonly writable: WritableStream<Datagram>
   readonly localAddress: string
@@ -292,6 +316,8 @@ export type {
   PeerCertificate,
   TcpServer,
   UdpSocket,
+  UdpMulticast,
+  GroupOptions,
   Datagram,
   SendRefusal,
   LookupAddress,
@@ -324,7 +350,6 @@ export type {
   Grant,
   GrantId,
   CapabilityKind,
-  ConsentGranularity,
   Pattern
 } from './manifest.js'
 export type { OrivonFs } from './fs.js'
@@ -340,6 +365,8 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   IpFamily,
+  ListenAddress,
+  OutgoingPort,
   ResolveOptions,
   DnsRecord,
   DnsRecordType,
@@ -355,6 +382,8 @@ export type {
 export type { OrivonApp, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
+export type { ResourcesCapability } from './resources.js'
+export type { ConsentGranularity } from './consent.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
 export type {
@@ -511,8 +540,6 @@ export const DROP_REPORT_MS = 1_000
 export const LIMITS = {
   concurrentSockets: 512,
   defaultConcurrentSockets: 64,
-  concurrentFileHandles: 1024,
-  sharedFileHandles: 4096,
   guaranteedFileHandles: 64,
   maxFileTimeMs: 4_294_967_295_000,
   watchedFolders: 4096,
@@ -533,16 +560,28 @@ export const LIMITS = {
   embedEventUrlBytes: 2 * 1024 * 1024,
   secretBytes: 64 * 1024,
   hidFilters: 16,
-  secureHandshakeMs: 10_000
+  secureHandshakeMs: 10_000,
+  undeclaredResources: Object.freeze({
+    openFiles: 100_000,
+    programs: 64,
+    threads: 512,
+    sharedMemoryBytes: 256 * 1024 * 1024
+  } as const),
+  discoveryDatagramsPerSecond: 50,
+  discoveryDatagramBurst: 100,
+  maxDiscoveryDatagramBytes: 9000,
+  maxRoutedMulticastHops: 4,
+  maxGroupsPerSocket: 20
 } as const
 export type Limits = typeof LIMITS
 == manifest.ts
+import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
+import type { ResourcesCapability } from './resources.js'
+import type { UdpCapability } from './datagram.js'
+export type { UdpCapability }
 export type GrantId = string
 export type Pattern = string
-export type ConsentGranularity =
-  | 'all-or-nothing'
-  | 'per-capability'
 export interface Manifest {
   readonly orivonApiVersion: 0
   readonly id: string
@@ -567,6 +606,7 @@ export interface Capabilities {
   readonly secrets?: SecretsCapability
   readonly trust?: TrustCapability
   readonly devices?: DevicesCapability
+  readonly resources?: ResourcesCapability
   readonly protocols?: readonly string[]
 }
 export interface NetCapability {
@@ -578,10 +618,6 @@ export interface NetCapability {
 export interface TcpCapability {
   readonly connect?: readonly Pattern[]
   readonly listen?: BindScopes
-}
-export interface UdpCapability {
-  readonly bind?: BindScopes
-  readonly send?: readonly Pattern[]
 }
 export interface BindScopes {
   readonly local?: readonly Pattern[]
@@ -627,6 +663,7 @@ export type CapabilityKind =
   | 'udp.bind.local'
   | 'udp.bind.network'
   | 'udp.send'
+  | 'udp.discovery'
   | 'https.connect'
   | 'fs'
   | 'id'
@@ -639,18 +676,23 @@ export type CapabilityKind =
   | 'secrets'
   | 'trust.score'
   | 'devices.hid'
+  | 'resources'
 == net-options.ts
 import type { BindScope } from './capability-api.js'
 export type IpFamily = 'ipv4' | 'ipv6' | 'both'
+export type ListenAddress = string
+export type OutgoingPort = number
 export interface ConnectOptions {
   readonly host: string
   readonly port: number
   readonly signal?: AbortSignal
+  readonly localPort?: OutgoingPort
 }
 export interface SecureConnectOptions {
   readonly host: string
   readonly port: number
   readonly signal?: AbortSignal
+  readonly localPort?: OutgoingPort
   readonly rejectUnauthorized?: boolean
   readonly ca?: string | readonly string[]
   readonly cert?: string
@@ -664,6 +706,7 @@ export interface SecureListenOptions {
   readonly port: number
   readonly scope?: BindScope
   readonly family?: IpFamily
+  readonly address?: ListenAddress
   readonly cert?: string
   readonly key?: string
   readonly pfx?: Uint8Array
@@ -672,6 +715,13 @@ export interface SecureListenOptions {
   readonly requestCert?: boolean
   readonly rejectUnauthorized?: boolean
   readonly alpnProtocols?: readonly string[]
+}
+== resources.ts
+export interface ResourcesCapability {
+  readonly openFiles?: number
+  readonly programs?: number
+  readonly threads?: number
+  readonly sharedMemoryBytes?: number
 }
 == secure-listen.ts
 import type { PeerCertificate, TcpServer, TcpSocket } from './handles.js'

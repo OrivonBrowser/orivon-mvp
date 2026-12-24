@@ -114,13 +114,6 @@ export interface PacingOptions extends TokenBucketOptions {
 export interface PacingLimiter {
   /** Resolves true once `origin` may proceed, after waiting for its token if the bucket is empty; false, spending nothing, if that wait would exceed `maxWaitMs`. */
   admit: (origin: string) => Promise<boolean>
-  /**
-   * `admit` for a caller that cannot wait: true, spending a token at once, while the debt is shallower than `maxDebt`
-   * tokens, so it goes ahead of the callers waiting and they pay for it; false, spending nothing, past that.
-   */
-  tryAdmit: (origin: string, maxDebt: number) => boolean
-  /** Takes `tokens` for work already done, into debt if need be: the next caller waits, or is refused, for it. */
-  charge: (origin: string, tokens: number) => void
   /** Origins with a live bucket, as `createTokenBucketLimiter`'s own `size()`. */
   size: () => number
 }
@@ -157,20 +150,6 @@ export function createPacingLimiter (options: PacingOptions): PacingLimiter {
       buckets.set(origin, { tokens: after, lastRefillMs: nowMs })
       if (waitMs > 0) await sleep(waitMs)
       return true
-    },
-    tryAdmit (origin, maxDebt) {
-      const nowMs = now()
-      reapIdle(buckets, capacity, refillPerSecond, nowMs)
-
-      const tokens = refilled(buckets, origin, capacity, refillPerSecond, nowMs)
-      const admitted = tokens - 1 >= -maxDebt
-      buckets.set(origin, { tokens: admitted ? tokens - 1 : tokens, lastRefillMs: nowMs })
-      return admitted
-    },
-    charge (origin, tokens) {
-      const nowMs = now()
-      const left = refilled(buckets, origin, capacity, refillPerSecond, nowMs)
-      buckets.set(origin, { tokens: left - Math.max(0, tokens), lastRefillMs: nowMs })
     },
     size: () => buckets.size
   }

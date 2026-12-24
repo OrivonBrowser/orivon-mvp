@@ -10,6 +10,7 @@ import { createChildHostPool } from './child-host.js'
 import { createPageTracker } from './page-tracker.js'
 import { watchPages } from './watch-pages.js'
 import { createChildHostRegistry } from './registry.js'
+import { quitHeld } from '../shell/closing/quit-gate.js'
 
 export const childrenSubsystem: Subsystem = {
   name: 'children',
@@ -39,6 +40,6 @@ export const childrenSubsystem: Subsystem = {
     })
     // Every host this process ever opened, whatever origin: nothing may
     // outlive the process (ADR-0046's own scope is one running app).
-    app.on('before-quit', () => { void registry.closeAll().catch((error: unknown) => { console.error('[children] close all failed:', error) }) })
+    app.on('before-quit', () => { if (!quitHeld()) void registry.closeAll().catch((error: unknown) => { console.error('[children] close all failed:', error) }) })
   }
 }

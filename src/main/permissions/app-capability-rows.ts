@@ -21,6 +21,7 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'udp.bind.local': 'Receive data from other programs on this device',
   'udp.bind.network': 'Receive data',
   'udp.send': 'Send data to computers',
+  'udp.discovery': 'Find and talk to other devices on your local network',
   'https.connect': 'Connect to sites',
   fs: 'Store files in a private folder for this app on this device',
   id: 'Create a digital identity for you to use with this app',
@@ -32,7 +33,8 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'clipboard.read': 'Read your clipboard',
   secrets: 'Encrypt its own data with a key your system keyring protects',
   'trust.score': 'See what your Web3 Score provider says about other sites',
-  'devices.hid': 'Use devices you approve'
+  'devices.hid': 'Use devices you approve',
+  resources: 'Use a lot of this computer'
 }
 
 function heldRow (grant: { readonly capability: CapabilityKind, readonly patterns: readonly string[] }, level: ScoreLevel | undefined): SiteCapabilityRow {

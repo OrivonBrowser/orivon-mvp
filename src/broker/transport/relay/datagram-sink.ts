@@ -1,4 +1,5 @@
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
+import { WRITE_HEARTBEAT_MS } from '../../../contracts/ipc.js'
 import type { Datagram, SendAckMessage, SendFailedMessage, SendMessage } from '../../../contracts/index.js'
 import type { SendOutcome } from '../../broker-contracts.js'
 
@@ -38,6 +39,7 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
   let dropped = 0
   let pendingAcks = 0
   let ackScheduled = false
+  let heartbeat: ReturnType<typeof setInterval> | undefined
 
   // Coalesced on a microtask rather than sent per datagram. A burst of sends
   // that all complete in one turn -- the common case, since handing a datagram
@@ -54,6 +56,14 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
       pendingAcks = 0
       send({ kind: 'send-ack', handleId, datagramsAccepted })
     })
+  }
+
+  // A datagram may wait long, for a tunnel that is starting or a name that is slow, and the page takes a port that says
+  // nothing for dead (../../../preload/ports/datagram.ts). One timer for the socket's life, silent while nothing waits.
+  function keepAlive (): void {
+    if (heartbeat !== undefined) return
+    heartbeat = setInterval(() => { if (inFlight > 0) send({ kind: 'send-ack', handleId, datagramsAccepted: 0 }) }, WRITE_HEARTBEAT_MS)
+    heartbeat.unref()
   }
 
   // `address`/`port` are the destination from the SendMessage this refuses --
@@ -82,10 +92,12 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
         // per message for as long as a broken or hostile renderer keeps
         // sending, instead of failing the handle exactly once.
         stopped = true
+        clearInterval(heartbeat)
         onSinkFailed?.('limit', new Error(`more than ${String(windowDatagrams)} datagrams in flight`))
         return
       }
       inFlight += 1
+      keepAlive()
       // `family` is not carried on the wire: the destination decides it, and
       // the adapter reads it off the address it is given. Filled in here so
       // the Datagram type is honestly satisfied rather than cast away.
@@ -125,6 +137,7 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
     },
     stop () {
       stopped = true
+      clearInterval(heartbeat)
     }
   }
 }

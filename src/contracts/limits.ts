@@ -11,20 +11,20 @@
  * cleanly -- with headroom.
  *
  * Exceeding any of these yields an OrivonError with code 'limit'. Past
- * `inFlightOperations` an operation first waits a bounded time for a slot;
+ * `inFlightOperations` an operation first waits a bounded time for a slot (a
+ * file call is held back before that, see below);
  * nothing here ever queues without a bound, because an unbounded queue on
  * the broker's UI thread is precisely how one misbehaving origin freezes
  * every tab (T11b).
  *
- * How often an origin may call is bounded too, and by no value here. Past its
- * rate, a call that names a file (`fs.*` and `DirectoryHandle`'s) or works on
- * an open handle is answered late: it waits for its turn, at most a second,
- * and only then rejects 'limit'. A long listing, and a read or write of a
- * large whole file, count as many calls and run a few at a time: one that is
- * still waiting when a file call's time is up rejects 'timeout', and one past
- * how many calls, or how many bytes to write, may wait rejects 'limit' at once.
- * A synchronous call cannot wait and is refused at once, as is every other
- * call. An app has nothing to detect: handle 'limit' and 'timeout' as before.
+ * How often an origin may call a file has no value here, and no rate: a call that names a file (`fs.*` without a
+ * dialog, and `DirectoryHandle`'s) or works on an open file handle is answered as fast as the browser can serve it, and
+ * is never refused 'limit' for being too many or too soon. Only a few run at once; the rest wait in the page, in order,
+ * and a call's time limit starts when it is sent. The browser also bounds what waits on its side by the bytes it holds,
+ * not by number, so only a page holding hundreds of megabytes of waiting calls is refused; one that waits there past its
+ * time rejects 'timeout'. A synchronous call blocks its own page and takes no turn. Every other call keeps its rate and
+ * is refused 'limit' past it, or, on an open socket, answered late first. An app has nothing to detect: handle 'limit'
+ * and 'timeout' as before.
  */
 export const LIMITS = {
   /**
@@ -47,15 +47,11 @@ export const LIMITS = {
    */
   defaultConcurrentSockets: 64,
   /**
-   * Open FileHandles per origin, a picked folder's handle among them. Each open file holds one of the system's file
-   * descriptors in the browser's own process, so all origins also share a pool: once they hold
-   * `sharedFileHandles` between them, an origin already holding `guaranteedFileHandles` is refused 'limit' below
-   * its own ceiling, while one holding fewer is not.
+   * Every open file holds one of the system's file descriptors in the browser's own process, so all origins share
+   * what the system gives. Once that is used up, an origin already holding this many FileHandles is refused
+   * 'limit', while one holding fewer is not. How many one origin may hold is
+   * `undeclaredResources.openFiles`, or what its `resources` grant says.
    */
-  concurrentFileHandles: 1024,
-  /** See `concurrentFileHandles`. */
-  sharedFileHandles: 4096,
-  /** See `concurrentFileHandles`. */
   guaranteedFileHandles: 64,
   /**
    * The latest date `OrivonFs.utimes` takes, in milliseconds since 1970 (7 February 2106): the last one that `stat`
@@ -203,7 +199,30 @@ export const LIMITS = {
    * finishes cannot hold a place (ADR-0120). PROVISIONAL: AI-chosen, awaiting
    * owner confirmation -- `docs/decisions/decision-log.md`.
    */
-  secureHandshakeMs: 10_000
+  secureHandshakeMs: 10_000,
+  /**
+   * What any site may use without declaring `capabilities.resources`
+   * (`manifest.js`'s `ResourcesCapability`): the files it holds open at once,
+   * and, for each WebAssembly program a page starts together with everything
+   * that program starts, the programs, threads and bytes of shared memory.
+   * PROVISIONAL values.
+   */
+  undeclaredResources: Object.freeze({
+    openFiles: 100_000,
+    programs: 64,
+    threads: 512,
+    sharedMemoryBytes: 256 * 1024 * 1024
+  } as const),
+
+  /** Multicast and broadcast datagrams one app may send, sustained and in one burst (`UdpMulticast`, ./datagram.js). */
+  discoveryDatagramsPerSecond: 50,
+  discoveryDatagramBurst: 100,
+  /** The largest multicast or broadcast datagram; the largest multicast DNS message (RFC 6762). */
+  maxDiscoveryDatagramBytes: 9000,
+  /** The highest hop limit for a multicast group a router may forward (the UPnP default for SSDP). */
+  maxRoutedMulticastHops: 4,
+  /** Group memberships one socket may hold (Linux's own default for a socket). */
+  maxGroupsPerSocket: 20
 } as const
 
 export type Limits = typeof LIMITS
