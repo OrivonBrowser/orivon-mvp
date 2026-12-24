@@ -134,7 +134,8 @@ export class Sites {
    * `retry` is a person's own request for the page (a reload, a click on Try again): it does not replay a
    * remembered failure, and starts the mount again. A mount still running is joined, never restarted.
    * `fresh` is a page load the person started (a tab's document navigation, not a frame's or a file's): it does not reuse a site
-   * that `remount` names, nor one that says it holds a newer version (`MountedSite.hasNewer`). `choice` is the person's own for
+   * that `remount` names, nor one that says it holds a newer version (`MountedSite.hasNewer`). `'app'` is the page load of an
+   * app served live: it does reuse what `remount` names, since the page that asks the person again would reach no tab. `choice` is the person's own for
    * this site: its row is tried first, and the mount is kept apart from the same site mounted under another choice.
    * A mount in a partition records its steps whoever asks for it (a shell read, an update check, a page load), and tells no one. A page
    * load (`fresh`) claims the steps of the mount it starts or joins, from the first of them, and the server then lists the document's own
@@ -146,14 +147,14 @@ export class Sites {
    * once and the next ask makes it anew: when the last caller of a mount still being made has stopped waiting, or at once for a mount kept in no partition. A
    * caller with no signal waits for as long as the mount runs, and keeps it alive for the others. `unspaced` is a read the shell makes for itself and no page started: it is served a fresh mount of the site, joining one still running, or a stale good record, which it never re-proves, and with none to serve it is mounted as a load with no partition is, once and keeping nothing: it never starts a mount in the site's space, nor leaves a failure under the site's key, since main stamps a site's space only for a page it has a load in flight for; a read that names a page is never `unspaced`.
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
+  async get (host: string, partition: string | undefined, retry = false, fresh: boolean | 'app' = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
     signal?.throwIfAborted()
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
     const now = this.now()
     if (unspaced && !servesOwnRead(current, now, retry)) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
-    if (fresh && !unspaced && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
+    if (fresh && !unspaced && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || (fresh !== 'app' && this.remount(current.good.site, partition)))) {
       this.entries.delete(key)
       current = undefined
     }
@@ -180,7 +181,7 @@ export class Sites {
     const moved = (): ResolutionError => new ResolutionError('unavailable', `${host} now loads from other content: reload the page`)
     // Too old to serve, but the open document still runs it: a request that is not a page load the person started, and finds other
     // bytes, is refused and remembered as `moved`, never swapped in.
-    const open = fresh ? undefined : current?.good === undefined ? undefined : current
+    const open = fresh !== false || current?.good === undefined ? undefined : current
     if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
     const progress = this.steps.recorded(fixed === undefined)
     if (fresh && progress !== NO_PROGRESS) this.steps.claim(progress, host, partition) // a page load starts this mount: main sees it from its first step

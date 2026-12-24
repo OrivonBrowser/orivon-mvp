@@ -21,7 +21,7 @@
 import { ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import { MANIFEST_HINT_CHANNEL } from '../channels.js'
-import { callerKeyFromSenderFrame, isAttributedSession } from '../../broker/policy/origin.js'
+import { callerKeyFromSenderFrame, isAttributedSession, isLoopbackHost } from '../../broker/policy/origin.js'
 import type { SenderFrameLike } from '../../broker/policy/origin.js'
 import type { LoadResult } from '../../loader/index.js'
 import type { GrantedWithoutInstall } from './grant-without-install.js'
@@ -73,6 +73,17 @@ export interface IpcMainOnLike {
 const HINT_RATE_LIMIT_CAPACITY = 5
 const HINT_RATE_LIMIT_REFILL_PER_SECOND = 1 / 10
 
+/** A page served from this computer is loaded again as often as its developer saves a file, and reading its manifest costs a loopback request: only a page stuck reloading itself is held back. */
+const LOCAL_HINT_RATE_LIMIT_CAPACITY = 60
+const LOCAL_HINT_RATE_LIMIT_REFILL_PER_SECOND = 2
+
+/** The limiter of the origin a hint came from. */
+function hintLimiter (now: () => number): RateLimiter {
+  const everywhere = createTokenBucketLimiter({ capacity: HINT_RATE_LIMIT_CAPACITY, refillPerSecond: HINT_RATE_LIMIT_REFILL_PER_SECOND, now })
+  const local = createTokenBucketLimiter({ capacity: LOCAL_HINT_RATE_LIMIT_CAPACITY, refillPerSecond: LOCAL_HINT_RATE_LIMIT_REFILL_PER_SECOND, now })
+  return { tryConsume: (origin) => (isLoopbackHost(new URL(origin).hostname) ? local : everywhere).tryConsume(origin) }
+}
+
 /**
  * Builds the `ipcMain.on` listener -- one per running app, closing over its
  * own rate limiter and `installApp`. Exported on its own so a test can drive
@@ -89,11 +100,7 @@ const HINT_RATE_LIMIT_REFILL_PER_SECOND = 1 / 10
  */
 export function createManifestHintListener (
   installApp: InstallApp,
-  limiter: RateLimiter = createTokenBucketLimiter({
-    capacity: HINT_RATE_LIMIT_CAPACITY,
-    refillPerSecond: HINT_RATE_LIMIT_REFILL_PER_SECOND,
-    now: () => Date.now()
-  }),
+  limiter: RateLimiter = hintLimiter(() => Date.now()),
   attributed?: (sender: unknown, origin: string) => boolean,
   windowForSender?: (sender: unknown) => unknown,
   visits?: HintVisits
@@ -170,8 +177,10 @@ function installLegacy (installApp: InstallApp, event: ManifestHintEvent, origin
       // that page is not the one that was asked about.
       const reloadable = caller.stillOn(origin)
       if (result.outcome === 'granted-without-install') {
-        console.log(`[orivon] granted ${origin} without installing (newly registered: ${String(result.newlyRegistered)}, reloading: ${String(result.newlyRegistered && reloadable)})`)
-        if (result.newlyRegistered && reloadable) event.sender?.reload()
+        // An origin allowed more than it held loads again too: the policy of the page on screen was made from the grants of its load. The reload finds nothing left to ask, so it does not loop.
+        const reloads = (result.newlyRegistered || result.allowedMore === true) && reloadable
+        console.log(`[orivon] granted ${origin} without installing (newly registered: ${String(result.newlyRegistered)}, reloading: ${String(reloads)})`)
+        if (reloads) event.sender?.reload()
         return
       }
       if (result.outcome === 'installed') {

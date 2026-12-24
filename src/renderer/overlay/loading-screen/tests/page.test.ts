@@ -266,15 +266,15 @@ describe('the loading screen page, as the load goes wrong and ends', () => {
     expect(find('.loading-screen-detail').textContent).toBe('waiting for your answer')
   })
 
-  it('counts "Showing the page" up while the cover waits for the page to be ready, with the page stage current', () => {
+  it('counts a step only the shell knows up while the cover waits for the page to be ready, with the page stage current', () => {
     const { mounted, find } = rig()
     const content: LoadStep = { stage: 'content', by: 'IPFS Public gateways', label: 'Loading the content', state: 'done', startedMs: 1000, endedMs: 3000 }
     const fetched: LoadStep = { stage: 'page', by: 'IPFS Public gateways', label: 'Fetching /', state: 'done', startedMs: 3000, endedMs: 3200 }
-    const showing: LoadStep = { stage: 'page', by: 'Orivon', label: 'Showing the page', state: 'running', startedMs: 3200 }
+    const showing: LoadStep = { stage: 'page', by: 'Orivon', label: 'Running the code of the page', state: 'running', startedMs: 3200 }
     mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, content, fetched, showing], { ended: 'loaded' }) })
     expect(find('.loading-screen-ruler').kids.map((item) => item.dataset['state'])).toEqual(['done', 'done', 'current'])
     expect(find('.loading-screen-by').textContent).toBe('Orivon')
-    expect(find('.loading-screen-detail').textContent).toBe('Showing the page')
+    expect(find('.loading-screen-detail').textContent).toBe('Running the code of the page')
     expect(find('.loading-screen-elapsed').textContent).toBe('0 s')
     vi.advanceTimersByTime(2000)
     expect(find('.loading-screen-elapsed').textContent).toBe('2 s')

@@ -209,6 +209,9 @@ export async function netFetch (url: string, signal: AbortSignal, headers?: Requ
  * Made where the site's own pages are: an app whose tunnel entry gives it a profile reads in that profile's session, so
  * the verifier reads and proves the name through that tunnel (the route mark the session's requests carry) and the read
  * never leaves by the shared session, nor shows the address of this computer.
+ *
+ * Marked as a file a page of the app asked for, so that every file of one load is read from the one mount of the site: a
+ * read of the shell's own with no page behind it mounts the site for itself alone, name lookup included.
  */
 export async function fetchFromVerifier (url: string, init: { readonly method: string, readonly headers: Record<string, string>, readonly signal: AbortSignal }): Promise<Response> {
   const { net, session } = await import('electron')
@@ -219,7 +222,7 @@ export async function fetchFromVerifier (url: string, init: { readonly method: s
     await refuseWhenProxySees(own, url)
     await decideBeforeOwnRead(own, url)
   }
-  const headers = asOwnRead(url, init.headers)
+  const headers = asOwnRead(url, init.headers, { appPage: true })
   // `net.request`, which answers the front of the profile's tunnel itself: `net.fetch` cannot.
   if (profile !== undefined) return await createRequestFetch({ net, session: profile, answer: answerRouteChallenge })(url, { method: init.method, headers, signal: init.signal, redirect: 'error', cache: 'no-store' })
   return await fetchSigningInToNames(async (target, options) => await net.fetch(target, { ...options, credentials: 'omit', bypassCustomProtocolHandlers: true }))(url, { method: init.method, headers, signal: init.signal, redirect: 'error', cache: 'no-store' })
