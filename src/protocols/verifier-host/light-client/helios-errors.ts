@@ -3,6 +3,7 @@
 // light-client spike recorded from helios 0.11.1.
 
 import { ResolutionError } from '../../resolution/records.js'
+import { MAX_HEAD_AGE_MS } from './older-head.js'
 
 /** When a page may ask again after the head was found too old: the client refreshes it this soon. */
 const STALE_RETRY_MS = 5_000
@@ -82,6 +83,11 @@ export const CLOCK_AHEAD_REASON = "the newest block looks too old by this comput
 /** What they say when the servers agree this computer's clock is right, so the old block is a server's. */
 export function serverBehindReason (seconds: number): string {
   return `the newest block the servers gave is ${String(seconds)} seconds old, though this computer's clock agrees with theirs, so a server is behind the chain`
+}
+
+/** What is said when the first beacon server gives nothing and the newest block the others give is past what is accepted. */
+export function olderHeadReason (minutes: number): string {
+  return `the first beacon server does not answer, and the newest block the others give is ${String(minutes)} minutes old, more than the ${String(MAX_HEAD_AGE_MS / 60_000)} Orivon accepts from them`
 }
 
 /** Why the light client failed to start, as one of these words: what a bug report says in place of Helios's text. */

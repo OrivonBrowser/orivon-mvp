@@ -19,7 +19,7 @@ const FIRST_BEACON = 'ethereum-beacon-api.publicnode.com'
 const LOOKUPS = 'delegated-ipfs.dev'
 
 const CUT_CHAIN = 'the light client\'s first answers are over 16 kB each, and no beacon server gives them in parts'
-const BLOCKED = 'with the first beacon server refused the second one\'s block is often too old for the light client'
+const BLOCKED = 'it opens most times: with both kinds of blocking at once the light client or the search for the files now and then runs out of time'
 
 /**
  * `cap` names the networks whose connections freeze, or `all` for every connection there is. `strict-` rows are the kinds
@@ -27,13 +27,13 @@ const BLOCKED = 'with the first beacon server refused the second one\'s block is
  * @param {{ drop: string[], ips: string[] }} doh
  */
 export const capRows = (doh) => {
-  const strict = { known: BLOCKED, filtered: FILTERED, block: { ...doh, reject: [FIRST_BEACON, LOOKUPS] } }
+  const strict = { filtered: FILTERED, block: { ...doh, reject: [FIRST_BEACON, LOOKUPS] } }
   return [
     { id: 'cap-16k-cloudflare', cap: ['cloudflare'] },
     { id: 'cap-16k-hosting', cap: HOSTING },
     { id: 'cap-16k-all', cap: 'all', known: CUT_CHAIN },
     { id: 'strict-dns-first', ...strict },
-    { id: 'strict-all', ...strict, cap: HOSTING }
+    { id: 'strict-all', ...strict, cap: HOSTING, known: BLOCKED }
   ]
 }
 
