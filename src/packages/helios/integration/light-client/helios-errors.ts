@@ -4,6 +4,8 @@
 // tests/live-clock.test.ts) check against the real servers on every bump.
 
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
+import { MAX_HEAD_AGE_MS } from './older-head.js'
+import type { LightClientState } from './protocol.js'
 
 /** Anchored at both ends: Helios quotes RPC error text inside other messages, and that text must never read as revert data. */
 const REVERT = /^(?:Error: )?execution reverted:?\s*(?:0x)?([0-9a-f]*)\s*$/i
@@ -103,6 +105,18 @@ export const CLOCK_AHEAD_REASON = "the newest block looks too old by this comput
 /** What they say when the servers agree this computer's clock is right, so the old block is a server's. */
 export function serverBehindReason (seconds: number): string {
   return `the newest block the servers gave is ${String(seconds)} seconds old, though this computer's clock agrees with theirs, so a server is behind the chain`
+}
+
+/** What they say when the first beacon server gives nothing and the newest block the others give is past what is accepted. Short: a package's row shows 80 characters, "it could not start: " among them. */
+export function olderHeadReason (minutes: number): string {
+  return `the servers' newest block is ${String(minutes)} minutes old, more than ${String(MAX_HEAD_AGE_MS / 60_000)}`
+}
+
+/** Why a read is not answered while the client is not synced. `olderThanAccepted`: the age in minutes of a block refused for it (`older-head.ts`). */
+export function notSyncedReason (state: LightClientState, olderThanAccepted: number | undefined): string {
+  if (state.state !== 'failed') return olderThanAccepted === undefined ? 'Helios is still syncing; reload in a moment' : olderHeadReason(olderThanAccepted)
+  const retry = state.retryAt === undefined ? '' : `; it tries again in ${String(Math.max(1, Math.ceil((state.retryAt - Date.now()) / 1000)))} s`
+  return `Helios failed: ${state.reason}${retry}`
 }
 
 /** What a load waiting on the light client says while it syncs. Helios reports no progress, so the line claims none and counts no time: the screen ticks the step's own. */

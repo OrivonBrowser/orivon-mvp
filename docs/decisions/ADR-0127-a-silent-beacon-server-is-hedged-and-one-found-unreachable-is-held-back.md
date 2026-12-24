@@ -9,11 +9,12 @@
 
 1. **A beacon server that has sent nothing for 2 s is asked alongside the next**, for the light client's requests and for the
    bootstrap a checkpoint must have. None is hedged once it has begun to answer. One hedge at a time goes to a server, none to
-   one that says it is asked too often, and once a server begins a good answer the others still silent are dropped.
+   one that says it is asked too often, and once a server begins a good answer the others still silent are dropped (for a
+   finality update, once it is read and recent).
 2. **Of servers all set aside, the one that failed most softly is asked first**: one asked too often, then the one silent
    fewer times in a row. A server silent last time is given 2 s where another has only asked to be waited for.
 3. **A first server that gave nothing while another answered is remembered for an hour**, by its address and the time. A
-   light client started in that hour asks it after the others and tries it once beside the sync. The memory orders
+   light client started in that hour asks it after the others and by itself beside the sync. The memory orders
    requests only: a checkpoint renewal waits for a remembered server's answer about a slot as long as for any other, so
    the contradiction `ADR-0121` waits for is still heard.
 

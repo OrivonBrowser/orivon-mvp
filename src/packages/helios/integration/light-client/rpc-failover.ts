@@ -22,9 +22,10 @@ import type { AttemptOutcome, PassResult } from '../../../../protocols/gateways/
 import { sleepOrAbort, unlessAborted } from '../../../../protocols/resolution/timing.js'
 import type { WebFetch } from '../../../../protocols/verifier-host/egress.js'
 import { RPC_AGAIN_MS, RPC_ATTEMPT_TIMEOUT_MS, RPC_HEDGE_MS, RPC_RATE_LIMIT_PATIENCE_MS } from './pace.js'
-import { RATE_WAIT_MS, TURN_WAIT_MS, Turns, limitedAs, pauseBefore } from './rate-limited.js'
+import { ONE_MORE_WAIT_MS, RATE_WAIT_MS, TURN_WAIT_MS, Turns, limitedAs, pauseBefore } from './rate-limited.js'
 import { ServerPacing } from './server-pacing.js'
 import type { Turn } from './server-pacing.js'
+import type { Answered, ServerKind } from './server-kind.js'
 
 export interface FailoverTiming {
   readonly hedgeAfterMs: number
@@ -35,42 +36,6 @@ export interface FailoverTiming {
   readonly rateLimitPatienceMs?: number
   /** The time an endpoint is given in the second pass; `attemptTimeoutMs` when absent. */
   readonly againAttemptTimeoutMs?: number
-}
-
-/** An answer an endpoint gave: its status and its body. */
-export interface Answered {
-  readonly status: number
-  readonly text: string
-}
-
-/** What sets one kind of server apart from another: what is asked of an endpoint, what counts as an answer and how long it is waited on. */
-export interface ServerKind {
-  /** The address asked on `endpoint` for a request the light client made to `url`. */
-  readonly addressOf: (endpoint: string, url: string) => string
-  /** Why an answer is not one to use; `undefined` when it is good. */
-  readonly problem: (response: Response, text: string) => string | undefined
-  /**
-   * Present when the attempt time bounds each silence (before the headers, then between pieces of the body) and not the whole answer,
-   * so that a large answer on a slow line is never dropped and fetched again. An endpoint given up on for a silence is then asked
-   * last at once, for `asideMs`: a network that stops every body part way must cost one wait, not one for each request of a start.
-   *
-   * These answers are large and these servers limited, so a hedge is held to more: none while the endpoint asked has begun to
-   * answer, to one that says it is asked too often, or to one already hedging another request; and once an endpoint begins a
-   * good answer the others still silent are dropped.
-   */
-  readonly silence?: { readonly asideMs: number }
-  /**
-   * Present where an answer may be longer than a network lets through: some let each connection to a hosting company bring in about
-   * 16 kB and then nothing more. An endpoint that went silent part way through an answer is then asked, for `forMs`, only for what
-   * `short` says is small enough to arrive, and for the rest only when every other has failed: one wait, not one for each request.
-   */
-  readonly cuts?: { readonly short: (url: string) => boolean, readonly forMs: number }
-  /** Whether `next` takes the place of `previous` as the answer returned when every endpoint fails; the later one always does when absent. */
-  readonly replaces?: (previous: Answered, next: Answered) => boolean
-  /** An endpoint that says it is asked too often, with no other giving a success, is waited for and asked again (`rate-limited.ts`). */
-  readonly waitsOutRateLimits?: boolean
-  /** The error when no endpoint answered and none said why. */
-  readonly nobody: string
 }
 
 /** An execution server: the request goes to the endpoint's own address, and the answer is JSON-RPC with no error in it. */
@@ -141,14 +106,13 @@ function answerProblem (response: Response, text: string): string | undefined {
   return undefined
 }
 
-/** Whether a request carries a broadcast, read as text however its body travels (Helios's requests arrive as bytes). A body that cannot be read as text is no broadcast. */
-function carriesBroadcast (init: RequestInit | undefined): boolean {
+/** Whether a request carries a call of `method`, read as text however its body travels (Helios's requests arrive as bytes). A body that cannot be read as text carries none. */
+export function carriesCall (init: RequestInit | undefined, method: string): boolean {
   const body = init?.body
-  if (typeof body === 'string') return body.includes(BROADCAST_METHOD)
-  if (body instanceof ArrayBuffer) return new TextDecoder().decode(body).includes(BROADCAST_METHOD)
-  if (ArrayBuffer.isView(body)) return new TextDecoder().decode(body).includes(BROADCAST_METHOD)
-  return false
+  if (typeof body === 'string') return body.includes(method)
+  return (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) && new TextDecoder().decode(body).includes(method)
 }
+const carriesBroadcast = (init: RequestInit | undefined): boolean => carriesCall(init, BROADCAST_METHOD)
 
 /** Whether an answer is a server's rate limit: back-pressure, to be waited out, and no failure. */
 export const isRateLimit = (response: Response): boolean => response.status === 429 || (response.status === 503 && response.headers.has('retry-after'))
@@ -164,11 +128,17 @@ function mayAnswerDifferently (response: Response, outcome: GatewayOutcome): boo
   return outcome.kind === 'rate-limited' || outcome.kind === 'server-error' || (outcome.kind === 'miss' && response.ok)
 }
 
+/**
+ * How the page's fetch words, in its error's cause, a connection or a name lookup that failed on this computer (`src/preload/routed/dial.ts`), with the
+ * system's own code. A connection the system's proxy or a tunnel did not carry has a code too, and other words: it says nothing of the server.
+ */
+const FAILED_HERE = /^orivon: connection to \S+ failed \((E[A-Z0-9_]+): (?:the network operation failed|could not resolve \S+)\)$/
+
 /** What a failed connection says about itself that is safe to show: its code, never its message, which may quote the address. */
 export function problemOf (error: unknown): string {
-  const named = error as { code?: unknown, name?: unknown, message?: unknown } | null
+  const named = error as { code?: unknown, name?: unknown, message?: unknown, cause?: { message?: unknown } | null } | null
   if (named?.name === 'TimeoutError' || (typeof named?.message === 'string' && /carried no bytes/.test(named.message))) return NO_ANSWER
-  const code = typeof named?.code === 'string' ? named.code : typeof named?.message === 'string' ? /net::(ERR_[A-Z0-9_]+)/.exec(named.message)?.[1] : undefined
+  const code = typeof named?.code === 'string' ? named.code : typeof named?.message === 'string' ? (/net::(ERR_[A-Z0-9_]+)/.exec(named.message) ?? FAILED_HERE.exec(String(named.cause?.message)))?.[1] : undefined
   return code !== undefined && /^E[A-Z0-9_]+$/.test(code) ? `could not be reached (${code})` : 'could not be reached'
 }
 
@@ -263,14 +233,28 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
   const hedging = new Set<string>()
 
   return async (url, init) => {
+    kind.asked?.()
     const callerSignal = init?.signal ?? new AbortController().signal
     let order: string[] = []
     let started = 0
     let running = 0
     let mayDiffer = false
     let last: { readonly answer: Response, readonly said: Answered } | undefined
+    const origins = new WeakMap<Response, Answered>()
+    const answered = new Set<string>()
+    const ended = new Map<string, string | undefined>()
+    const say = (endpoint: string, problem: string | undefined): void => {
+      ended.set(endpoint, problem)
+      note(endpoint, problem)
+    }
+    /** Whether the best answer in hand did not pass and will still do. */
+    const usable = (): boolean => last !== undefined && (kind.usable?.(last.said) ?? false)
+    /** Whether it is used now. */
+    const enough = async (): Promise<boolean> => usable() && (await kind.enough?.({ answered, ended }, callerSignal) ?? false)
     let lastError: unknown
     let attemptTimeoutMs = timing.attemptTimeoutMs
+    /** In a pass that gives every endpoint longer, no answer in hand shortens that. */
+    let patient = false
     /** The endpoints whose last answer to this request was that it is asked too often, with the wait each named. */
     const limited = new Map<string, number | undefined>()
     const long = kind.cuts !== undefined && !kind.cuts.short(url)
@@ -313,9 +297,10 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         if (inTurn || started < order.length || (several() && (running === 1 || kind.silence !== undefined))) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
         else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
       }
-      // Once another has only asked to be waited for, one that was silent last time is given the hedge's time, not its whole time again.
+      // One that was silent last time is given the hedge's time, not its whole time again, where there is something better to do: an answer in hand that will do, or another that only asked to be waited for.
       const suspect = silences.has(endpoint) || options.heldBack?.(endpoint) === true
-      timer = setTimeout(giveUpIfItPays, kind.silence !== undefined && limited.size > 0 && suspect ? Math.min(attemptTimeoutMs, timing.hedgeAfterMs) : attemptTimeoutMs)
+      const betterToDo = limited.size > 0 || (!patient && usable())
+      timer = setTimeout(giveUpIfItPays, kind.silence !== undefined && betterToDo && suspect ? Math.min(attemptTimeoutMs, timing.hedgeAfterMs) : attemptTimeoutMs)
       const heard = kind.silence === undefined
         ? undefined
         : (): void => {
@@ -330,13 +315,13 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
           // Without a connection of its own for each request, the next one would wait on the connection that stopped.
           if (options.oneConnection === undefined) setAside(endpoint, kind.silence.asideMs, CUT_SHORT)
           else cooled?.(endpoint, CUT_SHORT, kind.cuts.forMs)
-          note(endpoint, CUT_SHORT)
+          say(endpoint, CUT_SHORT)
           return failed(CUT_SHORT)
         } else {
           silences.set(endpoint, (silences.get(endpoint) ?? 0) + 1)
           setAside(endpoint, kind.silence.asideMs, NO_ANSWER)
         }
-        note(endpoint, NO_ANSWER)
+        say(endpoint, NO_ANSWER)
         return failed(NO_ANSWER)
       }
       try {
@@ -354,7 +339,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         }
         headersArrived = true
         self.begun = true
-        if (kind.silence !== undefined && response.ok) dropSilent(endpoint)
+        // Only once a short answer is read is it known to be a good one, and the race then ends by itself.
+        if (long && response.ok) dropSilent(endpoint)
         heard?.()
         // The body is read under the same signal: a server that sends its headers and stalls is as hung as one that sends nothing.
         attemptSignal.throwIfAborted()
@@ -364,6 +350,8 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         // A constructed Response's url is empty, and Helios's HTTP client parses it: without this it stalls for good.
         Object.defineProperty(answer, 'url', { value: url })
         const said = { status: response.status, text }
+        origins.set(answer, said)
+        if (response.ok) answered.add(endpoint)
         if (last === undefined || (kind.replaces?.(last.said, said) ?? true)) last = { answer, said }
         // It arrived whole, so nothing cuts this endpoint short now.
         if (long && response.ok) {
@@ -380,7 +368,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
           turn.answered()
         }
         mayDiffer = mayDiffer || mayAnswerDifferently(response, outcome)
-        note(endpoint, problem)
+        say(endpoint, problem)
         return problem === undefined ? { kind: 'verified', value: answer } : failed(problem)
       } catch (error) {
         if (callerSignal.aborted) return failed('the request was cancelled')
@@ -396,7 +384,7 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
         const problem = problemOf(error)
         if (problem === NO_ANSWER) return noAnswer()
         record(endpoint, { kind: 'unreachable' }, problem)
-        note(endpoint, problem)
+        say(endpoint, problem)
         return failed(problem)
       } finally {
         clearTimeout(timer)
@@ -445,12 +433,12 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
       return await racePass(order, attempt, timing.hedgeAfterMs, callerSignal, undefined, kind.silence === undefined ? undefined : mayHedge)
     }
 
-    /** Asks the limited endpoints again, after a pause each time, until one answers something else or the wait is up. */
-    const waitOut = async (): Promise<PassResult<Response> | undefined> => {
+    /** Asks the limited endpoints again, after a pause each time, until one answers something else, the wait is up or they had `tries`. */
+    const waitOut = async (waitMs = RATE_WAIT_MS, tries = Number.POSITIVE_INFINITY): Promise<PassResult<Response> | undefined> => {
       const asked = now()
       return await turns.take(limitKey(limited.keys().next().value!), callerSignal, async () => {
-        const deadline = Math.max(asked + RATE_WAIT_MS, now() + TURN_WAIT_MS)
-        for (let refusals = 0; limited.size > 0; refusals++) {
+        const deadline = Math.max(asked + waitMs, now() + Math.min(waitMs, TURN_WAIT_MS))
+        for (let refusals = 0; limited.size > 0 && refusals < tries; refusals++) {
           const [endpoint, retryAfter] = [...limited][refusals % limited.size]!
           const pause = pauseBefore(retryAfter, refusals)
           if (now() + pause > deadline) return undefined
@@ -474,20 +462,33 @@ export function failover (endpoints: readonly string[], fetch: WebFetch, kind: S
     // A server waited out in turns is left to `waitOut`: another pass would ask it again at once, and a silent one beside it would hold that wait back.
     const waits = (): boolean => kind.waitsOutRateLimits === true && limited.size > 0
     if (result.kind === 'exhausted' && held.length > 0 && held.length < endpoints.length && !waits() && !callerSignal.aborted) result = await pass(held)
+    const passAgain = async (afterMs: number): Promise<PassResult<Response>> => {
+      await sleepOrAbort(afterMs, callerSignal)
+      callerSignal.throwIfAborted()
+      attemptTimeoutMs = timing.againAttemptTimeoutMs ?? timing.attemptTimeoutMs
+      patient = true
+      return await pass(endpoints)
+    }
     for (let passes = 1; result.kind === 'exhausted' && !callerSignal.aborted && !carriesBroadcast(init) && !waits(); passes++) {
       // A rate limit is back-pressure and is waited out until the servers say they are ready; any other failure that may not repeat earns one more pass.
       const waitMs = limited.size > 0 ? Math.max(againAfterMs, readyAt() - now()) : passes === 1 && mayDiffer ? againAfterMs : undefined
-      if (waitMs === undefined || (limited.size > 0 && now() + waitMs > patienceEnds)) break
-      await sleepOrAbort(waitMs, callerSignal)
-      callerSignal.throwIfAborted()
-      attemptTimeoutMs = timing.againAttemptTimeoutMs ?? timing.attemptTimeoutMs
-      result = await pass(endpoints)
+      if (waitMs === undefined || (limited.size > 0 && now() + waitMs > patienceEnds) || await enough()) break
+      result = await passAgain(waitMs)
+    }
+    const handOver = async (answer: Response): Promise<Response> => {
+      const from = origins.get(answer)
+      if (from !== undefined) await kind.served?.(url, from, { answered, ended })
+      return answer
     }
     const success = last !== undefined && last.answer.ok
-    if (waits() && result.kind === 'exhausted' && !success) result = await waitOut() ?? result
-    if (result.kind === 'verified') return result.value
+    if (waits() && result.kind === 'exhausted' && !success) {
+      result = await waitOut() ?? result
+      // The wait may have brought no more than an answer that did not pass, with an endpoint still to be heard.
+      if (result.kind === 'exhausted' && usable() && !await enough()) result = await passAgain(againAfterMs)
+    } else if (waits() && result.kind === 'exhausted' && usable() && !await enough()) result = await waitOut(ONE_MORE_WAIT_MS, 1) ?? result
+    if (result.kind === 'verified') return await handOver(result.value)
     if (result.kind === 'fatal') throw result.error
-    if (last !== undefined) return last.answer
+    if (last !== undefined) return await handOver(last.answer)
     throw lastError instanceof Error ? lastError : new Error(kind.nobody)
   }
 }
