@@ -14,7 +14,6 @@
 // hint in HTML already delivered -- the only trigger; there is no separate
 // user action (capability-api.md's 2026-09-03 correction).
 
-import type { BareCapability } from './bare.js'
 import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
 import type { EmbedCapability } from './embed.js'
@@ -207,8 +206,6 @@ export interface Capabilities {
   readonly install?: InstallCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
-  /** A Pear desktop app's worker started as a process (provisional): only a listed publisher's app or a loopback page may hold it. See `bare.ts`. */
-  readonly bare?: BareCapability
   /**
    * Programs the person installed that the browser starts and exchanges lines of text with (`OrivonNative`, `integration-host-native.ts`). An INTEGRATION's only, and only a `network-node`
    * whose every code is Orivon's own code of an AI model (`nodeKind` `model`, no definer): a site's manifest that declares it is refused, and no site is ever granted it.
@@ -393,7 +390,5 @@ export type CapabilityKind =
   | 'devices.hid'
   /** Run the programs `Capabilities.native` names, one program name per pattern. An integration's only. */
   | 'native.run'
-  /** `orivon.bare.run` (provisional); no patterns. See `bare.ts`. */
-  | 'bare.worker'
   /** More of this computer than the safe values; its patterns are `ResourcesCapability`'s members above them. */
   | 'resources'

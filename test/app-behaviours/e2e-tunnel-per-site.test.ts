@@ -117,6 +117,15 @@ async function openPopover (): Promise<Page> {
   return popover
 }
 
+// The popup of the test before may close by itself while this looks, and the press meant to close it then opens it: press until it is gone.
+async function closePopover (): Promise<void> {
+  expect(await waitFor(async () => {
+    if (findPopup() === undefined) return true
+    await chrome.click('#tunnel-btn')
+    return await waitFor(() => findPopup() === undefined, 1_000)
+  }), 'the popup is closed').toBe(true)
+}
+
 it('[app:tunnel-per-site] moving a site to the other tunnel from the menu asks the storage question once, moves the tab, and the site is then reached only through the new tunnel', async () => {
   const proxyUrl = urlOf(PROXY_SITE, decoyProxy.port)
   const popover = await openPopover()
@@ -136,8 +145,7 @@ it('[app:tunnel-per-site] moving a site to the other tunnel from the menu asks t
 
 it('[app:tunnel-per-site] turning the lit switch off sends the site through no tunnel, and the other site keeps its own', async () => {
   const proxyUrl = urlOf(PROXY_SITE, decoyProxy.port)
-  if (findPopup() !== undefined) await chrome.click('#tunnel-btn')
-  expect(await waitFor(() => findPopup() === undefined)).toBe(true)
+  await closePopover()
   await delay(300)
   const popover = await openPopover()
   expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('true')

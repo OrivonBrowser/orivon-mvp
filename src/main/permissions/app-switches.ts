@@ -12,8 +12,6 @@ import type { SiteCapabilityRow } from './site-info.js'
 import { persistedCapabilityRows, withUndeclaredHeld } from './app-capability-rows.js'
 import { displayableName } from './permissions.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
-import { withBareWorkerRow } from './bare-worker-row.js'
-import type { BareWorkerSwitchesFor } from './bare-worker-row.js'
 import type { TurnOnResult } from './site-switches.js'
 
 export interface AppSwitches {
@@ -39,7 +37,7 @@ async function softenedRows (origin: string, build: (level?: ScoreLevel) => read
 }
 
 /** `changed` tells the chrome that what it knows of an app's permissions moved, so the key's dot follows a switch of this card at once (`../app-setup/entry-changes.ts`). */
-export function createAppSwitches (ctx: SubsystemContext, softeningFor: SofteningFor = () => undefined, changed: () => void = () => {}, bareWorker: BareWorkerSwitchesFor = () => undefined): AppSwitches {
+export function createAppSwitches (ctx: SubsystemContext, softeningFor: SofteningFor = () => undefined, changed: () => void = () => {}): AppSwitches {
   return {
     async rowsFor (origin) {
       const broker = ctx.broker
@@ -47,7 +45,7 @@ export function createAppSwitches (ctx: SubsystemContext, softeningFor: Softenin
       if (broker.app.isRegisteredSync(origin)) {
         try {
           const [manifest, grants, pickedPaths] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin), broker.app.pickedPaths(origin)])
-          const build = (level?: ScoreLevel): readonly SiteCapabilityRow[] => withUndeclaredHeld(withBareWorkerRow(buildSiteInfo(origin, manifest, grants, pickedPaths, true, level).capabilityRows, origin, manifest, grants, bareWorker(), level), grants, level)
+          const build = (level?: ScoreLevel): readonly SiteCapabilityRow[] => withUndeclaredHeld(buildSiteInfo(origin, manifest, grants, pickedPaths, true, level).capabilityRows, grants, level)
           return await softenedRows(origin, build, softeningFor)
         } catch {
           // A manifest that cannot be read this moment: the record on disk still says what is held.
@@ -75,11 +73,11 @@ export function createAppSwitches (ctx: SubsystemContext, softeningFor: Softenin
       const broker = ctx.broker
       if (broker === undefined) return 'not-registered'
       if (on) {
-        const result = await turnOnCapability(broker, origin, capability, shown, bareWorker())
+        const result = await turnOnCapability(broker, origin, capability, shown)
         if (result === 'ok') changed()
         return result
       }
-      const result = await turnOffCapability(broker, origin, capability, bareWorker())
+      const result = await turnOffCapability(broker, origin, capability)
       if (result === 'ok') changed()
       return result
     }

@@ -179,16 +179,9 @@ describe('net.tcp.router: an integration\'s declaration alone', () => {
   })
 })
 
-// `bare` names a program that runs on the person's computer with their rights. A listed publisher's page or a page on this computer may start one;
-// an integration's host is neither, so its declaration is refused where it is read.
-describe('bare: a site\'s manifest alone', () => {
-  const BARE: Capabilities = { bare: { worker: { pack: 'native/', entries: ['workers/main.js'] } } }
-
-  it('is read in a site\'s manifest, as written', () => {
-    expect(asSite(BARE)).toEqual(BARE)
-  })
-
-  it.each(INTEGRATION_TYPES)('is refused in the declaration of a %s, with words that name the member', (type) => {
-    expect(asIntegration(SAMPLES[type], BARE)).toContain('capabilities.bare is refused: only a site\'s manifest may name a program that runs on the computer')
+describe('bare', () => {
+  it('is no member of capabilities: a manifest that declares it is refused as any unknown key is', () => {
+    const result = parseManifest(manifestWith({ capabilities: { bare: {} } }))
+    expect(result.ok ? '' : result.reason).toContain('bare')
   })
 })

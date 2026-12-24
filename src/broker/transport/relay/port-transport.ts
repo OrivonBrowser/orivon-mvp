@@ -8,7 +8,6 @@
 import type { SenderFrameLike } from '../../policy/origin.js'
 import type { PortRegistry } from './port-registry.js'
 import type { PendingDials } from '../pending-dials.js'
-import type { RegisteredBareWorker } from './bare-worker.js'
 import type { PendingUses } from '../pending-uses.js'
 import type { PortDeliveryOptions } from './deliver-port.js'
 import type { BrokerToRendererMessage, SecureHandshake, UdpMulticast } from '../../../contracts/index.js'
@@ -153,8 +152,6 @@ export interface PortTransport {
    * check there is that it is the host's own main frame (../../../main/integration-host/net-bridge.ts). Absent, `deliverPort`.
    */
   readonly deliver?: (options: PortDeliveryOptions) => Promise<void>
-  /** `bare.close`, `bare.kill` and `bare.awaitExit`'s lookup: the live workers, by origin and id (./bare-worker.ts). */
-  readonly bare: PortRegistry<RegisteredBareWorker>
 }
 
 /**

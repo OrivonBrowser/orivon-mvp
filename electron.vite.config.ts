@@ -9,7 +9,6 @@ import { asciiOutput } from './scripts/build/bundles/ascii-output-plugin.js'
 import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build/build-commit.js'
-import { barePinned } from './scripts/build/bare-pinned.js'
 import { embedPreinstalled } from './scripts/build/bundles/preinstalled-sites-bundle.js'
 import { heliosChunk } from './scripts/build/bundles/helios-chunk.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
@@ -262,11 +261,9 @@ export default defineConfig({
     // Mirrors main's own `define` above: src/preload/sign-in-identity.ts
     // reads this same compiled-in flag for its test-only host seam, so the
     // flag must reach the preload bundle for an ordinary build to fold that
-    // branch away, as it does main's dev-grant code. __ORIVON_BARE_PINNED__ is `orivon.bare.versions`
-    // (src/preload/surface/bare.ts), a build constant no page load asks main for.
+    // branch away, as it does main's dev-grant code.
     define: {
-      __ORIVON_DEV_GRANT_ENABLED__: JSON.stringify(process.env.ORIVON_ENABLE_DEV_GRANT === '1'),
-      __ORIVON_BARE_PINNED__: JSON.stringify(barePinned)
+      __ORIVON_DEV_GRANT_ENABLED__: JSON.stringify(process.env.ORIVON_ENABLE_DEV_GRANT === '1')
     },
     build: {
       // CommonJS, which a sandboxed preload requires: it has no ESM context

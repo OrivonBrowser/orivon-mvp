@@ -22,7 +22,8 @@ The app's own code is meant to stay as it is.
 ## Alternatives considered
 
 - **A native Bare process started by the browser.** It is as fast as Bare and loads any add-on, and it can do anything
-  the person can. Offering it to every site is not acceptable, so it can only be for developers someone vouches for.
+  the person can. Offering it to every site is not acceptable, and one kept for developers someone vouches for was not
+  taken either.
 - **One `bare.wasm` shipped with Orivon.** Saves a download a site and lets the browser choose the version. It ties every
   app to one version of Bare and of each add-on, makes the browser release the way an app gets a fix, and puts
   another project's program and notices into the browser's package.

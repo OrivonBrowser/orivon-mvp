@@ -15,7 +15,7 @@ import type { Datagram, DirectoryHandle, FileHandle, FolderWatchOptions, GrantId
  * than in src/contracts/ because it is an implementation concern -- an app
  * never names a kind, it calls `orivon.net.connect` and receives a TcpSocket.
  */
-export type HandleKind = 'tcpSocket' | 'tcpServer' | 'udpSocket' | 'file' | 'identity' | 'webContext' | 'embed' | 'fetch' | 'bareWorker'
+export type HandleKind = 'tcpSocket' | 'tcpServer' | 'udpSocket' | 'file' | 'identity' | 'webContext' | 'embed' | 'fetch'
 
 /**
  * What authorises a handle to exist.

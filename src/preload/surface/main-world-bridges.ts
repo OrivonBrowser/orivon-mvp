@@ -20,8 +20,7 @@ import type { DnsRecord, DnsRecordType } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { MakeCodeStream, StreamSource } from './main-world-code-stream.js'
 import type { DirectoryEntry, FileStat, FolderChange, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
-import type { BareWorkerBridge } from '../ports/bare-worker.js'
-import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, GroupOptions, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, CapabilityRequest, GroupOptions, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { MarkResult } from '../../contracts/mark.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -269,9 +268,6 @@ export interface MainWorldSocketBridge {
   readonly tls?: SecureHandshake | AcceptedHandshake
 }
 
-/** What `orivon.bare.run` hands the main world (provisional): declared in `../ports/bare-worker.ts`, which makes it. */
-export type MainWorldBareWorkerBridge = BareWorkerBridge
-
 /**
  * The full shape `surface/orivon.ts` passes as installOrivon's `bridge`
  * argument -- one plain proxied closure per orivon.* method that needs a
@@ -373,10 +369,6 @@ export interface MainWorldBridge {
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
-  /** `orivon.bare.versions` (provisional): a plain value read once when the page loads, null where no runtime is pinned. */
-  bareVersions: { readonly bare: string } | null
-  bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
-  barePaths: () => Promise<BarePaths>
   /** `net.resolve`, plain data too; `onAbandon` as `netConnect`'s. */
   netResolve: (opts: { hostname: string, type: DnsRecordType }, onAbandon?: (listener: () => void) => void) => Promise<readonly DnsRecord[]>
   /** `net.localAddresses`, plain data as `netLookup`. */
@@ -464,7 +456,6 @@ export interface SurfaceBuilders {
   makeRequestIdentity: (bridge: Pick<MainWorldBridge, 'useRequest' | 'useCall'>) => (opts: unknown) => Promise<object | null>
   payRequestCopy: (request: unknown) => PaymentRequest
   buildPayment: (p: MainWorldPayBridge) => object
-  buildBareWorker: (w: MainWorldBareWorkerBridge) => unknown
   linkBody: (opened: MainWorldFetchBridge, windowBytes: number, giveUp: () => void) => FetchLink
   abortOf: (cell: FetchCell, cancel: () => void, closed: () => Error) => () => void
   /** Absent in the child host, whose `orivon.fetch` rejects `unavailable`. */

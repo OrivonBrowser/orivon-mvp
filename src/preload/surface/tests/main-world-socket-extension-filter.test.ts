@@ -331,7 +331,7 @@ describe('installOrivon: real caller attribution', () => {
           fsUserSelected: async () => [], fsUserSelectedDirectory: async () => null,
           idPublicKey: ok, idSign: ok, secretsAvailable: async () => false, secretsEncrypt: ok, secretsDecrypt: ok, trustWebsiteScore: ok, trustMark: ok,
           webOpenContext: ok, webSetEmbedScript: ok, netConnect: ok, netConnectSecure: ok, netUdpBind: ok,
-          netListen: ok, netLookup: async () => [], netResolve: async () => [], netLocalAddresses: async () => [], bareVersions: null, bareRun: ok, barePaths: ok }
+          netListen: ok, netLookup: async () => [], netResolve: async () => [], netLocalAddresses: async () => [] }
       }
     `
 

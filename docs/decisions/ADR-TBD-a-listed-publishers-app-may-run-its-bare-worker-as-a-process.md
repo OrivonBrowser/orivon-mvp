@@ -1,8 +1,6 @@
 # ADR-TBD: A listed publisher's app may run its Bare worker as a process of the person's computer, behind three gates, beside the WebAssembly worker
 
-- **Status:** accepted (2026-12-22; 2026-12-23: kept beside the WebAssembly worker for now). It amends
-  [ADR-0040](./ADR-0040-native-shaped-node-features-run-as-webassembly.md) as
-  [ADR-0046](./ADR-0046-an-app-s-children-live-until-its-last-page-closes.md) did. Everything it builds stays provisional.
+- **Status:** rejected. The owner chose the WebAssembly worker alone, 2026-12-24.
 - **Date:** 2026-12-21
 - **Type:** security / architecture
 - **Decided by:** owner (who is asked, and that a listed key is not asked; that a loopback page always is; the list's
