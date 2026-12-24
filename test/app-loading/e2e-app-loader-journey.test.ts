@@ -27,9 +27,10 @@
 // loopback/non-https carve-out) means Loader.load() can never accept ANY
 // hermetic fixture's own origin, so a loopback hint takes the
 // grant-without-install path instead (src/main/install/grant-without-
-// install.ts). The real hint above is proven to reach that path and be
-// refused, since this file has already registered the origin with an empty
-// grant the manifest would widen, and the granted round trip below is enabled
+// install.ts). The real hint above is proven to reach that path and raise
+// the question, since this file has already registered the origin with an
+// empty grant the manifest would widen. The spec answers no, so that what the
+// page holds is still nothing, and the granted round trip below is enabled
 // instead through src/main/dev-grant.ts's developer-only hook (the same
 // substitution test/capabilities/e2e-capability-boundary.test.ts already makes, and for
 // the identical reason), acting on the SAME broker instance the real launched
@@ -60,6 +61,7 @@ import esbuild from 'esbuild'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
+import { answerAndRead, questionGone } from '../support/question-support.js'
 import { shimEsbuildPlugin } from '@orivon/shim/tests/support/shim-esbuild-plugin.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
@@ -173,17 +175,10 @@ function isShimFailure (result: ShimRoundTripResult | ShimRoundTripFailure): res
 }
 
 it(
-  'a real page drives require(\'net\') through the real shim: denied with no grant, a granted round trip moves real bytes, an out-of-manifest attempt is refused -- and the real discovery-hint listener is separately observed refusing this http origin',
+  'a real page drives require(\'net\') through the real shim: denied with no grant, a granted round trip moves real bytes, an out-of-manifest attempt is refused -- and the real discovery-hint listener is separately observed asking about this http origin, whose refusal grants nothing',
   async () => {
     await runPhase('app-loader journey', async (check) => {
       const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
-      // A second listener alongside launchElectron's own stdout forwarder
-      // (test/support/launch-electron.mjs) -- both fire on every 'data' event, so
-      // this adds a capture, it does not replace the existing forwarding.
-      let mainStdout = ''
-      let mainStderr = ''
-      app.process().stdout?.on('data', (chunk: Buffer) => { mainStdout += chunk.toString() })
-      app.process().stderr?.on('data', (chunk: Buffer) => { mainStderr += chunk.toString() })
       try {
         const fixtureOrigin = `http://127.0.0.1:${String(staticPort)}`
         const fixtureUrl = `${fixtureOrigin}/`
@@ -241,21 +236,19 @@ it(
         // from this test triggers it. A loopback origin is granted without
         // installing, never handed to the loader; this origin is already
         // registered holding `tcp.connect` with no patterns, and its manifest
-        // asks for the echo port, so the hint is refused as widening a held
-        // grant -- before registerApp, and before any prompt is shown.
-        const refusal = `grant without installing refused for ${fixtureOrigin}: the manifest now asks for more than this session granted`
-        const hintRejected = await waitFor(
-          () => mainStdout.includes(`manifest hint from ${fixtureOrigin} did not install: rejected`) && mainStderr.includes(refusal),
-          10_000
-        )
+        // asks for the echo port, so the person is asked about that one
+        // permission. A pressed no leaves the grant as it was: the refusals
+        // below are read after it.
+        const asked = await answerAndRead(app, 'Close')
         check(
           'the real <link rel="orivon-manifest"> hint reaches the real, production-wired discovery ' +
           'listener (preload manifest-hint.ts -> main manifest-hint.ts -> the published installApp), ' +
-          'takes the loopback grant-without-install path, and is refused because the manifest would ' +
-          'widen a grant this session already holds',
-          hintRejected,
-          hintRejected ? undefined : `stdout so far: ${mainStdout}\nstderr so far: ${mainStderr}`
+          'takes the loopback grant-without-install path, and asks about the one permission the manifest ' +
+          'wants more of than this session holds',
+          asked.origin === fixtureOrigin && asked.choices.length === 1,
+          JSON.stringify(asked)
         )
+        check('the question is gone once it is refused', await waitFor(async () => await questionGone(app), 10_000))
 
         // ---- denied before any grant, through the real shim --------------
         const beforeGrant = await view.evaluate(async (args: { host: string, port: number }) => {
@@ -264,7 +257,7 @@ it(
           return await fn(args.host, args.port, 'pre-grant probe')
         }, { host: '127.0.0.1', port: echoPort })
         check(
-          'before any grant exists, a real connect() through the ACTUAL SHIM (require(\'net\'), not the ' +
+          'before any grant exists, and after the no, a real connect() through the ACTUAL SHIM (require(\'net\'), not the ' +
           'raw capability API) is REFUSED -- not a hang, not a silent success. This is the security-' +
           'relevant property: an allow-all regression would make this resolve instead of reject',
           isShimFailure(beforeGrant),
