@@ -1,8 +1,7 @@
 // An app's own proxy, set with `session.setProxy` through the shim in a real tab: main's `net.fetch`, the page's
 // `fetch`, an image whose address a script sets and a `WebSocket` reach their server through the proxy, by name, and
 // nothing reaches it from anywhere else. The launch maps the server's name to a decoy on 127.0.0.1, which counts
-// whatever skips the proxy; the server itself listens on 127.0.0.2, which only the two proxies know the name leads to.
-// Skipped on macOS, which has no 127.0.0.2.
+// whatever skips the proxy; the server listens on another port of 127.0.0.1, which only the two proxies lead the name to.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-own-proxy.test.ts
 import { createServer } from 'node:http'
@@ -48,7 +47,7 @@ const listen = async (server: Server | TcpServer, host: string, on = 0): Promise
 }
 
 beforeAll(async () => {
-  // The server sits on 127.0.0.2 and the decoy on 127.0.0.1 at the same port; macOS has no 127.0.0.2 unless one is added.
+  // `port` is the one the name is asked at, where the decoy listens; only a proxy leads that name to the server.
   target = createServer((request, response) => {
     paths.push(request.url ?? '')
     const image = request.url?.startsWith('/image') === true
@@ -61,14 +60,14 @@ beforeAll(async () => {
     paths.push(request.url ?? '')
     socket.on('message', (data) => { socket.send(`echo ${data.toString()}`) })
   })
-  port = await listen(target, '127.0.0.2')
+  const serverPort = await listen(target, '127.0.0.1')
   decoy = createTcpServer((socket) => { decoyed += 1; socket.on('error', () => {}); socket.once('data', () => { socket.end('HTTP/1.1 200 OK\r\naccess-control-allow-origin: *\r\ncontent-length: 6\r\n\r\ndirect') }) })
-  await listen(decoy, '127.0.0.1', port)
+  port = await listen(decoy, '127.0.0.1')
 
-  socks = await startSocks5Fixture({ names: { [`${NAME}:${String(port)}`]: { host: '127.0.0.2', port } }, refuseUnmapped: true })
+  socks = await startSocks5Fixture({ names: { [`${NAME}:${String(port)}`]: { host: '127.0.0.1', port: serverPort } }, refuseUnmapped: true })
 
   // An HTTP proxy that knows the one name: CONNECT, and a request with an absolute address.
-  const dial = (): ReturnType<typeof connect> => { httpDialled += 1; return connect(port, '127.0.0.2') }
+  const dial = (): ReturnType<typeof connect> => { httpDialled += 1; return connect(serverPort, '127.0.0.1') }
   http = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://no-host.invalid')
     httpAsked.push(url.host)
