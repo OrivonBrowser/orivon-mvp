@@ -9,6 +9,9 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { NotificationDecision } from './notification-decisions.js'
 import { tabPromptState, type PromptingTab } from './tab-prompts.js'
 
+/** What a page reads as `Notification.permission`: `default` while the person would still be asked. */
+export type NotificationState = 'granted' | 'denied' | 'default'
+
 /** "dismiss" is closing the question without choosing: no decision. */
 export type NotificationAnswer = NotificationDecision | 'dismiss'
 
@@ -27,6 +30,8 @@ export interface SiteNotificationDeps<W, T extends PromptingTab = PromptingTab> 
 export interface SiteNotifications<T extends PromptingTab = PromptingTab> {
   request: (tab: T & { getURL: () => string }, details: { requestingUrl?: string | undefined, isMainFrame?: boolean | undefined }) => Promise<boolean>
   check: (requestingOrigin: string, embeddingOrigin: string | undefined) => boolean
+  /** For the page's own reading, which Electron's boolean check cannot give. Asks nothing and stores nothing. */
+  state: (origin: string) => NotificationState
 }
 
 export function createSiteNotifications<W, T extends PromptingTab = PromptingTab> (deps: SiteNotificationDeps<W, T>): SiteNotifications<T> {
@@ -74,6 +79,14 @@ export function createSiteNotifications<W, T extends PromptingTab = PromptingTab
       const origin = originFromUrl(requestingOrigin)
       if (embeddingOrigin !== undefined && originFromUrl(embeddingOrigin) !== origin) return false
       return allowed(origin)
+    },
+
+    state (pageOrigin) {
+      const origin = originFromUrl(pageOrigin)
+      if (origin === null) return 'denied'
+      const decided = deps.decisions.get(origin)
+      if (decided !== undefined) return decided === 'allow' ? 'granted' : 'denied'
+      return deps.blockedByDefault?.() === true ? 'denied' : 'default'
     }
   }
 }

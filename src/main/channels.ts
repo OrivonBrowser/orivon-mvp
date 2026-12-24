@@ -365,5 +365,8 @@ export const WORKER_CONTROL_CHANNEL = 'orivon-worker-control:report'
 /** An ordinary tab's top frame -> main, synchronous (`ipcRenderer.sendSync`), once as its document starts: the names pages find coins under, which the page's first script must find. The message holds nothing, and main answers from memory. See ./shell/page-doors-list.ts. */
 export const PAGE_DOORS_CHANNEL = 'orivon-page-doors:list'
 
+/** A top frame's preload -> main, synchronous, with nothing in it: what the page reads as `Notification.permission` where the engine says denied. Main answers `granted`, `denied`, `default` or null from the sender's own frame (src/main/sessions/notification-state-ipc.ts). */
+export const NOTIFICATION_STATE_CHANNEL = 'orivon-notification:state'
+
 /** A tab's page asks to come to the front after a click on its notification (preload/notification-focus.ts). */
 export const NOTIFICATION_FOCUS_CHANNEL = 'orivon-notification:focus'

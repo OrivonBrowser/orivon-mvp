@@ -518,3 +518,33 @@ it('records what the page gets for the APIs with no prompt, under the real gate'
     await closeElectron(app)
   }
 }, E2E_TIMEOUT_MS)
+
+it('reads default and prompt for notifications until the person answers, then what they answered, and leaves a frame of another site as the engine has it', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    await stubDialogs(app)
+    const view = await visit(app, chrome, `${origins.a}/`)
+    const read = async (): Promise<string[]> => [await view.evaluate(() => Notification.permission), await queryState(view, 'notifications')]
+    expect(await read()).toEqual(['default', 'prompt'])
+    await expectNoPrompt(app)
+    const frame = view.frames().find((candidate) => candidate.url() === `${origins.c}/frame`)
+    expect(await frame?.evaluate(() => Notification.permission)).toBe('denied')
+
+    // Closing the question decides nothing, and the page is told so.
+    await view.click('#notify')
+    let prompt = await waitPrompt(app)
+    await prompt.waitForSelector('.site-prompt:not(.arming)')
+    await prompt.click('.sp-close')
+    expect(await result(view, 'notify')).toBe('default')
+    expect(await read()).toEqual(['default', 'prompt'])
+
+    await view.reload()
+    await view.click('#notify')
+    prompt = await waitPrompt(app)
+    await answer(prompt, 'Block')
+    expect(await result(view, 'notify')).toBe('denied')
+    expect(await read()).toEqual(['denied', 'denied'])
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)

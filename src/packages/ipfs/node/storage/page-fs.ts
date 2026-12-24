@@ -3,7 +3,7 @@
 // same as the utility process's. There is no host path to escape: the backend holds only what the node wrote.
 
 import type { WasiFs } from '@orivon/shim/wasi/context.js'
-import type { FileHandle, FileStat } from '../../../../contracts/index.js'
+import type { DirectoryEntry, FileHandle, FileStat } from '../../../../contracts/index.js'
 import { fail } from '../../../../broker/errors.js'
 import { BackendError } from './backend.js'
 import type { BackendFile, BackendStat, FileBackend, OpenMode } from './backend.js'
@@ -97,6 +97,23 @@ export interface PageFs extends WasiFs {
 export function createPageFs (backend: FileBackend): PageFs {
   let openFiles = 0
   const held = new Set<FileHandle>()
+  /** An entry gone since its folder was listed is neither kind. */
+  async function kindOf (path: string): Promise<{ isFile: boolean, isDirectory: boolean }> {
+    try {
+      const { isFile, isDirectory } = await backend.stat(path)
+      return { isFile, isDirectory }
+    } catch {
+      return { isFile: false, isDirectory: false }
+    }
+  }
+  async function listing (path: string, options?: { kinds?: boolean }): Promise<string[] | DirectoryEntry[]> {
+    return await guarded(async () => {
+      const folder = confined(path)
+      const names = await backend.readdir(folder)
+      if (options?.kinds !== true) return names
+      return await Promise.all(names.map(async (name) => ({ name, ...await kindOf(folder === '' ? name : `${folder}/${name}`) })))
+    })
+  }
   return {
     closeOpen: async () => { await Promise.allSettled([...held].map(async (handle) => { await handle.close() })) },
     open: async (path, flags) => await guarded(async () => {
@@ -116,8 +133,7 @@ export function createPageFs (backend: FileBackend): PageFs {
       }
     }),
     stat: async (path) => await guarded(async () => statOf(await backend.stat(confined(path)))),
-    // Names alone: a caller that asks for each entry's kind is ready for a file system that does not say it.
-    readdir: (async (path: string) => await guarded(async () => await backend.readdir(confined(path)))) as unknown as WasiFs['readdir'],
+    readdir: listing as WasiFs['readdir'],
     mkdir: async (path, options) => { await guarded(async () => { await backend.mkdir(confined(path), options?.recursive === true) }) },
     rm: async (path, options) => {
       await guarded(async () => {
