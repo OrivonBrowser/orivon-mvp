@@ -308,16 +308,33 @@ export function checkCatalogue (root) {
   return { ok: problems.length === 0, problems, entries }
 }
 
-/** The lines under `### Changed for apps` in the first (unreleased) release section of a changelog. */
-export function changedSection (changelog) {
-  const lines = changelog.split('\n')
-  const releases = lines.map((line, i) => (/^## /.test(line) ? i : -1)).filter((i) => i !== -1)
-  const end = releases.length > 1 ? releases[1] : lines.length
-  const from = lines.findIndex((line, i) => i < end && line.trim() === CHANGED_HEADING)
-  if (from === -1) return []
-  const body = []
-  for (let i = from + 1; i < end && !/^#{2,3} /.test(lines[i]); i++) body.push(lines[i])
-  return body
+/** A changelog's release sections in order: the name in `## [name]` and the lines under `### Changed for apps`. */
+function releaseSections (changelog) {
+  const sections = []
+  let inChanged = false
+  for (const line of changelog.split('\n')) {
+    if (/^## /.test(line)) {
+      sections.push({ name: /^##\s+\[([^\]]+)\]/.exec(line)?.[1] ?? line, changed: [] })
+      inChanged = false
+    } else if (/^### /.test(line)) inChanged = line.trim() === CHANGED_HEADING
+    else if (inChanged) sections.at(-1)?.changed.push(line)
+  }
+  return sections
+}
+
+/**
+ * The lines a change adds under `### Changed for apps`, as one text: in the first (unreleased) section, and in a section the base
+ * does not have, since a release moves its records under the version's heading. A line the base's first section holds is not added.
+ */
+export function addedRecords (baseChangelog, headChangelog) {
+  const base = releaseSections(baseChangelog)
+  const had = new Set((base[0]?.changed ?? []).map((line) => line.trim()))
+  const known = new Set(base.map((section) => section.name))
+  return releaseSections(headChangelog)
+    .filter((section, at) => at === 0 || !known.has(section.name))
+    .flatMap((section) => section.changed)
+    .filter((line) => line.trim() !== '' && !had.has(line.trim()))
+    .join('\n')
 }
 
 /**
@@ -330,8 +347,7 @@ export function changedSection (changelog) {
 export function findUnrecordedChanges ({ baseCatalogue, headCatalogue, baseChangelog, headChangelog }) {
   const base = parseCatalogue(baseCatalogue).entries
   const head = new Map(parseCatalogue(headCatalogue).entries.map((entry) => [entry.id, entry]))
-  const had = new Set(changedSection(baseChangelog).map((line) => line.trim()))
-  const added = changedSection(headChangelog).filter((line) => line.trim() !== '' && !had.has(line.trim())).join('\n')
+  const added = addedRecords(baseChangelog, headChangelog)
   const unrecorded = []
   for (const before of base) {
     const after = head.get(before.id)
