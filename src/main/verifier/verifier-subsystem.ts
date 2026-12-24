@@ -65,6 +65,7 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
+import { createWarmFor, type WarmSources } from './warm-sources.js'
 import { configureLocalNodes, eachLocalNode, followLocalNodes, localNodeReads, localNodeChoicesFlipped, refreshLocalNodes } from './local-nodes.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { forgetEvents } from './forget-events.js'
@@ -144,6 +145,9 @@ let tunnelRows: () => readonly IntegrationEntry[] = () => []
 /** The tunnels the running host was told of (`tunnelsSignature`); undefined before any host was built. */
 let toldTunnels: string | undefined
 
+/** The rows protocols brought and the provider of a claimed scheme's row, for starting ahead of Enter what would serve a typed address. */
+let warmRows: Pick<WarmSources, 'protocolRows' | 'providerOf'> = {}
+
 /** Gives the verifier the places it reads the person's choices from. */
 export function configureVerifier (options: { windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], portHolder?: { readonly of: (principal: string, port: number) => 'page' | 'other' | 'nobody' | undefined, readonly onChange: (listener: () => void) => () => void }, settings?: Pick<SettingsStore, 'get' | 'onChange'>, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? defaultTunnelOfBuild(), systemProxyApplies: systemProxyAppliesNow, tunnelHasTarget: (kind) => routesOf()?.targetOf(kind) !== undefined })
@@ -156,6 +160,7 @@ export function configureVerifier (options: { windows: () => readonly TabsOfWind
   // A row the person set Off is answered only for the site they chose it for: main matches the call's key against the keys of the sites its own store holds, never a word of the host's.
   const chosenFor = (key: CallKey) => chosenForCall((row) => loadChoices().choosingOrigins(row), () => verifierStore().partitionSalt(), key)
   const providerOf = options.protocolProviderOf
+  warmRows = { protocolRows: options.protocolRows, providerOf }
   const rowOf = options.protocolRowOf
   if (providerOf !== undefined) hostAsks.protocolRowsFrom((handle, scheme, scope, key) => providerOf(handle, scheme, scope, chosenFor(key)), rowOf === undefined ? undefined : (handle, scheme, key, call) => rowOf(handle, scheme, chosenFor(key), call))
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
@@ -436,6 +441,7 @@ export const verifierSubsystem: Subsystem = {
       lifecycle.request()
     }
     provideVerifierAccess({
+      warm: createWarmFor({ ...warmRows, routesOf: () => routesOf(), resolverOf: hostAsks.nameResolvers.firstFor, standards: () => ctx.standards, host: () => ctx.integrationHost, nameScheme: (name) => verifierStore().nameScheme(name), loadOrder: hostLoadOrder }),
       start: () => { startHost() },
       ready: async () => { await listeningGate.whenSettled() },
       // A name is served while a name resolver that is on, and can be asked, stands for its group above the engine row.
