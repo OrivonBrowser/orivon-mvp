@@ -91,14 +91,15 @@ it('[app:connect-leaves-from-a-chosen-port] a connection made with localPort arr
     const socket = await orivon.net.connect({ host: '127.0.0.1', port: to, localPort: from })
     let again: unknown
     try { await orivon.net.connect({ host: '127.0.0.1', port: to, localPort: from }) } catch (error) { again = { code: (error as { code: string }).code, platformCode: (error as { platformCode: string }).platformCode } }
-    const port = socket.localPort
-    await socket.reset?.()
-    return { port, again }
+    ;(window as unknown as { held: TcpSocket }).held = socket
+    return { port: socket.localPort, again }
   }, target, localPort)
 
   expect(result).toEqual({ port: localPort, again: { code: 'limit', platformCode: 'EADDRINUSE' } })
   await expect.poll(() => accepted.length).toBeGreaterThan(before)
+  // Asked while the connection stands: after a reset the system no longer knows where it came from.
   expect(accepted[before]?.remotePort).toBe(localPort)
+  await pageCall(server, view, async () => { await (window as unknown as { held: TcpSocket }).held.reset?.() })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:socket-reset-cuts-a-stalled-connection] reset() reaches a peer that has stopped reading as a reset while a write is still under way', async () => {
@@ -135,29 +136,33 @@ it('[app:socket-reset-cuts-a-stalled-connection] reset() reaches a peer that has
 
 it('[app:socket-reset-cuts-a-stalled-connection] reset() and writable.abort() reach a peer that reads as a reset, never as an ordinary end, with nothing pending', async () => {
   const seen: string[] = []
-  const before = accepted.length
   for (const how of ['reset', 'abort', 'close'] as const) {
     const at = accepted.length
-    await pageCall(server, view, async (to: number, way: 'reset' | 'abort' | 'close') => {
+    await pageCall(server, view, async (to: number) => {
       const orivon = (window as unknown as { orivon: Orivon }).orivon
       const socket = await orivon.net.connect({ host: '127.0.0.1', port: to })
+      socket.closed.catch(() => {})
       const writer = socket.writable.getWriter()
       await writer.write(new Uint8Array([1]))
-      await new Promise((resolve) => { setTimeout(resolve, 200) })
-      socket.closed.catch(() => {})
+      ;(window as unknown as { held: unknown }).held = { socket, writer }
+    }, target)
+    await expect.poll(() => accepted.length).toBeGreaterThan(at)
+
+    // The byte is read before the cut: libuv reports a reset that finds unread bytes as an ordinary end.
+    const other = accepted[at] as Socket
+    const ended = new Promise<string>((resolve) => {
+      other.once('end', () => { resolve('end') })
+      other.once('error', (error: NodeJS.ErrnoException) => { resolve(String(error.code)) })
+    })
+    await new Promise<void>((resolve) => { other.once('data', () => { resolve() }); other.resume() })
+
+    await pageCall(server, view, async (way: 'reset' | 'abort' | 'close') => {
+      const { socket, writer } = (window as unknown as { held: { socket: TcpSocket, writer: WritableStreamDefaultWriter<Uint8Array> } }).held
       if (way === 'reset') await socket.reset?.()
       else if (way === 'abort') await writer.abort().catch(() => {})
       else await socket.close()
-    }, target, how)
-    await expect.poll(() => accepted.length).toBeGreaterThan(at)
-    const other = accepted[at] as Socket
-    // Read only now: what the connection ended with is told on the first read.
-    seen.push(await new Promise<string>((resolve) => {
-      other.once('end', () => { resolve('end') })
-      other.once('error', (error: NodeJS.ErrnoException) => { resolve(String(error.code)) })
-      other.resume()
-    }))
+    }, how)
+    seen.push(await ended)
   }
-  expect(accepted.length).toBe(before + 3)
   expect(seen).toEqual(['ECONNRESET', 'ECONNRESET', 'end'])
 }, QA_TEST_TIMEOUT_MS)
