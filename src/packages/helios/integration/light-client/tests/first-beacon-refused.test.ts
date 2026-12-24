@@ -24,7 +24,7 @@ let server: Server | undefined
 let port = 0
 /** What the server on the port does with a connection; undefined for a port nothing listens on. */
 async function listen (answer?: string): Promise<void> {
-  server = createServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.end(answer) }) })
+  server = createServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.end(answer ?? '') }) })
   await new Promise<void>((resolve) => { server!.listen(0, '127.0.0.1', resolve) })
   port = (server.address() as AddressInfo).port
   if (answer === undefined) await close()
