@@ -6,7 +6,7 @@ import { SPEC } from './confirm-support.js'
 const BANDS = { top: 200, label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
 const SHEET = { x: 240, y: 60, width: PANEL_SHEET_WIDTH, height: PANEL_SHEET_HEIGHT }
 /** The box the page lays out for the panel when the bands are as given, in the sheet's own pixels. */
-const SLOT = { x: SIDE_PX, y: BANDS.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - BANDS.top - LABEL_PX - FOOT_PX - 8 }
+const SLOT = { x: SIDE_PX, y: BANDS.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - BANDS.top - LABEL_PX - FOOT_PX }
 
 describe('the band the asker and the facts take', () => {
   it('grows with the lines of text and the rows, and never past what leaves the panel its room', () => {
@@ -143,6 +143,30 @@ describe('the band is counted from what the page draws, line by line', () => {
     const rows = (payload: boolean): typeof SPEC.facts.rows => Array.from({ length: 4 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v', ...(payload ? { payload: true } : {}) }))
     expect(topBand(facts({ rows: rows(true) }))).toBe(HEAD + 24 + 22 + 10 + 39 + 4 * 15 + 3 * 4 + GAP_BELOW)
     expect(topBand(facts({ rows: rows(false) }))).toBe(HEAD + 24 + 22 + 10 + 4 * 18 + 3 * 4 + GAP_BELOW)
+  })
+
+  it('counts a line of the request\'s box by the width the box draws it in, beside the widest of its labels', () => {
+    const top = (rows: typeof SPEC.facts.rows): number => topBand(facts({ rows }), 2000)
+    const boxed = (label: string, value: string) => ({ label, value, payload: true as const })
+    const typed = [
+      boxed('Warning', 'The browser cannot say what this does: read the fields shown before you sign'),
+      boxed('Contract', `0x${'c'.repeat(40)}`),
+      boxed('Mail.from.wallet', `0x${'a'.repeat(40)}`),
+      boxed('Mail.to.wallet', `0x${'b'.repeat(40)}`)
+    ]
+    // Four rows, each on one line of the box.
+    expect(top(typed)).toBe(HEAD + 24 + 22 + 10 + 39 + 4 * 15 + 3 * 4 + GAP_BELOW)
+    // A value past the width wraps, and words wrap whole.
+    const five = Array.from({ length: 5 }, (_, index) => boxed(`field ${String(index)}`, 'v'))
+    const base = top(five)
+    expect(top([...five.slice(1), boxed('field 0', 'x'.repeat(200))])).toBe(base + 2 * 15)
+    expect(top([...five.slice(1), boxed('field 0', `${'y'.repeat(60)} ${'z'.repeat(60)}`)])).toBe(base + 15)
+    // A character that draws wide takes two places.
+    expect(top([...five.slice(1), boxed('field 0', '\u6f22'.repeat(60))])).toBe(base + 15)
+    // A long label narrows the column of every value.
+    expect(top([...five.slice(0, 4), boxed('l'.repeat(60), 'v'.repeat(60))])).toBe(base + 15)
+    // A line a Crypto quotes as a flag takes the whole box.
+    expect(topBand(facts({ rows: five, chips: [{ kind: 'caution', text: 'q'.repeat(80), quoted: true }] }), 2000)).toBe(base + 4 + 15)
   })
 
   it('counts a second row of chips with the gap between the rows, three chips to a row', () => {
