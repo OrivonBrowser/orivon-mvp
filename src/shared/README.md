@@ -1,12 +1,12 @@
 # `src/shared/`: helpers needed on both sides of a trust boundary
 
-**Empty by design.** It exists so that Rule 3 of
-[`code-guidelines.md`](../../docs/development/code-guidelines.md) has a legal answer, not
-because anything needs to live here yet.
+**Little, by design.** It exists so that Rule 3 of
+[`code-guidelines.md`](../../docs/development/code-guidelines.md) has a legal answer.
 
 **What lives here.** Pure, dependency-free helpers that **more than one stream genuinely needs**
 and that no single stream can own: byte and string utilities, encoding primitives, small
-data-structure helpers.
+data-structure helpers. [`file-turns.ts`](file-turns.ts) is which calls are file calls and the turns they take,
+counted the same way by the page before it sends one and by the broker before it runs one.
 
 **What it depends on.** Nothing.
 

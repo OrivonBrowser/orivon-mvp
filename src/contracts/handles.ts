@@ -40,11 +40,12 @@
 //    connect event. The shim reconciles this by buffering.
 
 import type { OrivonErrorCode } from './errors.js'
-import type { Datagram, SendRefusal } from './datagram.js'
+import type { Datagram, SendRefusal, UdpMulticast } from './datagram.js'
 import type { DirectoryEntry, FileStat } from './fs-entries.js'
 import type { FolderChange, FolderWatch, FolderWatchOptions } from './fs-watch.js'
 
 export type { Datagram, SendRefusal }
+export type { GroupOptions, UdpMulticast } from './datagram.js'
 export type { DirectoryEntry, FileStat, FolderChange, FolderWatch, FolderWatchOptions }
 
 /** The base every handle returned by `orivon.*` shares. */
@@ -69,6 +70,7 @@ export interface Handle {
  * | both of the above   | --   | closed        | closed   | resolves       |
  * | socket.close()      | FIN  | closed        | closed   | resolves       |
  * | writable.abort(e)   | RST  | errored       | errored  | rejects 'reset'|
+ * | socket.reset()      | RST  | errored       | errored  | rejects 'reset'|
  * | peer resets         | RST  | errored       | errored  | rejects 'reset'|
  * | grant revoked       | RST  | errored       | errored  | rejects 'revoked' |
  *
@@ -104,6 +106,15 @@ export interface TcpSocket extends Handle {
   setNoDelay(on: boolean): Promise<void>
   /** Enables TCP keepalive probes; `initialDelayMs` is the delay before the first one. */
   setKeepAlive(on: boolean, initialDelayMs?: number): Promise<void>
+  /**
+   * Cuts the connection at once: sends RST and drops everything not yet sent,
+   * a write under way included, which rejects `'reset'`. `writable.abort()`
+   * waits for that write, so it never returns while the other side has
+   * stopped reading. Does nothing on a connection already closed, by `close()`
+   * or by both halves ending. Through the person's proxy or tunnel only the
+   * connection to the proxy is reset. `undefined` in a browser without it.
+   */
+  reset?(): Promise<void>
 }
 
 /**
@@ -192,7 +203,8 @@ export interface TcpServer extends Handle {
    * (ask the OS to pick) still yields a real, populated value. Rule 3 above.
    * Reports which interface `listen`'s `scope` actually bound (ADR-0034):
    * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`; `::1` and `::`
-   * under `IpFamily` `'ipv6'` or `'both'` (./net-options.js).
+   * under `IpFamily` `'ipv6'` or `'both'` (./net-options.js); the chosen
+   * address under `ListenAddress`.
    */
   readonly localAddress: string
   readonly localPort: number
@@ -213,18 +225,15 @@ export interface TcpServer extends Handle {
  * UDP has no delivery guarantee, and DHT/tracker traffic is built to tolerate
  * loss. Buffering to avoid losing a datagram would convert a loss-tolerant
  * protocol into an unbounded memory growth path.
- *
- * No multicast in v0 -- addMembership/dropMembership are deliberately absent,
- * matching the recorded v0 limitation that local peer discovery is
- * unavailable.
  */
-export interface UdpSocket extends Handle {
+export interface UdpSocket extends Handle, UdpMulticast {
   readonly readable: ReadableStream<Datagram>
   readonly writable: WritableStream<Datagram>
   /**
    * Reports which interface `udpBind`'s `scope` actually bound (ADR-0034):
    * `127.0.0.1` for `'local'`, `0.0.0.0` for `'network'`; `::1` and `::`
-   * under `IpFamily` `'ipv6'` or `'both'` (./net-options.js).
+   * under `IpFamily` `'ipv6'` or `'both'` (./net-options.js); the chosen
+   * address under `ListenAddress`.
    */
   readonly localAddress: string
   /** `true` where `Datagram.ttl` is applied; absent in a browser that ignores it. */

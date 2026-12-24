@@ -27,6 +27,7 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
+const DATAGRAM_CONTRACT_FILE = 'src/contracts/datagram.ts'
 
 /**
  * Every interface this check ties to the loader's own field allowlist, and
@@ -41,7 +42,7 @@ export const PARITY_MAP = [
   { interfaceName: 'Capabilities', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CAPABILITIES_KEYS' },
   { interfaceName: 'NetCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'NET_KEYS' },
   { interfaceName: 'TcpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TCP_KEYS' },
-  { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS' },
+  { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS', contractFile: DATAGRAM_CONTRACT_FILE },
   { interfaceName: 'BindScopes', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'BIND_SCOPES_KEYS' },
   { interfaceName: 'HttpsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'HTTPS_KEYS' },
   { interfaceName: 'FsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'FS_KEYS' },
@@ -85,6 +86,18 @@ export const DELIBERATELY_DEFERRED = [
     field: 'clipboard',
     reason: 'ADR-0032: clipboard.read has no app door yet. The loader refuses `capabilities.clipboard` ' +
       'until one is built, which removes this entry.'
+  },
+  {
+    interfaceName: 'Capabilities',
+    field: 'resources',
+    reason: 'The browser enforces fixed limits today. The loader refuses `capabilities.resources` until the limits a ' +
+      'manifest can raise are built, which removes this entry.'
+  },
+  {
+    interfaceName: 'UdpCapability',
+    field: 'discovery',
+    reason: 'No socket joins a group yet. The loader refuses `net.udp.discovery` until multicast is built, which ' +
+      'removes this entry.'
   },
   {
     interfaceName: 'ClipboardCapability',

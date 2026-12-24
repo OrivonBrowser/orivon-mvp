@@ -36,14 +36,15 @@ type Full<T> = Required<T>
 type FullManifest = Omit<Full<Manifest>, 'capabilities'> & {
   // 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
   // fields, so a kitchen-sink manifest naming them would fail the round-trip
-  // or prove nothing.
-  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices'> & {
+  // or prove nothing. The loader does not accept 'resources' or 'net.udp.discovery' yet
+  // (scripts/guards/manifest-parity.mjs, DELIBERATELY_DEFERRED).
+  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices' | 'resources'> & {
     readonly devices: Omit<Full<DevicesCapability>, 'hid'> & { readonly hid: ReadonlyArray<Full<HidDeviceFilter>> }
     readonly media: Full<MediaCapability>
     readonly trust: Full<TrustCapability>
     readonly net: Omit<Full<NetCapability>, 'tcp' | 'udp' | 'https'> & {
       readonly tcp: Full<TcpCapability>
-      readonly udp: Full<UdpCapability>
+      readonly udp: Omit<Full<UdpCapability>, 'discovery'>
       readonly https: Full<HttpsCapability>
     }
     readonly fs: Full<FsCapability>
