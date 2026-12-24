@@ -94,14 +94,17 @@ describe.skipIf(!LIVE)('the light client with its first beacon server failing, l
 
   it('syncs and follows the chain when the first server says nothing at all, from a block minutes old', async () => {
     const client = await start(async (_url, init) => await new Promise<Response>((_resolve, reject) => { init?.signal?.addEventListener('abort', () => { reject(init.signal?.reason) }, { once: true }) }))
+    const typed = Date.now()
     await until(client, 'synced', 120_000)
-    const status = client.status()
+    console.log(`[beacon live] first silent: synced in ${String(Date.now() - typed)} ms, ${JSON.stringify(client.status())}`)
     const before = await head(client)
-    console.log(`[beacon live] first silent: ${JSON.stringify(status)}`)
-    await wait(8 * 60_000)
-    expect(client.status().state).toBe('synced')
+    // Eight minutes hold a finality step: the head is read all through it.
+    const refused: string[] = []
+    for (const end = Date.now() + 8 * 60_000; Date.now() < end; await wait(1_000)) await head(client).catch((error: unknown) => { refused.push(`${new Date().toISOString()} ${String(error)}`) })
     const after = await head(client)
-    console.log(`[beacon live] first silent: head ${String(before)} then ${String(after)}; ${JSON.stringify(client.status())}`)
+    console.log(`[beacon live] first silent: head ${String(before)} then ${String(after)}; ${JSON.stringify(client.status())}; refused: ${refused.join('; ')}`)
+    expect(client.status().state).toBe('synced')
     expect(after).toBeGreaterThan(before)
+    expect(refused.length).toBeLessThanOrEqual(1)
   }, 15 * 60_000)
 })

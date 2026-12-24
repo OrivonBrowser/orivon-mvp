@@ -134,15 +134,15 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
   /** What the servers said of a block by its hash, kept for the next call that needs it (`pinned-reads.ts`). */
   const pinned = pinnedReads()
-  const executionFetch = (servers: readonly string[]): WebFetch => pinned.wrap(failoverRpc(servers, fetch, noteProblem, timing, noteCooling))
+  const executionFetch = (servers: readonly string[]): WebFetch => clock.watch(pinned.wrap(failoverRpc(servers, fetch, noteProblem, timing, noteCooling)))
   /** A bug report counts each beacon server by its place in the list, as it does the execution servers. An old finality update is an answer: the server was reached and said something true. */
   const noteBeacon = (server: string, problem: string | undefined): void => {
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
   }
   /** Whether the servers have said what the time is, so the age of a fallback's block is not judged by this computer's clock alone. */
   let timeKnown = false
-  const clock = clockPart(network, beacons.length > 1, async () => timeKnown || await measureLead([...beacons.slice(1), ...config.executionRpcs]) !== undefined)
-  const { viaConsensus, reach } = reachingBeacon({ servers: beacons, name: names.consensus, fetch, pace, config, report, network, note: noteBeacon, finality: clock.finality, oneConnection, allCut: () => { settle() } })
+  const clock = clockPart(network, beacons.length > 1, { known: () => timeKnown, learn: async () => await measureLead([...beacons.slice(1), ...config.executionRpcs]) !== undefined })
+  const { viaConsensus, reach } = reachingBeacon({ servers: beacons, name: names.consensus, fetch, pace, config, report, network, note: noteBeacon, head: clock.head, oneConnection, allCut: () => { settle() } })
   const lane: Lane = { ...names, viaConsensus, viaExecution: executionFetch(asked) }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
@@ -432,7 +432,6 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const begin = (): void => {
     if (begun || stopped) return
     begun = true
-    reach.tryAgain(fetch) // orivon:floating-ok -- it catches its own failure
     void run(0)
   }
   if (pace.startAfterMs <= 0) begin()

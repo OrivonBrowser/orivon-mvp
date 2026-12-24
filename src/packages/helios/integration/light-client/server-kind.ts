@@ -7,6 +7,12 @@ export interface Answered {
   readonly text: string
 }
 
+/** How one request went: the endpoints that gave a success, passing or not, and what `note` last heard of each. */
+export interface Went {
+  readonly answered: ReadonlySet<string>
+  readonly ended: ReadonlyMap<string, string | undefined>
+}
+
 /** What sets one kind of server apart from another: what is asked of an endpoint, what counts as an answer and how long it is waited on. */
 export interface ServerKind {
   /** The address asked on `endpoint` for a request the light client made to `url`. */
@@ -20,7 +26,7 @@ export interface ServerKind {
    *
    * These answers are large and these servers limited, so a hedge is held to more: none while the endpoint asked has begun to
    * answer, to one that says it is asked too often, or to one already hedging another request; and once an endpoint begins a
-   * good answer the others still silent are dropped.
+   * good answer the others still silent are dropped (one that `cuts` calls short is good only once it is read).
    */
   readonly silence?: { readonly asideMs: number }
   /**
@@ -31,10 +37,14 @@ export interface ServerKind {
   readonly cuts?: { readonly short: (url: string) => boolean, readonly forMs: number }
   /** Whether `next` takes the place of `previous` as the answer returned when every endpoint fails; the later one always does when absent. */
   readonly replaces?: (previous: Answered, next: Answered) => boolean
-  /** Whether an answer that did not pass is still good enough that asking everybody again would gain nothing. */
-  readonly settled?: (answer: Answered) => boolean
-  /** Hears the answer about to be returned for `url`, and which endpoints answered this request with a success, before the caller does. */
-  readonly served?: (url: string, answer: Answered, answered: ReadonlySet<string>) => Promise<void>
+  /** Hears a request before anything is asked for it. */
+  readonly asked?: () => void
+  /** Whether an answer that did not pass can be used when nothing better comes. */
+  readonly usable?: (answer: Answered) => boolean
+  /** Whether such an answer is used now rather than everybody asked again, from how this request went. It may wait for an endpoint still to be heard. */
+  readonly enough?: (went: Went, signal: AbortSignal) => Promise<boolean>
+  /** Hears the answer about to be returned for `url`, and how the request went, before the caller does. */
+  readonly served?: (url: string, answer: Answered, went: Went) => Promise<void>
   /** An endpoint that says it is asked too often, with no other giving a success, is waited for and asked again (`rate-limited.ts`). */
   readonly waitsOutRateLimits?: boolean
   /** The error when no endpoint answered and none said why. */

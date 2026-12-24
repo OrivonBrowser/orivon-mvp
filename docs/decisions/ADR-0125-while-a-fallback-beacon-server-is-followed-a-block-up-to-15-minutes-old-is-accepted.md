@@ -15,10 +15,10 @@ fallback's other answers: its finality branch is a proof against the block it at
 
 ## Decision
 
-1. **While the answer handed to Helios is a fallback's finality update older than 48 s, Helios's clock is held at the
-   moment that update was signed.** Helios's `Date.now` is already wrapped for a computer whose clock is off; its timers
-   run on the monotonic clock, so a held wall clock stalls none. The hold only moves forward, and a fresh answer, or any
-   answer of the first server, ends it. The clock is one for the host process: while a light client of another
+1. **While the answer handed to Helios is a fallback's finality update, Helios's clock is held at the moment that update was
+   signed**, or at the one before it until the new block has arrived. Helios's `Date.now` is already wrapped for a computer
+   whose clock is off; its timers run on the monotonic clock, so a held wall clock stalls none. Any answer of the first
+   server ends the hold. The clock is one for the host process: while a light client of another
    route follows the chain by Helios's own rule, the hold does not apply, and the held one fails as it would without it.
 2. **The block may be at most 15 minutes old**, counted by the servers' time (this computer's clock and the lead they
    gave; before the first hold they are asked, and with no agreeing answer nothing is held) from the slot of the block the
@@ -29,7 +29,12 @@ fallback's other answers: its finality branch is a proof against the block it at
 4. **A person who names their own beacon server keeps the 60 s rule**: they have no fallbacks.
 5. **A lead main has measured for the checkpoint starts in the host**, so a clock set wrong does not cost the first
    poll; the host's own measurements replace it.
-6. **Settings, a `.eth` error page and the bug report say how old the block is.**
+6. **A fallback's update older than 48 s is used only while the first server gives none**: its connection is refused, its
+   name is not found, it fails a second try after an error or a rate limit, or it has been silent for its full time (5 s
+   on a direct connection) in a request of its own. That request is made again every 30 s and lasts 15 s, so a server that
+   is only slow is heard within three polls and followed from then on. A silent one costs a start those 5 s once, most of
+   them beside the rest of the sync.
+7. **Settings, a `.eth` error page and the bug report say how old the block is.**
 
 ## Alternatives considered
 

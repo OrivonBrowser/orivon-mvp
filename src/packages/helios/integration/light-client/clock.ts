@@ -196,29 +196,34 @@ export interface ClockHold {
  * apart, so a hold applies only while no other client of the build needs the true time. Gnosis Chain's build is told apart by its own frames and never reads it.
  */
 let hold: ClockHold & { readonly owner: object } | undefined
-/** Until when each client counts as following its chain by Helios's own rule. */
-const following = new Map<object, number>()
+/** Until when each client needs the true time: it follows its chain by Helios's own rule, or is starting. */
+const claims = new Map<object, number>()
 
-/** Holds the clock of Ethereum's Helios, and nothing else's, at `next.at`: it never tells a time later than the true one, and lets itself go at `next.until`. `undefined` lets go of `owner`'s own hold. */
+/**
+ * Holds the clock of Ethereum's Helios, and nothing else's, at `next.at`: it never tells a time later than the true one, and lets itself go at `next.until`. `undefined` lets go of `owner`'s own hold.
+ * A client that holds no longer needs the true time, so it stands in no other's way; the claim of a client that never holds is not touched.
+ */
 export function holdHeliosClock (next: ClockHold | undefined, owner: object): void {
-  if (next !== undefined) hold = { ...next, owner }
-  else if (hold?.owner === owner) hold = undefined
+  if (next !== undefined) {
+    hold = { ...next, owner }
+    claims.delete(owner)
+  } else if (hold?.owner === owner) hold = undefined
 }
 
-/** Helios is to judge what `owner` follows at the true time, until `until`: another's hold does not apply meanwhile. */
+/** Helios is to judge what `owner` is given at the true time, until `until`: another's hold does not apply meanwhile. */
 export function heliosClockWanted (owner: object, until: number): void {
-  following.set(owner, until)
+  claims.set(owner, until)
 }
 
 /** `owner` runs no more: neither a hold of its own nor its need of the true time is left. */
 export function leaveHeliosClock (owner: object): void {
   holdHeliosClock(undefined, owner)
-  following.delete(owner)
+  claims.delete(owner)
 }
 
 /** Whether somebody other than the hold's owner needs the true time. */
 function wantedByAnother (owner: object, chain: number): boolean {
-  for (const [other, until] of following) if (other !== owner && chain < until) return true
+  for (const [other, until] of claims) if (other !== owner && chain < until) return true
   return false
 }
 
@@ -228,9 +233,10 @@ function ethereumTime (real: number): number {
   return hold !== undefined && chain < hold.until && !wantedByAnother(hold.owner, chain) ? Math.min(chain, hold.at) : chain
 }
 
-/** Whether Ethereum's Helios is being told a time earlier than the chain's, by `owner`'s hold where one is named. */
-export function heliosClockHeld (owner?: object): boolean {
-  return (owner === undefined || hold?.owner === owner) && ethereumTime(trueNow()) !== correctedNow()
+/** Whether Ethereum's Helios is being told a time earlier than the chain's. */
+export function heliosClockHeld (): boolean {
+  const real = trueNow()
+  return ethereumTime(real) !== real + leads.ethereum
 }
 
 /** This computer's time with the lead of `network`'s chain added where one is known: what a server's dates are judged by. Never the held time. */
@@ -305,6 +311,6 @@ export function resetHeliosClock (): void {
   leads.gnosis = 0
   pinned = undefined
   hold = undefined
-  following.clear()
+  claims.clear()
   seenWall = 0
 }

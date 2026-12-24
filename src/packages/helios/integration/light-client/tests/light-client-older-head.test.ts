@@ -39,7 +39,7 @@ describe('startHeliosLightClient -- while only a fallback beacon server answers'
   /** The first beacon server refuses and the fallback's update attests a block five minutes old; every server tells the true time. */
   const answers = async (url: string, init?: RequestInit): Promise<Response> => {
     if (init?.method === 'OPTIONS') return new Response(null, { status: 204, headers: { date: new Date(Date.now()).toUTCString() } })
-    if (new URL(url).origin === FIRST) throw new Error('connect ECONNREFUSED')
+    if (new URL(url).origin === FIRST) throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
     const slot = Math.floor((Date.now() - 5 * 60_000 - GENESIS_MS) / 12_000)
     return new Response(JSON.stringify({ data: { signature_slot: String(slot + 1), attested_header: { beacon: { slot: String(slot) } }, finality_branch: [] } }), { headers: { 'content-type': 'application/json' } })
   }
