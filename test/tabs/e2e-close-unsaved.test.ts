@@ -39,7 +39,7 @@ async function serve (): Promise<string> {
 /** The shell, with the driver kept from answering any page's dialog: Electron answers beforeunload itself. */
 async function launch (options?: Parameters<typeof launchShell>[0]): ReturnType<typeof launchShell> {
   const shell = await launchShell(options)
-  shell.app.on('window', (page) => { page.on('dialog', () => {}) })
+  shell.app.context().on('dialog', () => {})
   return shell
 }
 
