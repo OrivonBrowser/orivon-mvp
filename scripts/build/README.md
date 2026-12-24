@@ -16,5 +16,5 @@ reaches that the build key does not cover.
 | `fetch-bundled-extensions.mjs` | Fetches the extensions a new profile starts with (`resources/default-profile/bundled-extensions.json`), each a pinned release asset checked against its sha256, and unpacks each into a folder beside its file |
 | `pinned.mjs` | What the two fetch steps share: the check of a file against its pin, the whole-or-nothing write, and what `--required` does with a failure |
 | `build-nym-tunnel.mjs` | Builds the Nym tunnel module (`vendor/nym-smolmix/`): clones the pinned Nym tag into a cache outside the repository, applies the patches, fetches the pinned `wasm-bindgen` and `wasm-pack` (sha256 checked) and runs `wasm-pack build`. A developer step that needs rustup, never run by `npm install`; prints the `files` entries of `resources/nym-tunnel/nym-tunnel.json` |
-| `shim-package.ts` | Where the build and the unit tests find the Node shim, the package `@orivon/shim`: its alias table and the transforms its TypeScript needs |
+| `shim-package.ts` | Where the build and the unit tests find the Node shim, the package `orivon-shim`: its alias table and the transforms its TypeScript needs |
 | `build-commit.ts` | The commit a build is made from, for the report page: `git rev-parse --short=12 HEAD`, `-dirty` when the tree has changes, `unknown` when git cannot say |

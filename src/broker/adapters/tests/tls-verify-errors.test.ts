@@ -6,7 +6,7 @@ import { connect, createServer } from 'node:tls'
 import type { Server } from 'node:tls'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { isVerificationCode, verificationError } from '@orivon/shim/net/tls-verify-errors.js'
+import { isVerificationCode, verificationError } from 'orivon-shim/net/tls-verify-errors.js'
 import { generateSelfSignedFixture, generateTlsFixture } from './tls-adapter.test-helpers.js'
 
 /** Node 24 appends a hint naming its own --use-system-ca flag to some codes; the shim leaves it out. */

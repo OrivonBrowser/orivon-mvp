@@ -16,7 +16,7 @@ import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
-import { shimTsconfigRaw } from '@orivon/shim'
+import { shimTsconfigRaw } from 'orivon-shim'
 import esbuild from 'esbuild'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -48,7 +48,7 @@ const FIRST = `window.__first = (() => {
 })()`
 
 // Bundled into the page as an app's bundler would put the shim's `buffer` module there.
-const SHIM_ENTRY = `import shimModule, { Buffer as ShimBuffer } from '@orivon/shim/polyfills/buffer.js'
+const SHIM_ENTRY = `import shimModule, { Buffer as ShimBuffer } from 'orivon-shim/polyfills/buffer.js'
 const PageBuffer = (window as unknown as { Buffer?: typeof ShimBuffer }).Buffer
 ;(window as unknown as { __identity: unknown }).__identity = typeof PageBuffer !== 'function' ? null : {
   same: ShimBuffer === PageBuffer,

@@ -20,7 +20,7 @@ import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../suppo
 import { bundleForApp, serveApp } from './pinned-app.js'
 import type { NewerMembersApi } from './wasix-newer-members-entry.js'
 
-const SHIM = '../../node_modules/@orivon/shim/src/shim/wasix/'
+const SHIM = '../../node_modules/orivon-shim/src/shim/wasix/'
 const PROGRAMS = fileURLToPath(new URL(`${SHIM}programs/`, import.meta.url))
 const GROUP = '239.7.7.9'
 const PORTS = '1024-65535'

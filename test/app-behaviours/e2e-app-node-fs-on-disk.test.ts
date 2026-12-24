@@ -43,7 +43,7 @@ function find (folder: string, name: string): string | undefined {
 beforeAll(async () => {
   const launched = await launchShell()
   app = launched.app
-  const shim = dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json'))
+  const shim = dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json'))
   const files = {
     '/index.html': new TextEncoder().encode(`<!doctype html><title>${TITLE}</title><body><script src="/app.js"></script></body>`),
     '/app.js': await entry('./node-fs-disk-entry.ts', 'iife'),

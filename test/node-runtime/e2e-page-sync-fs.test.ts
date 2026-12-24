@@ -30,7 +30,7 @@ const MANIFEST: Manifest = {
 
 /** Whether the installed shim has a page's `openSync`: its support table says `partial` of one that only a Worker has. */
 function pageHasOpenSync (): boolean {
-  const path = createRequire(import.meta.url).resolve('@orivon/shim/support.json')
+  const path = createRequire(import.meta.url).resolve('orivon-shim/support.json')
   const table = JSON.parse(readFileSync(path, 'utf8')) as { modules: Array<{ runtime: string, name: string, rows: Array<{ level: string, members: string[] }> }> }
   const row = table.modules.find((entry) => entry.runtime === 'node' && entry.name === 'fs')?.rows.find((entry) => entry.members.includes('openSync'))
   if (row === undefined) throw new Error('the shim\'s support table has no row for fs.openSync')

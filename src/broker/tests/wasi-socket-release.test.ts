@@ -6,12 +6,12 @@
 // shim through its package.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import type { IpSocketAddress, SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
-import type { OutputStream } from '@orivon/shim/wasi-p2/io.js'
-import { socketInterfaces } from '@orivon/shim/wasi-p2/sockets.js'
-import type { TcpSocket } from '@orivon/shim/wasi-p2/tcp.js'
-import { createOrivonClient } from '@orivon/shim/worker/orivon-client.js'
-import { type OrivonServer, serveOrivon } from '@orivon/shim/worker/orivon-server.js'
+import type { IpSocketAddress, SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
+import type { OutputStream } from 'orivon-shim/wasi-p2/io.js'
+import { socketInterfaces } from 'orivon-shim/wasi-p2/sockets.js'
+import type { TcpSocket } from 'orivon-shim/wasi-p2/tcp.js'
+import { createOrivonClient } from 'orivon-shim/worker/orivon-client.js'
+import { type OrivonServer, serveOrivon } from 'orivon-shim/worker/orivon-server.js'
 import type { Broker, CreateBrokerOptions, DialedSocket } from '../broker-contracts.js'
 import { APP, brokerWithConnectGrant, okSocket } from './index.test-helpers.js'
 

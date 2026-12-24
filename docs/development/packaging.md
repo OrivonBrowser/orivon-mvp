@@ -1005,7 +1005,7 @@ embedded as text or bytes by the bundler (`@a16z/helios` and `undici` embed thei
 library files come in as `?raw` imports), or copied into `out/` by the build. A builtin a library asks for lazily
 stays a `require` call where it asks (`build.commonjsOptions.ignore` in the main build holds `node:sqlite`, which
 undici loads only when its SQLite cache store is made), so a host does not load it at start. The Node shim is the
-package `@orivon/shim`, a `devDependency` like the rest, and the packages it stands on are its own dependencies.
+package `orivon-shim`, a `devDependency` like the rest, and the packages it stands on are its own dependencies.
 
 The builds write their JavaScript in ASCII alone, with every other character escaped: V8 keeps a source text at one byte
 a character only while it has nothing outside Latin-1, and the main bundle loads at every start
@@ -1064,7 +1064,7 @@ A bundled package's folder is not in the package, so its licence text travels in
 set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTICES.txt` from it.
 `extraResources` copies that file beside `app.asar`, and `files` keeps it out of `app.asar` so it is not there twice.
 
-- **The shim's Worker runtime** is one prebuilt string ([`src/shim/worker/runtime.generated.json`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/runtime.generated.json) of `@orivon/shim`), so
+- **The shim's Worker runtime** is one prebuilt string ([`src/shim/worker/runtime.generated.json`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/runtime.generated.json) of `orivon-shim`), so
   the plugin sees one module for it. The file's `packages` field lists the package folders inside it, which the
   generator writes from the bundler's metafile; the plugin finds each by its names, from the shim's folder, as Node
   does, since an install lays the shim's dependencies out its own way. It adds them, and a package that is not
