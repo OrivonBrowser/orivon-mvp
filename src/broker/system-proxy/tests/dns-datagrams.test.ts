@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Datagram } from '../../../contracts/index.js'
 import type { NamesOverHttps } from '../way.js'
-import { MAX_QUESTIONS, dnsOnlySocket } from '../dns-datagrams.js'
+import { MAX_QUESTIONS } from '../../route/dns-questions.js'
+import { dnsOnlySocket } from '../dns-datagrams.js'
 
 const ANSWER = [0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0]
 const question = (id: number): Uint8Array => new Uint8Array([id, 7, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 97, 0, 0, 16, 0, 1])

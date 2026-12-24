@@ -33,6 +33,8 @@ export interface Socks5FixtureOptions {
   readonly preferAuth?: boolean
   /** Answer UDP ASSOCIATE with "command not supported". */
   readonly noUdp?: boolean
+  /** Reach the real address for a CONNECT by a name `names` does not map, resolved by this computer: for a live run only. */
+  readonly reachNames?: boolean
   /** Answer UDP ASSOCIATE with the unspecified address, meaning "where you reached me". */
   readonly unspecifiedRelay?: boolean
   /** Answer a CONNECT or drop a datagram that no entry of `names` maps with "host unreachable", instead of reaching the real address; the request is still recorded. */
@@ -52,6 +54,8 @@ export interface Socks5Fixture {
   readonly requests: Socks5Request[]
   /** Every datagram forwarded for a client, as `"name:port"`. */
   readonly datagrams: string[]
+  /** How many UDP ASSOCIATE requests `noUdp` turned away. */
+  readonly refusedAssociates: () => number
   close: () => Promise<void>
 }
 
@@ -151,6 +155,7 @@ function closeRelay (relay: DgramSocket): void {
 export async function startSocks5Fixture (options: Socks5FixtureOptions = {}): Promise<Socks5Fixture> {
   const requests: Socks5Request[] = []
   const datagrams: string[] = []
+  let refused = 0
   const names = options.names ?? {}
   const sockets = new Set<Socket>()
   const relays = new Set<DgramSocket>()
@@ -199,7 +204,7 @@ export async function startSocks5Fixture (options: Socks5FixtureOptions = {}): P
       record('connect')
       const code = options.connectReplies?.[`${destination.host}:${String(destination.port)}`] ?? options.connectReply
       if (code !== undefined) { socket.write(reply(code)); socket.end(); return }
-      const target = names[`${destination.host}:${String(destination.port)}`] ?? (destination.type === 'domain' || options.refuseUnmapped === true ? undefined : { host: destination.host, port: destination.port })
+      const target = names[`${destination.host}:${String(destination.port)}`] ?? ((destination.type === 'domain' && options.reachNames !== true) || options.refuseUnmapped === true ? undefined : { host: destination.host, port: destination.port })
       if (target === undefined) { socket.write(reply(0x04)); socket.end(); return }
       const upstream = netConnect(target)
       sockets.add(upstream)
@@ -218,7 +223,7 @@ export async function startSocks5Fixture (options: Socks5FixtureOptions = {}): P
       return
     }
 
-    if (head[1] !== 0x03 || options.noUdp === true) { socket.write(reply(0x07)); socket.end(); return }
+    if (head[1] !== 0x03 || options.noUdp === true) { if (head[1] === 0x03) refused += 1; socket.write(reply(0x07)); socket.end(); return }
     record('associate')
     const relay = createSocket('udp4')
     relays.add(relay)
@@ -254,6 +259,7 @@ export async function startSocks5Fixture (options: Socks5FixtureOptions = {}): P
     port,
     requests,
     datagrams,
+    refusedAssociates: () => refused,
     close: async () => {
       for (const open of sockets) open.destroy()
       for (const open of relays) closeRelay(open)
