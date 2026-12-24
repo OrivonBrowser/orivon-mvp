@@ -19,9 +19,8 @@ import type { NodeHosting } from '../../../../main/integrations/node-hosting.js'
 import { pairedNamesOf, listSites } from '../../../../main/preinstalled/listed.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { startPreinstalls } from '../../../../main/preinstalled/start.js'
-import { PREINSTALLED_SITES } from '../../../../main/preinstalled/sites.js'
 import { PUBLISHER } from '../../../../main/preinstalled/tests/site-fixture.js'
-import { PREINSTALLED_PACKETS } from '../../../preinstalled.js'
+import { PREINSTALLED_PACKETS, PREINSTALLED_SITES } from '../../../preinstalled.js'
 import {
   ETHEREUM_CODE, ETHFS_ADDRESS, ETHFS_CODE, ETHFS_DECLARATION, ETHFS_DECLARATION_ID, ETHFS_ICON_PATH, ETHFS_NAME, ETHFS_NODE_DECLARATION, ETHFS_NODE_ENTRY, ETHFS_NODE_ID, ETHFS_NODE_ROW_ID,
   ETHFS_NODE_SCRIPT_PATH, ETHFS_ORIGIN, ETHFS_PACKAGE, ETHFS_PACKAGE_INFO, ETHFS_ROW_ID, ETHFS_SCRIPT_PATH, PLAN_CODE

@@ -1,6 +1,6 @@
 # `resources/preinstalled-sites/`: the files of the sites this build adds at a profile's first start
 
-**What lives here.** One folder for each site `src/main/preinstalled/sites.ts` lists, holding the files as the site published them (its
+**What lives here.** One folder for each site `src/packages/preinstalled.ts` lists, holding the files as the site published them (its
 `.well-known/orivon.json` and every file the manifest lists, and `.well-known/orivon-ddoc.json` when the site publishes one). The main build reads
 a folder, fails when its files do not hash to the list's `bundleHash` or a listed id is not declared in its manifest, and writes the files the
 install reads to the packet store beside the main build, `out/main/packets/site-<folder>/` (`scripts/build/bundles/preinstalled-sites-bundle.ts`), where a run reads them back and checks them
