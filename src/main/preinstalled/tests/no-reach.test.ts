@@ -37,13 +37,16 @@ function fieldsOf (text: string, name: string): string[] {
 }
 
 describe('the pre-install of the sites a build lists cannot be asked for from outside', () => {
-  it('is started by one file of the browser, the one with the install\'s own parts, and imported by two others that start nothing', () => {
+  it('is started by one file of the browser, the one with the install\'s own parts, and imported by two others that start nothing; the list of what the build carries takes the type of a site alone', () => {
     const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/broker', 'src/contracts', 'src/packages'].flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(500)
     const importers = files.filter((path) => !path.startsWith('src/main/preinstalled/') && /from '[^']*\/preinstalled\//.test(readFileSync(join(ROOT, path), 'utf8')))
-    expect(importers).toEqual([CARRY_WIRING, WIRING, SEED_WIRING])
+    const list = 'src/packages/preinstalled.ts'
+    expect(importers).toEqual([CARRY_WIRING, WIRING, SEED_WIRING, list])
+    expect(readFileSync(join(ROOT, list), 'utf8')).not.toMatch(/^(?:import|export) (?!type )[^\n]*\/preinstalled\//m)
     // One of the others takes the carry's inputs and nothing that starts, runs or lists a pre-install, and that module imports nothing of its folder.
     const fromFolder = (path: string): string[] => [...readFileSync(join(ROOT, path), 'utf8').matchAll(/from '[^']*\/preinstalled\/([^']+)'/g)].map((match) => match[1] ?? '')
+    expect(fromFolder(list)).toEqual(['sites.js'])
     expect(fromFolder(CARRY_WIRING)).toEqual(['carry-inputs.js'])
     expect(readFileSync(join(ROOT, 'src/main/preinstalled/carry-inputs.ts'), 'utf8')).not.toMatch(/from '\.\//)
     // The third takes the seed and nothing else of the folder, and the seed imports nothing that starts, runs, retries or launches a pre-install.

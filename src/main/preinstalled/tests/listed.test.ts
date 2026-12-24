@@ -153,7 +153,7 @@ describe('the list a spec hands a test build', () => {
   it('lists the packets of the build with no seam, and the vendored sites only when the seam asks', async () => {
     const packet: PacketListing = { name: 'compiled', address: 'compiled.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
     vi.resetModules()
-    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet] }))
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet], PREINSTALLED_SITES }))
     vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
     const seamed = await import('../listed.js')
     const bare = seamed.listedSites({})
@@ -169,7 +169,7 @@ describe('the list a spec hands a test build', () => {
   it('vouches for the build\'s packets, unless the test build asks for every check', async () => {
     const packet: PacketListing = { name: 'compiled', address: 'compiled.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
     vi.resetModules()
-    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet] }))
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet], PREINSTALLED_SITES }))
     vi.doMock('../embedded.js', () => ({ embeddedPackets: () => [{ store: 'compiled', bundleHash: `sha256:${'c'.repeat(64)}`, namespaces: [], look: NO_LOOK }, { store, bundleHash: `sha256:${'d'.repeat(64)}`, namespaces: [], look: NO_LOOK, declarations: [] }] }))
     vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
     const seamed = await import('../listed.js')
@@ -191,7 +191,7 @@ describe('the list a spec hands a test build', () => {
     const site = { site: { address: 'vendored.orivon.eth', folder: 'vendored', ids: ['trade'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'site') }
     const file = join(folder, 'list.json')
     vi.resetModules()
-    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet] }))
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet], PREINSTALLED_SITES }))
     vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
     const seamed = await import('../listed.js')
     writeFileSync(file, JSON.stringify({ sites: [site] }))
@@ -212,7 +212,7 @@ describe('the list a spec hands a test build', () => {
     const entry = (name: string) => ({ site: { address: `${name}.orivon.eth`, folder: name, ids: ['other'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'swapped') })
     const file = join(folder, 'list.json')
     vi.resetModules()
-    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [compiled('first'), compiled('middle'), compiled('last')] }))
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [compiled('first'), compiled('middle'), compiled('last')], PREINSTALLED_SITES }))
     vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
     const seamed = await import('../listed.js')
     writeFileSync(file, JSON.stringify({ swap: [entry('middle'), entry('unlisted')] }))
@@ -236,7 +236,7 @@ describe('the list a spec hands a test build', () => {
     const entry = (name: string) => ({ site: { address: `${name}.orivon.eth`, folder: name, ids: ['other'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'swapped') })
     const file = join(folder, 'list.json')
     vi.resetModules()
-    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [compiled('first'), compiled('middle'), compiled('last')] }))
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [compiled('first'), compiled('middle'), compiled('last')], PREINSTALLED_SITES }))
     vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
     const seamed = await import('../listed.js')
     const listed = (): ReadonlyArray<{ folder: string, ids: readonly string[] }> => seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file }).packets.map((each) => ({ folder: each.site.folder, ids: each.site.ids }))
@@ -262,7 +262,7 @@ describe('the list a spec hands a test build', () => {
     const entry = { site: { address: 'fixture.orivon.eth', folder: 'fixture', ids: ['trade'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'packet') }
     const file = join(folder, 'list.json')
     vi.resetModules()
-    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet] }))
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [packet], PREINSTALLED_SITES }))
     vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
     const seamed = await import('../listed.js')
     writeFileSync(file, JSON.stringify({ alsoPackets: [entry] }))
