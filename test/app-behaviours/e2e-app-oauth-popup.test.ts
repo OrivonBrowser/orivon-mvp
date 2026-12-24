@@ -151,8 +151,12 @@ it('[app:oauth-popup-allowed-provider-answers-opener] an installed app\'s popup 
   await answerAndRead(shell, 'Open')
   expect(await waitFor(async () => (await direct(view)).length === 1), 'the app heard the provider').toBe(true)
   expect(await direct(view)).toEqual([{ from: provider.origin, code: CODE }])
-  // Closed, so the next open of the same window name makes a window of its own.
-  await shell.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows().forEach((win) => { if (win.getTitle().startsWith('direct - ')) win.close() }) })
+  // Closed, so the next open of the same window name makes a window of its own. The window has its title a moment after its page loads.
+  const closed = async (): Promise<boolean> => {
+    await shell.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows().forEach((win) => { if (win.getTitle().startsWith('direct - ')) win.close() }) })
+    return !shell.windows().some((page) => page.url().startsWith(`${provider.origin}/direct`))
+  }
+  expect(await waitFor(closed), 'the popup is gone').toBe(true)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:oauth-popup-refused-reaches-nothing] an installed app\'s popup to a provider that is refused fetches nothing and answers nothing', async () => {
