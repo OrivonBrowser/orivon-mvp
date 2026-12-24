@@ -63,6 +63,9 @@ export class VerifierStore {
   /** The ids of the sites the integrations are handed: kept across a clear of cached data, ended by the Delete that retires a site's partition. */
   readonly siteIds: SiteIds
 
+  /** Called with the name of each site a Delete forgot, for whoever holds a copy of what is kept of it here. */
+  onSiteForgotten: ((name: string) => void) | undefined
+
   /** The directory in the profile everything this keeps is in. */
   get directory (): string {
     return this.dir
@@ -80,7 +83,10 @@ export class VerifierStore {
     this.codePartitions.onRetire = (principal, profile) => { this.siteIds.end(principal, profile) }
     this.codePartitions.onForgotten = (principal) => {
       const origin = originOfKeeper(principal)
-      if (origin !== undefined && URL.canParse(origin)) this.forgetProvedName(new URL(origin).hostname)
+      if (origin === undefined || !URL.canParse(origin)) return
+      const { hostname } = new URL(origin)
+      this.forgetProvedName(hostname)
+      this.onSiteForgotten?.(hostname)
     }
   }
 

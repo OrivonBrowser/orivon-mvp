@@ -245,7 +245,11 @@ const { choiceOf, stampedChoiceOf } = createStampedChoice({
 const choiceFieldsOf = (origin: string): HostLoadChoice => choices === undefined ? {} : hostFieldsOf(choiceOf(origin))
 
 export function verifierStore (): VerifierStore {
-  store ??= new VerifierStore(join(app.getPath('userData'), 'verifier'))
+  if (store === undefined) {
+    store = new VerifierStore(join(app.getPath('userData'), 'verifier'))
+    // A running host holds its own copy of what a name was last proved as; one that is asleep reads the file when it starts.
+    store.onSiteForgotten = (host) => { supervisor?.request({ kind: 'name-forget', host }).catch(() => {}) } // orivon:floating-ok -- no host, nothing to forget
+  }
   return store
 }
 
