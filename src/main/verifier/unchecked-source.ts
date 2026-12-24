@@ -13,6 +13,8 @@ import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import { askAboutUncheckedSource } from '../consent/unchecked-source-prompt.js'
 import type { HeldRow, UncheckedSourceFacts } from '../consent/unchecked-source-prompt.js'
 import type { SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
+import { servingIntegrationOf } from './claimed-page.js'
+import { usedBy } from './held-code-grants.js'
 import type { HeldGrantSource } from './held-code-grants.js'
 import { heldWordsOf } from './held-words.js'
 import type { HeldWords, HeldWordsDeps } from './held-words.js'
@@ -47,6 +49,12 @@ export interface UseAnswer {
   readonly dropped: readonly HeldRow[]
 }
 
+/** What the person switched on in one question: the capabilities, and the groups of each standard code. */
+export interface GivenGrants {
+  readonly capabilities: readonly CapabilityKind[]
+  readonly codes: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
+}
+
 export interface UncheckedSource {
   /** The transports over which a load of `origin` from a source nothing can check is held: it holds a broad grant that has not been confirmed over that transport. None when it holds no such grant. */
   readonly holds: (origin: string) => readonly HeldTransport[]
@@ -58,6 +66,11 @@ export interface UncheckedSource {
    * A grant given while this is false is recorded as given under a checked load, which the hold then asks about once an integration the cap binds serves the page.
    */
   readonly lowers: (origin: string, row: string) => Promise<boolean | undefined>
+  /**
+   * Confirms the broad grants among `given`, which the person just gave on a page the integration `row` served unchecked (`uncheckedRowShown`), for loads over https while that
+   * integration serves the site. Every other transport, another integration's page and a grant given any other way stay asked about.
+   */
+  readonly confirmGiven: (origin: string, row: string, given: GivenGrants) => Promise<void>
   /** The host held a load and says so: asks, in a tab showing the site, unless that is being done or the person just said Not now to a file. */
   readonly held: (notice: Omit<SourceHeldNotice, 'type'>) => Promise<void>
   /**
@@ -134,14 +147,17 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
     refresh(origin).catch((error: unknown) => { console.error('[verifier] could not read the grants of a site:', error) })
   }, 'claims')
 
+  /** What the person confirmed for a load of `origin` over `transport` by whoever serves it now: a confirmation held to an integration's row ends when another serves the scheme. */
+  const confirmedNow = (origin: string, transport: HeldTransport): readonly string[] => choices.confirmedGrants(origin, transport, servingIntegrationOf(origin)?.row)
+
   const unconfirmed = (origin: string, transport: HeldTransport): BroadGrant[] => {
-    const confirmed = choices.confirmedGrants(origin, transport)
+    const confirmed = confirmedNow(origin, transport)
     return (broad.get(origin) ?? []).filter(({ key }) => !confirmed.includes(key))
   }
 
   const unconfirmedOthers = (origin: string, transport: HeldTransport): ReadonlyArray<{ readonly row: HeldRow, readonly kind: HeldGrantSource }> => {
     if (kinds.length === 0) return []
-    const confirmed = choices.confirmedGrants(origin, transport)
+    const confirmed = confirmedNow(origin, transport)
     return othersOf(origin, transport).filter(({ row }) => !confirmed.includes(row.key))
   }
 
@@ -231,6 +247,13 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   return {
     heldAtUse,
     askAtUse,
+    confirmGiven: async (origin, row, given) => {
+      // Read first: a look at the grants still under way would drop a confirmation of one it has not seen.
+      await refresh(origin)
+      const own = (broad.get(origin) ?? []).filter(({ capability }) => given.capabilities.includes(capability)).map(({ key }) => key)
+      const others = othersOf(origin, 'https').map(({ row: held }) => held.key).filter((key) => given.codes.some(({ code, groups }) => usedBy([code], groups)(key)))
+      choices.confirmGrants(origin, [...own, ...others], 'https', row)
+    },
     lowers: async (origin, row) => {
       const cap = deps.protocolCap
       const binds = cap?.bindsAt(origin, row)
