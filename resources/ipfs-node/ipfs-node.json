@@ -1,12 +1,12 @@
 {
-  "cid": "bafybeibkk5ojx26a4yiwodjfa54iiwlyn6ecsy2v7kwd5q3asxziflkkby",
+  "cid": "bafybeicotqhbhuli3psvk7kupxeqklhjn4hchgrfllndavvcchhlncfl54",
   "name": "ipfs-node",
   "files": [
-    { "name": "ipfs-node.js", "bytes": 1029470, "sha256": "65e491baed9cf5cc523159007bc5f095bcb3fe1220edf09bab8ac6bc5b4607de" },
-    { "name": "ipfs-node.core.wasm", "bytes": 16366137, "sha256": "73f6e8900a1cb9afbd31eb1c1340a46c8f60be4f33bd45256786ae9b6d060371" },
+    { "name": "ipfs-node.js", "bytes": 1024529, "sha256": "f5390ea3e86c1c42751522e30b5ce5bda63943caecf41a372ff26ab0a39524f7" },
+    { "name": "ipfs-node.core.wasm", "bytes": 14659352, "sha256": "da6a8feb992dd8f8b1170276cd5e983205af52123529a84fb60a93edfcf9ae3d" },
     { "name": "ipfs-node.core2.wasm", "bytes": 4034, "sha256": "0951f6f06ceb2f8eeaf08cb8795d9c0d736c7ddbd0f59de907a7445cb74f4b44" },
-    { "name": "ipfs-node.core3.wasm", "bytes": 1731, "sha256": "9f41ab2d3dd7205c7e11485e6dabf12283ea21a0e41e98c5c87491b8829c6043" },
-    { "name": "ipfs-node.core4.wasm", "bytes": 697, "sha256": "b2af96affe99d9933542ab583edce875939e92459b5796c61e2c6d029ba84cec" },
+    { "name": "ipfs-node.core3.wasm", "bytes": 1731, "sha256": "f71670eab690b1bcd350829ed34a99c3e665df0dfe1083c00c11e9b6e4882db3" },
+    { "name": "ipfs-node.core4.wasm", "bytes": 697, "sha256": "a385cb5aa6df1a74cffa452371a9ca948c95b694a9fde03d0af67e1bc6040cfc" },
     { "name": "LICENSE-MIT", "bytes": 1082, "sha256": "4d43d56a52c3d8589952406bc48733ec49b36e2b53c31f506d36502d9ca8bc57" },
     { "name": "LICENSE-APACHE", "bytes": 9010, "sha256": "fc42cd60b58eaad23773716b9889fd66f5386ebe5717e90772cd04a51dfb08ce" }
   ]

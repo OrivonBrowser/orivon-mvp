@@ -138,16 +138,16 @@ export async function waitForBundledExtension (child, output, deadline, pollMs =
 }
 
 /**
- * Starts `executable` the way a person's click does, on the profile folder given, with a DevTools port Chromium picks and
- * no sound; `env` is laid over this process's environment, and `args` after the switches this adds.
+ * Starts `executable` the way a person's click does, on the profile folder given (the app's own without one), with a
+ * DevTools port Chromium picks and no sound; `env` is laid over this process's environment, and `args` after the switches this adds.
  * @param {string} executable
- * @param {{ profile: string, env?: Record<string, string>, args?: string[] }} options
+ * @param {{ profile?: string, env?: Record<string, string>, args?: string[] }} options
  * @returns {{ child: import('node:child_process').ChildProcess, output: () => string }} `output` is everything the app has printed so far
  */
 export function launchPackaged (executable, { profile, env = {}, args = [] }) {
   const childEnv = { ...process.env, ...env }
   delete childEnv.ELECTRON_RUN_AS_NODE
-  const switches = [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--alsa-output-device=null', ...args]
+  const switches = [...(profile === undefined ? [] : [`--user-data-dir=${profile}`]), '--remote-debugging-port=0', '--alsa-output-device=null', ...args]
   const child = spawn(executable, switches, { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' })
   let log = ''
   child.stdout.on('data', (chunk) => { log += chunk })

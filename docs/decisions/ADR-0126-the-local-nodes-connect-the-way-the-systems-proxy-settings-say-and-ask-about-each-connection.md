@@ -84,7 +84,7 @@ and the nodes alike.
   answers may differ each time and show nothing. The settings are also read as each node starts without a proxy.
 - Where the settings are read slowly, a proxy that comes ends the connections of a node twice: when Chromium's answer shows it, and when
   the read says what the settings are, since an exception may have been edited in between.
-- The IPFS node's own resolver may ask `1.1.1.1`, through the proxy and in plain text, for a host a peer's record names, whatever it is.
+- The IPFS node resolves no name by itself (`d-0848`): a host a peer's record names is looked up as any other name of the node's.
 
 ## Reversibility
 
