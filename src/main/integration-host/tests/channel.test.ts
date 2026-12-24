@@ -423,7 +423,7 @@ describe('the calls the integration is handed at once', () => {
     expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
   })
 
-  it('counts the calls waiting in main among the 24 an other call may have in flight, and refuses past them as limit', async () => {
+  it('counts the calls waiting in main among the 56 an other call may have in flight, and refuses past them as limit', async () => {
     const r = rig()
     await fill(r)
     const waiting = []

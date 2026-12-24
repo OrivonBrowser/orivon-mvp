@@ -4,7 +4,7 @@
 // `claim`, which that name's answers write instead: a spec sets one that claims to be proven, to see what the browser tells a site of it. NAMES_0_2 also defines setRecord: this resolver refuses an argument the module's vectors call
 // invalid and declines every other change; with `fixtureAcceptsAnyChange` it declines every change and refuses none, so it fails the tests an install runs. A name that starts with `slow-` waits `window.fixtureDelayMs` first (records.js sets it; none by default) and,
 // when records.js sets `fixtureHold`, until the spec calls `window.releaseSlow()` with the host seam's `call`. With `fixtureSerial` the resolver answers one
-// call at a time, in the order the calls arrived. The names asked, in the order they arrived, and the keys of the context each call was handed are kept,
+// call at a time, in the order the calls arrived; `fixtureAtOnce` is the number of calls it tells the browser it answers at once. The names asked, in the order they arrived, and the keys of the context each call was handed are kept,
 // for a spec to read with the same seam. NAMES_PAY_0_1 defines payTo: the account a name is paid to on a coin comes from `fixtureAccounts` (name -> { coin type -> text }),
 // null for a name or a coin the table lacks, and the text is written as the table has it, whatever form that is. The (name, coin type) pairs it was asked are kept, and so are
 // the keys of the context of each payTo call. A spec replaces the table while the page runs with `window.setFixtureAccounts(next)`; a payTo of a `slow-` name waits as a
@@ -109,4 +109,4 @@ const payTo = async (context, name, coinType) => {
 }
 
 const functionsOf = (code) => code === 'NAMES_0_2' ? { resolve, setRecord } : code === 'NAMES_PAY_0_1' ? { payTo } : { resolve }
-for (const code of codes) window.orivonIntegration.provide(code, functionsOf(code))
+for (const code of codes) window.orivonIntegration.provide(code, functionsOf(code), window.fixtureAtOnce === undefined ? undefined : { atOnce: window.fixtureAtOnce })

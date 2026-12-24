@@ -19,7 +19,7 @@ import { createNamedReads } from './named-reads.js'
 import { createNodeReader, createReadBackReader } from './node-reader.js'
 import { createAnnounced } from './announce.js'
 import { createPublishNotes } from './publish-notes.js'
-import { createProvided } from './provided.js'
+import { CALLS_AT_ONCE, createProvided } from './provided.js'
 import { createPublishOps } from './publish.js'
 import { KEPT_NAMES, createSiteNames } from './site-names.js'
 import { siteLetGo, withdrawnUnder } from './let-go.js'
@@ -304,9 +304,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     unsent: host.unsent
   })
   const provided = createProvided({ reads: createReads({ reader }, mounts), keeps, imports, named: namedReads, announced, copies, notes, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
-  host.provide('IPFS_0_1', provided.IPFS_0_1)
-  host.provide('IPFS_0_2', provided.IPFS_0_2)
-  host.provide('IPFS_0_3', provided.IPFS_0_3)
+  host.provide('IPFS_0_1', provided.IPFS_0_1, { atOnce: CALLS_AT_ONCE })
+  host.provide('IPFS_0_2', provided.IPFS_0_2, { atOnce: CALLS_AT_ONCE })
+  host.provide('IPFS_0_3', provided.IPFS_0_3, { atOnce: CALLS_AT_ONCE })
   // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
   // A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
   const forget = createForget({ keeps, reader, kept, copies, pending: lists(PENDING_FORGETS), counted: (spaces) => { notes.owing({ spaces }) }, before: async (space) => await withdrawnUnder(publishOps, space), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })
