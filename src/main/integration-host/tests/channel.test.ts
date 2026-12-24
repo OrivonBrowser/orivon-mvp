@@ -288,13 +288,6 @@ describe('a call to the integration', () => {
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
   })
 
-  it('hands an integration the 48 reads of the computer\'s sites at once, none held in main where its deadline would run unsent', async () => {
-    const r = rig()
-    for (let index = 0; index < 48; index++) offer(r)
-    await settle()
-    expect(callsOf(r.sent)).toHaveLength(48)
-  })
-
   it('keeps the other eight of its 64 places for the calls that serve a page the person opened, and no more than 64 in all', async () => {
     const r = rig()
     for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) offer(r)

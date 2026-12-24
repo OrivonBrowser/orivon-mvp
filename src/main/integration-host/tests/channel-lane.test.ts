@@ -103,3 +103,10 @@ describe('the window of calls an integration is handed at once', () => {
     expect(posted).toEqual(['a'])
   })
 })
+
+it('hands an integration the 48 reads of the computer\'s sites at once, none held in main where its deadline would run unsent', () => {
+  const window = createPostingWindow()
+  let posted = 0
+  for (let index = 0; index < 48; index++) window.turn(undefined).start(() => { posted += 1 }, () => {})
+  expect(posted).toBe(48)
+})
