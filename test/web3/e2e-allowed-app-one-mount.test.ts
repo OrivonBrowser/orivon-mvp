@@ -22,9 +22,12 @@ const HELD = 'later.bin'
 /** The mounts the answer may start: the app's own load, and the reads made beside it that no page asked for (its manifest, its caching). */
 const MOUNTS_AFTER_THE_ANSWER = 4
 
+/** What the page was granted, asked by a script of its own: a call from the test's own code is no page's, and is refused. */
+const READ_GRANTS = "window.readGrants = async () => await window.orivon.app.grants().then((all) => 'granted:' + all.map((grant) => grant.capability).join(), (error) => 'rejected:' + String(error && error.code))"
+
 const files = (): Record<string, string> => ({
   'index.html': `<!doctype html><meta charset="utf-8"><title>One mount app</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>One mount app${SCRIPTS.map((path) => `<script src="${path}"></script>`).join('')}</body>`,
-  ...Object.fromEntries(SCRIPTS.map((path, index) => [path, `(window.__ran = window.__ran || []).push(${String(index)})`])),
+  ...Object.fromEntries(SCRIPTS.map((path, index) => [path, `(window.__ran = window.__ran || []).push(${String(index)})${index === 0 ? `\n${READ_GRANTS}` : ''}`])),
   [HELD]: 'a file the page asks for later',
   '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'allowed.app.one.mount', name: 'One mount app', version: '1.0.0', entry: 'index.html', assets: [...SCRIPTS, HELD], capabilities: { net: { tcp: { connect: ['*:*'] } } } })
 })
@@ -58,8 +61,8 @@ it('[app:allowed-app-files-come-from-one-mount] reads every file of an app just 
       await answerQuestion(running, 'Grant all')
       const isAnotherDocument = async (): Promise<boolean> => (await pageValue(running, `https://${NAME}/`, 'window.__website === undefined')) === true
       check('the page loads again as the app, and runs every script', await waitFor(async () => await isAnotherDocument() && await ran(), 90_000))
-      const held = await pageValue(running, `https://${NAME}/`, 'window.orivon.app.grants().then((all) => JSON.stringify(all))')
-      check(`it holds what was allowed (${String(held)})`, String(held).includes('tcp.connect'))
+      const held = async (): Promise<unknown> => await pageValue(running, `https://${NAME}/`, 'window.readGrants()')
+      check(`it holds what was allowed (${String(await held())})`, await waitFor(async () => (await held()) === 'granted:tcp.connect', 20_000))
       check('its files are not kept yet, so each was read from the site', pinOf(running, `https://${NAME}`) === undefined)
       const after = mounts() - before
       check(`the app's ${String(SCRIPTS.length + 1)} files came from no more than ${String(MOUNTS_AFTER_THE_ANSWER)} mounts (its root was read ${String(after)} times, in ${String(Date.now() - answeredAt)} ms)`, after <= MOUNTS_AFTER_THE_ANSWER)
