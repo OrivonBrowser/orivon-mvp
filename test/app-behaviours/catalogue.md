@@ -251,6 +251,11 @@ the row back; the porting skill keeps both sides.
 | `node-fs-lists-kinds-without-a-call-per-name` | `readdir` with `withFileTypes` names every entry of a folder, ones another program made included, each with its kind, without a call for each name | Apps that browse folders | none | [`e2e-app-node-fs-on-disk`](e2e-app-node-fs-on-disk.test.ts) |
 | `node-fs-rmdir-dates-and-modes-on-the-disk` | `rmdir` refuses with `ENOTEMPTY`, `ENOTDIR` and `ENOENT`, and `utimes` and `chmod` are what `stat` of the disk and of the app both say, from a page, its synchronous calls, a thread and a fork | Apps that keep files | none | [`e2e-app-node-fs-on-disk`](e2e-app-node-fs-on-disk.test.ts) |
 | `node-fs-dates-and-modes-after-a-reload-and-another-write` | Dates and modes set by an app are kept over a reload, and a later write by another program gives back the disk's dates | Apps that keep files | none | [`e2e-app-node-fs-on-disk`](e2e-app-node-fs-on-disk.test.ts) |
+| `node-fs-picked-folder-watch` | `fs.watch`, recursive or not, and `watchFile` hear what another program creates, edits, replaces and deletes in a picked folder | Editors and file managers | none | [`e2e-app-node-fs-picked`](e2e-app-node-fs-picked.test.ts) |
+| `node-fs-picked-own-write-heard-once` | An app's own write of a picked file is heard no more often than another program's | Editors that reload on change | none | [`e2e-app-node-fs-picked`](e2e-app-node-fs-picked.test.ts) |
+| `node-fs-picked-folder-in-a-thread-and-a-fork` | A thread and a forked child given a picked path read, write, list and watch it | Apps that index or convert files in a worker | none | [`e2e-app-node-fs-picked`](e2e-app-node-fs-picked.test.ts) |
+| `node-fs-rename-under-an-open-file` | An open file goes on reading and writing after its folder is renamed or another file takes its name | Editors, databases | none | [`e2e-app-node-fs-picked`](e2e-app-node-fs-picked.test.ts) |
+| `node-fs-picked-watch-ends-when-the-pick-is-taken-back` | Taking a pick back ends its watches with an error | Editors and file managers | none | [`e2e-app-node-fs-picked`](e2e-app-node-fs-picked.test.ts) |
 
 ## The page on an app's origin
 
