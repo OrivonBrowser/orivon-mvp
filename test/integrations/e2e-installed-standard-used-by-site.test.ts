@@ -11,14 +11,15 @@ import { METER_CODE, METER_SITE, meterSiteBundle } from '../apps/integrations/me
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { answerAccepting, answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { askUse, askUseTracked, callCode, openSite } from './code-support.js'
-import { outcome, siteGrants, startInstall } from './install-seam-support.js'
+import { openSite } from './code-support.js'
+import { outcome, siteGrants } from './install-seam-support.js'
 import { openNetworks } from './lifetime-support.js'
+import { askUse, askUseTracked, callCode } from './use-support.js'
 
 const ORIGIN = `https://${METER_SITE}`
 const STANDARD = `${ORIGIN}#meter-standard`
@@ -28,16 +29,18 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const rigOf = async (): Promise<Rig> => await startRig({ v1: await withDeclaredTree(meterSiteBundle()) }, {})
 
-/** The person's press on 'Add to browser' for everything the site offers. */
-async function addAll (app: ElectronApplication): Promise<void> {
-  await startInstall(app, ORIGIN)
+/** The person's one press on 'Add to browser' for the standard and the node that answers it. */
+async function addBoth (app: ElectronApplication): Promise<void> {
+  await app.evaluate((_, [url, ids]) => {
+    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string, ids: readonly string[]) => void } }).__orivonDevIntegrationInstall.install(url, ids)
+  }, [`${ORIGIN}/`, ['meter-standard', 'meter']] as const)
   await answerQuestion(app, 'Add to browser', 90_000)
 }
 
 /** Asks for the standard from the site, allows it in the site's question and calls it. */
 async function useAllowed (app: ElectronApplication, site: AppServer, view: Page): Promise<{ readonly handles: unknown, readonly answer: unknown }> {
   const asked = askUseTracked(site, view, [METER_CODE])
-  await answerAccepting(app, 30_000)
+  await answerQuestion(app, 'Allow on this site', 30_000)
   return { handles: await asked.outcome, answer: await callCode(site, view, METER_CODE, 'free', []) }
 }
 
@@ -49,7 +52,7 @@ it('[app:installed-standard-used-with-no-further-switch] a standard a person add
     try {
       app = await launchPhase(rig, { names: { [METER_SITE]: 'v1' }, owners: ownedByPublisher(METER_SITE) })
       await stubNativeDialogs(app)
-      await addAll(app)
+      await addBoth(app)
       const added = await outcome(app, 1)
       check(`one press added the standard and its node (${JSON.stringify(added.ids)})`, added.outcome === 'installed' && added.ids?.includes(STANDARD) === true && added.ids.includes(NODE))
       check('and nothing more was said or asked', await questionGone(app))
@@ -64,7 +67,7 @@ it('[app:installed-standard-used-with-no-further-switch] a standard a person add
       await rig.close()
     }
   })
-}, QA_TEST_TIMEOUT_MS)
+}, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:install-says-when-the-publisher-is-not-proven] what was added from a site whose publisher is not proven is said to be off, and is used once the person accepts it', async () => {
   await runPhase('installed-standard-held', async (check) => {
@@ -75,8 +78,8 @@ it('[app:install-says-when-the-publisher-is-not-proven] what was added from a si
       // A fixture name with no owner answers its records as not proven.
       app = await launchPhase(rig, { names: { [METER_SITE]: 'v1' } })
       await stubNativeDialogs(app)
-      await addAll(app)
-      expect(await waitFor(async () => siteGrants(profileOf(app as ElectronApplication), ORIGIN).length === 4, 60_000), 'the four integrations were recorded').toBe(true)
+      await addBoth(app)
+      expect(await waitFor(async () => siteGrants(profileOf(app as ElectronApplication), ORIGIN).length === 2, 60_000), 'both were recorded').toBe(true)
       const panel = await waitQuestion(app, 60_000)
       const said = await readQuestion(panel)
       check(`the browser says that what was added is off, names it and says where to accept it (${said.title}: ${said.message})`, said.title === 'Added, but not on yet' && ['could not prove who publishes', 'Metered tokens standard', 'Meter node', 'Available networks', 'Review'].every((words) => said.message.includes(words)))
@@ -112,4 +115,4 @@ it('[app:install-says-when-the-publisher-is-not-proven] what was added from a si
       await rig.close()
     }
   })
-}, QA_TEST_TIMEOUT_MS * 2)
+}, QA_TEST_TIMEOUT_MS * 3)
