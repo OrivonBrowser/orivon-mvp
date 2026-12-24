@@ -7,9 +7,10 @@
 import { ipcMain, type WebContents } from 'electron'
 import { X11_SETTING, x11VulkanOffer, x11VulkanReading } from '../graphics/x11-vulkan-runner.js'
 import { restartOrivon } from '../launch/relaunch.js'
-import { configureSiteNotifications, notificationDecisions, setNotificationsBlockedCheck } from '../sessions/permission-gate.js'
+import { configureSiteNotifications, notificationDecisions, notificationState, setNotificationsBlockedCheck } from '../sessions/permission-gate.js'
 import { createNotificationFocus } from '../sessions/notification-focus.js'
 import { NOTIFICATION_FOCUS_CHANNEL } from '../channels.js'
+import { registerNotificationState } from '../sessions/notification-state-ipc.js'
 import { registerPermissionQueryIpc } from '../sessions/permission-query-ipc.js'
 import { siteAsks } from '../sessions/site-asks.js'
 import { createWakeLockAsker } from '../sessions/wake-lock-asker.js'
@@ -83,6 +84,7 @@ export const installSitePermissions: ShellInstaller = {
     })
     siteAsks.add(createWakeLockAsker({ isTab: (contents) => services.windows.findTab(contents) !== null }))
     configureSiteNotifications({ isPrivate: services.isPrivate })
+    registerNotificationState({ ipc: ipcMain, asks: siteAsks, isTab: (contents) => services.windows.findTab(contents) !== null, state: notificationState })
     const focusTab = createNotificationFocus<WebContents>({
       topTabUrl: (sender) => services.windows.findTab(sender) === null ? null : sender.getURL(),
       allowed: (origin) => notificationDecisions().get(origin) === 'allow',
