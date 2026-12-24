@@ -63,8 +63,14 @@ actually bound.
 (`family-bind.ts`). Loopback needs two anyway, and an IPv4 peer then keeps its IPv4 address. One
 handle holds both and counts once against the socket limit.
 
+**The process's limit of open files** (`descriptor-limit.ts`) is read once, when the broker is built: `/proc` on
+Linux, `process.report` on macOS (no higher than the 10,240 the system gives a process), the C runtime's 8,192 on Windows.
+
 **A datagram with its own `ttl` is sent alone** (`udp-hop-limit.ts`): the option is per socket
 and read when the packet leaves, after Node's address lookup and any queue.
+
+**Multicast** (`udp-multicast.ts`) only calls the system: which group, card and destination are allowed is
+decided above it.
 
 **Clean closes.** `destroySocket`'s drain deadline and the reason a file's `destroy` has none:
 `CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `node-fs-adapter.ts`'s `openFile` doc.

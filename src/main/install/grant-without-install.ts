@@ -154,7 +154,7 @@ export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin
     // its own baseline (no curves / unlimited quota / the default socket
     // count) must never be substituted in and compared -- that would read
     // as "widened" for a kind this origin was never asked about at all.
-    const NET_KINDS: readonly CapabilityKind[] = ['tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'udp.send', 'https.connect']
+    const NET_KINDS: readonly CapabilityKind[] = ['tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'udp.send', 'udp.discovery', 'https.connect']
     const heldId = Object.hasOwn(held, 'id')
     const heldFs = Object.hasOwn(held, 'fs')
     const heldNet = NET_KINDS.some((kind) => Object.hasOwn(held, kind))

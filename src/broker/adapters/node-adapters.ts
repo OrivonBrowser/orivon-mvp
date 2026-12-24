@@ -149,6 +149,28 @@ export const DIAL_TIMEOUT_MS = 30_000
  */
 export const DIAL_STAGGER_MS = 250
 
+/** A TCP connection to `address`, leaving from `localPort` when the app chose one. */
+export function openTcp (address: string, port: number, localPort: number | undefined): Socket {
+  return netConnect(localPort === undefined ? { host: address, port } : { host: address, port, localPort })
+}
+
+/**
+ * The refusal for a chosen `localPort` the system will not give: held at bind
+ * time, or (`EADDRNOTAVAIL` from the connect) already joined to that very
+ * destination. Undefined for every other failure.
+ */
+export function portInUse (error: unknown, localPort: number | undefined): Error | undefined {
+  if (localPort === undefined) return undefined
+  const { code, syscall } = error as NodeJS.ErrnoException
+  if (code !== 'EADDRINUSE' && !(code === 'EADDRNOTAVAIL' && syscall === 'connect')) return undefined
+  return fail('limit', 'the chosen port is in use', undefined, 'EADDRINUSE')
+}
+
+/** What a race over several addresses reports when one of them found the chosen port taken (./staggered-dial.ts). */
+export function isPortRefusal (error: unknown): boolean {
+  return isOrivonErrorLike(error) && error.code === 'limit'
+}
+
 /**
  * One dial attempt. `readable`/`writable` are real WHATWG streams
  * (./socket-streams.ts's own hand-written adapter, not `node:stream`'s
@@ -159,9 +181,9 @@ export const DIAL_STAGGER_MS = 250
  * relays `readable`'s bytes over a MessageChannelMain port instead; see
  * ../transport/ipc.ts).
  */
-function dialOne (address: string, port: number, signal: AbortSignal): Promise<DialedSocket> {
+function dialOne (address: string, port: number, signal: AbortSignal, localPort?: number): Promise<DialedSocket> {
   return new Promise((resolve, reject) => {
-    const socket = netConnect({ host: address, port })
+    const socket = openTcp(address, port, localPort)
     const onAbort = (): void => {
       socket.destroy()
       reject(fail('revoked', 'the dial was abandoned'))
@@ -177,7 +199,7 @@ function dialOne (address: string, port: number, signal: AbortSignal): Promise<D
       // shaped like an OrivonError (isOrivonErrorLike passes those through
       // unchanged). Matching resolveHost's pattern just above: the errno
       // survives as platformCode, the raw string does not.
-      reject(fail('unreachable', `could not connect to ${address}:${port}`, undefined, error.code))
+      reject(portInUse(error, localPort) ?? fail('unreachable', `could not connect to ${address}:${port}`, undefined, error.code))
     })
     socket.once('connect', () => {
       settle()
@@ -201,11 +223,12 @@ function dialOne (address: string, port: number, signal: AbortSignal): Promise<D
  * every DIAL_STAGGER_MS or as soon as one fails), first success wins, all
  * bounded by one DIAL_TIMEOUT_MS. See README.md's Design notes for why.
  */
-export const dialTcp: Dial = async (addresses, port, signal) => await raceAddresses(
+export const dialTcp: Dial = async (addresses, port, signal, localPort) => await raceAddresses(
   addresses,
-  (address, attemptSignal) => dialOne(address, port, attemptSignal),
+  (address, attemptSignal) => dialOne(address, port, attemptSignal, localPort),
   {
     signal,
+    preferred: isPortRefusal,
     deadlineMs: DIAL_TIMEOUT_MS,
     staggerMs: DIAL_STAGGER_MS,
     timeoutError: () => fail('timeout', `connecting to port ${String(port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
@@ -272,7 +295,8 @@ export async function bindTcpServer (
   scope: BindScope,
   serverOptions: ServerOpts = {},
   family: IpFamily = 'ipv4',
-  ownsIpv4?: OwnsIpv4
+  ownsIpv4?: OwnsIpv4,
+  chosen?: string
 ): Promise<{ readonly servers: readonly Server[], readonly address: Pick<AddressInfo, 'address' | 'port'> }> {
   const { sockets, address, port } = await bindFamilies<Server>({
     ranges,
@@ -280,11 +304,12 @@ export async function bindTcpServer (
     scope,
     signal,
     ownsIpv4,
+    address: chosen,
     // Elsewhere the runtime listens with an address reuse that lets 127.0.0.1 be taken beside 0.0.0.0.
     anyKeepsLoopback: process.platform === 'linux',
-    open: async (at, chosen) => {
+    open: async (at, port) => {
       const server = createServer(serverOptions)
-      await listenOne(server, chosen, at)
+      await listenOne(server, port, at)
       return server
     },
     close: closeServer
@@ -319,6 +344,31 @@ export function resetIncoming (socket: Socket): void {
 }
 
 /**
+ * A reset the peer sees as an RST, for a TCP connection that may carry TLS.
+ * `resetAndDestroy()` on the TLS socket throws `ERR_INVALID_HANDLE_TYPE`, since
+ * its handle is the TLS layer and not the TCP one, so the RST goes through the
+ * raw socket that owns the TCP handle.
+ *
+ * The TLS socket is destroyed only once the raw one has closed: destroying it in
+ * the same turn as the reset crashed the process natively (measured, Node 24),
+ * the TLS layer using a handle the reset had just closed.
+ */
+export function resetConnection (raw: Socket, socket?: Socket): void {
+  const wasDestroyed = raw.destroyed
+  resetIncoming(raw)
+  if (socket === undefined) return
+  // `raw.closed` cannot tell: it is already true here, with the handle's close still to come.
+  if (wasDestroyed) setImmediate(() => { socket.destroy() })
+  else raw.once('close', () => { socket.destroy() })
+}
+
+/** `destroySocket` for a TLS connection, whose abrupt reasons need the raw socket under it. */
+export async function destroySecureSocket (raw: Socket, socket: Socket, reason: CloseReason): Promise<void> {
+  if (reason === 'revoked' || reason === 'aborted') { resetConnection(raw, socket); return }
+  await destroySocket(socket, reason)
+}
+
+/**
  * A raw connection that waits carries no listener at all until a read
  * hands it to `wrapAccepted`, whose own `socketReadable`/`socketWritable`
  * attach theirs synchronously. Node's rule for `'error'` is to rethrow when
@@ -337,8 +387,8 @@ export function guardWaiting (socket: Socket, onClose: () => void): void {
  * `Listen` over real TCP: `bindTcpServer`'s listener, each connection
  * queued raw for the app's next read.
  */
-export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, family, ownsIpv4) => {
-  const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, family, ownsIpv4)
+export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, family, ownsIpv4, chosen) => {
+  const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, family, ownsIpv4, chosen)
   const accepts = createAcceptQueue<Socket, DialedSocket>(wrapAccepted)
 
   for (const bound of servers) {

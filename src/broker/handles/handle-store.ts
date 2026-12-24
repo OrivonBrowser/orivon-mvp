@@ -15,6 +15,7 @@
 import { LIMITS } from '../../contracts/index.js'
 import type { GrantId, OrivonError, OrivonErrorCode, Pattern } from '../../contracts/index.js'
 import { fail } from '../errors.js'
+import { UNDECLARED_FILES, type FileBound } from './file-pool.js'
 import { CLOSED_ID_MEMORY, endedAs, makeRoom } from './tombstones.js'
 import type { EndedAs } from './tombstones.js'
 import type { SlotWaiter } from './in-flight.js'
@@ -87,6 +88,8 @@ export interface HandleRecord {
   readonly destroy: DestroyResource
   readonly resolveClosed: () => void
   readonly rejectClosed: (error: OrivonError) => void
+  /** Being closed, and refused to the app already (./teardown.ts). */
+  ending: boolean
   /** Set through HandleTable.onUnlink, fired once by closeTree below. */
   unlink: ((reason: CloseReason, code?: OrivonErrorCode) => void) | undefined
 }
@@ -174,12 +177,15 @@ export class OriginTable {
    */
   dropping = false
   inFlight = 0
+  /** Live rows by budget, kept as they are made and unlinked: counting them on every acquisition grows with their number. */
+  readonly #live = { sockets: 0, files: 0, identities: 0, webContexts: 0, embeds: 0 }
   /** Operations waiting for an in-flight slot, oldest first (./in-flight.ts). */
   readonly slotWaiters: SlotWaiter[] = []
 
   /** The ownership check itself. See HandleTable.lookup. */
   record (handleId: string): HandleRecord {
     const record = this.handles.get(handleId)
+    if (record?.ending === true) throw fail('revoked', 'the grant authorising this handle was withdrawn', handleId)
     if (record !== undefined) return record
 
     // EBADF so the shim hands Node code the errno it gets for an fd it closed.
@@ -201,11 +207,11 @@ export class OriginTable {
 
   /** How many file handles this origin holds, for the pool every origin shares. */
   openFiles (): number {
-    return this.#census().files
+    return this.#live.files
   }
 
-  assertCapacity (kind: HandleKind, socketLimit: number = LIMITS.concurrentSockets, filesEverywhere: () => number = () => 0): void {
-    const counts = this.#census()
+  assertCapacity (kind: HandleKind, socketLimit: number = LIMITS.concurrentSockets, files: () => FileBound = () => UNDECLARED_FILES): void {
+    const counts = this.#live
 
     // The app's own declared allowance when the caller knows it, the platform
     // ceiling otherwise -- never above the ceiling, which GrantLedger clamps
@@ -215,12 +221,13 @@ export class OriginTable {
     }
     // Counted however the user authorised it: the userSelected exception is to
     // the revocation cascade, not to the limits. An open fd is an open fd.
-    if (kind === 'file' && counts.files >= LIMITS.concurrentFileHandles) {
-      throw fail('limit', `origin holds ${String(LIMITS.concurrentFileHandles)} file handles`)
-    }
-    // Each open file is a descriptor in the browser's own process, so origins share a pool above what each is sure of.
-    if (kind === 'file' && counts.files >= LIMITS.guaranteedFileHandles && filesEverywhere() >= LIMITS.sharedFileHandles) {
-      throw fail('limit', `every origin together holds ${String(LIMITS.sharedFileHandles)} file handles`)
+    if (kind === 'file') {
+      const { allowance, pool, everywhere } = files()
+      if (counts.files >= allowance) throw fail('limit', `origin holds ${String(allowance)} file handles`, undefined, 'EMFILE')
+      // Each open file is a descriptor in the browser's own process, so origins share a pool above what each is sure of.
+      if (counts.files >= LIMITS.guaranteedFileHandles && everywhere() >= pool) {
+        throw fail('limit', `every origin together holds the ${String(pool)} files the system gives the browser`, undefined, 'EMFILE')
+      }
     }
     if (kind === 'identity' && counts.identities >= MAX_IDENTITY_HANDLES) {
       throw fail('limit', `origin holds ${String(MAX_IDENTITY_HANDLES)} identity handles`)
@@ -289,6 +296,7 @@ export class OriginTable {
       stillCovered,
       children: new Set(),
       operations: new Set(),
+      ending: false,
       unlink: undefined,
       destroy,
       resolveClosed,
@@ -296,6 +304,7 @@ export class OriginTable {
     }
 
     this.handles.set(id, record)
+    this.#live[budgetOf(kind)] += 1
     if (current.by === 'grant') {
       const set = this.byGrant.get(current.grantId) ?? new Set<string>()
       set.add(id)
@@ -336,6 +345,7 @@ export class OriginTable {
       // Deleting here is also the visited check: a socket reachable both
       // through its grant and through its parent is torn down once.
       if (!this.handles.delete(record.entry.id)) continue
+      this.#live[budgetOf(record.entry.kind)] -= 1
       doomed.push(record)
       for (const childId of record.children) {
         const child = this.handles.get(childId)
@@ -424,14 +434,14 @@ export class OriginTable {
   /**
    * What this origin currently holds. Drives the permissions UI.
    *
-   * Picks fields explicitly rather than spreading `#census()`'s own result:
-   * `webContexts` (below) has no slot in `OriginCounts` -- nothing consumes
+   * Picks fields explicitly rather than spreading `#live`:
+   * `webContexts` has no slot in `OriginCounts` -- nothing consumes
    * a public count of it yet (ADR-0019's seven security properties do not
    * ask for one) -- and a bare spread would carry it across silently,
    * invisible to this method's own declared return type.
    */
   counts (): OriginCounts {
-    const live = this.#census()
+    const live = this.#live
     return {
       sockets: live.sockets,
       files: live.files,
@@ -442,28 +452,12 @@ export class OriginTable {
       revokedGrants: this.revokedGrants.size
     }
   }
+}
 
-  /**
-   * One counting pass over this origin's live rows.
-   *
-   * ONE implementation, used by both `counts()` and `assertCapacity()`. They
-   * had a copy each: two answers to "how many sockets does this origin hold"
-   * that had to agree, one of them documented as being the other, and only one
-   * of them enforcing anything.
-   */
-  #census (): { sockets: number, files: number, identities: number, webContexts: number, embeds: number } {
-    let sockets = 0
-    let files = 0
-    let identities = 0
-    let webContexts = 0
-    let embeds = 0
-    for (const record of this.handles.values()) {
-      if (SOCKET_KINDS.has(record.entry.kind)) sockets += 1
-      else if (record.entry.kind === 'file') files += 1
-      else if (record.entry.kind === 'webContext') webContexts += 1
-      else if (record.entry.kind === 'embed') embeds += 1
-      else identities += 1
-    }
-    return { sockets, files, identities, webContexts, embeds }
-  }
+/** Which of an origin's budgets a handle counts against. */
+function budgetOf (kind: HandleKind): 'sockets' | 'files' | 'identities' | 'webContexts' | 'embeds' {
+  if (SOCKET_KINDS.has(kind)) return 'sockets'
+  if (kind === 'file') return 'files'
+  if (kind === 'webContext') return 'webContexts'
+  return kind === 'embed' ? 'embeds' : 'identities'
 }

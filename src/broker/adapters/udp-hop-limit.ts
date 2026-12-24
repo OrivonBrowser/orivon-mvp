@@ -1,5 +1,5 @@
 // One datagram's own hop limit (IPv4 TTL, IPv6 hop limit) on a socket whose
-// setting is per socket, not per packet: `setTTL`. A packet with its own limit
+// setting is per socket, not per packet: `setTTL`, or `setMulticastTTL` for a group. A packet with its own limit
 // is sent ALONE: after every earlier send has reached the system, with later
 // ones held until the usual limit is back. Setting and restoring around the
 // call without that would not hold, since Node looks the address up and libuv
@@ -10,6 +10,7 @@ import type { Socket as DgramSocket } from 'node:dgram'
 import type { Datagram } from '../../contracts/index.js'
 import type { SendOutcome } from '../broker-contracts.js'
 import { errnoOf } from '../errors.js'
+import { isMulticast } from '../policy/discovery.js'
 
 export const MAX_HOP_LIMIT = 255
 
@@ -46,7 +47,7 @@ interface Job {
  * datagram asking for its own is refused there rather than sent with another.
  */
 export function createHopLimitedSend (
-  socket: Pick<DgramSocket, 'setTTL'>,
+  socket: Pick<DgramSocket, 'setTTL' | 'setMulticastTTL'>,
   family: 'ipv4' | 'ipv6',
   send: (datagram: Datagram) => Promise<SendOutcome>,
   usual: () => number = () => usualHopLimit(family),
@@ -74,8 +75,11 @@ export function createHopLimitedSend (
   }
 
   async function withLimit (datagram: Datagram, ttl: number): Promise<SendOutcome> {
+    // A multicast packet has a limit of its own, 1 until it is set.
+    const multicast = isMulticast(datagram.address)
+    const set = (limit: number): void => { if (multicast) socket.setMulticastTTL(limit); else socket.setTTL(limit) }
     try {
-      socket.setTTL(ttl)
+      set(ttl)
     } catch (error) {
       const code = errnoOf(error)
       return code === undefined ? { sent: false, code: 'invalid' } : { sent: false, code: 'invalid', platformCode: code }
@@ -84,8 +88,7 @@ export function createHopLimitedSend (
       return await send(datagram)
     } finally {
       try {
-        restored ??= usual()
-        socket.setTTL(restored)
+        set(multicast ? 1 : (restored ??= usual()))
       } catch {
         // Only a closed socket refuses, and it sends nothing further.
       }

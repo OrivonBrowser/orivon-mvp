@@ -689,7 +689,7 @@ describe('exposeOrivon -- fs.readFileSync (ADR-0016)', () => {
   it('calls ipcRenderer.sendSync, not .invoke, and returns the bytes synchronously on success', () => {
     const target = installViaFakeMainWorld()
     const bytes = new Uint8Array([7, 7, 7])
-    sendSync.mockReturnValue({ id: '', ok: true, result: bytes })
+    sendSync.mockReturnValue({ ticket: 't1', answer: { id: '', ok: true, result: bytes } })
 
     exposeOrivon()
     const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
@@ -697,12 +697,27 @@ describe('exposeOrivon -- fs.readFileSync (ADR-0016)', () => {
 
     expect(result).toBe(bytes)
     expect(invoke).not.toHaveBeenCalled()
-    expect(sendSync).toHaveBeenCalledWith('orivon:control-sync', { op: 'readFile', args: ['/a/b.txt'] })
+    expect(sendSync).toHaveBeenCalledWith('orivon:control-sync', { op: 'readFile', args: ['/a/b.txt'] }, undefined)
+  })
+
+  it('makes a call again with the ticket it is told, shows the last ticket from then on, and gives up on a browser that takes none', () => {
+    const target = installViaFakeMainWorld()
+    const answer = { id: '', ok: true, result: new Uint8Array([1]) }
+    sendSync.mockReturnValueOnce({ ticket: 't1' }).mockReturnValueOnce({ ticket: 't2', answer }).mockReturnValueOnce({ ticket: 't3', answer })
+
+    exposeOrivon()
+    const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
+    orivon.fs.readFileSync('/a')
+    orivon.fs.readFileSync('/b')
+    expect(sendSync.mock.calls.map((args) => [(args[1] as { args: string[] }).args[0], args[2] as unknown]).slice(1)).toEqual([['/a', 't1'], ['/b', 't2']])
+
+    sendSync.mockReturnValue({ ticket: 'never' })
+    expect(() => orivon.fs.readFileSync('/c')).toThrow(expect.objectContaining({ code: 'internal' }))
   })
 
   it('throws an OrivonError-shaped object (not a rejection) on a denial, with no platformCode', () => {
     const target = installViaFakeMainWorld()
-    sendSync.mockReturnValue({ id: '', ok: false, code: 'denied', message: 'fs is not granted to this origin' })
+    sendSync.mockReturnValue({ ticket: 't1', answer: { id: '', ok: false, code: 'denied', message: 'fs is not granted to this origin' } })
 
     exposeOrivon()
     const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
@@ -719,7 +734,7 @@ describe('exposeOrivon -- fs.readFileSync (ADR-0016)', () => {
 
   it('a traversal attempt is refused the same way a legal path succeeds is proven -- as a denial, not a crash or a silent bypass', () => {
     const target = installViaFakeMainWorld()
-    sendSync.mockReturnValue({ id: '', ok: false, code: 'denied', message: "the path is outside this app's files directory" })
+    sendSync.mockReturnValue({ ticket: 't1', answer: { id: '', ok: false, code: 'denied', message: "the path is outside this app's files directory" } })
 
     exposeOrivon()
     const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
@@ -730,13 +745,13 @@ describe('exposeOrivon -- fs.readFileSync (ADR-0016)', () => {
     } catch (e) {
       caught = e
     }
-    expect(sendSync).toHaveBeenCalledWith('orivon:control-sync', { op: 'readFile', args: ['../../../etc/passwd'] })
+    expect(sendSync).toHaveBeenCalledWith('orivon:control-sync', { op: 'readFile', args: ['../../../etc/passwd'] }, expect.anything())
     expect(caught).toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
 
   it('a notFound failure carries the errno as platformCode, matching the async fs.readFile shape', () => {
     const target = installViaFakeMainWorld()
-    sendSync.mockReturnValue({ id: '', ok: false, code: 'notFound', message: 'the filesystem operation failed', platformCode: 'ENOENT' })
+    sendSync.mockReturnValue({ ticket: 't1', answer: { id: '', ok: false, code: 'notFound', message: 'the filesystem operation failed', platformCode: 'ENOENT' } })
 
     exposeOrivon()
     const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }

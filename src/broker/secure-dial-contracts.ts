@@ -7,7 +7,7 @@ import type { FailableTcpSocket } from './handles/handle-contracts.js'
 import type { DialedSocket } from './broker-contracts.js'
 
 /** The TLS options of one `connectSecure` call, already shape-checked at the IPC boundary (./transport/secure-connect-params.ts). */
-export type SecureDialOptions = Omit<SecureConnectOptions, 'host' | 'port'>
+export type SecureDialOptions = Omit<SecureConnectOptions, 'host' | 'port' | 'localPort'>
 
 /**
  * Where one secure dial goes.
@@ -31,6 +31,8 @@ export interface SecureDialTarget {
   readonly host: string
   readonly port: number
   readonly addresses?: readonly string[]
+  /** The port the connection leaves from, when the app chose one. */
+  readonly localPort?: number
 }
 
 /** A dialled secure connection: the plaintext `DialedSocket` plus what its handshake established. */

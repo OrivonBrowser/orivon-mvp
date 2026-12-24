@@ -29,7 +29,10 @@ import { HandleTable } from './handles/handles.js'
 import { errnoOf, fail } from './errors.js'
 import { GrantLedger } from './grants/grant-ledger.js'
 import { createGrantsChangeEmitter } from './grants/grant-events.js'
+import { filePoolFrom } from './handles/file-pool.js'
+import { resourceAllowance } from './policy/resource-pattern.js'
 import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
+import { canonical } from './canonical-origin.js'
 import { isolationKeyFromUrl } from './policy/origin.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
@@ -56,7 +59,10 @@ import type {
 import type { Broker, CreateBrokerOptions } from './broker-contracts.js'
 
 export function createBroker (deps: CreateBrokerOptions): Broker {
-  const handleTable = new HandleTable()
+  const handleTable = new HandleTable({
+    filePool: filePoolFrom(deps.fs.descriptorLimit),
+    openFileAllowance: (origin) => resourceAllowance(grantedPatternsSync(origin, 'resources'), 'openFiles')
+  })
   const ledger = new GrantLedger(deps.ledgerStorage)
   // The picked-path state D-0007 needs, kept apart from `ledger` the same
   // way `ledger` itself is kept apart from `handleTable` -- see
@@ -81,29 +87,11 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     return ledger.manifestFor(key) ?? pinnedManifests.get(key)
   }
 
-  /**
-   * The isolation key, through the one definition of it (policy/origin.ts) --
-   * mirrors HandleTable's own private `#key()` exactly, because this
-   * ledger's map is a SEPARATE table keyed on the same string and has to
-   * agree with it. `https://app.example:443` and `https://app.example` must
-   * land on one grant record, not two with half the capabilities each.
-   *
-   * Reported as 'internal', matching errors.ts: this is a broker fault --
-   * every caller is expected to have already derived a real origin via
-   * `callerKeyFromSenderFrame` (T3) before reaching here -- never an app-visible
-   * denial.
-   */
-  function canonical (origin: string): string {
-    const key = isolationKeyFromUrl(origin)
-    if (key === null) throw fail('internal', 'broker method called with a string that is not an origin')
-    return key
-  }
-
   // orivon.net's three entry points. Lifted to ./capabilities/net.ts once
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
-  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, socketAllowance: socketAllowanceSync })
+  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, onGrantsChanged: grantsChanged.onChange, socketAllowance: socketAllowanceSync })
 
   // orivon.id's two entry points (publicKey, sign) -- built alongside
   // capabilities/net.ts from the start rather than inlined here first, for
@@ -255,6 +243,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       persistError = error
     }
     for (const { grantId } of superseded) await handleTable.revoke(key, grantId)
+    if (superseded.length > 0) grantsChanged.emit(key)
     if (persistError !== undefined) {
       throw fail('internal', 'the version floor could not be persisted', undefined, errnoOf(persistError))
     }
@@ -282,6 +271,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     const superseded = ledger.hydrateFromPinnedManifest(key, manifest)
     pinnedManifests.set(key, manifest)
     for (const { grantId } of superseded) await handleTable.revoke(key, grantId)
+    if (superseded.length > 0) grantsChanged.emit(key)
   }
 
   async function versionFloorFor (origin: string): Promise<string> {

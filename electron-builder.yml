@@ -387,6 +387,7 @@ mac:
   extendInfo:
     NSCameraUsageDescription: A website or app you open in Orivon is asking to use your camera.
     NSMicrophoneUsageDescription: A website or app you open in Orivon is asking to use your microphone.
+    NSLocalNetworkUsageDescription: Sites you allow in Orivon can find and talk to other devices on your local network.
 
 dmg:
   artifactName: ${productName}-${version}-${arch}.${ext}

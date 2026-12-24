@@ -2,6 +2,7 @@
 // world: it takes what it needs from the shared slot (./main-world-errors.ts makes it).
 
 import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
+import type { GroupOptions } from '../../contracts/index.js'
 import type {
   MainWorldBridge, MainWorldDatagram, MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge, OrivonLimits, SurfaceBuilders
 } from './main-world-bridges.js'
@@ -35,6 +36,9 @@ export function installSurfaceSockets (
     let readController: ReadableStreamDefaultController<Uint8Array>
     let writeController: WritableStreamDefaultController
 
+    /** Errors both streams; one already settled stays as it is. */
+    const cut = (error: Error): void => { for (const controller of [readController, writeController]) { try { controller.error(error) } catch { /* already settled */ } } }
+
     const readable = new ReadableStream<Uint8Array>({
       start (controller) {
         readController = controller
@@ -46,14 +50,9 @@ export function installSurfaceSockets (
         })
         s.onReadEnd((code, platformCode?: string) => {
           if (readCancelled) return
-          if (code === undefined) {
-            controller.close()
-          } else {
-            // An abrupt read-end errors BOTH sides, not just this callback's own.
-            const error = toOrivonError(code, platformCode === undefined ? {} : { platformCode })
-            controller.error(error)
-            try { writeController.error(error) } catch { /* already settled */ }
-          }
+          // An abrupt read-end errors BOTH sides, not just this callback's own.
+          if (code === undefined) controller.close()
+          else cut(toOrivonError(code, platformCode === undefined ? {} : { platformCode }))
         })
       },
       cancel () { readCancelled = true },
@@ -77,11 +76,7 @@ export function installSurfaceSockets (
       abort: () => { s.abortWrite() }
     }, new ByteLengthQueuingStrategy({ highWaterMark: limits.writeWindowBytes }))
 
-    s.onFatal((code) => {
-      const error = toOrivonError(code)
-      try { readController.error(error) } catch { /* already settled */ }
-      try { writeController.error(error) } catch { /* already settled */ }
-    })
+    s.onFatal((code) => { cut(toOrivonError(code)) })
 
     return Object.freeze({
       id: s.id, remoteAddress: s.remoteAddress, remotePort: s.remotePort, localAddress: s.localAddress, localPort: s.localPort,
@@ -95,7 +90,9 @@ export function installSurfaceSockets (
         try { writeController.error(toOrivonError('closed')) } catch { /* already settled */ }
       },
       setNoDelay: async (on: boolean) => { await callRevived(s.setNoDelay(on)) },
-      setKeepAlive: async (on: boolean, initialDelayMs?: number) => { await callRevived(s.setKeepAlive(on, initialDelayMs)) }
+      setKeepAlive: async (on: boolean, initialDelayMs?: number) => { await callRevived(s.setKeepAlive(on, initialDelayMs)) },
+      // Not writable.abort(), which waits for the write under way: that never ends while the other side does not read.
+      reset: async () => { readCancelled = true; s.abortWrite(); cut(toOrivonError('reset')) }
     })
   }
 
@@ -207,6 +204,10 @@ export function installSurfaceSockets (
 
     return Object.freeze({
       id: u.id, localAddress: u.localAddress, localPort: u.localPort, datagramTtl: true as const, readable, writable, refusals,
+      joinGroup: async (group: string, options?: GroupOptions) => { await callRevived(u.joinGroup(group, options)) },
+      leaveGroup: async (group: string, options?: GroupOptions) => { await callRevived(u.leaveGroup(group, options)) },
+      setMulticastInterface: async (address: string) => { await callRevived(u.setMulticastInterface(address)) },
+      setMulticastLoopback: async (on: boolean) => { await callRevived(u.setMulticastLoopback(on)) },
       // GETTERS, not values copied once -- README.md's Design notes.
       get droppedInbound () { return droppedInbound },
       get droppedOutbound () { return droppedOutbound },
