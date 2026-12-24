@@ -79,7 +79,7 @@
     "buffer": "^6.0.3",
     "crypto-browserify": "^3.12.1",
     "debug": "4.4.3",
-    "electron": "^44.9.1",
+    "electron": "^44.13.3",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "events": "^3.3.0",
