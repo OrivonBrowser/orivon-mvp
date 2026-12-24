@@ -40,6 +40,7 @@ export type ControlMethod =
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
   | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.resolve' | 'net.cancel' | 'net.localAddresses'
+  | 'net.udpJoinGroup' | 'net.udpLeaveGroup' | 'net.udpMulticastInterface' | 'net.udpMulticastLoopback'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
@@ -62,6 +63,8 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
     method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
     method === 'net.lookup' || method === 'net.resolve' || method === 'net.cancel' || method === 'net.localAddresses' ||
+    method === 'net.udpJoinGroup' || method === 'net.udpLeaveGroup' ||
+    method === 'net.udpMulticastInterface' || method === 'net.udpMulticastLoopback' ||
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
@@ -109,7 +112,7 @@ export interface WebCloseParams { readonly id: string }
 /** `web.setEmbedScript` (ADR-0039). The byte cap is the broker's check (capabilities/embed.ts); the length bound here is shape hygiene against a payload no honest caller sends. */
 export interface WebSetEmbedScriptParams { readonly source: string }
 /** net.connect's payload. net.connectSecure's adds TLS options and has its own validator, ./secure-connect-params.ts. */
-export interface NetConnectParams { readonly host: string, readonly port: number }
+export interface NetConnectParams { readonly host: string, readonly port: number, readonly localPort?: number }
 /**
  * Shared by net.udpBind and net.listen -- both take `{ port }` and an optional
  * `scope` (ADR-0034) and `family`, and
@@ -120,7 +123,7 @@ export interface NetConnectParams { readonly host: string, readonly port: number
  * file where zero is not a shape error. policy/bind.ts decides what it is
  * allowed to resolve to; this only checks it is an integer in range.
  */
-export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily }
+export interface NetUdpBindParams { readonly port: number, readonly scope?: BindScope, readonly family?: IpFamily, readonly address?: string, readonly reuseAddress?: boolean }
 export interface NetCloseParams { readonly id: string }
 /** `net.cancel` (ADR-0071): the id of the page's own pending `net.connect` or `net.connectSecure` request, not a handle id. */
 export interface NetCancelParams { readonly requestId: string }
@@ -215,7 +218,10 @@ export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams
 
 export function isNetUdpBindParams (payload: unknown): payload is NetUdpBindParams {
   if (typeof payload !== 'object' || payload === null) return false
-  const { port, scope, family } = payload as { port?: unknown, scope?: unknown, family?: unknown }
+  const { port, scope, family, address, reuseAddress } = payload as { port?: unknown, scope?: unknown, family?: unknown, address?: unknown, reuseAddress?: unknown }
+  // What an address may be is the broker's to say (../capabilities/chosen-endpoint.ts).
+  if (address !== undefined && typeof address !== 'string') return false
+  if (reuseAddress !== undefined && typeof reuseAddress !== 'boolean') return false
   // `scope` is exactly 'local', 'network' or absent (an explicit `undefined`
   // is absent: it is what a caller that omitted it looks like after a
   // structured clone). Anything else is a shape error, never a default.
@@ -391,7 +397,8 @@ export function isWebSetEmbedScriptParams (payload: unknown): payload is WebSetE
 export function isNetConnectParams (payload: unknown): payload is NetConnectParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { host?: unknown }).host === 'string' &&
-    typeof (payload as { port?: unknown }).port === 'number'
+    typeof (payload as { port?: unknown }).port === 'number' &&
+    ['undefined', 'number'].includes(typeof (payload as { localPort?: unknown }).localPort)
 }
 
 export function isNetSetNoDelayParams (payload: unknown): payload is NetSetNoDelayParams {
@@ -461,10 +468,16 @@ export function envelopeId (value: unknown): string {
     : ''
 }
 
+const ENVELOPE_KEYS: ReadonlySet<string> = new Set(['id', 'method', 'payload', 'timeoutMs'])
+/** Far longer than the ids the page's side makes. */
+const MAX_REQUEST_ID_LENGTH = 128
+
 export function isRequestEnvelope (value: unknown): value is RequestEnvelope<unknown> {
   if (typeof value !== 'object' || value === null) return false
+  // Kept whole while its call waits (./file-calls.ts), so it holds nothing beside its payload that could be large.
+  if (!Object.keys(value).every((key) => ENVELOPE_KEYS.has(key))) return false
   const { id, method, timeoutMs } = value as { id?: unknown, method?: unknown, timeoutMs?: unknown }
-  return typeof id === 'string' && typeof method === 'string' &&
+  return typeof id === 'string' && id.length <= MAX_REQUEST_ID_LENGTH && typeof method === 'string' &&
     typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) &&
     timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS
 }

@@ -64,6 +64,23 @@ describe('udp.send for a routed app', () => {
     expect(deps.proxyConfigured).not.toHaveBeenCalled()
   })
 
+  it('sends nothing that waited for the route to open once udp.send is withdrawn', async () => {
+    const udp = fakeUdp()
+    let open: (() => void) | undefined
+    const { route } = recordedRoute({ udp: async () => { await new Promise<void>((resolve) => { open = resolve }); return udp } })
+    const broker = routedBroker(route, { ...noLocalNetwork(), bind: async () => okUdpSocket() })
+    const socket = await boundSocket(broker)
+    const grant = await broker.grant(APP, 'udp.send', SEND)
+    const waiting = [1, 2].map(async (byte) => await socket.send(datagramTo('peer.example', 6881, [byte])))
+    await vi.waitFor(() => { expect(open).toBeDefined() })
+
+    await broker.revoke(APP, grant.id)
+    open?.()
+
+    expect(await Promise.all(waiting)).toEqual([{ sent: false, code: 'denied' }, { sent: false, code: 'denied' }])
+    expect(udp.sent).toEqual([])
+  })
+
   it('refuses a datagram with its own ttl, which a route cannot carry, and sends one to this machine', async () => {
     const udp = fakeUdp()
     const { route, udpOpened } = recordedRoute({ udp })
@@ -241,5 +258,26 @@ describe('listen and udp.bind for a routed app', () => {
 
     expect(listen).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'network')
     await server.close()
+  })
+})
+
+describe('udp.send for an app that is not routed', () => {
+  it('sends nothing that waited for a name once udp.send is withdrawn', async () => {
+    const rawSend = vi.fn(async () => ({ sent: true } as const))
+    let answer: ((addresses: readonly string[]) => void) | undefined
+    const broker = createBroker(baseDeps({
+      bind: async () => okUdpSocket({ send: rawSend }),
+      resolve: async () => await new Promise<readonly string[]>((resolve) => { answer = resolve })
+    }))
+    const socket = await boundSocket(broker)
+    const grant = await broker.grant(APP, 'udp.send', SEND)
+    const waiting = socket.send(datagramTo('peer.example', 6881))
+    await vi.waitFor(() => { expect(answer).toBeDefined() })
+
+    await broker.revoke(APP, grant.id)
+    answer?.(['93.184.216.34'])
+
+    expect(await waiting).toEqual({ sent: false, code: 'denied' })
+    expect(rawSend).not.toHaveBeenCalled()
   })
 })

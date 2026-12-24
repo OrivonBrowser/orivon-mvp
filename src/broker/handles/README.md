@@ -49,6 +49,13 @@ it needs, so a close or revoke cancels it like a running one.
 The call rejects `'closed'` at once and its slot, or its place in the queue, is free whether or not the work notices:
 `run` stops waiting for the work, which is why an abandoned dial that ignores the abort still frees its slot.
 
+**Many handles are closed over many turns** ([`teardown.ts`](teardown.ts)). An origin may hold a hundred thousand files, and
+closing them in one turn stopped the browser for about three seconds. All of them are refused to the app at once, which is
+what makes a revocation immediate; sockets and files at work close in that same turn, and the idle files follow, some in each.
+
+**Open files have two bounds** ([`file-pool.ts`](file-pool.ts)): what the origin may hold (the safe value, or its
+`resources` grant's number) and what all origins share of the system's descriptor limit.
+
 **Replacing a grant is not revoking it** ([`grant-replacement.ts`](grant-replacement.ts)). A
 wider `app.requestGrant`, or install consent after an update, replaces a capability's one live
 grant, and revoking every handle then reset every connection an app held the moment it asked for

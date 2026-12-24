@@ -8,7 +8,7 @@
 import type { SenderFrameLike } from '../../policy/origin.js'
 import type { PortRegistry } from './port-registry.js'
 import type { PendingDials } from '../pending-dials.js'
-import type { BrokerToRendererMessage, SecureHandshake } from '../../../contracts/index.js'
+import type { BrokerToRendererMessage, SecureHandshake, UdpMulticast } from '../../../contracts/index.js'
 
 /**
  * What `orivon.net.connect` resolves to over CONTROL_CHANNEL. Deliberately
@@ -118,7 +118,7 @@ export type RegisteredSocket =
    * silently does nothing, and a real bug in an app looks exactly like
    * success. Here the caller has to say which kind it is holding.
    */
-  | { readonly kind: 'udp', readonly close: () => Promise<void> }
+  | { readonly kind: 'udp', readonly close: () => Promise<void>, readonly multicast: UdpMulticast }
   /**
    * A `TcpServer` answers `net.close` and nothing else either -- it has no
    * Nagle or keepalive setting of its own (only the sockets it *produces*

@@ -8,6 +8,7 @@
 import type { GrantId, Pattern } from '../../contracts/index.js'
 import { fail } from '../errors.js'
 import { cancelOperation } from './handle-store.js'
+import { closeAllSoon } from './teardown.js'
 import { REVOKED_GRANT_MEMORY, remember } from './tombstones.js'
 import type { HandleRecord, OriginTable } from './handle-store.js'
 import type { HandleTableFault } from './handle-contracts.js'
@@ -42,16 +43,18 @@ export function replaceGrantIn (
   replacement: GrantId,
   patterns: readonly Pattern[],
   coversAll: boolean,
-  onFault: (fault: HandleTableFault) => void
+  onFault: (fault: HandleTableFault) => void,
+  done: () => void
 ): void {
   const ids = table.byGrant.get(replaced)
+  const uncovered: HandleRecord[] = []
   for (const id of Array.from(ids ?? [])) {
     const record = table.handles.get(id)
-    // Absent means a parent's cascade, earlier in this same loop, took it.
     if (record === undefined) continue
     if (stillCovered(table, record, patterns, coversAll)) refile(table, record, replacement)
-    else void table.closeTree(record, 'revoked', onFault).catch((error: unknown) => { console.error('[broker] closing a handle tree failed:', error) })
+    else uncovered.push(record)
   }
+  closeAllSoon(table, uncovered, 'revoked', onFault, done)
 
   if (coversAll) {
     // Anything still in flight under the old grant was authorised by

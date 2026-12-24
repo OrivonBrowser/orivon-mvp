@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LIMITS } from '../../../contracts/index.js'
+import { REVOKED_GRANT_MEMORY } from '../tombstones.js'
 import type { CloseReason } from '../handle-contracts.js'
 import {
   APP,
@@ -528,7 +528,7 @@ describe('a grant stays revoked (the cascade is not a one-shot sweep)', () => {
     }
 
     // An unbounded tombstone set is the memory leak #remember exists to avoid.
-    expect(t.counts(APP).revokedGrants).toBeLessThanOrEqual(LIMITS.concurrentSockets + LIMITS.concurrentFileHandles)
+    expect(t.counts(APP).revokedGrants).toBeLessThanOrEqual(REVOKED_GRANT_MEMORY)
   })
 })
 

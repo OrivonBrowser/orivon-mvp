@@ -28,7 +28,7 @@ import type { CloseReason } from '../handles/handle-contracts.js'
 import type { AcceptedSecureDialed, ListenSecure, SecureListenTls, TlsServerFacts } from '../secure-listen-contracts.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import { probeCredentials } from './credential-probe.js'
-import { bindTcpServer, closeServer, destroySocket, guardWaiting, resetIncoming } from './node-adapters.js'
+import { bindTcpServer, closeServer, destroySecureSocket, guardWaiting, resetConnection, resetIncoming } from './node-adapters.js'
 import { withoutZone } from './family-bind.js'
 import { authorizationErrorOf } from './tls-adapter.js'
 import { toPeerCertificate } from './tls-peer-certificate.js'
@@ -209,39 +209,6 @@ export function handshakeOf (socket: TLSSocket): AcceptedHandshake {
   return authorizationError === undefined ? facts : { ...facts, authorizationError }
 }
 
-/**
- * A reset the peer sees as an RST. `resetAndDestroy()` on the TLS socket
- * throws `ERR_INVALID_HANDLE_TYPE`, since its handle is the TLS layer and not
- * the TCP one, so the RST goes through the raw socket that owns the TCP handle.
- *
- * The TLS socket is destroyed only once the raw one has closed: destroying it in
- * the same turn as the reset crashed the process natively (measured, Node 24),
- * the TLS layer using a handle the reset had just closed.
- */
-function resetConnection (raw: Socket, socket?: TLSSocket): void {
-  const wasDestroyed = raw.destroyed
-  resetIncoming(raw)
-  if (socket === undefined) return
-  // `raw.closed` cannot tell: it is already true here, with the handle's close still to come.
-  if (wasDestroyed) setImmediate(() => { socket.destroy() })
-  else raw.once('close', () => { socket.destroy() })
-}
-
-async function destroyEstablished ({ raw, socket }: Established, reason: CloseReason): Promise<void> {
-  switch (reason) {
-    case 'closed':
-    case 'sessionEnded':
-      // close_notify, the flush and the FIN, with `destroySocket`'s drain deadline.
-      return await destroySocket(socket, reason)
-    case 'revoked':
-    case 'aborted':
-      resetConnection(raw, socket)
-      return
-    case 'failed':
-      socket.destroy()
-  }
-}
-
 function wrapEstablished (connection: Established): AcceptedSecureDialed {
   const { socket, handshake, peer } = connection
   return {
@@ -251,7 +218,7 @@ function wrapEstablished (connection: Established): AcceptedSecureDialed {
     ...handshake,
     setNoDelay: async (on) => { socket.setNoDelay(on) },
     setKeepAlive: async (on, initialDelayMs) => { socket.setKeepAlive(on, initialDelayMs) },
-    destroy: async (reason) => { await destroyEstablished(connection, reason) }
+    destroy: async (reason) => { await destroySecureSocket(connection.raw, socket, reason) }
   }
 }
 
@@ -281,7 +248,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
   const maxPerAddress = tuning.maxPerAddress ?? MAX_PENDING_PER_ADDRESS
   const capsLoopback = tuning.capsLoopback === true
 
-  return async (ranges, signal, scope, tls, family, ownsIpv4) => {
+  return async (ranges, signal, scope, tls, family, ownsIpv4, chosen) => {
     // Before the main thread loads them: what takes longer than the deadline to decrypt never reaches it.
     const probe = await probeCredentials(tls, tuning.credentialMs === undefined ? {} : { deadlineMs: tuning.credentialMs })
     if (!probe.loads) throw credentialsRefusal(tls, { code: probe.code })
@@ -290,7 +257,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     // A boolean, so no handler below keeps `tls`, and with it the key and the passphrase, alive for the listener's life.
     const readCertificateFromHandshake = tls.cert === undefined
     // Paused: a byte read here, before the TLS layer owns the handle, would be one the handshake never sees.
-    const { servers, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true }, family, ownsIpv4)
+    const { servers, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true }, family, ownsIpv4, chosen)
 
     const accepts = createAcceptQueue<Established, AcceptedSecureDialed>(wrapEstablished)
     const waiting: Socket[] = []

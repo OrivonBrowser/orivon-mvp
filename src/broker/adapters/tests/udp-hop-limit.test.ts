@@ -19,15 +19,20 @@ function fake (): { send: (d: Datagram) => Promise<SendOutcome>, log: string[], 
   const log: string[] = []
   const pending: Array<() => void> = []
   let ttl = 64
+  let multicastTtl = 1
   let refuse = false
   const send = createHopLimitedSend(
-    { setTTL: (value) => { if (refuse) throw Object.assign(new Error('x'), { code: 'EBADF' }); ttl = value; return value } },
+    {
+      setTTL: (value) => { if (refuse) throw Object.assign(new Error('x'), { code: 'EBADF' }); ttl = value; return value },
+      setMulticastTTL: (value) => { multicastTtl = value; return value }
+    },
     'ipv4',
     async (d) => await new Promise((resolve) => {
       const name = Buffer.from(d.data).toString()
-      log.push(`start ${name} ${String(ttl)}`)
+      const limit = (): number => d.address.startsWith('224.') ? multicastTtl : ttl
+      log.push(`start ${name} ${String(limit())}`)
       // What the system reads is the setting when the packet leaves, not when it was asked for.
-      pending.push(() => { log.push(`left ${name} ${String(ttl)}`); resolve({ sent: true }) })
+      pending.push(() => { log.push(`left ${name} ${String(limit())}`); resolve({ sent: true }) })
     }),
     () => 64
   )
@@ -55,9 +60,18 @@ describe('createHopLimitedSend', () => {
     expect(await Promise.all(all)).toEqual(Array.from({ length: 5 }, () => ({ sent: true })))
   })
 
+  it('gives a group its own limit, and puts it back to 1', async () => {
+    const socket = fake()
+    const group = (name: string, ttl?: number): Datagram => ({ ...datagram(name, ttl), address: '224.0.0.251' })
+    const all = [socket.send(group('a', 4)), socket.send(group('b'))]
+    for (let i = 0; i < 2; i++) await socket.finish()
+    await Promise.all(all)
+    expect(socket.log.filter((line) => line.startsWith('left'))).toEqual(['left a 4', 'left b 1'])
+  })
+
   it('asks for the usual limit once for the socket, however many limited datagrams it sends', async () => {
     let asked = 0
-    const send = createHopLimitedSend({ setTTL: (value) => value }, 'ipv4', async () => ({ sent: true }), () => { asked += 1; return 64 })
+    const send = createHopLimitedSend({ setTTL: (value) => value, setMulticastTTL: (value) => value }, 'ipv4', async () => ({ sent: true }), () => { asked += 1; return 64 })
     await Promise.all([send(datagram('a', 3)), send(datagram('b', 4)), send(datagram('c', 5))])
     expect(asked).toBe(1)
   })
@@ -76,7 +90,7 @@ describe('createHopLimitedSend', () => {
 describe('a limit on an IPv6 socket on Windows', () => {
   it('is refused by name and sends nothing, since the runtime takes the value and sends the usual one', async () => {
     const sent: string[] = []
-    const send = createHopLimitedSend({ setTTL: (value) => value }, 'ipv6', async (one) => { sent.push(new TextDecoder().decode(one.data)); return { sent: true } }, () => 128, 'win32')
+    const send = createHopLimitedSend({ setTTL: (value) => value, setMulticastTTL: (value) => value }, 'ipv6', async (one) => { sent.push(new TextDecoder().decode(one.data)); return { sent: true } }, () => 128, 'win32')
     expect(await send(datagram('limited', 3))).toEqual({ sent: false, code: 'invalid', platformCode: 'ENOTSUP' })
     expect(await send(datagram('plain'))).toEqual({ sent: true })
     expect(sent).toEqual(['plain'])

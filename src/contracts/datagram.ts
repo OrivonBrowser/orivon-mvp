@@ -82,6 +82,11 @@ export interface GroupOptions {
  * reaches past the local network and is `'denied'`. A group is written without
  * a `%zone`: the card is chosen by `address`, and an app is told no card name.
  *
+ * macOS ASKS THE PERSON TOO, once, whether Orivon as a whole may reach the
+ * local network. Until they allow it a join resolves and nothing arrives, and
+ * a send to a group or to 255.255.255.255 is refused `'unreachable'` on
+ * `UdpSocket.refusals`.
+ *
  * These members are `undefined` in a browser that does not offer them.
  */
 export interface UdpMulticast {

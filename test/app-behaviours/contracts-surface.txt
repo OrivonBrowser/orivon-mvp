@@ -540,8 +540,6 @@ export const DROP_REPORT_MS = 1_000
 export const LIMITS = {
   concurrentSockets: 512,
   defaultConcurrentSockets: 64,
-  concurrentFileHandles: 1024,
-  sharedFileHandles: 4096,
   guaranteedFileHandles: 64,
   maxFileTimeMs: 4_294_967_295_000,
   watchedFolders: 4096,

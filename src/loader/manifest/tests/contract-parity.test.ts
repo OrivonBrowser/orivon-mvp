@@ -36,15 +36,14 @@ type Full<T> = Required<T>
 type FullManifest = Omit<Full<Manifest>, 'capabilities'> & {
   // 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
   // fields, so a kitchen-sink manifest naming them would fail the round-trip
-  // or prove nothing. The loader does not accept 'resources' or 'net.udp.discovery' yet
-  // (scripts/guards/manifest-parity.mjs, DELIBERATELY_DEFERRED).
-  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices' | 'resources'> & {
+  // or prove nothing.
+  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices'> & {
     readonly devices: Omit<Full<DevicesCapability>, 'hid'> & { readonly hid: ReadonlyArray<Full<HidDeviceFilter>> }
     readonly media: Full<MediaCapability>
     readonly trust: Full<TrustCapability>
     readonly net: Omit<Full<NetCapability>, 'tcp' | 'udp' | 'https'> & {
       readonly tcp: Full<TcpCapability>
-      readonly udp: Omit<Full<UdpCapability>, 'discovery'>
+      readonly udp: Full<UdpCapability>
       readonly https: Full<HttpsCapability>
     }
     readonly fs: Full<FsCapability>
@@ -73,10 +72,11 @@ const KITCHEN_SINK: FullManifest = {
   support: { issues: 'https://github.com/example/kitchen-sink/issues/new?template=problem.yml&app=Kitchen%20Sink' },
   capabilities: {
     protocols: ['magnet'],
+    resources: { openFiles: 200_000, programs: 100, threads: 1000, sharedMemoryBytes: 1_073_741_824 },
     net: {
       concurrentSockets: 64,
       tcp: { connect: ['*:*'], listen: { network: ['1024-65535'] } },
-      udp: { bind: { network: ['1024-65535'] }, send: ['*:*'] },
+      udp: { bind: { network: ['1024-65535'] }, send: ['*:*'], discovery: true },
       https: { connect: ['*:*'] }
     },
     fs: { quotaBytes: 104857600 },

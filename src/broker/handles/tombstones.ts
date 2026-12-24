@@ -12,13 +12,13 @@ import type { CloseReason } from './handle-contracts.js'
  * that closing twice is a no-op rather than an error.
  *
  * BOUNDED on purpose: an unbounded set of dead ids is a memory leak an app
- * drives by opening and closing in a loop. The bound is the sum of the two
- * per-kind budgets -- large enough that an origin operating inside its limits
- * always recognises an id it just closed, and derived from the specification's
- * own numbers rather than invented. Past the bound the answer degrades to
+ * drives by opening and closing in a loop. The bound is every socket an origin
+ * may hold and 1024 files; an origin granted more files than that can lose the
+ * oldest of them from this memory. Past the bound the answer degrades to
  * 'denied', which is the safe direction.
  */
-export const CLOSED_ID_MEMORY = LIMITS.concurrentSockets + LIMITS.concurrentFileHandles
+const REMEMBERED_FILES = 1024
+export const CLOSED_ID_MEMORY = LIMITS.concurrentSockets + REMEMBERED_FILES
 
 /**
  * How many revoked grant ids an origin remembers, so that an acquisition which
@@ -30,7 +30,7 @@ export const CLOSED_ID_MEMORY = LIMITS.concurrentSockets + LIMITS.concurrentFile
  * It does, by two orders of magnitude: a Grant is keyed on (origin, capability,
  * pattern set) over six capability kinds (manifest.ts's `CapabilityKind`).
  */
-export const REVOKED_GRANT_MEMORY = LIMITS.concurrentSockets + LIMITS.concurrentFileHandles
+export const REVOKED_GRANT_MEMORY = CLOSED_ID_MEMORY
 
 /** Drops the oldest entry once `memory` is at `bound`. Sets and Maps iterate in insertion order, so the first key is oldest. */
 export function makeRoom<T> (memory: Set<T> | Map<T, unknown>, bound: number): void {

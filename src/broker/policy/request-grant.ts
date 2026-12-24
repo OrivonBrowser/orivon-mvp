@@ -9,13 +9,14 @@
 
 import { widensAuthority } from './update.js'
 import { patternSetFromCapabilities } from './manifest-patterns.js'
+import { parseResourcePattern, RESOURCE_MEMBERS } from './resource-pattern.js'
 import { isDeclarableConnectPattern, type ConnectPatternKind } from './connect-patterns.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 
 const CAPABILITY_KINDS: readonly CapabilityKind[] = [
   'tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network',
-  'udp.send', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
-  'media.camera', 'media.microphone', 'media.screen', 'devices.hid'
+  'udp.send', 'udp.discovery', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
+  'media.camera', 'media.microphone', 'media.screen', 'devices.hid', 'resources'
   // clipboard.read (ADR-0032) has no app door, so it is not one of these.
 ]
 
@@ -41,6 +42,18 @@ function isConnectShaped (capability: CapabilityKind): capability is ConnectPatt
  */
 export function isCapabilityKind (value: string): value is CapabilityKind {
   return (CAPABILITY_KINDS as readonly string[]).includes(value)
+}
+
+/** A `resources` request names at least one member, each once, above its safe value and in the order a manifest writes them. */
+function areCanonicalResources (patterns: readonly Pattern[]): boolean {
+  let last = -1
+  for (const pattern of patterns) {
+    const parsed = parseResourcePattern(pattern)
+    const at = parsed === null ? -1 : RESOURCE_MEMBERS.indexOf(parsed.member)
+    if (at <= last) return false
+    last = at
+  }
+  return patterns.length > 0
 }
 
 export interface GrantRequestDecision {
@@ -114,6 +127,10 @@ export function decideGrantRequest (
     isConnectShaped(capability) &&
     requestedPatterns.some((pattern) => !isDeclarableConnectPattern(pattern, capability))
   ) {
+    return { allowed: false, patterns: [] }
+  }
+
+  if (requestedPatterns !== undefined && capability === 'resources' && !areCanonicalResources(requestedPatterns)) {
     return { allowed: false, patterns: [] }
   }
 

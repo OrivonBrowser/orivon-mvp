@@ -10,10 +10,24 @@
 import { isolationKeyFromUrl } from '../policy/origin.js'
 import { fail } from '../errors.js'
 import { OriginTable } from './handle-store.js'
-import type { HandleTableFault } from './handle-contracts.js'
+import { filePoolFrom, type FileBound } from './file-pool.js'
+import { LIMITS } from '../../contracts/index.js'
+import type { HandleTableFault, HandleTableOptions } from './handle-contracts.js'
 
 export class OriginRegistry {
   readonly #tables = new Map<string, OriginTable>()
+  readonly #allowanceOf: (origin: string) => number
+  readonly #filePool: number
+
+  constructor (options: HandleTableOptions = {}) {
+    this.#allowanceOf = options.openFileAllowance ?? (() => LIMITS.undeclaredResources.openFiles)
+    this.#filePool = options.filePool ?? filePoolFrom()
+  }
+
+  /** What bounds one origin's next file: its own allowance, and the pool every origin's files share. */
+  fileBound (origin: string): () => FileBound {
+    return () => ({ allowance: this.#allowanceOf(origin), pool: this.#filePool, everywhere: () => this.openFiles() })
+  }
 
   /**
    * The isolation key, through the one definition of it (policy/origin.ts).
