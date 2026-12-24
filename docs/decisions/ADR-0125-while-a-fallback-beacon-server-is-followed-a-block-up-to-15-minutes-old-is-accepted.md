@@ -3,7 +3,7 @@
 - **Status:** accepted. Amends [`ADR-0122`](ADR-0122-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md) and [`ADR-0031`](ADR-0031-helios-is-the-light-client.md)
 - **Date:** 2026-12-22
 - **Type:** architecture, security
-- **Decided by:** AI recommendation accepted by default
+- **Decided by:** Owner (2026-12-24)
 
 ## Context
 
