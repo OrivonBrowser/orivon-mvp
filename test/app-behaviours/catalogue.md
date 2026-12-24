@@ -256,6 +256,7 @@ the row back; the porting skill keeps both sides.
 | `node-fs-picked-folder-in-a-thread-and-a-fork` | A thread and a forked child given a picked path read, write, list and watch it | Apps that index or convert files in a worker | none | [`e2e-app-node-fs-picked`](e2e-app-node-fs-picked.test.ts) |
 | `node-fs-rename-under-an-open-file` | An open file goes on reading and writing after its folder is renamed or another file takes its name | Editors, databases | none | [`e2e-app-node-fs-picked`](e2e-app-node-fs-picked.test.ts) |
 | `node-fs-picked-watch-ends-when-the-pick-is-taken-back` | Taking a pick back ends its watches with an error | Editors and file managers | none | [`e2e-app-node-fs-picked`](e2e-app-node-fs-picked.test.ts) |
+| `electron-trash-empties-a-picked-folder` | Everything in a picked folder can be trashed, which leaves it empty with every file whole in the site's trash | Electron apps that delete the person's files | none | [`e2e-app-electron-trash-picked`](e2e-app-electron-trash-picked.test.ts) |
 
 ## The page on an app's origin
 

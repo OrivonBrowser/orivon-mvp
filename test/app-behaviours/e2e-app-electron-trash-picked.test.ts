@@ -1,9 +1,10 @@
 // `shell.trashItem` of what is in a folder the person picked, through the shim in a real tab on the real disk: the
 // original is gone only once a whole copy is in the site's trash, and nothing is ever deleted through a symbolic link.
+// Making a symbolic link on Windows needs developer mode or administrator rights.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-trash-picked.test.ts
 import { randomBytes } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
@@ -109,4 +110,18 @@ it('[app:electron-trash-never-deletes-through-a-link] the links in a folder that
   expect(readFileSync(at('leaves/own.txt'), 'utf8')).toBe('own')
   untouched()
   expect(await el('entries')).toEqual(['alone', 'big.bin', 'dir', 'note.txt'])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:electron-trash-empties-a-picked-folder] everything in the picked folder trashed leaves it empty, with every file whole in the site\'s trash', async () => {
+  // The links that lead out of the pick stop a move, and the app is refused their removal: another program removes them.
+  for (const link of ['leaves/out', 'out-file']) unlinkSync(at(link))
+  for (const name of readdirSync(root)) expect(await el('trash', name), name).toBe('moved')
+  expect(readdirSync(root)).toEqual([])
+  expect(await el('entries')).toEqual(['alone', 'big.bin', 'dir', 'keep.txt', 'kept', 'leaves', 'note.txt'])
+  expect(await el('copy', 'keep.txt')).toEqual({ '': b64('kept file') })
+  expect(await el('copy', 'kept')).toEqual({ 'inside.txt': b64('kept inside') })
+  expect(await el('copy', 'leaves')).toEqual({ 'own.txt': b64('own') })
+  expect(await el('copy', 'note.txt')).toEqual({ '': b64('the note') })
+  expect((await el('copy', 'big.bin') as Record<string, string>)['']).toBe(b64(BIG))
+  expect(readFileSync(join(scratch, 'outside/theirs.txt'), 'utf8')).toBe('outside the pick')
 }, QA_TEST_TIMEOUT_MS)
