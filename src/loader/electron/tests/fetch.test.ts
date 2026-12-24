@@ -32,7 +32,7 @@ vi.mock('electron', () => ({
 const { net, session } = await import('electron')
 const { setOwnRequests } = await import('../../../main/route/own-requests.js')
 const { installRelayCallers } = await import('../../../main/route/name-relay/pinned-endpoint.js')
-const { OWN_READ_HEADER } = await import('../../fetch/content-root.js')
+const { APP_PAGE_READ_HEADER, OWN_READ_HEADER } = await import('../../fetch/content-root.js')
 const { INTEGRATION_HOST_NOT_LOOKED_UP } = await import('../../../protocols/integration-path-host.js')
 const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { ownReadToken } = await import('../../fetch/own-read.js')
@@ -367,6 +367,8 @@ describe('fetchFromVerifier, for a name the verifier serves', () => {
     NAME_ROUTER.record('app.eth', 'content', undefined)
     await fetchFromVerifier('https://app.eth/index.html', { ...init(), headers: { 'x-orivon-expect-leaf': 'sha256:abc' } })
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ headers: { 'x-orivon-expect-leaf': 'sha256:abc', [OWN_READ_HEADER]: ownReadToken() } })
+    // Its files are read for a page of the app, which is what lets the stamp file them under the site's own space.
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ headers: { [APP_PAGE_READ_HEADER]: '1' } })
   })
 
   it('carries no such mark to a name no front has decided yet', async () => {

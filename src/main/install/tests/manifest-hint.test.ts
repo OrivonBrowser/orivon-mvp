@@ -129,6 +129,28 @@ describe('createManifestHintListener', () => {
     expect(installApp).toHaveBeenCalledTimes(2)
   })
 
+  it('hears a page served from this computer at every reload of a developer, and any other origin five times in a row', async () => {
+    const installApp = fakeInstallApp()
+    const listener = createManifestHintListener(installApp)
+    const LOCAL = 'http://127.0.0.1:4780'
+    for (let reload = 0; reload < 20; reload++) {
+      listener(frameFor(LOCAL), `${LOCAL}/.well-known/orivon.json`)
+      listener(frameFor(APP), `${APP}/manifest.json`)
+    }
+    await flush()
+    const heard = (origin: string): number => installApp.mock.calls.filter(([from]) => from === origin).length
+    expect(heard(LOCAL)).toBe(20)
+    expect(heard(APP)).toBe(5)
+  })
+
+  it('still holds back a local page that reloads itself without end', async () => {
+    const installApp = fakeInstallApp()
+    const listener = createManifestHintListener(installApp)
+    for (let reload = 0; reload < 500; reload++) listener(frameFor('http://127.0.0.1:4780'), 'http://127.0.0.1:4780/.well-known/orivon.json')
+    await flush()
+    expect(installApp.mock.calls.length).toBeLessThan(80)
+  })
+
   describe('the caller names the tab that reported the hint', () => {
     it('hands the tab over as the panel to ask in, and a hold that keeps its page where it is until released', async () => {
       let caller: DialogCaller | undefined
@@ -208,6 +230,18 @@ describe('createManifestHintListener', () => {
 
     it('reloads once after a grant without installing that newly registered the origin', async () => {
       const installApp = vi.fn<InstallApp>(async () => ({ outcome: 'granted-without-install', canonicalOrigin: APP, newlyRegistered: true }))
+      const sender = reportingTab()
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+      createManifestHintListener(installApp)({ ...frameFor(APP), sender }, `${APP}/`)
+      await flush()
+
+      expect(sender.reload).toHaveBeenCalledOnce()
+      logSpy.mockRestore()
+    })
+
+    it('reloads once when a page registered earlier is allowed more than it held, since its policy was made from the grants of its load', async () => {
+      const installApp = vi.fn<InstallApp>(async () => ({ outcome: 'granted-without-install', canonicalOrigin: APP, newlyRegistered: false, allowedMore: true }))
       const sender = reportingTab()
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 

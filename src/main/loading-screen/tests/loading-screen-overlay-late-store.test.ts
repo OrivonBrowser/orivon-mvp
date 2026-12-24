@@ -11,7 +11,7 @@ afterEach(() => { routeNothing() })
 type Listener = (steps: LoadSteps) => void
 
 const store = vi.hoisted(() => ({ listeners: [] as Array<(steps: unknown) => void>, kept: undefined as unknown, unsubscribed: 0 }))
-vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn() }))
+vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn(), hasAsk: () => false }))
 // A store that tells what it keeps a moment after the subscription returned, as one that delivers on a microtask does.
 vi.mock('../load-progress-store.js', () => ({
   onLoadProgress: (_host: string, _partition: string, _route: string, listener: Listener) => {
@@ -42,7 +42,7 @@ describe('the loading-screen overlay when the store tells what it keeps after th
     store.kept = KEPT
     const { handler, send } = rig()
     const view = handler.show?.({ url: 'https://a.eth/' })
-    expect(view).not.toHaveProperty('steps')
+    expect(view).toMatchObject({ steps: { steps: [{ label: 'Opening the page', state: 'running' }] } })
     await Promise.resolve()
     expect(send).not.toHaveBeenCalled()
     vi.advanceTimersByTime(0)

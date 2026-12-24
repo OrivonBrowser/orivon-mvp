@@ -1,4 +1,5 @@
 import { addressCopy } from './actions/address-copy.js'
+import { addressDraft } from './actions/address-draft.js'
 import { bookmarkEdit } from './bookmark-bubble/edit-action.js'
 import { barFolder, barItems, barMenu, barMove, barOpen } from './bookmarks-bar/bar-actions.js'
 import { omniboxClose, omniboxPick, omniboxQuery, omniboxSelect } from '../omnibox/omnibox-actions.js'
@@ -29,6 +30,7 @@ export type ChromeAction = (payload: unknown, ctx: ChromeActionContext) => unkno
 /** One entry per action, alphabetical by name. */
 export const CHROME_ACTIONS: Readonly<Record<string, ChromeAction>> = {
   'address.copy': addressCopy,
+  'address.draft': addressDraft,
   'bookmarks.bar': barItems,
   'bookmarks.edit': bookmarkEdit,
   'bookmarks.folder': barFolder,

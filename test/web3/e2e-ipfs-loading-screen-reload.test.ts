@@ -116,9 +116,9 @@ it('keeps the load\'s steps on the screen when the tab is reloaded after the doc
       await clickAddressBarRetrying(chrome, `ipfs://${site}`)
       const screen = await waitOverlay(running, 'loading-screen')
       await watchModes(screen)
-      // The document is sent: the page waits for its script, and the screen says it is showing the page and which file it waits for.
-      const showing = await waitFor(async () => (await screen.locator('.loading-screen-detail').textContent()) === 'Waiting for 1 of 1 file: /app.js', 30_000)
-      check(`the screen reads that it is showing the page and waits for the held script (${JSON.stringify(await reading(screen))})`, showing)
+      // The document is sent: the page waits for its script, and the screen says how many of its files are in and which it waits for.
+      const showing = await waitFor(async () => (await screen.locator('.loading-screen-detail').textContent()) === '0 of 1 file in; fetching /app.js', 30_000)
+      check(`the screen says it waits for the held script (${JSON.stringify(await reading(screen))})`, showing)
       check('the row that serves the script is the one named', /^IPFS /.test(await screen.locator('.loading-screen-by').textContent() ?? ''))
       const before = await reading(screen)
       const reloadedAt = Date.now()
