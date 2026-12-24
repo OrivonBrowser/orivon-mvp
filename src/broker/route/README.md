@@ -15,6 +15,11 @@ machine, nothing is dialled directly, and T20 is not asked, because the route is
 What the route cannot carry is refused, never sent direct: `denied` when the provider has no
 such operation (a provider without UDP), `unreachable` when the far end refuses it (a SOCKS5 server
 that refuses UDP ASSOCIATE). Any other failure inside the route is `unreachable` too.
+One kind of datagram is still carried where no datagram channel can be opened: a DNS question to a
+public address, port 53, asked of that address over one of the route's own streams (DNS over TCP,
+[`dns-questions.ts`](dns-questions.ts)), its answer read as a datagram from the address asked. A
+proxy that accepts UDP ASSOCIATE and then drops every datagram is not told apart from one that
+carries them, so its questions get no answer.
 `listen` and `udp.bind` are allowed with scope `local` and `denied` with scope `network`: a route gives no address others can reach. The grant checks are the ones an unrouted
 app has, with one difference: a hostname is matched by name
 ([`../policy/connect-routed.ts`](../policy/connect-routed.ts)), because the address it points to is
@@ -23,7 +28,7 @@ decision. The paths are in
 [`../capabilities/`](../capabilities/); the broker option is `CreateBrokerOptions.routeFor`.
 
 **What it depends on.** [`../broker-contracts.ts`](../broker-contracts.ts) (types),
-[`../errors.ts`](../errors.ts), [`../io-errors.ts`](../io-errors.ts),
+[`../errors.ts`](../errors.ts), [`../io-errors.ts`](../io-errors.ts), [`../policy/address.ts`](../policy/address.ts),
 [`../adapters/`](../adapters/) for the stream wrappers and the TLS handshake, `node:net`,
 `node:tls`, `node:dgram`, `node:crypto` and the `socks` package.
 

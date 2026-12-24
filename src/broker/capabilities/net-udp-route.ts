@@ -1,13 +1,17 @@
 // What a routed app's UDP socket adds to a bound one (./net-udp.ts): datagrams
 // to anything but this machine leave through the route's own channel, opened
 // when the first one is sent, and what comes back is read from that channel.
-// The bound socket stays on loopback and carries loopback traffic only.
+// Where no channel can be opened, a DNS question is asked over one of the
+// route's streams (../route/dns-questions.ts) and every other datagram is
+// refused. The bound socket stays on loopback and carries loopback traffic only.
 
 import { isIP } from 'node:net'
 import type { Datagram } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { BoundUdpSocket, SendOutcome } from '../broker-contracts.js'
 import { isLoopbackTarget } from '../policy/connect-routed.js'
+import { askOverStream, dnsQuestions, isDnsQuestion } from '../route/dns-questions.js'
+import type { Question } from '../route/dns-questions.js'
 import { mapRouteError } from '../route/provider.js'
 import type { Route, RoutedDatagram, RoutedUdp } from '../route/provider.js'
 
@@ -28,6 +32,10 @@ export function routeBoundUdp (bound: BoundUdpSocket): RoutedUdpBinding {
   let open: { readonly route: Route, readonly channel: Promise<RoutedUdp> } | undefined
   let controller: ReadableStreamDefaultController<Datagram> | undefined
   let refusedInbound = 0
+  /** The route whose channel last failed to open, until one opens: a question for it is not made to wait for another refusal. */
+  let noDatagrams: Route | undefined
+  /** How a question of each route is asked over its streams; the limit on questions at once is each route's. */
+  const overStreams = new WeakMap<Route, (question: Question) => SendOutcome>()
   const reader = bound.readable.getReader()
   const windowBytes = LIMITS.inboundDatagramWindowBytes
 
@@ -82,11 +90,36 @@ export function routeBoundUdp (bound: BoundUdpSocket): RoutedUdpBinding {
     return await channel
   }
 
+  function askOverRoute (route: Route, question: Question): SendOutcome {
+    let ask = overStreams.get(route)
+    if (ask === undefined) {
+      const { provider } = route
+      ask = dnsQuestions(
+        async (host, bytes, ended) => await askOverStream(async (signal) => await provider.connect(host, question.port, signal), bytes, ended, provider.dialBudgetMs),
+        lifetime.signal,
+        (asked, data) => { fromRoute({ host: asked.address, port: asked.port, data }) }
+      )
+      overStreams.set(route, ask)
+    }
+    return ask(question)
+  }
+
   async function sendThrough (route: Route, host: string, port: number, data: Uint8Array, stands: () => boolean): Promise<SendOutcome> {
     if (data.byteLength > LIMITS.maxDatagramBytes) return { sent: false, code: 'invalid' }
+    const question = isDnsQuestion(host, port) ? { address: host, port, data } : undefined
+    if (question !== undefined && (route.provider.udp === undefined || noDatagrams === route)) return askOverRoute(route, question)
     if (route.provider.udp === undefined) return { sent: false, code: 'denied' }
     try {
-      const channel = await channelFor(route)
+      let channel: RoutedUdp
+      try {
+        channel = await channelFor(route)
+        noDatagrams = undefined
+      } catch (error) {
+        noDatagrams = route
+        // The grant may have gone while the channel was being refused.
+        if (question !== undefined && !lifetime.signal.aborted && stands()) return askOverRoute(route, question)
+        throw error
+      }
       if (lifetime.signal.aborted) {
         await channel.close()
         return { sent: false, code: 'closed' }
