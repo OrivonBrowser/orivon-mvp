@@ -1,6 +1,6 @@
-# ADR-TBD: open files, programs, threads and shared memory have no fixed limit; above a safe value the person is asked
+# ADR-0141: open files, programs, threads and shared memory have no fixed limit; above a safe value the person is asked
 
-- **Status:** proposed
+- **Status:** accepted; the safe values and the size of the pool are *provisional*
 - **Date:** 2026-12-23
 - **Type:** architecture, security
 - **Decided by:** owner (no fixed limit; a safe value nobody is told about, a warning above it); the values and the pool are an AI recommendation

@@ -1,4 +1,4 @@
-# ADR-TBD: finding devices on the local network is a grant of its own
+# ADR-0140: finding devices on the local network is a grant of its own
 
 - **Status:** accepted
 - **Date:** 2026-12-23

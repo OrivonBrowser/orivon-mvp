@@ -1,6 +1,6 @@
 # ADR-0132: File calls have no rate
 
-- **Status:** accepted
+- **Status:** accepted. Rewritten in place: it first held a paced budget of 800 file calls at once and 800 a second (`d-0840`), which `d-0849` replaces
 - **Date:** 2026-12-23
 - **Type:** architecture
 - **Decided by:** owner

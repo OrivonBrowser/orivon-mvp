@@ -9,8 +9,6 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 
-/** More files than all sites may hold between them, and more than a Windows process can open (8,192, the C runtime's own limit). */
-
 let server: AppServer
 
 beforeAll(async () => { server = await startAppServer() })

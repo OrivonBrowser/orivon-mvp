@@ -9,7 +9,7 @@
 
 `orivon.fs` lists and stats the app's files folder itself (`'.'`), answers each entry's kind with `readdir(path,
 { kinds: true })`, removes an empty folder with `rmdir`, and sets dates with `utimes`. How many files an origin holds
-open is [a matter of its own](ADR-TBD-open-files-programs-threads-and-shared-memory-have-no-fixed-limit.md).
+open is [a matter of its own](ADR-0141-open-files-programs-threads-and-shared-memory-have-no-fixed-limit.md).
 
 ## Context
 

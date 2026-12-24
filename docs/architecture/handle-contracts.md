@@ -669,7 +669,7 @@ sockets exercised cleanly) with headroom:
 | limit | default |
 |---|---|
 | concurrent open sockets (`TcpSocket` + `TcpServer` + `UdpSocket` + accepted connections) | 64 (`LIMITS.defaultConcurrentSockets`); a manifest may declare up to 512 (`LIMITS.concurrentSockets`, the ceiling) |
-| concurrent open `FileHandle`s | 100,000 (`LIMITS.undeclaredResources.openFiles`), or what the origin's `resources` grant says; all origins share what the system's descriptor limit leaves the browser, and once that is used up an origin already holding 64 (`guaranteedFileHandles`) is refused `limit` with `EMFILE` ([`ADR-TBD`](../decisions/ADR-TBD-open-files-programs-threads-and-shared-memory-have-no-fixed-limit.md)). **Provisional** values |
+| concurrent open `FileHandle`s | 100,000 (`LIMITS.undeclaredResources.openFiles`), or what the origin's `resources` grant says; all origins share what the system's descriptor limit leaves the browser, and once that is used up an origin already holding 64 (`guaranteedFileHandles`) is refused `limit` with `EMFILE` ([`ADR-0141`](../decisions/ADR-0141-open-files-programs-threads-and-shared-memory-have-no-fixed-limit.md)). **Provisional** values |
 | concurrent open `IdentityHandle`s | 64 |
 | in-flight broker operations, **per origin** | 256 |
 | per-socket read window (section TcpSocket backpressure `WINDOW`) | 1 MiB |
