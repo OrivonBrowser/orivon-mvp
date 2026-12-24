@@ -30,7 +30,7 @@ import { createUpdateCover } from './update-cover.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { OPEN_TAB_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { backgroundPinDelayMs, updateWatchMs } from '../verifier/test-seam.js'
-import { grantableWithoutInstall, grantWithoutInstall } from './grant-without-install.js'
+import { grantableWithoutInstall, grantWithoutInstall, LocalAnswers } from './grant-without-install.js'
 import { grantLocalFile } from './local-file-grant.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 import { createLocalFileConsentPrompt } from '../consent/local-file-consent.js'
@@ -99,7 +99,8 @@ export async function readCapped (response: Response, capBytes: number): Promise
 export async function fetchGrantManifest (url: string): Promise<{ ok: boolean, status: number, text: string }> {
   // Through the tunnel while the whole browser is on it, unless the app's origin is set to off (`ownFetch`). The mark rides in the
   // request itself, so it reaches the host whichever way the request leaves; a manifest read of a served name is the shell's own.
-  const response = await ownFetch(async (target, init) => await net.fetch(target, init), new URL(url).origin)(url, { redirect: 'error', signal: AbortSignal.timeout(GRANT_MANIFEST_TIMEOUT_MS), headers: asOwnRead(url) })
+  // Never from the HTTP cache: a plain file server names no lifetime, and Chromium then keeps an old file's answer for days.
+  const response = await ownFetch(async (target, init) => await net.fetch(target, init), new URL(url).origin)(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(GRANT_MANIFEST_TIMEOUT_MS), headers: asOwnRead(url) })
   return { ok: response.ok, status: response.status, text: await readCapped(response, MAX_MANIFEST_BYTES) }
 }
 
@@ -181,6 +182,7 @@ export const appInstallSubsystem: Subsystem = {
     publishFirstVisit(firstVisit)
     const localFileConsent = createLocalFileConsentPrompt()
     const localFileRefusals = new Set<string>()
+    const localAnswers = new LocalAnswers()
     publishInstallApp(ctx, async (hintingOrigin, hintedUrl, caller) => {
       // A file on this computer is no origin a loader can install or a server can vouch for: it is registered
       // against a manifest beside it and let use Orivon permissions by a double press (./local-file-grant.ts).
@@ -211,7 +213,7 @@ export const appInstallSubsystem: Subsystem = {
         // (grantableWithoutInstall's own true/false split), so sharing the
         // queue costs nothing and closes the same race for both.
         const outcome = await withOriginQueue(hintingOrigin, async () => await grantWithoutInstall(
-          { broker, fetchManifest: fetchGrantManifest, consent },
+          { broker, fetchManifest: fetchGrantManifest, consent, answers: localAnswers },
           hintingOrigin,
           caller
         ))

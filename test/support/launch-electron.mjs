@@ -15,7 +15,7 @@
 // .claude/skills/orivon-electron/references/headless-launch.md.
 import { _electron as electron } from 'playwright'
 import { realpathSync, rmSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
@@ -367,10 +367,15 @@ export async function launchElectron ({
 
   // Assert we got Electron, not Node wearing its binary. If this throws, no
   // result from this run may be trusted.
-  const isReal = await app.evaluate(async ({ app: electronApp, MessageChannelMain }) => {
+  // The same call moves this run's downloads into its own profile, before any page can start one: the system's folder is the
+  // person's own, and a page a spec opens may save a file by itself.
+  const downloads = join(userDataDir, 'downloads')
+  await mkdir(downloads, { recursive: true })
+  const isReal = await app.evaluate(async ({ app: electronApp, MessageChannelMain }, folder) => {
+    electronApp?.setPath?.('downloads', folder)
     return typeof electronApp?.getVersion === 'function' &&
            typeof MessageChannelMain === 'function'
-  })
+  }, downloads)
   if (isReal !== true) {
     await closeElectron(app)
     throw new Error(

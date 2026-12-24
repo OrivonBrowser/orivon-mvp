@@ -12,6 +12,9 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A page on your own computer whose `orivon.json` you edit is asked, at the next reload, about whatever it now wants beyond what you allowed. A change that asked more of a permission it held was refused until Orivon restarted.
+- Text you typed in the address bar and did not send stays with its tab when you move the tab to another window.
+- An IPFS or IPNS address that is one text file opens in the tab. It was saved to your Downloads folder as a file named `download`.
 - A connection an app cuts, or that ends because the person took its permission away, reaches the other side as a reset. It arrived as an ordinary end, so a server took a broken connection for a finished one.
 - An app's UDP socket is no longer lost when a tunnel takes more than 15 seconds to start or a name is that slow to look up, and a packet that waited is not sent once the person has taken the permission away.
 - An app's connection, name lookup or UDP packet that was still waiting when you switched on a tunnel for that app could leave beside the tunnel and show your address. It now ends instead.
@@ -43,6 +46,8 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`local-manifest-edit-is-asked-on-reload`**: new. The manifest of a page on a loopback origin is read at every load, and what it asks beyond what was granted is asked about then, a wider list for a held permission included. Apps change nothing: edit the manifest and reload. Recheck: none.
+- **`single-file-root-opens`**: reworded. A root that is one text file is served `text/plain` and shown, where it was `application/octet-stream` and downloaded; SVG, XML and script roots are text too and do not run. A page that fetches such a root reads the same bytes under another `Content-Type`. Recheck: none.
 - **`socket-reset-cuts-a-stalled-connection`**: reworded. After `reset()`, `writable.abort()` or a permission taken away, the other side of a `connect` or `connectSecure` connection sees a reset (`ECONNRESET`), where it saw an ordinary end; one already told of the end by `writable.close()` may see only that. Apps change nothing; a server that counts broken connections now counts these. Recheck: nothing.
 - **`fs-holds-1024-open-files`**: the row is replaced by `fs-holds-2000-open-files`. An app holds up to 100,000 files open with nothing declared, where 0.1.1 refused the 65th with `limit`. Apps change nothing. Recheck: ports that close files to stay under a limit.
 - **`contracts/resources.ts`**, **`contracts/consent.ts`** (`ConsentGranularity`, moved out of `manifest.ts` unchanged), **`contracts/manifest.ts`**, **`contracts/limits.ts`**, **`contracts/app.ts`**, **`contracts/fs.ts`**: a manifest may declare `capabilities.resources` (`openFiles`, `programs`, `threads`, `sharedMemoryBytes`), the new capability kind `resources`. Up to `LIMITS.undeclaredResources` nothing is declared; above it the person is asked, as a warning. `orivon.app.undeclaredResources` says the browser has it. Apps change nothing. Recheck: none.

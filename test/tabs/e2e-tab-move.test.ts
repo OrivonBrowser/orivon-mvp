@@ -127,6 +127,39 @@ it('moves a tab to a window of its own, still the same page', async () => {
   }
 }, TEST_TIMEOUT_MS)
 
+it('takes the text typed in the address field and not sent to the window the tab goes to, and back', async () => {
+  const { app, chrome } = await launched()
+  try {
+    await openTabs(app, chrome, '/typed', '/staying')
+    await chrome.locator('.tab', { hasText: 'Page /typed' }).click()
+    expect((await waitForTab(chrome, { address: `${origin}/typed` })).ok).toBe(true)
+    await chrome.click('#address')
+    await chrome.fill('#address', 'not sent yet')
+
+    await runCommand(chrome, 'tab.moveToNewWindow')
+    expect(await waitFor(() => chromePages(app).length === 2)).toBe(true)
+    const second = chromePages(app).find((page) => page !== chrome) as Page
+    expect(await waitFor(async () => await second.inputValue('#address').catch(() => '') === 'not sent yet'), await second.inputValue('#address')).toBe(true)
+    expect(await chrome.inputValue('#address'), 'the window it left keeps nothing of it').not.toBe('not sent yet')
+
+    const travelling = (await tabIds(second))[0] as string
+    // Typed on in the new window, then dropped on the first window's strip.
+    await second.click('#address')
+    await second.fill('#address', 'typed some more')
+    const point = await app.evaluate(({ BaseWindow }) => {
+      const [older] = [...BaseWindow.getAllWindows()].sort((a, b) => a.id - b.id)
+      const bounds = older?.getBounds() ?? { x: 0, y: 0, width: 0, height: 0 }
+      return { x: bounds.x + bounds.width / 2, y: bounds.y + 20 }
+    })
+    await second.evaluate(([id, x, y]) => { (window as unknown as { orivonShell: { dropTab: (id: string, x: number, y: number, cx: number, cy: number) => void } }).orivonShell.dropTab(id as string, x as number, y as number, -1, -1) }, [travelling, point.x, point.y] as const)
+    expect(await waitFor(() => chromePages(app).length === 1)).toBe(true)
+    expect(await waitFor(async () => await chrome.inputValue('#address') === 'typed some more'), await chrome.inputValue('#address')).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
 it('does not move a window\'s only tab into a window of its own', async () => {
   const { app, chrome } = await launched()
   try {

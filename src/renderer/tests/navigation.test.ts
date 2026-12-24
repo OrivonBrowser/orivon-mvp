@@ -18,7 +18,7 @@ class FakeEl {
   closest (): null { return null }
 }
 
-interface Tab { id: string, displayUrl: string, isNewTab: boolean, canGoBack: boolean, canGoForward: boolean }
+interface Tab { id: string, displayUrl: string, isNewTab: boolean, canGoBack: boolean, canGoForward: boolean, addressDraft?: { text: string, at: string } }
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -30,7 +30,8 @@ function mount () {
   let tabs: Tab[] = [{ id: 'a', displayUrl: 'https://a.example/', isNewTab: false, canGoBack: false, canGoForward: false }, { id: 'b', displayUrl: 'https://b.example/', isNewTab: false, canGoBack: false, canGoForward: false }]
   let activeTabId = 'a'
   const state = (): never => ({ activeTabId, tabs }) as never
-  const ctx = { shell: { navigate: vi.fn() }, state, activeTab: () => tabs.find((tab) => tab.id === activeTabId) } as unknown as ChromeContext
+  const act = vi.fn(async (_name: string, _payload: { id: string, draft: { text: string, at: string } | null }) => {})
+  const ctx = { shell: { navigate: vi.fn(), act }, state, activeTab: () => tabs.find((tab) => tab.id === activeTabId) } as unknown as ChromeContext
   const nav = createNavigation()
   nav.init(ctx)
   const push = (): void => { nav.render?.(state(), ctx) }
@@ -38,6 +39,9 @@ function mount () {
   return {
     nav,
     ctx,
+    /** What main has kept for a tab: the last edit it was told of, or null. */
+    keptFor: (id: string) => act.mock.calls.filter(([name, payload]) => name === 'address.draft' && payload.id === id).at(-1)?.[1].draft ?? null,
+    told: () => act.mock.calls.length,
     input,
     form: els['#address-form'] as FakeEl,
     doc,
@@ -51,6 +55,7 @@ function mount () {
     moveTo: (url: string) => { tabs = tabs.map((tab) => tab.id === activeTabId ? { ...tab, displayUrl: url } : tab); push() },
     moveTabTo: (id: string, url: string) => { tabs = tabs.map((tab) => tab.id === id ? { ...tab, displayUrl: url } : tab); push() },
     openTab: (tab: Partial<Tab> & { id: string }) => { tabs = [...tabs, { displayUrl: '', isNewTab: false, canGoBack: false, canGoForward: false, ...tab }]; activeTabId = tab.id; push() },
+    setTab: (id: string, change: Partial<Tab>) => { tabs = tabs.map((tab) => tab.id === id ? { ...tab, ...change } : tab); push() },
     closeTab: (id: string) => { tabs = tabs.filter((tab) => tab.id !== id); if (activeTabId === id) activeTabId = tabs[0]?.id ?? ''; push() }
   }
 }
@@ -309,5 +314,67 @@ describe('the address field and the state pushes', () => {
     expect(s.input.value).toBe('https://b.example/')
     s.openTab({ id: 'a', displayUrl: 'https://a.example/' })
     expect(s.input.value).toBe('https://a.example/')
+  })
+})
+
+describe('an edit on a tab that goes to another window', () => {
+  it('is told to main as it is typed, once for each change, and taken back when it is sent or the page moves on', () => {
+    const s = mount()
+    s.focusField()
+    s.type('half')
+    s.type('half typed')
+    expect(s.keptFor('a')).toEqual({ text: 'half typed', at: 'https://a.example/' })
+    const before = s.told()
+    s.push()
+    s.leave()
+    expect(s.told()).toBe(before)
+    s.moveTo('https://a.example/next')
+    expect(s.keptFor('a')).toBeNull()
+
+    s.focusField()
+    s.type('sent')
+    s.form.fire('submit', { preventDefault: () => {} })
+    expect(s.keptFor('a')).toBeNull()
+  })
+
+  it('stays with main for a tab left in the background, and goes when that tab\'s page moves on', () => {
+    const s = mount()
+    s.focusField()
+    s.type('typed on a')
+    s.clickTab('b')
+    expect(s.keptFor('a')).toEqual({ text: 'typed on a', at: 'https://a.example/' })
+    s.moveTabTo('a', 'https://a.example/next')
+    expect(s.keptFor('a')).toBeNull()
+  })
+
+  it('is told anew when the page moves on under the text being typed', () => {
+    const s = mount()
+    s.focusField()
+    s.type('half typed')
+    s.moveTo('https://a.example/next')
+    expect(s.input.value).toBe('half typed')
+    expect(s.keptFor('a')).toEqual({ text: 'half typed', at: 'https://a.example/next' })
+  })
+
+  it('is in the field of the window the tab arrives in, and is dropped by the next page', () => {
+    const s = mount()
+    s.openTab({ id: 'moved', displayUrl: 'https://m.example/', addressDraft: { text: 'typed elsewhere', at: 'https://m.example/' } })
+    expect(s.input.value).toBe('typed elsewhere')
+    expect(s.input.dataset['draft']).toBe('true')
+    s.moveTo('https://m.example/next')
+    expect(s.input.value).toBe('https://m.example/next')
+  })
+
+  it('is not taken when the page moved on on the way, nor for a tab this window has had all along', () => {
+    const s = mount()
+    s.openTab({ id: 'moved', displayUrl: 'https://m.example/next', addressDraft: { text: 'typed elsewhere', at: 'https://m.example/' } })
+    expect(s.input.value).toBe('https://m.example/next')
+    expect(s.keptFor('moved')).toBeNull()
+
+    s.focusField()
+    s.type('typed here')
+    s.form.fire('submit', { preventDefault: () => {} })
+    s.setTab('moved', { addressDraft: { text: 'typed here', at: 'https://m.example/next' } })
+    expect(s.input.value).toBe('https://m.example/next')
   })
 })
