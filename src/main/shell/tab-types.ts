@@ -22,6 +22,12 @@ import type { TunnelKind } from '../route/route-state.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { SleepingTab, TabGroupState } from './tab-extra-types.js'
 
+/** What the person typed in the address field on a tab and has not sent: the text, and the address of the tab's page then. */
+export interface AddressDraft {
+  readonly text: string
+  readonly at: string
+}
+
 export interface TabState {
   id: string
   url: string
@@ -88,6 +94,8 @@ export interface TabState {
   blankPage?: boolean
   /** The tunnel the tab was told to send every website it opens through (`nym`, `socks5`), or `direct`. Absent when it has none. */
   tunnelChoice?: TabTunnelChoice
+  /** The unsent text of the address field on this tab, which a window that is given the tab puts back in its own field. Absent when there is none. */
+  addressDraft?: AddressDraft
 }
 
 /** What TabManager itself knows. Bookmarks are a separate store
@@ -374,4 +382,6 @@ export interface TabRecord {
    * kept apart in the profile it ran in (`tab-tunnel-facts.ts`'s `noteTabVisit`), so that Settings and Clear browsing data reach it.
    */
   tunnelChoice?: TabTunnelChoice
+  /** The unsent text of the address field on this tab, as the chrome last told it (`actions/address-draft.ts`): the field belongs to a window, so the text travels on the tab. Absent when there is none. */
+  addressDraft?: AddressDraft
 }
