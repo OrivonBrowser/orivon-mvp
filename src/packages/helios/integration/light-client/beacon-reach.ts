@@ -110,12 +110,14 @@ export interface ReachingBeaconDeps {
   readonly note: (server: string, problem: string | undefined) => void
   /** Hears that this network lets no long answer through, so that nothing the client waits for can arrive. */
   readonly allCut: () => void
+  /** Hears a finality update before Helios does, and whether the first server answered that request (`older-head.ts`). */
+  readonly finality?: ((text: string, firstAnswered: boolean) => Promise<void>) | undefined
   /** `fetch` with a connection of its own for each request (`FailoverOptions.oneConnection`). */
   readonly oneConnection?: WebFetch | undefined
 }
 
 /** The fetch Helios's beacon requests take (`beacon-failover.ts`), with what is learned of the first server's reach held to and kept. */
-export function reachingBeacon ({ servers, name, fetch, pace, config, report, network, note, allCut, oneConnection }: ReachingBeaconDeps): { readonly viaConsensus: WebFetch, readonly reach: BeaconReach } {
+export function reachingBeacon ({ servers, name, fetch, pace, config, report, network, note, allCut, finality, oneConnection }: ReachingBeaconDeps): { readonly viaConsensus: WebFetch, readonly reach: BeaconReach } {
   const reach = firstBeaconReach(servers, config, report)
   const cooled = (server: string, why: string, forMs: number): void => {
     const others = servers.length > 1 ? `; the others are asked first for ${String(Math.ceil(forMs / 1000))} s` : ''
@@ -145,6 +147,7 @@ export function reachingBeacon ({ servers, name, fetch, pace, config, report, ne
     arrivedWhole: reach.arrivedWhole,
     ...(config.consensusCut === true && servers.length > 1 && { cutBefore: [config.consensusRpc] }),
     ...(oneConnection !== undefined && { oneConnection }),
+    finality,
     hedged: (leader, next) => { console.error(`[verifier] a beacon server (${maskEndpoint(leader)}) has sent nothing for ${String(pace.beaconHedgeMs / 1000)} s; ${maskEndpoint(next)} is asked too`) }
   })
   return { viaConsensus, reach }

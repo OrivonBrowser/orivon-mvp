@@ -1,6 +1,6 @@
 // A recorded mainnet session, answered again: a beacon server, an execution server and an IPFS gateway on loopback, and a
 // beacon server that says nothing. What the light client proves is signed, so a recording stays true; only its age moves,
-// which a run sets with `clockOffsetMs` (and tells the app the same in `ORIVON_TEST_CLOCK_OFFSET_MS`). `ORIVON_ETH_RECORD=1`
+// which a run sets with `clockOffsetMs` (and lends the package's page the same, `../../test-seam.ts`). `ORIVON_ETH_RECORD=1`
 // asks the real servers instead for what the recording does not hold yet, and writes it.
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
-export const RECORDING_PATH = fileURLToPath(new URL('../../../../../test/fixtures/eth-older-head/mainnet.json.gz', import.meta.url))
+export const RECORDING_PATH = fileURLToPath(new URL('../../../../../../test/fixtures/eth-older-head/mainnet.json.gz', import.meta.url))
 export const RECORDING = process.env['ORIVON_ETH_RECORD'] === '1'
 const GENESIS_MS = 1_606_824_023_000
 

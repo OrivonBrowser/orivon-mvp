@@ -185,7 +185,55 @@ export function setHeliosClockLead (ms: number, network: LightClientNetwork = 'm
   leads[chainOf(network)] = Number.isFinite(ms) ? Math.max(-MAX_BROAD_LEAD_MS, Math.min(Math.round(ms), MAX_BROAD_LEAD_MS)) : 0
 }
 
-/** This computer's time with the lead of `network`'s chain added where one is known: what a server's dates are judged by. */
+/** A moment of Ethereum's time its Helios is told it still is, until `until`, both in ms since the epoch (`older-head.ts`). */
+export interface ClockHold {
+  readonly at: number
+  readonly until: number
+}
+
+/**
+ * The hold on the time Ethereum's build of Helios reads. The page runs that one build for mainnet and for each test network, and nothing in a stack tells their clients
+ * apart, so a hold applies only while no other client of the build needs the true time. Gnosis Chain's build is told apart by its own frames and never reads it.
+ */
+let hold: ClockHold & { readonly owner: object } | undefined
+/** Until when each client counts as following its chain by Helios's own rule. */
+const following = new Map<object, number>()
+
+/** Holds the clock of Ethereum's Helios, and nothing else's, at `next.at`: it never tells a time later than the true one, and lets itself go at `next.until`. `undefined` lets go of `owner`'s own hold. */
+export function holdHeliosClock (next: ClockHold | undefined, owner: object): void {
+  if (next !== undefined) hold = { ...next, owner }
+  else if (hold?.owner === owner) hold = undefined
+}
+
+/** Helios is to judge what `owner` follows at the true time, until `until`: another's hold does not apply meanwhile. */
+export function heliosClockWanted (owner: object, until: number): void {
+  following.set(owner, until)
+}
+
+/** `owner` runs no more: neither a hold of its own nor its need of the true time is left. */
+export function leaveHeliosClock (owner: object): void {
+  holdHeliosClock(undefined, owner)
+  following.delete(owner)
+}
+
+/** Whether somebody other than the hold's owner needs the true time. */
+function wantedByAnother (owner: object, chain: number): boolean {
+  for (const [other, until] of following) if (other !== owner && chain < until) return true
+  return false
+}
+
+/** The time Ethereum's Helios is told when this computer's clock reads `real`. */
+function ethereumTime (real: number): number {
+  const chain = real + leads.ethereum
+  return hold !== undefined && chain < hold.until && !wantedByAnother(hold.owner, chain) ? Math.min(chain, hold.at) : chain
+}
+
+/** Whether Ethereum's Helios is being told a time earlier than the chain's, by `owner`'s hold where one is named. */
+export function heliosClockHeld (owner?: object): boolean {
+  return (owner === undefined || hold?.owner === owner) && ethereumTime(trueNow()) !== correctedNow()
+}
+
+/** This computer's time with the lead of `network`'s chain added where one is known: what a server's dates are judged by. Never the held time. */
 export function correctedNow (network: LightClientNetwork = 'mainnet'): number {
   return trueNow() + leads[chainOf(network)]
 }
@@ -200,9 +248,9 @@ export function pinGnosisClock (ms: number | undefined): void {
 }
 
 /**
- * Makes `Date.now()` answer with the lead added when Helios asks, and the true time
+ * Makes `Date.now()` answer with the lead added, or the held time, when Helios asks, and the true time
  * to every other caller of this process (certificates, cache lifetimes, retry
- * times). Helios is told apart by its own frame in the stack, and each chain's build gets its own chain's lead; with no lead set
+ * times). Helios is told apart by its own frame in the stack, and each chain's build gets its own chain's lead; with no lead set and no clock held
  * the stack is never read, so a computer with a right clock pays nothing.
  * Safe to call again: it wraps `Date.now` once, and again if something replaced it.
  */
@@ -212,7 +260,8 @@ export function installHeliosClock (): void {
   original = before
   wrapper = function now (): number {
     const real = before.call(Date)
-    if (leads.ethereum === 0 && leads.gnosis === 0 && pinned === undefined) return real
+    const ethereum = ethereumTime(real)
+    if (ethereum === real && leads.gnosis === 0 && pinned === undefined) return real
     const limit = Error.stackTraceLimit
     let stack: string
     try {
@@ -222,7 +271,7 @@ export function installHeliosClock (): void {
       Error.stackTraceLimit = limit
     }
     if (GNOSIS_ONLY_FRAME.test(stack)) return pinned ?? real + leads.gnosis
-    return HELIOS_FRAME.test(stack) ? real + leads.ethereum : real
+    return HELIOS_FRAME.test(stack) ? ethereum : real
   }
   Date.now = wrapper
 }
@@ -255,5 +304,7 @@ export function resetHeliosClock (): void {
   leads.ethereum = 0
   leads.gnosis = 0
   pinned = undefined
+  hold = undefined
+  following.clear()
   seenWall = 0
 }

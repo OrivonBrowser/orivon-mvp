@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { RECORDING, attestedAt, loadRecording, replay, saveRecording } from './eth-replay.js'
-import type { WebFetch } from '../../egress.js'
+import type { WebFetch } from '../../../../../protocols/verifier-host/egress.js'
 import { heliosClockHeld, resetHeliosClock } from '../clock.js'
 import { startHeliosLightClient } from '../light-client.js'
 

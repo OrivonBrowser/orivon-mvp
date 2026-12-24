@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LightClientReport, LightClientConfig } from '../protocol.js'
 import { REFRESH_RETRY_MS, SYNC_WAIT_MS, startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../protocol.js'
-import { heliosClockLead, resetHeliosClock } from '../clock.js'
+import { heliosClockHeld, heliosClockLead, resetHeliosClock } from '../clock.js'
 import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, NO_BLOCK_REASON, serverBehindReason } from '../helios-errors.js'
 
 // startHeliosLightClient dynamically imports '@a16z/helios' (its own file
@@ -754,6 +754,72 @@ describe('startHeliosLightClient -- a client for each network', () => {
     await globalThis.fetch(`${one.consensusRpc}/eth/v1/beacon/headers`)
     expect(sepolia.mock.calls.map(([url]) => url)).toEqual(['https://sepolia-rpc.example'])
     expect(mainnet.mock.calls.map(([url]) => url)).toEqual(['https://beacon.example/eth/v1/beacon/headers'])
+  })
+})
+
+describe('startHeliosLightClient -- while only a fallback beacon server answers', () => {
+  const GENESIS_MS = 1_606_824_023_000
+  const FIRST = 'https://beacon.example'
+  const FALLBACK = 'https://fallback.example'
+  /** The first beacon server refuses and the fallback's update attests a block five minutes old; every server tells the true time. */
+  const answers = async (url: string, init?: RequestInit): Promise<Response> => {
+    if (init?.method === 'OPTIONS') return new Response(null, { status: 204, headers: { date: new Date(Date.now()).toUTCString() } })
+    if (new URL(url).origin === FIRST) throw new Error('connect ECONNREFUSED')
+    const slot = Math.floor((Date.now() - 5 * 60_000 - GENESIS_MS) / 12_000)
+    return new Response(JSON.stringify({ data: { signature_slot: String(slot + 1), attested_header: { beacon: { slot: String(slot) } }, finality_branch: [] } }), { headers: { 'content-type': 'application/json' } })
+  }
+  const config = (over: Partial<LightClientConfig> = {}): LightClientConfig => ({ ...CONFIG, consensusRpc: FIRST, consensusFallbackRpcs: [FALLBACK], ...over })
+  const TEST_NETWORK: LightClientConfig = { executionRpcs: ['https://sepolia-rpc.example'], consensusRpc: 'https://sepolia-beacon.example', checkpoint: CHECKPOINT, network: 'sepolia' }
+  /** What Helios asks for the chain's newest block, through the name it knows the beacon server by. */
+  const poll = async (lane = 'direct'): Promise<void> => { await globalThis.fetch(`https://${lane}-consensus.orivon.invalid/eth/v1/beacon/light_client/finality_update`) }
+
+  beforeEach(() => { vi.mocked(createHeliosProvider).mockImplementation((async () => fakeHelios()) as never) })
+
+  it('holds the clock, and lets it go when the client is given back', async () => {
+    const client = startHeliosLightClient(config(), answers, () => {})
+    await synced(client)
+    await poll()
+    expect(heliosClockHeld()).toBe(true)
+    await client.stop?.()
+    expect(heliosClockHeld()).toBe(false)
+  })
+
+  it('tells a test network\'s client, which runs the same build, the true time for as long as it runs', async () => {
+    const mainnet = startHeliosLightClient(config(), answers, () => {})
+    await synced(mainnet)
+    await poll()
+    const sepolia = startHeliosLightClient(TEST_NETWORK, answers, () => {})
+    await synced(sepolia)
+    expect(heliosClockHeld()).toBe(false)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await poll()
+    expect(heliosClockHeld()).toBe(false)
+    await sepolia.stop?.()
+    expect(heliosClockHeld()).toBe(true)
+    await mainnet.stop?.()
+  })
+
+  it('leaves the hold alone when a test network\'s client has failed and waits to try again', async () => {
+    const mainnet = startHeliosLightClient(config(), answers, () => {})
+    await synced(mainnet)
+    vi.mocked(createHeliosProvider).mockImplementation((async () => ({ ...fakeHelios(), waitSynced: async () => { throw new Error('sync failed') } })) as never)
+    const sepolia = startHeliosLightClient(TEST_NETWORK, answers, () => {})
+    await vi.waitFor(() => { if (sepolia.status().state !== 'failed') throw new Error('not failed yet') }, { timeout: 5_000 })
+    await poll()
+    expect(heliosClockHeld()).toBe(true)
+    await sepolia.stop?.()
+    await mainnet.stop?.()
+  })
+
+  it.each<[string, Partial<LightClientConfig>, string]>([
+    ['a person\'s own beacon server, which has none beside it', { consensusRpc: FALLBACK, consensusFallbackRpcs: [], ownServers: { execution: false, consensus: true } }, 'direct'],
+    ['a test network, whatever its list', { network: 'sepolia' }, 'direct-sepolia']
+  ])('holds nothing for %s', async (_what, over, lane) => {
+    const client = startHeliosLightClient(config(over), answers, () => {})
+    await synced(client)
+    await poll(lane)
+    expect(heliosClockHeld()).toBe(false)
+    await client.stop?.()
   })
 })
 

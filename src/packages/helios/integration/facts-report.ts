@@ -48,6 +48,8 @@ export interface ChainFacts {
   readonly failure?: string
   readonly failedStarts: number
   readonly msToFirstSync?: number
+  /** How old the block names are read from is, while only a fallback beacon server answers. */
+  readonly olderHeadMinutes?: number
   readonly source?: string
   readonly ageHours?: number
   readonly problem?: string
@@ -62,10 +64,10 @@ const placeKey = (role: ServerRole, place: number): string => `facts${role[0]!.t
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 const count = (value: number): number => Math.min(value, MAX_COUNT)
 
-/** The facts as the flat scalars the host's report door takes: at most 29 keys, under its 32. */
+/** The facts as the flat scalars the host's report door takes: at most 30 keys, under its 32. */
 export function factsReport (facts: ChainFacts): Readonly<Record<string, string | number>> {
   const { lead } = facts
-  const optional = { factsFailure: facts.failure, factsSyncMs: facts.msToFirstSync, factsSource: facts.source, factsAgeHours: facts.ageHours, factsProblem: facts.problem, factsFetch: facts.fetchProblem, factsSeconds: facts.secondsBehind }
+  const optional = { factsFailure: facts.failure, factsSyncMs: facts.msToFirstSync, factsOlderHead: facts.olderHeadMinutes, factsSource: facts.source, factsAgeHours: facts.ageHours, factsProblem: facts.problem, factsFetch: facts.fetchProblem, factsSeconds: facts.secondsBehind }
   return {
     factsChain: facts.chain,
     factsRun: facts.run,
@@ -104,6 +106,7 @@ export function factsOfReport (report: Readonly<Record<string, string | number |
   const optional = {
     failure: word('factsFailure', LIGHT_CLIENT_FAILURES),
     msToFirstSync: number('factsSyncMs'),
+    olderHeadMinutes: number('factsOlderHead'),
     source: word('factsSource', CHECKPOINT_SOURCES),
     ageHours: number('factsAgeHours'),
     problem: word('factsProblem', CHECKPOINT_PROBLEMS),
@@ -149,6 +152,7 @@ export function createFactsReporter (deps: FactsReporterDeps): ChainFactsNotes {
   let failedStarts = 0
   let startedAt: number | undefined
   let msToFirstSync: number | undefined
+  let olderHeadMinutes: number | undefined
   let leadMs: number | undefined
   /** Whether the client that runs has synced: until then a checkpoint fetch's broad lead is the only word on the clock. */
   let synced = false
@@ -170,6 +174,7 @@ export function createFactsReporter (deps: FactsReporterDeps): ChainFactsNotes {
       servers: clients.reduce<ServerCounts[]>((all, counts) => addedServers(all, counts), checkpoints),
       ...(failure === undefined ? {} : { failure }),
       ...(msToFirstSync === undefined ? {} : { msToFirstSync }),
+      ...(olderHeadMinutes === undefined ? {} : { olderHeadMinutes }),
       ...(checkpoint.ok ? { source: checkpoint.source, ageHours: Math.round(checkpoint.ageSeconds / 3600) } : {}),
       ...(!checkpoint.ok && checkpoint.ageSeconds !== undefined ? { ageHours: Math.round(checkpoint.ageSeconds / 3600) } : {}),
       ...(problem === undefined ? {} : { problem }),
@@ -218,6 +223,7 @@ export function createFactsReporter (deps: FactsReporterDeps): ChainFactsNotes {
   return {
     state: (next) => {
       state = next.state
+      olderHeadMinutes = next.state === 'synced' ? next.olderHeadMinutes : undefined
       if (next.state === 'starting' || next.state === 'syncing') startedAt ??= now()
       if (next.state === 'failed') {
         failedStarts++

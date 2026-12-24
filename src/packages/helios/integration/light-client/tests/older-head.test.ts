@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { heliosClockHeld, installHeliosClock, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { GNOSIS_FRAME, correctedNow, heliosClockHeld, heliosClockWanted, installHeliosClock, leaveHeliosClock, resetHeliosClock, setHeliosClockLead } from '../clock.js'
 import { MAX_HEAD_AGE_MS, OlderHead, finalityTimes } from '../older-head.js'
 
 const GENESIS_MS = 1_606_824_023_000
@@ -13,6 +13,10 @@ const update = (ageMs: number): string => {
 
 /** What a caller in Helios's own chunk reads: the wrapper tells it apart by the frame in the stack. */
 const heliosNow = (): number => new Function('return Date.now()\n//# sourceURL=/x/@a16z/helios/index.js')() as number
+
+/** What Gnosis Chain's build reads, in a frame of its own name, and what the package's own page script reads beside Helios's glue. */
+const gnosisNow = (): number => new Function(`return Date.now()\n//# sourceURL=https://helios.orivon.eth/${GNOSIS_FRAME}/index.js`)() as number
+const pageNow = (): number => new Function('return Date.now()\n//# sourceURL=https://helios.orivon.eth/helios.js')() as number
 
 const minutes = (n: number): number => n * 60_000
 
@@ -115,6 +119,44 @@ describe('OlderHead', () => {
     await head.served(JSON.stringify({ data: { signature_slot: '10000000', attested_header: { beacon: { slot: '9999000' } }, finality_branch: [] } }), false)
     await head.served(update(-minutes(10)), false)
     expect(heliosClockHeld()).toBe(false)
+  })
+
+  it('leaves the true time to Gnosis Chain\'s client, to the page\'s own script and to what a server\'s dates are judged by', async () => {
+    setHeliosClockLead(7_000, 'gnosis')
+    await new OlderHead(known).served(update(minutes(5)), false)
+    expect(heliosNow()).toBe(NOW - minutes(5) + 12_000)
+    expect(gnosisNow()).toBe(NOW + 7_000)
+    expect(pageNow()).toBe(NOW)
+    expect(correctedNow()).toBe(NOW)
+    expect(correctedNow('gnosis')).toBe(NOW + 7_000)
+  })
+
+  it('does not hold while another client of the same build runs, and does again once that one is given back', async () => {
+    const head = new OlderHead(known)
+    const testNetwork = {}
+    await head.served(update(minutes(5)), false)
+    heliosClockWanted(testNetwork, Number.POSITIVE_INFINITY)
+    expect(heliosNow()).toBe(NOW)
+    expect(heliosClockHeld(head)).toBe(false)
+    leaveHeliosClock(testNetwork)
+    expect(heliosClockHeld(head)).toBe(true)
+  })
+
+  it('holds nothing once its light client is given back, not even for an answer still on its way', async () => {
+    let answer: (known: boolean) => void = () => {}
+    const head = new OlderHead(async () => await new Promise<boolean>((resolve) => { answer = resolve }))
+    const late = head.served(update(minutes(5)), false)
+    head.stop()
+    answer(true)
+    await late
+    await head.served(update(minutes(5)), false)
+    expect(heliosClockHeld()).toBe(false)
+    // Nor does its need of the true time outlive it.
+    const gone = new OlderHead(known)
+    await gone.served(update(24_000), false)
+    gone.stop()
+    await new OlderHead(known).served(update(minutes(5)), false)
+    expect(heliosClockHeld()).toBe(true)
   })
 
   it('reads no times from anything but a finality update', () => {
