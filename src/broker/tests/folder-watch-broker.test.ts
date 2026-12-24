@@ -37,6 +37,8 @@ afterEach(() => { rmSync(base, { recursive: true, force: true }) })
 async function picked (): Promise<{ broker: Broker, dir: FailableDirectoryHandle }> {
   const broker = createBroker(baseDeps({
     fs: { ...nodeFs(join(base, 'data')), watcher: counting() },
+    // As the browser wires it: a folder in the computer's own temporary one may be picked, wherever that is (`/dev/shm` too).
+    privateSessionGuard: () => ({ tempDir: tmpdir(), isPrivateDirName: () => false }),
     pickPath: async () => ({ canceled: false, paths: [folder] })
   }))
   broker.registerApp(APP, manifestWith({}))
