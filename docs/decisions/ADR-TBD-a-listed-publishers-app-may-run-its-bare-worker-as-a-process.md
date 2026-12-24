@@ -27,8 +27,8 @@ with no broker rule applying to it, and Orivon stops it whenever what authorised
 
 The allow-list is one IPNS file the owner publishes, read again every hour, whose last good copy stands for 24 hours.
 **The whole of it is temporary and provisional**: the member `orivon.bare`, the capability, the three limits and the
-list. It stands beside the WebAssembly worker a site ships for itself ([`ADR-TBD-a-site-brings-its-own-bare-as-a-webassembly-program`](./ADR-TBD-a-site-brings-its-own-bare-as-a-webassembly-program.md)),
-which any site may use with no list and no question and which the shim starts wherever the site ships one. The process is
+list. It stands beside the WebAssembly worker a site ships for itself ([`ADR-TBD-a-site-brings-its-own-programs-started-in-its-page`](./ADR-TBD-a-site-brings-its-own-programs-started-in-its-page.md)),
+which any site may use with no list and no question. The process is
 for a listed app that needs a real process's speed, or an add-on the WebAssembly program lacks, and it is removed when no
 listed app needs either. This version never reaches
 the person's ordinary use of an app that is not from a listed publisher.
