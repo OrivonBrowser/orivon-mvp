@@ -38,17 +38,17 @@ describe('what a start asks', () => {
 })
 
 describe('the table of a start', () => {
-  it('says once, when the node is first handed a connection, how long each step was under way, counting overlapping stretches once', async () => {
+  it('says once, when the node takes its listener, how long each step was under way, counting overlapping stretches once', async () => {
     let now = 0
     const table = startTable(() => now)
     table.spent('read', 0, 100)
     table.spent('read', 50, 120)
     table.spent('hashed', 120, 130.4)
-    expect(table.handed()).toBeUndefined()
+    expect(table.listening()).toBeUndefined()
     now = 200
     table.running()
     now = 260
-    expect(table.handed()).toBe('[ipfs-node] started in 260 ms: secret 0, router 0, roots 0, files read 120, hashed 10, compiled 0, store and listener 60')
-    expect(table.handed()).toBeUndefined()
+    expect(table.listening()).toBe('[ipfs-node] started in 260 ms: secret 0, router 0, roots 0, files read 120, hashed 10, compiled 0, store and listener 60')
+    expect(table.listening()).toBeUndefined()
   })
 })

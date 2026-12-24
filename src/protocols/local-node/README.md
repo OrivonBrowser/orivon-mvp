@@ -5,7 +5,7 @@ everything it is handed, for every kind of node. A node serves an HTTP API on a 
 uses it reads from that endpoint and verifies what it reads, so nothing here is trusted for content. A node runs as
 an installed integration's page, which holds its API's port and loads these pieces from its own bundle; the browser
 neither starts nor stops it ([`../../main/verifier/page-node.ts`](../../main/verifier/page-node.ts)). [`component-source.ts`](component-source.ts)
-loads jco's output from bytes a page has already checked (each file is read through [`pinned-file.ts`](pinned-file.ts)), [`node-net-policy.ts`](node-net-policy.ts) holds the limits of the sockets
+loads jco's output (or prepares it once, to be instantiated again with nothing read or compiled) from bytes a page has already checked (each file is read through [`pinned-file.ts`](pinned-file.ts)), [`node-net-policy.ts`](node-net-policy.ts) holds the limits of the sockets
 a page gives a component, [`clock-lead.ts`](clock-lead.ts) and [`wall-clock.ts`](wall-clock.ts) correct a wrong clock, and [`protocol.ts`](protocol.ts) is what the shell and a node say to
 each other, and the state a node is read as. The shell's side is `page-node.ts` and its neighbours.
 

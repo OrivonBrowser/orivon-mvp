@@ -79,7 +79,7 @@ function standInRun (): NodeRun {
 function run (host: Host, net: NonNullable<Host['net']>): void {
   const worker = new Worker(STORAGE_WORKER_PATH, { name: 'orivon-ipfs-storage' })
   const fs = createPageFs(remoteBackend(worker))
-  // The table of the start under way, which the steps count into and the first connection handed to the node ends.
+  // The table of the start under way, which the steps count into and the node's listener ends.
   let table: StartTable | undefined
   const read = packedReader(NODE_PINS.files, PAGE_SOURCE, (step, from, to) => { table?.spent(step, from, to) })
   const options = featureOptions(NODE_PINS.features)
@@ -137,8 +137,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     released: async () => { await fs.closeOpen() },
     keepAwake: () => told.holds() || standIn,
     condition: (id, words) => { host.condition(id, words) },
-    handed: () => {
-      const line = table?.handed()
+    listening: () => {
+      const line = table?.listening()
       if (line !== undefined) console.log(line)
     },
     start: async (nodeNet) => {

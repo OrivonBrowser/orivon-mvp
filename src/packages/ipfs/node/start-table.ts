@@ -1,4 +1,4 @@
-// How long one start of the node took, step by step, said once as one line when the node is handed its first connection. Steps run side by side, so each figure is the time during which
+// How long one start of the node took, step by step, said once as one line when the node takes its listener on the API port, where the connection that started it is waiting. Steps run side by side, so each figure is the time during which
 // that step was under way, and they add up to more than the total. Whole milliseconds and nothing else: no address, key or path.
 
 export type StartStep = 'secret' | 'router' | 'roots' | 'read' | 'hashed' | 'compiled'
@@ -10,8 +10,8 @@ export interface StartTable {
   readonly spent: (step: StartStep, from: number, to: number) => void
   /** The component is about to run: its store and its listener are what remain. */
   readonly running: () => void
-  /** The first connection was handed to the node: the line, or undefined when it was already said or the component never ran. */
-  readonly handed: () => string | undefined
+  /** The node has its listener: the line, or undefined when it was already said or the component never ran. */
+  readonly listening: () => string | undefined
 }
 
 export function startTable (now: () => number = () => performance.now()): StartTable {
@@ -39,7 +39,7 @@ export function startTable (now: () => number = () => performance.now()): StartT
     },
     spent: (step, from, to) => { spans[step].push([from, to]) },
     running: () => { ran ??= now() },
-    handed: () => {
+    listening: () => {
       if (said || ran === undefined) return undefined
       said = true
       const end = now()
