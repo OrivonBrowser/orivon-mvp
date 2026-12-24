@@ -144,6 +144,26 @@ describe.skipIf(!LIVE)('the default execution servers, live', () => {
   }, SERVER_CHECK_MS)
 })
 
+/** Blocks from the newest back to where the light client no longer proves logs, and the widest stretch the resolver then asks of a server. */
+const PAST_PROVEN = 8_000
+const WIDEST = 9_000
+/** The registry whose logs a `.og` name's history is read from. */
+const OG_REGISTRY = '0x6023E55814DC00F094386d4eb7e17Ce49ab1A190'
+
+describe.skipIf(!LIVE)('the default servers for logs, live', () => {
+  it.each([...DEFAULT_ENDPOINTS.logRpcs])('%s resolves on Quad9, is mainnet and gives a wide stretch of old logs with no key', async (url) => {
+    await expectResolvesOnQuad9(url)
+    expect(await ask(url, 'eth_chainId', [])).toEqual({ result: '0x1' })
+    const newest = Number((await ask(url, 'eth_blockNumber', [])).result)
+    const logs = async (toBlock: number): Promise<RpcAnswer> => await ask(url, 'eth_getLogs', [{ address: OG_REGISTRY, fromBlock: `0x${(toBlock - WIDEST + 1).toString(16)}`, toBlock: `0x${toBlock.toString(16)}` }])
+    // The day before what is proven, and a month before it: a release's census may be that old.
+    for (const toBlock of [newest - PAST_PROVEN, newest - 220_000]) {
+      const answer = await logs(toBlock)
+      expect(Array.isArray(answer.result), answer.refusal ?? 'an answer with no list of logs').toBe(true)
+    }
+  }, SERVER_CHECK_MS)
+})
+
 describe.skipIf(!LIVE)('the servers the light client reads the time from, live', () => {
   it.each([...DEFAULT_ENDPOINTS.executionRpcs, ...CONSENSUS])('%s answers OPTIONS on its root with a Date header and no redirect', async (url) => {
     const response = await fetch(`${new URL(url).origin}/`, { method: 'OPTIONS', redirect: 'manual', signal: AbortSignal.timeout(REQUEST_MS) })

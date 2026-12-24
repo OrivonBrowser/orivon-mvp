@@ -26,6 +26,8 @@ export type FetchRoute = 'direct' | TunnelRoute
 export interface LightClientConfig {
   /** Asked in order: a request that fails or errors goes to the next. */
   readonly executionRpcs: readonly string[]
+  /** Asked before those for logs and for a transaction by its hash, and for nothing else. Absent: none, as when the person named their own. */
+  readonly logRpcs?: readonly string[]
   readonly consensusRpc: string
   /** Beacon servers asked, in order, when `consensusRpc` gives no usable answer. Absent: none, as when the person named their own. */
   readonly consensusFallbackRpcs?: readonly string[]
