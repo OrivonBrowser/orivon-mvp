@@ -12,6 +12,14 @@ describe('what a test run lends the Helios page', () => {
     for (const bad of ['soon', -5, 0, 1.5]) expect(heliosTestOf(JSON.stringify({ gnosisClockMs: bad })), String(bad)).toBeUndefined()
   })
 
+  it('reads the light client\'s own stand-in servers, both kinds or neither, and the root the release\'s checkpoint is taken to be', () => {
+    const root = `0x${'a'.repeat(64)}`
+    const [rpc, first, second] = ['http://127.0.0.1:4001', 'http://127.0.0.1:4002', 'http://127.0.0.1:4003']
+    expect(heliosTestOf(JSON.stringify({ executionRpcs: [rpc], lightBeacons: [first, second], shippedCheckpointRoot: root, shippedCheckpointAgeDays: 0 })))
+      .toEqual({ lightClient: { executionRpcs: [rpc], consensusRpc: first, consensusFallbackRpcs: [second] }, shippedRoot: root, shippedAgeDays: 0 })
+    for (const half of [{ executionRpcs: [rpc] }, { lightBeacons: [first] }, { executionRpcs: ['https://rpc.example.com'], lightBeacons: [first] }, { shippedCheckpointRoot: '0x12' }]) expect(heliosTestOf(JSON.stringify(half)), JSON.stringify(half)).toBeUndefined()
+  })
+
   it('leaves out a server that is not on this computer, and an age that is not a number of days, and lends nothing when none is left', () => {
     expect(heliosTestOf(JSON.stringify({ beaconApis: ['https://beacon.example.com', 'http://127.0.0.1:4001/path', 7], shippedCheckpointAgeDays: -1 }))).toBeUndefined()
     expect(heliosTestOf(JSON.stringify({ beaconApis: ['https://beacon.example.com', 'http://127.0.0.1:4001'], shippedCheckpointAgeDays: 'old' }))).toEqual({ beaconApis: ['http://127.0.0.1:4001'] })

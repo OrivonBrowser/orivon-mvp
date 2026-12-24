@@ -132,6 +132,18 @@ describe('decideGrantRequest -- a request may never declare a shape the manifest
     expect(decideGrantRequest(manifest, 'udp.send', ['*:53'])).toEqual({ allowed: false, patterns: [] })
   })
 
+  it('allows udp.send.lan only where the manifest declares it, and never a port it could not declare', () => {
+    const internet = manifestWith({ net: { udp: { send: ['*:*'] } } })
+    expect(decideGrantRequest(internet, 'udp.send.lan', undefined)).toEqual({ allowed: false, patterns: [] })
+    expect(decideGrantRequest(internet, 'udp.send.lan', ['*'])).toEqual({ allowed: false, patterns: [] })
+    const both = manifestWith({ net: { udp: { send: ['*:*'], sendLan: ['*'] } } })
+    expect(decideGrantRequest(both, 'udp.send.lan', undefined)).toEqual({ allowed: true, patterns: ['*'] })
+    expect(decideGrantRequest(both, 'udp.send.lan', ['5683'])).toEqual({ allowed: true, patterns: ['5683'] })
+    for (const pattern of ['53', '5351', '1-65535', '*:*', 'lan']) expect(decideGrantRequest(both, 'udp.send.lan', [pattern]), pattern).toEqual({ allowed: false, patterns: [] })
+    const onePort = manifestWith({ net: { udp: { sendLan: ['5683'] } } })
+    expect(decideGrantRequest(onePort, 'udp.send.lan', ['*'])).toEqual({ allowed: false, patterns: [] })
+  })
+
   it('does not touch tcp.listen.*/udp.bind.* -- bare port ranges have no host and no equivalent gap', () => {
     const manifest = manifestWith({ net: { tcp: { listen: { network: ['6881-6889'] } } } })
     const decision = decideGrantRequest(manifest, 'tcp.listen.network', ['6881-6889'])

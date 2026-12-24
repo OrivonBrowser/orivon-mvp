@@ -60,7 +60,7 @@ export interface ChainSourceDeps {
   /** Told the client's states, its servers' counts and what the checkpoint fetches heard, for the bug report (`facts-report.ts`). */
   readonly facts?: ChainFactsNotes
   /** A test build's stand-ins for the checkpoint's servers and the release's age (`test-seam.ts`); Ethereum's own network only. */
-  readonly test?: { readonly beaconApis?: readonly string[], readonly rootApis?: readonly string[], readonly shippedAgeDays?: number }
+  readonly test?: { readonly beaconApis?: readonly string[], readonly rootApis?: readonly string[], readonly shippedAgeDays?: number, readonly shippedRoot?: string }
 }
 
 /** The source of one network, and the way to give its client back at once (the person changed the servers). */

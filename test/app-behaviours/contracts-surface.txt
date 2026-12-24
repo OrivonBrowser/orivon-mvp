@@ -226,6 +226,7 @@ export interface CoinAsset {
 }
 == datagram.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { LanPort } from './lan.js'
 import type { BindScopes, Pattern } from './manifest.js'
 export interface Datagram {
   data: Uint8Array
@@ -252,6 +253,7 @@ export interface UdpMulticast {
 export interface UdpCapability {
   readonly bind?: BindScopes
   readonly send?: readonly Pattern[]
+  readonly sendLan?: readonly LanPort[]
   readonly discovery?: true
 }
 == devices.ts
@@ -629,6 +631,7 @@ export type { OrivonBare, BarePaths, BareExit, BareWorker, BareCapability, BareW
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { ResourcesCapability } from './resources.js'
 export type { ConsentGranularity } from './consent.js'
+export type { LanPort } from './lan.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
 export type {
@@ -1111,6 +1114,8 @@ export const WRITE_HEARTBEAT_MS = 5_000
 export const WRITE_SILENCE_TIMEOUT_MS = 15_000
 export const DATAGRAM_CREDIT_COALESCE = 32
 export const DROP_REPORT_MS = 1_000
+== lan.ts
+export type LanPort = string
 == limits.ts
 export const LIMITS = {
   concurrentSockets: 512,
@@ -1282,6 +1287,7 @@ export type CapabilityKind =
   | 'udp.bind.local'
   | 'udp.bind.network'
   | 'udp.send'
+  | 'udp.send.lan'
   | 'udp.discovery'
   | 'https.connect'
   | 'fs'

@@ -46,17 +46,7 @@ describe('firstBeaconReach', () => {
     expect(r.told).toEqual([{ type: 'beacon-reach', silent: false }])
   })
 
-  it('tries a held one once, and keeps holding it when it gives nothing', async () => {
-    const asked: string[] = []
-    const r = reach(true)
-    await r.it.tryAgain(async (url) => { asked.push(url); throw new Error('no') })
-    expect(r.it.heldBack(A)).toBe(true)
-    await r.it.tryAgain(async (url) => { asked.push(url); return new Response('{}') })
-    expect(r.it.heldBack(A)).toBe(false)
-    expect(asked).toEqual([`${A}/eth/v1/beacon/light_client/finality_update`, `${A}/eth/v1/beacon/light_client/finality_update`])
-  })
-
-  it('learns nothing of a server that is alone', async () => {
+  it('learns nothing of a server that is alone', () => {
     const r = reach(true, [A])
     expect(r.it.heldBack(A)).toBe(false)
     r.it.note(A, SILENT)

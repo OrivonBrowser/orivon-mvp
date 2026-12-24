@@ -63,6 +63,9 @@ inside its ranges only.
 
 **[`local-addresses.ts`](local-addresses.ts) picks what `net.localAddresses` tells.**
 
+**[`lan-send.ts`](lan-send.ts) decides `udp.send.lan`** (`ADR-TBD`): ports from the grant, the host from the
+address class alone. It judges addresses, never names.
+
 **[`own-loopback.ts`](own-loopback.ts) is the exclusion a loopback grant never overrides.** The
 loopback listeners Orivon runs (the verifier, held local nodes, route fronts) are kept from pages by
 a webRequest gate an `orivon.net` socket never passes, so `connect`, `connectSecure` and UDP send refuse

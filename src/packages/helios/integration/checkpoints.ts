@@ -219,7 +219,7 @@ export interface CheckpointDeps {
   /** The servers that vouch for a fetched checkpoint, read at each fetch; Orivon's for the network when absent. A consensus server of the person's is the only voice: `sole`. */
   readonly servers?: () => NetworkServers & { readonly sole?: boolean }
   /** A test build's stand-ins, for Ethereum's own network only (`test-seam.ts`): the beacon servers asked in place of Orivon's, the first of them taking the consensus server's part, and how old the release's checkpoint is taken to be. */
-  readonly test?: { readonly beaconApis?: readonly string[], readonly rootApis?: readonly string[], readonly shippedAgeDays?: number }
+  readonly test?: { readonly beaconApis?: readonly string[], readonly rootApis?: readonly string[], readonly shippedAgeDays?: number, readonly shippedRoot?: string }
   /** Told how each request to a checkpoint server ended, by its place in the list asked (from 1): for a bug report. */
   readonly heard?: (place: number, outcome: ServerOutcome) => void
   /** Told how far this computer's clock is behind the beacon servers', each time their headers agree on it. */
@@ -268,7 +268,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
         // A test's servers stand alone.
         return beacon === undefined || beacon.length === 0 ? own : { ...own, checkpointBeaconApis: beacon, consensusRpc: beacon[0] as string, consensusFallbackRpcs: [], checkpointRootApis: standIn?.rootApis ?? [] }
       }
-  const shipped = (): Checkpoint => standIn?.shippedAgeDays === undefined ? SHIPPED[network] : { root: SHIPPED[network].root, timestamp: Math.floor(now() / 1000) - Math.round(standIn.shippedAgeDays * 86_400) }
+  const shipped = (): Checkpoint => standIn?.shippedAgeDays === undefined ? SHIPPED[network] : { root: standIn.shippedRoot ?? SHIPPED[network].root, timestamp: Math.floor(now() / 1000) - Math.round(standIn.shippedAgeDays * 86_400) }
   const get = beaconJson(fetch)
   /** The last lead the beacon servers' time gave, and where the wall clock stood against the monotonic one then. */
   let measured: { readonly leadMs: number, readonly clock: number } | undefined

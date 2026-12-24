@@ -28,6 +28,11 @@ describe('patternSetFromCapabilities', () => {
     })
   })
 
+  it('maps udp.sendLan to a kind of its own, never into udp.send', () => {
+    expect(patternSetFromCapabilities({ net: { udp: { send: ['*:*'], sendLan: ['*'] } } })).toEqual({ 'udp.send': ['*:*'], 'udp.send.lan': ['*'] })
+    expect(patternSetFromCapabilities({ net: { udp: { sendLan: ['5683'] } } })).toEqual({ 'udp.send.lan': ['5683'] })
+  })
+
   it('maps both bind scopes independently when a manifest declares both (ADR-0034)', () => {
     const capabilities: Capabilities = {
       net: {
