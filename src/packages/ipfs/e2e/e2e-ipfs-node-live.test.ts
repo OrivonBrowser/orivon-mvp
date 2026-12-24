@@ -143,10 +143,12 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     const timings = { aFirst: await ask('A'.repeat(43)), aAgain: await ask('A'.repeat(43)), bFirst: await ask('B'.repeat(43)), none: await ask(undefined) }
     console.log(`[ipfs-node live] partitions: ${JSON.stringify(timings)}`)
     expect(timings.aFirst.ok && timings.aAgain.ok && timings.bFirst.ok && timings.none.ok).toBe(true)
-    // A repeat in the same partition is a store hit; another partition, or none, asks the network again.
+    // A repeat in the same partition is a store hit; another partition, or none, asks the network again. The node keeps its connections open, so that is one round trip to a server (60 ms measured) and not a
+    // connection made anew: what tells the two apart is how many times longer it takes than the store did in this same run.
     expect(timings.aAgain.ms).toBeLessThan(50)
-    expect(timings.bFirst.ms).toBeGreaterThan(100)
-    expect(timings.none.ms).toBeGreaterThan(100)
+    const network = Math.max(20, timings.aAgain.ms * 5)
+    expect(timings.bFirst.ms).toBeGreaterThan(network)
+    expect(timings.none.ms).toBeGreaterThan(network)
   }, 180_000)
 
   it('adds 2 MB, pins it, and after the browser is started again on the same profile reads every block back from its own store, in its own partition only', async () => {
