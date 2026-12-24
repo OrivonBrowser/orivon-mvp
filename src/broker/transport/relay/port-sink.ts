@@ -250,10 +250,12 @@ export function createPortSink (options: PortSinkOptions): PortSink {
       // reset and, on some platforms, win, silently turning the RST back
       // into the clean FIN this exists to avoid.
       fail('reset', reason, false)
-      onAbort?.()
-      // Still settles the LOCAL writable/readable pair even when nothing is
-      // wired to onAbort (a caller with no real socket underneath), and is a
-      // safe no-op once onAbort's real teardown above has already run.
+      // onAbort ends the real socket, both directions of it. Aborting the
+      // writer beside it would destroy the socket the stream was made of: for
+      // a secure connection that is the TLS layer, whose ordinary close would
+      // leave before the reset under it.
+      if (onAbort !== undefined) { onAbort(); return }
+      // A caller with no real socket underneath: only the local pair to settle.
       writer.abort(reason).catch(() => {})
     },
 

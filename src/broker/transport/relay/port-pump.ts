@@ -55,8 +55,13 @@ export interface PortPump {
    * negative figure; the resulting budget never exceeds `initialCredit`.
    */
   readonly handleCredit: (message: CreditMessage) => void
-  /** Ends the pump immediately: sends a terminal StreamEndMessage (once, ever) and releases the reader. Idempotent. */
-  readonly stop: (code?: OrivonErrorCode) => void
+  /**
+   * Ends the pump immediately: sends a terminal StreamEndMessage (once, ever) and releases the reader. Idempotent.
+   *
+   * Releasing the reader destroys the socket under it, which its peer sees as an ordinary end. `leaveReader` skips
+   * that, for a caller whose own teardown of the socket follows in the same turn and is a reset.
+   */
+  readonly stop: (code?: OrivonErrorCode, leaveReader?: boolean) => void
 }
 
 export function createPortPump (options: PortPumpOptions): PortPump {
@@ -134,7 +139,7 @@ export function createPortPump (options: PortPumpOptions): PortPump {
       credit = Math.min(credit + bytesConsumed, initialCredit)
       void pumpLoop().catch((error: unknown) => { console.error('[broker] a socket read pump failed:', error) })
     },
-    stop (code) {
+    stop (code, leaveReader = false) {
       if (stopped) return
       stopped = true
       sendEnd(code)
@@ -142,7 +147,7 @@ export function createPortPump (options: PortPumpOptions): PortPump {
       // for teardown" rule -- the caller is told the pump has ended (via the
       // end message above) before this settles, and a rejected cancel() here
       // has nothing left to report to.
-      reader.cancel().catch(() => {})
+      if (!leaveReader) reader.cancel().catch(() => {})
     }
   }
 }

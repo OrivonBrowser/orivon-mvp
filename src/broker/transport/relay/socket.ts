@@ -174,8 +174,8 @@ export function createSocketRelay (options: SocketRelayOptions): SocketRelay {
     }
   })
 
-  function stop (code?: OrivonErrorCode): void {
-    pump.stop(code)
+  function stop (code?: OrivonErrorCode, leaveReader = false): void {
+    pump.stop(code, leaveReader)
     sink.stop(code)
     cleanup()
   }
@@ -209,9 +209,14 @@ export function createSocketRelay (options: SocketRelayOptions): SocketRelay {
   // guarantees always happens -- later than unlink, but without truncating.
   // 'revoked'/'aborted'/'failed' destroy the socket regardless, so there is
   // nothing to preserve and immediate teardown is the whole point.
+  //
+  // THE READER IS LEFT ALONE FOR 'revoked' AND 'aborted': their destroy, which
+  // the handle table calls right after this in the same turn, is a reset. Were
+  // the reader cancelled first, the socket would already be destroyed, and the
+  // peer would see an ordinary end in place of the RST.
   socket.onUnlink((reason, code) => {
     if (reason === 'closed' || reason === 'sessionEnded') return
-    stop(code)
+    stop(code, reason === 'revoked' || reason === 'aborted')
   })
 
   // The .catch is not decoration -- this chain is nobody's awaited promise,
