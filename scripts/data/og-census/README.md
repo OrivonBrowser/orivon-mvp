@@ -55,7 +55,7 @@ Never two at once: a public node answers 429 or stops answering when asked too m
 
 ## The two nodes, and why both
 
-`https://rpc.mevblocker.io`, whose logs are read from `https://public-eth.nownodes.io`, and
+`https://eth.api.pocket.network`, whose logs are read from `https://public-eth.nownodes.io`, and
 `https://gateway.tenderly.co/public/mainnet`, or any two others in `OG_RPC_A` and `OG_RPC_B`. **Every read is made of both and compared; two answers that differ stop the cut**, naming the read. A public
 node can leave out a log that exists, and a census read from one node alone would be that node's word. Two independent
 operators saying the same make the file one a reader of this repository can reproduce. Each node must serve

@@ -94,7 +94,7 @@ Release, published 2026-12-24. [Release page](https://github.com/OrivonBrowser/o
 - **The Linux AppImage starts without `libfuse2`, and faster.** Where it cannot mount (no `fuse3` or `fuse`), it says so and names `--appimage-extract-and-run`.
 - **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not. Updates of its lists wait for the first page, so a slow line brings the page first.
 - **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.
-- The history of a `.og` name is read from `public-eth.nownodes.io` and `rpc.mevblocker.io`, the servers that still give old records; `.eth` names are not asked of them.
+- The history of a `.og` name is read from `public-eth.nownodes.io` and `eth.api.pocket.network`, the servers that still give old records; `.eth` names are not asked of them.
 - Orivon runs on Electron 44.13.3, with the browser engine's fixes of the last two months.
 - An error page says in words what the IPFS or Swarm node or the gateways answered, and what happens next; the addresses and status codes are in the log and a bug report.
 

@@ -19,9 +19,9 @@ import { validateShared } from './validate.js'
 
 interface Side extends Pick<NodeOptions, 'logsUrl' | 'logSpan' | 'gapMs'> { readonly url: string }
 
-/** Two sides, no operator on both. MEV Blocker holds wide log queries open when asked many, so NOWNodes gives the first side's; Tenderly gives 1,500 blocks at once with no key. */
+/** Two sides, no operator on both. NOWNodes gives wide log queries and no old state, so Pocket gives the first side's state; Tenderly gives both, 1,500 blocks of logs at once with no key. */
 export const DEFAULT_NODES: readonly [Side, Side] = [
-  { url: 'https://rpc.mevblocker.io', logsUrl: 'https://public-eth.nownodes.io' },
+  { url: 'https://eth.api.pocket.network', logsUrl: 'https://public-eth.nownodes.io' },
   { url: 'https://gateway.tenderly.co/public/mainnet', logSpan: 1_500, gapMs: 100 }
 ]
 export const CENSUS_FILE = fileURLToPath(new URL('../../../src/protocols/og/census.json', import.meta.url))

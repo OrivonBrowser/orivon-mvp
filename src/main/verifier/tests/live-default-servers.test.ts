@@ -155,11 +155,20 @@ describe.skipIf(!LIVE)('the default servers for logs, live', () => {
     await expectResolvesOnQuad9(url)
     expect(await ask(url, 'eth_chainId', [])).toEqual({ result: '0x1' })
     const newest = Number((await ask(url, 'eth_blockNumber', [])).result)
-    const logs = async (toBlock: number): Promise<RpcAnswer> => await ask(url, 'eth_getLogs', [{ address: OG_REGISTRY, fromBlock: `0x${(toBlock - WIDEST + 1).toString(16)}`, toBlock: `0x${toBlock.toString(16)}` }])
+    const logs = async (toBlock: number): Promise<string | undefined> => {
+      const answer = await ask(url, 'eth_getLogs', [{ address: OG_REGISTRY, fromBlock: `0x${(toBlock - WIDEST + 1).toString(16)}`, toBlock: `0x${toBlock.toString(16)}` }])
+      return Array.isArray(answer.result) ? undefined : answer.refusal ?? 'an answer with no list of logs'
+    }
     // The day before what is proven, and a month before it: a release's census may be that old.
     for (const toBlock of [newest - PAST_PROVEN, newest - 220_000]) {
-      const answer = await logs(toBlock)
-      expect(Array.isArray(answer.result), answer.refusal ?? 'an answer with no list of logs').toBe(true)
+      // As for a proof: one backend of a balanced server may refuse what the next one gives.
+      const refusals: string[] = []
+      for (let tried = 0; tried < PROOF_TRIES; tried++) {
+        const refusal = await logs(toBlock).catch((error: unknown) => String(error))
+        if (refusal === undefined) break
+        refusals.push(refusal)
+      }
+      expect(refusals.length, refusals.join('; ')).toBeLessThan(PROOF_TRIES)
     }
   }, SERVER_CHECK_MS)
 })

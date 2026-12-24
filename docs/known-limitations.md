@@ -114,7 +114,7 @@ servers for data. None of them is trusted to be right; each of them sees what it
   date, and Settings and the bug report say how old; past 15 minutes no `.eth` name loads. On a network that stops every
   foreign connection after some 16 kB, as some countries do, none loads at all, and the page says that a VPN or a tunnel is the way) and four RPCs
   (`eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top`, `ethereum-json-rpc.stakely.io`), with two more for
-  the history of a `.og` name (`public-eth.nownodes.io`, `rpc.mevblocker.io`), or through the servers you name in Settings > Web3. When the checkpoint it came with and the
+  the history of a `.og` name (`public-eth.nownodes.io`, `eth.api.pocket.network`), or through the servers you name in Settings > Web3. When the checkpoint it came with and the
   one it stored are both over 14 days old (or the beacon server answers 404 to the bootstrap of the one in use), it first asks `ethereum-beacon-api.publicnode.com`,
   `lodestar-mainnet.chainsafe.io` and `mainnet-checkpoint-sync.stakely.io` for a fresh one and uses it only if two give
   the same answer and none differs; if two cannot be reached, no `.eth` name loads until a newer release is installed
