@@ -8,6 +8,6 @@ import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../node-rows.js'
 export async function lendIpfsNodeOver (order: () => readonly LoadRow[], rows: () => readonly SchemeRowSource[]): Promise<typeof import('../node-subsystem.js')> {
   const node = await import('../node-subsystem.js')
   node.configureIpfsNode({ readFromNode: () => ipfsNodeRowUsed(order(), rows()), gatewaysOn: () => ipfsGatewaysOn(order(), rows()) })
-  node.lendIpfsNode()
+  node.lendIpfsNode('https://ipfs.example')
   return node
 }

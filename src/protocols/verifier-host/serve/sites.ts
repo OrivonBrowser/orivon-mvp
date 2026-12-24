@@ -21,7 +21,7 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor, servesOwnRead } from './site-entry.js'
+import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor, servesOwnRead, NO_PAGE } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { mountClaimed, schemeHostOf } from './scheme-mount.js'
 import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
@@ -125,7 +125,7 @@ export class Sites {
     /** The records each name's last proof gave, whose reads a mount starts beside the new proof (`early-walk.ts`). Absent: every mount waits for its proof. */
     private readonly proved?: ProvedNames
   ) {
-    this.steps = new PageLoadSteps(post, tunnel)
+    this.steps = new PageLoadSteps(post, tunnel, registry)
     this.mounting = new Slots(mounts)
     this.otherMounting = new Slots(mounts - PAGE_MOUNT_ROOM)
   }
@@ -168,6 +168,7 @@ export class Sites {
 
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       if (lane === 'page') current.toPage?.abort(PROMOTED)
+      current.asked.page ||= fresh || lane === 'page'
       this.use(key, current)
       const record = await holdFor(this.entries, key, current, fresh ? this.steps.forDocument(current.progress, current.settled, host, partition) : current.settled, signal)
       if (fresh) this.tellRow(host, record)
@@ -194,7 +195,9 @@ export class Sites {
     if (fresh && progress !== NO_PROGRESS) this.steps.claim(progress, host, partition) // a page load starts this mount: main sees it from its first step
     const toPage = lane === undefined ? new AbortController() : undefined
     const stop = new AbortController()
-    const mounted = this.mount(host, partition, choice, fixed, progress, lane, toPage?.signal, stop.signal, !this.checking.has(key))
+    const page = fresh || lane === 'page'
+    const asked = { page, ahead: page && !this.checking.has(key) }
+    const mounted = this.mount(host, partition, choice, fixed, progress, lane, toPage?.signal, stop.signal, asked)
     const settled = open?.good === undefined ? mounted : mounted.then((found) => {
       if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
       open.moved = found
@@ -203,7 +206,7 @@ export class Sites {
       this.entries.set(key, open)
       throw moved()
     })
-    const entry: Entry = { host, settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, stop, waiters: 0, pending: true, ...(progress !== NO_PROGRESS && { progress }), ...(choice.only !== undefined && { held: { host, partition } }), ...(toPage !== undefined && { toPage }) }
+    const entry: Entry = { host, settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, stop, asked, waiters: 0, pending: true, ...(progress !== NO_PROGRESS && { progress }), ...(choice.only !== undefined && { held: { host, partition } }), ...(toPage !== undefined && { toPage }) }
     this.use(key, entry)
     entry.settled.then(
       (record) => {
@@ -252,7 +255,7 @@ export class Sites {
    * same bytes (root, row, checks); a re-prove that landed elsewhere is kept as `moved`, and the next page load the person starts takes
    * it. On failure, `good` is untouched and a short retry delay paces a burst of stale requests to one re-prove, not one each. */
   private async reprove (entry: Entry, host: string, partition: string, choice: LoadChoice, fixed: FixedLoad | undefined): Promise<SiteRecord> {
-    entry.revalidating ??= this.mount(host, partition, choice, fixed, NO_PROGRESS).then(
+    entry.revalidating ??= this.mount(host, partition, choice, fixed, NO_PROGRESS, undefined, undefined, undefined, entry.good?.unproved === true ? { page: true, ahead: false } : NO_PAGE).then(
       (record) => {
         if (entry.good !== undefined && servedAs(record) !== servedAs(entry.good)) {
           // Stale, so no request is served as fresh from `settled`; the next re-prove waits a TTL instead of running on every request.
@@ -379,12 +382,11 @@ export class Sites {
     return this.steps.documentLoad(host, partition)
   }
 
-  /** Forget every mount, so the next request proves its name again. */
   clear (): void {
     this.entries.clear()
   }
 
-  /** Forget the mounts of `host` in every partition, so its next request proves the name again; how many were kept. */
+  /** Forgets the mounts of `host` in every partition, so its next request proves the name again (`clear`: of every host); how many were kept. */
   forgetHost (host: string): number {
     return forgetHost(this.entries, host)
   }
@@ -431,7 +433,7 @@ export class Sites {
   }
 
   /** `progress`: where the mount lists its steps (`PageLoadSteps.recorded`); an update check's re-prove and a mount nobody records list none. */
-  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress, lane?: SiteLane, toPage?: AbortSignal, stop?: AbortSignal, ahead = false): Promise<SiteRecord> {
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress, lane?: SiteLane, toPage?: AbortSignal, stop?: AbortSignal, asked: Entry['asked'] = NO_PAGE): Promise<SiteRecord> {
     const stopConnecting = this.steps.listConnecting(progress)
     const controller = new AbortController()
     // What ends the mount: its own deadline, and the caller (or the last of the callers) that no longer waits for it.
@@ -458,7 +460,7 @@ export class Sites {
         return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, time, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
       stage = 'proving the name'
-      early = new EarlyLoad({ registry: this.registry, proved: this.proved, host, partition, choice, fixed: fixed !== undefined || claimed !== undefined, starts: ahead, order: () => this.order, generation: () => this.generation, now: this.now, signal: stopped, deadlineAt, time })
+      early = new EarlyLoad({ registry: this.registry, proved: this.proved, host, partition, choice, fixed: fixed !== undefined || claimed !== undefined, starts: asked.ahead, remembers: () => asked.page, order: () => this.order, generation: () => this.generation, now: this.now, signal: stopped, deadlineAt, time })
       const loading = (row: string): void => { if (!stopped.aborted) this.tellRow(host, row) }
       const record = (resolved: ResolvedName, walked: WalkedSite): SiteRecord => recordOf(this.registry, resolved, walked, { order, choice, partition, progress, timeoutMs: this.timeoutMs, now: this.now })
       const unproved = early.servesAhead ? await early.serveAhead(progress, loading) : undefined

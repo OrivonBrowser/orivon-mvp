@@ -241,7 +241,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       if (served?.namespace.startsWith('.') !== true) return
       // No row: the name's records were not found, so nothing is known of where its page would live and it is shown as the bare name, which is said only when it was shown otherwise.
       if (row === undefined) {
-        proved.forget(served.name)
+        proved.drop(served.name)
         if (learned.delete(served.name)) deps.post({ type: 'name-scheme', host: served.name, scheme: '' })
         return
       }

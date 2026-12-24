@@ -7,8 +7,8 @@
 
 ## Decision
 
-For each top-level-domain name that loaded with its bytes checked, main keeps the records that proof gave and the row of the person's order that served them.
-The next load of the name starts the walk of those records beside the new proof. The proof decides alone: when it gives records that point at the same things,
+For each top-level-domain name that a page load the person started loaded with its bytes checked, main keeps the records that proof gave and the row of the person's order that served them.
+The person's next page load of the name starts the walk of those records beside the new proof. The proof decides alone: when it gives records that point at the same things,
 said by the same party, the reads already under way are used and the record is built from what the proof gave; otherwise they are stopped and dropped. An unproved
 record may start the reads its proof would start. It never puts a byte, a title, an identity, a level or a word of itself in front of the page or the person.
 `SERVE_BEFORE_PROOF_MS` (0) is the one switch that would let a young remembered record reach the page before its proof; it stays 0 until the owner decides otherwise.

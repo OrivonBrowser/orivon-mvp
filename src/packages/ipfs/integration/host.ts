@@ -3,7 +3,6 @@
 // the browser retires a site's space.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { lookupSwitch } from './lookup-switch.js'
-import { NODE_ENDPOINT } from './declaration.js'
 import { createIpfsRow } from './row.js'
 import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
 import { storedSequences } from './sequences.js'
@@ -28,5 +27,3 @@ surface.provide(PROTOCOL_CODE, {
   read: row.read
 })
 surface.onForget(row.forget)
-// The node's page starts the node at its first connection, so asking once brings the node up with this page. A closed port refuses at once.
-void fetch(`${NODE_ENDPOINT}/health`).catch(() => {})

@@ -217,6 +217,24 @@ describe('what is taken from a text', () => {
     expect(namedIn('js', '/m/main.js', script)).toEqual(['/m/a.js', '/m/b.js', '/c.js', '/d.js'])
   })
 
+  it('resolves no more addresses than a mount may read ahead', () => {
+    const many = Array.from({ length: 500 }, (_, at) => at)
+    for (const [kind, text] of [['html', many.map((at) => `<script src="s${at}.js"></script>`)], ['css', many.map((at) => `a { b: url(i${at}.png) }`)], ['js', many.map((at) => `import "./m${at}.js"`)]] as const) {
+      expect(namedIn(kind, '/a', text.join('\n'))).toHaveLength(128)
+    }
+  })
+
+  it('scans no further file once the cap is reached', async () => {
+    const page = (name: string, from: number): ReadAnswer => ({ status: 200, headers: [{ name: 'content-type', value: 'text/html' }], bytes: new TextEncoder().encode(Array.from({ length: 128 }, (_, at) => `<img src="/${name}${from + at}.png">`).join('')), end: true })
+    const ahead = createReadAhead({ open: async () => { throw new Error('not read here') } })
+    ahead.read('/first.html', page('a', 0))
+    const decode = vi.spyOn(TextDecoder.prototype, 'decode')
+    ahead.read('/second.html', page('b', 0))
+    expect(decode).not.toHaveBeenCalled()
+    decode.mockRestore()
+    ahead.stop()
+  })
+
   it('reads hostile text in linear time', () => {
     const started = performance.now()
     for (const kind of ['html', 'css', 'js'] as const) {

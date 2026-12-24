@@ -14,7 +14,6 @@ import { askAboutUncheckedSource } from '../consent/unchecked-source-prompt.js'
 import type { HeldRow, UncheckedSourceFacts } from '../consent/unchecked-source-prompt.js'
 import type { SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import { servingIntegrationOf } from './claimed-page.js'
-import { usedBy } from './held-code-grants.js'
 import type { HeldGrantSource } from './held-code-grants.js'
 import { heldWordsOf } from './held-words.js'
 import type { HeldWords, HeldWordsDeps } from './held-words.js'
@@ -49,10 +48,9 @@ export interface UseAnswer {
   readonly dropped: readonly HeldRow[]
 }
 
-/** What the person switched on in one question: the capabilities, and the groups of each standard code. */
+/** The capabilities the person switched on in one question. */
 export interface GivenGrants {
   readonly capabilities: readonly CapabilityKind[]
-  readonly codes: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
 }
 
 export interface UncheckedSource {
@@ -251,8 +249,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       // Read first: a look at the grants still under way would drop a confirmation of one it has not seen.
       await refresh(origin)
       const own = (broad.get(origin) ?? []).filter(({ capability }) => given.capabilities.includes(capability)).map(({ key }) => key)
-      const others = othersOf(origin, 'https').map(({ row: held }) => held.key).filter((key) => given.codes.some(({ code, groups }) => usedBy([code], groups)(key)))
-      choices.confirmGrants(origin, [...own, ...others], 'https', row)
+      choices.confirmGrants(origin, own, 'https', row)
     },
     lowers: async (origin, row) => {
       const cap = deps.protocolCap

@@ -10,6 +10,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { FirstDeclaration, FirstManifestApp, Loader, PendingConsent } from '../../loader/index.js'
 import type { BadData, LiveHooks, LiveVersion } from '../../loader/serve/live-serve.js'
+import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import { applyInstallConsent, askInstallConsent } from '../consent/install-consent-ask.js'
 import type { InstallAsk } from '../consent/install-consent-ask.js'
 import type { InstallConsentPrompt } from '../consent/install-consent.js'
@@ -101,6 +102,8 @@ export interface SetupHost {
    * served it. Undefined for any other page, whose grants are asked about again as every grant is.
    */
   uncheckedPage?: () => Promise<((given: GivenGrants) => Promise<void>) | undefined>
+  /** Read at the same moment: what the page the question was answered on was served under, which the grants of its codes record. */
+  servedUnder?: () => Promise<GivenUnder | undefined>
 }
 
 /** How the download ended: `pinned`, `blocked` (bad data, the origin was taken away), or `unfinished` (silent; the next visit finishes it). */
@@ -186,6 +189,9 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
     const confirm = ask.outcome === 'accepted'
       ? host.uncheckedPage?.().catch((error: unknown) => { console.error('[first-visit] how the page was served could not be read; its grants are asked about again', origin, error); return undefined })
       : undefined
+    const under = ask.outcome === 'accepted'
+      ? host.servedUnder?.().catch((error: unknown) => { console.error('[first-visit] what the page was served under could not be read', origin, error); return undefined })
+      : undefined
     let declaration: FirstDeclaration
     for (;;) {
       declaration = await declared.tree
@@ -199,7 +205,7 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
     // A manifest its own tree contradicts, or content the verifier proved wrong, has already stopped the page (above).
     if (declaration.kind === 'mismatch' || declaration.kind === 'failed') return left()
 
-    const result = await letIn(deps, { origin, hintedUrl, read, ask, declaration: declaration.kind === 'declared' ? declaration.declaration : undefined, gone, host, keeper, confirm: await confirm })
+    const result = await letIn(deps, { origin, hintedUrl, read, ask, declaration: declaration.kind === 'declared' ? declaration.declaration : undefined, gone, host, keeper, confirm: await confirm, under: await under })
     entered = result.outcome === 'entered'
     return result
   } finally {
@@ -221,6 +227,7 @@ export interface Entry {
   readonly keeper: Keeper
   /** `SetupHost.uncheckedPage`'s answer for the page the question was answered on. */
   readonly confirm: ((given: GivenGrants) => Promise<void>) | undefined
+  readonly under: GivenUnder | undefined
 }
 
 /**
@@ -269,10 +276,10 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
         console.error('[first-visit] registerApp failed; the app is registered but its version floor was not persisted', origin, error)
       }
       if (keeper.stopped()) return left()
-      await applyInstallConsent(deps.broker, origin, read.manifest, entry.ask)
+      await applyInstallConsent(deps.broker, origin, read.manifest, entry.ask, entry.under)
       if (entry.ask.outcome === 'accepted') {
-        const { capabilities, codes } = entry.ask
-        await entry.confirm?.({ capabilities, codes: codes?.groups ?? [] }).catch((error: unknown) => { console.error('[first-visit] the grants could not be confirmed; they are asked about again', origin, error) })
+        const { capabilities } = entry.ask
+        await entry.confirm?.({ capabilities }).catch((error: unknown) => { console.error('[first-visit] the grants could not be confirmed; they are asked about again', origin, error) })
       }
     } catch (error) {
       console.error('[first-visit] the app could not be granted what was accepted', origin, error)

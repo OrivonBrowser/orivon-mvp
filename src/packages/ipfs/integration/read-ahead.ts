@@ -45,25 +45,37 @@ const CSS_IMPORT = /@import\s+(?:"([^"\n]*)"|'([^'\n]*)')/gi
 const JS_IMPORT = /\b(?:from|import)\s*(?:\(\s*)?(?:"([^"\\\n]*)"|'([^'\\\n]*)')/g
 const LINK_RELS = ['stylesheet', 'modulepreload', 'preload', 'icon']
 
-/** The addresses written in a page; none when it has a base address, since every one of them would be read against it. */
-function inPage (text: string): string[] {
-  const found: string[] = []
+/** The addresses written in a page, found as they are asked for. */
+function * inPage (text: string): Generator<string> {
   for (const [, tag, rest] of text.matchAll(TAG)) {
     const attributes = new Map<string, string>()
     for (const [, name, double, single, bare] of rest!.matchAll(ATTRIBUTE)) attributes.set(name!.toLowerCase(), double ?? single ?? bare ?? '')
     const element = tag!.toLowerCase()
+    // Every address after a base one would be read against it, so none is taken.
     if (element === 'base') {
-      if (attributes.has('href')) return []
+      if (attributes.has('href')) return
       continue
     }
     if (element === 'link' && !(attributes.get('rel') ?? '').toLowerCase().split(/\s+/).some((rel) => LINK_RELS.includes(rel))) continue
     const address = attributes.get(element === 'link' ? 'href' : 'src')
-    if (address !== undefined) found.push(address)
+    if (address !== undefined) yield address
   }
-  return found
 }
 
-const captured = (text: string, pattern: RegExp): string[] => Array.from(text.matchAll(pattern), (match) => match[1] ?? match[2] ?? match[3] ?? '')
+function * captured (text: string, pattern: RegExp): Generator<string> {
+  for (const match of text.matchAll(pattern)) yield match[1] ?? match[2] ?? match[3] ?? ''
+}
+
+function * writtenIn (kind: Kind, text: string): Generator<string> {
+  if (kind === 'html') yield * inPage(text)
+  else if (kind === 'css') {
+    yield * captured(text, CSS_URL)
+    yield * captured(text, CSS_IMPORT)
+  } else {
+    // A name with no `./`, `../` or `/` is a module's name, which no address of this site answers.
+    for (const name of captured(text, JS_IMPORT)) if (/^\.{0,2}\//.test(name)) yield name
+  }
+}
 
 /** The path on the same site that `address`, written in the file at `base`, names. */
 function sitePath (address: string, base: string): string | undefined {
@@ -76,15 +88,17 @@ function sitePath (address: string, base: string): string | undefined {
   return url.pathname
 }
 
-/** The paths of the same site that the text of the file at `path` loads. */
-export function namedIn (kind: Kind, path: string, text: string): string[] {
-  const written = kind === 'html'
-    ? inPage(text)
-    : kind === 'css'
-      ? [...captured(text, CSS_URL), ...captured(text, CSS_IMPORT)]
-      // A name with no `./`, `../` or `/` is a module's name, which no address of this site answers.
-      : captured(text, JS_IMPORT).filter((name) => /^\.{0,2}\//.test(name))
-  return written.flatMap((address) => sitePath(address, path) ?? [])
+/** The paths of the same site that the text of the file at `path` loads and `fresh` takes, each once: at the `most`th nothing further is looked for or resolved. */
+export function namedIn (kind: Kind, path: string, text: string, most = MAX_FILES, fresh: (path: string) => boolean = () => true): string[] {
+  const found = new Set<string>()
+  if (most <= 0) return []
+  for (const address of writtenIn(kind, text)) {
+    const named = sitePath(address, path)
+    if (named === undefined || found.has(named) || !fresh(named)) continue
+    found.add(named)
+    if (found.size >= most) break
+  }
+  return [...found]
 }
 
 async function drain (body: AsyncIterable<Uint8Array>, keep: boolean): Promise<string> {
@@ -117,11 +131,9 @@ export function createReadAhead (site: AheadSite): ReadAhead {
   const look = (path: string, type: string, text: () => string): void => {
     const kind = kindOf(type)
     const round = rounds.get(path) ?? 1
-    if (kind === undefined || round >= MAX_ROUNDS || looked.has(path) || looked.size > MAX_FILES || ending.signal.aborted) return
+    if (kind === undefined || round >= MAX_ROUNDS || looked.has(path) || looked.size > MAX_FILES || full || files >= MAX_FILES || ending.signal.aborted) return
     looked.add(path)
-    for (const next of namedIn(kind, path, text())) {
-      if (full || files >= MAX_FILES) break
-      if (known.has(next)) continue
+    for (const next of namedIn(kind, path, text(), MAX_FILES - files, (named) => !known.has(named))) {
       known.add(next)
       rounds.set(next, round + 1)
       waiting.push(next)
@@ -142,7 +154,7 @@ export function createReadAhead (site: AheadSite): ReadAhead {
     }
     bytes += file.size
     const type = file.headers?.['content-type'] ?? file.contentType ?? contentTypeFor(file.servedPath)
-    const scanned = kindOf(type) !== undefined && (rounds.get(path) ?? 1) < MAX_ROUNDS
+    const scanned = kindOf(type) !== undefined && (rounds.get(path) ?? 1) < MAX_ROUNDS && files < MAX_FILES
     const text = await drain(file.body, scanned)
     if (scanned) look(path, type, () => text)
   }

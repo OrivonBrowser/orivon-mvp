@@ -3,6 +3,7 @@
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { rootZoneHolds } from '../../protocols/reserved-names.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { typedHost } from './verifier-access.js'
 
@@ -13,8 +14,8 @@ export interface WarmDeps {
   readonly addresses: Pick<ProtocolAddresses, 'servedUrl' | 'servedName' | 'schemeEndpoint' | 'onIntegrationPath' | 'originFor'>
   /** Whether a load of the site at `origin`, from a tab with `choice`, would leave by a tunnel. */
   readonly onTunnel: (origin: string, choice: TabTunnelChoice | undefined) => boolean
-  /** The first name resolver that is on for `name`'s group, with the codes its declaration uses. */
-  readonly resolver: (name: string) => { readonly provider?: string | undefined, readonly uses: readonly string[] } | undefined
+  /** The first name resolver that is on for `name`'s group, with the codes its declaration uses; `every` when the group is that of every name (`*`), the domain having none of its own. */
+  readonly resolver: (name: string) => { readonly provider?: string | undefined, readonly uses: readonly string[], readonly every?: boolean } | undefined
   /** The providers of a code, in the person's order. */
   readonly providers: (code: string) => readonly string[]
   /** The integration that claims a scheme. */
@@ -27,6 +28,8 @@ export interface WarmDeps {
   readonly failing: (principal: string) => boolean
   /** Starts the integration's host, or finds it live. */
   readonly start: (principal: string) => Promise<unknown>
+  /** Starts the node on this computer that the load order's row `row` reads through, when there is one. Asked only for a row that is On. */
+  readonly startNode: (row: string) => void
   readonly now?: () => number
 }
 
@@ -35,26 +38,40 @@ export function createWarmReaders (deps: WarmDeps): (typed: string, choice?: Tab
   const now = deps.now ?? Date.now
   const warmed = new Map<string, number>()
 
+  /** Whether `what` was not asked for lately, which it is now. */
+  function due (what: string): boolean {
+    const last = warmed.get(what)
+    if (last !== undefined && now() - last < WARM_AGAIN_MS) return false
+    warmed.set(what, now())
+    return true
+  }
+
   function start (principal: string | undefined): void {
-    if (principal === undefined || parsePrincipal(principal)?.kind !== 'integration' || deps.failing(principal)) return
-    const last = warmed.get(principal)
-    if (last !== undefined && now() - last < WARM_AGAIN_MS) return
-    warmed.set(principal, now())
+    if (principal === undefined || parsePrincipal(principal)?.kind !== 'integration' || deps.failing(principal) || !due(principal)) return
     // Quiet: the load reports what a host that does not start means.
     void deps.start(principal).catch(() => {})
   }
 
-  /** The reader of the content of `name`: of the first row that is On, or of the first On row of the scheme it was last shown under. */
-  function contentReader (name: string): string | undefined {
-    const shown = deps.nameScheme(name)
-    const claimant = shown === undefined ? undefined : deps.schemeClaimant(shown)
-    if (shown !== undefined && claimant === undefined) return undefined
+  /** The first row of the person's order that is On and reads content, of the integration `claimant` when one is given. */
+  function onRow (claimant: string | undefined): { readonly id: string, readonly reader: string } | undefined {
     const readers = new Map(deps.contentRows().map((row) => [row.id, row.reader]))
     for (const row of deps.loadOrder()) {
       const reader = row.mode === 'on' ? readers.get(row.id) : undefined
-      if (reader !== undefined && (claimant === undefined || reader === claimant)) return reader
+      if (reader !== undefined && (claimant === undefined || reader === claimant)) return { id: row.id, reader }
     }
     return undefined
+  }
+
+  /** The row that would read the content of `name`: the first that is On, or the first On row of the scheme it was last shown under. */
+  function contentRow (name: string): { readonly id: string, readonly reader: string } | undefined {
+    const shown = deps.nameScheme(name)
+    const claimant = shown === undefined ? undefined : deps.schemeClaimant(shown)
+    return shown !== undefined && claimant === undefined ? undefined : onRow(claimant)
+  }
+
+  function startRow (row: { readonly id: string, readonly reader: string }): void {
+    start(row.reader)
+    if (due(`row ${row.id}`)) deps.startNode(row.id)
   }
 
   return (typed, choice) => {
@@ -68,13 +85,21 @@ export function createWarmReaders (deps: WarmDeps): (typed: string, choice?: Tab
     if (scheme !== undefined) {
       const name = endpoint === undefined ? label?.name : url?.pathname.split('/')[1]
       const origin = (name === undefined ? undefined : deps.addresses.originFor(scheme, name)) ?? `https://${host}`
-      if (!deps.onTunnel(origin, choice)) start(deps.schemeClaimant(scheme))
+      if (deps.onTunnel(origin, choice)) return
+      const claimant = deps.schemeClaimant(scheme)
+      // An integration whose content is read by rows of the person's order is started only for one that is On.
+      if (!deps.contentRows().some((row) => row.reader === claimant)) { start(claimant); return }
+      const row = onRow(claimant)
+      if (row !== undefined) startRow(row)
       return
     }
     if (!deps.addresses.onIntegrationPath(host) || deps.onTunnel(`https://${host}`, choice)) return
     const resolver = deps.resolver(host)
+    // A Web2 address is not a name to look up just because a resolver is asked about every name.
+    if (resolver?.every === true && rootZoneHolds(host.slice(host.lastIndexOf('.') + 1))) return
     start(resolver?.provider)
     for (const code of resolver?.uses ?? []) start(deps.providers(code).find((provider) => !deps.failing(provider)))
-    start(contentReader(host))
+    const row = contentRow(host)
+    if (row !== undefined) startRow(row)
   }
 }

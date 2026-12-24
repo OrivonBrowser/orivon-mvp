@@ -22,6 +22,15 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 
 
 describe('VerifierStore', () => {
+  it('tells that a site was deleted, so a running host forgets its copy of the name too', () => {
+    const { store: s } = store()
+    const deleted: string[] = []
+    s.onSiteForgotten = (name) => { deleted.push(name) }
+    s.codePartitions.retire('https://a.eth')
+    s.codePartitions.retire('integration:https://b.eth#one')
+    expect(deleted).toEqual(['a.eth', 'b.eth'])
+  })
+
   it('reads nothing before anything is saved', () => {
     const { store: s } = store()
     expect(s.allNameSchemes()).toEqual({})

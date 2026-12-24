@@ -19,6 +19,7 @@ function world (changes: Partial<WarmDeps> = {}) {
     { scheme: 'bzz', followsNames: true, by: { row: 'h2', name: 'Swarm' } }
   ], () => {})
   const started: string[] = []
+  const knocked: string[] = []
   const clock = { at: 1000 }
   const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }]
   const deps: WarmDeps = {
@@ -32,13 +33,42 @@ function world (changes: Partial<WarmDeps> = {}) {
     contentRows: () => [{ id: 'ipfs-node', reader: IPFS }, { id: 'swarm-node', reader: SWARM }, { id: 'ipfs-gateways', reader: IPFS }],
     failing: () => false,
     start: async (principal) => { started.push(principal) },
+    startNode: (row) => { knocked.push(row) },
     now: () => clock.at,
     ...changes
   }
-  return { warm: createWarmReaders(deps), started, clock, order }
+  return { warm: createWarmReaders(deps), started, knocked, clock, order }
 }
 
 describe('createWarmReaders', () => {
+  const ADDRESS = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+
+  it('starts nothing for a typed scheme whose every row is on Ask or Off', () => {
+    const { warm, started, knocked } = world({ loadOrder: () => [{ id: 'ipfs-node', mode: 'ask' }, { id: 'ipfs-gateways', mode: 'off' }] })
+    warm(ADDRESS)
+    expect([started, knocked]).toEqual([[], []])
+  })
+
+  it('names the row it starts the reader for, so that only that row’s node is asked for', () => {
+    const on = world()
+    on.warm(ADDRESS)
+    expect(on.knocked).toEqual(['ipfs-node'])
+    const gateways = world({ loadOrder: () => [{ id: 'ipfs-node', mode: 'ask' }, { id: 'ipfs-gateways', mode: 'on' }] })
+    gateways.warm(ADDRESS)
+    gateways.warm('vitalik.eth')
+    expect(gateways.started).toEqual([IPFS, ENS, HELIOS])
+    expect(gateways.knocked).toEqual(['ipfs-gateways'])
+  })
+
+  it('starts nothing for a Web2 address that only a resolver of every name takes', () => {
+    const addresses = new ProtocolAddresses([], { pathOf: () => 'integration', decisionOf: () => undefined, answeredByAThirdParty: () => false, decidedAsContent: () => false })
+    const { warm, started } = world({ addresses, resolver: () => ({ provider: OTHER, uses: [], every: true }) })
+    warm('example.com')
+    expect(started).toEqual([])
+    warm('name.notadomainanywhere')
+    expect(started).toContain(OTHER)
+  })
+
   it('starts the integration that claims the scheme of a typed address', () => {
     const { warm, started } = world()
     warm('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/x')

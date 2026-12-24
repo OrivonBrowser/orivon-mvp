@@ -1,5 +1,6 @@
 // What `warm-readers.ts` reads of the running browser: the rows the verifier is configured with, the name resolvers, the standards and the
 // hosts, each read when something is typed, since all but the address table exist only after the verifier started. No `electron` import.
+import { connect } from 'node:net'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
@@ -10,6 +11,7 @@ import type { RouteService } from '../route/route-service.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import { tunnelForTab } from '../route/tab-tunnel.js'
 import type { StandardsService } from '../standards/standards-service.js'
+import { localNodeOfRow } from './local-nodes.js'
 import type { NameResolvers } from './name-resolvers.js'
 import { createWarmReaders } from './warm-readers.js'
 import type { WarmDeps } from './warm-readers.js'
@@ -23,6 +25,16 @@ export interface WarmSources {
   readonly host: () => IntegrationHost | undefined
   readonly nameScheme: (name: string) => string | undefined
   readonly loadOrder: () => readonly LoadRow[]
+}
+
+/** A node is started by the first connection to its port (`page-node.ts`), so one is made and dropped. A port another program holds is left alone. */
+function startNode (row: string): void {
+  const node = localNodeOfRow(row)
+  if (node === undefined || node.state().state === 'failed') return
+  const { hostname, port } = new URL(node.endpoint())
+  if (port === '0') return
+  const socket = connect(Number(port), hostname, () => { socket.destroy() })
+  socket.on('error', () => {}) // the load reports what a node that does not answer means
 }
 
 /** Never a row the person has Off: nothing here is a choice made for a site. */
@@ -52,7 +64,8 @@ export function warmDepsOf (sources: WarmSources): WarmDeps {
       return reader === undefined ? [] : [{ id: row.row, reader }]
     }),
     failing: (principal) => sources.host()?.lifetime.failing(principal as Parameters<IntegrationHost['start']>[0]) !== undefined,
-    start: async (principal) => await sources.host()?.start(principal as Parameters<IntegrationHost['start']>[0])
+    start: async (principal) => await sources.host()?.start(principal as Parameters<IntegrationHost['start']>[0]),
+    startNode
   }
 }
 

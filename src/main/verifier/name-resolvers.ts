@@ -70,7 +70,7 @@ export interface NameResolvers {
   /** Whether a name resolver stands for `name`'s group as the groups hold it now: a row of the group the router decides the name by (the group of its domain, or of `*` when its domain has none) that is on, can be asked, has a provider for every code its declaration needs (`uses` that are not optional), and sits above the engine row. A row whose reads nothing can answer stands for no name, so an address that works is never replaced by one that cannot load. Read from the registry at each call, so it answers before the host has been handed a list. */
   readonly serves: (name: string) => boolean
   /** The resolver `serves` finds for `name`: its principal and the codes its declaration uses. Undefined when none stands for the name. */
-  readonly firstFor: (name: string) => { readonly provider: string | undefined, readonly uses: readonly string[] } | undefined
+  readonly firstFor: (name: string) => { readonly provider: string | undefined, readonly uses: readonly string[], readonly every?: true } | undefined
 }
 
 const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 12)}`
@@ -220,7 +220,10 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     serves: (name) => standingFor(name) !== undefined,
     firstFor (name) {
       const entry = standingFor(name)
-      return entry === undefined ? undefined : { provider: providerOf(entry), uses: entryUses(entry).map((use) => use.code) }
+      if (entry === undefined) return undefined
+      const spelled = spellHost(name)
+      const every = spelled.kind === 'name' && !read().list.some((each) => each.namespace === spelled.namespace)
+      return { provider: providerOf(entry), uses: entryUses(entry).map((use) => use.code), ...(every && { every }) }
     }
   }
 }

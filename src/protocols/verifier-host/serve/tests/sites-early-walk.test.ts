@@ -38,6 +38,79 @@ async function timed (sites: Sites, partition: string | null = P): Promise<{ rec
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
+const OTHER = 'https://evil.example'
+
+/** A file of another site's page: no load the person started. */
+async function file (sites: Sites, name = 'a.eth'): Promise<number> {
+  const started = Date.now()
+  let ms = -1
+  sites.get(name, OTHER).then(() => { ms = Date.now() - started }, () => { ms = Date.now() - started }).catch(() => {})
+  await vi.advanceTimersByTimeAsync(20_000)
+  return ms
+}
+
+describe('Sites: what a page can learn or change of the remembered names', () => {
+  it('takes a file of another site as long for a visited name as for one never visited', async () => {
+    const never = world()
+    never.proof.ms = 3_000
+    never.sourceMs = 2_000
+    expect(await file(table(await visited()))).toBe(await file(table(never)))
+  })
+
+  it('remembers no name that only a file asked for, and drops none for it', async () => {
+    const w = world()
+    await file(table(w))
+    expect(w.told).toEqual([])
+    const seen = await visited()
+    seen.proof.records = [recordOf(CID_B)]
+    await file(table(seen))
+    expect(seen.proved.get('a.eth')?.records).toEqual([recordOf(CID_A)])
+  })
+
+  it('keeps what the person visited whatever number of names a page asks for', async () => {
+    const w = await visited()
+    w.proof.ms = 0
+    w.sourceMs = 0
+    const sites = table(w)
+    for (let at = 0; at < 1024; at++) {
+      const asked = sites.get(`n${at}.eth`, OTHER).catch(() => {})
+      await vi.advanceTimersByTimeAsync(1)
+      await asked
+    }
+    expect(w.proved.get('a.eth')).toBeDefined()
+  })
+
+  it('remembers a name a file asked for once a page load joins it', async () => {
+    const w = world()
+    w.proof.ms = 100
+    const sites = table(w)
+    const asked = sites.get('a.eth', P)
+    const loading = sites.get('a.eth', P, false, true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await Promise.all([asked, loading])
+    expect(w.proved.get('a.eth')).toBeDefined()
+  })
+
+  it('brings no name back that was deleted, or cleared, while its load ran', async () => {
+    const w = await visited()
+    const load = table(w).get('a.eth', P, false, true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    w.proved.forget('a.eth')
+    await vi.advanceTimersByTimeAsync(20_000)
+    await load
+    expect(w.told.at(-1)).toEqual(['a.eth', null])
+    const cleared = await visited()
+    const told = cleared.told.length
+    const again = table(cleared).get('a.eth', P, false, true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    cleared.proved.clear()
+    await vi.advanceTimersByTimeAsync(20_000)
+    await again
+    expect(cleared.told).toHaveLength(told)
+    expect(cleared.proved.get('a.eth')).toBeUndefined()
+  })
+})
+
 describe('Sites: a name whose last proof is known', () => {
   it('is ready as its proof answers, not after the source too', async () => {
     const w = await visited()

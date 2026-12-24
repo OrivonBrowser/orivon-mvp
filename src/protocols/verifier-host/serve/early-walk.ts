@@ -19,7 +19,7 @@ import { SERVE_BEFORE_PROOF_MS } from './site-limits.js'
 /** The records each name's last proof gave, as the host holds them; main keeps them between runs and is told of each change. */
 export class ProvedNames {
   private readonly kept: Map<string, ProvedName>
-  /** Raised by a change that can make a read already under way the wrong one to use: the tunnel's, or a scheme's claim. */
+  /** Raised by a change that can make a read already under way the wrong one to use: the tunnel's, a scheme's claim, or a name the person deleted. */
   private changes = 0
 
   constructor (
@@ -36,7 +36,7 @@ export class ProvedNames {
   get (host: string): ProvedName | undefined { return this.kept.get(host) }
 
   learn (host: string, proved: ProvedName): void {
-    if (JSON.stringify(proved).length > MAX_PROVED_NAME_CHARS) { this.forget(host); return }
+    if (JSON.stringify(proved).length > MAX_PROVED_NAME_CHARS) { this.drop(host); return }
     this.kept.delete(host)
     this.kept.set(host, proved)
     for (const oldest of this.kept.keys()) {
@@ -46,7 +46,14 @@ export class ProvedNames {
     this.tell(host, proved)
   }
 
+  /** The person deleted what the browser keeps of `host`: no load under way uses its early read or brings the name back. */
   forget (host: string): void {
+    this.changes++
+    this.drop(host)
+  }
+
+  /** A load found that what is remembered of `host` no longer holds. */
+  drop (host: string): void {
     if (this.kept.delete(host)) this.tell(host, null)
   }
 
@@ -81,8 +88,10 @@ export interface EarlyStart {
   readonly choice: LoadChoice
   /** The records are fixed by the caller, or are a claimed scheme's: no name of a top-level domain is loaded. */
   readonly fixed: boolean
-  /** False for an update check and a re-prove, which remember what they find and start nothing ahead. */
+  /** False for every load but a page load the person started, so that what a file, a frame or a fetch takes tells a page nothing about where the person has been. */
   readonly starts: boolean
+  /** Whether a page load waits for this mount, which alone writes what is remembered. Read as the load ends: a page load may join a mount a file started. */
+  readonly remembers: () => boolean
   readonly order: () => readonly LoadRow[]
   readonly generation: () => number
   readonly now: () => number
@@ -163,7 +172,7 @@ export class EarlyLoad {
   async walk (resolved: ResolvedName, progress: LoadProgress, loading: (row: string) => void, walkNow: () => Promise<WalkedSite>): Promise<WalkedSite> {
     const entry = this.entry
     const same = entry !== undefined && entry.row === resolved.row && sameRecords(entry.records, resolved.records)
-    if (entry !== undefined && !same) this.proved?.forget(this.from.host)
+    if (entry !== undefined && !same && this.from.remembers()) this.proved?.drop(this.from.host)
     if (entry === undefined || this.running === undefined || !same || this.failed || !this.stands(resolved.records)) {
       this.stop.abort()
       return await walkNow()
@@ -206,8 +215,10 @@ export class EarlyLoad {
     const { proved } = this
     const { host, now } = this.from
     const served = walked.site.servedFrom
-    if (served?.source === undefined || served.checks !== 'verified') { proved?.forget(host); return }
-    proved?.learn(host, { name: resolved.name, resolver: resolved.resolver, ...(resolved.row !== undefined && { row: resolved.row }), records: resolved.records, servedRow: served.source, at: now() })
+    // Deleted or cleared since the load began, or the route changed: nothing of it is kept.
+    if (!this.from.remembers() || this.epoch !== proved?.epoch) return
+    if (served?.source === undefined || served.checks !== 'verified') { proved.drop(host); return }
+    proved.learn(host, { name: resolved.name, resolver: resolved.resolver, ...(resolved.row !== undefined && { row: resolved.row }), records: resolved.records, servedRow: served.source, at: now() })
   }
 
   /** Ends the early walk with its load, unless the load is served from it. */

@@ -6,7 +6,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { FirstVisit, SetupHost } from '../install/first-visit.js'
 import { holdNavigation } from '../shell/navigation-hold.js'
-import { uncheckedRowShown } from '../verifier/loaded-under-origin.js'
+import { loadedUnderOrigin, uncheckedRowShown } from '../verifier/loaded-under-origin.js'
 import { uncheckedSourceNow } from '../verifier/verifier-subsystem.js'
 import { tabHost } from './tab-host.js'
 import type { TabScreens, TabSetup } from './tab-screens.js'
@@ -69,7 +69,7 @@ export function firstVisitBeforeRequest (deps: HookDeps): (details: OnBeforeRequ
       if (kind !== 'first') return
       const screens = setup(contents, details.url)
       if (screens === undefined) return
-      const host: SetupHost = { ...tabHost(screens, address.now), uncheckedPage: uncheckedPageOf(contents, origin) }
+      const host: SetupHost = { ...tabHost(screens, address.now), uncheckedPage: uncheckedPageOf(contents, origin), servedUnder: async () => contents.isDestroyed() ? undefined : await loadedUnderOrigin(origin, contents.id) }
       const result = await visit.run(origin, details.url, callerFor(contents, screens, deps.windowForSender), host, screens.signal)
       // A reload or a link inside the origin is the visit already running; the person's dismissal stands for the run.
       if (result.outcome === 'duplicate' || result.outcome === 'later') { host.end(); return }

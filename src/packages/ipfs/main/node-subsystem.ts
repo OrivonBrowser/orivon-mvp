@@ -10,6 +10,8 @@ import { addLocalNode, localNodeInputs } from '../../../main/verifier/local-node
 import { createPageNode, declaredNodeOf } from '../../../main/verifier/page-node.js'
 import { ethTestSeam } from '../../../main/verifier/test-seam.js'
 import { IPFS_NODE_IDENTITY } from '../node/protocol.js'
+import { loadRowEntryId } from '../../../integrations/load-rows.js'
+import { IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW } from '../integration/declaration.js'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { ipfsNodeStandIn } from './test-seam.js'
 
@@ -61,6 +63,6 @@ export function ipfsChoiceFlipped (): boolean {
 }
 
 /** Gives the node to the list core follows: the verifier host is told of it, a site's evidence names its endpoint, and a flip of the person's choice puts the host to sleep. */
-export function lendIpfsNode (): void {
-  addLocalNode({ name: IPFS_NODE_IDENTITY.name, node: ipfsNode, endpointName: "Orivon's IPFS node", choiceFlipped: ipfsChoiceFlipped, reads: { network: 'IPFS', schemes: ['ipfs:', 'ipns:'] } })
+export function lendIpfsNode (origin: string): void {
+  addLocalNode({ name: IPFS_NODE_IDENTITY.name, row: loadRowEntryId(origin, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW), node: ipfsNode, endpointName: "Orivon's IPFS node", choiceFlipped: ipfsChoiceFlipped, reads: { network: 'IPFS', schemes: ['ipfs:', 'ipns:'] } })
 }

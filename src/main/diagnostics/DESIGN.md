@@ -46,10 +46,10 @@ program. A run that may not register (from source, an AppImage, a private sessio
 **A handler that refuses a request it could not judge writes few lines, and none that carry its error's message.** `cancel-log.ts` gives each such handler a writer (`createCancelLog`) over the same `MinuteCap` that bounds a page's lines: the first three failures of a minute are written, the rest are counted, and the count is one line when the minute ends. A gate that fails does so on every request until its source answers, and the report reads only the newest 1000 lines of the log, so an unbounded line would push out the one that said why the source failed. The line names the failure by the error's name when it has the shape of an engine's (`TypeError`), and by a fixed word otherwise; the message of an error a gate hits can be the address or the path of the request, which the lines about a refusal keep out of the log as the name hold guard's own line does.
 
 **One line says where a page load's time went.** When a load a page claimed ends, the verifier host writes it
-(`../../protocols/verifier-host/serve/load-line.ts`): `[verifier] load loaded in 8420 ms: name installed 12-6130; content IPFS
-6131-8390; page IPFS 8391-8420`. Times are milliseconds from the load's start, a step's state follows it unless it is `done`, and `?`
-is an end it never had. Who did a step is a word this build wrote (a record type, a built-in row, a tunnel's fixed words), and
-`installed` for every other doer, those of the packages Orivon comes with included. It holds no name, address, content id or server's
+(`../../protocols/verifier-host/serve/load-line.ts`): `[verifier] load loaded in 8420 ms: name installed 12-6130; content Orivon's IPFS node
+6131-8390; page Orivon's IPFS node 8391-8420`. Times are milliseconds from the load's start, a step's state follows it unless it is `done`, and `?`
+is an end it never had. Who did a step is a word this build wrote (a record type, a built-in row, a tunnel's fixed words) or the name of
+a row of a package the build carries, and `installed` for every other doer, a name resolver included. It holds no name, address, content id or server's
 words. A remembered page served again, well and in under 2 seconds, writes nothing.
 
 **A report counts the daily budgets the person set, not whose.** `browser.budgetChanges` holds, for each kind of holder (site,
