@@ -88,7 +88,7 @@ async function routedSocket (route: Route) {
     expect(deps.dial).not.toHaveBeenCalled()
     expect(deps.resolve).not.toHaveBeenCalled()
   }
-  return { socket, received, nothingLeftDirectly }
+  return { broker, socket, received, nothingLeftDirectly }
 }
 
 const ask = (socket: { send: (datagram: Datagram) => Promise<unknown> }, bytes = QUESTION, address = '1.1.1.1', port = 53) => socket.send(datagramTo(address, port, bytes))
@@ -219,6 +219,25 @@ describe('the answer over the stream', () => {
     const long = await answeredBy((socket, id) => { socket.write(framed(id, LIMITS.maxDatagramBytes + 1)) })
     expect(long.received).toEqual([])
     expect(long.server.state.open).toBe(0)
+  })
+
+  it('is never asked for once `udp.send` was withdrawn while the stream was opening', async () => {
+    const server = await nameServer()
+    let release: () => void = () => {}
+    const slow: RouteProvider = {
+      connect: async () => await new Promise<Socket>((resolve) => { release = () => { const socket = netConnect({ host: '127.0.0.1', port: server.port }, () => { resolve(socket) }) } })
+    }
+    const { broker, socket, received } = await routedSocket({ provider: slow })
+    const grant = await broker.grant(APP, 'udp.send', SEND)
+
+    await expect(ask(socket)).resolves.toEqual({ sent: true })
+    await broker.revoke(APP, grant.id)
+    release()
+    await vi.waitFor(() => { expect(server.state).toEqual({ open: 0, seen: 1 }) })
+    await settle()
+
+    expect(server.asked).toEqual([])
+    expect(received).toEqual([])
   })
 
   it('has the route\'s own time to open its stream and ten seconds from then, and no stream outlives the socket', async () => {

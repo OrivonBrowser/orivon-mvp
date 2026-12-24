@@ -30,10 +30,10 @@ export function isDnsQuestion (address: string, port: number): boolean {
 
 /**
  * The questions of one socket: what `send` says of each, and the asking. A question that is taken is `sent`, and its answer arrives at `answered`, under the question's transaction id, or never does.
- * `ask` hears the address the question named and a copy of its bytes; `ended` is the socket's life, after which nothing is delivered.
+ * `ask` hears the question and a copy of its bytes; `ended` is the socket's life, after which nothing is delivered.
  */
 export function dnsQuestions<Q extends Question> (
-  ask: (address: string, question: Uint8Array, ended: AbortSignal) => Promise<Uint8Array | undefined>,
+  ask: (question: Q, bytes: Uint8Array, ended: AbortSignal) => Promise<Uint8Array | undefined>,
   ended: AbortSignal,
   answered: (question: Q, answer: Uint8Array) => void
 ): (question: Q) => SendOutcome {
@@ -47,7 +47,7 @@ export function dnsQuestions<Q extends Question> (
     // A copy: the holder may go on to write in the buffer it sent.
     const sent = new Uint8Array(question.data)
     const id = sent.slice(0, 2)
-    ask(question.address, sent, ended).then((answer) => {
+    ask(question, sent, ended).then((answer) => {
       if (answer === undefined || ended.aborted || answer.byteLength < HEADER_BYTES || answer.byteLength > LIMITS.maxDatagramBytes) return
       // The transaction id is the question's, whatever a provider made of it.
       const data = new Uint8Array(answer)
@@ -81,15 +81,15 @@ function firstMessage (socket: Socket): Promise<Uint8Array | undefined> {
 /**
  * Asks `question` over one stream of its own (RFC 7766): opening it has the time `dialBudgetMs` says, or the direct dial's, and the answer `ANSWER_TIMEOUT_MS` from then. Undefined, or a
  * rejection, is no answer: a stream that would not open, closed early or said nothing in time, and a first message that answers another transaction. The stream is gone when this settles
- * or `ended` fires.
+ * or `ended` fires. `stands` is read once the stream is open, which may take long: a question that is no longer authorised is not written.
  */
-export async function askOverStream (open: (signal: AbortSignal) => Promise<Socket>, question: Uint8Array, ended: AbortSignal, dialBudgetMs?: number): Promise<Uint8Array | undefined> {
+export async function askOverStream (open: (signal: AbortSignal) => Promise<Socket>, question: Uint8Array, ended: AbortSignal, stands: () => boolean, dialBudgetMs?: number): Promise<Uint8Array | undefined> {
   const socket = await withDeadline(ended, open, dialBudgetMs)
   const end = (): void => { socket.destroy() }
   const timer = setTimeout(end, ANSWER_TIMEOUT_MS)
   ended.addEventListener('abort', end, { once: true })
   try {
-    if (ended.aborted || socket.destroyed) return undefined
+    if (ended.aborted || socket.destroyed || !stands()) return undefined
     const reply = firstMessage(socket)
     const length = Buffer.alloc(2)
     length.writeUInt16BE(question.byteLength)

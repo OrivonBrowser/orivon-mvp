@@ -15,6 +15,9 @@ import type { Question } from '../route/dns-questions.js'
 import { mapRouteError } from '../route/provider.js'
 import type { Route, RoutedDatagram, RoutedUdp } from '../route/provider.js'
 
+/** A question, and whether its holder still may ask it. */
+type AuthorisedQuestion = Question & { readonly stands: () => boolean }
+
 export interface RoutedUdpBinding {
   /** The bound socket as the handle should see it: inbound merged with the route's, closing the route's channel with it. */
   readonly socket: BoundUdpSocket
@@ -35,7 +38,7 @@ export function routeBoundUdp (bound: BoundUdpSocket): RoutedUdpBinding {
   /** The route whose channel last failed to open, until one opens: a question for it is not made to wait for another refusal. */
   let noDatagrams: Route | undefined
   /** How a question of each route is asked over its streams; the limit on questions at once is each route's. */
-  const overStreams = new WeakMap<Route, (question: Question) => SendOutcome>()
+  const overStreams = new WeakMap<Route, (question: AuthorisedQuestion) => SendOutcome>()
   const reader = bound.readable.getReader()
   const windowBytes = LIMITS.inboundDatagramWindowBytes
 
@@ -90,12 +93,12 @@ export function routeBoundUdp (bound: BoundUdpSocket): RoutedUdpBinding {
     return await channel
   }
 
-  function askOverRoute (route: Route, question: Question): SendOutcome {
+  function askOverRoute (route: Route, question: AuthorisedQuestion): SendOutcome {
     let ask = overStreams.get(route)
     if (ask === undefined) {
       const { provider } = route
-      ask = dnsQuestions(
-        async (host, bytes, ended) => await askOverStream(async (signal) => await provider.connect(host, question.port, signal), bytes, ended, provider.dialBudgetMs),
+      ask = dnsQuestions<AuthorisedQuestion>(
+        async (asked, bytes, ended) => await askOverStream(async (signal) => await provider.connect(asked.address, asked.port, signal), bytes, ended, asked.stands, provider.dialBudgetMs),
         lifetime.signal,
         (asked, data) => { fromRoute({ host: asked.address, port: asked.port, data }) }
       )
@@ -106,7 +109,7 @@ export function routeBoundUdp (bound: BoundUdpSocket): RoutedUdpBinding {
 
   async function sendThrough (route: Route, host: string, port: number, data: Uint8Array, stands: () => boolean): Promise<SendOutcome> {
     if (data.byteLength > LIMITS.maxDatagramBytes) return { sent: false, code: 'invalid' }
-    const question = isDnsQuestion(host, port) ? { address: host, port, data } : undefined
+    const question = isDnsQuestion(host, port) ? { address: host, port, data, stands } : undefined
     if (question !== undefined && (route.provider.udp === undefined || noDatagrams === route)) return askOverRoute(route, question)
     if (route.provider.udp === undefined) return { sent: false, code: 'denied' }
     try {

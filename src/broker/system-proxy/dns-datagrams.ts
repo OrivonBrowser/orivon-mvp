@@ -26,7 +26,7 @@ export function dnsOnlySocket (ask: NamesOverHttps['ask'], ranges: readonly Port
   let controller: ReadableStreamDefaultController<Datagram> | undefined
   let dropped = 0
   const readable = new ReadableStream<Datagram>({ start (c) { controller = c } }, { highWaterMark: INBOUND_QUEUE })
-  const send = dnsQuestions<Datagram>(async (_address, question, signal) => await ask(question, signal), ended.signal, (datagram, data) => {
+  const send = dnsQuestions<Datagram>(async (_datagram, question, signal) => await ask(question, signal), ended.signal, (datagram, data) => {
     if ((controller?.desiredSize ?? 0) <= 0) { dropped += 1; return }
     controller?.enqueue({ ...datagram, data })
   })
