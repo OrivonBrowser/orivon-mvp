@@ -16,9 +16,11 @@ export function placesFor (lane: CallLane | undefined, limit: number): number {
 /**
  * How many calls that serve anything but a page the person asked to open the integration is handed at once: the rest wait in main,
  * oldest first. An integration that answers one call at a time serves the page's call after at most this many, never after every call
- * a site already made. Provisional: a measured count of a busy resolver's open calls would settle it.
+ * a site already made. A call held in main spends its own deadline, so this is at least what a provider reads at once for the sites of a
+ * computer (32 files and 16 blocks or records of one that reads content): a read the provider has room for is never a `timeout` it was
+ * not sent. Provisional: a measured count of a busy resolver's open calls would settle it.
  */
-export const OTHER_LANE_WINDOW = 8
+export const OTHER_LANE_WINDOW = 48
 
 /** One call's place in the window: held in main until the integration may be handed it. */
 export interface Turn {

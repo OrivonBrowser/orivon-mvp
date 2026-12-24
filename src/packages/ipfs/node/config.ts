@@ -34,7 +34,7 @@ export const STORE_CAP_BYTES = 8 * 1024 * 1024 * 1024
 export const PIN_CAP_BYTES = 512 * 1024 * 1024
 
 /** The requests the node answers at once; a further one waits `NODE_QUEUE_TIMEOUT_MS` for a place and is then answered 503. The block reads of the browser's two readers, the record and provider reads and the read-back of a keep take these places (`tests/read-limits.test.ts`); a keep, a name and a lookup wait for one when the readers hold them all. */
-export const NODE_REQUEST_PLACES = 96
+export const NODE_REQUEST_PLACES = 108
 export const NODE_QUEUE_TIMEOUT_MS = 30_000
 
 /** The mode a config names; a start that names none, or one this build does not know, asks the network only: the choice that tells no service anything. */

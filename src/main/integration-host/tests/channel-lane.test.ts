@@ -17,7 +17,7 @@ function rigWindow (size: number): { readonly window: ReturnType<typeof createPo
 
 describe('the window of calls an integration is handed at once', () => {
   it('is eight calls, with the places of the page the person opens left as they are', () => {
-    expect(OTHER_LANE_WINDOW).toBe(8)
+    expect(OTHER_LANE_WINDOW).toBe(48)
     expect(placesFor(undefined, 32)).toBe(32 - PAGE_LANE_ROOM)
     expect(placesFor('page', 32)).toBe(32)
   })
@@ -102,4 +102,11 @@ describe('the window of calls an integration is handed at once', () => {
     expect(window.waiting()).toBe(0)
     expect(posted).toEqual(['a'])
   })
+})
+
+it('hands an integration the 48 reads of the computer\'s sites at once, none held in main where its deadline would run unsent', () => {
+  const window = createPostingWindow()
+  let posted = 0
+  for (let index = 0; index < 48; index++) window.turn(undefined).start(() => { posted += 1 }, () => {})
+  expect(posted).toBe(48)
 })
