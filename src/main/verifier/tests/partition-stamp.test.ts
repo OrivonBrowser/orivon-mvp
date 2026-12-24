@@ -30,9 +30,10 @@ const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { guardWorkerScripts, releaseWorkerScripts } = await import('../../sessions/app-workers.js')
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
-const { BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
 /** The header a request once named its route with: nothing sets or reads it now. */
 const ROUTE_HEADER = 'x-orivon-route'
+const { ownReadToken } = await import('../../../loader/fetch/own-read.js')
 const { HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER } = await import('../../../protocols/verifier-host/protocol.js')
 const { protocolScopes } = await import('../protocol-scopes-store.js')
 
@@ -144,6 +145,72 @@ describe('the loads main has in flight', () => {
     installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
     await captured.handler?.({ id: 43, url: 'https://undecided.fixproto.orivon/x.js', resourceType: 'script', frame: { top: { url: 'https://undecided.fixproto.orivon/' } } }, { requestHeaders: {} })
     expect(loadsInFlight.has('https://undecided.fixproto.orivon', 'direct')).toBe(false)
+  })
+})
+
+describe('a file of a live-served app, read by the shell because a page of the app asked for it', () => {
+  const app = 'https://served-live.fixproto.orivon'
+  const ownRead = { [OWN_READ_HEADER]: ownReadToken(), [APP_PAGE_READ_HEADER]: '1' }
+  const read = async (headers: Record<string, string>, id = 72): Promise<Record<string, string>> => {
+    decidedContent(app)
+    return (await captured.handler?.({ id, url: `${app}/a.js`, resourceType: 'other' }, { requestHeaders: headers }))?.requestHeaders ?? {}
+  }
+  const page = async (): Promise<void> => {
+    decidedContent(app)
+    await captured.handler?.({ id: 71, url: `${app}/a.js`, resourceType: 'script', frame: { top: { url: `${app}/` } } }, { requestHeaders: {} })
+  }
+  afterEach(() => { for (const id of [71, 72]) captured.completed?.({ id }) })
+
+  it('is stamped with the partition of the page while a load of that site is in flight, and the mark is taken off', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    await page()
+    const stamped = await read(ownRead)
+    expect(stamped[PARTITION_HEADER]).toBe(app)
+    expect(stamped).toMatchObject({ [OWN_READ_HEADER]: ownReadToken() })
+    expect(stamped).not.toHaveProperty(APP_PAGE_READ_HEADER)
+    expect(stamped).not.toHaveProperty(FETCH_READ_HEADER)
+  })
+
+  it('carries the choice the person made for the site, as the page\'s own request does', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false, holdUnchecked: ['https'] }), OWN_ROAD)
+    await page()
+    expect((await read(ownRead))[HOLD_UNCHECKED_HEADER]).toBe('https')
+  })
+
+  it('names no partition when no page of the site is loading, or the one that was has its answer', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    expect(await read(ownRead)).toEqual({ [OWN_READ_HEADER]: ownReadToken() })
+    captured.completed?.({ id: 72 })
+    await page()
+    captured.completed?.({ id: 71 })
+    expect(await read(ownRead)).not.toHaveProperty(PARTITION_HEADER)
+  })
+
+  it('names no partition for a load in flight on another route than the read leaves by', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    loadsInFlight.begin('on-a-tunnel', app, 'nym')
+    expect(await read(ownRead)).not.toHaveProperty(PARTITION_HEADER)
+    loadsInFlight.end('on-a-tunnel')
+  })
+
+  it('is a load in flight itself until it ends, so the mount it starts is one of that page', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    await page()
+    await read(ownRead)
+    captured.completed?.({ id: 71 })
+    expect(loadsInFlight.has(app, 'direct')).toBe(true)
+    captured.completed?.({ id: 72 })
+    expect(loadsInFlight.has(app, 'direct')).toBe(false)
+  })
+
+  it('is not taken for one without the run\'s secret, or without the mark, so no worker names a partition and no read of the shell\'s own is filed under a page', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    await page()
+    for (const headers of [{ [APP_PAGE_READ_HEADER]: '1' }, { [APP_PAGE_READ_HEADER]: '1', [OWN_READ_HEADER]: 'a-guess' }, { [OWN_READ_HEADER]: ownReadToken() }]) {
+      const stamped = await read(headers)
+      expect(stamped).not.toHaveProperty(PARTITION_HEADER)
+      expect(stamped).not.toHaveProperty(APP_PAGE_READ_HEADER)
+    }
   })
 })
 

@@ -7,6 +7,7 @@ import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { closeCoverForReadyPage } from './page-ready.js'
+import type { PageWatch } from './page-watch.js'
 
 export const LOADING_SCREEN_OVERLAY = 'loading-screen'
 
@@ -25,6 +26,8 @@ export interface LoadingScreenDeps {
   readonly prewarm: (window: ShellWindow) => void
   /** How the tab's requests for `url` leave: the route its load is told under, which is the tab's own (a tab opened through a tunnel loads the same name apart from one that is not). */
   readonly routeOf: (url: string, contents: WebContents) => FetchRoute
+  /** What the tab's page asks for while it loads, which the screen tells of. */
+  readonly watchPage: (contents: WebContents) => PageWatch
   /** A first visit to an app owns this tab's cover (`../app-setup/`): the protocol's own screen would replace its words. */
   readonly claimed?: (contents: WebContents) => boolean
 }
@@ -47,11 +50,13 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
   let committed = false
   // Where the navigation is now: a redirect moves it (`ipfs.orivon/<name>` to the name's own origin), and the steps of the load are reported under that host.
   let target = ''
+  const page = deps.watchPage(contents)
   // When the navigation began, kept through its redirects: the cover follows the load that started with it, never one a kept mount reports from before.
   let began = 0
 
   /** Takes the cover away, and says to its close whether it goes because the page's document is ready. */
   const takeAway = (pageReady: boolean): void => {
+    page.stop()
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
     const old = cover
@@ -72,7 +77,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
       tabId: found.tabId,
       slot: 'cover',
       overlay: LOADING_SCREEN_OVERLAY,
-      payload: { url, startedAt: began, route: deps.routeOf(url, contents) },
+      payload: { url, startedAt: began, route: deps.routeOf(url, contents), page: contents.id },
       closed: () => {
         mine.ended = true
         if (cover === mine) cover = undefined
@@ -89,6 +94,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     committed = false
     target = details.url
     began = Date.now()
+    page.begin(details.url)
     deps.prewarm(found.window)
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
@@ -106,7 +112,10 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     target = details.url
     if (cover !== undefined) show(target)
   })
-  contents.on('did-navigate', () => { committed = true })
+  contents.on('did-navigate', () => {
+    committed = true
+    page.arrived()
+  })
   contents.on('dom-ready', () => { if (committed) takeAway(true) })
   contents.on('did-fail-load', (_event, code, _name, _url, isMainFrame) => {
     if (isMainFrame && code !== ERR_ABORTED) withdraw()

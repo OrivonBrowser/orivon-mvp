@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
-import { BACKGROUND_READ_HEADER, OWN_READ_HEADER } from '../content-root.js'
-import { asOwnRead, ownReadToken } from '../own-read.js'
+import { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, OWN_READ_HEADER } from '../content-root.js'
+import { asOwnRead, isAppPageRead, ownReadToken } from '../own-read.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
@@ -48,6 +48,25 @@ describe('the mark on the main process\'s own reads of a host a protocol serves'
     const given = { accept: '*/*' }
     asOwnRead('https://kept.eth/', given)
     expect(given).toEqual({ accept: '*/*' })
+  })
+})
+
+describe('the mark on a file a page of a live-served app asked for', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('is added beside the own-read mark, and is read back only beside it', () => {
+    NAME_ROUTER.record('kept.eth', 'content', undefined)
+    const marked = asOwnRead('https://kept.eth/a.js', { accept: '*/*' }, { appPage: true })
+    expect(marked).toEqual({ accept: '*/*', [OWN_READ_HEADER]: ownReadToken(), [APP_PAGE_READ_HEADER]: '1' })
+    expect(isAppPageRead(marked)).toBe(true)
+    expect(isAppPageRead(asOwnRead('https://kept.eth/a.js'))).toBe(false)
+    expect(isAppPageRead({ [APP_PAGE_READ_HEADER]: '1' })).toBe(false)
+    expect(isAppPageRead({ [APP_PAGE_READ_HEADER]: '1', [OWN_READ_HEADER]: 'a-guess' })).toBe(false)
+  })
+
+  it('is never added alone, and a copy among the headers given is dropped', () => {
+    expect(asOwnRead('https://example.com/a.js', { [APP_PAGE_READ_HEADER]: '1' }, { appPage: true })).toEqual({})
+    expect(asOwnRead('https://ipfs.orivon/', { [APP_PAGE_READ_HEADER]: '1' })).toEqual({ [OWN_READ_HEADER]: ownReadToken() })
   })
 })
 

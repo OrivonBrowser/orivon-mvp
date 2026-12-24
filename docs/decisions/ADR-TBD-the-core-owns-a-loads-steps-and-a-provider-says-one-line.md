@@ -13,10 +13,11 @@ for the step the core opened for it and says one line through it.
 
 - **Four fixed stages, in this order.** `route` (Connection: a tunnel coming up), `name` (one step per resolver tried), `content`
   (one step per row and record tried, plus the row the walk stops at to ask the person) and `page` (the document's own file,
-  then "Showing the page"). A step of an earlier stage is listed before every step of a later one. `ProtocolRegistry.resolve`
+  then the page's files and its code). A step of an earlier stage is listed before every step of a later one. `ProtocolRegistry.resolve`
   and `walk` (`src/protocols/registry.ts`) open the name and content steps; the host's `Sites` and server open the connection step
-  and the document's file (`src/protocols/verifier-host/serve/page-load-steps.ts`, `serve/server.ts`); main lists "Showing the
-  page" once the load ended well (`src/main/loading-screen/screen-steps.ts`).
+  and the document's file (`src/protocols/verifier-host/serve/page-load-steps.ts`, `serve/server.ts`); main lists what
+  only the shell sees: the page being opened before the host has said anything, and its files and code once the load ended well
+  (`src/main/loading-screen/screen-steps.ts`).
 - **The core names the step; the provider names nothing.** Who does it is a resolver's `title` or a row's `rowNameOf`, what it does
   is the core's label, and how it ended is the core's word (the number of records found, the check words of a source, the walk's
   failure message). A provider is handed a `StepReport`, `(detail, fraction?) => void`, which replaces the step's last line and
@@ -102,9 +103,11 @@ for the step the core opened for it and says one line through it.
   who does it and its elapsed time, a thin bar (the fraction a source reported, else the share of the step's limit gone by, else a
   sliding hairline) and one line of what failed before. It draws every string as text. This is the shell's choice of presentation,
   not the contract's: a provider's line reaches it only as a step's detail.
-  Once the load ended well, main adds the one step only the shell knows, "Showing the page", and words its line from the counts of
-  the page's own files: which of them it waits for ("Waiting for 2 of 7 files: <path>", by the row that serves them), or that all are
-  fetched and the page is starting up. It has no fraction, because the total grows as files are found and a bar would go back.
+  Before the host's first report, once the load ended well, and all of the load of an app (whose files the shell's own handler
+  answers, unseen by the host), main adds the one step only the shell knows and words it from what the tab's page has asked for: how
+  many of its files are in and which one it waits for ("5 of 7 files in (117 KB); fetching <path>", by the row that serves them), which
+  did not come, that its code runs, or that it waits for a call or for the person. The screen never stands on words that say nothing of
+  what goes on now. The step has no fraction, because the total grows as files are found and a bar would go back.
 
 Scope. The intervals, caps and the 3 s window are this build's. The rules of the contract member bind every browser that hands out
 a context. The types and the contract are durable, and so is the store (plain TypeScript); the watcher and the overlay are tied to Electron

@@ -5,7 +5,9 @@
 // at random when this process started, which only the shell and the verifier host it starts are given.
 
 import { ADDRESSES } from '../../protocols/address.js'
-import { BACKGROUND_READ_HEADER, OWN_READ_HEADER } from './content-root.js'
+import { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, OWN_READ_HEADER } from './content-root.js'
+import { requestHeader } from './own-site-request.js'
+import type { RequestHeaders } from './own-site-request.js'
 import { servedByVerifier } from './verifier-origin.js'
 
 const TOKEN = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -19,13 +21,18 @@ export function ownReadToken (): string {
  * `headers` for a read of `url`, with the mark added when `url` is a name of the verifier that a front decided `content` and none answered with an address or for the engine,
  * or an address under the suffix, and left as given for every other host: the secret must reach no server but the verifier's own, and a name nobody has decided yet may still be
  * answered by a third party. An ordinary site's name is never marked, whatever a front decided, since no app the shell serves is at one.
- * `background: true` is for a read about no website: the mark that says so (`BACKGROUND_READ_HEADER`) is added only where the own-read mark is, and a copy of it among `headers`
- * is dropped otherwise, so it never travels alone.
+ * `background: true` is for a read about no website (`BACKGROUND_READ_HEADER`) and `appPage: true` for a file a page of a live-served app asked for (`APP_PAGE_READ_HEADER`): either mark is
+ * added only where the own-read mark is, and a copy of it among `headers` is dropped otherwise, so it never travels alone.
  */
-export function asOwnRead (url: string, headers: Readonly<Record<string, string>> = {}, options: { readonly background?: true } = {}): Record<string, string> {
-  const given = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== BACKGROUND_READ_HEADER))
+export function asOwnRead (url: string, headers: Readonly<Record<string, string>> = {}, options: { readonly background?: true, readonly appPage?: true } = {}): Record<string, string> {
+  const given = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== BACKGROUND_READ_HEADER && name.toLowerCase() !== APP_PAGE_READ_HEADER))
   if (!servedByVerifier(url) || !mayCarryTheMark(url)) return given
-  return { ...given, [OWN_READ_HEADER]: TOKEN, ...(options.background === true ? { [BACKGROUND_READ_HEADER]: '1' } : {}) }
+  return { ...given, [OWN_READ_HEADER]: TOKEN, ...(options.background === true ? { [BACKGROUND_READ_HEADER]: '1' } : {}), ...(options.appPage === true ? { [APP_PAGE_READ_HEADER]: '1' } : {}) }
+}
+
+/** Whether a request with `headers` is the shell's own read of a file a page of a live-served app asked for: it carries that mark beside the run's secret, which no page is told. */
+export function isAppPageRead (headers: RequestHeaders): boolean {
+  return requestHeader(headers, OWN_READ_HEADER) === TOKEN && requestHeader(headers, APP_PAGE_READ_HEADER) === '1'
 }
 
 function mayCarryTheMark (url: string): boolean {

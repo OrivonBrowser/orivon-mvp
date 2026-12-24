@@ -25,7 +25,7 @@ export class RoutedSites implements ServedSites, FixedSites {
     return sites
   }
 
-  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
+  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh: boolean | 'app' = false, choice: LoadChoice = NO_CHOICE, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
     return await this.for(route).get(host, partition, retry, fresh, choice, undefined, lane, signal, unspaced)
   }
 

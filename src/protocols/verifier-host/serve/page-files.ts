@@ -31,3 +31,8 @@ export function isNavigation (req: IncomingMessage): boolean {
 export function asksForPage (req: IncomingMessage): boolean {
   return (isNavigation(req) && req.headers['sec-fetch-dest'] === 'document') || req.headers[NAVIGATION_HEADER] === '1'
 }
+
+/** Whether the request is a page load, as `Sites.get` takes it: a document the browser loads in a tab, or (`'app'`) the document of an app served live, which the shell reads for the page the person opened. */
+export function opensPage (req: IncomingMessage): boolean | 'app' {
+  return req.headers[NAVIGATION_HEADER] === '1' ? 'app' : isDocumentLoad(req)
+}

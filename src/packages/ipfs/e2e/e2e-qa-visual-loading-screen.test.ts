@@ -1,6 +1,6 @@
 // Visual QA of the loading screen over an ipfs:// page that is still loading, in light and in dark: the page being fetched from a source, the
 // stage ruler with a source that failed first and the next one tried, with its time and its limit bar, the line of what was tried before, and
-// the step "Showing the page" waiting for some of the files its page asked for after its document (a long path cut, the count whole), and the five marks a stage can wear. Audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a
+// the files the page asked for after its document while some are still to come (a long path cut, the count whole), and the five marks a stage can wear. Audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a
 // reader (npm run qa:report lists them).
 //
 // The first state is a real load: the node row of the test seam serves the address's root, which its reader reads before the content step is done, and holds the page's file back, so its fetch of the page is the step going. The others tell
@@ -229,7 +229,7 @@ for (const scheme of SCHEMES) {
         /** Tells main the load of the group ended well with every file its page asked for, and waits for the screen to say so, its clock held. */
         const showFetched = async (group: string): Promise<void> => {
           await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, { asked: 7, served: 7, failed: 0, bytes: 120_000, lastEndedMs: 33_000 }))
-          const complete = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'All 7 files fetched (117 KB); the page is starting up' && await by() === 'Orivon', 10_000)
+          const complete = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'All 7 files are in (117 KB); running its code' && await by() === 'Orivon', 10_000)
           check(`${group}: the screen says every file has come, by Orivon`, complete, JSON.stringify([await cover.locator('.loading-screen-detail').textContent(), await by()]))
           if (!complete) throw new Error(`the screen never said every file has come: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
           check(`${group}: the source that gave up is still told as tried before`, await cover.locator('.loading-screen-tried').textContent() === `1 source tried before: ${NODE} (did not answer within 22.6 s)`)
@@ -290,15 +290,15 @@ for (const scheme of SCHEMES) {
         })
 
         await nextGroup('the source that gave up', 'the files')
-        // The document was sent and the load ended well: the screen goes on with "Showing the page", and the files the page then asks for reach it after the end.
+        // The document was sent and the load ended well: the screen goes on with the page being read, and the files the page then asks for reach it after the end.
         await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, undefined))
-        const showing = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'Showing the page', 10_000)
-        check('the screen goes on with the step "Showing the page" once the load ended, with no more than its name while no file is asked, by Orivon', showing && await by() === 'Orivon', JSON.stringify([await ruler(), await by()]))
+        const showing = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'The page is here; reading which files it needs', 10_000)
+        check('the screen says the page is being read once the load ended and while no file is asked, by Orivon', showing && await by() === 'Orivon', JSON.stringify([await ruler(), await by()]))
         if (!showing) throw new Error(`the screen never showed the page being shown: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
         check('the long path fits the 80 characters the host keeps', LONG_PATH.length === 80, String(LONG_PATH.length))
         await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, { asked: 7, served: 5, failed: 0, bytes: 120_000, waiting: LONG_PATH, lastEndedMs: 31_000 }))
-        const waiting = await waitFor(async () => (await cover.locator('.loading-screen-detail').textContent())?.startsWith('Waiting for 2 of 7 files: /assets/chunks/') ?? false, 10_000)
-        check('the step says how many files it waits for, and the path comes last', waiting, JSON.stringify(await cover.locator('.loading-screen-detail').textContent()))
+        const waiting = await waitFor(async () => (await cover.locator('.loading-screen-detail').textContent())?.startsWith('5 of 7 files in (117 KB); fetching /assets/chunks/') ?? false, 10_000)
+        check('the step says how many files are in, and the path of the one it waits for comes last', waiting, JSON.stringify(await cover.locator('.loading-screen-detail').textContent()))
         if (!waiting) throw new Error(`the screen never said which files it waits for: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
         const detail = (await cover.locator('.loading-screen-detail').textContent()) ?? ''
         check('a line over the limit is cut at its end with an ellipsis, so the count stays whole', detail.length === 100 && detail.endsWith('\u2026'), JSON.stringify(detail))
@@ -306,25 +306,25 @@ for (const scheme of SCHEMES) {
         await holdClock(cover, HELD_SECONDS)
         const waitingBar = await windowRects(app, cover, ['.loading-screen-bar'])
         await state(check, app, `loading-screen-files-${scheme}`, {
-          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold (the step shown is still of the page stage); both lines between the marks are green. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim detail on one line, "Waiting for 2 of 7 files: /assets/chunks/vendor-markd" and an ellipsis: the line is cut at the column's width, so the count at its start is whole and the path is what is cut (the whole line is its tooltip); under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time); under it, dim and wrapped onto two lines, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)". ${SAME_FRAME}`,
+          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a filled indigo disc with a soft halo and the word "Page" in bold (the step shown is still of the page stage); both lines between the marks are green. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim detail on one line, "5 of 7 files in (117 KB); fetching /assets/chunks/ven" and an ellipsis: the line is cut at the column's width, so the count at its start is whole and the path is what is cut (the whole line is its tooltip); under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time); under it, dim and wrapped onto two lines, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)". ${SAME_FRAME}`,
           action: 'Told main the steps of the load once it ended well, then the counts of the files the page asked for after it (7 asked, 5 served, one with an 80 character path still being sent); held the cover page clock at 3 s.',
           ignore: waitingBar,
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
         await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, { asked: 7, served: 7, failed: 0, bytes: 120_000, lastEndedMs: 33_000 }))
-        const fetched = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'All 7 files fetched (117 KB); the page is starting up', 10_000)
-        check('when every file has come it says so, with the bytes, and that the page is starting up', fetched, JSON.stringify(await cover.locator('.loading-screen-detail').textContent()))
+        const fetched = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'All 7 files are in (117 KB); running its code', 10_000)
+        check('when every file has come it says so, with the bytes, and that the code of the page runs', fetched, JSON.stringify(await cover.locator('.loading-screen-detail').textContent()))
         check('and the row that serves them is no longer named, Orivon is', await by() === 'Orivon', JSON.stringify(await by()))
         await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, { asked: 6, served: 5, failed: 1, bytes: 90_000, lastEndedMs: 30_000 }))
         await new Promise((resolve) => setTimeout(resolve, 300))
-        check('a message in which a count went down changes nothing: the screen never goes back', await cover.locator('.loading-screen-detail').textContent() === 'All 7 files fetched (117 KB); the page is starting up')
+        check('a message in which a count went down changes nothing: the screen never goes back', await cover.locator('.loading-screen-detail').textContent() === 'All 7 files are in (117 KB); running its code')
 
         await nextGroup('the files', 'the marks')
         await showFetched('the marks')
         const fetchedBar = await windowRects(app, cover, ['.loading-screen-bar'])
         await drawMarks(cover)
         await state(check, app, `loading-screen-marks-${scheme}`, {
-          expected: `The same column with the ruler changed to five marks of one kind each, left to right: "Done" (a green disc with a white check, the word dim), "Current" (a filled indigo disc with a soft halo, the word bold), "Asking" (an orange disc with a thin gap of the surface colour inside its edge, so it reads as a ring around a dot, soft orange halo, the word bold), "Failed" (a red disc with a white cross, the word red and bold), "Not yet" (an empty ring in a faint grey, the word faint). The lines between them: green behind the Done mark, a mid grey (3:1 or more against the page in both schemes) elsewhere, never drawn over a mark. Everything else is as in the previous state, but for what the step says: by "Orivon", with the dim time "3 s", and the detail "All 7 files fetched (117 KB); the page is starting up".`,
+          expected: `The same column with the ruler changed to five marks of one kind each, left to right: "Done" (a green disc with a white check, the word dim), "Current" (a filled indigo disc with a soft halo, the word bold), "Asking" (an orange disc with a thin gap of the surface colour inside its edge, so it reads as a ring around a dot, soft orange halo, the word bold), "Failed" (a red disc with a white cross, the word red and bold), "Not yet" (an empty ring in a faint grey, the word faint). The lines between them: green behind the Done mark, a mid grey (3:1 or more against the page in both schemes) elsewhere, never drawn over a mark. Everything else is as in the previous state, but for what the step says: by "Orivon", with the dim time "3 s", and the detail "All 7 files are in (117 KB); running its code".`,
           action: 'Gave the five copies of the ruler\'s first stage each one of the states, by the page\'s own data attribute.',
           ignore: fetchedBar,
           audit: { pages: [cover], verticalScroll: 'forbid' }

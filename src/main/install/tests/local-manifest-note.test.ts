@@ -17,8 +17,7 @@ const REFUSED: ReadonlyArray<readonly [LocalManifestRefusal, string]> = [
   ['http-status', 'manifest fetch returned HTTP 404'],
   ['too-large', 'manifest exceeds 65536 bytes'],
   ['not-json', 'manifest is not valid JSON'],
-  ['invalid-manifest', 'manifest rejected: id is missing'],
-  ['widens-held-grants', 'the manifest now asks for more than this session granted; restart Orivon to be asked again']
+  ['invalid-manifest', 'manifest rejected: id is missing']
 ]
 
 function seen (): NewProblem[] {

@@ -5,7 +5,8 @@
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
-import { FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { APP_PAGE_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { isAppPageRead } from '../../loader/fetch/own-read.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NameDecision } from '../../protocols/name-router.js'
@@ -94,6 +95,8 @@ export function verifiedHostFilter (): WebRequestFilter {
  * A read the main process makes for a page (`orivon.fetch`) has no frame and names that page's partition in `FETCH_PARTITION_HEADER`, with the run's secret: it is stamped with that
  * partition, as a subresource of the page would be, and is neither a read of the site's own nor a page load, so no choice of the person's is read or stamped for it and it carries no navigation mark. The mark is removed in every case, and
  * one without the secret, or on a request that has a frame, changes nothing (see DESIGN.md for why a secret).
+ * A file the shell reads because a page of a live-served app asked for it (`APP_PAGE_READ_HEADER`, beside the run's own-read secret) has no frame either: it is stamped with the site's own partition while a load of
+ * that site is in flight on this session's route, so it is read as the page's own files are, and is left a read no page started otherwise (see DESIGN.md).
  * No mark says which route a request travels, tunnel profile or not: the verifier reads it from the listener the request's connection arrived on, since this handler runs before the
  * connection exists and a request to a host nobody has decided yet would carry none.
  * The person's choice of where a site loads from is stamped by the origin of the request's own URL, and only on a request of
@@ -134,10 +137,13 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     } catch {
       frame = undefined
     }
-    const forPage = frame === undefined || frame === null ? shellReadPartition(current.requestHeaders, FETCH_PARTITION_HEADER, FETCH_SECRET) : undefined
-    const headers = withHeader(current.requestHeaders, FETCH_PARTITION_HEADER, undefined)
-    const partition = forPage ?? requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
+    const frameless = frame === undefined || frame === null
+    const forPage = frameless ? shellReadPartition(current.requestHeaders, FETCH_PARTITION_HEADER, FETCH_SECRET) : undefined
+    const headers = withHeader(withHeader(current.requestHeaders, FETCH_PARTITION_HEADER, undefined), APP_PAGE_READ_HEADER, undefined)
     const origin = originOf(details.url)
+    const route = askRouteOf(target)?.route ?? 'direct'
+    const forApp = frameless && origin !== undefined && isAppPageRead(current.requestHeaders) && loadsInFlight.has(origin, route) ? origin : undefined
+    const partition = forPage ?? forApp ?? requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
     const own = forPage === undefined && origin !== undefined && (partition === undefined || partition === origin)
     const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }
     if (!carries) return (chosen.holdUnchecked ?? []).length > 0 ? { ...current, cancel: true } : { ...current, requestHeaders: withoutVerifierMarks(headers) }
@@ -146,7 +152,7 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     const marked = withHeader(partitioned, FETCH_READ_HEADER, forPage === undefined ? undefined : '1')
     const stamped = forPage === undefined ? withNavigation(marked, NAVIGATION_HEADER, NAVIGATION_SECRET) : withHeader(marked, NAVIGATION_HEADER, undefined)
     // The route is the front's of this session, which is the listener its requests reach the host on.
-    if (partition !== undefined && pageOriginOf(partition) !== undefined) loadsInFlight.begin(requestOf(details.id), partition, askRouteOf(target)?.route ?? 'direct')
+    if (partition !== undefined && pageOriginOf(partition) !== undefined) loadsInFlight.begin(requestOf(details.id), partition, route)
     // The scope is the tab's, not the site's: it is read from the tab and the host the request is for, and never from what the person chose for a site.
     const scope = protocolScopes.tokenFor({ tab: details.webContentsId, host, top: frame?.top?.url, mainFrame: details.resourceType === 'mainFrame' })
     const choice = withLoadChoice(stamped, scope === undefined ? chosen : { ...chosen, scope })

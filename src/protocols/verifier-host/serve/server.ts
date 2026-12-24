@@ -37,7 +37,7 @@ import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { clientLeft, cutOff, watchResponse } from './client-left.js'
-import { asksForPage, isNavigation, isPageFile } from './page-files.js'
+import { asksForPage, isNavigation, isPageFile, opensPage } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf, workerRefusal } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
@@ -320,15 +320,15 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     const expected = req.headers[CONTENT_ROOT_HEADER]
     // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
     const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected) : undefined
-    // Only the shell's own reads (no fetch metadata) may ask where the name points now: a page's request names a root it chose, and is held to the one its document came from.
-    const fromShell = req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none'
+    // Only the shell's own reads for no page (no fetch metadata, no partition named) may ask where the name points now: a page's request, its own or the one the shell makes for an app's page, is held to the root its document came from.
+    const fromShell = (req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none') && namedPartition(req.headers) === undefined
     const found = named ?? (typeof expected === 'string' && fromShell
       ? await sites.latest(host, partition, route, isNavigation(req), choice, shell?.backgroundLane(req.headers), unspaced)
-      : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice, asksForPage(req) ? 'page' : shell?.backgroundLane(req.headers), undefined, unspaced))
+      : await sites.get(host, partition, route, isNavigation(req) || asksForPage(req), opensPage(req), choice, asksForPage(req) ? 'page' : shell?.backgroundLane(req.headers), undefined, unspaced))
     const { site, crossCheck } = found
     askAfter = found.askAfter
     // The steps of the load this document ends: the page's own file is the last of them, and its answer is the end of the load.
-    if (isDocumentLoad(req)) loading = found.progress
+    if (opensPage(req) !== false) loading = found.progress
     // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one; a CID a reader reported is named as the pin names it, bare.
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : pinnedRootId(site.root)
