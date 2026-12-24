@@ -8,6 +8,8 @@ import { unlessAborted } from '../../resolution/timing.js'
 export const RATE_WAIT_MS = 30_000
 /** What a request still has when its turn comes late, so that it is asked more than once: two pauses and a limit's few seconds. */
 export const TURN_WAIT_MS = 10_000
+/** The longest pause before one more try of a server that is asked too often, with an answer in hand that will do: what a silent one is given. */
+export const ONE_MORE_WAIT_MS = 5_000
 const FIRST_PAUSE_MS = 1_000
 const LONGEST_PAUSE_MS = 5_000
 

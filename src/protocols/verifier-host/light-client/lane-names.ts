@@ -1,6 +1,6 @@
 // The names Helios is given for its two servers, and the words it says about them back. Helios reaches the network through the
 // process's one global fetch, so each client is told names that resolve nowhere (`.invalid`) and a dispatcher maps them to the
-// real servers (light-client.ts). A name Helios never holds the real address of can not quote it, in an error or anywhere.
+// real servers (lane-dispatcher.ts). A name Helios never holds the real address of can not quote it, in an error or anywhere.
 
 import type { LightClientConfig, TunnelRoute } from '../protocol.js'
 import { displayEndpoint, maskText } from './endpoint-mask.js'

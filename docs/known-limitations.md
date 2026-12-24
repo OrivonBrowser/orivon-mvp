@@ -109,8 +109,9 @@ servers for data. None of them is trusted to be right; each of them sees what it
 - **The light client contacts Ethereum servers while `.eth` names are in use.** It starts when a
   `.eth` address is typed or opened and stops about ten minutes after the last one. It also runs
   once, two minutes after launch, when its newest checkpoint is more than seven days old. It
-  follows the chain through `ethereum-beacon-api.publicnode.com` (`lodestar-mainnet.chainsafe.io` for a request that one refuses, fails or stops part way. That covers
-  single requests only: with the first server blocked or down, no `.eth` name loads, `open-questions.md` A253; and on a network that stops every
+  follows the chain through `ethereum-beacon-api.publicnode.com` (`lodestar-mainnet.chainsafe.io` for a request that one refuses, fails or stops part way. While the
+  first gives nothing at all, a block up to 15 minutes old is read from the second, so an answer may be that far out of
+  date, and Settings and the bug report say how old; past 15 minutes no `.eth` name loads. On a network that stops every
   foreign connection after some 16 kB, as some countries do, none loads at all, and the page says that a VPN or a tunnel is the way) and four RPCs
   (`eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top`, `ethereum-json-rpc.stakely.io`), or through the
   servers you name in Settings > Web3. When the checkpoint it came with and the
