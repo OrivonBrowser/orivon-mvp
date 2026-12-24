@@ -1,7 +1,7 @@
 # `src/packages/ipfs/node/`: the IPFS node in the package's own page
 
 **What lives here.** The hidden page that runs Orivon's IPFS node, as a `network-node` integration of this package: the node's declaration ([`declaration.ts`](declaration.ts)), the page ([`page.ts`](page.ts)),
-when the component runs ([`lifecycle.ts`](lifecycle.ts)), how it is started ([`start.ts`](start.ts)) and the files it is given ([`storage/`](storage/), [`packed.ts`](packed.ts), [`secret.ts`](secret.ts)).
+when the component runs ([`lifecycle.ts`](lifecycle.ts)), how it is started ([`start.ts`](start.ts), [`start-options.ts`](start-options.ts), [`start-table.ts`](start-table.ts)) and the files it is given ([`storage/`](storage/), [`packed.ts`](packed.ts), [`secret.ts`](secret.ts)).
 The node is the build `resources/ipfs-node/ipfs-node.json` pins; [`config.ts`](config.ts) builds its arguments, and [`protocol.ts`](protocol.ts), [`relay.ts`](relay.ts), [`reach.ts`](reach.ts) and [`dialable-addresses.ts`](dialable-addresses.ts) hold what the browser knows of it ([`DESIGN.md`](DESIGN.md): the wire, the keys, the store, the lists on disk). The package's packet is listed in [`../../preinstalled.ts`](../../preinstalled.ts), so every profile adds it, and the page answers no code yet.
 
 **How the node is reached from the internet.** The declaration holds a `tcp.router` grant and a `listen.network` grant for the private ports 49152 to 65151 ([`NODE_PUBLISH_PORTS`](declaration.ts)), which the person agrees to when the package is added. At each start of the component the page asks the router for one port,
@@ -25,7 +25,7 @@ that writes in pages cannot go through a file stream. The glue and the core modu
 component is stopped and its sockets closed, and the next connection starts it again. Once a stopped component has ended (the stop waits ten seconds for it), the files it left open are closed ([`PageFs.closeOpen`](storage/page-fs.ts)), since the WASI host closes none when a component exits and a file held open cannot be deleted; the next start waits for that. A component that ends by itself is not started again for five seconds. A port another program holds leaves the node
 off with its reason as the integration's condition.
 
-**A store it cannot open** is set aside, or done without for the run: [`store-recovery.ts`](store-recovery.ts).
+**A store it cannot open** is set aside, or skipped for the run: [`store-recovery.ts`](store-recovery.ts).
 
 **At a clear of cached data.** The browser tells the page every space is retired (`onForget` with `cleared`). The page stops the node, deletes its block and pin store and what SQLite keeps beside it ([`clear-store.ts`](clear-store.ts)), leaves the keys file, and only then does the browser stop owing the clear; a node that was running starts again on the empty store. A Delete of one site is the page's list of spaces ([`forget.ts`](forget.ts), [`kept-spaces.ts`](kept-spaces.ts)): the pins of the spaces it names are let go of.
 

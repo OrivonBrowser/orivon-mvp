@@ -6,8 +6,8 @@ import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
 import type { WasiFs } from '@orivon/shim/wasi/context.js'
 import { scrubbedOf } from '../../../protocols/local-node/secret-scrub.js'
-import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
-import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'
+import { keptComponent, prepareComponent } from '../../../protocols/local-node/component-source.js'
+import type { LoadedComponent, LoaderSeams, PreparedComponent, ReadChecked } from '../../../protocols/local-node/component-source.js'
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
 import { movedWallClock } from '../../../protocols/local-node/wall-clock.js'
 import type { WallClock } from '../../../protocols/local-node/wall-clock.js'
@@ -27,6 +27,8 @@ export interface PageNodeDeps {
   readonly post: (message: FromNode) => void
   readonly onLog?: (line: string) => void
   readonly loader?: LoaderSeams
+  /** The component prepared once for the life of the page, so a start after an idle stop compiles nothing; absent, it is prepared from `read` for this start. */
+  readonly component?: () => Promise<PreparedComponent>
   /** How far the node's wall clock is moved from this computer's, in ms, read each time the node asks the time. */
   readonly clockLead?: () => number
   /** The computer's trusted roots that the node's own list lacks, as PEM; written to the file it reads. Empty or absent for none. */
@@ -101,8 +103,9 @@ export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | '
     if (tail.length > LOG_TAIL) tail.shift()
     deps.onLog?.(line)
   }
+  const component = deps.component ?? keptComponent(async () => await prepareComponent(deps.read, COMPONENT_NAME, deps.loader))
   /** The component with its own files, network and streams: one for each run. */
-  const load = async (use: StoreUse): ReturnType<typeof loadComponentFrom> => {
+  const load = async (use: StoreUse): Promise<LoadedComponent> => {
     let imports: Record<string, unknown>
     try {
       imports = componentImports({
@@ -121,7 +124,7 @@ export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | '
       throw error
     }
     try {
-      return await loadComponentFrom(deps.read, COMPONENT_NAME, imports, deps.loader)
+      return await (await component()).load(imports)
     } catch (error) {
       post({ type: 'failed', stage: error instanceof PackedMismatch ? 'artifact' : 'compile', message: describe(error) })
       throw error

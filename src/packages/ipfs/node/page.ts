@@ -31,10 +31,12 @@ import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-o
 import { SETTINGS_CHANNEL } from '../node-settings-channel.js'
 import { answerSettings } from './settings-answer.js'
 import { createNodeSettingsStore } from './settings.js'
-import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
+import { instantiateFromOrigin, keptComponent, prepareComponent } from '../../../protocols/local-node/component-source.js'
 import { LOCAL_NODE_BLOCK_RETRY } from '../library/gatherer.js'
 import { ipfsTestFrom } from '../integration/test-seam.js'
-import { packedReader } from './packed.js'
+import { PAGE_SOURCE, packedReader } from './packed.js'
+import { startTable } from './start-table.js'
+import type { StartTable } from './start-table.js'
 import { heldNetOf } from './net-guard.js'
 import type { Host } from './net-guard.js'
 import { NODE_PINS } from './pins.js'
@@ -43,7 +45,8 @@ import { heldBefore, keepHolds, takeEarlierHolds } from './holds.js'
 import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
 import { startSecretOf } from './secret.js'
-import { startPageNode } from './start.js'
+import { COMPONENT_NAME, startPageNode } from './start.js'
+import { askStartQuestions } from './start-options.js'
 import { NEW_STORE_WORDS, NO_STORE_WORDS } from './store-recovery.js'
 import type { StoreUse } from './store-recovery.js'
 import { extraRootsOf } from './extra-roots.js'
@@ -76,8 +79,18 @@ function standInRun (): NodeRun {
 function run (host: Host, net: NonNullable<Host['net']>): void {
   const worker = new Worker(STORAGE_WORKER_PATH, { name: 'orivon-ipfs-storage' })
   const fs = createPageFs(remoteBackend(worker))
-  const read = packedReader(NODE_PINS.files)
+  // The table of the start under way, which the steps count into and the node's listener ends.
+  let table: StartTable | undefined
+  const read = packedReader(NODE_PINS.files, PAGE_SOURCE, (step, from, to) => { table?.spent(step, from, to) })
   const options = featureOptions(NODE_PINS.features)
+  // Read, checked and compiled at the first start and kept while the page lives, so a node stopped for being idle starts again without compiling.
+  const cores = NODE_PINS.files.map((file) => file.name).filter((name) => name.endsWith('.wasm'))
+  const component = keptComponent(async () => {
+    const prepared = await prepareComponent(read, COMPONENT_NAME, { instantiate: instantiateFromOrigin }, cores)
+    const done = performance.now()
+    table?.spent('compiled', done - prepared.compileMs, done)
+    return prepared
+  })
   const cipher = { get: () => window.localStorage.getItem(KEY_SECRET_NAME), set: (value: string) => { window.localStorage.setItem(KEY_SECRET_NAME, value) } }
 
   /** What the node says of its start, as the words the person reads of it. */
@@ -89,6 +102,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   let storeless = false
   /** What the run is over, said where the person reads how the node stands: a store that was damaged once, and one that cannot be used for as long as it cannot. */
   function onStore (use: StoreUse): void {
+    table?.running()
     storeless = use === 'none'
     if (use === 'none') host.condition('store', NO_STORE_WORDS, { standing: true })
     else if (use === 'new') host.condition('store', NEW_STORE_WORDS)
@@ -123,14 +137,29 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     released: async () => { await fs.closeOpen() },
     keepAwake: () => told.holds() || standIn,
     condition: (id, words) => { host.condition(id, words) },
+    listening: () => {
+      const line = table?.listening()
+      if (line !== undefined) console.log(line)
+    },
     start: async (nodeNet) => {
-      const secret = await startSecretOf(options, host.secrets, cipher)
-      // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
-      await openChoice.take()
-      await clock.refresh()
-      await publishing.settle()
-      const start = { apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }
-      const running = standIn ? standInRun() : await startPageNode(start, { fs, closeOpen: fs.closeOpen, onStore, warn: (line) => { console.warn(`[orivon][ipfs-node] ${line}`) }, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin }, clockLead: clock.nodeLead, extraRoots: await extraRootsOf(async (path) => await fetch(path)) })
+      const times = table = startTable()
+      // The options and the component's files do not depend on each other: both are on their way at once.
+      const prepared = standIn ? undefined : component()
+      // A refusal of it is said where the start awaits it.
+      prepared?.catch(() => {})
+      const asked = await askStartQuestions({
+        base: options,
+        secret: async () => await startSecretOf(options, host.secrets, cipher),
+        clock: clock.refresh,
+        openChoice: openChoice.take,
+        // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
+        settlePort: publishing.settle,
+        routing: routing.take,
+        portOptions: publishing.options,
+        extraRoots: async () => await extraRootsOf(async (path) => await fetch(path))
+      }, times)
+      const start = { apiPort: NODE_API_PORT, options: asked.options, ...(asked.secret === undefined ? {} : { secret: asked.secret }) }
+      const running = prepared === undefined ? standInRun() : await startPageNode(start, { fs, closeOpen: fs.closeOpen, onStore, warn: (line) => { console.warn(`[orivon][ipfs-node] ${line}`) }, net: nodeNet, read, post: said, component: async () => await prepared, clockLead: clock.nodeLead, extraRoots: asked.extraRoots })
       // A node that starts has forgotten the records it kept for sites: each is put to it again.
       names.nodeReady()
       return running
