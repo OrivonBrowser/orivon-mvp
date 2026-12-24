@@ -14,8 +14,8 @@ import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 8 + APP_CLOSE_RACE_MS + 120_000
 
 const TITLE = 'reload fixture'
-/** The page waits for `app.js` before its document is ready; with `?again` it waits for `late.js` as well, which a first visit never asked for. */
-const PAGE = `<!doctype html><meta charset="utf-8"><title>${TITLE}</title><body>the page<script>if (location.search === '?again') document.write('<script src="late.js"><\\/script>')</script><script src="app.js"></script></body>`
+/** The page waits for `app.js` before its document is ready; with `?again` it waits for `late.js` as well. Its name is put together by the script, so a first visit neither asks for it nor reads it ahead. */
+const PAGE = `<!doctype html><meta charset="utf-8"><title>${TITLE}</title><body>the page<script>if (location.search === '?again') document.write('<scr' + 'ipt src="' + ['late', 'js'].join('.') + '"><\\/scr' + 'ipt>')</script><script src="app.js"></script></body>`
 const SITE = { 'index.html': PAGE, 'app.js': 'document.body.dataset.ran = "yes"', 'late.js': 'document.body.dataset.late = "yes"' }
 
 interface Mode { readonly at: number, readonly mode: string, readonly stages: number, readonly by: string }
@@ -160,6 +160,9 @@ it('keeps the load\'s steps on the screen when a site loaded before is reloaded 
       await clickAddressBarRetrying(chrome, `ipfs://${site}`)
       const first = await waitForTab(chrome, { address: `ipfs://${site}/`, title: TITLE }, 60_000)
       check(`the first visit loaded (${JSON.stringify(first.info)})`, first.ok)
+      const late = gateway.blockOf('site', 'late.js')
+      // Asserted at once: with the file already read, no screen ever shows and the wait for it says nothing of why.
+      expect(gateway.requests.filter((request) => request.includes(late)), 'the first visit asked for late.js neither as the page nor ahead of it').toEqual([])
       await clickAddressBarRetrying(chrome, 'orivon://settings')
       // The second visit asks for a file the first never did, so the page is covered again although the site is kept.
       const release = gateway.hold('site', 'late.js')
