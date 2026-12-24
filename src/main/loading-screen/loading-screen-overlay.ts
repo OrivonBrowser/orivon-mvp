@@ -241,7 +241,10 @@ export const loadingScreenOverlay: OverlayDef = {
       })
       const turn = setTimeout(() => {
         afterShow = true
-        if (current) tell()
+        if (!current) return
+        // Steps parked while they went on, of a load the store has forgotten since: nobody would ever end them.
+        if (!mine.own && kept !== undefined && kept === reopened && latest?.ended === undefined) latest = undefined
+        tell()
       }, 0)
       mine.stop = () => { current = false; clearTimeout(turn); unsubscribe() }
       following = mine
@@ -292,7 +295,7 @@ export const loadingScreenOverlay: OverlayDef = {
     }
     /** The cover closed because the page's document was ready: a report is told when, for the load the cover followed if it ended well. */
     const tellPageShown = (): void => {
-      if (following?.loaded !== true || following.from === undefined || !closingForReadyPage(window, covering)) return
+      if (following?.loaded !== true || !following.own || following.from === undefined || !closingForReadyPage(window, covering)) return
       recordPageShown(following.load.host, following.load.partition, following.load.route, following.from)
     }
     const stop = (): void => {

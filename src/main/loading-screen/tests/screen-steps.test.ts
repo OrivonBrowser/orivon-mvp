@@ -61,7 +61,7 @@ describe('once the page is here', () => {
 
   it('counts the files that came out of those asked for, with the bytes, and names the one waited for longest, by the row that serves them', () => {
     expect(added(load(), { page: here({ files: files() }) })).toMatchObject({ by: 'IPFS node', label: 'Fetching the files of the page', detail: '5 of 7 files in (117 KB); fetching /src/main.js', startedMs: 700 })
-    expect(added(load(), { page: here({ files: files({ asked: 1, in: 0, bytes: 0 }) }) })?.detail).toBe('0 of 1 file in (0 B); fetching /src/main.js')
+    expect(added(load(), { page: here({ files: files({ asked: 1, in: 0, bytes: 0 }) }) })?.detail).toBe('0 of 1 file in; fetching /src/main.js')
     expect(added(undefined, { own: false, page: here({ app: 'checked', files: files() }) })).toMatchObject({ by: 'Orivon', detail: '5 of 7 files in (117 KB); fetching /src/main.js' })
   })
 

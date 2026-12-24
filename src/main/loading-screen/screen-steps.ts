@@ -28,6 +28,8 @@ export interface ScreenFacts {
 /** A step as it is worded here; `since`, in epoch milliseconds, is when it began: absent, when the last step ended. */
 type Line = Pick<LoadStep, 'stage' | 'by' | 'label'> & { readonly detail: string, readonly since: number | undefined }
 
+/** ` (1.2 MB)`, or nothing when no size is known: an answer out of the browser's own cache may say none. */
+const sizeText = (bytes: number): string => bytes > 0 ? ` (${bytesText(bytes)})` : ''
 const filesText = (count: number): string => `${String(count)} ${count === 1 ? 'file' : 'files'}`
 
 /** The page's document is not here yet and nobody has said how its load goes. */
@@ -42,7 +44,7 @@ function openingLine ({ page, openedAt, connecting }: ScreenFacts): Line {
 /** The path comes last in each line, so a cut takes it and never the counts. The column holds about 53 characters: the words that matter are in them. */
 function fetchingLine (files: PageFilesNow, waitingFor: string, bytes: number, by: string, since: number | undefined): Line {
   const failed = files.failed === 0 ? '' : `, ${String(files.failed)} did not come`
-  return { stage: 'page', by, label: 'Fetching the files of the page', detail: `${String(files.in)} of ${filesText(files.asked)} in (${bytesText(bytes)})${failed}; fetching ${waitingFor}`, since }
+  return { stage: 'page', by, label: 'Fetching the files of the page', detail: `${String(files.in)} of ${filesText(files.asked)} in${sizeText(bytes)}${failed}; fetching ${waitingFor}`, since }
 }
 
 /** Nothing is on its way: the page's own code decides when it is ready, so the line says what that code can be waiting for. */
@@ -53,7 +55,7 @@ function runningLine (files: PageFilesNow | undefined, page: PageNow, question: 
   if (files === undefined) return line(READING, 'The page is here; reading which files it needs')
   if (files.lastFailed !== undefined) return line(RUNNING, `Running without ${filesText(files.failed)} that did not come (${files.lastFailed.why}): ${files.lastFailed.file}`)
   if (files.failed > 0) return line(RUNNING, `Running without ${filesText(files.failed)} of ${String(files.asked)} that did not come`)
-  return line(RUNNING, `${files.asked === 1 ? 'Its 1 file is' : `All ${filesText(files.asked)} are`} in (${bytesText(bytes)}); running its code`)
+  return line(RUNNING, `${files.asked === 1 ? 'Its 1 file is' : `All ${filesText(files.asked)} are`} in${sizeText(bytes)}; running its code`)
 }
 
 /** The host's counts, for a page whose own requests the browser told nothing of. A file its client cancelled is in none of them. */

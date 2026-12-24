@@ -10,7 +10,7 @@ import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
 import { announceNodeStarting } from '../../verifier/node-signals.js'
-import { recordLoadProgress } from '../load-progress-store.js'
+import { KEPT_AFTER_END_MS, recordLoadProgress } from '../load-progress-store.js'
 import { pageActivities } from '../page-activity.js'
 import { loadingScreenOverlay, REOPENED_WITHIN_MS } from '../loading-screen-overlay.js'
 
@@ -676,6 +676,20 @@ describe('the loading-screen overlay', () => {
         expect(showing(handler, { url: urlOf(65), startedAt: 5000 })).toMatchObject(OPENING)
       })
 
+      it('drops steps parked while they went on once the store holds nothing of that load, so no step is shown going for ever', () => {
+        const { handler, send } = rig()
+        const other = `parked-elsewhere-${String(67)}.ipfs.orivon`
+        showing(handler, { url: urlOf(67), startedAt: 1000 })
+        recordLoadProgress(hostOf(67), `https://${hostOf(67)}`, 'direct', steps(1100))
+        showing(handler, { url: urlOf(67), text: words })
+        recordLoadProgress(hostOf(67), `https://${hostOf(67)}`, 'direct', steps(1100, { ended: 'loaded' }))
+        vi.advanceTimersByTime(KEPT_AFTER_END_MS)
+        recordLoadProgress(other, `https://${other}`, 'direct', steps(1100))
+        send.mockClear()
+        showing(handler, { url: urlOf(67), startedAt: 200_000 })
+        expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: expect.objectContaining(OPENING.steps) })
+      })
+
       it('never takes an earlier visit\'s ended load for the new navigation\'s own: only the load it parked is told again', async () => {
         const { handler, send } = rig()
         drewAndWordedOver(handler, 66)
@@ -748,7 +762,7 @@ describe('what the screen says of the page itself', () => {
     vi.advanceTimersByTime(100)
     expect(linesOf(send)).toEqual([
       'Asked for the page; waiting for the first answer',
-      '0 of 2 files in (0 B); fetching /a.js',
+      '0 of 2 files in; fetching /a.js',
       '1 of 2 files in (1 KB); fetching /b.js',
       'All 2 files are in (2 KB); running its code'
     ])
@@ -762,7 +776,7 @@ describe('what the screen says of the page itself', () => {
     pageActivities.arrived(PAGE)
     for (let n = 2; n < 40; n++) file(n, `/${String(n)}.js`)
     vi.advanceTimersByTime(100)
-    expect(linesOf(send).slice(before)).toEqual(['0 of 38 files in (0 B); fetching /2.js'])
+    expect(linesOf(send).slice(before)).toEqual(['0 of 38 files in; fetching /2.js'])
     handler.closed?.('request')
     file(50, '/late.js')
     vi.advanceTimersByTime(5_000)

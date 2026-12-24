@@ -49,15 +49,23 @@ describe('what a page asks for while it loads', () => {
     expect(pages.now(TAB)?.files?.waitingFor).toBe('/a.js')
   })
 
-  it('counts the bytes of a file as they come where they are told, and not again at its end', () => {
+  it('takes a file that is redirected for one file, at the address it was sent to', () => {
     const { pages, ask } = page()
-    ask(2, '/big.wasm')
-    pages.received(TAB, 2, 1_000)
-    pages.received(TAB, 2, 900)
-    pages.received(TAB, 2, 5_000)
-    expect(pages.now(TAB)?.files?.bytes).toBe(5_000)
-    pages.ended(TAB, 2, { status: 200, bytes: 5_000 })
-    expect(pages.now(TAB)?.files?.bytes).toBe(5_000)
+    ask(2, 'https://cdn.example/lib')
+    ask(2, 'https://cdn.example/lib@1.2/x.js')
+    expect(pages.now(TAB)?.files).toMatchObject({ asked: 1, in: 0 })
+    pages.ended(TAB, 2, { status: 200, bytes: 9 })
+    expect(pages.now(TAB)?.files).toEqual({ asked: 1, in: 1, failed: 0, bytes: 9, lastEndedAt: 1_000 })
+  })
+
+  it('takes an address asked several questions at once for in only when the last of them is answered', () => {
+    const { pages, ask } = page()
+    for (const id of [2, 3, 4]) ask(id, 'https://rpc.example/', 'xhr')
+    pages.ended(TAB, 2, { status: 200, bytes: 5 })
+    pages.ended(TAB, 3, { status: 200, bytes: 5 })
+    expect(pages.now(TAB)?.files).toMatchObject({ asked: 1, in: 0, bytes: 10, waitingFor: 'rpc.example' })
+    pages.ended(TAB, 4, { status: 200, bytes: 5 })
+    expect(pages.now(TAB)?.files).toMatchObject({ asked: 1, in: 1, bytes: 15 })
   })
 
   it('takes a file the site does not have for answered, and one the server or the network failed for failed, with why', () => {

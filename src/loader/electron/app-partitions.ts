@@ -5,7 +5,6 @@
 import type { Session } from 'electron'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import type { AppRequestHandler } from '../serve/serve.js'
-import { watchedAppRequests } from './app-request-watch.js'
 import { answeringCarryPage } from './carry-page.js'
 
 /**
@@ -25,7 +24,7 @@ import { answeringCarryPage } from './carry-page.js'
 export function registerAppOrigin (appSession: Session, origin: string, answer: AppRequestHandler, from: 'pin' | 'verifier' = 'pin'): void {
   // The empty document the shell's storage carry loads (carry-page.ts) is answered here, in the one place the partition's handler and
   // the relayed answer both come from, and reaches the app's own handler never.
-  const handler = answeringCarryPage(watchedAppRequests(new URL(origin).origin, answer))
+  const handler = answeringCarryPage(answer)
   if (!appSessions.has(appSession)) {
     appSessions.add(appSession)
     for (const listener of [...appSessionListeners]) listener(appSession)

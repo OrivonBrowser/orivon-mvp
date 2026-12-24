@@ -1,6 +1,5 @@
 // Watches every tab for a navigation to an address whose protocol has a loading screen (loading-screen-watch.ts).
 import { isOriginPinnedSync, isOriginServedFromCacheSync } from '../../loader/electron/app-partitions.js'
-import { watchAppRequests } from '../../loader/electron/app-request-watch.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { loadRouteOf } from '../verifier/verifier-subsystem.js'
@@ -26,7 +25,6 @@ export const installLoadingScreen: ShellInstaller = {
         activities: pageActivities,
         requestsOf: (page) => webRequestOwnerFor(page.session),
         servingOf: (origin) => isOriginPinnedSync(origin) ? 'saved' : isOriginServedFromCacheSync(origin) ? 'checked' : undefined,
-        watchApp: watchAppRequests,
         askingOf: (page) => callsServing(services.callWaits.list(), { committed: page.getURL(), pending: undefined }).at(0)?.waitWords,
         onAskingChange: services.callWaits.onChange
       }),

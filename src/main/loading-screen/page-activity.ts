@@ -1,6 +1,6 @@
 // What the page of a tab has asked for since its navigation began, as the browser's own network events tell it, for the loading
 // screen to say. It holds for a page however it is served (through the verifier, from an app's saved copy, checked file by file), where the
-// verifier host counts only what a page asks of it directly. Kept only for a page a loading screen may cover. No `electron` import.
+// verifier host counts only what a page asks of it itself, and nothing of an app. Kept only for a page a loading screen may cover. No `electron` import.
 
 /** How far the page's own document is: not asked for yet, asked for, or here. */
 export type DocumentState = 'unasked' | 'asked' | 'in'
@@ -35,8 +35,7 @@ export interface PageNow {
 
 /** One request, by the fields every event of it carries. */
 export interface PageRequest {
-  /** A network request's number, or the id an app's handler gives one. */
-  readonly id: number | string
+  readonly id: number
   readonly url: string
   readonly resourceType: string
 }
@@ -70,9 +69,8 @@ class Page {
   private host: string
   /** By address, in the order first asked for; a file asked for again goes last. */
   private readonly files = new Map<string, File>()
-  private readonly requests = new Map<number | string, string>()
-  /** What has come so far of each request still going, where that is told. */
-  private readonly parts = new Map<number | string, number>()
+  /** The address each request still going is for. */
+  private readonly requests = new Map<number, string>()
   private bytes = 0
   private lastEndedAt: number | undefined
   private lastFailed: string | undefined
@@ -91,7 +89,11 @@ class Page {
     }
     // What the page being left asks for while the new one is on its way is not the new one's.
     if (this.document !== 'in' || !FILE_TYPES.has(resourceType)) return false
-    if (!this.files.has(url) && this.files.size >= MAX_FILES) return false
+    // A redirect asks again under the same number: the address it left is no file of its own.
+    const left = this.requests.get(id)
+    this.requests.delete(id)
+    if (left !== undefined && left !== url && !this.isAsked(left)) this.files.delete(left)
+    if (!this.files.has(url) && this.files.size >= MAX_FILES) return left !== undefined
     this.requests.set(id, url)
     this.files.delete(url)
     this.files.set(url, { name: this.nameOf(url), state: 'waiting' })
@@ -105,37 +107,34 @@ class Page {
     return true
   }
 
-  /** `total` bytes of the answer to `id` have come. */
-  received (id: number | string, total: number): boolean {
-    const before = this.parts.get(id) ?? 0
-    if (!this.requests.has(id) || total <= before) return false
-    this.parts.set(id, total)
-    this.bytes += total - before
-    return true
-  }
-
-  ended (id: number | string, how: RequestEnd, now: number): boolean {
+  ended (id: number, how: RequestEnd, now: number): boolean {
     const url = this.requests.get(id)
     const file = url === undefined ? undefined : this.files.get(url)
     this.requests.delete(id)
-    const counted = this.parts.delete(id)
     if (url === undefined || file === undefined) return false
     if ('error' in how && DROPPED.has(how.error)) {
-      // Another request for the same file may still be going.
-      if (![...this.requests.values()].includes(url)) this.files.delete(url)
+      if (!this.isAsked(url)) this.files.delete(url)
       return true
     }
     this.lastEndedAt = now
     const why = 'error' in how ? whyOf(how.error) : how.status >= 500 ? `answered ${String(how.status)}` : undefined
+    if (!('error' in how) && why === undefined) this.bytes += how.bytes
+    // An address that answers questions is asked several at once: it is in when the last of them is answered.
+    if (this.isAsked(url)) return true
     if (why === undefined) {
       this.files.set(url, { name: file.name, state: 'in' })
-      if (!('error' in how) && !counted) this.bytes += how.bytes
       if (this.lastFailed === url) this.lastFailed = undefined
     } else {
       this.files.set(url, { name: file.name, state: 'failed', why })
       this.lastFailed = url
     }
     return true
+  }
+
+  /** Whether a request for `url` is still going. */
+  private isAsked (url: string): boolean {
+    for (const asked of this.requests.values()) if (asked === url) return true
+    return false
   }
 
   now (): PageNow {
@@ -200,8 +199,7 @@ export class PageActivities {
   asked (page: number, request: PageRequest): void { this.tell(page, (known) => known.asked(request)) }
   /** The document came: its first request may be on its way before the tab says the navigation committed, so either says it. */
   arrived (page: number): void { this.tell(page, (known) => known.arrived(this.clock())) }
-  received (page: number, id: number | string, total: number): void { this.tell(page, (known) => known.received(id, total)) }
-  ended (page: number, id: number | string, how: RequestEnd): void { this.tell(page, (known) => known.ended(id, how, this.clock())) }
+  ended (page: number, id: number, how: RequestEnd): void { this.tell(page, (known) => known.ended(id, how, this.clock())) }
 
   asking (page: number, words: string | undefined): void {
     this.tell(page, (known) => {

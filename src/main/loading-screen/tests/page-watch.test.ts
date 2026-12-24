@@ -1,6 +1,5 @@
 import type { WebContents } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
-import type { AppRequestWatcher } from '../../../loader/electron/app-request-watch.js'
 import { PageActivities } from '../page-activity.js'
 import type { AppServing } from '../page-activity.js'
 import { watchPage } from '../page-watch.js'
@@ -9,7 +8,7 @@ import type { PageWatchDeps } from '../page-watch.js'
 const ORIGIN = 'https://bafy.ipfs.orivon'
 const TAB = 42
 
-/** A tab whose session's three observers and app handler the test speaks for. */
+/** A tab whose session's three observers the test speaks for. */
 function rig (app?: AppServing) {
   const activities = new PageActivities(() => 1_000)
   const observers: Record<string, ((details: unknown) => void) | undefined> = {}
@@ -17,7 +16,6 @@ function rig (app?: AppServing) {
     observers[event] = run as (details: unknown) => void
     return { remove: () => { observers[event] = undefined } }
   }
-  let watcher: AppRequestWatcher | undefined
   let asking: string | undefined
   let changed: (() => void) | undefined
   const servingOf = vi.fn(() => app)
@@ -26,12 +24,11 @@ function rig (app?: AppServing) {
     activities,
     requestsOf: () => ({ onSendHeaders: register('sent'), onCompleted: register('completed'), onErrorOccurred: register('failed') }) as unknown as ReturnType<PageWatchDeps['requestsOf']>,
     servingOf,
-    watchApp: (_origin, heard) => { watcher = heard; return () => { watcher = undefined } },
     askingOf: () => asking,
     onAskingChange: (listener) => { changed = listener; return () => { changed = undefined } }
   })
   const event = (name: string, details: Record<string, unknown>): void => { observers[name]?.({ webContentsId: TAB, resourceType: 'script', ...details }) }
-  return { activities, page, event, servingOf, app: () => watcher, listening: () => [...Object.values(observers), watcher, changed].filter((one) => one !== undefined).length, ask: (words: string | undefined) => { asking = words; changed?.() } }
+  return { activities, page, event, servingOf, listening: () => [...Object.values(observers), changed].filter((one) => one !== undefined).length, ask: (words: string | undefined) => { asking = words; changed?.() } }
 }
 
 describe('following a tab\'s page while it loads', () => {
@@ -54,32 +51,19 @@ describe('following a tab\'s page while it loads', () => {
     expect(listening()).toBe(0)
     page.begin(`${ORIGIN}/`)
     page.begin(`${ORIGIN}/again`)
-    expect(listening()).toBe(5)
+    expect(listening()).toBe(4)
     page.stop()
     expect(listening()).toBe(0)
     expect(activities.now(TAB)).toBeUndefined()
   })
 
-  it('hears an app\'s files from the handler that answers them, which no network event tells of', () => {
-    const { activities, page, app, servingOf } = rig('saved')
+  it('says how an app is served, and hears its files as those of any page', () => {
+    const { activities, page, event, servingOf } = rig('saved')
     page.begin(`${ORIGIN}/#/`)
     expect(servingOf).toHaveBeenCalledWith(ORIGIN)
-    app()?.asked('app-1', new Request(`${ORIGIN}/`, { headers: { 'upgrade-insecure-requests': '1', accept: 'text/html,*/*' } }))
-    expect(activities.now(TAB)?.document).toBe('asked')
     page.arrived()
-    app()?.asked('app-2', new Request(`${ORIGIN}/a.js`))
-    app()?.received('app-2', 700)
-    app()?.asked('app-3', new Request(`${ORIGIN}/b.js`))
-    expect(activities.now(TAB)).toMatchObject({ app: 'saved', document: 'in', files: { asked: 2, in: 0, bytes: 700, waitingFor: '/a.js' } })
-    app()?.ended('app-2', { status: 200 })
-    app()?.ended('app-3', 'failed')
-    expect(activities.now(TAB)?.files).toMatchObject({ in: 1, failed: 1, bytes: 700 })
-  })
-
-  it('listens to no app handler for a page that is no app', () => {
-    const { page, app } = rig()
-    page.begin(`${ORIGIN}/`)
-    expect(app()).toBeUndefined()
+    event('sent', { id: 2, url: `${ORIGIN}/a.js` })
+    expect(activities.now(TAB)).toMatchObject({ app: 'saved', document: 'in', files: { asked: 1, waitingFor: '/a.js' } })
   })
 
   it('keeps what a call of the page waits on', () => {
