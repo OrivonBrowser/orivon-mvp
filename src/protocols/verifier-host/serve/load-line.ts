@@ -40,7 +40,7 @@ function stepWords (step: LoadStep): string {
  * The line for a load that ended, or undefined when there is nothing to say: a load not over, and a page served again that went well in less
  * than `QUIET_PAGE_LOAD_MS`. `now` is the clock of the load's steps; the times are milliseconds from the load's start.
  *
- * `[verifier] load loaded in 8420 ms: name installed 12-6130; content IPFS 6131-8390; page IPFS 8391-8420`
+ * `[verifier] load loaded in 8420 ms: name installed 12-6130; content installed 6131-8390; page installed 8391-8420`
  */
 export function loadLineOf (steps: LoadSteps, now: number): string | undefined {
   if (steps.ended === undefined) return undefined

@@ -81,18 +81,10 @@ and before the problems of the run.
 
 **A report states a holder's budget as a number, or as `no limit`.** `browser.metered` holds, for each metered group used or refused today, the kind of holder, the group, the use, the calls refused and the budget: the largest the holder's grants give, `no limit` for an integration while the person has set none, and null once the grant is gone. A site's use of an integration's group through it is one more kind, `site-through-integration`: the use is the site's, the budget the figure it is held to, and `figure` says whether the person set it (`set`) or the site is held to the share of the integration's budget a site not asked gets (`unasked`); it names neither the site nor the integration, and carries no refusals, which the integration's own reading counts.
 
-**A report counts the daily budgets the person set, not whose.** `browser.budgetChanges` holds, for each kind of holder (site,
-integration, extension), how many budgets were set this run: read from the broker at the moment the page asks, a kind nobody set one
-for says nothing, and neither a holder nor a number is in it.
-
 **A report tells the last twenty loads that ended by their kind, never by name.** The `diagnostics` block lists, newest first, each load of a name a protocol serves: the namespace of a protocol every Orivon has built in (`.eth`, `ipfs:`, `ipns:`, `bzz:`, else `installed`), whether it loaded or failed, its time in milliseconds, and for each step its stage, who did it (only when it is a built-in resolver or row of the load order, else `installed`), how it ended and how long it took. No host, page, label or line a step said, and no time of day, so a report tells no more of what the person browsed than that it loaded names of those kinds and how slowly. `buildDiagnostics` copies those fields and no more, `load-hook.ts` is how it reads them (filled by [`../verifier/load-progress-events.ts`](../verifier/load-progress-events.ts)), and the group goes before the integrations' verdicts when the block is over its size.
 
-**One line says where a page load's time went.** When a load a page claimed ends, the verifier host writes it
-(`../../protocols/verifier-host/serve/load-line.ts`): `[verifier] load loaded in 8420 ms: name installed 12-6130; content IPFS
-6131-8390; page IPFS 8391-8420`. Times are milliseconds from the load's start, a step's state follows it unless it is `done`, and `?`
-is an end it never had. Who did a step is a word this build wrote (a record type, a built-in row, a tunnel's fixed words), and
-`installed` for every other doer, those of the packages Orivon comes with included. It holds no name, address, content id or server's
-words. A remembered page served again, well and in under 2 seconds, writes nothing.
+**One line says where a page load's time went** (`load-line.ts` of the verifier host): the stages, who did each step and when,
+never what was opened.
 
 **What else reaches the log, besides what main prints.** Each line below is written through `console`, so it passes the same `scrub`,
 ring, file and redaction as any other. A line about a tab names its page by its origin at most (an app tab's line adds the path):
