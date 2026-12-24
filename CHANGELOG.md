@@ -10,36 +10,6 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
-### Fixed
-
-- A page on your own computer whose `orivon.json` you edit is asked, at the next reload, about whatever it now wants beyond what you allowed. A change that asked more of a permission it held was refused until Orivon restarted.
-- Text you typed in the address bar and did not send stays with its tab when you move the tab to another window.
-- An IPFS or IPNS address that is one text file opens in the tab. It was saved to your Downloads folder as a file named `download`.
-- A site you have not decided about reads `default` for notifications, not `denied`, so a site that checks before it asks now asks.
-- A connection an app cuts, or that ends because the person took its permission away, reaches the other side as a reset. It arrived as an ordinary end, so a server took a broken connection for a finished one.
-- An app's UDP socket is no longer lost when a tunnel takes more than 15 seconds to start or a name is that slow to look up, and a packet that waited is not sent once the person has taken the permission away.
-- An app's connection, name lookup or UDP packet that was still waiting when you switched on a tunnel for that app could leave beside the tunnel and show your address. It now ends instead.
-- On Windows, removing a folder an app was watching kept the browser busy without end and the app never heard the watch end; it now ends.
-- Closing a tab, a window or the browser lost unsaved work without a word: a page that objects now stays, and Leave or Stay is asked first.
-- On a network that drops secure DNS, the IPFS and Swarm nodes no longer stand still for 8 to 18 seconds at each name they look up: this computer's DNS is asked beside it, and its answers are checked as before.
-- Where a network cuts foreign connections short after a few kilobytes, as some countries do, `.eth` names wait once for a server that is cut and not three times, and where every server is cut the page says so and what gets past it: a VPN or a tunnel.
-- A `.eth` name opens where a proxy was switched off but left behind in the settings, and where Orivon's copy of manual proxy settings does not match the system and no script or detection is set.
-- A checkpoint for `.eth` names is refused when a beacon server that was unreachable earlier answers again and contradicts the other two. On Windows, a profile file that stays unreadable no longer freezes the browser at every `.eth` page.
-- A Swarm website that has its own error page is recognised as a website again, and a `_redirects` rule that names a folder without an `index.html` shows the folder's list instead of a blank page.
-- A file of the profile left damaged by a power cut, or a full or read-only disk, no longer stops `.eth` pages from opening: the IPFS node's database is made again (or kept in memory), the Swarm node's keys are set aside, and the log says so. A profile nothing can be written in now says so instead of closing without a word.
-- A page that failed because the network changed or was not there (waking the computer, switching Wi-Fi, a VPN connecting) loads again by itself, as in Chrome, and its sheet says so. A sent form is never sent again.
-- A mistyped password for your proxy is sent to it once and asked for again, however many pages wait, where the proxy refuses it within ten seconds: it no longer risks locking a company account.
-- A proxy or VPN turned on is followed within about two seconds on Windows computers where reading the settings takes long, instead of up to a minute, and one read that failed no longer drops the IPFS and Swarm nodes' connections or closes the proxy's sign-in sheet.
-- Behind a proxy that asks for a username and password, `.eth`, IPFS and Swarm pages open: Orivon asks once, over the page that waits, and its light client, updates and nodes use the answer until it closes. A node cannot give a Windows sign-in (NTLM, Kerberos).
-- On Windows computers whose policy blocks the registry editing tools, `.eth` names never opened: the proxy settings are now read through PowerShell there.
-- A busy or slow computer no longer leaves a `.eth` page blank because one read of the system's proxy settings was late: the name waits for a second read, and a page refused while nothing could be told loads by itself.
-
-### Added
-
-- An app can find printers, speakers, TVs and other computers on your local network once you allow it. It is a permission of its own, and Orivon warns you what it means.
-- An app that needs an unusual share of the computer (open files, programs, threads, shared memory) says how much, and you are warned before it gets it.
-- An app can ask for notifications, location, the clipboard and every other permission a website can, with the same question and the same switches. A click on a notification brings its tab forward.
-
 ### Changed for apps
 
 What an app that runs on Orivon must now do differently. One line per behaviour, naming its id from
@@ -162,7 +132,7 @@ Pages that load by themselves:
 Swarm and IPFS content:
 
 - **A Swarm site opens on a first visit on a modest or busy computer**, where it took minutes or failed, and the newest version of its feed is found in a few rounds in place of one round per version.
-- **A name that points at one picture, video or PDF opens it**, where it was saved as an unnamed download.
+- **A name or address that points at one picture, video, PDF or text file opens it**, where it was saved as an unnamed download.
 - **A deep link or reload of a single-page site opens**: a site's `_redirects` file is followed on `ipfs://`, `ipns://` and `.eth`. A Swarm site's own error page is sent with its 404.
 
 Everything else:
@@ -173,6 +143,8 @@ Everything else:
 - An app's UDP socket is no longer lost when a tunnel or a name lookup is slow to start, and a fast download over UDP loses fewer packets: Orivon asks the system for a queue of up to 4 MB in front of each socket.
 - On Windows, removing a folder an app was watching no longer keeps the browser busy without end.
 - Allowing a new app reopens it at the address its page is at by then, so a search typed before you answered is kept when the page holds it in its address.
+- Text you typed in the address bar and did not send stays with its tab when you move the tab to another window.
+- A page on your own computer whose `orivon.json` you edit is asked, at the next reload, about whatever it now wants beyond what you allowed. A change that asked more of a permission it held was refused until Orivon restarted.
 - A site you have not decided about reads `default` for notifications, not `denied`, so a site that checks before it asks now asks.
 - The spelling dictionary is fetched once, when you type in a page or after the first page has loaded, and not at all with spell checking off.
 - The start-up timings stay whole in the log and in a problem report.
