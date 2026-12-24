@@ -66,6 +66,17 @@ describe('a host that asks for a socket', () => {
     expect(calls.map((call) => [call.method, call.origin])).toEqual([['net.lookup', PRINCIPAL], ['net.connectSecure', PRINCIPAL]])
   })
 
+  it('may use the multicast calls of a UDP socket of its own, and of no other', async () => {
+    const joined: unknown[] = []
+    const { socket } = fakeUdpSocket()
+    const { event, net } = rig({ udpBind: async () => ({ ...socket, joinGroup: async (...args: unknown[]) => { joined.push(args) } }) })
+    const bound = await net.handle(event, request('net.udpBind', { port: 5353, scope: 'network' })) as { result: { id: string } }
+
+    expect(await net.handle(event, request('net.udpJoinGroup', { id: bound.result.id, group: '224.0.0.251' }, 'r2'))).toMatchObject({ id: 'r2', ok: true })
+    expect(await net.handle(event, request('net.udpJoinGroup', { id: 'another', group: '224.0.0.251' }, 'r3'))).toMatchObject({ id: 'r3', ok: false, code: 'closed' })
+    expect(joined).toEqual([['224.0.0.251', {}]])
+  })
+
   it('is answered with the broker\'s own refusal, as the broker worded it', async () => {
     const { event, net } = rig({ connect: async () => { throw fail('denied', 'the local network is not reachable by an integration') } })
 

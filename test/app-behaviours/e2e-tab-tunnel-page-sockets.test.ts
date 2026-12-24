@@ -58,6 +58,13 @@ window.probe = {
   }),
   bindAndKeep: () => attempt(async () => { bound = await net().udpBind({ port: 0, scope: 'network' }); return 'bound' }),
   sendFromKept: (host, port) => attempt(async () => { await send(bound, host, port); return 'written' }),
+  leaveFrom: (host, port, localPort) => attempt(async () => { const socket = await net().connect({ host, port, localPort }); await socket.close(); return 'open' }),
+  listenAt: (address) => attempt(async () => { const server = await net().listen({ port: 0, scope: 'network', address }); await server.close(); return 'listening' }),
+  joinFromKept: () => attempt(async () => { await bound.joinGroup('239.255.77.77'); await bound.leaveGroup('239.255.77.77'); return 'joined' }),
+  discover: () => attempt(async () => {
+    const socket = await net().udpBind({ port: 0, scope: 'local' })
+    try { await socket.joinGroup('239.255.77.77'); return 'joined' } finally { await socket.close() }
+  }),
   addresses: () => attempt(async () => String((await net().localAddresses()).length)),
   listen: (family) => attempt(async () => { const server = await net().listen({ port: 0, scope: 'network', ...(family === undefined ? {} : { family }) }); await server.close(); return 'listening' }),
   lookup: (hostname) => attempt(async () => { await net().lookup({ hostname }); return 'resolved' }),
@@ -144,11 +151,11 @@ async function start (): Promise<{ app: ElectronApplication, chrome: Page }> {
   const connect = [...lan, `${NAMED}:${String(tcp.port)}`, `${RECORDS}:25`]
   const send = [`${String(HERE)}:${String(udp.port)}`]
   const ports = ['1024-65535']
-  const manifest = appManifest('tab-tunnel-sockets', { net: { tcp: { connect, listen: { network: ports } }, udp: { bind: { local: ports, network: ports }, send }, https: { connect: lan } } })
+  const manifest = appManifest('tab-tunnel-sockets', { net: { tcp: { connect, listen: { network: ports } }, udp: { bind: { local: ports, network: ports }, send, discovery: true }, https: { connect: lan } } })
   await grantApp(launched.app, new URL(url()).origin, manifest,
     [
       { capability: 'tcp.connect', patterns: connect }, { capability: 'https.connect', patterns: lan }, { capability: 'udp.send', patterns: send },
-      { capability: 'udp.bind.local', patterns: ports }, { capability: 'udp.bind.network', patterns: ports }, { capability: 'tcp.listen.network', patterns: ports }
+      { capability: 'udp.bind.local', patterns: ports }, { capability: 'udp.bind.network', patterns: ports }, { capability: 'tcp.listen.network', patterns: ports }, { capability: 'udp.discovery', patterns: [] }
     ])
   // Registered too, so that the tab goes to them in the view it has: a page then runs on in it until the next one answers.
   for (const origin of [new URL(url(NEXT)).origin, `http://${SLOW}:${String(slow.port)}`]) await grantApp(launched.app, origin, manifest, [{ capability: 'tcp.connect', patterns: connect }])
@@ -179,6 +186,8 @@ it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel
     const inIpv6 = [await probe(view, 'bind', 'network', 'ipv6'), await probe(view, 'bind', 'network', 'both'), await probe(view, 'listen', 'ipv6'), await probe(view, 'listen', 'both')]
     expect(inIpv6, 'nor is this computer reached on its IPv6 addresses').toEqual(['denied', 'denied', 'denied', 'denied'])
     expect(await probe(view, 'addresses'), 'and the page is told none of its addresses').toBe('0')
+    expect([await probe(view, 'listenAt', here), await probe(view, 'leaveFrom', here, tcp.port, 40_123), await probe(view, 'discover')],
+      'nor does it open one it names, leave from a port of its choosing or join a group').toEqual(['denied', 'denied', 'denied'])
     await delay(1000)
     expect({
       direct: { tcp: tcp.connections(), tls: tls.connections(), datagrams: udp.hits(), questions: dns.asked },
@@ -249,6 +258,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a tab of the same website with no 
     await probe(plain, 'tcp', here, tcp.port)
     await probe(tunnelled, 'tcp', here, tcp.port)
     expect([await probe(tunnelled, 'resolve', RECORDS), dns.asked.length, await probe(plain, 'resolve', RECORDS), dns.asked.length], 'a name is asked of this computer\'s DNS servers for the direct page alone').toEqual(['denied', 0, 'resolved', 1])
+    expect([await probe(plain, 'listenAt', here), await probe(plain, 'joinFromKept')], 'the direct page is told of no address that this computer has it, and hears no multicast, meanwhile').toEqual(['unreachable', 'denied'])
     await probe(plain, 'sendFromKept', here, udp.port)
     await delay(1000)
     expect({ direct: tcp.connections() - direct, proxy: connected(here, tcp.port) - asked, datagrams: udp.hits() - sent }, 'each page by its own way').toEqual({ direct: 1, proxy: 1, datagrams: 1 })
@@ -257,6 +267,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a tab of the same website with no 
     expect(await waitFor(async () => (await tabIds(chrome)).join() === plainTab)).toBe(true)
     await probe(plain, 'sendFromKept', here, udp.port)
     await delay(1000)
+    expect([await probe(plain, 'listenAt', here), await probe(plain, 'joinFromKept')], 'and has both again').toEqual(['listening', 'joined'])
     expect({ closed: held.closed(), datagrams: udp.hits() - sent }, 'and what the direct page opened is as it was').toEqual({ closed: 0, datagrams: 2 })
   } finally {
     await closeElectron(app)

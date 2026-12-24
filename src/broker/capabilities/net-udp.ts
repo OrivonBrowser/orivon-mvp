@@ -71,7 +71,7 @@ interface SendingSocket {
 }
 
 export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets, onGrantsChanged, ways }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: boolean }, way?: CallWay) => Promise<FailableUdpSocket> {
-  const discovery = createUdpDiscovery({ deps, handleTable, ledger, onGrantsChanged })
+  const discovery = createUdpDiscovery({ deps, handleTable, ledger, onGrantsChanged, ways })
 
   /**
    * Authorises ONE outbound datagram, then sends it.

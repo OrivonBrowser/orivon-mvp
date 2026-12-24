@@ -14,6 +14,7 @@ import { DISCOVERY_PORTS, broadcastAddresses, cardArgument, cardsFor, hopLimitSt
 import { parsePrincipal } from '../policy/principal.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
 import type { CallWay } from '../route/provider.js'
+import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 import { createTokenBucketLimiter } from '../transport/token-bucket.js'
 import type { BoundMulticast, BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
@@ -25,6 +26,8 @@ export interface UdpDiscoveryOptions {
   readonly handleTable: HandleTable
   readonly ledger: GrantLedger
   readonly onGrantsChanged: GrantsChangeEmitter['onChange']
+  /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
+  readonly ways?: IntegrationWays | undefined
 }
 
 /** One socket's side of it. */
@@ -51,7 +54,7 @@ interface Membership {
   readonly cards: Map<string, string>
 }
 
-export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged }: UdpDiscoveryOptions): UdpDiscovery {
+export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged, ways }: UdpDiscoveryOptions): UdpDiscovery {
   const held = (origin: string): boolean => ledger.currentGrant(origin, 'udp.discovery') !== undefined
   const interfaces = (): ReturnType<NonNullable<CreateBrokerOptions['interfaces']>> => deps.interfaces?.() ?? {}
   const now = deps.now ?? Date.now
@@ -76,8 +79,8 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
     // on. A page beside a tunnelled one of its website is refused too, as it is told no `net.localAddresses`: a socket
     // hears its own multicast, and with it this computer's address.
     const routed = (): boolean => deps.routeFor?.(origin, way) !== undefined || deps.tunnelledByTab?.(origin) === true
-    const besideTheRoute = async (): Promise<boolean> =>
-      routed() || await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) || routed()
+    const behindProxy = async (): Promise<boolean> => ways?.carries(origin) === true ? await ways.behindProxy() : await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)
+    const besideTheRoute = async (): Promise<boolean> => routed() || await behindProxy() || routed()
     /** What a change to this holder's grants is told as: an integration's as its site's (../grants/grant-events.ts). */
     const parsed = parsePrincipal(origin)
     const toldAs = parsed?.kind === 'integration' ? parsed.origin : origin
