@@ -101,9 +101,9 @@ describe('the provider of a page-hosted integration', () => {
 
   it('keeps the places of the host\'s channel that sites\' calls have not left for a call that serves a page the person opened, and posts that call before the sites\' calls waiting', async () => {
     const s = setup()
-    const sites = ['https://a.example', 'https://b.example']
+    const sites = ['https://a.example', 'https://b.example', 'https://d.example', 'https://e.example']
     const fromSite = (site: string): Promise<unknown> => s.router.forBroker.call({ caller: site, depth: 1, deadlineAt: Date.now() + 10_000, code: NET, fn: 'getBlockHeight', args: [] }, never)
-    for (let index = 0; index < 12; index++) for (const site of sites) void fromSite(site)
+    for (let index = 0; index < 14; index++) for (const site of sites) void fromSite(site)
     await settle()
     expect(callsOf(s.page.sent)).toHaveLength(OTHER_LANE_WINDOW)
     // A site's call past the places that sites' calls hold, those waiting in main among them, is refused by the channel and walks on to the next provider.
