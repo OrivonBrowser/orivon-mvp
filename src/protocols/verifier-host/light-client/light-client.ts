@@ -20,6 +20,7 @@ import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
 import { OLD_FINALITY, failoverBeacon } from './beacon-failover.js'
 import { OlderHead } from './older-head.js'
+import { logsApart } from './log-servers.js'
 import { failoverRpc } from './rpc-failover.js'
 import { firstBeaconReach } from './beacon-reach.js'
 import { serverReads } from './server-reads.js'
@@ -128,7 +129,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     console.error(`[verifier] a beacon server (${maskEndpoint(server)}) ${why}${others}`)
   }
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
-  const executionFetch = (servers: readonly string[]): WebFetch => failoverRpc(servers, fetch, noteProblem, timing, noteCooling)
+  const executionFetch = (servers: readonly string[]): WebFetch => logsApart(failoverRpc(servers, fetch, noteProblem, timing, noteCooling), config.logRpcs ?? [], servers, (all) => failoverRpc(all, fetch, undefined, timing, noteCooling))
   /** A bug report counts each beacon server by its place in the list, as it does the execution servers. An old finality update is an answer: the server was reached and said something true. */
   const noteBeacon = (server: string, problem: string | undefined): void => {
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))

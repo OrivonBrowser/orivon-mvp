@@ -16,15 +16,16 @@
 
 import { MAX_MANIFEST_BYTES, parseManifest } from '../../loader/manifest/manifest.js'
 import { requestInstallConsent } from '../consent/install-consent.js'
-import type { InstallConsentPrompt } from '../consent/install-consent.js'
+import type { InstallConsentOutcome, InstallConsentPrompt } from '../consent/install-consent.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { patternSetFromGrants, widensAuthority } from '../../broker/policy/update.js'
 import type { PatternSet } from '../../broker/policy/update.js'
 import { patternSetFromCapabilities, widensInvisibleLimits } from '../../broker/policy/manifest-patterns.js'
 import type { InvisibleLimitFields } from '../../broker/policy/manifest-patterns.js'
-import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import type { Capabilities, CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
+import { NET_CAPABILITY_KINDS } from '../../broker/policy/net-kinds.js'
 import { DEV_ETH_NAME } from '../dev/eth-resolver.js'
 
 /**
@@ -67,6 +68,22 @@ export interface GrantWithoutInstallDeps {
   readonly broker: Broker
   readonly fetchManifest: (url: string) => Promise<{ ok: boolean, status: number, text: string }>
   readonly consent?: InstallConsentPrompt
+  /** What each origin was refused this run, so a manifest that has not changed since is not asked about at every reload. */
+  readonly answers: LocalAnswers
+}
+
+/** What a capability looked like when the person last said no to it, by capability: another declaration of it is another question. */
+type Refusals = Map<CapabilityKind, string>
+
+/** The refusals of every local origin, for as long as the browser runs, as its grants are (T13c). */
+export class LocalAnswers {
+  private readonly origins = new Map<string, Refusals>()
+
+  of (origin: string): Refusals {
+    const said = this.origins.get(origin) ?? new Map<CapabilityKind, string>()
+    this.origins.set(origin, said)
+    return said
+  }
 }
 
 /**
@@ -80,6 +97,8 @@ export interface GrantedWithoutInstall {
   readonly canonicalOrigin: string
   /** False when this origin was already registered, so a caller can skip a reload it does not need. */
   readonly newlyRegistered: boolean
+  /** The person allowed an origin registered earlier more than it held: its page's policy was made from the grants of its load, so the page loads again to use them. Absent when nothing was added. */
+  readonly allowedMore?: true
 }
 
 export type GrantWithoutInstallOutcome =
@@ -89,9 +108,7 @@ export type GrantWithoutInstallOutcome =
 /**
  * Whether `declared` asks for more than `held` on a capability kind the origin
  * ALREADY holds. Kinds not yet held are left out on purpose: a new capability
- * is what the consent prompt exists to ask about. A widened HELD one is not --
- * an all-or-nothing accept re-grants it at the new patterns under a row the
- * prompt labels as already allowed. Same `widensAuthority` the installed
+ * is asked about whatever this says. Same `widensAuthority` the installed
  * path's update decision uses, restricted to held kinds.
  */
 export function widensHeldGrants (held: PatternSet, declared: PatternSet): boolean {
@@ -101,6 +118,92 @@ export function widensHeldGrants (held: PatternSet, declared: PatternSet): boole
     if (wanted !== undefined) heldKindsOnly[kind] = wanted
   }
   return widensAuthority(held, heldKindsOnly)
+}
+
+/** A manifest section with a limit the broker reads from the registered manifest and no grant shows, and the capabilities that use it. */
+type LimitSection = 'id' | 'fs' | 'net'
+const LIMIT_USERS: Readonly<Record<LimitSection, readonly CapabilityKind[]>> = { id: ['id'], fs: ['fs'], net: NET_CAPABILITY_KINDS }
+const LIMIT_SECTIONS = Object.keys(LIMIT_USERS) as readonly LimitSection[]
+
+/** The parts of `manifest` that say what `kind` reaches, as one text: its patterns and the limit no pattern shows. */
+function declarationOf (manifest: Manifest, kind: CapabilityKind): string {
+  const { capabilities } = manifest
+  const limits = { id: capabilities.id?.curves, fs: capabilities.fs?.quotaBytes, net: capabilities.net?.concurrentSockets }
+  const section = LIMIT_SECTIONS.find((name) => LIMIT_USERS[name].includes(kind))
+  return JSON.stringify([[...patternSetFromCapabilities(capabilities)[kind] ?? []].sort(), (section === undefined ? undefined : limits[section]) ?? null])
+}
+
+/** `manifest` with the limits of `previous` in `sections`, also where it no longer has the section: an absent quota or socket count is a larger one. */
+function keepingLimits (manifest: Manifest, previous: Capabilities, sections: readonly LimitSection[]): Manifest {
+  const { id, fs, net: network, ...rest } = manifest.capabilities
+  const keptId = sections.includes('id') ? previous.id : id
+  const keptFs = sections.includes('fs') ? previous.fs : fs
+  const { concurrentSockets, ...reach } = network ?? {}
+  const sockets = sections.includes('net') ? previous.net?.concurrentSockets : concurrentSockets
+  return {
+    ...manifest,
+    capabilities: {
+      ...rest,
+      ...(keptId === undefined ? {} : { id: keptId }),
+      ...(keptFs === undefined ? {} : { fs: keptFs }),
+      ...(network === undefined && sockets === undefined ? {} : { net: { ...reach, ...(sockets === undefined ? {} : { concurrentSockets: sockets }) } })
+    }
+  }
+}
+
+interface Reread {
+  /** What the origin was registered with until now. */
+  readonly previous: Capabilities
+  /** The capabilities it holds, declared or not: a grant outlives its line in the manifest. */
+  readonly held: readonly CapabilityKind[]
+  /** The ones the manifest now asks more of, and the person has not said no to as they are declared now. */
+  readonly widened: readonly CapabilityKind[]
+  /** The sections whose limit the manifest now raises for a capability that is held, or was refused as it is declared now. */
+  readonly raised: readonly LimitSection[]
+}
+
+/** What of `raised` stays as it was once the person allowed `accepted`: a limit is one for all that use it, so it rises only when every held one was allowed more. */
+function stillKept ({ held, raised }: Reread, accepted: readonly CapabilityKind[]): readonly LimitSection[] {
+  return raised.filter((section) => {
+    const uses = (kind: CapabilityKind): boolean => LIMIT_USERS[section].includes(kind)
+    return !accepted.some(uses) || !held.filter(uses).every((kind) => accepted.includes(kind))
+  })
+}
+
+/**
+ * What a manifest read again asks beyond what `origin` holds. A capability refused earlier is taken off the broker's record when the
+ * manifest now declares it differently, so the question about it is asked again; one declared as it was stays refused.
+ */
+async function rereadOf (broker: Broker, origin: string, manifest: Manifest, said: Refusals): Promise<Reread> {
+  const { capabilities } = manifest
+  const declared = patternSetFromCapabilities(capabilities)
+  const grants = patternSetFromGrants(await broker.app.grants(origin))
+  const held = Object.keys(grants) as CapabilityKind[]
+  const previous = await broker.app.manifest(origin).then((registered): Capabilities => registered.capabilities, (): Capabilities => ({}))
+  const differs = (kind: CapabilityKind): boolean => said.get(kind) !== declarationOf(manifest, kind)
+
+  const refused = await broker.declinedCapabilitiesFor(origin) ?? []
+  const still = refused.filter((kind) => !Object.hasOwn(declared, kind) || !said.has(kind) || !differs(kind))
+  if (still.length < refused.length) {
+    for (const kind of refused) if (!still.includes(kind)) said.delete(kind)
+    await broker.clearDeclinedConsent(origin)
+    if (still.length > 0) await broker.recordDeclinedConsent(origin, still)
+  }
+
+  // `covers()` sees no curve, quota or socket count, so a rise of one is looked for apart. A refused one is kept low too: switched on later, it is what was refused.
+  const bound = [...held, ...still.filter((kind) => Object.hasOwn(declared, kind) && !differs(kind))]
+  const raised = LIMIT_SECTIONS.filter((section) => {
+    const earlier: InvisibleLimitFields = { id: capabilities.id, fs: capabilities.fs, net: capabilities.net, [section]: previous[section] }
+    return bound.some((kind) => LIMIT_USERS[section].includes(kind)) && widensInvisibleLimits(earlier, capabilities)
+  })
+  const open = held.filter((kind) => Object.hasOwn(declared, kind) && differs(kind))
+  // A rise no answer could allow is not asked about: the same question would come back after every yes.
+  const askable = raised.filter((section) => !stillKept({ previous, held, widened: [], raised: [section] }, open).includes(section))
+  const uses = (kind: CapabilityKind, sections: readonly LimitSection[]): boolean => sections.some((section) => LIMIT_USERS[section].includes(kind))
+  const wider = (kind: CapabilityKind): boolean => widensHeldGrants(grants, { [kind]: declared[kind] })
+  // A grant that covers what is declared leaves no refusal standing: one the person switches off later is a new no.
+  for (const kind of held) if (Object.hasOwn(declared, kind) && !wider(kind) && !uses(kind, raised)) said.delete(kind)
+  return { previous, held, widened: open.filter((kind) => wider(kind) || uses(kind, askable)), raised }
 }
 
 /**
@@ -113,6 +216,12 @@ export function widensHeldGrants (held: PatternSet, declared: PatternSet): boole
  * order: `requestInstallConsent` reads `broker.app.grants(origin)` and grants
  * against the registered manifest, so an unregistered origin has nothing for
  * it to grant against.
+ *
+ * The manifest is read again at every load, since a page a developer serves
+ * from their own machine changes under them: what was granted stays granted,
+ * and whatever the manifest asks beyond it, a new capability or more of a held
+ * one, is asked about then. A refusal keeps the earlier grant, and holds until
+ * the manifest declares that capability differently.
  */
 export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin: string, caller?: DialogCaller): Promise<GrantWithoutInstallOutcome> {
   let response: { ok: boolean, status: number, text: string }
@@ -135,65 +244,30 @@ export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin
   const result = parseManifest(parsed)
   if (!result.ok) return { outcome: 'rejected', reason: `manifest rejected: ${result.reason}` }
 
+  const { manifest } = result
   const alreadyRegistered = deps.broker.app.isRegisteredSync(origin)
-  // Checked BEFORE registerApp, so a refused manifest never replaces the one
-  // the person actually consented to. Grants here are session-only (T13c),
-  // so a restart is the route to being asked again.
-  if (alreadyRegistered) {
-    const held = patternSetFromGrants(await deps.broker.app.grants(origin))
-    if (widensHeldGrants(held, patternSetFromCapabilities(result.manifest.capabilities))) {
-      return { outcome: 'rejected', reason: 'the manifest now asks for more than this session granted; restart Orivon to be asked again' }
-    }
-    // widensHeldGrants above is built on widensAuthority/covers(), which
-    // cannot see id.curves/fs.quotaBytes/net.concurrentSockets widen
-    // (manifest-patterns.ts's own doc on widensInvisibleLimits) -- so a
-    // held `id`/`fs`/net capability's INVISIBLE limit could otherwise widen
-    // on this same "restart to be asked again" path with no dialog at all.
-    // Restricted to a kind actually HELD, same reason widensHeldGrants
-    // itself is: a kind not yet granted is asked about fresh regardless, so
-    // its own baseline (no curves / unlimited quota / the default socket
-    // count) must never be substituted in and compared -- that would read
-    // as "widened" for a kind this origin was never asked about at all.
-    const NET_KINDS: readonly CapabilityKind[] = ['tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'udp.send', 'udp.discovery', 'https.connect']
-    const heldId = Object.hasOwn(held, 'id')
-    const heldFs = Object.hasOwn(held, 'fs')
-    const heldNet = NET_KINDS.some((kind) => Object.hasOwn(held, kind))
-    if (heldId || heldFs || heldNet) {
-      // Best-effort: an origin `isRegisteredSync` just confirmed registered
-      // always has a manifest in practice, but this reads it a second time
-      // regardless, so a failure here degrades to "nothing gated" rather
-      // than throwing out of a consent flow.
-      let previousManifest
-      try {
-        previousManifest = await deps.broker.app.manifest(origin)
-      } catch {
-        previousManifest = undefined
-      }
-      const previousCapabilities = previousManifest?.capabilities ?? {}
-      // A field left OUT of `gated` entirely (never set to an explicit
-      // `undefined`, which `exactOptionalPropertyTypes` refuses here) reads
-      // in widensInvisibleLimits as "absent, use the next manifest's own
-      // value" only because both sides then hold that SAME value below --
-      // see the `result.manifest.capabilities` fallback on each field.
-      const gated: InvisibleLimitFields = {
-        id: heldId ? previousCapabilities.id : result.manifest.capabilities.id,
-        fs: heldFs ? previousCapabilities.fs : result.manifest.capabilities.fs,
-        net: heldNet ? previousCapabilities.net : result.manifest.capabilities.net
-      }
-      if (widensInvisibleLimits(gated, result.manifest.capabilities)) {
-        return { outcome: 'rejected', reason: 'the manifest now asks for more than this session granted; restart Orivon to be asked again' }
-      }
-    }
-  }
+  const said = deps.answers.of(origin)
+  if (!alreadyRegistered) said.clear()
+  const reread: Reread = alreadyRegistered ? await rereadOf(deps.broker, origin, manifest, said) : { previous: {}, held: [], widened: [], raised: [] }
   // From the moment the origin is registered the tab counts as the app's, so a
   // page that moved on while the question was open would be rebuilt as the
   // app before the person had answered, and the answer would go nowhere.
   const release = caller?.hold?.()
+  let outcome: InstallConsentOutcome
   try {
-    await deps.broker.registerApp(origin, result.manifest)
-    await requestInstallConsent(deps.broker, deps.consent, origin, result.manifest, caller)
+    // A limit the broker reads from the manifest and no grant shows (`widensInvisibleLimits`) stays as it was until the person has said yes to more.
+    await deps.broker.registerApp(origin, keepingLimits(manifest, reread.previous, reread.raised))
+    outcome = await requestInstallConsent(deps.broker, deps.consent, origin, manifest, caller, {
+      widened: reread.widened,
+      answered: async (accepted) => {
+        for (const kind of reread.widened) if (!accepted.includes(kind)) said.set(kind, declarationOf(manifest, kind))
+        const kept = stillKept(reread, accepted)
+        if (kept.length < reread.raised.length) await deps.broker.registerApp(origin, keepingLimits(manifest, reread.previous, kept))
+      }
+    })
+    for (const kind of await deps.broker.declinedCapabilitiesFor(origin) ?? []) if (!said.has(kind)) said.set(kind, declarationOf(manifest, kind))
   } finally {
     release?.()
   }
-  return { outcome: 'granted-without-install', canonicalOrigin: origin, newlyRegistered: !alreadyRegistered }
+  return { outcome: 'granted-without-install', canonicalOrigin: origin, newlyRegistered: !alreadyRegistered, ...(alreadyRegistered && outcome === 'granted' ? { allowedMore: true as const } : {}) }
 }

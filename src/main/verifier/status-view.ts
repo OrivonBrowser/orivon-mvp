@@ -63,6 +63,8 @@ export interface VerifierFacts {
     readonly consensusRpc: string
     /** Beacon servers asked when the one above gives no answer. */
     readonly consensusFallbackRpcs?: readonly string[]
+    /** The servers asked first for logs; none beside the person's own. */
+    readonly logRpcs?: readonly string[]
     /** The servers asked together for a fresh checkpoint when the release's and the stored one are both too old. */
     readonly checkpointBeaconApis?: readonly string[]
     readonly gateways: readonly string[]
@@ -74,7 +76,7 @@ export interface VerifierFacts {
   }
 }
 
-const ORIVONS_SERVERS: ReadonlySet<string> = new Set([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc, ...DEFAULT_ENDPOINTS.consensusFallbackRpcs])
+const ORIVONS_SERVERS: ReadonlySet<string> = new Set([...DEFAULT_ENDPOINTS.executionRpcs, ...DEFAULT_ENDPOINTS.logRpcs, DEFAULT_ENDPOINTS.consensusRpc, ...DEFAULT_ENDPOINTS.consensusFallbackRpcs])
 
 /** An Ethereum server as Settings lists it. One of Orivon's own is public and shows whole; any other is masked, because an address the person typed may hold a key. */
 const listedServer = (url: string): string => ORIVONS_SERVERS.has(url) ? url : displayEndpoint(url)
@@ -225,6 +227,7 @@ export function lightClientView (facts: VerifierFacts, now: number): LightClient
     ...(facts.ipfsNode !== undefined && { ipfsNode: ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService) }),
     endpoints: [
       { label: facts.ownServers?.execution === true ? 'Your Ethereum RPCs' : 'Ethereum RPCs', urls: facts.endpoints.executionRpcs.map(listedServer) },
+      ...((facts.endpoints.logRpcs ?? []).length === 0 ? [] : [{ label: 'Ethereum RPCs for the history of .og names', urls: (facts.endpoints.logRpcs ?? []).map(listedServer) }]),
       { label: facts.ownServers?.consensus === true ? 'Your beacon server' : 'Beacon API', urls: [facts.endpoints.consensusRpc, ...(facts.endpoints.consensusFallbackRpcs ?? [])].map(listedServer) },
       ...(facts.endpoints.checkpointBeaconApis === undefined ? [] : [{ label: 'Beacon servers for a fresh checkpoint, asked only when none is recent enough', urls: facts.endpoints.checkpointBeaconApis }]),
       ...(facts.ipfsNode === undefined

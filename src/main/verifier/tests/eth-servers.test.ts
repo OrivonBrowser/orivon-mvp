@@ -28,6 +28,12 @@ describe('effectiveEthServers', () => {
     expect(servers.consensusRpc).toBe(DEFAULT_ENDPOINTS.consensusRpc)
   })
 
+  it("asks Orivon's servers for logs only beside its own execution servers, never beside ones the person named", () => {
+    expect(effectiveEthServers(orivon).logRpcs).toEqual(DEFAULT_ENDPOINTS.logRpcs)
+    expect(effectiveEthServers(own('', 'https://beacon.example.com')).logRpcs).toEqual(DEFAULT_ENDPOINTS.logRpcs)
+    expect(effectiveEthServers(own(INFURA)).logRpcs).toEqual([])
+  })
+
   it("asks Orivon's second beacon server only beside its first, never beside one the person named", () => {
     expect(effectiveEthServers(orivon).consensusFallbackRpcs).toEqual(DEFAULT_ENDPOINTS.consensusFallbackRpcs)
     expect(effectiveEthServers(own(INFURA)).consensusFallbackRpcs).toEqual(DEFAULT_ENDPOINTS.consensusFallbackRpcs)

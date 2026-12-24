@@ -15,6 +15,8 @@ export interface EthServerValues {
 
 export interface EthServers {
   readonly executionRpcs: readonly string[]
+  /** Orivon's servers for logs, asked before the ones above for those only; none beside the ones the person named. */
+  readonly logRpcs: readonly string[]
   readonly consensusRpc: string
   /** Orivon's other beacon servers, asked when the one above gives no answer; none beside one the person named. */
   readonly consensusFallbackRpcs: readonly string[]
@@ -31,10 +33,11 @@ export function effectiveEthServers (values: EthServerValues): EthServers {
   // The light client and the checkpoint check append their paths to this address, so a trailing slash would double.
   const beacon = values.choice === 'custom' ? values.beacon.trim().replace(/\/+$/, '') : ''
   const executionRpcs = rpcs.length > 0 ? rpcs : DEFAULT_ENDPOINTS.executionRpcs
+  const logRpcs = rpcs.length > 0 ? [] : DEFAULT_ENDPOINTS.logRpcs
   const consensusRpc = beacon !== '' ? beacon : DEFAULT_ENDPOINTS.consensusRpc
   const consensusFallbackRpcs = beacon !== '' ? [] : DEFAULT_ENDPOINTS.consensusFallbackRpcs
   const localEndpoints = [...new Set([...executionRpcs, consensusRpc].filter((url) => isLocalLiteral(new URL(url).hostname)))]
-  return { executionRpcs, consensusRpc, consensusFallbackRpcs, localEndpoints, own: { execution: rpcs.length > 0, consensus: beacon !== '' } }
+  return { executionRpcs, logRpcs, consensusRpc, consensusFallbackRpcs, localEndpoints, own: { execution: rpcs.length > 0, consensus: beacon !== '' } }
 }
 
 /** Whether a request would go to the same servers, in the same order: what decides that the host must start again. */

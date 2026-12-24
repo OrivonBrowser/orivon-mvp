@@ -47,6 +47,10 @@ export interface NodeOptions {
   /** How many times a request is asked, busy answers included, before the cut stops. */
   readonly attempts?: number
   readonly counters?: Counters
+  /** Another server of this side for its log queries, when the node itself gives none that are old or wide. */
+  readonly logsUrl?: string
+  /** The widest range one log query of this side may span: a wider one is asked as several at once. */
+  readonly logSpan?: number
 }
 
 export const GAP_MS = 200
@@ -84,7 +88,9 @@ async function ask (send: typeof globalThis.fetch, url: string, method: string, 
     throw new Busy('an answer that is not JSON')
   }
   if (body.error !== undefined) {
-    const failure = Object.assign(new Error(String(body.error.message)), { code: body.error.code, data: body.error.data })
+    // Some nodes say why only in `data` ("invalid params", and there: a range too wide).
+    const why = typeof body.error.data === 'string' && !body.error.data.startsWith('0x') ? `: ${body.error.data}` : ''
+    const failure = Object.assign(new Error(`${String(body.error.message)}${why}`), { code: body.error.code, data: body.error.data })
     throw BUSY_CODES.has(Number(body.error.code)) ? new Busy(failure.message) : failure
   }
   return body.result
@@ -146,16 +152,23 @@ function blockOf (raw: unknown): CutBlock | null {
 /** The reads of the cut over one node. */
 export function nodeChain (url: string, options: NodeOptions = {}): CutChain {
   const provider = rpcProvider(url, options)
+  const logs = options.logsUrl === undefined ? provider : rpcProvider(options.logsUrl, options)
+  const readLogs = async (filter: WideFilter): Promise<Log[]> => {
+    const raw = await logs.request({
+      method: 'eth_getLogs',
+      params: [{ fromBlock: quantity(filter.fromBlock), toBlock: quantity(filter.toBlock), ...(filter.address === undefined ? {} : { address: filter.address }), ...(filter.topics === undefined ? {} : { topics: filter.topics }) }]
+    })
+    if (!Array.isArray(raw)) throw new Error('the logs are not a list')
+    return raw.map(logOf)
+  }
   return {
     ...eip1193Chain(provider),
     getBlock: async (ref) => blockOf(await provider.request({ method: 'eth_getBlockByNumber', params: [ref === 'finalized' ? ref : quantity(ref), false] })),
     getLogs: async (filter) => {
-      const raw = await provider.request({
-        method: 'eth_getLogs',
-        params: [{ fromBlock: quantity(filter.fromBlock), toBlock: quantity(filter.toBlock), ...(filter.address === undefined ? {} : { address: filter.address }), ...(filter.topics === undefined ? {} : { topics: filter.topics }) }]
-      })
-      if (!Array.isArray(raw)) throw new Error('the logs are not a list')
-      return raw.map(logOf)
+      const span = options.logSpan ?? Infinity
+      const parts: Promise<Log[]>[] = []
+      for (let from = filter.fromBlock; from <= filter.toBlock; from += span) parts.push(readLogs({ ...filter, fromBlock: from, toBlock: Math.min(filter.toBlock, from + span - 1) }))
+      return (await Promise.all(parts)).flat()
     }
   }
 }

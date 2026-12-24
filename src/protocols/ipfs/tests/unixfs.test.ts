@@ -197,8 +197,13 @@ describe('a root that is itself a file', async () => {
     expect(new TextDecoder().decode(Buffer.concat(parts))).toBe('doct')
   })
 
+  it('is typed as plain text when it holds words, or nothing at all', async () => {
+    expect((await open(await raw('just words'))).contentType).toBe('text/plain; charset=utf-8')
+    expect((await open(await raw(''))).contentType).toBe('text/plain; charset=utf-8')
+  })
+
   it('leaves the type unset for a root that is nothing the browser shows', async () => {
-    expect((await open(await raw('just words'))).contentType).toBeUndefined()
+    expect((await open(await raw('PK\u0003\u0004'))).contentType).toBeUndefined()
   })
 
   it('is typed as what its first bytes show, on a range far from them too, reading them once per root', async () => {

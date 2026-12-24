@@ -6,10 +6,12 @@
 // loaded extension copy itself; the library never touches the filesystem or
 // calls `loadExtension` once the host below is installed (UPSTREAM.md
 // patch 4).
-import { webContents } from 'electron'
+import { net, webContents } from 'electron'
 import {
   installChromeWebStore, updateExtensions
 } from '../../../vendor/electron-chrome-web-store/src/browser/index.js'
+import { setFetch } from '../../../vendor/electron-chrome-web-store/src/browser/utils.js'
+import { ownFetch } from '../route/own-requests.js'
 import type { UpdateCheckResult, VerifyCrx, WebStoreHost } from '../../../vendor/electron-chrome-web-store/src/browser/types.js'
 import {
   describeExtensionInstall, readExtensionManifest, type ExtensionInstallDescription
@@ -26,6 +28,15 @@ export interface StoreApi {
   readonly checkForUpdates: () => Promise<void>
   readonly updateFromStore: (id: string) => Promise<InstallOutcome>
 }
+
+/** The library's requests (update check, CRX download, icon) are Orivon's own: they take the browser's
+ * route (`ownFetch`), carry no cookies, and reach web addresses only (`net.fetch` would also read a file). */
+const webFetch = ownFetch(async (url, init) => {
+  if (!/^https?:/i.test(url)) throw new Error('the store asks web addresses only')
+  return await net.fetch(url, { ...init, credentials: 'omit' })
+})
+/** The store's page may hand its icon as a `data:` address: the picture itself, read with no request. */
+const storeFetch: typeof webFetch = async (url, init) => await (/^data:/i.test(url) ? fetch(url) : webFetch(url, init))
 
 /** Every download this library makes, host or no host, is checked against
  * this -- see installer.ts's own doc on why `host.installCrx` still gets a
@@ -117,6 +128,7 @@ export function recordUpdateCheck (userDataPath: string, result: UpdateCheckResu
  * updater: a store tab there must still get the preload's overrides, because the native
  * `chrome.webstorePrivate` its page would otherwise reach crashes the main process. */
 export async function startWebStore (ctx: InstallContext, preloadPath: string): Promise<StoreApi> {
+  setFetch(storeFetch)
   const host = buildWebStoreHost(ctx)
 
   const onUpdateCheck = (result: UpdateCheckResult): void => { recordUpdateCheck(ctx.userDataPath, result) }

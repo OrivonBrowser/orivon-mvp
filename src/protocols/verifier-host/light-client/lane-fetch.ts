@@ -12,7 +12,7 @@ import { isInternetHost } from './server-address.js'
 /** The lane's fetch (`send`), or why this lane may not start: said in words that hold no part of an address. */
 export type LightClientFetch = { readonly send: WebFetch } | { readonly off: string }
 
-const serversOf = (config: LightClientConfig): string[] => [...config.executionRpcs, config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])]
+const serversOf = (config: LightClientConfig): string[] => [...config.executionRpcs, ...(config.logRpcs ?? []), config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])]
 
 function refusalOf (config: LightClientConfig, local: WebFetch | undefined): string | undefined {
   const endpoints = serversOf(config)

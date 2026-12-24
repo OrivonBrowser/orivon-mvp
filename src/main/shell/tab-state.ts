@@ -41,6 +41,7 @@ export function buildTabState (id: string, record: TabRecord | undefined, wc: We
     // Only the dashboard's tab is a new tab to the tunnel button: any other blank page may be a popup its opener writes into, in any session. A popup is that too until its first page commits, when its address reads empty.
     ...((url === BLANK_URL && record?.isDashboardTab === false) || (url === '' && isPageOpenedPopup(record, wc)) ? { blankPage: true } : {}),
     ...(record?.tunnelChoice === undefined ? {} : { tunnelChoice: record.tunnelChoice }),
+    ...(record?.addressDraft === undefined ? {} : { addressDraft: record.addressDraft }),
     ...(record === undefined ? {} : signalState(record, wc))
   }
   // The pages the tab's view does not hold are still Back and Forward (tab-outer-history.ts).

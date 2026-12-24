@@ -37,6 +37,14 @@ export type InstallConsentPrompt = (
  */
 export type InstallConsentOutcome = 'granted' | 'declined' | 'not-asked' | 'left'
 
+/** What a caller that reads the manifest of an app already in use again adds to the question (`../install/grant-without-install.ts`). */
+export interface Rereading {
+  /** Capabilities the origin holds that the manifest now asks more of: asked about beside the outstanding ones. One refused keeps the grant it had and is not recorded as declined, since it is held. */
+  readonly widened: readonly CapabilityKind[]
+  /** Runs once the person has answered, before anything is granted, with what they allowed (none for a no). */
+  readonly answered: (accepted: readonly CapabilityKind[]) => Promise<void>
+}
+
 /**
  * Runs d-0025's whole flow for one freshly-installed origin: work out what is outstanding (declared, neither held nor
  * declined), skip asking when nothing is, show the question, grant what the person allowed and record the rest as
@@ -51,7 +59,8 @@ export async function requestInstallConsent (
   consent: InstallConsentPrompt | undefined,
   origin: string,
   manifest: Manifest,
-  caller?: DialogCaller
+  caller?: DialogCaller,
+  rereading?: Rereading
 ): Promise<InstallConsentOutcome> {
   const declared = patternSetFromCapabilities(manifest.capabilities)
   // Every key here was set by patternSetFromCapabilities itself, so this cast trusts nothing untrusted.
@@ -61,12 +70,13 @@ export async function requestInstallConsent (
   const held = await broker.app.grants(origin)
   // A139 bound 2: a second door, app.requestGrant, can hold ONE declared capability before this ever runs
   // (README.md, Design notes); filtering to what is not held keeps that from withholding every other one forever (A157).
-  const notHeld = capabilities.filter((capability) => !held.some((existing) => existing.capability === capability))
+  const widened = rereading?.widened ?? []
+  const notHeld = capabilities.filter((capability) => widened.includes(capability) || !held.some((existing) => existing.capability === capability))
   if (notHeld.length === 0) return 'not-asked'
 
   // OUTSTANDING = covered by neither a live grant nor a past decline (A145, A172).
   const declined = await broker.declinedCapabilitiesFor(origin)
-  const undecided = declined === undefined ? notHeld : notHeld.filter((capability) => !declined.includes(capability))
+  const undecided = declined === undefined ? notHeld : notHeld.filter((capability) => widened.includes(capability) || !declined.includes(capability))
   if (undecided.length === 0) return held.length > 0 ? 'not-asked' : 'declined'
   // Only a capability the question can show as a row is asked about, so only one the person saw can be refused.
   const outstanding = offeredCapabilities(manifest, undecided)
@@ -94,7 +104,8 @@ export async function requestInstallConsent (
   // A capability that silently fails to grant (grantChangedCapabilities swallows a per-capability failure) is never
   // recorded as declined either: it stays outstanding and is asked about again next visit. Nothing outstanding was
   // declined, so there is no stale "no" to clear; an earlier one over a capability not asked about this round stands.
-  await recordDeclined(broker, origin, declined, refused)
+  await recordDeclined(broker, origin, declined, refused.filter((capability) => !widened.includes(capability)))
+  await rereading?.answered(accepted)
   if (accepted.length === 0) return 'declined'
   await grantChangedCapabilities(broker, origin, manifest, accepted)
   return 'granted'

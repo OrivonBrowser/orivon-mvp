@@ -1,8 +1,8 @@
 import type { Log } from '../../../src/protocols/og/chain.js'
 import type { CutChain, WideFilter } from './rpc.js'
 
-// A log query over a stretch of millions of blocks, asked as ranges the nodes answer: MEV Blocker refuses more than 10,000 blocks, and
-// a range that holds many logs is refused as too large, so a narrower one is the safe size for both nodes. A few ranges are asked at
+// A log query over a stretch of millions of blocks, asked as ranges the nodes answer: few give more than 10,000 blocks, and a range
+// that holds many logs is refused as too large. A node that takes less is asked for each range in pieces (`rpc.ts`). A few ranges are asked at
 // once; each is asked of both nodes (the chain given is the agreeing one) and the logs come back in chain order.
 
 /** Blocks in one range of a log query. */
