@@ -110,9 +110,10 @@ describe('the files the shell reads for a page of an app served live', () => {
 
   it('do not replay a failure to the page load that follows it', async () => {
     state.down = true
-    expect((await document(FIRST)).status).toBeGreaterThanOrEqual(500)
+    // The host's own page for a site that did not answer, never the bare 500 of a request that broke it.
+    expect(await document(FIRST)).toMatchObject({ status: 502, body: expect.stringContaining(HOST) as string })
     state.down = false
-    expect((await get('/a.js', FIRST)).status).toBeGreaterThanOrEqual(500)
+    expect(await get('/a.js', FIRST)).toMatchObject({ status: 502 })
     expect((await document(FIRST)).status).toBe(200)
   })
 })

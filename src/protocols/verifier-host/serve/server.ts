@@ -35,7 +35,7 @@ import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders } from
 import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
-import { answerConsent, gatewayOffer } from './gateway-offer.js'
+import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { clientLeft, cutOff, watchResponse } from './client-left.js'
 import { asksForPage, isNavigation, isPageFile, opensPage } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
