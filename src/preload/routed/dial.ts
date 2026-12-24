@@ -23,7 +23,8 @@ export const ROUTED_QUEUE_MAX_WAIT_MS = 120_000
 export const ROUTED_LIMIT_RETRY_MS = 500
 export const ROUTED_POOL_IDLE_MS = 10_000
 export const ROUTED_POOL_PER_HOST = 6
-export const ROUTED_POOL_MAX = 16
+export const ROUTED_POOL_PER_LOOPBACK_HOST = 16
+export const ROUTED_POOL_MAX = 32
 
 export function installRoutedDial (
   isAppTab: boolean,
@@ -46,7 +47,9 @@ export function installRoutedDial (
   const LIMIT_RETRY_MS = 500
   const POOL_IDLE_MS = 10_000
   const POOL_PER_HOST = 6
-  const POOL_MAX = 16
+  // A server on this computer is no third party a browser's six-per-host courtesy protects, and a page that reads one asks for many at once.
+  const POOL_PER_LOOPBACK_HOST = 16
+  const POOL_MAX = 32
 
   /** Waiting dials, oldest first. Only the head is ever woken, so a freed slot costs one retry, not one per waiter. */
   const waiters: Array<{ wake: () => void }> = []
@@ -95,6 +98,8 @@ export function installRoutedDial (
   /** A dialled connection, whoever holds it: a request through its lease, or the pool while it idles. */
   interface Connection {
     readonly key: string
+    /** The most idle connections kept under `key`. */
+    readonly keep: number
     readonly raw: FetchRouteSocket
     readonly reader: ReadableStreamDefaultReader<Uint8Array>
     readonly writer: WritableStreamDefaultWriter<Uint8Array>
@@ -122,7 +127,7 @@ export function installRoutedDial (
   function park (connection: Connection): void {
     if (connection.closing !== undefined) return
     const same = idle.filter((c) => c.key === connection.key)
-    if (same.length >= POOL_PER_HOST) void destroy(same[0]!)
+    if (same.length >= connection.keep) void destroy(same[0]!)
     if (idle.length >= POOL_MAX) void destroy(idle[0]!)
     connection.parked = true
     const strand = (): void => { if (connection.parked) void destroy(connection) }
@@ -170,14 +175,14 @@ export function installRoutedDial (
     }
   }
 
-  function wrap (raw: FetchRouteSocket, key: string): RoutedSocket {
+  function wrap (raw: FetchRouteSocket, key: string, keep: number): RoutedSocket {
     const reader = raw.readable.getReader()
     const writer = raw.writable.getWriter()
     // Nothing else observes these; unobserved, an abrupt close would surface
     // as the page's own unhandledrejection.
     reader.closed.catch(() => {})
     writer.closed.catch(() => {})
-    return lease({ key, raw, reader, writer, closing: undefined, parked: false, held: undefined, timer: undefined }, false)
+    return lease({ key, keep, raw, reader, writer, closing: undefined, parked: false, held: undefined, timer: undefined }, false)
   }
 
   async function open (url: URL, signal: AbortSignal | undefined, firstHop: boolean, reuse = false): Promise<RoutedSocket | undefined> {
@@ -185,6 +190,7 @@ export function installRoutedDial (
     const host = url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname
     const port = url.port !== '' ? Number(url.port) : secure ? 443 : 80
     const key = `${secure ? 'tls' : 'tcp'}://${host}:${port}`
+    const keep = host === 'localhost' || host === '127.0.0.1' || host === '::1' ? POOL_PER_LOOPBACK_HOST : POOL_PER_HOST
     const deadline = Date.now() + QUEUE_MAX_WAIT_MS
     // An idle connection takes no slot, so it never waits behind the queue.
     if (reuse && !aborted(signal)) {
@@ -209,7 +215,7 @@ export function installRoutedDial (
           signal?.addEventListener('abort', onAbort, { once: true })
           dialling.then(resolve, reject).finally(() => { signal?.removeEventListener('abort', onAbort) })
         })
-        return wrap(raw, key)
+        return wrap(raw, key, keep)
       } catch (error) {
         if (aborted(signal)) {
           dialling.then((late) => { void late.close().catch(() => {}).then(wakeHead) }, () => {})

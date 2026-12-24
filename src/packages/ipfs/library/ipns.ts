@@ -46,11 +46,11 @@ export interface SequenceStore {
 
 /**
  * A lookup that found no record that checks, with what its sources said of it beyond the words: the newest record any source sent that was signed by the key and has
- * ended (`ended`), and the sources that answered 404 (`notFoundBy`, each as it is named in `IpnsSources`; a name service is never one). A caller that must tell "no
+ * ended (`ended`), whether all that was offered is older than a record seen before and nothing was forged (`older`), and the sources that answered 404 (`notFoundBy`, each as it is named in `IpnsSources`; a name service is never one). A caller that must tell "no
  * record" or "ended" from "nobody answered" reads these; any other takes it for the ResolutionError it is.
  */
 export class IpnsLookupFailed extends ResolutionError {
-  constructor (failure: ResolutionFailure, message: string, sourceFault: boolean, readonly ended: { readonly sequence: bigint, readonly validUntil: number } | undefined, readonly notFoundBy: readonly string[]) {
+  constructor (failure: ResolutionFailure, message: string, sourceFault: boolean, readonly ended: { readonly sequence: bigint, readonly validUntil: number } | undefined, readonly notFoundBy: readonly string[], readonly older: boolean) {
     super(failure, message, sourceFault)
   }
 }
@@ -95,6 +95,8 @@ export interface IpnsSources {
   readonly pool: GatewayPool
   /** Asked after the gateways: some names publish their record only there. */
   readonly nameServices: readonly string[]
+  /** A name service is asked only once every gateway has given no record, never beside them, so it learns only the names they could not answer. */
+  readonly nameServicesAfter?: boolean
 }
 
 /** One source's raw bytes -- gateways go through `askGateway` (noted
@@ -146,6 +148,15 @@ export async function checkIpnsRecord (routingKey: Uint8Array, bytes: Uint8Array
 
 class RecordExpired extends Error {
   override readonly name = 'RecordExpiredError'
+}
+
+/** The passes of `sources`, raced in turn until one ends the lookup: one over all of them, or the gateways and then the name services. */
+async function raceSources<T> (gateways: readonly string[], sources: IpnsSources, run: (candidates: readonly string[]) => Promise<PassResult<T>>): Promise<PassResult<T>> {
+  if (sources.nameServicesAfter !== true) return await run([...gateways, ...sources.nameServices])
+  const first = await run(gateways)
+  if (first.kind !== 'exhausted' || sources.nameServices.length === 0) return first
+  const second = await run(sources.nameServices)
+  return second.kind !== 'exhausted' ? second : { ...second, lied: first.lied || second.lied, retryable: first.retryable || second.retryable, reasons: [...first.reasons, ...second.reasons] }
 }
 
 /** Returns the highest sequence among the records verified within `IPNS_SETTLE_GRACE_MS` of the first (sooner once
@@ -205,7 +216,7 @@ export async function resolveIpnsKey (
   const settle = { graceMs: Math.min(sources.pool.route.wait(IPNS_SETTLE_GRACE_MS), recordTimeoutMs), prefers: (candidate: VerifiedIpnsRecord, current: VerifiedIpnsRecord) => candidate.sequence > current.sequence }
   let result: PassResult<VerifiedIpnsRecord>
   try {
-    result = await racePass([...gateways, ...sources.nameServices], attempt, sources.pool.route.wait(limits.hedgeDelayMs), signal, settle)
+    result = await raceSources(gateways, sources, async (candidates) => await racePass(candidates, attempt, sources.pool.route.wait(limits.hedgeDelayMs), signal, settle))
   } catch (error) {
     // racePass rejects only for the caller's own signal.
     throw new ResolutionError('unavailable', `IPNS name ${key}: ${error instanceof Error ? error.message : String(error)}`)
@@ -219,7 +230,7 @@ export async function resolveIpnsKey (
   const rolledBack = floor !== undefined && result.reasons.some((r) => r.includes('older than'))
   // Nothing gave a record and a source that is not running was among those asked: no wait brings the record, which only a running source holds.
   if (notRunning && !result.lied && !rolledBack) throw new SourceNotRunning(`IPNS name ${key}: ${result.reasons.join('; ')}`)
-  const error = new IpnsLookupFailed(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack, ended, [...notFoundBy])
+  const error = new IpnsLookupFailed(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack, ended, [...notFoundBy], rolledBack && !result.lied)
   error.plain = {
     page: result.lied || rolledBack
       ? 'What Orivon was told about this address was forged or out of date, so none of it was used.'

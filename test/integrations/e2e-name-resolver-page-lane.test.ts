@@ -7,6 +7,8 @@
 // a site the person let use names starts 16 lookups the resolver holds, the person then opens a name of the namespace, and the resolver has been
 // handed the page's call before the ninth lookup, because the browser hands it eight of the site's calls at once and keeps the rest in main.
 //
+// A resolver that tells the browser it answers 16 calls at once is handed all 16 of those lookups, and still the page the person opens.
+//
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-page-lane.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
@@ -170,6 +172,49 @@ it('[app:name-resolver-serves-the-page-the-person-opens-before-waiting-lookups] 
       check(`all ${String(SITE_LOOKUPS)} lookups are answered (${JSON.stringify(answers)})`, answers.length === SITE_LOOKUPS && answers.every((answer) => answer === 'answered'))
       const all = (await asked()).map((entry) => entry.name)
       check(`the page was asked before the ninth lookup, and every lookup was asked once (${JSON.stringify(all)})`, all.indexOf(NAME) < all.indexOf(all.filter((name) => name.startsWith('slow-'))[OTHER_LANE_WINDOW] ?? '') && all.filter((name) => name.startsWith('slow-')).length === SITE_LOOKUPS)
+      check('no question beyond the two answered and no native dialog', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
+      await closeElectronApp(app)
+    } finally {
+      await site.close()
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('[app:integration-is-handed-the-calls-it-says-it-answers-at-once] a resolver that says it answers 16 calls at once is handed all 16 lookups a site made while it holds every one, and still the page the person opens', async () => {
+  await runPhase('name-resolver-calls-at-once', async (check) => {
+    const { page: pageCid } = await rigRootsOf({ page: PAGE })
+    const pointer = pageAnswer(pageCid)
+    const resolver = await withDeclaredTree(fixturensResolverFiles({ hold: true, atOnce: SITE_LOOKUPS, names: { [WARM]: pointer, [NAME]: pointer } }))
+    const rig = await startRig({ resolver, page: PAGE }, {})
+    const site = await startAppServer()
+    try {
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, owners: ownedByPublisher(SITE) })
+      await stubNativeDialogs(app)
+      const chrome = findChrome(app)
+      const principal = integrationPrincipal(ORIGIN, 'fixturens') ?? ''
+      const asked = async (): Promise<string[]> => (await seam<AskedContext[]>(app, 'call', principal, 'askedContexts')).map((entry) => entry.name)
+      const slowAsked = async (): Promise<number> => (await asked()).filter((name) => name.startsWith('slow-')).length
+      await addResolver(app, check)
+      await clickAddressBarRetrying(chrome, `https://${WARM}/`)
+      check('the warm-up name opens', (await waitForTab(chrome, { title: 'page lane fixture' }, 60_000)).ok)
+
+      await registerBareSite(app, site.origin, 'calls-at-once')
+      const view = await visit(app, chrome, `${site.origin}/`)
+      const lookups = pageCall(site, view, async (count: number) => {
+        const { orivon } = window as unknown as { orivon: { use: (code: string) => Promise<{ resolve: (name: string) => Promise<unknown> }> } }
+        const handle = await orivon.use('NAMES_0_1')
+        return await Promise.all(Array.from({ length: count }, (_, index) => handle.resolve(`slow-${String(index)}.fixturens`).then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')))
+      }, SITE_LOOKUPS)
+      await waitQuestion(app)
+      await answerQuestion(app, 'Allow on this site')
+      check(`the resolver is handed all ${String(SITE_LOOKUPS)} lookups while it holds every one`, await waitFor(async () => await slowAsked() === SITE_LOOKUPS, 30_000))
+
+      await openTab(app, `https://${NAME}/`)
+      check('the tab the person opens loads while the resolver holds every lookup', (await waitForTab(chrome, { title: 'page lane fixture' }, 60_000)).ok)
+      await seam(app, 'call', principal, 'releaseSlow')
+      const answers = await lookups
+      check(`every lookup is answered (${JSON.stringify(answers)})`, answers.length === SITE_LOOKUPS && answers.every((answer) => answer === 'answered'))
       check('no question beyond the two answered and no native dialog', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
       await closeElectronApp(app)
     } finally {

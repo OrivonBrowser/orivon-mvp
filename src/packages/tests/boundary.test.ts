@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { PREINSTALLED_PACKETS, PREINSTALLED_SITES } from '../preinstalled.js'
 
 // test:changed reads src/
 
@@ -193,6 +194,16 @@ describe('the boundary of the built-in packages', () => {
     const code = new Set(sourcesIn(SRC))
     const reaching = filesIn(SRC).filter((file) => isCore(file) && !code.has(file) && reachesLibrary(file)).map(fromSrc)
     expect(reaching.sort()).toEqual([...TESTS_THAT_REACH_THE_LIBRARY].sort())
+  }, WALK_TIMEOUT_MS)
+
+  it('writes the address of no site the build carries in the code that pre-installs them: the two lists of src/packages/preinstalled.ts hold each one', () => {
+    const addresses = [...PREINSTALLED_PACKETS, ...PREINSTALLED_SITES].map((each) => each.address)
+    expect(addresses.length).toBeGreaterThan(PREINSTALLED_PACKETS.length)
+    const naming = sourcesIn(join(SRC, 'main/preinstalled')).flatMap((file) => {
+      const text = readFileSync(file, 'utf8')
+      return addresses.filter((address) => text.includes(address)).map((address) => `${fromSrc(file)} holds ${address}`)
+    })
+    expect(naming).toEqual([])
   }, WALK_TIMEOUT_MS)
 
   it('keeps every package out of the payments code, but for the library files', () => {

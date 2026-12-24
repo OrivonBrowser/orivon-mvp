@@ -106,6 +106,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     tunnelSitesReadIntegrations: forEachTunnel(integrationsMayServeTunnelSites),
     ...(nodesRunThroughTunnel() && { nodesRouted: true }),
     nameSchemes: stored.allNameSchemes(),
+    provedNames: stored.allProvedNames(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures, ...(seam.notSyncedMs !== undefined && { fixturesNotSyncedMs: seam.notSyncedMs }) }),
     shell: hostShell(), ...proxyAsksNow(),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const })

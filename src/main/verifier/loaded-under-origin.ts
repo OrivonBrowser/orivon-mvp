@@ -74,3 +74,15 @@ export async function loadedUnderOrigin (origin: string, tab?: number): Promise<
   const provenance = await siteProvenance(origin, undefined, tab)
   return provenance === null ? undefined : await recordedUnderNow(origin, await underOf(provenance), provenance.servedFrom?.source)
 }
+
+/**
+ * The row of the integration that served the document the tab `tab` shows at `origin`, when a grant given on that page is recorded `unchecked-https` (`recordedUnder`): nothing vouched for its bytes at
+ * the load or now. Undefined for every other page: one something checked, one that ran a file a plain HTTP server sent, one no claimed scheme's integration served, and a tab that shows none of `origin`.
+ */
+export async function uncheckedRowShown (origin: string, tab: number): Promise<string | undefined> {
+  const shown = servedByVerifier(origin) ? documentShownBy(tab, origin) : undefined
+  if (shown?.servedBy === undefined || await recordedUnder(shown, tab) !== 'unchecked-https') return undefined
+  // A reader the scheme was read through may count by now, which the integration's own rating does not say.
+  if (await readNow(origin, tab) === 'checked') return undefined
+  return documentShownBy(tab, origin) === shown ? shown.servedBy.row : undefined
+}

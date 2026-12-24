@@ -730,7 +730,7 @@ export interface OrivonRouterPort {
 export type ReportFact = number | boolean | string
 export interface OrivonIntegrationHost {
   readonly version: 0
-  provide(code: StandardCode, implementation: IntegrationImplementation): void
+  provide(code: StandardCode, implementation: IntegrationImplementation, options?: { readonly atOnce?: number }): void
   readonly use: OrivonUse
   condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
   report(facts: Readonly<Record<string, ReportFact>>, detail?: string): void

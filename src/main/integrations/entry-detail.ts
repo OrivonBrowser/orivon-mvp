@@ -33,6 +33,7 @@ import { groupRowsOf } from './use-groups.js'
 import type { UseGroupRow, UseGroupSettings } from './use-groups.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseOption } from './uses-facts.js'
+import { isAllowable } from './allow-kind.js'
 
 /** A code grant a site holds, as the browser's ledger lists it. */
 export interface SiteCodeGrant {
@@ -82,7 +83,7 @@ export interface DetailFacts {
   /** Whether the broker's ledger holds `kind` for `principal` now; read at each ask, since the broker starts after the pages. */
   readonly heldKind?: (principal: Principal, kind: CapabilityKind) => boolean
   /** Lets `principal` run the named programs of its declaration, in the broker's ledger. Without it the page offers no Allow for them. */
-  readonly allowPrograms?: (principal: Principal, programs: readonly string[]) => Promise<void>
+  readonly allowKind?: (principal: Principal, kind: CapabilityKind, patterns: readonly string[]) => Promise<void>
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
   /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
@@ -333,7 +334,7 @@ const LISTED_WHEN_NOT_HELD: readonly CapabilityKind[] = ['devices.hid', 'media.c
 
 /**
  * The rows of the kinds the declaration lists in `capabilities` that the broker's ledger holds for the principal now, in the words the install question drew them, read-only.
- * A USB, camera or program kind the ledger no longer holds is shown off, a program's with an Allow. The devices the person approved are named under the USB row, and the file and
+ * A USB, camera or program kind the ledger no longer holds is shown off, a camera's or a program's with an Allow. The devices the person approved are named under the USB row, and the file and
  * the commands under a program's, as the question names them.
  */
 function heldKindRows (first: IntegrationEntry, facts: DetailFacts): DetailGrant[] {
@@ -346,7 +347,7 @@ function heldKindRows (first: IntegrationEntry, facts: DetailFacts): DetailGrant
     if (!on && !LISTED_WHEN_NOT_HELD.includes(kind)) return []
     const devices = kind === 'devices.hid' ? facts.approvedDevices?.(principal) ?? [] : []
     const detail = kind === 'native.run' ? row.detail : devices.length === 0 ? undefined : `${devices.join(', ')} (approved)`
-    const allow = kind === 'native.run' && !on && facts.allowPrograms !== undefined && facts.revocationOf?.(first) === undefined
+    const allow = isAllowable(kind) && !on && facts.allowKind !== undefined && facts.revocationOf?.(first) === undefined
     return [{ id: row.id, words: row.words, ...(detail === undefined ? {} : { detail }), icon: kind, risk: row.risk, optional: false, on, ...(allow ? { allow: true as const } : {}) }]
   })
 }

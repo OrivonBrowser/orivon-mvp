@@ -22,7 +22,7 @@ import type { NodeHosting } from '../../../../main/integrations/node-hosting.js'
 import { pairedNamesOf, listSites } from '../../../../main/preinstalled/listed.js'
 import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { startPreinstalls } from '../../../../main/preinstalled/start.js'
-import { PREINSTALLED_SITES } from '../../../../main/preinstalled/sites.js'
+import { PREINSTALLED_SITES } from '../../../preinstalled.js'
 import { PUBLISHER } from '../../../../main/preinstalled/tests/site-fixture.js'
 import {
   WEB3_ADDRESS, WEB3_DECLARATION, WEB3_DECLARATION_ID, WEB3_ETHSTORAGE_WORKER_PATH, WEB3_ICON_PATH, WEB3_NAME, WEB3_ORIGIN, WEB3_PACKAGE, WEB3_PACKAGE_INFO, WEB3_ROW_ID, WEB3_SCRIPT_PATH

@@ -6,6 +6,7 @@
 // start of a profile adds the integrations they declare, all but those that run a program, which the person adds from the package's page (`src/main/preinstalled/run.ts`), in the order listed here: a package whose integrations score or judge the others goes last, so no
 // install waits on asking one. The wallet goes before the swap services: facilitators are asked in the order their rows were added, and a plain transfer leads. A package's name under `orivon.` is held only by the origin of its listing's address.
 import type { FixtureNodeKind } from '../main/standards/fixture-node.js'
+import type { PreinstalledSite } from '../main/preinstalled/sites.js'
 import type { PacketListing } from '../main/shipped-bundle/packet.js'
 import { AGENT_PACKET } from './agent/listing.js'
 import { ATTILA_PACKET } from './attila/main/index.js'
@@ -52,6 +53,23 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   EXTENSIONS_PACKET,
   NYM_PACKET,
   ATTILA_PACKET
+]
+
+/**
+ * The vendored sites this build pre-installs (`PreinstalledSite` says what an entry records, and `resources/preinstalled-sites/` holds their files).
+ * The publisher of an entry is what `publisher-reader.ts` reads for its name, and a name with no entry of its own is read as the account that owns its
+ * nearest ancestor with one (the owner answer of a name resolver, `NAMES_OWNER_0_1`). So while `qrwallet.orivonstack.eth` has none, the account below is the owner of
+ * `orivonstack.eth` and no key is recorded; the entry is read again, and set again here, when the name is created and published.
+ */
+export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
+  {
+    address: 'qrwallet.orivonstack.eth',
+    folder: 'qr-wallet',
+    ids: ['qr-wallet'],
+    bundleHash: 'sha256:a7f96b60f734870d520eb7aa11a337dfec92d8c6646f96b94a45daa3bde738d7',
+    publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' },
+    ownWallet: true
+  }
 ]
 
 /** The kinds of node a test build's stand-in can serve (`ORIVON_TEST_NODE_RPC`): a package that implements a node says how its codes are answered from an endpoint, and core asks each in turn. */

@@ -59,3 +59,7 @@ the row of a scheme. Lines that arrive move the mount's deadline, a call that ru
 A new kind of such call goes through it.
 
 **The host's own lookup for a CCIP-Read check, while a proxy applies, is [`proxied-addresses.ts`](proxied-addresses.ts)'s.** This computer's resolver, and where that has no answer (a network whose one way out is the proxy gives it none for a public name) DNS-over-HTTPS asked through the same proxy. An address of the network's own that this computer resolves still refuses the host.
+
+## The host remembers what each name's last proof gave
+
+Main keeps it between runs and hands it to the host in its config; the host tells each change back (`name-proved`). What a remembered record may start and may never do is in [`serve/DESIGN.md`](serve/DESIGN.md).

@@ -11,7 +11,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { MISSING_WORDS, NO_GUI_WORDS, ORIGIN_CLAIMED, ORIGIN_LISTED, openPackagePage, PACKAGE_NAMES, PKG_ACTUAL, PKG_CLAIMED, PKG_LISTED, SITE_CLAIMED, SITE_LISTED, SITE_UNSERVED, seedCatalogue, startPackageSites } from '../support/package-gui-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf } from '../web3/app-update-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS * 2 + 300_000
 
@@ -22,7 +22,7 @@ it('[app:package-page-lists-the-catalogues-entries-for-a-package-not-held] lists
     const rig = await startPackageSites()
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: PACKAGE_NAMES, seed: seedCatalogue })
+      app = await launchPhase(rig, { names: PACKAGE_NAMES, owners: ownedByPublisher(...Object.keys(PACKAGE_NAMES)), seed: seedCatalogue })
       const running = app
       await stubNativeDialogs(running)
       const chrome = findChrome(running)

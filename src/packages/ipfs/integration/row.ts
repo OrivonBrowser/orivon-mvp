@@ -14,6 +14,7 @@ import type { IpfsGatherer, PatientSite } from '../library/gatherer.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
 import type { IpfsLimits } from '../library/limits.js'
 import { memorySequenceStore } from '../library/ipns.js'
+import type { KeptRecords } from '../library/kept-record.js'
 import type { SequenceStore } from '../library/ipns.js'
 import type { DataGatherer, GatheredFile } from '../../../protocols/resolution/providers.js'
 import { ResolutionError, SiteFileError } from '../../../protocols/resolution/records.js'
@@ -24,6 +25,8 @@ import type { AddressScheme } from '../reader/address-resolver.js'
 import { GATEWAYS, GATEWAYS_ROW, NAME_SERVICES, NODE_ENDPOINT, NODE_ROW } from './declaration.js'
 import { KEPT_SCHEME, isKeptName, keptSpaceOf } from './kept-address.js'
 import { KEPT_GONE_WORDS, createKeptPins, keptAnswer, keptRefusal } from './kept-mount.js'
+import { createReadAhead } from './read-ahead.js'
+import type { ReadAhead, ReadAnswer } from './read-ahead.js'
 import { callPatienceMs } from './patience.js'
 
 /** The mounts remembered at once: the bound the browser keeps on the ids it has been given. */
@@ -49,6 +52,8 @@ export interface RowOptions {
   readonly fetch?: Fetch
   /** The newest IPNS record sequence seen of each key. */
   readonly sequences?: SequenceStore
+  /** The signed records a name is opened by when nobody answers with one, and whether the computer says it has no network. Absent: a name nobody answers for opens nothing. */
+  readonly keptRecords?: KeptRecords
   /** The time IPNS records are judged by; this computer's when absent. */
   readonly now?: () => number
   /** The waits and bounds of the gatherers, where the defaults do not fit the surroundings. */
@@ -138,6 +143,8 @@ interface Mounted {
   readonly server?: ServerReads
   /** The copy a mount of `ipfskept://` shows: its space on the node, and the one root pinned there. */
   readonly kept?: { readonly space: string, readonly root: string }
+  /** Reads what a document of this mount names before the page asks. Only a mount of the node's row or the gateways' row has one, and only with a space to keep the blocks in. */
+  readonly ahead?: ReadAhead
 }
 
 /** The path and query a url names on `origin`, or a refusal when it names any other server: a row's server is the one it declared, whatever the url a gatherer builds. */
@@ -195,12 +202,16 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const newMountId = options.newMountId ?? randomId
   const maxMounts = options.maxMounts ?? MAX_MOUNTS
   const ipnsNow = options.now ?? Date.now
-  const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNow, ...(options.limits !== undefined && { limits: options.limits }) }
+  const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNow, ...(options.keptRecords !== undefined && { keptRecords: options.keptRecords }), ...(options.limits !== undefined && { limits: options.limits }) }
   const nodeLimits = options.nodeRetryWaitMs === undefined ? options.limits : { ...options.limits, blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: options.nodeRetryWaitMs } }
   // With the switch off nothing but the node is asked for a record: the key of an `ipns://` address reaches no third party.
   const node = createIpfsGatherer({ ...common, ipnsNameServices: () => lookupAllowed() ? nameServices : [], ...(nodeLimits !== undefined && { limits: nodeLimits }), gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
   const gateways = createIpfsGatherer({ ...common, ipnsNameServices: nameServices, gateways: options.gateways ?? GATEWAYS })
   const mounts = new Map<string, Mounted>()
+  const drop = (id: string): void => {
+    mounts.get(id)?.ahead?.stop()
+    mounts.delete(id)
+  }
 
   /**
    * The gatherer a call reads with, by the row it serves: the node's for the node's row, the gateways' for the gateways' row, and for a row another integration brought a gatherer over
@@ -213,7 +224,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     if (row.endpoint !== undefined) {
       const { origin } = row.endpoint
       const server = serverReads(origin)
-      return { server, gatherer: createIpfsGatherer({ fetch: server.fetch, resolveTxt: noDns, ipnsSequences, ipnsNow, ipnsNameServices: [], gateways: [origin], ...(options.limits !== undefined && { limits: options.limits }) }) }
+      return { server, gatherer: createIpfsGatherer({ ...common, fetch: server.fetch, ipnsNameServices: [], gateways: [origin] }) }
     }
     if (row.own === GATEWAYS_ROW) return { gatherer: gateways }
     if (row.own === NODE_ROW) return { gatherer: node }
@@ -252,7 +263,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       if (node.epoch(space) !== began) throw new ResolutionError('unavailable', 'the space this copy was kept in was cleared while it loaded: load it again')
       const mountId = newMountId()
       mounts.set(mountId, { site, node: true, sizes: new Map(), partition: space, kept: { space, root } })
-      while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
+      while (mounts.size > maxMounts) drop(mounts.keys().next().value as string)
       return { mountId, identity: null, problem: null, detail: null }
     } catch (error) {
       return problemOf(error)
@@ -276,7 +287,9 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
           return found === undefined ? bare(200) : { ...bare(200), entry: form === 'list' ? entryOfFolder(found as FolderEntries) : entryOfStat(found as EntryStat) }
         }
         const file = await site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
-        return await answerOf(file, where, String(query), from, count, held.sizes, key)
+        const answered = await answerOf(file, where, String(query), from, count, held.sizes, key)
+        if (from === 0) held.ahead?.read(where, answered as ReadAnswer)
+        return answered
       } catch (error) {
         if (!(error instanceof ResolutionError)) throw error
         if (error instanceof SiteFileError) return siteFilePage(error, from, count)
@@ -325,8 +338,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         // The space was retired while the mount awaited: nothing is registered under it, and what the mount fetched was not kept.
         if (keyed !== undefined && node.epoch(keyed) !== began) throw new ResolutionError('unavailable', 'the space this load was kept for was cleared while it loaded: load it again')
         const mountId = newMountId()
-        mounts.set(mountId, { site, node: gatherer === node, sizes: new Map(), partition: keyed, ...(server === undefined ? {} : { server }) })
-        while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
+        mounts.set(mountId, { site, node: gatherer === node, sizes: new Map(), partition: keyed, ...(server === undefined ? {} : { server }), ...(server === undefined && keyed !== undefined && { ahead: createReadAhead(site) }) })
+        while (mounts.size > maxMounts) drop(mounts.keys().next().value as string)
         return { mountId, identity: `cid:${site.root.cid}`, problem: null, detail: null }
       } catch (error) {
         return problemOf(error)
@@ -350,8 +363,9 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       const gone = new Set(partitions)
       let unwritten: unknown
       if (cleared === true) {
-        // The newest sequence seen of each IPNS name is a list of the names read, shared by every site: a Clear drops it, and a retired space does not (it is not any one site's).
+        // The newest sequence seen of each IPNS name, and its record, are a list of the names read, shared by every site: a Clear drops them, and a retired space does not (they are not any one site's).
         try { ipnsSequences.clear?.() } catch (error) { unwritten = error }
+        try { options.keptRecords?.keeper.clear() } catch (error) { unwritten = error }
         node.forgetAll()
         gateways.forgetAll()
       } else {
@@ -360,7 +374,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
           gateways.forget(partition)
         }
       }
-      for (const [id, held] of mounts) if (held.partition !== undefined && (cleared === true || gone.has(held.partition))) mounts.delete(id)
+      for (const [id, held] of mounts) if (held.partition !== undefined && (cleared === true || gone.has(held.partition))) drop(id)
       // What this page held in memory is dropped whatever happened. A Clear whose list of names could not be written is not counted as done: the browser tells it again at the next start, when the list is read back.
       if (unwritten !== undefined) throw unwritten
     }

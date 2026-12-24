@@ -8,6 +8,8 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import type { LoadRow } from '../../resolution/load-order.js'
+import type { ProtocolRegistry, WalkedSite } from '../../registry.js'
+import type { LoadChoice } from '../protocol.js'
 import { Slots } from '../../resolution/slots.js'
 import { clipMessage, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS } from '../protocol.js'
 import type { CrossCheckReport } from '../protocol.js'
@@ -162,4 +164,12 @@ export class CrossCheck {
       this.fileFailure = whyFileFailed(path, error)
     }
   }
+}
+
+/** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, with no space of the page's (see serve/DESIGN.md). */
+export function crossCheckOf (registry: ProtocolRegistry, name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>, timeoutMs: () => number, now: () => number): CrossCheck {
+  const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
+  const hold = { ...(held.holdUnchecked !== undefined && { holdUnchecked: held.holdUnchecked }), ...(held.holdsSiteData === true && { holdsSiteData: true }) }
+  const source = second === undefined ? undefined : { row: second.row, mount: async (signal: AbortSignal) => await registry.mountCandidate(name, second, records, { signal, ...hold }) }
+  return new CrossCheck(source, timeoutMs, now)
 }

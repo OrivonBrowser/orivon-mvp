@@ -25,7 +25,6 @@ import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
 import { describeInstall, fits, readInstallAnswer, readsStartOnOf, walletAndWebOf } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem, PromptSource } from './install-prompt.js'
-import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import { reportLeftOff } from './left-off-uses.js'
 import type { InstalledIcons } from './installed-icons.js'
@@ -52,8 +51,9 @@ import { readSystemApps, startedBy } from './scheme-holder.js'
 import type { AddedByBuild, SystemApp } from './scheme-holder.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
+import { publisherNotice } from './publisher-notice.js'
 import type { PublisherReader } from './publisher-reader.js'
-import { alreadyAdded, bundleUnavailable, declaredDifferently, moduleInvalid, notSaved, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
+import { alreadyAdded, bundleUnavailable, declaredDifferently, duplicateRefusal, moduleInvalid, notSaved, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import type { ReleasesOwed } from './releases-owed.js'
@@ -273,7 +273,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     written = result.ok
     if (!result.ok) {
       const names = items.map((item) => item.declaration.name).join(', ')
-      return refused(result.reason === 'duplicate' ? duplicateRefusal(deps, items, names) : result.reason === 'full' ? tooManyRows(names) : notSaved())
+      return refused(result.reason === 'duplicate' ? duplicateRefusal(deps.integrations, items, names) : result.reason === 'full' ? tooManyRows(names) : notSaved())
     }
   } finally {
     if (dropped && !written) deps.owed?.add(plan.origin)
@@ -284,13 +284,6 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     await keepLibraries(deps.libraries, plan.origin, items.map((item) => item.declaration), { origin: plan.origin, read })
   }
   return { outcome: 'installed', ids: items.map((item) => item.id), bundleHash }
-}
-
-/** Why the registry refused an add as a duplicate: an entry this build does not act on holds the id of an item, which appeared after the plan was made, or the integration is added already. */
-function duplicateRefusal (deps: InstallRunDeps, items: readonly PlanItem[], names: string): Refusal | RunRefusal {
-  const rows = deps.integrations.entries()
-  const held = items.find((item) => deps.integrations.holdsUnreadableId(item.id) && !rows.some((row) => row.id === item.id))
-  return held === undefined ? alreadyAdded(names) : heldEntryRefusal(deps.integrations, held.id, held.declaration.name)
 }
 
 async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, shown: readonly PromptItem[]): Promise<ReturnType<AnswerJudge>> {
@@ -307,6 +300,8 @@ interface Done {
   readonly updated: readonly PlanItem[]
   /** Why an extension of the request was refused while the rest was added: the person is told once the turn is released. */
   readonly notAdded?: string
+  /** What the person is told once the turn is released, when what was added is held off because its publisher was not proven. */
+  readonly held?: QuestionSpec | undefined
 }
 
 /** What an install holds besides the request while it runs: the turn it may give up while the person decides, and the files a page's install staged before it read what is installed. */
@@ -452,7 +447,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
         for (const item of items) if (item.principal !== null) reportLeftOff(item.principal, item.declaration.type, item.leftOff)
         if (items.some((item) => item.declaration.type === 'ai-agent')) deps.agentSwitch?.turnOn() // whoever adds an agent has chosen to have one: the question said so, and its Add turns them on
       }
-      return done(result, items)
+      return result.outcome === 'installed' ? { ...done(result, items), held: publisherNotice(plan.origin, items.map((item) => item.declaration.name), publisher) } : done(result, items)
     } catch (error) {
       console.warn(`[integrations] an install was taken back: ${String(error)}`)
       await takeBack(undo)
@@ -489,6 +484,7 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
     install: async (request) => {
       const finished = await turns(async (turn) => await installOnce(deps, request, turn))
       if (finished.notAdded !== undefined) await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message: finished.notAdded, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
+      if (finished.held !== undefined) await deps.ask(request.caller, finished.held, request.signal).catch(() => undefined)
       if (finished.result.outcome === 'installed') {
         await offerReplace(deps.replaceOffer, request.caller, request.signal, [...finished.updated, ...finished.items])
         return finished.result

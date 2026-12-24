@@ -18,9 +18,16 @@ export const READ_DEADLINE_MS = 60_000
 export const MAX_PATH = 1024
 /** A space as the browser stamps it: the base64url of a SHA-256, which names no origin. */
 export const SPACE = /^[A-Za-z0-9_-]{43}$/
-/** A principal's mounts at once, and every principal's together: one that asks for blocks nobody serves holds a third of them, so every other keeps the rest. */
-export const MAX_MOUNTS_PER_SPACE = 4
-export const MAX_MOUNTS = 3 * MAX_MOUNTS_PER_SPACE
+/** A principal's file reads that find their content at once, and every principal's together: one that asks for blocks nobody serves holds half, so another keeps the rest. */
+export const MAX_MOUNTS_PER_SPACE = 16
+export const MAX_MOUNTS = 2 * MAX_MOUNTS_PER_SPACE
+/** How long a read waits for its turn before it is refused `limit`: under the shortest deadline of the functions that wait (15 s), so a read nobody began is never a `timeout`. */
+export const TURN_WAIT_MS = 10_000
+
+/** A read that got no turn: the caller is told `limit`, since nothing was asked of anyone. */
+export class NoTurn extends Error {
+  constructor () { super('the reads running already took too long for this one to start; ask again with fewer at once') }
+}
 
 /** The CID in the one spelling a read takes: base32 CIDv1, lowercase. Any other spelling of the same content is refused, so one content has one name in every table and key. */
 export function canonicalCid (text: string): string | undefined {
@@ -64,6 +71,7 @@ export function codeFailure (error: unknown): CodeReply<never> {
 
 /** What a read that threw means for the caller, `signal` being the read's own: a read that was stopped says only that, and a lie found meanwhile still says so. */
 export function readFailure (error: unknown, signal: AbortSignal): CodeReply<never> {
+  if (error instanceof NoTurn) return { ok: false, failure: 'limit', reason: error.message }
   if (signal.aborted && !(error instanceof ResolutionError && error.failure === 'unverifiable')) return { ok: false, failure: 'unavailable', reason: 'the read was stopped before it finished' }
   return codeFailure(error)
 }
@@ -110,20 +118,32 @@ export interface ReadDeps {
   readonly touch?: () => void
 }
 
-/** Bounds the mounts at once: a space holds `MAX_MOUNTS_PER_SPACE`, every space together `MAX_MOUNTS`, and the rest of a space's reads wait in a queue of its own, so one site that asks for what nobody serves delays only itself. */
+/**
+ * Bounds what runs at once: a space holds `perSpace`, every space together `inAll`, and the rest of a space's reads wait in a queue of its own, so one site that asks for what nobody serves
+ * delays only itself. A read that has no turn within `waitMs` is refused.
+ */
 export class MountGate {
-  private readonly all = new Slots(MAX_MOUNTS)
+  private readonly all: Slots
   private readonly own = new Map<string, { readonly slots: Slots, held: number }>()
+
+  constructor (private readonly perSpace = MAX_MOUNTS_PER_SPACE, inAll = MAX_MOUNTS, private readonly waitMs = TURN_WAIT_MS) {
+    this.all = new Slots(inAll)
+  }
 
   async run<T> (space: string, task: () => Promise<T>, signal: AbortSignal): Promise<T> {
     let entry = this.own.get(space)
-    if (entry === undefined) { entry = { slots: new Slots(MAX_MOUNTS_PER_SPACE), held: 0 }; this.own.set(space, entry) }
+    if (entry === undefined) { entry = { slots: new Slots(this.perSpace), held: 0 }; this.own.set(space, entry) }
     const mine = entry
     mine.held++
+    const given = new AbortController()
+    const timer = setTimeout(() => { given.abort(new NoTurn()) }, this.waitMs)
+    const waiting = AbortSignal.any([signal, given.signal])
+    const begin = async (): Promise<T> => { clearTimeout(timer); return await task() }
     try {
       // The space's own place first, then the shared one, so a queued read of one site never holds a place the others could use.
-      return await mine.slots.run(async () => await this.all.run(task, signal), signal)
+      return await mine.slots.run(async () => await this.all.run(begin, waiting), waiting)
     } finally {
+      clearTimeout(timer)
       if (--mine.held === 0) this.own.delete(space)
     }
   }

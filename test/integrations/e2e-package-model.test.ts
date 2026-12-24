@@ -14,7 +14,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { outcome, rowIds, startInstall } from './install-seam-support.js'
 import { ORIGIN_A, ORIGIN_B, SITE_A, SITE_B } from './protocol-support.js'
@@ -57,7 +57,7 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
     }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SITE_B]: 'b' } })
+      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SITE_B]: 'b' }, owners: ownedByPublisher(SITE_A, SITE_B) })
       const running = app
       await stubNativeDialogs(running)
       const userData = profileOf(running)

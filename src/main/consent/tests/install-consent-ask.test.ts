@@ -184,7 +184,7 @@ describe('the codes a manifest declares', () => {
       const calls: BrokerCall[] = []
       await applyInstallConsent(withPlan(calls), APP, DECLARING, answer([{ code: 'ETH_NET_0_1', groups: ['read'] }]))
       const used = calls.find((call) => call.method === 'use.grant')
-      expect(used?.args).toEqual([ASKED, { decision: 'remembered', groups: [{ code: 'ETH_NET_0_1', groups: ['read'] }] }, { askedAtInstall: true, givenUnder: 'checked' }])
+      expect(used?.args).toEqual([ASKED, { decision: 'remembered', groups: [{ code: 'ETH_NET_0_1', groups: ['read'] }] }, { askedAtInstall: true }])
       expect(calls.findIndex((call) => call.method === 'grant')).toBeLessThan(calls.findIndex((call) => call.method === 'use.grant'))
     })
 

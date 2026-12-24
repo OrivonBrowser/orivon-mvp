@@ -4,7 +4,7 @@
 
 /** The words for a camera that did not start, by kind. */
 export const CAMERA_WORDS = Object.freeze({
-  denied: 'Orivon did not let this Account use the camera: switch it on in Integrations, QR Wallet, What it may do.',
+  denied: 'Orivon did not let this Account use the camera: allow it in Integrations, QR Wallet, What it may do.',
   missing: 'No camera was found on this computer.',
   busy: 'The camera could not be opened: another program may be using it.',
   failed: 'The camera could not start.',

@@ -6,7 +6,7 @@ import { SPEC } from './confirm-support.js'
 const BANDS = { top: 200, label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
 const SHEET = { x: 240, y: 60, width: PANEL_SHEET_WIDTH, height: PANEL_SHEET_HEIGHT }
 /** The box the page lays out for the panel when the bands are as given, in the sheet's own pixels. */
-const SLOT = { x: SIDE_PX, y: BANDS.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - BANDS.top - LABEL_PX - FOOT_PX - 8 }
+const SLOT = { x: SIDE_PX, y: BANDS.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - BANDS.top - LABEL_PX - FOOT_PX }
 
 describe('the band the asker and the facts take', () => {
   it('grows with the lines of text and the rows, and never past what leaves the panel its room', () => {
@@ -145,6 +145,30 @@ describe('the band is counted from what the page draws, line by line', () => {
     expect(topBand(facts({ rows: rows(false) }))).toBe(HEAD + 24 + 22 + 10 + 4 * 18 + 3 * 4 + GAP_BELOW)
   })
 
+  it('counts a line of the request\'s box by the width the box draws it in, beside the widest of its labels', () => {
+    const top = (rows: typeof SPEC.facts.rows): number => topBand(facts({ rows }), 2000)
+    const boxed = (label: string, value: string) => ({ label, value, payload: true as const })
+    const typed = [
+      boxed('Warning', 'The browser cannot say what this does: read the fields shown before you sign'),
+      boxed('Contract', `0x${'c'.repeat(40)}`),
+      boxed('Mail.from.wallet', `0x${'a'.repeat(40)}`),
+      boxed('Mail.to.wallet', `0x${'b'.repeat(40)}`)
+    ]
+    // Four rows, each on one line of the box.
+    expect(top(typed)).toBe(HEAD + 24 + 22 + 10 + 39 + 4 * 15 + 3 * 4 + GAP_BELOW)
+    // A value past the width wraps, and words wrap whole.
+    const five = Array.from({ length: 5 }, (_, index) => boxed(`field ${String(index)}`, 'v'))
+    const base = top(five)
+    expect(top([...five.slice(1), boxed('field 0', 'x'.repeat(200))])).toBe(base + 2 * 15)
+    expect(top([...five.slice(1), boxed('field 0', `${'y'.repeat(60)} ${'z'.repeat(60)}`)])).toBe(base + 15)
+    // A character that draws wide takes two places.
+    expect(top([...five.slice(1), boxed('field 0', '\u6f22'.repeat(60))])).toBe(base + 15)
+    // A long label narrows the column of every value.
+    expect(top([...five.slice(0, 4), boxed('l'.repeat(60), 'v'.repeat(60))])).toBe(base + 15)
+    // A line a Crypto quotes as a flag takes the whole box.
+    expect(topBand(facts({ rows: five, chips: [{ kind: 'caution', text: 'q'.repeat(80), quoted: true }] }), 2000)).toBe(base + 4 + 15)
+  })
+
   it('counts a second row of chips with the gap between the rows, three chips to a row', () => {
     const chips = (count: number): typeof SPEC.facts.chips => Array.from({ length: count }, (_, index) => ({ kind: 'caution' as const, text: `Chip ${String(index)}` }))
     const rows = Array.from({ length: 4 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v' }))
@@ -222,7 +246,7 @@ describe('the band of a series sheet that carries a panel', () => {
     const spec = series([step(), step({ number: 2 })])
     const bands = bandsOf(spec)
     const rect = panelRectFor(SHEET, { x: 0, y: 0, width: 5000, height: 5000 }, bands, 1)
-    expect(rect).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - bands.top - LABEL_PX - FOOT_PX })
+    expect(rect).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - bands.top - LABEL_PX - FOOT_PX - GAP_PX })
   })
 })
 
@@ -346,19 +370,19 @@ describe('where the panel may sit', () => {
     expect(most?.y).toBe(least?.y)
     expect((most?.height ?? 0) - (least?.height ?? 0)).toBe(PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT)
     expect((most?.y ?? 0) + (most?.height ?? 0)).toBeLessThanOrEqual(tall.y + tall.height - FOOT_PX)
-    // A report that reaches into the foot of the taller sheet is cut at the foot, as in the shorter one.
+    // A report that reaches into the foot of the taller sheet is cut a gap over the foot, as in the shorter one: the page's last report may be of a taller sheet, until it reports again.
     const low = panelRectFor(tall, { ...slot, height: slot.height + 300 }, bands, 1)
-    expect((low?.y ?? 0) + (low?.height ?? 0)).toBe(tall.y + tall.height - FOOT_PX)
+    expect((low?.y ?? 0) + (low?.height ?? 0)).toBe(tall.y + tall.height - FOOT_PX - GAP_PX)
   })
 
   it('is cut back to the room between the bands whatever the page reports, so it never lies over the facts or the buttons', () => {
     const over = panelRectFor(SHEET, { x: 0, y: 0, width: 5000, height: 5000 }, BANDS, 1)
-    expect(over).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + BANDS.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - BANDS.top - LABEL_PX - FOOT_PX })
+    expect(over).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + BANDS.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - BANDS.top - LABEL_PX - FOOT_PX - GAP_PX })
     // A report that starts over the facts, or reaches into the foot, loses that part.
     const high = panelRectFor(SHEET, { ...SLOT, y: 20 }, BANDS, 1)
     expect(high?.y).toBe(SHEET.y + BANDS.top + LABEL_PX)
     const low = panelRectFor(SHEET, { ...SLOT, height: SLOT.height + 200 }, BANDS, 1)
-    expect((low?.y ?? 0) + (low?.height ?? 0)).toBeLessThanOrEqual(SHEET.y + PANEL_SHEET_HEIGHT - FOOT_PX)
+    expect((low?.y ?? 0) + (low?.height ?? 0)).toBeLessThanOrEqual(SHEET.y + PANEL_SHEET_HEIGHT - FOOT_PX - GAP_PX)
   })
 
   it('is no wider than 800, and no taller than the sheet less the bands', () => {

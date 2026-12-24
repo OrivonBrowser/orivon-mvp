@@ -5,7 +5,7 @@
 // node is asked, and no public gateway ever is. Reads work without a space (the node keeps nothing for them).
 import { CID } from 'multiformats/cid'
 import { GatewayFailure, GatewayPool, TooLarge, askGateway, readCapped } from '../../../protocols/gateways/gateways.js'
-import { LOCAL_NODE_CONCURRENCY, LOCAL_NODE_QUARANTINE_MS } from '../library/gatherer.js'
+import { LOCAL_NODE_QUARANTINE_MS } from '../library/gatherer.js'
 import type { IpfsGatherer, IpfsSite } from '../library/gatherer.js'
 import { IpnsLookupFailed, resolveIpnsKey } from '../library/ipns.js'
 import type { SequenceStore } from '../library/ipns.js'
@@ -20,7 +20,7 @@ import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.j
 import type { CodeReply } from '../../../protocols/verifier-host/protocol.js'
 import { fail, isCount, isFailure, jsonOf, prepare, statusFailure } from './keep.js'
 import type { KeepDeps } from './keep.js'
-import { MountGate, SPACE, canonicalCid, codeFailure, pathRefusal, readFailure, readSignal, readSiteFile } from './read.js'
+import { MountGate, NoTurn, SPACE, canonicalCid, codeFailure, pathRefusal, readFailure, readSignal, readSiteFile } from './read.js'
 
 /** The longest a name's record may take to come: the node's own lookup of a name nobody reached lately, which a node that checks its 404 runs to its end before it says there is none. */
 const RECORD_WAIT_MS = 30_000
@@ -30,9 +30,9 @@ const BLOCK_WAIT_MS = 30_000
 const MAX_KEY_LABEL = 63
 /** A peer id as the node writes one: letters and digits, as base58 and base32 spell them. */
 const PEER_ID = /^[A-Za-z0-9]{1,100}$/
-/** The block reads and record reads in flight to the node at once, and the most one site holds of them: a third of the node's own request slots, so a site that asks for blocks nobody has leaves the node's other requests their slots. */
-const NODE_READS_IN_ALL = Math.max(2, Math.floor(LOCAL_NODE_CONCURRENCY / 3))
-const NODE_READS_PER_PARTITION = Math.max(1, Math.floor(NODE_READS_IN_ALL / 2))
+/** The block reads and record reads in flight to the node at once, and the most one site holds of them: half the file reads', since each may be a lookup on the network for a content id a page chose. */
+export const NAMED_READS_IN_ALL = 16
+export const NAMED_READS_PER_PARTITION = 8
 
 const refuse = (reason: string): CodeReply<never> => fail('refused', reason)
 
@@ -77,6 +77,7 @@ export interface NamedReadsDeps {
   /** The verifying reader over the node alone, whose sequence store holds the newest record seen of each name. */
   readonly reader: Pick<IpfsGatherer, 'mount'>
   readonly sequences: SequenceStore
+  /** Bounds the name mounts, shared with the reads by content id (`read.ts`). */
   readonly gate?: MountGate
   readonly lookups?: ProviderLookups
 }
@@ -102,6 +103,7 @@ function checkedRecord (site: IpfsSite, key: string): { readonly sequence: bigin
 
 /** What an error from reading the block means for the caller. */
 function blockFailure (error: unknown, tooLarge: boolean, signal: AbortSignal): CodeReply<never> {
+  if (error instanceof NoTurn) return fail('limit', error.message)
   if (error instanceof BlockRefused) {
     if (error.reason === 'mismatch') return fail('unverifiable', 'the node sent a block that is not the one the content id names')
     if (error.reason === 'too-large' || error.reason === 'too-many-links') return fail('limit', `the block is over what a read answers: ${error.message}`)
@@ -132,8 +134,10 @@ function peersOf (list: unknown, max: number): string[] {
 export function createNamedReads (deps: NamedReadsDeps): NamedReads {
   const gate = deps.gate ?? new MountGate()
   const lookups = deps.lookups ?? new ProviderLookups()
+  /** The turns of the block and record reads, which wait apart from the file reads. */
+  const turns = new MountGate(NAMED_READS_PER_PARTITION, NAMED_READS_IN_ALL)
   /** The node as a gateway of its own, so a block read waits in a slot, a site holds only its share, and a 429 cools the node as it does for a mount. */
-  const pool = new GatewayPool([deps.node.endpoint], NODE_READS_IN_ALL, Date.now, { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true, partitionShare: NODE_READS_PER_PARTITION })
+  const pool = new GatewayPool([deps.node.endpoint], NAMED_READS_IN_ALL, Date.now, { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true, partitionShare: NAMED_READS_PER_PARTITION })
   const spaceRefusal = (space: string | undefined): string | undefined => space !== undefined && !SPACE.test(space) ? 'a read is made only in the space of the site that asks' : undefined
 
   /** The name's mount in `space`, proved now and not taken from a mount kept before: a name that was updated is read as it is, not as it was a moment ago. */
@@ -191,7 +195,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
       if (isFailure(ready)) return ready
       let tooLarge = false
       try {
-        const bytes = await askGateway(
+        const bytes = await turns.run(space ?? '', async () => await askGateway(
           pool, async (url, init) => await deps.node.send(url, { ...init, headers: { ...init.headers, ...ready.headers } }), ready.endpoint,
           // The slot is the site's whatever the node is sent: asking for the network alone is no way past a site's share.
           { url: `${ready.endpoint}/ipfs/${cid}?format=raw`, accept: 'application/vnd.ipld.raw', timeoutMs: Math.min(deadlineMs ?? BLOCK_WAIT_MS, BLOCK_WAIT_MS), maxBytes: MAX_BLOCK_BYTES, partition: space ?? '' },
@@ -204,7 +208,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
             }
           },
           ready.signal
-        )
+        ), ready.signal)
         await verifyBlock(parsed, bytes, DEFAULT_LIMITS)
         return { ok: true, bytes }
       } catch (error) {
@@ -260,7 +264,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
       const read = async (url: string, init: RequestInit): Promise<Response> => await deps.node.send(url, { ...init, headers: { ...init.headers, ...ready.headers } })
       try {
         // Only the node is asked: a name service would learn which name a page looked for, and is not the node's own network.
-        const record = await resolveIpnsKey(name, read, { pool, nameServices: [], ...(deps.node.now !== undefined && { now: deps.node.now }) }, deps.sequences, { blockTimeoutMs: RECORD_WAIT_MS, recordTimeoutMs: RECORD_WAIT_MS, hedgeDelayMs: DEFAULT_LIMITS.hedgeDelayMs }, signal, () => {})
+        const record = await turns.run(space ?? '', async () => await resolveIpnsKey(name, read, { pool, nameServices: [], ...(deps.node.now !== undefined && { now: deps.node.now }) }, deps.sequences, { blockTimeoutMs: RECORD_WAIT_MS, recordTimeoutMs: RECORD_WAIT_MS, hedgeDelayMs: DEFAULT_LIMITS.hedgeDelayMs }, signal, () => {}), signal)
         const validUntil = endOf(record.validUntil)
         if (validUntil === undefined) return fail('unverifiable', 'the record names no end the browser can read')
         return { ok: true, answer: { state: 'found', record: record.bytes, value: record.value, ...sequenceOf(record.sequence), validUntil } }

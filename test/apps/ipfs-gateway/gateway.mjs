@@ -302,6 +302,8 @@ export async function startFixtureGateway (sites, options = {}) {
     res.writeHead(404).end('no such request')
   }
 
+  let [blocksOpen, blocksPeak] = [0, 0] // block requests being answered now, and the most there have been at once
+
   const handle = (req, res) => {
     const url = new URL(req.url ?? '/', `http://${HOST}`)
     requests.push(`${url.pathname}${url.search}`)
@@ -332,6 +334,8 @@ export async function startFixtureGateway (sites, options = {}) {
     }
     const raw = /^\/ipfs\/([^/]+)$/.exec(url.pathname)
     if (raw !== null && url.searchParams.get('format') === 'raw') {
+      blocksPeak = Math.max(blocksPeak, ++blocksOpen)
+      res.once('close', () => { blocksOpen -= 1 })
       const key = CID.parse(raw[1]).toString()
       const block = blocks.get(key) ?? network?.blocks.get(key)
       if (block === undefined) { res.writeHead(404).end('not found'); return }
@@ -390,6 +394,8 @@ export async function startFixtureGateway (sites, options = {}) {
     roots,
     keys,
     requests,
+    /** The most block requests that were open at once since the start. */
+    blockPeak: () => blocksPeak,
     /** For each request, its method, path and the `x-orivon-partition` and `x-orivon-keys` headers it carried (undefined when absent). */
     calls,
     /** How many requests the node has been sent for `path` since it started (of `method` alone when given): what a test reads to see that the browser asked, or did not. */

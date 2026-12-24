@@ -8,6 +8,7 @@
 // question: what is allowed is granted remembered, and what is not is never recorded, so it stays askable at `orivon.use`.
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import type { CapabilityKind, Manifest } from '../../contracts/index.js'
 import { grantChangedCapabilities } from './grant-changed-capabilities.js'
 import { installChoiceOf } from './install-consent.js'
@@ -71,7 +72,7 @@ export async function askInstallConsent (
 }
 
 /** Grants what `ask` accepted, bounded to `manifest`'s own declared patterns, and records what was refused one by one. */
-export async function applyInstallConsent (broker: Broker, origin: string, manifest: Manifest, ask: InstallAsk): Promise<void> {
+export async function applyInstallConsent (broker: Broker, origin: string, manifest: Manifest, ask: InstallAsk, under?: GivenUnder): Promise<void> {
   if (ask.outcome !== 'accepted') return
   // A question that asked about codes alone decided no capability, so it leaves the earlier refusals of capabilities as they were.
   if (ask.capabilities.length > 0 || ask.refused.length > 0) {
@@ -81,5 +82,5 @@ export async function applyInstallConsent (broker: Broker, origin: string, manif
     if (ask.refused.length > 0) await broker.recordDeclinedConsent(origin, ask.refused)
     await grantChangedCapabilities(broker, origin, manifest, ask.capabilities)
   }
-  grantAllowedCodes(broker, origin, ask.codes)
+  grantAllowedCodes(broker, origin, ask.codes, under)
 }

@@ -7,11 +7,11 @@ const CODE = 'ETH_NET_0_1_READONLY'
 
 interface Api {
   readonly version: number
-  readonly provide: (code: unknown, implementation: unknown) => void
+  readonly provide: (code: unknown, implementation: unknown, options?: unknown) => void
   readonly use: (codes: unknown, options?: unknown) => Promise<any>
 }
 
-interface Provided { code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void, pull: HostPull }
+interface Provided { code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void, pull: HostPull, atOnce: number | undefined }
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] }
 
@@ -33,7 +33,7 @@ function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unk
     report: (facts, detail) => { reports.push([facts, detail]) },
     onForget: () => {},
     progress: (id, detail, fraction) => { lines.push([id, detail, fraction]) },
-    provide: (code, names, dispatch, abort, pull) => { provided.push({ code, names, dispatch, abort, pull }) },
+    provide: (code, names, dispatch, abort, pull, atOnce) => { provided.push({ code, names, dispatch, abort, pull, atOnce }) },
     use: async (codes, groups) => { used.push([codes, groups]); return await Promise.resolve(codes.map((code) => code === CODE ? { code, functions: ['chainId', 'getBalance'] } : null)) },
     callCode: async (code, fn, args, serving) => { called.push([code, fn, args, serving]); return await Promise.resolve(42) },
     callStream: (code, fn, args, serving) => { called.push([code, fn, args, serving, 'stream']); return { next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} } }
@@ -167,6 +167,23 @@ describe('provide', () => {
     api.provide(CODE, { chainId: () => 1, getBalance: () => '0x0' })
     expect(bridge.provided[0]?.names).toEqual(['chainId', 'getBalance'])
     expect(typeof bridge.provided[0]?.dispatch).toBe('function')
+  })
+
+  it('hands the bridge the number of calls the page answers at once, and none when the page gave none', () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    api.provide(CODE, { chainId: () => 1 }, { atOnce: 12 })
+    for (const none of [undefined, {}, { atOnce: undefined }, { later: 1 }]) api.provide(CODE, { chainId: () => 1 }, none)
+    expect(bridge.provided.map((entry) => entry.atOnce)).toEqual([12, undefined, undefined, undefined, undefined])
+  })
+
+  it('throws invalid for options that are no object or a number that is no number, and provides nothing', () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    for (const bad of [null, 12, 'x', { atOnce: '12' }, { atOnce: null }, { atOnce: [12] }]) {
+      expect(thrown(() => { api.provide(CODE, { chainId: () => 1 }, bad) }), JSON.stringify(bad)).toMatchObject({ name: 'OrivonError', code: 'invalid' })
+    }
+    expect(bridge.provided).toEqual([])
   })
 
   it('throws a real Error carrying the code for what is malformed, and for what the browser refuses', () => {

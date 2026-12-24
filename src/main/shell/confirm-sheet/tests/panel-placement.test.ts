@@ -7,7 +7,7 @@ import { SPEC } from './confirm-support.js'
 const BODY = { kind: 'integration' as const, origin: 'https://ledger.example', path: '/panel.html' }
 const SPEC_WITH_PANEL = { ...SPEC, body: BODY, operationId: 'op-9' }
 const SHEET: PanelBox = { x: 100, y: 40, width: PANEL_SHEET_WIDTH, height: PANEL_SHEET_HEIGHT }
-const SLOT = (top: number) => ({ x: SIDE_PX, y: top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - top - LABEL_PX - FOOT_PX - 8 })
+const SLOT = (top: number) => ({ x: SIDE_PX, y: top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - top - LABEL_PX - FOOT_PX })
 
 function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } = {}) {
   // How tall the window lets the sheet be now; null is no room for the least height.
@@ -600,7 +600,7 @@ describe('the height the panel wants', () => {
     placement.moved()
     expect(opened[0]?.panel.moves.at(-1)).toBeNull()
     sheet.bounds = { ...SHEET, height: bands.height }
-    const slot = { x: SIDE_PX, y: bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: bands.height - bands.top - LABEL_PX - FOOT_PX - 8 }
+    const slot = { x: SIDE_PX, y: bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: bands.height - bands.top - LABEL_PX - FOOT_PX }
     placement.frame({ type: 'frame', id: 'a', rect: slot }, 'a')
     const rect = opened[0]?.panel.moves.at(-1) as PanelBox
     expect(rect.height).toBe(90)

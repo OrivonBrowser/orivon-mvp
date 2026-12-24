@@ -109,6 +109,30 @@ describe('routed fetch -- the bounds of the pool', () => {
     expect(sockets.slice(0, 2).every((s) => s.closed)).toBe(true)
   })
 
+  it.each(['localhost', '127.0.0.1', '[::1]'])('keeps sixteen idle connections to %s, a server on this computer, and uses them again', async (host) => {
+    const { target, sockets } = rig()
+    const burst = async (): Promise<void> => {
+      const pending = Array.from({ length: 16 }, async (_, n) => await target.fetch!(`http://${host}:24451/${n}`))
+      await settle()
+      for (const socket of sockets) if (!socket.closed) reply(socket, 'ok')
+      for (const response of await Promise.all(pending)) await response.text()
+      await settle()
+    }
+    await burst()
+    await burst()
+    expect(sockets).toHaveLength(16)
+    expect(open(sockets)).toBe(16)
+  })
+
+  it('gives the oldest idle connection to a server on this computer up to a dial the allowance refuses', async () => {
+    const { target, sockets } = rig(2)
+    await get(target, 'http://localhost:24451/a', sockets, 0)
+    await get(target, 'http://127.0.0.1:24451/b', sockets, 1)
+    await get(target, 'https://api.example/', sockets, 2)
+    expect(sockets[0]!.closed).toBe(true)
+    expect(open(sockets)).toBe(2)
+  })
+
   it(`keeps at most ${ROUTED_POOL_MAX} idle connections in all, the oldest going first`, async () => {
     const { target, sockets } = rig()
     for (let n = 0; n < ROUTED_POOL_MAX + 3; n++) await get(target, `https://h${n}.example/`, sockets, n)

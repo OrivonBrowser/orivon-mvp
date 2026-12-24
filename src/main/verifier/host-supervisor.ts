@@ -2,7 +2,7 @@
 // while it is down: a request is a message with an id, a reply the host's
 // answer to it.
 
-import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, RelayFromHost, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
+import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, ProvedName, RelayFromHost, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { refusedPointerOf } from './content-pointer-check.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue, refusesVersion } from './host-messages.js'
@@ -17,6 +17,8 @@ export type { HostProcess }
 export interface SupervisorEvents extends ProcessEvents {
   listening: (fingerprint: string) => void
   nameScheme: (host: string, scheme: string) => void
+  /** A proved load of a top-level-domain name said what to remember of it, or to forget it. */
+  nameProved?: (host: string, proved: ProvedName | null) => void
   /** A load of a site was held back from a source nothing can check, and the person is to be asked (`source-held`). */
   sourceHeld?: (notice: SourceHeldNotice) => void
   /** The steps a page load of `host` in `partition` over `route` has taken so far, whole (`load-progress`); the last one of a load says it ended. */
@@ -181,6 +183,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         break
       case 'shell-serves-applied': events.servesApplied?.(message.seq); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
+      case 'name-proved': events.nameProved?.(message.host, message.proved); break
       case 'source-held': events.sourceHeld?.(message); break
       case 'load-progress': events.loadProgress?.(message.host, message.partition, message.route, copyOfLoadSteps(message.steps)); break
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
