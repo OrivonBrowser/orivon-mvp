@@ -1,9 +1,10 @@
 // The line the host leaves in the log about how long a page load took: one when the load ends, with when each step began and ended.
-// It names stages, states, times and words this build wrote, never what was opened: a step's label and detail carry the name, the address
-// or a server's words, and `by` may carry an installed integration's own name.
+// It names stages, states, times and words this build wrote or carries, never what was opened: a step's label and detail carry the name, the address
+// or a server's words, and `by` may carry the own name of an integration the person installed.
 
 import type { LoadProgress, LoadStep, LoadSteps } from '../../resolution/progress.js'
 import { BUILTIN_ROW_IDS, rowNameOf } from '../../resolution/load-order.js'
+import type { InstalledRows } from '../../resolution/load-order.js'
 import { RESOLVER_TITLES } from '../../resolution/records.js'
 import { tunnelNameOf, tunnelOfTable } from '../tunnel-words.js'
 
@@ -27,11 +28,16 @@ const OWN_WORDS: ReadonlySet<string> = new Set([
   tunnelOfTable({ hasAnswered: () => true, watch: () => () => {} } as never, 'browser', undefined).name
 ])
 
+/** The names of the rows that packages the build carries brought (`InstalledRow.preinstalled`), as a step says who does it. */
+export const carriedNames = (installed: InstalledRows): ReadonlySet<string> => new Set(Object.entries(installed).flatMap(([id, row]) => row.preinstalled === true ? [rowNameOf(id, installed)] : []))
+
+const NONE_CARRIED: ReadonlySet<string> = new Set()
+
 const wholeMs = (value: number): number => Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0
 
 /** `who start-end`, with `?` for an end a step does not have, and the state when it is not `done`. */
-function stepWords (step: LoadStep): string {
-  const who = OWN_WORDS.has(step.by) ? step.by : INSTALLED
+function stepWords (step: LoadStep, carried: ReadonlySet<string>): string {
+  const who = OWN_WORDS.has(step.by) || carried.has(step.by) ? step.by : INSTALLED
   const range = `${String(wholeMs(step.startedMs))}-${step.endedMs === undefined ? '?' : String(wholeMs(step.endedMs))}`
   return [who, range, ...(step.state === 'done' ? [] : [step.state])].join(' ')
 }
@@ -42,15 +48,15 @@ function stepWords (step: LoadStep): string {
  *
  * `[verifier] load loaded in 8420 ms: name installed 12-6130; content installed 6131-8390; page installed 8391-8420`
  */
-export function loadLineOf (steps: LoadSteps, now: number): string | undefined {
+export function loadLineOf (steps: LoadSteps, now: number, carried = NONE_CARRIED): string | undefined {
   if (steps.ended === undefined) return undefined
   const took = wholeMs(now - steps.startedAt)
   if (steps.ended === 'loaded' && took < QUIET_PAGE_LOAD_MS && steps.steps.every((step) => step.stage === 'page')) return undefined
   const groups: Array<{ stage: string, steps: string[] }> = []
   for (const step of steps.steps) {
     const last = groups.at(-1)
-    if (last?.stage === step.stage) last.steps.push(stepWords(step))
-    else groups.push({ stage: step.stage, steps: [stepWords(step)] })
+    if (last?.stage === step.stage) last.steps.push(stepWords(step, carried))
+    else groups.push({ stage: step.stage, steps: [stepWords(step, carried)] })
   }
   const told = groups.map((group) => `${group.stage} ${group.steps.join(', ')}`)
   const folded = steps.folded ?? 0
@@ -67,7 +73,7 @@ const toLog = (line: string): void => { console.error(line) }
  * Writes the line of `progress` once, when the load ends: now, if it already has. It stops watching then, so the changes that follow (each
  * chunk of a file the page asks for) cost nothing here. Never throws: the log is not the load.
  */
-export function noteLoadEnd (progress: LoadProgress, write: (line: string) => void = toLog, now: () => number = Date.now): void {
+export function noteLoadEnd (progress: LoadProgress, write: (line: string) => void = toLog, now: () => number = Date.now, carried: () => ReadonlySet<string> = () => NONE_CARRIED): void {
   let off: (() => void) | undefined
   let noted = false
   const note = (): void => {
@@ -77,7 +83,7 @@ export function noteLoadEnd (progress: LoadProgress, write: (line: string) => vo
       if (steps.ended === undefined) return
       noted = true
       off?.()
-      const line = loadLineOf(steps, now())
+      const line = loadLineOf(steps, now(), carried())
       if (line !== undefined) write(line)
     } catch (error) {
       noted = true

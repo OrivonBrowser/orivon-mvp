@@ -125,7 +125,7 @@ export class Sites {
     /** The records each name's last proof gave, whose reads a mount starts beside the new proof (`early-walk.ts`). Absent: every mount waits for its proof. */
     private readonly proved?: ProvedNames
   ) {
-    this.steps = new PageLoadSteps(post, tunnel)
+    this.steps = new PageLoadSteps(post, tunnel, registry)
     this.mounting = new Slots(mounts)
     this.otherMounting = new Slots(mounts - PAGE_MOUNT_ROOM)
   }

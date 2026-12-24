@@ -4,7 +4,7 @@ import type { LoadStage, LoadStep, LoadSteps } from '../../../resolution/progres
 import { BUILTIN_ROW_IDS, rowNameOf } from '../../../resolution/load-order.js'
 import { integrationLabel } from '../../../scheme-claims.js'
 import { PageLoadSteps } from '../page-load-steps.js'
-import { MAX_LOAD_LINE, QUIET_PAGE_LOAD_MS, loadLineOf, noteLoadEnd } from '../load-line.js'
+import { MAX_LOAD_LINE, QUIET_PAGE_LOAD_MS, carriedNames, loadLineOf, noteLoadEnd } from '../load-line.js'
 
 const START = 1_700_000_000_000
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -42,6 +42,12 @@ describe('loadLineOf', () => {
     expect(loadLineOf(load([step('page', 'IPFS', 0, QUIET_PAGE_LOAD_MS)]), START + QUIET_PAGE_LOAD_MS)).toBe('[verifier] load loaded in 2000 ms: page IPFS 0-2000')
     expect(loadLineOf(load([step('page', 'IPFS', 0, 9, { state: 'failed' })], 'failed'), START + 9)).toBe('[verifier] load failed in 9 ms: page IPFS 0-9 failed')
     expect(loadLineOf(load([], 'failed'), START + 6_203)).toBe('[verifier] load failed in 6203 ms')
+  })
+
+  it('names the rows of the packages the build carries, and not those the person added', () => {
+    const installed = { a: { type: 'ipfs', name: 'Carried node', preinstalled: true }, b: { type: 'ipfs', name: 'Added node' } } as const
+    const steps = load([step('content', rowNameOf('a', installed), 0, 1), step('content', rowNameOf('b', installed), 1, 2)])
+    expect(loadLineOf(steps, START + 2, carriedNames(installed))).toBe(`[verifier] load loaded in 2 ms: content ${rowNameOf('a', installed)} 0-1, installed 1-2`)
   })
 
   it('writes the words of this build for who did a step, and `installed` for any other', () => {
