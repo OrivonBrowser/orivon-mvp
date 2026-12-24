@@ -1,5 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { access, constants, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { readCensus } from '../../../src/protocols/og/census.js'
 import { agreeingChain } from './agree.js'
 import { censusText, cutCensus, sharedFinalized } from './cut.js'
@@ -24,7 +24,8 @@ export const DEFAULT_NODES: readonly [Side, Side] = [
   { url: 'https://eth.api.pocket.network', logsUrl: 'https://public-eth.nownodes.io' },
   { url: 'https://gateway.tenderly.co/public/mainnet', logSpan: 1_500, gapMs: 100 }
 ]
-export const CENSUS_FILE = fileURLToPath(new URL('../../../src/protocols/og/census.json', import.meta.url))
+/** From the repository's root, which `run.mjs` gives: this file runs as a bundle, whose own place says nothing of it. */
+export const CENSUS_FILE = 'src/protocols/og/census.json'
 
 const flagValue = (argv: readonly string[], flag: string): string | undefined => {
   const at = argv.indexOf(flag)
@@ -32,7 +33,7 @@ const flagValue = (argv: readonly string[], flag: string): string | undefined =>
 }
 
 /** @returns the process's exit code */
-export async function main (argv: readonly string[], env: Record<string, string | undefined> = process.env): Promise<number> {
+export async function main (argv: readonly string[], root: string, env: Record<string, string | undefined> = process.env): Promise<number> {
   const started = Date.now()
   const say = (line: string): void => { console.error(`[${String(Math.round((Date.now() - started) / 1000))}s] ${line}`) }
   const sideOf = (named: string | undefined, side: Side): Side => named === undefined ? side : { url: named }
@@ -42,7 +43,9 @@ export async function main (argv: readonly string[], env: Record<string, string 
   const nodes: [CutChain, CutChain] = [nodeChain(sides[0].url, { ...sides[0], counters }), nodeChain(sides[1].url, { ...sides[1], counters })]
   let chunks = 0
   const chain = chunkedChain(agreeingChain(nodes[0], nodes[1], urls), { onChunk: () => { if (++chunks % 500 === 0) say(`${String(chunks)} log ranges read, ${String(counters.sent)} requests, ${String(counters.busy)} busy answers`) } })
-  const out = flagValue(argv, '--out') ?? CENSUS_FILE
+  const out = flagValue(argv, '--out') ?? join(root, CENSUS_FILE)
+  // A cut takes an hour, so a place that cannot be written stops it before the first request.
+  await access(dirname(out), constants.W_OK)
 
   if (argv.includes('--check')) {
     const current = await readFile(out, 'utf8')
