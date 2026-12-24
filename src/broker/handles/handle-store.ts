@@ -88,6 +88,8 @@ export interface HandleRecord {
   readonly destroy: DestroyResource
   readonly resolveClosed: () => void
   readonly rejectClosed: (error: OrivonError) => void
+  /** Being closed, and refused to the app already (./teardown.ts). */
+  ending: boolean
   /** Set through HandleTable.onUnlink, fired once by closeTree below. */
   unlink: ((reason: CloseReason, code?: OrivonErrorCode) => void) | undefined
 }
@@ -183,6 +185,7 @@ export class OriginTable {
   /** The ownership check itself. See HandleTable.lookup. */
   record (handleId: string): HandleRecord {
     const record = this.handles.get(handleId)
+    if (record?.ending === true) throw fail('revoked', 'the grant authorising this handle was withdrawn', handleId)
     if (record !== undefined) return record
 
     // EBADF so the shim hands Node code the errno it gets for an fd it closed.
@@ -293,6 +296,7 @@ export class OriginTable {
       stillCovered,
       children: new Set(),
       operations: new Set(),
+      ending: false,
       unlink: undefined,
       destroy,
       resolveClosed,

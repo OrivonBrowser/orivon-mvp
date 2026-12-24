@@ -8,6 +8,8 @@
 // the channel name it shares with src/broker/transport/ipc.ts has nowhere
 // else neutral to live.
 
+import type { ResponseEnvelope } from '../contracts/ipc.js'
+
 /** Main -> chrome view: a command for the chrome itself to carry out, such as focusing the address bar. */
 export const SHELL_EVENT_CHANNEL = 'orivon-shell:event'
 
@@ -55,6 +57,8 @@ export const PORT_CHANNEL = 'orivon:port'
  * only thing distinguishing which shape a given message expects). See
  * ../broker/transport/sync-fs.ts. */
 export const SYNC_CONTROL_CHANNEL = 'orivon:control-sync'
+/** What a synchronous call answers: the ticket the page's next one must show, and the call's own answer unless its ticket was not the one given last (../broker/transport/sync-turns.ts). */
+export interface SyncTurn { readonly ticket: string, readonly answer?: ResponseEnvelope<unknown> }
 
 /** The Available networks popup's own WebContentsView -> main: the cards
  * and the switches (`./networks/networks-ipc.ts`). A separate channel from

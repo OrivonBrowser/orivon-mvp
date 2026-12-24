@@ -153,6 +153,18 @@ describe('udp.discovery', () => {
     expect(fake.log).toEqual([])
   })
 
+  it('is refused when a tunnel comes on while the proxy is asked about', async () => {
+    let routed = false
+    let switching = false
+    const { broker, fake } = await holding({ deps: { routeFor: () => routed ? ({} as never) : undefined, proxyConfigured: async () => { await Promise.resolve(); routed = switching; return false } } })
+    const socket = await open(broker)
+    switching = true
+    expect(await send(socket, to('224.0.0.251'))).toMatchObject({ sent: false, code: 'denied' })
+    routed = false
+    await expect(socket.joinGroup!('224.0.0.251')).rejects.toMatchObject({ code: 'denied' })
+    expect(fake.log).toEqual([])
+  })
+
   it('closes a socket holding a group when the grant is withdrawn, and leaves one that never used it', async () => {
     const { broker } = await holding()
     const [joined, plain] = [await open(broker), await open(broker)]

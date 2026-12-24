@@ -19,6 +19,7 @@ import { bindGrantFor, familyArgument, requestedScope } from './net-bind-grant.j
 import { allowedAddress, requestedBind } from './chosen-endpoint.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import { createUdpDiscovery } from './net-udp-discovery.js'
+import { assertStillDirect } from './still-direct.js'
 import type { SocketDiscovery } from './net-udp-discovery.js'
 import type { GrantsChangeListener } from '../grants/grant-events.js'
 import type { RoutedUdpBinding } from './net-udp-route.js'
@@ -86,11 +87,12 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
 
     const grant = ledger.currentGrant(key, 'udp.send')
     if (grant === undefined) return { sent: false, code: 'denied' }
-    // Asked again right before a datagram leaves: a proxy, a name or a route may have kept it waiting.
-    const stands = (): boolean => ledger.currentGrant(key, 'udp.send') === grant
-
     const live = deps.routeFor?.(key)
-    const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
+    const loopback = isLoopbackTarget(datagram.address)
+    const direct = (routing === undefined && live === undefined) || loopback
+    // Asked again right before a datagram leaves: a proxy, a name or a route may have kept it waiting, and the person
+    // can take the grant away or change the app's tunnel in that time.
+    const stands = (): boolean => ledger.currentGrant(key, 'udp.send') === grant && (loopback || deps.routeFor?.(key) === live)
     if (!direct) {
       // A route carries no packet's own lifetime, so one that asks for it is refused rather than sent without.
       if (routing === undefined || live === undefined || datagram.ttl !== undefined) return { sent: false, code: 'denied' }
@@ -104,7 +106,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       // anything, not after. A routed app has its route as its proxy.
       if (live === undefined) {
         const probeUrl = proxyProbeUrl(datagram.address, datagram.port)
-        if (probeUrl === null || await deps.proxyConfigured(probeUrl)) return { sent: false, code: 'denied' }
+        if (probeUrl === null || await deps.proxyConfigured(probeUrl) || !stands()) return { sent: false, code: 'denied' }
       }
       // Only this machine is reached directly while a route is in force, and
       // that needs no resolver.
@@ -148,7 +150,6 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
-    const address = allowedAddress(scope, literal, deps)
     const reuse = opts.reuseAddress === true
     if (reuse) discovery.checkReuse(key, scope, opts.port)
 
@@ -156,7 +157,19 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       let bound: BoundUdpSocket
       // Forgets this socket's hold on its port.
       let forget: (() => void) | undefined
+      let address: string | undefined
       try {
+        // A bind names no destination to probe (../policy/proxy-guard.ts's
+        // own doc on GENERIC_PROXY_PROBE_URL) -- T20 still applies: a raw
+        // listening socket is reachable however the person's traffic is
+        // routed, proxy or not.
+        if (route === undefined && await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)) {
+          throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
+        }
+        if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
+        if (scope === 'network') assertStillDirect(deps, key)
+        // After the proxy: behind one, no answer may say which addresses this computer has (./net-local-addresses.ts).
+        address = allowedAddress(scope, literal, deps)
         // Another app's port answers as a taken one does, shared or not:
         // `reuseAddress` shares with programs, never between apps.
         const free = held.free(key, ranges)
@@ -168,14 +181,6 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
           before = held.ownIpv4(key, opts.port)
           forget = held.hold(key, opts.port, family, scope, address)
         }
-        // A bind names no destination to probe (../policy/proxy-guard.ts's
-        // own doc on GENERIC_PROXY_PROBE_URL) -- T20 still applies: a raw
-        // listening socket is reachable however the person's traffic is
-        // routed, proxy or not.
-        if (route === undefined && await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)) {
-          throw fail('denied', 'a system proxy is configured; udp.bind refuses to bypass it')
-        }
-        if (signal.aborted) throw fail('revoked', 'the grant authorising this bind was withdrawn')
         bound = reuse
           ? await deps.bind(free, signal, scope, family, () => before, address, true)
           : await deps.bind(free, signal, scope, ...familyArgument(family, (port) => held.ownIpv4(key, port), address))

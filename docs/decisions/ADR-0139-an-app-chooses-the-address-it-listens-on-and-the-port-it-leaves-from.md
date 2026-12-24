@@ -39,6 +39,13 @@ bind for this computer only is not: the trial would be reachable from the networ
 not allowed. On Windows a site can therefore take `127.0.0.2` on a port another program serves on
 every interface, for clients that dial that address. Accepted: few do.
 
+A site that may connect can hold a port by leaving from it, and another site's `listen` on that very
+port is then refused, as it is for a port any program holds. A listener that lets Orivon choose gets
+one of the ports that are free. Accepted.
+
+Behind the person's proxy a network listener is refused before its address is looked at, so the
+refusal does not say which addresses this computer has.
+
 ## Reversibility
 - **Cost to reverse:** expensive: apps will pass these options.
 - **What would make us revisit:** a public Node call that sets `SO_REUSEPORT` on an outgoing socket.

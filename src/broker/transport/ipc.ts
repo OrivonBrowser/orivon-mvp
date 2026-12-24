@@ -18,7 +18,7 @@
 import { networkInterfaces } from 'node:os'
 import { ipcMain, net } from 'electron'
 import type { WebContents } from 'electron'
-import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
+import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL, type SyncTurn } from '../../main/channels.js'
 import { publishBroker } from '../../main/registry.js'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
 import { createBroker } from '../index.js'
@@ -48,6 +48,7 @@ import { createPickPath } from './picker-dialog.js'
 import { createSyncFsPolicy } from './sync-fs-policy.js'
 import { handleSyncFsRequest } from './sync-fs.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
+import { createSyncTurns } from './sync-turns.js'
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import { fail } from '../errors.js'
 import { toFailureResponse } from './response-envelope.js'
@@ -340,14 +341,17 @@ export function registerBrokerIpc (
 export interface IpcMainOnLike {
   on (
     channel: string,
-    listener: (event: SyncControlEvent & { returnValue: unknown }, payload: unknown) => void
+    listener: (event: SyncControlEvent & { returnValue: unknown }, payload: unknown, ticket?: unknown) => void
   ): void
 }
 
-/** Thin wiring over `handleSyncFsRequest`. */
+/** Wiring over `handleSyncFsRequest`, for the one call of a page that holds the ticket (./sync-turns.ts). */
 export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, attributed?: (sender: unknown, origin: string) => boolean): void {
-  ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
-    event.returnValue = handleSyncFsRequest(policy, event, payload, attributed)
+  const turns = createSyncTurns()
+  ipc.on(SYNC_CONTROL_CHANNEL, (event, payload, ticket) => {
+    const { granted, next } = turns.take(event.sender, ticket)
+    const turn: SyncTurn = granted ? { ticket: next, answer: handleSyncFsRequest(policy, event, payload, attributed) } : { ticket: next }
+    event.returnValue = turn
   })
 }
 

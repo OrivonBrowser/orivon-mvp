@@ -15,6 +15,7 @@ import {
   SOCKET_KINDS,
   cancelOperation
 } from './handle-store.js'
+import { closeAll, closeAllSoon } from './teardown.js'
 import { REVOKED_GRANT_MEMORY, remember } from './tombstones.js'
 import type { PendingOperation } from './handle-store.js'
 import { aliasesOf, replaceGrantIn } from './grant-replacement.js'
@@ -327,25 +328,11 @@ export class HandleTable {
       table.grantOperations.delete(grantId)
     }
 
-    const ids = table.byGrant.get(grantId)
-    if (ids !== undefined) {
-      for (const id of Array.from(ids)) {
-        const record = table.handles.get(id)
-        // Absent means a sibling's cascade already took it -- a socket
-        // reachable both as a member of this grant and as a child of a server.
-        if (record !== undefined) void table.closeTree(record, 'revoked', this.#onFault).catch((error: unknown) => { console.error('[broker] closing a handle tree failed:', error) })
-      }
-      // NOTHING IS DELETED HERE. closeTree removes each id from its grant's
-      // set as it goes and drops the set once it empties, so by this point the
-      // bucket is already gone if it should be. Deleting it wholesale here
-      // would orphan any row registered mid-cascade -- a destroy callback
-      // re-entering acquire -- into no grant's set at all, where not even a
-      // later revoke of the same grant could find it. A guarded version is
-      // also wrong: `ids` is a stale reference by now, so it would test the
-      // wrong set's size.
-    }
-
-    this.#reap(key, table)
+    // The grant's set is not deleted here: closeTree removes each id as it goes
+    // and drops the set once it empties. Deleting it wholesale would orphan any
+    // row registered mid-cascade -- a destroy callback re-entering acquire --
+    // where not even a later revoke of the same grant could find it.
+    this.#closeSoon(key, table, table.byGrant.get(grantId))
     await Promise.resolve()
   }
 
@@ -359,7 +346,7 @@ export class HandleTable {
   async replaceGrant (origin: string, replaced: GrantId, replacement: GrantId, patterns: readonly Pattern[], coversAll: boolean): Promise<void> {
     const key = this.#key(origin)
     const table = this.#registry.existing(key) ?? this.#table(key)
-    replaceGrantIn(table, replaced, replacement, patterns, coversAll, this.#onFault)
+    replaceGrantIn(table, replaced, replacement, patterns, coversAll, this.#onFault, () => { this.#reap(key, table) })
     this.#reap(key, table)
     await Promise.resolve()
   }
@@ -379,15 +366,7 @@ export class HandleTable {
     const existing = this.#registry.existing(key)
     if (existing === undefined) return
 
-    const ids = existing.byPickedPath.get(pickId)
-    if (ids !== undefined) {
-      for (const id of Array.from(ids)) {
-        const record = existing.handles.get(id)
-        if (record !== undefined) void existing.closeTree(record, 'revoked', this.#onFault).catch((error: unknown) => { console.error('[broker] closing a handle tree failed:', error) })
-      }
-    }
-
-    this.#reap(key, existing)
+    this.#closeSoon(key, existing, existing.byPickedPath.get(pickId))
     await Promise.resolve()
   }
 
@@ -438,14 +417,7 @@ export class HandleTable {
     }
     existing.grantOperations.clear()
 
-    const teardowns: Array<Promise<void>> = []
-    for (const record of Array.from(existing.handles.values())) {
-      if (existing.handles.has(record.entry.id)) {
-        teardowns.push(existing.closeTree(record, 'sessionEnded', this.#onFault))
-      }
-    }
-
-    await Promise.all(teardowns)
+    await closeAll(existing, existing.handles.values(), 'sessionEnded', this.#onFault)
     // Only now, so that a late registration is refused by `dropping` rather
     // than quietly building a fresh table for a session that has ended.
     this.#registry.deleteIfCurrent(key, existing)
@@ -472,6 +444,13 @@ export class HandleTable {
   /** The table for an already-normalised key, creating one if this is that origin's first handle. */
   #table (key: string): OriginTable {
     return this.#registry.getOrCreate(key)
+  }
+
+  /** Revokes the handles `ids` names (./teardown.ts), and drops the table once that has emptied it. */
+  #closeSoon (key: string, table: OriginTable, ids: Iterable<string> | undefined): void {
+    const records = Array.from(ids ?? []).flatMap((id) => table.handles.get(id) ?? [])
+    closeAllSoon(table, records, 'revoked', this.#onFault, () => { this.#reap(key, table) })
+    this.#reap(key, table)
   }
 
   /** Drops `key`'s table once it holds nothing at all. See ./origin-registry.ts's `reap`. */

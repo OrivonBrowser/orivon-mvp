@@ -47,6 +47,8 @@ saying otherwise would claim a wall that is not there.
 - The number of files the whole browser can hold is the system's, not Orivon's. On a system that gives few (a soft
   limit of 256 leaves no pool) each site is still sure of 64.
 - Revoking the grant lowers the bound for later opens; files already open stay open.
+- An origin that ends, or loses its files, with a hundred thousand of them open has them closed a few hundred in each turn
+  of the main thread: closing all at once stopped it for 3 s, and this way for 0.04 s (measured on one laptop).
 - A manifest that declares `resources` is refused by a browser without the capability.
 
 ## Reversibility

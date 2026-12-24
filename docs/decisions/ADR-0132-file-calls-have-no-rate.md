@@ -13,7 +13,9 @@ A page sends at most eight of its file calls on its own files and open handles a
 of each, two listings and whole-file reads or writes. The rest wait in the page, in the order they were made, and a
 call's time limit starts when it is sent. The browser counts the same calls the same way, for a page that gets past
 its preload: what waits there is bounded by the bytes it holds in the browser's process (512 MiB per origin, a waiting
-call counting a few kilobytes beside its data), not by its number. Every other call keeps its rate: the shared bucket
+call counting a few kilobytes beside its data), not by its number. A synchronous call takes no turn, since the page
+stands still until it is answered; every answer carries a ticket nobody can guess and the next call shows it, so a page
+that sends calls without waiting for answers has one of them run and the rest refused. Every other call keeps its rate: the shared bucket
 of 200 with a refill of 100 a second, and the paced budget of calls on an open socket.
 
 ## Context
@@ -32,6 +34,8 @@ tabs keep answering while one site floods ([security model](../architecture/secu
   and another tab waits for all of them, though the file system's thread pool runs only a few.
 - **Starting calls in slices of the main loop.** It holds back only what the broker dispatches, not the messages
   already received.
+- **A share of the main thread for synchronous calls**, a long call's answer held back for as long as it took. It bounds a
+  flood too, but a build tool that lists large folders one after the other took 454 and 521 ms where it took 322 and 255.
 - **No line at all.** The broker's own queue past the in-flight cap is short and refuses `limit`.
 
 ## Reasoning
@@ -58,6 +62,15 @@ Choosing the number at once, the typical wait of the other tab's `stat` while th
 1.3 and 0.9 ms at 8, 5.3 and 1.8 at 16, 4.3 and 3.7 at 32, 6.1 and 5.4 at 64. The times of the loops above did not
 differ by more than the two runs of one number did, so eight: it keeps the thread pool's four threads busy.
 
+The ticket of a synchronous call, before and after it, in turn, twice each, under a load of 17: the middle of seven
+loops, in ms.
+
+| Case | Without | With |
+|---|---|---|
+| 1,000 synchronous `stat` in a row | 269, 259 | 245, 262 |
+| 300 synchronous reads of 4 KiB | 97, 75 | 84, 79 |
+| 30 synchronous listings of 12,000 names | 288, 326 | 306, 291 |
+
 ## Consequences
 - A flood of file calls is answered, none refused, and another tab typically waits about a millisecond, under 50 ms at
   worst in these runs.
@@ -67,10 +80,12 @@ differ by more than the two runs of one number did, so eight: it keeps the threa
   page frees its turn there; the browser keeps it until the work settles, so the calls after it wait in the browser's
   line and can time out there.
 - A synchronous call takes no turn and can overtake asynchronous calls made before it. It blocks its own page, and
-  only a main frame has the channel, so a page has one at a time.
+  only a main frame has the channel, so a page has one at a time. The first of a document is asked twice, for its ticket.
+- A page that makes synchronous calls one after the other is never held back, so other tabs share the main thread with
+  it a call at a time: one listing of 100,000 names holds it for about 65 ms.
 - Large reads, listings and writes still cost the main thread their own time, two at a time.
-- Not measured: listings of a large folder, reads of tens of megabytes, renames, picked folders, synchronous loops,
-  Windows and macOS.
+- Not measured: listings of a large folder without waiting, reads of tens of megabytes, renames, picked folders, Windows
+  and macOS.
 
 ## Reversibility
 - **Cost to reverse:** cheap

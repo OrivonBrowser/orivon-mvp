@@ -24,7 +24,19 @@ const settled = async (): Promise<void> => { await new Promise<void>((resolve) =
 describe('what a waiting call holds', () => {
   it('is what it costs to keep, and the strings and bytes it carries', () => {
     expect(heldBytes(undefined)).toBe(WAITING_CALL_BYTES)
-    expect(heldBytes({ path: 'ab', data: new Uint8Array(10), recursive: true })).toBe(WAITING_CALL_BYTES + 4 + 10)
+    expect(heldBytes({ p: 'ab', d: new Uint8Array(10), r: true, n: 1, u: undefined })).toBe(WAITING_CALL_BYTES + 5 * 2 + 4 + 10)
+  })
+
+  it('counts the whole buffer a small view keeps alive', () => {
+    expect(heldBytes({ d: new Uint8Array(new ArrayBuffer(4096), 0, 1) })).toBe(WAITING_CALL_BYTES + 2 + 4096)
+  })
+
+  it('says nothing of a payload no file call has, which is then refused instead of waiting', async () => {
+    const odd = [{ d: new ArrayBuffer(8) }, { d: { deep: 'x' } }, { d: ['x'] }, { d: 1n }, new Map([['d', 'x']]), ['x'], 'x', Object.fromEntries(Array.from({ length: 17 }, (_, at) => [String(at), 1]))]
+    for (const payload of odd) expect(heldBytes(payload)).toBeUndefined()
+    const line = createFileLine({ ownAtOnce: 1 })
+    held(line)
+    await expect(line.run(APP, { method: 'fs.writeFile', payload: { d: ['x'] }, abandoned: never }, async () => 0)).rejects.toMatchObject({ code: 'invalid' })
   })
 })
 

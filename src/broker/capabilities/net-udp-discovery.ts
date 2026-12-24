@@ -68,9 +68,11 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
     return known.addresses.has(address)
   }
 
-  // As a network listener (./net-listen.ts, T20): a group is reached beside the person's proxy or tunnel.
+  // As a network listener (./net-listen.ts, T20): a group is reached beside the person's proxy or tunnel. The tunnel is
+  // asked about again after the wait, in which the person can turn it on.
+  const routed = (origin: string): boolean => deps.routeFor?.(origin) !== undefined
   const besideTheRoute = async (origin: string): Promise<boolean> =>
-    deps.routeFor?.(origin) !== undefined || await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)
+    routed(origin) || await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) || routed(origin)
 
   function forSocket ({ origin, scope, reuse, bound }: Parameters<UdpDiscovery['forSocket']>[0]): SocketDiscovery {
     const joined = new Map<string, Membership>()

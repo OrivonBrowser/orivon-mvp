@@ -13,6 +13,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 ### Fixed
 
 - An app's UDP socket is no longer lost when a tunnel takes more than 15 seconds to start or a name is that slow to look up, and a packet that waited is not sent once the person has taken the permission away.
+- An app's connection, name lookup or UDP packet that was still waiting when you switched on a tunnel for that app could leave beside the tunnel and show your address. It now ends instead.
 - Closing a tab, a window or the browser lost unsaved work without a word: a page that objects now stays, and Leave or Stay is asked first.
 - On a network that drops secure DNS, the IPFS and Swarm nodes no longer stand still for 8 to 18 seconds at each name they look up: this computer's DNS is asked beside it, and its answers are checked as before.
 - Where a network cuts foreign connections short after a few kilobytes, as some countries do, `.eth` names wait once for a server that is cut and not three times, and where every server is cut the page says so and what gets past it: a VPN or a tunnel.

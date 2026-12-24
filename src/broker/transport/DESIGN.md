@@ -17,11 +17,13 @@ also for a file opened in a picked folder. What waits is counted in bytes over b
 writes waiting for such a drive is refused a write to its own files until they give up.
 
 **What waits is bounded in bytes, not in number**, because a waiting call keeps its payload in the browser's process.
-Each counts as a few kilobytes beside its data, and a call whose caller has stopped waiting leaves the line at once.
+Each counts as a few kilobytes beside its data (a small view counts the whole buffer it keeps alive), and a call whose caller has stopped waiting leaves the line at once.
 
 **A file open that waited longer than its page lived is refused.** An origin's handles are closed once, when its last
 page goes, and nothing would close one opened after that. Every other call in line still runs, so what a page wrote
 just before it closed is kept.
 
 **The synchronous channel has no line**, and takes no turn, because the renderer is blocked until it is answered: a page has one such
-call at a time, and only its main frame has the channel.
+call at a time, and only its main frame has the channel. A page that gets past its preload is not blocked, so that is checked
+([`sync-turns.ts`](sync-turns.ts)): each answer carries a ticket, and only the call that shows it runs. Nothing is timed or
+counted, so a page that waits for its answers is never slowed (ADR-0132 has the measurements).

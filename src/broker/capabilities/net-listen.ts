@@ -20,6 +20,7 @@ import { allowedAddress, assertPortFree, holdsIpv4Loopback, requestedBind } from
 import { assertSocketRoom } from './socket-room.js'
 import { createHeldPorts } from './held-ports.js'
 import type { ListenerRegistry } from './listener-registry.js'
+import { assertStillDirect } from './still-direct.js'
 import type {
   AcceptedSecureDialed, CreateBrokerOptions, DialedSocket, FailableSecureTcpServer, ListenedSecureServer
 } from '../broker-contracts.js'
@@ -89,21 +90,26 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const routed = deps.routeFor?.(key) !== undefined
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
-    const address = allowedAddress(scope, literal, deps)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
+      let address: string | undefined
       try {
         // T20, as `udpBind`'s own check (./net-udp.ts).
         if (!routed && await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)) {
           throw fail('denied', 'a system proxy is configured; tcp.listen refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
+        if (scope === 'network') assertStillDirect(deps, key)
+        // After the proxy: behind one, no answer may say which addresses this computer has (./net-local-addresses.ts).
+        address = allowedAddress(scope, literal, deps)
         // Before `start`, which parses a secure listener's credentials on the broker's thread: an origin at its allowance
         // spends none of that, and binds nothing it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
-        listened = await start(held.free(key, ranges), signal, scope, family, address)
-        // Another site's connection may hold the port this one just listens on, where the system allows both.
+        // Without the ports other sites' connections leave from, which the system may let this one listen on beside them.
+        const free = held.free(key, ranges, tcpPorts.heldByOthers(key))
+        listened = await start(free, signal, scope, family, address)
+        // Asked again: one may have taken the port meanwhile.
         try {
           assertPortFree(tcpPorts, key, listened.localPort, deps)
         } catch (error) {

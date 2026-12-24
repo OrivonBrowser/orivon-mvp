@@ -95,10 +95,17 @@ it('[app:udp-discovery-finds-by-group-and-broadcast] two sockets of a site that 
     await sender.setMulticastInterface!(address)
     const writer = sender.writable.getWriter()
     const reader = receiver.readable.getReader()
+    const refusals = sender.refusals.getReader()
     const heard: string[] = []
+    // What came, or why nothing did: a system that keeps the packet back says so here and nowhere else.
+    const hear = async (): Promise<string> => await Promise.race([
+      reader.read().then(({ value }) => new TextDecoder().decode(value!.data)),
+      refusals.read().then(({ value }) => `refused ${value!.code} ${String((value as { platformCode?: string }).platformCode)}`),
+      new Promise<string>((resolve) => { setTimeout(() => { resolve('nothing in 10 s') }, 10_000) })
+    ])
     for (const [text, to] of [['by group', group], ['by broadcast', '255.255.255.255']] as const) {
       await writer.write({ data: new TextEncoder().encode(text), address: to, port: receiver.localPort, family: 'IPv4' })
-      heard.push(new TextDecoder().decode((await reader.read()).value!.data))
+      heard.push(await hear())
     }
     await receiver.leaveGroup!(group, { address })
     return { heard, join: 'done' }
@@ -118,8 +125,9 @@ it('[app:udp-discovery-shares-a-port-another-program-holds] a socket bound with 
     if (!answered) return 'no other program'
     await socket.writable.getWriter().write({ data: new TextEncoder().encode(question), address: group, port, family: 'IPv4' })
     const reader = socket.readable.getReader()
+    const silence = new Promise<string>((resolve) => { setTimeout(() => { resolve('nothing in 10 s') }, 10_000) })
     for (;;) {
-      const text = new TextDecoder().decode((await reader.read()).value!.data)
+      const text = await Promise.race([reader.read().then(({ value }) => new TextDecoder().decode(value!.data)), silence])
       // Its own question comes back too, loopback being on.
       if (text !== question) { await socket.close(); return text }
     }

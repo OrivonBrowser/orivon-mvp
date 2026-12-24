@@ -17,6 +17,7 @@ import { mapTlsError } from '../io-errors.js'
 import { assertSocketRoom } from './socket-room.js'
 import { dialFromPort, requestedLocalPort } from './chosen-endpoint.js'
 import type { ListenerRegistry } from './listener-registry.js'
+import { assertStillDirect } from './still-direct.js'
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
 import { checkConnectSecure } from '../policy/connect-secure.js'
@@ -127,12 +128,14 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             const probeUrl = proxyProbeUrl(host, port)
             if (probeUrl === null) throw fail('denied', 'the connection was not authorised')
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; connectSecure refuses to bypass it')
+            if (!isLoopbackTarget(hostArg)) assertStillDirect(deps, key)
           }
           const target = bound && route === undefined ? await nameBoundTarget(host, port) : await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER)
           // Without this, a grant revoked between the policy check and the
           // handshake completing would still let `deps.dialSecure` run to
           // completion for a capability the app no longer holds.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          if (!isLoopbackTarget(hostArg)) assertStillDirect(deps, key)
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialFromPort(tcpPorts, key, localPort, deps, async () => await deps.dialSecure(localPort === undefined ? target : { ...target, localPort }, options, signal))
         }

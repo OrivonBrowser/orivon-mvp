@@ -87,6 +87,16 @@ describe('a chosen listen address', () => {
     expect(own).toBe('local')
   })
 
+  it('behind a system proxy is refused the same way whether the computer has the address or not', async () => {
+    const { broker, opened } = await granted({ proxyConfigured: async () => true })
+    await broker.grant(APP, 'udp.bind.network', ['8100'])
+    for (const address of ['192.168.1.20', '192.168.1.19']) {
+      await expect(broker.net.listen(APP, { port: 8000, scope: 'network', address })).rejects.toMatchObject({ code: 'denied' })
+      await expect(broker.net.udpBind(APP, { port: 8100, scope: 'network', address })).rejects.toMatchObject({ code: 'denied' })
+    }
+    expect(opened).toEqual([])
+  })
+
   it('asks the grant of the scope first', async () => {
     const { broker } = await granted()
     await expect(broker.net.listen(APP, { port: 9999, address: '10.9.9.9' })).rejects.toMatchObject({ code: 'denied' })
@@ -119,6 +129,14 @@ describe('a chosen outgoing port', () => {
     await expect(broker.net.connect(OTHER, { host: 'example.com', port: 443, localPort: 7000 })).rejects.toMatchObject(taken)
     await expect(broker.net.listen(OTHER, { port: 7000 })).rejects.toMatchObject(taken)
     await socket.close()
+  })
+
+  it('leaves another site\'s listener the ports that are free', async () => {
+    let tried: unknown
+    const { broker } = await granted({ listen: async (ranges) => { tried = ranges; return okListenedServer({ localPort: 7001 }) } }, [APP, OTHER])
+    await broker.net.connect(APP, { host: 'example.com', port: 443, localPort: 7000 })
+    await broker.net.listen(OTHER, { port: 0 })
+    expect(tried).toEqual([{ lo: 7001, hi: 7001 }])
   })
 
   it('is free for another site once the connection is closed', async () => {

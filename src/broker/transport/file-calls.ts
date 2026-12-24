@@ -14,13 +14,25 @@ export { FILE_CALL_METHODS } from '../../shared/file-turns.js'
 export const MAX_WAITING_BYTES = 512 * 1024 * 1024
 /** What a waiting call costs beside its data: the request, its timer and its promises. */
 export const WAITING_CALL_BYTES = 4 * 1024
-/** The bytes a call holds while it waits: what it costs to keep, and the strings and data of its payload. Read before the payload is validated. */
-export function heldBytes (payload: unknown): number {
+/** More fields than any file call has. */
+const MAX_FIELDS = 16
+
+/**
+ * The bytes a call holds while it waits: what it costs to keep, and the strings and data of its payload, a view counted
+ * by the whole buffer it keeps alive. Read before the payload is validated, so a payload no file call has (a nested
+ * value, whose size nothing here would see) answers undefined.
+ */
+export function heldBytes (payload: unknown): number | undefined {
   let bytes = WAITING_CALL_BYTES
-  if (typeof payload !== 'object' || payload === null) return bytes
-  for (const value of Object.values(payload)) {
+  if (payload === undefined || payload === null) return bytes
+  if (typeof payload !== 'object' || Object.getPrototypeOf(payload) !== Object.prototype) return undefined
+  const fields = Object.entries(payload)
+  if (fields.length > MAX_FIELDS) return undefined
+  for (const [name, value] of fields as Array<[string, unknown]>) {
+    bytes += name.length * 2
     if (typeof value === 'string') bytes += value.length * 2
-    else if (ArrayBuffer.isView(value)) bytes += value.byteLength
+    else if (ArrayBuffer.isView(value)) bytes += value.buffer.byteLength
+    else if (value !== undefined && value !== null && typeof value !== 'number' && typeof value !== 'boolean') return undefined
   }
   return bytes
 }
@@ -75,7 +87,9 @@ export function createFileLine ({ maxWaitingBytes = MAX_WAITING_BYTES, ...atOnce
       try {
         leave = line.tryEnter(method)
         if (leave === null) {
-          release = hold(origin, heldBytes(payload))
+          const bytes = heldBytes(payload)
+          if (bytes === undefined) throw fail('invalid', `${method}: the arguments are not the shape it takes`)
+          release = hold(origin, bytes)
           leave = await line.enter(method, abandoned, gaveUp)
         }
         release?.()

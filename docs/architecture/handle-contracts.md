@@ -601,6 +601,9 @@ interface IdentityHandle extends Handle {
   - `closed` rejects with an `OrivonError` of code `revoked`.
   - Every promise the app is currently awaiting on that handle (a pending `read`, `write`,
     `connect`) rejects with `revoked`.
+  - Every handle is refused from that moment. Idle files past a few hundred are closed, and their
+    `closed` settles, over the following turns of the main thread, so that a hundred thousand of
+    them do not stop the browser.
 - **Immediate rather than graceful is provisional, and not separately ruled on.** The
   alternative, letting in-flight operations
   finish before tearing the handle down, has two costs: the revoke button in the UI would not

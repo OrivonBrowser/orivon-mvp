@@ -468,10 +468,16 @@ export function envelopeId (value: unknown): string {
     : ''
 }
 
+const ENVELOPE_KEYS: ReadonlySet<string> = new Set(['id', 'method', 'payload', 'timeoutMs'])
+/** Far longer than the ids the page's side makes. */
+const MAX_REQUEST_ID_LENGTH = 128
+
 export function isRequestEnvelope (value: unknown): value is RequestEnvelope<unknown> {
   if (typeof value !== 'object' || value === null) return false
+  // Kept whole while its call waits (./file-calls.ts), so it holds nothing beside its payload that could be large.
+  if (!Object.keys(value).every((key) => ENVELOPE_KEYS.has(key))) return false
   const { id, method, timeoutMs } = value as { id?: unknown, method?: unknown, timeoutMs?: unknown }
-  return typeof id === 'string' && typeof method === 'string' &&
+  return typeof id === 'string' && id.length <= MAX_REQUEST_ID_LENGTH && typeof method === 'string' &&
     typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) &&
     timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS
 }

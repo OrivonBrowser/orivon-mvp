@@ -20,6 +20,7 @@ import { createConnectSecure } from './net-connect-secure.js'
 import { createResolve } from './net-resolve.js'
 import { createLocalAddresses } from './net-local-addresses.js'
 import { createListen } from './net-listen.js'
+import { assertStillDirect } from './still-direct.js'
 import { dialFromPort, requestedLocalPort } from './chosen-endpoint.js'
 import { createListenerRegistry } from './listener-registry.js'
 import { createUdpBind } from './net-udp.js'
@@ -149,6 +150,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             const probeUrl = proxyProbeUrl(opts.host, opts.port)
             if (probeUrl === null) throw fail('denied', 'the connection was not authorised')
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; tcp.connect refuses to bypass it')
+            if (!isLoopbackTarget(opts.host)) assertStillDirect(deps, key)
           }
           const decision = await checkConnect(current.patterns, opts.host, opts.port, route === undefined ? deps.resolve : NO_RESOLVER)
           if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort)) throw fail('denied', 'the connection was not authorised')
@@ -158,6 +160,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // INJECTED dial implementation independently honouring an
           // already-aborted signal rather than on the broker itself.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          if (!isLoopbackTarget(opts.host)) assertStillDirect(deps, key)
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialFromPort(tcpPorts, key, localPort, deps, async () => await deps.dial(decision.addresses, opts.port, signal, ...(localPort === undefined ? [] as const : [localPort] as const)))
           stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, dialed.remoteAddress, opts.port)
@@ -272,6 +275,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         if (await deps.proxyConfigured(probeUrl)) {
           throw fail('denied', 'a system proxy is configured; net.lookup refuses to bypass it')
         }
+        assertStillDirect(deps, key)
         try {
           resolved = await deps.resolveLookup(authorisedHostname)
         } catch (error) {
