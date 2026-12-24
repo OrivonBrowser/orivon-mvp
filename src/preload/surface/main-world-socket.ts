@@ -55,7 +55,8 @@ export function installOrivon (
       requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))),
       isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme))),
       setProgress: guarded(async (value: number | 'busy' | null) => await callRevived(bridge.appSetProgress(value))),
-      openDevTools: guarded(async () => await callRevived(bridge.appOpenDevTools()))
+      openDevTools: guarded(async () => await callRevived(bridge.appOpenDevTools())),
+      undeclaredResources: Object.freeze({ ...bridge.undeclaredResources })
     }),
     fs: Object.freeze({
       readFile: guarded(async (path: string) => await callRevived(bridge.fsReadFile(path))),
@@ -93,8 +94,8 @@ export function installOrivon (
     }),
     net: Object.freeze({
       connect: guarded(netConnectImpl), connectSecure: guarded(netConnectSecureImpl),
-      udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
-      listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily }) => buildServer(await callRevived(bridge.netListen(opts)))),
+      udpBind: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: true }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
+      listen: guarded(async (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }) => buildServer(await callRevived(bridge.netListen(opts)))),
       listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
       resolve: guarded(async (opts: unknown) => await dial(bridge.netResolve, opts, (records) => records)),

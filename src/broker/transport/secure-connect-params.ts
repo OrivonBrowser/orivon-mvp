@@ -41,7 +41,7 @@ export type Problem = string | undefined
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
-  'host', 'port', 'rejectUnauthorized', 'ca', 'cert', 'key', 'pfx', 'passphrase', 'servername', 'alpnProtocols'
+  'host', 'port', 'rejectUnauthorized', 'ca', 'cert', 'key', 'pfx', 'passphrase', 'servername', 'alpnProtocols', 'localPort'
 ])
 
 /** A hostname's own characters, nothing else: SNI carries a DNS name, and a space or control byte there is never legitimate. */
@@ -119,6 +119,7 @@ function optionProblem (key: string, value: unknown): Problem {
   switch (key) {
     case 'host': return typeof value === 'string' ? undefined : 'host must be a string'
     case 'port': return typeof value === 'number' ? undefined : 'port must be a number'
+    case 'localPort': return typeof value === 'number' ? undefined : 'localPort must be a number'
     case 'servername': return servernameProblem(value)
     default: return unknownOptionProblem(key)
   }

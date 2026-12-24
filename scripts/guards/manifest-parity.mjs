@@ -28,6 +28,7 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
 const DATAGRAM_CONTRACT_FILE = 'src/contracts/datagram.ts'
+const RESOURCES_CONTRACT_FILE = 'src/contracts/resources.ts'
 
 /**
  * Every interface this check ties to the loader's own field allowlist, and
@@ -47,7 +48,7 @@ export const PARITY_MAP = [
   { interfaceName: 'HttpsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'HTTPS_KEYS' },
   { interfaceName: 'FsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'FS_KEYS' },
   { interfaceName: 'IdCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'ID_CAPABILITY_KEYS' },
-  { interfaceName: 'WebCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'WEB_CAPABILITY_KEYS' },
+  { interfaceName: 'WebCapability', loaderFile: 'src/loader/manifest/web.ts', arrayName: 'WEB_CAPABILITY_KEYS' },
   { interfaceName: 'EmbedCapability', loaderFile: 'src/loader/manifest/embed.ts', arrayName: 'EMBED_CAPABILITY_KEYS' },
   { interfaceName: 'MediaCapability', loaderFile: 'src/loader/manifest/media.ts', arrayName: 'MEDIA_CAPABILITY_KEYS' },
   { interfaceName: 'ClipboardCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CLIPBOARD_CAPABILITY_KEYS' },
@@ -60,7 +61,8 @@ export const PARITY_MAP = [
   { interfaceName: 'TrustCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TRUST_CAPABILITY_KEYS' },
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
-  { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE }
+  { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },
+  { interfaceName: 'ResourcesCapability', loaderFile: 'src/loader/manifest/resources.ts', arrayName: 'RESOURCES_KEYS', contractFile: RESOURCES_CONTRACT_FILE }
 ]
 
 /**
@@ -86,18 +88,6 @@ export const DELIBERATELY_DEFERRED = [
     field: 'clipboard',
     reason: 'ADR-0032: clipboard.read has no app door yet. The loader refuses `capabilities.clipboard` ' +
       'until one is built, which removes this entry.'
-  },
-  {
-    interfaceName: 'Capabilities',
-    field: 'resources',
-    reason: 'The browser enforces fixed limits today. The loader refuses `capabilities.resources` until the limits a ' +
-      'manifest can raise are built, which removes this entry.'
-  },
-  {
-    interfaceName: 'UdpCapability',
-    field: 'discovery',
-    reason: 'No socket joins a group yet. The loader refuses `net.udp.discovery` until multicast is built, which ' +
-      'removes this entry.'
   },
   {
     interfaceName: 'ClipboardCapability',

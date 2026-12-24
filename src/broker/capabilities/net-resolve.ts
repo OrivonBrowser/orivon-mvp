@@ -18,6 +18,7 @@ import { isPublicUnicast } from '../policy/address.js'
 import { checkQuestion, questionName, typeNumber } from '../policy/dns-question.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import { withDeadline } from '../route/deadline.js'
+import { assertStillDirect } from './still-direct.js'
 import type { Route } from '../route/provider.js'
 
 /** Response codes by Node's `dns` names; any other is an answer that cannot be read. */
@@ -81,7 +82,7 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
   const shared = createSharedQuestions()
 
   /** Sends the query the one way this app's question may leave, and answers the reply's bytes. */
-  async function send (dns: DnsResolveOptions, route: Route | undefined, name: string, query: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+  async function send (dns: DnsResolveOptions, key: string, route: Route | undefined, name: string, query: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
     const where = dns.where(route !== undefined)
     if (route !== undefined) {
       // The system's servers are on the local network, which a route does not reach: nothing is asked instead.
@@ -93,14 +94,15 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
     if (probeUrl === null) throw fail('denied', 'the hostname was not authorised by any held network grant')
     if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; net.resolve refuses to bypass it')
     if (signal.aborted) throw fail('revoked', 'the grant authorising this question was withdrawn')
+    assertStillDirect(deps, key)
     return where.kind === 'doh' ? await dns.post(where.url, query, signal) : await askServers(dns.systemServers(), query, signal)
   }
 
-  async function ask (dns: DnsResolveOptions, route: Route | undefined, name: string, type: number, signal: AbortSignal): Promise<readonly DnsRecord[]> {
+  async function ask (dns: DnsResolveOptions, key: string, route: Route | undefined, name: string, type: number, signal: AbortSignal): Promise<readonly DnsRecord[]> {
     const question = { id: randomInt(0, 0x10000), name, type }
     let answer
     try {
-      answer = parseAnswer(await send(dns, route, name, buildQuery(question), signal), question)
+      answer = parseAnswer(await send(dns, key, route, name, buildQuery(question), signal), question)
     } catch (error) {
       if (isOrivonError(error)) throw error
       if (error instanceof DnsMessageError) throw noAnswer('EBADRESP')
@@ -140,7 +142,7 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
       if (signal.aborted) throw fail('revoked', 'the grant authorising this question was withdrawn')
       // Keyed by app and by way out, so no app's question, or route, answers another's.
       const sharedKey = `${key}\n${route === undefined ? 'direct' : 'route'}\n${asked}\n${String(type)}`
-      return await shared(sharedKey, signal, async (stop) => await ask(dns, route, asked, type, stop))
+      return await shared(sharedKey, signal, async (stop) => await ask(dns, key, route, asked, type, stop))
     }, opts.signal)
   }
 }

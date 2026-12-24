@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
+import { SYNC_CONTROL_CHANNEL, type SyncTurn } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
 import { releaseSurfaceBuilders, SURFACE_BUILDERS } from './main-world-install.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
@@ -195,6 +195,9 @@ async function fsUserSelectedDirectory (): Promise<MainWorldDirectoryBridge | nu
   return descriptor === null ? null : buildDirectoryBridge(descriptor.id)
 }
 
+/** What the browser's last answer said the next synchronous call must show (../../broker/transport/sync-turns.ts). */
+let syncTicket: string | undefined
+
 /**
  * ADR-0016's synchronous calls. `ipcRenderer.sendSync` blocks THIS
  * RENDERER until ../../broker/transport/sync-fs.ts's main-process handler
@@ -220,7 +223,13 @@ async function fsUserSelectedDirectory (): Promise<MainWorldDirectoryBridge | nu
  * no synchronous twin.
  */
 function fsSyncEnvelope (op: string, args: unknown[]): ResponseEnvelope<unknown> {
-  return ipcRenderer.sendSync(SYNC_CONTROL_CHANNEL, { op, args }) as ResponseEnvelope<unknown>
+  // The first call of a document has no ticket yet, or its predecessor's: it is told the right one and made again.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const turn = ipcRenderer.sendSync(SYNC_CONTROL_CHANNEL, { op, args }, syncTicket) as SyncTurn
+    syncTicket = turn.ticket
+    if (turn.answer !== undefined) return turn.answer
+  }
+  return { id: '', ok: false, code: 'internal', message: 'the browser took no synchronous call' }
 }
 
 async function idPublicKey (curve: string): Promise<Uint8Array> { return await call('id.publicKey', { curve }, TIMEOUT_MS.id) }
@@ -295,7 +304,7 @@ function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
-    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection },
+    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection, undeclaredResources: LIMITS.undeclaredResources },
     fs: {
       readFile: deniedRejection,
       writeFile: deniedRejection,
@@ -351,6 +360,7 @@ export function buildOrivonBridge (): MainWorldBridge {
   return {
     appManifest,
     appGrants,
+    undeclaredResources: LIMITS.undeclaredResources,
     appRequestGrant,
     appOnOpenUrl,
     appRequestSchemeHandler,

@@ -6,7 +6,7 @@
 // why this directory holds state at all and what it may and may not import.
 
 import type { BrokerFolderWatch } from '../capabilities/folder-watch.js'
-import type { Datagram, DirectoryHandle, FileHandle, FolderWatchOptions, GrantId, Handle, OrivonErrorCode, Pattern, TcpSocket } from '../../contracts/index.js'
+import type { Datagram, DirectoryHandle, FileHandle, FolderWatchOptions, GrantId, Handle, OrivonErrorCode, Pattern, TcpSocket, UdpMulticast } from '../../contracts/index.js'
 
 /**
  * What kind of resource a handle names.
@@ -233,6 +233,10 @@ export interface HandleTableOptions {
    * user revoked is still open.
    */
   readonly onFault?: (fault: HandleTableFault) => void
+  /** How many files an origin may hold: its `resources` grant's number, else the safe value. */
+  readonly openFileAllowance?: (origin: string) => number
+  /** The files all origins share (./file-pool.ts). Omitted, the one an unread system limit gives. */
+  readonly filePool?: number
 }
 
 /**
@@ -308,7 +312,7 @@ export interface FailableTcpSocket extends TcpSocket {
  * 'revoked' produce the same close, and it exists only so the two stay
  * distinguishable in a fault log.
  */
-export interface FailableUdpSocket extends Handle {
+export interface FailableUdpSocket extends Handle, UdpMulticast {
   readonly readable: ReadableStream<Datagram>
   readonly send: (datagram: Datagram) => Promise<import('../broker-contracts.js').SendOutcome>
   readonly localAddress: string

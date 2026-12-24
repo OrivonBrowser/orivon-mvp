@@ -1,17 +1,13 @@
 // What an app can count on from its own files beyond reading and writing them, driven from a real page over the real
-// preload, IPC, broker and disk: the files folder listed, entries with their kinds, an empty folder removed, dates set,
-// and many files held open. One launch; every check carries its behaviour's id (test/app-behaviours/catalogue.md).
+// preload, IPC, broker and disk: the files folder listed, entries with their kinds, an empty folder removed, dates set.
+// One launch; every check carries its behaviour's id (test/app-behaviours/catalogue.md).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-files.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { LIMITS } from '../../src/contracts/index.js'
 import { appManifest, grantApp, pageCall, startAppServer, type AppServer } from './app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-
-/** More files than all sites may hold between them, and more than a Windows process can open (8,192, the C runtime's own limit). */
-const PROCESS_PROBE_FILES = 12_000
 
 let server: AppServer
 
@@ -21,13 +17,13 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-removes-only-empty-folders] [app:fs-utimes-sets-dates] [app:fs-holds-1024-open-files] [app:fs-chmod-sets-permission-bits] what an app does with its own files', async () => {
+it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-removes-only-empty-folders] [app:fs-utimes-sets-dates] [app:fs-chmod-sets-permission-bits] what an app does with its own files', async () => {
   const { app, chrome } = await launchShell()
   try {
     await runPhase('the app files', async (check) => {
       await grantApp(app, server.origin, appManifest('files', { fs: {} }), [{ capability: 'fs', patterns: [] }])
       const view = await visit(app, chrome, `${server.origin}/`)
-      const out = await pageCall(server, view, async (ceiling: number) => {
+      const out = await pageCall(server, view, async () => {
         type Entry = { name: string, isFile: boolean, isDirectory: boolean }
         type Times = { atimeMs?: number, mtimeMs?: number }
         interface Sync { readdir: (p: string, o?: { kinds: boolean }) => unknown[], stat: (p: string) => { isDirectory: boolean, mtimeMs: number, mode: number }, mkdir: (p: string) => void, rmdir: (p: string) => void, utimes: (p: string, t: Times) => void, chmod: (p: string, m: number) => void }
@@ -41,7 +37,6 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
             chmod: (p: string, m: number) => Promise<void>
             rmdir: (p: string) => Promise<void>
             utimes: (p: string, t: Times) => Promise<void>
-            open: (p: string, f: string) => Promise<{ close: () => Promise<void> }>
           }
         } }).orivon
         const fs = orivon.fs
@@ -94,23 +89,8 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
         out['modes'] = [(await fs.stat('file.txt')).mode, sync.stat('full').mode]
         out['badModes'] = [await failure(async () => { await fs.chmod('file.txt', 0o444) }), await failure(async () => { await fs.chmod('file.txt', 0o4755) }), await failure(async () => { sync.chmod('full', 0o600) })]
 
-        // Opens past the rate wait their turn; one refused for the rate all the same is made again.
-        const open: Array<{ close: () => Promise<void> }> = []
-        let refusal = ''
-        while (refusal === '') {
-          try {
-            open.push(await fs.open('file.txt', 'r'))
-          } catch (error) {
-            const e = error as { code?: string, message?: string }
-            if (e.code === 'limit' && e.message?.includes('too frequently') === true) await new Promise<void>((resolve) => { setTimeout(resolve, 250) })
-            else refusal = `${String(e.code)} after ${String(open.length)}`
-          }
-          if (open.length > ceiling) refusal = 'no ceiling'
-        }
-        out['held'] = refusal
-        for (const file of open) await file.close().catch(() => {})
         return out
-      }, LIMITS.concurrentFileHandles) as unknown as Record<string, unknown>
+      }) as unknown as Record<string, unknown>
 
       const is = (key: string, value: unknown): boolean => JSON.stringify(out[key]) === JSON.stringify(value)
       const show = (...keys: string[]): string => keys.map((key) => `${key}=${JSON.stringify(out[key])}`).join(' ')
@@ -122,22 +102,6 @@ it('[app:fs-lists-its-own-root] [app:fs-readdir-says-kinds] [app:fs-rmdir-remove
       // Windows has no permission bits to answer with: the refusals are the same there, the modes are the system's.
       const modes = is('modes', process.platform === 'win32' ? [0o666, 0o777] : [0o755, 0o750])
       check('[app:fs-chmod-sets-permission-bits] stat answers the mode chmod set, and a mode that takes the owner\'s access or sets a special bit is refused', modes && is('badModes', ['invalid', 'invalid', 'invalid']), show('modes', 'badModes'))
-      check('[app:fs-holds-1024-open-files] an app holds 1,024 open files and the next is refused as limit', is('held', `limit after ${String(LIMITS.concurrentFileHandles)}`), show('held'))
-
-      const descriptors = await app.evaluate((_electron, most) => {
-        const { closeSync, openSync } = process.getBuiltinModule('node:fs')
-        const open: number[] = []
-        let refusal = 'none'
-        try {
-          while (open.length < most) open.push(openSync(process.execPath, 'r'))
-        } catch (error) {
-          refusal = String((error as NodeJS.ErrnoException).code)
-        } finally {
-          for (const descriptor of open) closeSync(descriptor)
-        }
-        return { opened: open.length, refusal }
-      }, PROCESS_PROBE_FILES)
-      check('[app:fs-holds-1024-open-files] the browser\'s own process can open as many files as all sites may hold between them', descriptors.opened >= LIMITS.sharedFileHandles, `${process.platform}: ${JSON.stringify(descriptors)}`)
     })
   } finally {
     await closeElectron(app)

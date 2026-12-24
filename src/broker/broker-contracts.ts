@@ -46,6 +46,8 @@ export type { BrokerWebMethods, WebContextHost } from './web-context-contracts.j
 export type { BrokerEmbedMethods } from './embed-contracts.js'
 export type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
 export type { PickedPath } from './grants/picked-path-ledger.js'
+import type { BoundMulticast } from './multicast-contracts.js'
+export type { BoundMulticast }
 
 /**
  * What `orivon.net.connect` needs from a live TCP connection, minus the
@@ -77,7 +79,7 @@ export interface DialedSocket extends Omit<TcpSocket, keyof Handle> {
  * a socket connecting for a capability the app no longer holds -- see
  * `HandleTable.run`'s own note, in ./handles/handles.ts, to whoever writes this path.
  */
-export type Dial = (addresses: readonly string[], port: number, signal: AbortSignal) => Promise<DialedSocket>
+export type Dial = (addresses: readonly string[], port: number, signal: AbortSignal, localPort?: number) => Promise<DialedSocket>
 
 // `DialSecure` and the rest of connectSecure's vocabulary live in
 // ./secure-dial-contracts.js, re-exported here like ./fs-contracts.js's.
@@ -120,6 +122,8 @@ export interface BoundUdpSocket {
   /** Live, not a snapshot: implementations expose it as a getter. */
   readonly droppedInbound: number
   readonly destroy: DestroyResource
+  /** Absent on a socket that cannot take part in multicast, as one of Orivon's own tunnels cannot. */
+  readonly multicast?: BoundMulticast
 }
 
 /**
@@ -131,13 +135,15 @@ export interface BoundUdpSocket {
  *
  * `scope` is the interface: `'local'` binds loopback only, `'network'` every
  * interface (ADR-0034). `family` is `IpFamily`, `'ipv4'` when omitted.
- * `localAddress` reports what was actually bound.
+ * `localAddress` reports what was actually bound. `reuseAddress` shares the
+ * port with sockets that allow it, and only the broker's own check decides
+ * which port may be shared.
  *
  * `signal` fires the instant the grant authorising this bind is revoked while
  * the bind is still in flight, exactly as `Dial`'s does.
  */
 /** `ownsIpv4` answers the scope at which the binding origin itself holds a port on IPv4; a bind of an IPv6 address takes a port anyone else holds on 127.0.0.1 as taken. */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined) => Promise<BoundUdpSocket>
+export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string, reuseAddress?: boolean) => Promise<BoundUdpSocket>
 
 // `ListenedServer` and `Listen` live in ./listen-contracts.js, re-exported like ./fs-contracts.js's.
 export type { Listen, ListenedServer } from './listen-contracts.js'
@@ -307,7 +313,7 @@ export interface Broker {
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */
-    udpBind(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<FailableUdpSocket>
+    udpBind(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: boolean }): Promise<FailableUdpSocket>
     /**
      * Opens a TCP listening socket on `port`, with `udpBind`'s `scope` rule
      * over `tcp.listen.local` and `tcp.listen.network` (ADR-0034). `port: 0`
@@ -320,7 +326,7 @@ export interface Broker {
      * (handle-contracts.md's "Revocation" section): closing or revoking the
      * server tears down every socket it produced that is still open.
      */
-    listen(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }): Promise<FailableTcpServer>
+    listen(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }): Promise<FailableTcpServer>
     /**
      * `listen` serving TLS (ADR-0120): the same grant, scope rule and refusals, the handshake run here on the trusted
      * side with the app's own certificate (`opts`, already shape-checked at the IPC boundary), and every connection delivered only once its

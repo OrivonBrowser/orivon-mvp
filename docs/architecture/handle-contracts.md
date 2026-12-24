@@ -218,6 +218,7 @@ interface SecureTcpSocket extends TcpSocket, SecureHandshake {}
 | both of the above | n/a | closed | closed | resolves |
 | `socket.close()` | FIN sent, then handle released | closed | closed | resolves |
 | `writable.abort(e)` | RST sent | errored | errored | rejects `reset` |
+| `socket.reset()` | RST sent at once, what is queued dropped | errored | errored | rejects `reset` |
 | peer resets | RST received | errored | errored | rejects `reset` |
 | grant revoked | RST sent | errored | errored | rejects `revoked` |
 
@@ -225,6 +226,10 @@ Closing the writable side does **not** close the readable side; that pairing is 
 `socket.end()`, and half-close is load-bearing: a BitTorrent peer connection sends a
 choke/interested handshake and keeps reading long after it has stopped writing new requests.
 `closed` only settles once both directions have reached a terminal state.
+
+`writable.abort()` waits for the write under way, which never ends when the other side has stopped
+reading. `reset()` does not wait. It does nothing on a closed socket, so it cannot shorten the drain
+`close()` started. Through a route the reset ends at the proxy.
 
 ### Backpressure: a credit window
 
@@ -465,8 +470,10 @@ interface UdpSocket extends Handle {
   list routinely names addresses outside a grant, so the first excluded peer would kill a working
   swarm. Counting keeps `denied` uniform as well: the app learns *that* a send was dropped, never
   which pattern excluded it (section Errors). Not yet confirmed; `open-questions.md` A87.
-- No multicast support (`addMembership`/`dropMembership` are not part of this
-  contract), matching the recorded limitation that local peer discovery is unavailable.
+- **Multicast and broadcast need a grant of their own**, `udp.discovery`, and a socket bound for
+  the network: `joinGroup`, `leaveGroup`, `setMulticastInterface`, `setMulticastLoopback`
+  (`UdpMulticast`, `src/contracts/datagram.ts`). A socket that holds a group or a shared port
+  closes `revoked` when that grant is withdrawn.
 
 ## FileHandle
 
@@ -594,6 +601,9 @@ interface IdentityHandle extends Handle {
   - `closed` rejects with an `OrivonError` of code `revoked`.
   - Every promise the app is currently awaiting on that handle (a pending `read`, `write`,
     `connect`) rejects with `revoked`.
+  - Every handle is refused from that moment. Idle files past a few hundred are closed, and their
+    `closed` settles, over the following turns of the main thread, so that a hundred thousand of
+    them do not stop the browser.
 - **Immediate rather than graceful is provisional, and not separately ruled on.** The
   alternative, letting in-flight operations
   finish before tearing the handle down, has two costs: the revoke button in the UI would not
@@ -662,7 +672,7 @@ sockets exercised cleanly) with headroom:
 | limit | default |
 |---|---|
 | concurrent open sockets (`TcpSocket` + `TcpServer` + `UdpSocket` + accepted connections) | 64 (`LIMITS.defaultConcurrentSockets`); a manifest may declare up to 512 (`LIMITS.concurrentSockets`, the ceiling) |
-| concurrent open `FileHandle`s | 1,024 (`LIMITS.concurrentFileHandles`); once all origins hold 4,096 (`sharedFileHandles`), an origin already holding 64 (`guaranteedFileHandles`) is refused. **Provisional**, AI-chosen |
+| concurrent open `FileHandle`s | 100,000 (`LIMITS.undeclaredResources.openFiles`), or what the origin's `resources` grant says; all origins share what the system's descriptor limit leaves the browser, and once that is used up an origin already holding 64 (`guaranteedFileHandles`) is refused `limit` with `EMFILE` ([`ADR-0141`](../decisions/ADR-0141-open-files-programs-threads-and-shared-memory-have-no-fixed-limit.md)). **Provisional** values |
 | concurrent open `IdentityHandle`s | 64 |
 | in-flight broker operations, **per origin** | 256 |
 | per-socket read window (section TcpSocket backpressure `WINDOW`) | 1 MiB |

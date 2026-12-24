@@ -14,8 +14,11 @@ import type { Route, RoutedDatagram, RoutedUdp } from '../route/provider.js'
 export interface RoutedUdpBinding {
   /** The bound socket as the handle should see it: inbound merged with the route's, closing the route's channel with it. */
   readonly socket: BoundUdpSocket
-  /** Sends one already-authorised datagram through `route`. Never rejects. */
-  readonly sendThrough: (route: Route, host: string, port: number, data: Uint8Array) => Promise<SendOutcome>
+  /**
+   * Sends one already-authorised datagram through `route`, whose channel may take long to open: `stands` says whether
+   * it still is authorised then. Never rejects.
+   */
+  readonly sendThrough: (route: Route, host: string, port: number, data: Uint8Array, stands: () => boolean) => Promise<SendOutcome>
 }
 
 function refused (error: unknown): SendOutcome {
@@ -82,7 +85,7 @@ export function routeBoundUdp (bound: BoundUdpSocket): RoutedUdpBinding {
     return await channel
   }
 
-  async function sendThrough (route: Route, host: string, port: number, data: Uint8Array): Promise<SendOutcome> {
+  async function sendThrough (route: Route, host: string, port: number, data: Uint8Array, stands: () => boolean): Promise<SendOutcome> {
     if (data.byteLength > LIMITS.maxDatagramBytes) return { sent: false, code: 'invalid' }
     if (route.provider.udp === undefined) return { sent: false, code: 'denied' }
     try {
@@ -91,6 +94,7 @@ export function routeBoundUdp (bound: BoundUdpSocket): RoutedUdpBinding {
         await channel.close()
         return { sent: false, code: 'closed' }
       }
+      if (!stands()) return { sent: false, code: 'denied' }
       await channel.send({ host, port, data })
       return { sent: true }
     } catch (error) {
