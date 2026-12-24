@@ -441,7 +441,8 @@ export const verifierSubsystem: Subsystem = {
       lifecycle.request()
     }
     provideVerifierAccess({
-      warm: createWarmFor({ ...warmRows, routesOf: () => routesOf(), resolverOf: hostAsks.nameResolvers.firstFor, standards: () => ctx.standards, host: () => ctx.integrationHost, nameScheme: (name) => verifierStore().nameScheme(name), loadOrder: hostLoadOrder }),
+      // Read at each use: `configureVerifier` sets them after this subsystem starts.
+      warm: createWarmFor({ protocolRows: () => warmRows.protocolRows?.() ?? [], providerOf: (...asked) => warmRows.providerOf?.(...asked), routesOf: () => routesOf(), resolverOf: hostAsks.nameResolvers.firstFor, standards: () => ctx.standards, host: () => ctx.integrationHost, nameScheme: (name) => verifierStore().nameScheme(name), loadOrder: hostLoadOrder }),
       start: () => { startHost() },
       ready: async () => { await listeningGate.whenSettled() },
       // A name is served while a name resolver that is on, and can be asked, stands for its group above the engine row.
