@@ -3,7 +3,7 @@
 // reply that never comes is the failure to expect, so every request has a
 // deadline on the shell's side.
 
-import type { ContentIdentity, ContentRoot, PointerStep, RecordType } from '../resolution/records.js'
+import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
@@ -180,6 +180,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   readonly dnsOverHttps: readonly string[]
   /** The address scheme each top-level-domain name's content was last found under, as main kept it from earlier runs: what the host's own pages spell the name with. Absent: none. */
   readonly nameSchemes?: Readonly<Record<string, string>>
+  /** The records each name's last proof gave, as main kept them from earlier runs (`ProvedName`). Absent: none. */
+  readonly provedNames?: Readonly<Record<string, ProvedName>>
   /**
    * For each tunnel, whether the local nodes may serve a website whose profile is that tunnel's. They run outside the tunnel unless
    * the whole browser is on it, so a tunnel is true when "Use tunnel to run network nodes" is off (the person accepted direct nodes),
@@ -204,6 +206,20 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   /** The system's proxy asks for a sign-in nobody has given, as of this start; `proxy-asks` says when that changes. */
   readonly proxyAsks?: true
 }
+
+/** What a load remembers of a name it proved, so the next load can start the same reads beside its own proof. `servedRow`: the row of the order that served it. */
+export interface ProvedName {
+  readonly name: string
+  readonly resolver: string
+  readonly row?: string
+  readonly records: readonly NameRecord[]
+  readonly servedRow: string
+  readonly at: number
+}
+
+/** Names remembered, the least recently used dropped first, and the most one takes as text. */
+export const MAX_PROVED_NAMES = 1024
+export const MAX_PROVED_NAME_CHARS = 8 * 1024
 
 /**
  * What comparing the files a site was served with the same files from a second source found so far (`LoadChoice.crossCheck`).
@@ -358,6 +374,8 @@ export type FromHost =
   | LoadProgressNotice
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */
   | { readonly type: 'name-scheme', readonly host: string, readonly scheme: string }
+  /** What a proved load of a top-level-domain name remembers (`ProvedName`), or null to forget it. */
+  | { readonly type: 'name-proved', readonly host: string, readonly proved: ProvedName | null }
   /**
    * A resolution began (`start`) or stopped (`end`) waiting on a standard code, so the shell shows it among the calls waiting now. `id` pairs the two;
    * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only a names code is one the host waits on.

@@ -3,6 +3,13 @@
 import { rootId } from '../../resolution/records.js'
 import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
+import { NO_PROGRESS } from '../../resolution/progress.js'
+import type { LoadProgress } from '../../resolution/progress.js'
+import type { LoadRow } from '../../resolution/load-order.js'
+import type { ProtocolRegistry, ResolvedName, WalkedSite } from '../../registry.js'
+import type { LoadChoice } from '../protocol.js'
+import { crossCheckOf } from './cross-check.js'
+import type { SiteRecord } from './sites.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 
 /** The distinct types of `records` that a row could load. */
@@ -27,3 +34,20 @@ export function servedAs ({ site }: { readonly site: MountedSite }): string {
  */
 export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
   site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
+
+/** What the record of a mount is made with besides the name's records and the walk's site. */
+export interface MountedUnder {
+  readonly order: readonly LoadRow[]
+  readonly choice: LoadChoice
+  readonly partition: string | undefined
+  readonly progress: LoadProgress
+  readonly timeoutMs: number | (() => number)
+  readonly now: () => number
+}
+
+/** The record of a mount. A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found: it is cross-checked against none. */
+export function recordOf (registry: ProtocolRegistry, resolved: ResolvedName, { site, candidates, askAfter }: WalkedSite, under: MountedUnder): SiteRecord {
+  const { order, choice, partition, progress, timeoutMs, now } = under
+  const crossCheck = choice.crossCheck && partition !== undefined ? crossCheckOf(registry, resolved.name, resolved.records, site, candidates, order, choice, () => typeof timeoutMs === 'function' ? timeoutMs() : timeoutMs, now) : undefined
+  return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: now(), candidates, recordTypes: loadableTypes(resolved.records), ...(askAfter !== undefined && { askAfter }), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
+}

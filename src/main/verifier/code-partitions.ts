@@ -197,6 +197,8 @@ export class CodePartitions {
 
   /** Called with the stamp of each space `retire` names anew, on the direct route and on each tunnel's, for the sender of what the browser retired (`retired-spaces.ts`). */
   onRetired: ((stamp: string) => void) | undefined
+  /** Called with each principal `retire` names anew, whatever becomes of the site's id: what main itself remembers of the site goes with its partition. */
+  onForgotten: ((principal: string) => void) | undefined
   /** Called with each principal and profile `retire` names anew, before the stamps are told: the site's id in that profile ends with its partition (`site-ids.ts`), so a host hears the id beside the stamps. */
   onRetire: ((principal: string, profile: Profile | undefined) => void) | undefined
 
@@ -296,6 +298,7 @@ export class CodePartitions {
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
     generations.set(key, next)
+    this.onForgotten?.(principal)
     if (options.keepId !== true) this.onRetire?.(principal, profile)
     // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired: the stamp of the direct route and of each tunnel's.
     const stamps = (['direct', ...knownTunnels()] as const).map((route) => partitionStoreKey(this.salt(), partitionOnRoute(route, retiring)))
