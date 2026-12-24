@@ -18,3 +18,15 @@
 ## The words a page is told of a pin the node refuses
 
 **A pin the node refuses for a reason a site can act on is told in words of its own.** A pin the node ends with no block landing (504, or 404 when none arrived) is `unavailable` or `not-found` in `NOT_ON_NETWORK_WORDS`; a 500 (a fault of the node's own store or of an address it was given), a 429 (the node is keeping other content) and a 400 (a block it cannot check or read) are `unavailable` in `NODE_FAULT_WORDS`, `NODE_BUSY_WORDS` and `CANNOT_KEEP_WORDS`, which a page may read ([`keep-words.ts`](keep-words.ts)). The node's page says them for a site's pin ([`../node/keep.ts`](../node/keep.ts)).
+
+## Reading ahead
+
+A tab reads a site over the six connections Chromium keeps to one host and finds its files in rounds: the document, then its scripts and styles, then what those import. Each round pays the network's wait for each block. The reader holds the verified document first, so [`read-ahead.ts`](read-ahead.ts) reads the files it names before the page asks. The blocks land in the mount's memory, where the page's read finds them or joins the read under way, so a file is fetched once. Only the same source is asked, for files of the same site.
+
+- **What starts it.** A read that answered the whole of a page, a style or a script of at most 1 MiB. The text is matched, never parsed into a document or run. Only addresses of the same site are taken; a page with a `<base href>` gives none, and a script gives only the imports written as a path.
+- **Who does it.** A mount of the node's row or the gateways' row that has a space to keep blocks in. A kept copy, a row another integration brought and a mount with no space read only what is asked.
+- **It gives way.** Every read ahead is a read behind (`../../../protocols/resolution/slots.ts`): a read the page waits on takes the next free slot first. A read already at the source is not stopped.
+- **Bounds of a mount.** 128 files, 8 MiB in all, 12 at once, three rounds deep (the document, its files, their imports), nothing over 1 MiB, each path once, and 20 s from the first one: what a page loads first, and no more than the mount's memory holds comfortably, from a text that may name any number of files. It ends at once when the mount is dropped or its space retired.
+- **A failure says nothing.** No line, no refusal and no count: the page's own read of that file asks again and reports what it finds.
+
+What the node lets one site fetch at once (`LOCAL_NODE_PARTITION_CONCURRENCY`, `../library/gatherer.ts`) bounds what reading ahead can gain: a page's six connections already fill a smaller share.
