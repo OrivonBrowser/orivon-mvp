@@ -40,6 +40,8 @@ beforeAll(async () => {
   const files = await builtElectronApp('electron-window-entry.ts', TITLE, { preload: 'electron-window-preload.ts', pages: { 'child.html': 'child window' } })
   expect(await serveApp(shell, ORIGIN, manifest, 'fs', files)).toEqual({ granted: true, registered: true })
   view = await visit(shell, chrome, `${ORIGIN}/`)
+  // The driver is kept from answering a page's own dialog, so the shell's question is the one that asks.
+  shell.context().on('dialog', () => {})
   await view.waitForFunction(() => 'el' in window)
 }, 180_000)
 
@@ -145,11 +147,11 @@ it('[app:electron-second-window-draws-its-menu-and-boxes] the menu bar, an accel
   expect((await el<{ width: number }>('picture')).width).toBeGreaterThan(0)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:electron-second-window-kept-comes-back] a close the app prevents brings the page back into the tab, painted at show()', async () => {
+it('[app:electron-second-window-kept-comes-back] a close the app prevents and hides brings the page back into the tab, painted at show()', async () => {
   const before = await windowCount()
-  await el('keep')
+  await el('hides')
   await personCloses()
-  expect(await waitFor(async () => await windowCount() === before - 1), 'the window is gone').toBe(true)
+  expect(await waitFor(async () => await windowCount() === before - 1), 'the window is gone, with no question').toBe(true)
   expect(await waitFor(async () => (await log()).includes('close') && await painted() === 1), 'its page is in the tab').toBe(true)
   expect(await state()).toMatchObject({ destroyed: false, visible: false })
   await el('show')
@@ -222,4 +224,93 @@ it('[app:electron-second-window-leaves-for-another-site] a page there that goes 
   expect(await state()).toMatchObject({ destroyed: false })
   await view.reload()
   expect(await waitFor(async () => await windowCount() === before), 'the tab still closes it').toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+let tabs = 0
+/**
+ * A fresh app in a new tab with its window open, a page never kept painted: the browser lets one tab open five windows
+ * a minute. The reload first closes the window the tab before still had.
+ */
+async function freshWindow (before: (() => Promise<void>) | undefined = undefined): Promise<Page> {
+  await view.reload()
+  await view.waitForFunction(() => 'el' in window)
+  await chrome.evaluate(() => { (window as unknown as { orivonShell: { newTab: () => void } }).orivonShell.newTab() })
+  view = await visit(shell, chrome, `${ORIGIN}/?tab=${String(++tabs)}`)
+  await view.waitForFunction(() => 'el' in window)
+  await view.evaluate(() => { localStorage.removeItem('orivon-partition/painted-windows') })
+  await before?.()
+  const count = await windowCount()
+  await openWindow('Open')
+  expect(await waitFor(async () => await windowCount() === count + 1 && childPage() !== undefined)).toBe(true)
+  const child = childPage() as Page
+  await child.waitForFunction(() => 'api' in window)
+  return child
+}
+
+/** Types into a field of the window's page, as a person does: the browser asks only about a page that was used. */
+async function types (child: Page, text: string): Promise<void> {
+  await child.evaluate(() => {
+    const field = document.createElement('input')
+    field.id = 'field'
+    field.style.cssText = 'position:fixed;left:40px;top:120px'
+    document.body.appendChild(field)
+  })
+  await child.click('#field')
+  await child.keyboard.type(text)
+}
+const typed = async (child: Page): Promise<string | undefined> => await child.evaluate(() => (document.querySelector('#field') as HTMLInputElement | null)?.value)
+const said = async (line: string): Promise<number> => (await log()).filter((each) => each === line).length
+
+it('[app:electron-second-window-asks-before-it-closes] a close the app only prevents has the browser ask: Stay keeps the window and the text, Leave closes it', async () => {
+  const child = await freshWindow()
+  const before = await windowCount()
+  await el('keep')
+  await types(child, 'unsaved')
+  await personCloses()
+  expect((await answerAndRead(shell, 'Stay')).message).toBe('Leave this page?')
+  expect([await windowCount(), await typed(child), await said('close'), await state()]).toMatchObject([before, 'unsaved', 1, { destroyed: false }])
+  await child.click('#field')
+  await personCloses()
+  await answerAndRead(shell, 'Leave')
+  expect(await waitFor(async () => await windowCount() === before - 1), 'closed').toBe(true)
+  expect(await logs('closed')).toBe(true)
+  expect([await said('close'), await painted(), (await state()).destroyed]).toEqual([2, 0, true])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:electron-second-window-with-no-listener-closes-at-once] a window nothing listens to closes with no question, though something was typed', async () => {
+  const child = await freshWindow(async () => { await el('bare') })
+  const before = await windowCount()
+  await types(child, 'unsaved')
+  await personCloses()
+  expect(await waitFor(async () => await windowCount() === before - 1), 'closed').toBe(true)
+  expect(await logs('closed')).toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:electron-second-window-reload-is-no-close] the page\'s reload says no close; the browser\'s own, which a page cannot tell from a close, asks first', async () => {
+  const child = await freshWindow()
+  const before = await windowCount()
+  await el('keep')
+  await types(child, 'gone at the reload')
+  await child.evaluate(() => { location.reload() })
+  expect(await waitFor(async () => await typed(child).catch(() => 'loading') === undefined), 'reloaded').toBe(true)
+  await child.waitForFunction(() => 'api' in window)
+  expect([await said('close'), await windowCount()]).toEqual([0, before])
+
+  await types(child, 'kept')
+  await shell.evaluate(({ webContents }, url) => {
+    const contents = webContents.getAllWebContents().find((each) => each.getURL() === url)
+    for (const type of ['keyDown', 'keyUp'] as const) contents?.sendInputEvent({ type, keyCode: 'R', modifiers: ['control'] })
+  }, CHILD)
+  expect((await answerAndRead(shell, 'Stay')).message).toBe('Leave this page?')
+  expect([await said('close'), await windowCount(), await typed(child)]).toEqual([1, before, 'kept'])
+  await el('release')
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:electron-second-window-destroy-closes] destroy() closes a window whose page refuses beforeunload', async () => {
+  const child = await freshWindow()
+  const before = await windowCount()
+  await child.evaluate(() => { window.onbeforeunload = () => 'stay' })
+  await types(child, 'unsaved')
+  await el('destroy')
+  expect(await waitFor(async () => await windowCount() === before - 1), 'closed with no question').toBe(true)
 }, QA_TEST_TIMEOUT_MS)
