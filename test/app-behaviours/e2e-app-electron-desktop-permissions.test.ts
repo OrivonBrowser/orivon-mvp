@@ -167,6 +167,8 @@ it('[app:electron-badge-and-progress-mark-the-tab] app.setBadgeCount and win.set
     ;(globalThis as unknown as { __taskbar: typeof seen }).__taskbar = seen
     BaseWindow.prototype.setProgressBar = function (value: number) { seen.progress.push(value) }
     electronApp.setBadgeCount = ((count?: number) => { seen.badge.push(count ?? -1); return true }) as typeof electronApp.setBadgeCount
+    // Windows has no count on the taskbar: the shell lays a picture over the entry and names the count.
+    BaseWindow.prototype.setOverlayIcon = function (_icon: unknown, description: string) { seen.badge.push(Number.parseInt(description, 10)) }
   })
   const taskbar = async (): Promise<{ progress: number[], badge: number[] }> => await app.evaluate(() => (globalThis as unknown as { __taskbar: { progress: number[], badge: number[] } }).__taskbar)
   expect(await el('mark')).toEqual({ badge: true, progress: true, count: 3 })
