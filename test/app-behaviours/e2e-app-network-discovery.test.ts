@@ -2,7 +2,8 @@
 // preload, the port relay, the broker's grant checks and real sockets on this computer's own network card. Two
 // sockets of the app find each other by group and by broadcast, and a Python program outside the browser is
 // found on a discovery port it already holds. On a computer with no network card but loopback, only the refusals
-// run and joining is `unreachable`.
+// run and joining is `unreachable`. On macOS the system asks the person before a program may send to the local
+// network, and nobody answers a test: what is proven there is that the app is told `unreachable`.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-network-discovery.test.ts
 import { spawn, spawnSync } from 'node:child_process'
@@ -27,6 +28,9 @@ const QUESTION = 'who has _orivon-test._tcp.local?'
 
 const card = reachableCards(networkInterfaces()).flatMap((one) => one.addresses).find((one) => one.family === 'IPv4')?.address
 const PYTHON = spawnSync('python3', ['-c', 'import socket']).status === 0
+
+/** Whether what a send came to is macOS keeping it back until the person allows Orivon the local network. */
+const askedByMacos = (outcome: string | undefined): boolean => process.platform === 'darwin' && outcome?.startsWith('refused') === true
 
 let app: ElectronApplication
 let chrome: Page
@@ -100,7 +104,7 @@ it('[app:udp-discovery-finds-by-group-and-broadcast] two sockets of a site that 
     // What came, or why nothing did: a system that keeps the packet back says so here and nowhere else.
     const hear = async (): Promise<string> => await Promise.race([
       reader.read().then(({ value }) => new TextDecoder().decode(value!.data)),
-      refusals.read().then(({ value }) => `refused ${value!.code} ${String((value as { platformCode?: string }).platformCode)}`),
+      refusals.read().then(({ value }) => `refused ${value!.code}`),
       new Promise<string>((resolve) => { setTimeout(() => { resolve('nothing in 10 s') }, 10_000) })
     ])
     for (const [text, to] of [['by group', group], ['by broadcast', '255.255.255.255']] as const) {
@@ -111,7 +115,8 @@ it('[app:udp-discovery-finds-by-group-and-broadcast] two sockets of a site that 
     return { heard, join: 'done' }
   }, GROUP)
 
-  expect(result).toEqual(card === undefined ? { heard: [], join: 'unreachable' } : { heard: ['by group', 'by broadcast'], join: 'done' })
+  const heard = askedByMacos(result.heard[0]) ? ['refused unreachable', 'refused unreachable'] : ['by group', 'by broadcast']
+  expect(result).toEqual(card === undefined ? { heard: [], join: 'unreachable' } : { heard, join: 'done' })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:udp-discovery-shares-a-port-another-program-holds] a socket bound with reuseAddress on a discovery port another program holds asks the group and hears that program answer', async () => {
@@ -126,12 +131,13 @@ it('[app:udp-discovery-shares-a-port-another-program-holds] a socket bound with 
     await socket.writable.getWriter().write({ data: new TextEncoder().encode(question), address: group, port, family: 'IPv4' })
     const reader = socket.readable.getReader()
     const silence = new Promise<string>((resolve) => { setTimeout(() => { resolve('nothing in 10 s') }, 10_000) })
+    const refusal = socket.refusals.getReader().read().then(({ value }) => `refused ${value!.code}`)
     for (;;) {
-      const text = await Promise.race([reader.read().then(({ value }) => new TextDecoder().decode(value!.data)), silence])
+      const text = await Promise.race([reader.read().then(({ value }) => new TextDecoder().decode(value!.data)), refusal, silence])
       // Its own question comes back too, loopback being on.
       if (text !== question) { await socket.close(); return text }
     }
   }, SHARED_PORT, GROUP, QUESTION, responder !== undefined)
 
-  expect(result).toBe(card === undefined ? 'no network card' : responder === undefined ? 'no other program' : 'printer.local has it')
+  expect(result).toBe(card === undefined ? 'no network card' : responder === undefined ? 'no other program' : askedByMacos(result) ? 'refused unreachable' : 'printer.local has it')
 }, QA_TEST_TIMEOUT_MS)

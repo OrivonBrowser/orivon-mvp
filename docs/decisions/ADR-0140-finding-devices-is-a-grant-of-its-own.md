@@ -55,6 +55,11 @@ every 30 s or slower.
 - Windows applies the multicast loopback setting on the receiving socket, and names an IPv6 card by index, so a card
   with no link-local address joins no IPv6 group there.
 - A group is not joined on a card that appears after the call.
+- macOS asks the person as well, once for Orivon as a whole (its Local Network permission, macOS 15 and later). Until they
+  allow it, a join succeeds and hears nothing, and a send to a group or to 255.255.255.255 fails with `EHOSTUNREACH`, which
+  the app is told as `unreachable`. Measured on macOS 15.8 and 26.7 with nobody to answer: Orivon's runtime, plain Node and
+  Python fail alike, and the same program run as root, which that permission does not bind, sends and hears everything. What
+  a person who allows it gets is therefore not proven there by a test.
 
 ## Reversibility
 
