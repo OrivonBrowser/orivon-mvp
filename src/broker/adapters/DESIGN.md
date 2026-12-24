@@ -24,5 +24,9 @@ to be where the path says, so what is watched cannot be swapped for a link betwe
 also makes the system name the folder's own changes `.`, which no child can be; watched by path, they carry the
 folder's own name and look like a child of it.
 
+**Windows says a removal without end.** While a watched folder is being removed, Windows names it by its full `\\?\` path,
+over and over, and it still answers `lstat` until the watch lets go of it (measured). A name inside the folder is always
+relative, so a full path ends the watch.
+
 **What is not heard.** A folder above the watched one that is renamed or moved says nothing: the watch stays with the
 folder itself.
