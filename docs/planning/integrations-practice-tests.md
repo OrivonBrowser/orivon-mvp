@@ -3921,14 +3921,14 @@ PT-FX-11-1  A site kept offline at a version the manifest check now refuses is n
 ### FX-19 The IPFS node with add and pin, rebuilt on the node's current public source
 
 ````
-PT-FX-19-1  The rebuilt node looks up peers' names over TCP to 1.1.1.1 and 1.0.0.1 on port 53 on Windows and macOS
+PT-FX-19-1  The node asks no name server itself on Windows and macOS
   Added:     2026-10-27, FX-19, branch wip/int-FX-19
-  Check:     While the node with add and pin runs and an ipfs:// address loads, the node's process holds no UDP socket, and its port-53 connections are TCP to 1.1.1.1 and 1.0.0.1 only
+  Check:     While the node with add and pin runs and an ipfs:// address loads, the browser's main process, which opens the node's sockets, holds no UDP socket for it and no connection to port 53
   Why here:  e2e-local-node-direct samples the node's sockets with ss on Linux only; Windows and macOS have no sampler in the specs
   Setup:     Windows (netstat -ano, or Resource Monitor) and macOS (lsof -nP -i) with a test build of this branch with the node's files from the manifest; a fresh profile; the network up
-  Steps:     1. Launch through the system's headless launcher and open ipfs://bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node' (every utility process shows the same command line). 3. Every second for 60 seconds list that process id's UDP and TCP sockets. 4. Quit Orivon
-  Expected:  No UDP socket for the node's process id in any sample. TCP connections to peers and, when a peer was reached by a /dns or /dnsaddr name, short TCP connections to 1.1.1.1:53 or 1.0.0.1:53 and to no other port-53 address
-  Failure:   A UDP socket means the node resolves or dials over datagrams again, and the egress rules (docs/architecture/egress.md) no longer describe it. A connection to port 53 of this computer's own resolver means the node uses the system resolver
+  Steps:     1. Launch through the system's headless launcher and open ipfs://bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m. 2. Take the process id of the browser's main process: the node is a page, and its sockets are opened there. 3. Every second for 60 seconds list that process id's UDP and TCP sockets. 4. Quit Orivon
+  Expected:  No UDP socket in any sample. TCP connections to peers and to HTTPS servers, and none to port 53 of any address
+  Failure:   A UDP socket means the node resolves or dials over datagrams again, and the egress rules (docs/architecture/egress.md) no longer describe it. A connection to port 53 means the node asks a name server itself, which a network may drop
   Evidence:  The kept socket lines and the process id
   Status:    open
 

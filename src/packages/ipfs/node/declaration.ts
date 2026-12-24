@@ -29,14 +29,6 @@ export const NODE_API_PORT = 24_451
 /** The node's trustless-gateway and keeping endpoint on loopback: the page reads and keeps through it for the sites it serves, by the connect pattern below. */
 export const NODE_ENDPOINT = `http://localhost:${String(NODE_API_PORT)}`
 /**
- * The two public resolvers the node's own DNS client asks, over TCP, for the names in its peers' addresses (`/dns4`, `/dns6`, `/dnsaddr`): Cloudflare's, never this computer's own and whatever the Secure
- * DNS setting says. Port 53 is a reserved port, which no wildcard grant reaches, so the declaration names each resolver with it (`src/shim/wasi-p2/README.md` of `@orivon/shim`): the grant
- * is these two addresses at this port and nothing else of it. With the node on a tunnel, the tunnel carries them like every other connection of the node.
- */
-export const NODE_RESOLVERS: readonly string[] = ['1.1.1.1', '1.0.0.1']
-export const NODE_RESOLVER_PORT = 53
-export const NODE_RESOLVER_PATTERNS: readonly string[] = NODE_RESOLVERS.map((address) => `${address}:${String(NODE_RESOLVER_PORT)}`)
-/**
  * The ports the node may be reached on from the internet: it listens on one of them (`listen.network`) and asks the person's router to forward it (`router`), or dials from one to punch a hole
  * when the router forwards none. The range is the private one, which no service is assigned; the page chooses one port once per profile (`publish-port.ts`).
  */
@@ -64,7 +56,7 @@ export const IPFS_NODE_DECLARATION: NetworkNodeIntegration = {
   uses: [{ code: NODE_USES_PINNING, why: 'Connects a pinning service you choose, from this package\'s page.' }],
   capabilities: {
     net: {
-      tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`, ...NODE_RESOLVER_PATTERNS], listen: { local: [String(NODE_API_PORT)], network: [NODE_PUBLISH_PORTS] }, router: [NODE_PUBLISH_PORTS] },
+      tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`], listen: { local: [String(NODE_API_PORT)], network: [NODE_PUBLISH_PORTS] }, router: [NODE_PUBLISH_PORTS] },
       concurrentSockets: NODE_SOCKETS
     },
     secrets: {}
