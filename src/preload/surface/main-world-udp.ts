@@ -1,7 +1,7 @@
 // `orivon.net.udpBind`'s socket, whose datagrams cross the bridge in batches. SERIALISED into the main world: it takes what
 // it needs from the shared slot (./main-world-errors.ts makes it).
 
-import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
+import type { GroupOptions, SendRefusal, UdpSocket } from '../../contracts/handles.js'
 import type { MainWorldDatagram, MainWorldUdpBridge, OrivonLimits, SurfaceBuilders } from './main-world-bridges.js'
 
 export function installSurfaceUdp (
@@ -213,6 +213,10 @@ export function installSurfaceUdp (
 
     return Object.freeze({
       id: u.id, localAddress: u.localAddress, localPort: u.localPort, datagramTtl: true as const, readable, writable, refusals,
+      joinGroup: async (group: string, options?: GroupOptions) => { await callRevived(u.joinGroup(group, options)) },
+      leaveGroup: async (group: string, options?: GroupOptions) => { await callRevived(u.leaveGroup(group, options)) },
+      setMulticastInterface: async (address: string) => { await callRevived(u.setMulticastInterface(address)) },
+      setMulticastLoopback: async (on: boolean) => { await callRevived(u.setMulticastLoopback(on)) },
       // GETTERS, not values copied once -- README.md's Design notes.
       get droppedInbound () { return droppedInbound },
       get droppedOutbound () { return droppedOutbound },

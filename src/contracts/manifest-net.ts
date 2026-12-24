@@ -3,6 +3,10 @@
 // Split from manifest.ts, which re-exports every name here, so an import from
 // ./manifest.js is unchanged. Transcribed from capability-api.md's "Manifest" section.
 
+import type { UdpCapability } from './datagram.js'
+
+export type { UdpCapability }
+
 /**
  * A host:port pattern such as `"*:*"` or `"api.example.com:443"`, or a port
  * range such as `"6881-6889"`.
@@ -85,16 +89,6 @@ export interface TcpCapability {
    * `orivon.app.requestGrant` of `tcp.router` is refused to a site, so a site never holds it.
    */
   readonly router?: readonly Pattern[]
-}
-
-export interface UdpCapability {
-  /**
-   * Port ranges to receive datagrams on, split by who may reach them
-   * (ADR-0034). Same rules as `TcpCapability.listen`.
-   */
-  readonly bind?: BindScopes
-  /** host:port patterns, same rules as tcp.connect. */
-  readonly send?: readonly Pattern[]
 }
 
 /**

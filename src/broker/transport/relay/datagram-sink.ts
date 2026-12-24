@@ -71,6 +71,14 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
     queueMicrotask(ack)
   }
 
+  // A datagram may wait long, for a tunnel that is starting or a name that is slow, and the page takes a port that says
+  // nothing for dead (../../../preload/ports/datagram.ts). One timer for the socket's life, silent while nothing waits.
+  function keepAlive (): void {
+    if (heartbeat !== undefined) return
+    heartbeat = setInterval(() => { if (inFlight > 0) send({ kind: 'send-ack', handleId, datagramsAccepted: 0 }) }, WRITE_HEARTBEAT_MS)
+    heartbeat.unref()
+  }
+
   // `address`/`port` are the destination from the SendMessage this refuses --
   // not the outcome, which never carried them -- so the preload can build the
   // SendRefusal the app sees on `UdpSocket.refusals` (open-questions.md A87)
@@ -96,15 +104,12 @@ export function createDatagramSink (options: DatagramSinkOptions): DatagramSink 
       // per message for as long as a broken or hostile renderer keeps
       // sending, instead of failing the handle exactly once.
       stopped = true
+      clearInterval(heartbeat)
       onSinkFailed?.('limit', new Error(`more than ${String(windowDatagrams)} datagrams in flight`))
       return
     }
     inFlight += 1
-    // A datagram may wait long, for a tunnel that is starting or a name that is slow: the page takes a port that says nothing for dead.
-    if (heartbeat === undefined) {
-      heartbeat = setInterval(() => { if (inFlight > 0 && !stopped) send({ kind: 'send-ack', handleId, datagramsAccepted: 0 }) }, WRITE_HEARTBEAT_MS)
-      heartbeat.unref()
-    }
+    keepAlive()
     // `family` is not carried on the wire: the destination decides it, and
     // the adapter reads it off the address it is given. Filled in here so
     // the Datagram type is honestly satisfied rather than cast away.

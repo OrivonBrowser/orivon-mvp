@@ -14,6 +14,7 @@ const KINDS: Record<CapabilityKind, true> = {
   'udp.bind.local': true,
   'udp.bind.network': true,
   'udp.send': true,
+  'udp.discovery': true,
   'https.connect': true,
   fs: true,
   id: true,
@@ -29,6 +30,7 @@ const KINDS: Record<CapabilityKind, true> = {
   'integrations.list': true,
   'install.id': true,
   'devices.hid': true,
+  resources: true,
   'native.run': true,
   'bare.worker': true
 }
@@ -49,7 +51,7 @@ describe('capabilityRisk', () => {
   })
 
   it('puts the kinds that reach what a person keeps, is or runs at the broad risk whatever they name', () => {
-    for (const kind of ['secrets', 'id', 'devices.hid', 'web.context', 'web.embed', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network'] as const) {
+    for (const kind of ['secrets', 'id', 'devices.hid', 'web.context', 'web.embed', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'udp.discovery'] as const) {
       expect(capabilityRisk(kind, []), kind).toBe(BROAD_RISK)
       expect(capabilityRisk(kind, ['8080']), kind).toBe(BROAD_RISK)
     }
@@ -72,7 +74,7 @@ describe('capabilityRisk', () => {
   })
 
   it('rates the reads of the browser\'s own facts, the installed list and the id for a site, medium whatever they name', () => {
-    for (const kind of ['integrations.list', 'install.id'] as const) {
+    for (const kind of ['integrations.list', 'install.id', 'resources'] as const) {
       for (const patterns of [[], ['*'], ['example.com:443']]) {
         expect(capabilityRisk(kind, patterns), kind).toBe(5)
         expect(isBroadRisk(capabilityRisk(kind, patterns)), kind).toBe(false)

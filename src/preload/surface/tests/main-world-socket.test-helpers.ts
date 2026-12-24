@@ -345,6 +345,10 @@ export function fakeUdpBridgeResult (): MainWorldUdpBridge & {
       batches.push(count)
       sent.push(...datagrams.map((datagram) => ({ ...datagram, data: datagram.data.slice(), family: datagram.address.includes(':') ? 'IPv6' as const : 'IPv4' as const })))
     },
+    joinGroup: async () => {},
+    leaveGroup: async () => {},
+    setMulticastInterface: async () => {},
+    setMulticastLoopback: async () => {},
     closed: new Promise<void>(() => {}),
     close: async () => {},
     emit: (datagram) => { onDatagram(datagram) },

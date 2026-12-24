@@ -89,6 +89,8 @@ export function installSurfaceSockets (
         settle()
       },
       fail: (error) => {
+        // What still arrives has no stream to go to.
+        readCancelled = true
         try { readController.error(error) } catch { /* already settled */ }
         settle()
       }
@@ -111,11 +113,12 @@ export function installSurfaceSockets (
       abort: () => { s.abortWrite() }
     }, new ByteLengthQueuingStrategy({ highWaterMark: limits.writeWindowBytes }))
 
-    s.onFatal((code) => {
-      const error = toOrivonError(code)
+    /** Errors both streams; one already settled stays as it is. */
+    const cut = (error: Error): void => {
       read.fail(error)
       try { writeController.error(error) } catch { /* already settled */ }
-    })
+    }
+    s.onFatal((code) => { cut(toOrivonError(code)) })
 
     return Object.freeze({
       id: s.id,
@@ -134,7 +137,9 @@ export function installSurfaceSockets (
         try { writeController.error(toOrivonError('closed')) } catch { /* already settled */ }
       },
       setNoDelay: async (on: boolean) => { await callRevived(s.setNoDelay(on)) },
-      setKeepAlive: async (on: boolean, initialDelayMs?: number) => { await callRevived(s.setKeepAlive(on, initialDelayMs)) }
+      setKeepAlive: async (on: boolean, initialDelayMs?: number) => { await callRevived(s.setKeepAlive(on, initialDelayMs)) },
+      // Not writable.abort(), which waits for the write under way: that never ends while the other side does not read.
+      reset: async () => { s.abortWrite(); cut(toOrivonError('reset')) }
     })
   }
 

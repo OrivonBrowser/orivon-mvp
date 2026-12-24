@@ -37,13 +37,13 @@ function network (): Pick<CreateBrokerOptions, 'bind' | 'listen'> & { readonly o
     },
     close: async (socket) => { open.delete(socket) }
   }
-  const table = async (ranges: FamilyBind<string>['ranges'], signal: AbortSignal, scope: BindScope, taken?: (port: number) => boolean, family: IpFamily = 'ipv4', ownsIpv4?: (port: number) => BindScope | undefined) => {
-    const { sockets, address, port } = await bindFamilies({ ranges, signal, scope, taken, family, ownsIpv4, anyKeepsLoopback: true, ...opener })
+  const table = async (ranges: FamilyBind<string>['ranges'], signal: AbortSignal, scope: BindScope, taken?: (port: number) => boolean, family: IpFamily = 'ipv4', ownsIpv4?: (port: number) => BindScope | undefined, chosen?: string) => {
+    const { sockets, address, port } = await bindFamilies({ ranges, signal, scope, taken, family, ownsIpv4, address: chosen, anyKeepsLoopback: true, ...opener })
     return { localAddress: address, localPort: port, destroy: async () => { for (const socket of sockets) open.delete(socket) } }
   }
   return {
     open,
-    bind: async (...args) => okUdpSocket(await table(...args)),
+    bind: async (ranges, signal, scope, taken, family, ownsIpv4, address) => okUdpSocket(await table(ranges, signal, scope, taken, family, ownsIpv4, address)),
     listen: async (...args) => okListenedServer(await table(...args))
   }
 }

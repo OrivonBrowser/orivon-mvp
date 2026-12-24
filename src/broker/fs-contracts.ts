@@ -68,6 +68,8 @@ export interface OpenedFile {
  * layer's job is raw I/O, nothing else.
  */
 export interface BrokerFs {
+  /** This process's limit of open descriptors (./adapters/descriptor-limit.ts); absent, a small one is assumed. */
+  readonly descriptorLimit?: number | undefined
   /**
    * The absolute directory `origin`'s files are confined to. Computed by the
    * INJECTED implementation, not here: security-model.md T13b makes it

@@ -27,7 +27,8 @@ import type { HostRouter } from '../network/router-ports.js'
 import { INTEGRATION_HOST_NET_PORT_CHANNEL } from '../channels.js'
 
 /** What a host may ask for: the control methods of a page's `orivon.net`, each answered by the broker under the host's principal. */
-const METHODS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.udpBind', 'net.listen', 'net.listenSecure', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'])
+const METHODS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.udpBind', 'net.listen', 'net.listenSecure', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel',
+  'net.udpJoinGroup', 'net.udpLeaveGroup', 'net.udpMulticastInterface', 'net.udpMulticastLoopback'])
 /** What a switched-off integration is refused: every call that opens a socket or a listener or asks the network a question. Ending or tuning what it already holds stays answerable. */
 const OPENS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.udpBind', 'net.listen', 'net.listenSecure'])
 /** The two calls of `orivonIntegration.router`, which ride this channel as the host's own and are no method of a page's `orivon.net`. */

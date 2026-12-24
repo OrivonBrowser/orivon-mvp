@@ -102,33 +102,11 @@ describe('handleSyncFsRequest -- origin derivation (never the payload)', () => {
   })
 })
 
-describe('handleSyncFsRequest -- rate limiting shares CONTROL_CHANNEL\'s limiter', () => {
-  it('returns \'limit\' and never reaches the policy when the limiter refuses', () => {
-    const { policy, calls } = fakePolicy()
-    const limiter = { tryConsume: () => false }
-
-    const response = handleSyncFsRequest(policy, frameFor(APP), { op: 'readFile', args: ['/a.txt'] }, limiter)
-
-    expect(response).toEqual({ id: '', ok: false, code: 'limit', message: expect.any(String) })
-    expect(calls).toEqual([])
-  })
-
-  it('proceeds when the limiter allows, or when none is supplied', () => {
-    const { policy: p1, calls: c1 } = fakePolicy()
-    handleSyncFsRequest(p1, frameFor(APP), { op: 'readFile', args: ['/a.txt'] }, { tryConsume: () => true })
-    expect(c1.length).toBeGreaterThan(0)
-
-    const { policy: p2, calls: c2 } = fakePolicy()
-    handleSyncFsRequest(p2, frameFor(APP), { op: 'readFile', args: ['/a.txt'] })
-    expect(c2.length).toBeGreaterThan(0)
-  })
-})
-
 describe('handleSyncFsRequest -- session-bound attribution', () => {
   it('denies a sender in the default session when the origin belongs in an isolated one, and never reaches the policy', () => {
     const { policy, calls } = fakePolicy()
 
-    const response = handleSyncFsRequest(policy, frameFor(APP, DEFAULT_SESSION), { op: 'readFile', args: ['/a.txt'] }, undefined, attributedFrom(() => APP_SESSION))
+    const response = handleSyncFsRequest(policy, frameFor(APP, DEFAULT_SESSION), { op: 'readFile', args: ['/a.txt'] }, attributedFrom(() => APP_SESSION))
 
     expect(response).toEqual({ id: '', ok: false, code: 'denied', message: expect.any(String) })
     expect(calls).toEqual([])
@@ -137,7 +115,7 @@ describe('handleSyncFsRequest -- session-bound attribution', () => {
   it('allows a sender that already sits in the session its origin belongs in', () => {
     const { policy, calls } = fakePolicy()
 
-    const response = handleSyncFsRequest(policy, frameFor(APP, APP_SESSION), { op: 'readFile', args: ['/a.txt'] }, undefined, attributedFrom(() => APP_SESSION))
+    const response = handleSyncFsRequest(policy, frameFor(APP, APP_SESSION), { op: 'readFile', args: ['/a.txt'] }, attributedFrom(() => APP_SESSION))
 
     expect(response.ok).toBe(true)
     expect(calls.length).toBeGreaterThan(0)
@@ -299,28 +277,15 @@ describe('handleSyncFsRequest -- the path-based ops', () => {
       .toEqual({ id: '', ok: false, code: 'limit', message: expect.any(String) })
   })
 
-  it('shares the rate limit and the session check with readFile', () => {
+  it('shares the session check with readFile', () => {
     const { policy, calls } = fakePolicy()
-    expect(handleSyncFsRequest(policy, frameFor(APP), { op: 'mkdir', args: ['d'] }, { tryConsume: () => false }))
-      .toEqual({ id: '', ok: false, code: 'limit', message: expect.any(String) })
-    expect(handleSyncFsRequest(policy, frameFor(APP, DEFAULT_SESSION), { op: 'mkdir', args: ['d'] }, undefined, attributedFrom(() => APP_SESSION)))
+    expect(handleSyncFsRequest(policy, frameFor(APP, DEFAULT_SESSION), { op: 'mkdir', args: ['d'] }, attributedFrom(() => APP_SESSION)))
       .toEqual({ id: '', ok: false, code: 'denied', message: expect.any(String) })
     expect(calls).toEqual([])
   })
 })
 
 describe('handleSyncFsRequest -- the listing with kinds, rmdir and utimes', () => {
-  it('charges each call it ran for its size, and none it refused', () => {
-    const { policy } = fakePolicy()
-    const charged: unknown[] = []
-    const limiter = { tryConsume: () => true, chargePathIo: (...call: unknown[]) => { charged.push(call) } }
-    const bytes = new Uint8Array(3)
-    handleSyncFsRequest(policy, frameFor(APP), { op: 'readdir', args: ['d'] }, limiter)
-    handleSyncFsRequest(policy, frameFor(APP), { op: 'writeFile', args: ['f', bytes] }, limiter)
-    handleSyncFsRequest(policy, frameFor(APP), { op: 'writeFile', args: ['f'] }, limiter)
-    expect(charged).toEqual([[APP, 'fs.readdir', { data: undefined }, ['x', 'y']], [APP, 'fs.writeFile', { data: bytes }, undefined]])
-  })
-
   it('sends each to its own broker call', () => {
     const { policy, calls } = fakePolicy()
     for (const request of [

@@ -2,6 +2,7 @@
 // scope binds (ADR-0034). Sibling of ./bind.ts, which decides only whether
 // ONE grant's ports cover a port; this decides which grants get asked.
 import type { BindScope, CapabilityKind, IpFamily, Pattern } from '../../contracts/index.js'
+import { parseIpv4, parseIpv6 } from './address-parse.js'
 import { checkBind } from './bind.js'
 import type { PortRange } from './bind.js'
 
@@ -37,6 +38,40 @@ export function bindAddressesFor (scope: BindScope, family: IpFamily = 'ipv4'): 
   const v6 = scope === 'network' ? ANY_ADDRESS_6 : LOOPBACK_ADDRESS_6
   if (family === 'ipv6') return [v6]
   return family === 'both' ? [v4, v6] : [v4]
+}
+
+/**
+ * The IP version of an address literal as `listen`'s `address` takes it: dotted
+ * decimal, or IPv6 without brackets or a zone. Undefined for anything else,
+ * a name included.
+ */
+export function literalFamily (value: unknown): 'ipv4' | 'ipv6' | undefined {
+  if (typeof value !== 'string' || value.length > 64) return undefined
+  if (value.includes(':')) return parseIpv6(value) === null ? undefined : 'ipv6'
+  const v4 = parseIpv4(value)
+  return v4 !== null && dotted(v4) === value ? 'ipv4' : undefined
+}
+
+function dotted (address: number): string {
+  return [24, 16, 8, 0].map((shift) => String((address >>> shift) & 0xff)).join('.')
+}
+
+/** One spelling per address, so two can be compared. */
+function addressKey (literal: string): string {
+  return literal.includes(':') ? String(parseIpv6(literal)) : literal
+}
+
+/**
+ * The address a bind asking for `literal` opens, or undefined when `scope` does
+ * not allow it: loopback for `'local'`, one of `reachable` for `'network'`.
+ * Anything but exactly `'network'` is held to loopback, and no answer is ever a
+ * wildcard unless `reachable` names one.
+ */
+export function chosenBindAddress (scope: BindScope, literal: string, reachable: readonly string[]): string | undefined {
+  const key = addressKey(literal)
+  if (scope === 'network') return reachable.find((one) => addressKey(one) === key)
+  if (literal.includes(':')) return key === addressKey(LOOPBACK_ADDRESS_6) ? LOOPBACK_ADDRESS_6 : undefined
+  return literal.startsWith('127.') ? literal : undefined
 }
 
 /**

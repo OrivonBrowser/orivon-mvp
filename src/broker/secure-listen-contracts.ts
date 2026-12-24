@@ -54,7 +54,7 @@ export interface ListenedSecureServer {
  * `taken` names the ports it treats as taken, as `Listen`'s does, and is asked once the credentials have loaded. (../adapters/tls-listen-adapter.ts.)
  */
 export type ListenSecure = (
-  ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, tls: SecureListenTls, taken?: TakenPort, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined
+  ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, tls: SecureListenTls, taken?: TakenPort, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string
 ) => Promise<ListenedSecureServer>
 
 /** `listenSecure`'s handle: `listen`'s `FailableTcpServer` whose connections carry the handshake facts their page-side `AcceptedSecureSocket` has. */

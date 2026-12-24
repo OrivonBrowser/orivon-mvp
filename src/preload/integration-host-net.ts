@@ -24,9 +24,9 @@ export interface HostNetBridge {
   readonly netConnect: (opts: { host: string, port: number, localPort?: number }, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
-  readonly netListen: (opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<MainWorldServerBridge>
+  readonly netListen: (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }) => Promise<MainWorldServerBridge>
   readonly netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
-  readonly netUdpBind: (opts: { port: number, scope?: BindScope, family?: IpFamily }) => Promise<MainWorldUdpBridge>
+  readonly netUdpBind: (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: true }) => Promise<MainWorldUdpBridge>
   /** `orivonIntegration.router`: the router is asked for one port, and told to let it go. */
   readonly routerOpen: (port: number) => Promise<RouterMapping>
   readonly routerClose: (port: number) => Promise<void>

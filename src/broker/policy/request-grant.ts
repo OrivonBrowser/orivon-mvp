@@ -9,14 +9,15 @@
 
 import { widensAuthority } from './update.js'
 import { patternSetFromCapabilities } from './manifest-patterns.js'
+import { parseResourcePattern, RESOURCE_MEMBERS } from './resource-pattern.js'
 import { isDeclarableConnectPattern, type ConnectPatternKind } from './connect-patterns.js'
 import { parsePrincipal } from './principal.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 
 const CAPABILITY_KINDS: readonly CapabilityKind[] = [
   'tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'tcp.router', 'udp.bind.local', 'udp.bind.network',
-  'udp.send', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
-  'fetch', 'integrations.list', 'install.id', 'media.camera', 'media.microphone', 'media.screen', 'devices.hid', 'native.run'
+  'udp.send', 'udp.discovery', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
+  'fetch', 'integrations.list', 'install.id', 'media.camera', 'media.microphone', 'media.screen', 'devices.hid', 'resources', 'native.run'
   // clipboard.read (ADR-0032) has no app door, so it is not one of these.
 ]
 
@@ -49,6 +50,18 @@ export function isCapabilityKind (value: string): value is CapabilityKind {
  * `router` door that opens them, and a site has none, so a site granted it would gain only a source port for its connections under a question that promises a port on the router. `native.run` starts a program that acts as the person, which no site may.
  */
 const INTEGRATION_ONLY: ReadonlySet<CapabilityKind> = new Set(['tcp.router', 'native.run'])
+
+/** A `resources` request names at least one member, each once, above its safe value and in the order a manifest writes them. */
+function areCanonicalResources (patterns: readonly Pattern[]): boolean {
+  let last = -1
+  for (const pattern of patterns) {
+    const parsed = parseResourcePattern(pattern)
+    const at = parsed === null ? -1 : RESOURCE_MEMBERS.indexOf(parsed.member)
+    if (at <= last) return false
+    last = at
+  }
+  return patterns.length > 0
+}
 
 export interface GrantRequestDecision {
   readonly allowed: boolean
@@ -129,6 +142,10 @@ export function decideGrantRequest (
     isConnectShaped(capability) &&
     requestedPatterns.some((pattern) => !isDeclarableConnectPattern(pattern, capability))
   ) {
+    return { allowed: false, patterns: [] }
+  }
+
+  if (requestedPatterns !== undefined && capability === 'resources' && !areCanonicalResources(requestedPatterns)) {
     return { allowed: false, patterns: [] }
   }
 

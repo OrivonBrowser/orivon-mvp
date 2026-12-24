@@ -17,13 +17,14 @@ import { NO_RESOLVER, checkRoutedConnect, isDirectTarget, isLoopbackTarget, rout
 import { assertSameWay, sameWay } from './net-reroute.js'
 import { dialThroughRoute } from '../route/routed-socket.js'
 import { checkLookup } from '../policy/lookup.js'
-import { checkBind } from '../policy/bind.js'
 import { createConnectSecure } from './net-connect-secure.js'
 import { createResolve } from './net-resolve.js'
 import { createListen } from './net-listen.js'
+import { dialFromPort, noPortOfItsOwn, requestedLocalPort } from './chosen-endpoint.js'
 import { createUdpBind } from './net-udp.js'
 import { createLocalAddresses } from './net-local-addresses.js'
 import type { ListenerRegistry } from './listener-registry.js'
+import type { GrantsChangeEmitter } from '../grants/grant-events.js'
 import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 import { assertSocketRoom } from './socket-room.js'
 import { isPublicUnicast } from '../policy/address.js'
@@ -70,12 +71,16 @@ export interface NetCapabilityOptions {
   readonly listeners: ListenerRegistry
   /** Where each successful `udpBind` is recorded, apart from the TCP listeners: the UDP ports a principal holds. */
   readonly udpSockets: ListenerRegistry
+  /** The TCP ports connections were made to leave from (`ConnectOptions.localPort`), by who holds them (./chosen-endpoint.ts). */
+  readonly leaving: ListenerRegistry
+  /** The broker's grants-changed signal (../grants/grant-events.ts). */
+  readonly onGrantsChanged: GrantsChangeEmitter['onChange']
   /** How an integration on no tunnel leaves this computer (../system-proxy/); absent, it is refused while a proxy applies, as every other caller is. */
   readonly ways?: IntegrationWays | undefined
 }
 
 /** Builds `Broker['net']` -- see this file's header for why it takes the broker's own state rather than owning any of it. */
-export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, udpSockets, ways, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
+export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, udpSockets, leaving, onGrantsChanged, ways, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
   /**
    * Builds a `FailableTcpSocket` over an already-registered handle entry --
    * shared by `connect`'s own direct acquisition and `listen`'s
@@ -99,49 +104,10 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     }
   }
 
-  /** The local ports each origin's connections are dialled from now (`ConnectOptions.localPort`), so one port is never dialled from twice. */
-  const dialledFrom = new Map<string, Set<number>>()
-
-  /**
-   * The port a connection is to be dialled from, or none when the caller named none. A port is named only under a held `tcp.router` pattern that covers it
-   * (the same grammar as `listen`'s ranges); without one the answer is the bare `denied` of every other refusal here. A port the origin already listens on or
-   * dials from is `unavailable`, the answer of a port something else holds: it tells the caller about its own sockets alone.
-   */
-  function sourcePortFor (key: string, localPort: number | undefined): number | undefined {
-    if (localPort === undefined) return undefined
-    if (!Number.isInteger(localPort) || localPort < 1024 || localPort > 65_535) throw fail('invalid', 'localPort must be a whole number from 1024 to 65535')
-    const grant = ledger.currentGrant(key, 'tcp.router')
-    if (grant === undefined || !checkBind(grant.patterns, localPort).allowed) throw fail('denied', 'the connection was not authorised')
-    if (dialledFrom.get(key)?.has(localPort) === true || listeners.holds(key, localPort)) throw fail('unavailable', 'that local port is in use by this holder')
-    return localPort
-  }
-
   async function connect (origin: string, opts: ConnectOptions, way?: CallWay): Promise<FailableTcpSocket> {
     const key = canonical(origin)
-    // Judged before anything is resolved or dialled, and held from here: two calls that name the same port in one turn cannot both pass the check above.
-    const sourcePort = sourcePortFor(key, opts.localPort)
-    if (sourcePort !== undefined) {
-      const held = dialledFrom.get(key) ?? new Set<number>()
-      held.add(sourcePort)
-      dialledFrom.set(key, held)
-    }
-    const letGo = (): void => {
-      if (sourcePort === undefined) return
-      const held = dialledFrom.get(key)
-      held?.delete(sourcePort)
-      if (held?.size === 0) dialledFrom.delete(key)
-    }
-    try {
-      const socket = await dial(key, opts, sourcePort, way)
-      if (sourcePort !== undefined) socket.closed.then(letGo, letGo)
-      return socket
-    } catch (error) {
-      letGo()
-      throw error
-    }
-  }
+    const localPort = requestedLocalPort(opts.localPort, 'net.connect')
 
-  async function dial (key: string, opts: ConnectOptions, sourcePort: number | undefined, way: CallWay | undefined): Promise<FailableTcpSocket> {
     // THE NARROWING. `current.patterns` is what the user granted; nothing
     // below ever reads `manifest.capabilities.net.tcp.connect`, which is what
     // the app DECLARED and may be far wider (open-questions.md A18). An empty
@@ -162,8 +128,6 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     // An integration on no route: each connection goes the way the system sends it. This machine is reached directly, and the system is not asked about it.
     const ownWay = route === undefined && ways?.carries(key) === true
     const leg = ownWay && !isLoopbackTarget(opts.host) ? ways?.leg(key, opts.host, opts.port) : undefined
-    // A connection through a route leaves from the route's own port: there is no local port of this computer to dial from.
-    if (viaRoute && sourcePort !== undefined) throw fail('unavailable', 'a connection through a route has no local port to dial from')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       // `checkConnect` calls `deps.resolve` internally and does not catch
@@ -180,6 +144,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // name goes to the route unresolved (policy/connect-routed.ts).
           const decision = await checkRoutedConnect(current.patterns, opts.host, opts.port)
           if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
+          if (localPort !== undefined) throw noPortOfItsOwn()
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
@@ -231,15 +196,15 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           if (held && (decoy === undefined || decoyAddresses.length === 0)) throw closedPortRefusal()
           const onThisComputer = reachesThisComputer(decision.addresses)
           const dialWith = deps.nodeWay?.applies(key) === true && !onThisComputer ? deps.nodeWay.dial : deps.dial
-          const straight = async (port: number, addresses: readonly string[], attempt: AbortSignal): Promise<DialedSocket> => sourcePort === undefined ? await dialWith(addresses, port, attempt) : await dialWith(addresses, port, attempt, sourcePort)
+          const straight = async (port: number, addresses: readonly string[], attempt: AbortSignal): Promise<DialedSocket> => localPort === undefined ? await dialWith(addresses, port, attempt) : await dialWith(addresses, port, attempt, localPort)
           const dialAt = async (port: number, addresses: readonly string[]): Promise<DialedSocket> => {
             if (standIn !== undefined) return await deps.dial(['127.0.0.1'], port, signal)
             if (leg === undefined || onThisComputer) return await straight(port, addresses, signal)
-            return await leg.dial(addresses, signal, async (some, attempt) => await straight(port, some, attempt), sourcePort !== undefined)
+            return await leg.dial(addresses, signal, async (some, attempt) => await straight(port, some, attempt), localPort !== undefined)
           }
           // A dial that fails answers in the words of every failed dial (`dialRefusal`): the address it tried is not for a page, which could not read it of a held port.
           try {
-            dialed = await dialAt(decoy ?? standIn ?? opts.port, decoy === undefined ? decision.addresses : decoyAddresses)
+            dialed = await dialFromPort({ listeners, leaving }, key, localPort, deps, async () => await dialAt(decoy ?? standIn ?? opts.port, decoy === undefined ? decision.addresses : decoyAddresses))
           } catch (error) {
             // A closed loopback port never leaves a connection unanswered: a dial of the port kept closed that gave up waiting means something took it and holds the connection, and its words name that port.
             if (decoy !== undefined && dialTimedOut(error)) {
@@ -307,13 +272,13 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   }
 
   /** `orivon.net.connectSecure` (ADR-0017) -- ./net-connect-secure.ts, sharing this file's state and `toFailableSocket`. */
-  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, ways })
+  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, ways })
 
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
-  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, sockets: udpSockets, ways })
+  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, sockets: udpSockets, onGrantsChanged, ways })
 
   /** `orivon.net.listen` and `listenSecure` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
-  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket, ways })
+  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, leaving, toFailableSocket, ways })
 
   /**
    * `orivon.net.lookup` (d-0030, narrowed by d-0031). Reads across

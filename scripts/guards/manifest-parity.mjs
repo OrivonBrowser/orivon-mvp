@@ -28,6 +28,8 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
 const BARE_CONTRACT_FILE = 'src/contracts/bare.ts'
+const DATAGRAM_CONTRACT_FILE = 'src/contracts/datagram.ts'
+const RESOURCES_CONTRACT_FILE = 'src/contracts/resources.ts'
 const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
 const NET_CONTRACT_FILE = 'src/contracts/manifest-net.ts'
 const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
@@ -84,12 +86,12 @@ export const PARITY_MAP = [
   { interfaceName: 'Capabilities', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CAPABILITIES_KEYS' },
   { interfaceName: 'NetCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'NET_KEYS', contractFile: NET_CONTRACT_FILE },
   { interfaceName: 'TcpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TCP_KEYS', contractFile: NET_CONTRACT_FILE },
-  { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS', contractFile: NET_CONTRACT_FILE },
+  { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS', contractFile: DATAGRAM_CONTRACT_FILE },
   { interfaceName: 'BindScopes', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'BIND_SCOPES_KEYS', contractFile: NET_CONTRACT_FILE },
   { interfaceName: 'HttpsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'HTTPS_KEYS', contractFile: NET_CONTRACT_FILE },
   { interfaceName: 'FsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'FS_KEYS' },
   { interfaceName: 'IdCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'ID_CAPABILITY_KEYS' },
-  { interfaceName: 'WebCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'WEB_CAPABILITY_KEYS' },
+  { interfaceName: 'WebCapability', loaderFile: 'src/loader/manifest/web.ts', arrayName: 'WEB_CAPABILITY_KEYS' },
   { interfaceName: 'EmbedCapability', loaderFile: 'src/loader/manifest/embed.ts', arrayName: 'EMBED_CAPABILITY_KEYS', contractFile: EMBED_CONTRACT_FILE },
   { interfaceName: 'MediaCapability', loaderFile: 'src/loader/manifest/media.ts', arrayName: 'MEDIA_CAPABILITY_KEYS' },
   { interfaceName: 'ClipboardCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CLIPBOARD_CAPABILITY_KEYS' },
@@ -107,6 +109,7 @@ export const PARITY_MAP = [
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
   { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },
+  { interfaceName: 'ResourcesCapability', loaderFile: 'src/loader/manifest/resources.ts', arrayName: 'RESOURCES_KEYS', contractFile: RESOURCES_CONTRACT_FILE },
   // The integration declarations live in their own file for the same reason.
   ...Object.entries(INTEGRATION_INTERFACES).map(([interfaceName, { arrayName, contractFile = INTEGRATIONS_CONTRACT_FILE }]) =>
     ({ interfaceName, loaderFile: INTEGRATIONS_LOADER_FILE, arrayName, contractFile })),

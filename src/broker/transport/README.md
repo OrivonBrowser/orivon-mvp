@@ -221,15 +221,14 @@ the person for an extension: a code it holds no group of resolves `null`.
 the whole control channel under plain Node. `ipc.ts` imports no `electron` value: [`ipc-subsystem.ts`](ipc-subsystem.ts)
 holds the production wiring (`brokerIpcSubsystem`, the real `MessageChannelMain`) and is the only file of the control channel's core that does; [`picker-dialog.ts`](picker-dialog.ts) is the OS picker's own `electron` file.
 
-**Three call-rate budgets, all provisional (A38)** ([`control-limiter.ts`](control-limiter.ts)).
+**Two call-rate budgets, both provisional (A38)** ([`control-limiter.ts`](control-limiter.ts)).
 The control bucket covers every call that names a host, a grant or a new resource, `fs.userSelected` (it shows a
-dialog) among them, and refuses at once. The handle-I/O budget, for calls on a handle the origin already holds, and the
-path budget, for calls that name a file of the app's own or in a picked folder, pace instead, because an error fails the
-app's write stream; the wait and the debt are bounded. Neither is an exemption: the in-flight cap bounds how many run
-at once, not how often, and `close` and the `net.*` handle calls do not run under it at all (T11b).
+dialog) among them, and refuses at once. The handle-I/O budget, for calls on a socket, a stream or a worker the origin
+already holds, paces instead; the wait and the debt are bounded. It is not an exemption: the in-flight cap bounds how
+many run at once, not how often, and `close` and the `net.*` handle calls do not run under it at all (T11b).
 
-Why each has its own, why a large thing is priced after the call and how the synchronous channel draws on the path
-budget: [`DESIGN.md`](DESIGN.md).
+**A file call has no rate** ([`file-calls.ts`](file-calls.ts)): the page holds its calls back until a turn is free, and
+the broker keeps a line of its own, bounded by bytes. Why: [`DESIGN.md`](DESIGN.md).
 
 **An unknown `net.connectSecure` option is refused, not dropped**
 ([`secure-connect-params.ts`](secure-connect-params.ts)): an option an app believes it set must

@@ -22,8 +22,11 @@ export interface SocketDescriptor {
   readonly tls?: SecureHandshake | AcceptedHandshake
 }
 
-/** The three operations on a socket the broker holds: one request to the channel the socket's page speaks on. */
-export type SocketControl = (method: 'net.close' | 'net.setNoDelay' | 'net.setKeepAlive', payload: unknown) => Promise<unknown>
+/** The operations on a socket the broker holds: one request to the channel the socket's page speaks on. The `net.udp*` ones are a datagram socket's (./bind-bridge-result.ts). */
+export type SocketControl = (
+  method: 'net.close' | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.udpJoinGroup' | 'net.udpLeaveGroup' | 'net.udpMulticastInterface' | 'net.udpMulticastLoopback',
+  payload: unknown
+) => Promise<unknown>
 
 /** `descriptor`'s socket over its delivered `port`, with `control` carrying close, setNoDelay and setKeepAlive. */
 export function buildSocketBridge (descriptor: SocketDescriptor, port: PortLike, control: SocketControl): MainWorldSocketBridge {

@@ -32,11 +32,12 @@ export function requestedFamily (family: unknown, method: string): IpFamily {
 }
 
 /**
- * `family` as the trailing arguments of the injected bind or listen: none for
- * IPv4, which they take as their default, else the family and `ownsIpv4`, the
+ * `family` and a chosen address as the trailing arguments of the injected bind or listen: none for
+ * IPv4 with no address, which they take as their default, else the family and `ownsIpv4`, the
  * scope at which the origin itself holds a port on IPv4.
  */
-export function familyArgument (family: IpFamily, ownsIpv4: (port: number) => BindScope | undefined): [family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined] {
+export function familyArgument (family: IpFamily, ownsIpv4: (port: number) => BindScope | undefined, address?: string): [family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string] {
+  if (address !== undefined) return [family, ownsIpv4, address]
   return family === 'ipv4' ? [] : [family, ownsIpv4]
 }
 
@@ -71,14 +72,16 @@ export function listenedByOthers (listeners: ListenerRegistry, key: string): Rea
  * really holds at this moment (the broker's record of listeners). A port an integration's declaration lists, and nothing has opened, is taken by none of these: a declaration holds nothing for a bind.
  * The sets are read once, when the adapter asks first, and each port it tries is answered from that read, for a check that has a `snapshot`; a bind that changes mid-pick is caught by `landedOnTaken`,
  * which reads live. A check with no `snapshot` is read for each port. Nothing when no check is given and no other principal listens: the adapter is given no list.
+ * `leaving` is the record of the ports connections leave from (./chosen-endpoint.ts), for a TCP bind: the system may let a listener sit beside such a connection.
  */
-export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, key: string): TakenPort | undefined {
+export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, key: string, leaving?: ListenerRegistry): TakenPort | undefined {
   const held = bindCheckOf(deps)
-  if (held === undefined && listenedByOthers(listeners, key).size === 0) return undefined
+  const heldByOthers = (): ReadonlySet<number> => new Set([...listenedByOthers(listeners, key), ...(leaving === undefined ? [] : listenedByOthers(leaving, key))])
+  if (held === undefined && heldByOthers().size === 0) return undefined
   let others: ReadonlySet<number> | undefined
   let own: ((port: number) => boolean) | undefined
   return (port) => {
-    if ((others ??= listenedByOthers(listeners, key)).has(port)) return true
+    if ((others ??= heldByOthers()).has(port)) return true
     if (held === undefined) return false
     if (held.snapshot === undefined) return held(port, key) === true
     return (own ??= held.snapshot(key))(port) === true
@@ -86,8 +89,8 @@ export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, 
 }
 
 /** Whether a bind by `key` landed on a port taken for it, read live: a port Orivon's own listeners or the closed port hold, or another principal's listener holds. The landing check of `takenPorts`. */
-export function landedOnTaken (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, port: number, key: string): boolean {
-  return bindCheckOf(deps)?.(port, key) === true || listenedByOthers(listeners, key).has(port)
+export function landedOnTaken (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, port: number, key: string, leaving?: ListenerRegistry): boolean {
+  return bindCheckOf(deps)?.(port, key) === true || listenedByOthers(listeners, key).has(port) || (leaving !== undefined && listenedByOthers(leaving, key).has(port))
 }
 
 /**

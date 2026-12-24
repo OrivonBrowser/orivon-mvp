@@ -2,11 +2,11 @@
 // need a look at objects the adapters keep to themselves (the `tls.Server` and the bound `net.Server`), so each is
 // recorded as it is created by wrapping the real constructor: the real server and real handshakes are still what run.
 
-import { connect as netConnect } from 'node:net'
-import type { Server as NetServer } from 'node:net'
+import { connect as netConnect, createServer as createTcpServer } from 'node:net'
+import type { AddressInfo, Server as NetServer, Socket } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import type { Server as TlsServer } from 'node:tls'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { generateClientCertFixture, generateTlsFixture } from './tls-adapter.test-helpers.js'
 import type { ClientCertFixture, TlsFixture } from './tls-adapter.test-helpers.js'
 import type { ListenedServer } from '../../broker-contracts.js'
@@ -175,13 +175,23 @@ describe('closing a listener whose server failed still closes its port', () => {
 })
 
 describe('a dial opens its bundle once, however many addresses it tries', () => {
+  /** A server that takes connections and says nothing, until it has `count` of them and drops them all: each attempt is still at its handshake when the next one starts. */
+  async function silent (count: number): Promise<number> {
+    const held: Socket[] = []
+    const server = createTcpServer((socket) => {
+      socket.on('error', () => {})
+      held.push(socket)
+      if (held.length === count) for (const one of held) one.destroy()
+    })
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    onTestFinished(() => { server.close() })
+    return (server.address() as AddressInfo).port
+  }
+
   it('hands every attempt the one context, and none of them the bundle or its passphrase to open again', async () => {
     const dial = createDialTls()
-    // Nothing listens on port 1: each address is refused, so the dial tries them all.
-    const error = await dial({ host: 'bundle.example', port: 1, addresses: ['127.0.0.1', '127.0.0.2', '127.0.0.3'] }, { pfx: clients.pfx, passphrase: clients.passphrase }, never)
-      .then(() => undefined, (rejected: unknown) => rejected)
+    await expect(dial({ host: 'bundle.example', port: await silent(3), addresses: ['127.0.0.1', '127.0.0.1', '127.0.0.1'] }, { pfx: clients.pfx, passphrase: clients.passphrase }, never)).rejects.toBeDefined()
 
-    expect(error).toMatchObject({ code: 'ECONNREFUSED' })
     expect(made.connects.length, 'every address was tried').toBe(3)
     const contexts = new Set(made.connects.map((options) => options.secureContext))
     expect(contexts.size).toBe(1)
@@ -194,7 +204,7 @@ describe('a dial opens its bundle once, however many addresses it tries', () => 
 
   it('passes plain PEM credentials as they are, since opening them costs no derivation', async () => {
     const dial = createDialTls()
-    await dial({ host: 'pem.example', port: 1, addresses: ['127.0.0.1'] }, { cert: clients.cert, key: clients.key }, never).catch(() => undefined)
+    await dial({ host: 'pem.example', port: await silent(1), addresses: ['127.0.0.1'] }, { cert: clients.cert, key: clients.key }, never).catch(() => undefined)
 
     expect(made.connects).toHaveLength(1)
     expect(made.connects[0]).toMatchObject({ cert: clients.cert, key: clients.key })

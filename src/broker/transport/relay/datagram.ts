@@ -39,7 +39,7 @@ export interface DatagramRelay {
 export function createDatagramRelay (options: DatagramRelayOptions): DatagramRelay {
   const { origin, socket, port, registry, inboundWindow, inboundWindowBytes, outboundWindow } = options
 
-  registry.register(origin, socket.id, { kind: 'udp', close: socket.close })
+  registry.register(origin, socket.id, { kind: 'udp', close: socket.close, multicast: socket })
 
   let released = false
   function cleanup (): void {

@@ -5,6 +5,7 @@
 import type { Socket } from 'node:net'
 import type { LookupAddress } from '../../contracts/index.js'
 import { refuseUnopenableCredentials } from '../adapters/tls-adapter.js'
+import { noPortOfItsOwn } from '../capabilities/chosen-endpoint.js'
 import type { BoundUdpSocket, DialedSecureSocket, DialedSocket, DialSecure, SecureDialOptions, SecureDialTarget } from '../broker-contracts.js'
 import { fail } from '../errors.js'
 import { isPublicUnicast } from '../policy/address.js'
@@ -226,7 +227,7 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
       for (const [at, address] of tried.slice(0, MAX_ADDRESSES).entries()) {
         const way = ways[at]
         if (way === undefined || way.kind === 'refused' || (way.kind === 'proxies' && !isPublicUnicast(address))) continue
-        if (way.kind === 'proxies' && fromPort) throw fail('unavailable', 'a connection through the system\'s proxy has no local port to dial from')
+        if (way.kind === 'proxies' && fromPort) throw noPortOfItsOwn()
         try {
           return way.kind === 'direct' ? await straight([address], overall) : await proxied(way, address, overall)
         } catch (error) {
@@ -261,7 +262,7 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
           const dialed = await dialSecureThroughRoute({ provider: { connect: async (_host, _port, one) => await socketVia(way, address, one) } }, target, options, attempt, ADDRESS_MS)
           // The address that was checked, which a grant that narrows is judged by, not the name the handshake was for.
           return { ...dialed, remoteAddress: address }
-        }, false)
+        }, target.localPort !== undefined)
       }, async (dialed) => { await dialed.destroy('aborted') }),
       dialSecureByName: async (target, options, signal) => await under(signal, async (both) => {
         const way = await wayOfName(target.host)

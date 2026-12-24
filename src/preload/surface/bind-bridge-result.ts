@@ -2,6 +2,7 @@
 // `buildServer` and `buildUdpSocket` turn into a TcpServer and a UdpSocket. Shared by a page's `orivon.net` (./net.ts) and a sealed
 // integration host's `orivonIntegration.net` (../integration-host-net.ts), which differ only in the channel `net.close` and the bind
 // requests travel on, as ./socket-bridge-result.ts is shared for a connected socket.
+import type { GroupOptions } from '../../contracts/index.js'
 import { createDatagramPort } from '../ports/datagram.js'
 import { createServerPort } from '../ports/server.js'
 import type { AcceptedConnection } from '../ports/server.js'
@@ -25,23 +26,30 @@ export interface TcpServerDescriptor {
 }
 
 /**
- * What `net.udpBind` and `net.listen` send: the app's argument, without a `scope` or `family` key it left undefined, so the broker's own
+ * What `net.udpBind` and `net.listen` send: the app's argument, without a `scope`, `family` or `address` key it left undefined, so the broker's own
  * default applies to an omitted one. Whatever else the app passed, including something that is not an object at all, is forwarded as it is: the
  * broker refuses a bad argument or a scope that is neither 'local' nor 'network' as 'invalid'.
  */
 export function bindPayload (opts: unknown): unknown {
   if (typeof opts !== 'object' || opts === null) return opts
-  return Object.fromEntries(Object.entries(opts).filter(([key, value]) => (key !== 'scope' && key !== 'family') || value !== undefined))
+  return Object.fromEntries(Object.entries(opts).filter(([key, value]) => (key !== 'scope' && key !== 'family' && key !== 'address') || value !== undefined))
 }
 
-/** `descriptor`'s datagram socket over its delivered `port`, with `control` carrying its close. */
+/** `descriptor`'s datagram socket over its delivered `port`, with `control` carrying its close and its multicast calls. */
 export function buildUdpBridge (descriptor: UdpSocketDescriptor, port: PortLike, control: SocketControl): MainWorldUdpBridge {
   const datagramPort = createDatagramPort({ handleId: descriptor.id, port })
+  const group = async (method: 'net.udpJoinGroup' | 'net.udpLeaveGroup', address: string, options: GroupOptions | undefined): Promise<void> => {
+    await control(method, { id: descriptor.id, group: address, address: options?.address, source: options?.source })
+  }
 
   return {
     id: descriptor.id,
     localAddress: descriptor.localAddress,
     localPort: descriptor.localPort,
+    joinGroup: async (address, options) => { await group('net.udpJoinGroup', address, options) },
+    leaveGroup: async (address, options) => { await group('net.udpLeaveGroup', address, options) },
+    setMulticastInterface: async (address) => { await control('net.udpMulticastInterface', { id: descriptor.id, address }) },
+    setMulticastLoopback: async (on) => { await control('net.udpMulticastLoopback', { id: descriptor.id, on }) },
     onDatagram: datagramPort.onDatagram,
     onDatagrams: datagramPort.onDatagrams,
     onReadEnd: datagramPort.onReadEnd,

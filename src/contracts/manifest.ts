@@ -15,41 +15,19 @@
 // user action (capability-api.md's 2026-09-03 correction).
 
 import type { BareCapability } from './bare.js'
+import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
 import type { EmbedCapability } from './embed.js'
 import type { Integration, IntegrationWidget } from './integrations.js'
 import type { StandardCode } from './standards.js'
 import type { NetCapability, Pattern } from './manifest-net.js'
+import type { ResourcesCapability } from './resources.js'
 
 // The network declarations live in their own file, because this one is at the source-size limit.
 export type { NetCapability, TcpCapability, UdpCapability, BindScopes, HttpsCapability, Pattern } from './manifest-net.js'
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
-
-/**
- * Whether this app's code copes with holding only part of the capabilities it
- * declares. The person chooses either way: the install question has one switch
- * per capability for every app. See `Manifest.consentGranularity`, which is
- * where the default-when-absent and the reason the app (not Orivon) declares it
- * are argued.
- */
-export type ConsentGranularity =
-  /**
-   * The app asked for its capabilities together, and its code may break
-   * without one of them. The install question and the key popup warn that
-   * turning one off may break it, and a person can still keep a subset, so
-   * the app can run holding part of what it declared. It finds out what it
-   * holds from `orivon.app.grants()`.
-   */
-  | 'all-or-nothing'
-  /**
-   * Each declared capability is its own decision, and the app handles a
-   * refused one: no warning shows when a switch is off. The app finds out
-   * what it actually got from `orivon.app.grants()`, which may report less
-   * than its manifest declared.
-   */
-  | 'per-capability'
 
 export interface Manifest {
   /** 0 means UNSTABLE: breaking changes are permitted until it reaches 1. */
@@ -237,6 +215,11 @@ export interface Capabilities {
    */
   readonly native?: NativeCapability
   /**
+   * How much of this computer the app needs above what any site may use
+   * without asking. See `ResourcesCapability`.
+   */
+  readonly resources?: ResourcesCapability
+  /**
    * Schemes the shell may route to this app, e.g. `["magnet"]`, delivered to
    * `orivon.app.onOpenUrl`. Declaration alone never wins the default: the
    * person chooses, per scheme, which app a link opens in. `http`, `https`,
@@ -386,6 +369,8 @@ export type CapabilityKind =
   /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'udp.bind.network'
   | 'udp.send'
+  /** Multicast and broadcast on the local network (`UdpCapability.discovery`); no patterns. */
+  | 'udp.discovery'
   | 'https.connect'
   | 'fs'
   | 'id'
@@ -408,3 +393,5 @@ export type CapabilityKind =
   | 'native.run'
   /** `orivon.bare.run` (provisional); no patterns. See `bare.ts`. */
   | 'bare.worker'
+  /** More of this computer than the safe values; its patterns are `ResourcesCapability`'s members above them. */
+  | 'resources'

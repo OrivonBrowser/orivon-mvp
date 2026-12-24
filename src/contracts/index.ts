@@ -28,6 +28,8 @@ export type {
   PeerCertificate,
   TcpServer,
   UdpSocket,
+  UdpMulticast,
+  GroupOptions,
   Datagram,
   SendRefusal,
   LookupAddress,
@@ -65,7 +67,6 @@ export type {
   CapabilityKind,
   NativeCapability,
   NativeProgram,
-  ConsentGranularity,
   PackageInfo,
   Pattern
 } from './manifest.js'
@@ -132,6 +133,8 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   IpFamily,
+  ListenAddress,
+  OutgoingPort,
   ResolveOptions,
   DnsRecord,
   DnsRecordType,
@@ -211,6 +214,8 @@ export type { OrivonNative, NativeConnection, OrivonAgentPanel } from './integra
 export type { OrivonBare, BarePaths, BareExit, BareWorker, BareCapability, BareWorkerCapability } from './bare.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
+export type { ResourcesCapability } from './resources.js'
+export type { ConsentGranularity } from './consent.js'
 
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'

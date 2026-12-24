@@ -22,6 +22,7 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'udp.bind.local': 'Receive data from other programs on this device',
   'udp.bind.network': 'Receive data',
   'udp.send': 'Send data to computers',
+  'udp.discovery': 'Find and talk to other devices on your local network',
   'https.connect': 'Connect to sites',
   fs: 'Store files in a private folder for this site on this device',
   id: 'Create a digital identity for you to use with this site',
@@ -37,6 +38,7 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'integrations.list': 'See which integrations you have installed',
   'install.id': 'Recognise this computer on this site',
   'devices.hid': 'Use devices you approve',
+  resources: 'Use a lot of this computer',
   'native.run': 'Run programs on this computer',
   'bare.worker': 'Run a program on your computer with everything you can do on it'
 }

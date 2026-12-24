@@ -80,7 +80,7 @@ describe('udp.send for a routed app', () => {
     expect(deps.proxyConfigured).not.toHaveBeenCalled()
   })
 
-  it('sends nothing that waited for the route to open once `udp.send` was withdrawn', async () => {
+  it('sends nothing that waited for the route to open once udp.send is withdrawn', async () => {
     const udp = fakeUdp()
     let open: (() => void) | undefined
     const { route } = recordedRoute({ udp: async () => { await new Promise<void>((resolve) => { open = resolve }); return udp } })
@@ -287,5 +287,26 @@ describe('listen and udp.bind for a routed app', () => {
 
     expect(listen).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'network', undefined)
     await server.close()
+  })
+})
+
+describe('udp.send for an app that is not routed', () => {
+  it('sends nothing that waited for a name once udp.send is withdrawn', async () => {
+    const rawSend = vi.fn(async () => ({ sent: true } as const))
+    let answer: ((addresses: readonly string[]) => void) | undefined
+    const broker = createBroker(baseDeps({
+      bind: async () => okUdpSocket({ send: rawSend }),
+      resolve: async () => await new Promise<readonly string[]>((resolve) => { answer = resolve })
+    }))
+    const socket = await boundSocket(broker)
+    const grant = await broker.grant(APP, 'udp.send', SEND)
+    const waiting = socket.send(datagramTo('peer.example', 6881))
+    await vi.waitFor(() => { expect(answer).toBeDefined() })
+
+    await broker.revoke(APP, grant.id)
+    answer?.(['93.184.216.34'])
+
+    expect(await waiting).toEqual({ sent: false, code: 'denied' })
+    expect(rawSend).not.toHaveBeenCalled()
   })
 })

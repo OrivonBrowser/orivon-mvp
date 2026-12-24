@@ -21,7 +21,7 @@ import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { MakeCodeStream, StreamSource } from './main-world-code-stream.js'
 import type { DirectoryEntry, FileStat, FolderChange, LookupAddress, SecureHandshake, SendRefusal, UdpSocket } from '../../contracts/handles.js'
 import type { BareWorkerBridge } from '../ports/bare-worker.js'
-import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BarePaths, BindScope, CapabilityRequest, GroupOptions, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { MarkResult } from '../../contracts/mark.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -214,6 +214,11 @@ export interface MainWorldUdpBridge {
   /** `count` outbound datagrams in one buffer, within the window `onSettled` gives back. */
   readonly sendMany: (data: Uint8Array, peers: readonly string[], count: number) => void
   readonly onSettled: (cb: (count: number) => void) => void
+  /** `UdpMulticast` (contracts/datagram.ts), one control-channel call each. */
+  readonly joinGroup: (group: string, options?: GroupOptions) => Promise<void>
+  readonly leaveGroup: (group: string, options?: GroupOptions) => Promise<void>
+  readonly setMulticastInterface: (address: string) => Promise<void>
+  readonly setMulticastLoopback: (on: boolean) => Promise<void>
   readonly closed: Promise<void>
   readonly close: () => Promise<void>
 }
@@ -279,6 +284,8 @@ export type MainWorldBareWorkerBridge = BareWorkerBridge
 export interface MainWorldBridge {
   appManifest: () => Promise<unknown>
   appGrants: () => Promise<unknown>
+  /** `LIMITS.undeclaredResources`: a value, since the page world imports nothing. */
+  undeclaredResources?: Readonly<Record<string, number>>
   appRequestGrant: (request: CapabilityRequest) => Promise<boolean>
   /** Registers a page's listener in the isolated world, which runs the poll for links (./open-url.ts); returns the removal. */
   appOnOpenUrl: (listener: (url: string) => void) => () => void
@@ -350,7 +357,7 @@ export interface MainWorldBridge {
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-sockets.ts`'s `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
-  netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
+  netUdpBind: (opts: { port: number, scope?: BindScope, reuseAddress?: true }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   /** `orivon.use`: the answer of `use.request`, one entry per code asked. `installOrivon` builds the handles; nothing in the answer is trusted until it has checked the names. */
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<MainWorldCodeSpec | null>>

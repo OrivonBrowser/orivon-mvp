@@ -16,16 +16,14 @@
 // `confineForOrigin` itself rather than a second implementation of it.
 //
 // TESTABLE WITHOUT ELECTRON, same reason and same shape as
-// ./ipc.ts's handleControlRequest: `SyncControlEvent`, `SyncFsPolicy` and
-// `ControlLimiter` are all structural.
+// ./ipc.ts's handleControlRequest: `SyncControlEvent` and `SyncFsPolicy` are
+// structural.
 
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import type { SenderFrameLike } from '../policy/origin.js'
 import { mapIoError } from '../io-errors.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { BrokerFsSyncMethods } from '../fs-contracts.js'
-import type { ControlLimiter } from './control-limiter.js'
-import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 import { toFailureResponse } from './response-envelope.js'
 
 export interface SyncControlEvent {
@@ -137,15 +135,14 @@ const NO_ID = ''
  * beyond what `policy` performs.
  *
  * Checks run in the same order `handleControlRequest` uses for parity: no
- * authenticated origin, then the rate limit (the path-call budget CONTROL_CHANNEL
- * draws on, via the same `limiter` instance, so this path cannot be used to dodge it),
- * then payload shape, then the policy decision itself.
+ * authenticated origin, then payload shape, then the policy decision itself.
+ * A file call has no rate on either channel, and this one blocks the page that
+ * sends it until it is answered, so it has one call at a time.
  */
 export function handleSyncFsRequest (
   policy: SyncFsPolicy,
   event: SyncControlEvent,
   payload: unknown,
-  limiter?: ControlLimiter,
   attributed?: (sender: unknown, origin: string) => boolean
 ): ResponseEnvelope<unknown> {
   const origin = callerKeyFromSenderFrame(event.senderFrame)
@@ -159,18 +156,12 @@ export function handleSyncFsRequest (
     return { id: NO_ID, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
 
-  // Every op here is a path call, so it draws on that budget, without waiting: the renderer is blocked until this returns.
-  if (limiter !== undefined && !(limiter.tryPathIo?.(origin) ?? limiter.tryConsume(origin))) {
-    return { id: NO_ID, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
-  }
-
   if (!isSyncFsRequest(payload)) {
     return { id: NO_ID, ok: false, code: 'invalid', message: 'the synchronous fs channel requires { op, args } with a known op' }
   }
 
   try {
     const result = runOp(policy, origin, payload)
-    limiter?.chargePathIo?.(origin, `fs.${payload.op}`, { data: payload.args[1] }, result)
     return { id: NO_ID, ok: true, result }
   } catch (error) {
     return toFailureResponse(NO_ID, error)

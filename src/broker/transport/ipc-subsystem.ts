@@ -212,6 +212,6 @@ export const brokerIpcSubsystem: Subsystem = {
     // just wired, so a grant issued through any route (the app loader's
     // permission prompt later, src/main/dev-grant.ts's hook today) is live
     // for this channel the instant it lands on that one instance.
-    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), limiter, ctx.senderAttributed)
+    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), ctx.senderAttributed)
   }
 }

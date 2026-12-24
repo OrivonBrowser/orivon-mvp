@@ -2,9 +2,9 @@
 
 **What lives here.** `manifest.ts` (parses and validates `/.well-known/orivon.json`) and
 `capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar, and `otherDomains`, a list of hosts held to it), `support.ts` (`support.issues`, one https URL),
-`address-patterns.ts` (the port range and host:port grammars of `net`), `embed.ts` (`capabilities.web.embed`), `media.ts` (`capabilities.media`), `presence-capabilities.ts`
+`address-patterns.ts` (the port range and host:port grammars of `net`), `web.ts` (`capabilities.web`), `embed.ts` (its `embed`), `media.ts` (`capabilities.media`), `resources.ts` (`capabilities.resources`), `presence-capabilities.ts`
 (`capabilities.secrets`, `trust` and `fetch`, each declared by presence) and `bare.ts` (`capabilities.bare`, provisional: a Pear desktop app's worker pack and entries),
-the last four split out of it under Rule 2, `app-flags.ts` (`consentGranularity` and `crossOriginIsolated`) and `package-info.ts` (`package`, the block that describes the origin's package). The three integration fields are `integrations.ts` (the common members, the Account type and
+the last six split out of it under Rule 2, `app-flags.ts` (`consentGranularity` and `crossOriginIsolated`) and `package-info.ts` (`package`, the block that describes the origin's package). The three integration fields are `integrations.ts` (the common members, the Account type and
 `declarationHashOf`), `integration-types.ts` (the other seventeen types), `crypto-members.ts` (the doors, the assets and the sends of a Crypto), `quiet-door.ts` (what a door answers a site that holds nothing), `integration-values.ts` (the value checks they
 share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `standards.ts` and `widgets.ts`. `capabilities.clipboard` is still refused: it has no app door.
 

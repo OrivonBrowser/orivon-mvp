@@ -9,7 +9,7 @@ import { runCommand } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
+import { html, launchShell, startServer, visitWithoutPage } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -36,6 +36,39 @@ async function serve (): Promise<string> {
   return server.origin
 }
 
+/** The shell, with the driver kept from answering any page's dialog: Electron answers beforeunload itself. */
+async function launch (options?: Parameters<typeof launchShell>[0]): ReturnType<typeof launchShell> {
+  const shell = await launchShell(options)
+  shell.app.context().on('dialog', () => {})
+  return shell
+}
+
+// The pages are driven from the main process, never through the driver's own page: on macOS it sometimes never attaches the
+// page of a later tab (test/README.md, Known risk).
+async function evaluateIn (app: ElectronApplication, url: string, code: string): Promise<unknown> {
+  return await app.evaluate(async ({ webContents }, [target, script]) => {
+    const wc = webContents.getAllWebContents().find((one) => one.getURL() === target)
+    if (wc === undefined) throw new Error(`no page at ${target as string}`)
+    return await wc.mainFrame.executeJavaScript(script as string) as unknown
+  }, [url, code] as const)
+}
+/** A press at the point `at` (JavaScript read in the page) answers, as input the browser routes itself, into a frame too. */
+async function pressAt (app: ElectronApplication, url: string, at = '({ x: 5, y: 5 })'): Promise<void> {
+  const point = await evaluateIn(app, url, at) as { x: number, y: number }
+  await app.evaluate(async ({ webContents }, [target, where]) => {
+    const wc = webContents.getAllWebContents().find((one) => one.getURL() === target)
+    if (wc === undefined) throw new Error(`no page at ${target}`)
+    wc.debugger.attach()
+    try {
+      for (const type of ['mousePressed', 'mouseReleased']) await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type, ...where, button: 'left', clickCount: 1 })
+    } finally {
+      wc.debugger.detach()
+    }
+  }, [url, point] as const)
+}
+const IN_FRAME = `(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return { x: r.x + 40, y: r.y + 30 } })()`
+const showing = async (app: ElectronApplication, url: string): Promise<boolean> => await waitFor(async () => await app.evaluate(({ webContents }, target) => webContents.getAllWebContents().some((one) => one.getURL() === target), url))
+
 interface Shell { newTab: () => void, closeTab: (id: string) => void }
 const newTab = async (chrome: Page): Promise<void> => {
   const before = (await tabIds(chrome)).length
@@ -43,12 +76,11 @@ const newTab = async (chrome: Page): Promise<void> => {
   expect(await waitFor(async () => (await tabIds(chrome)).length === before + 1)).toBe(true)
 }
 /** A new tab on `url`, pressed into unless told not to; answers its id. */
-async function open (app: ElectronApplication, chrome: Page, url: string, press = true): Promise<{ id: string, view: Page }> {
+async function open (app: ElectronApplication, chrome: Page, url: string, press = true): Promise<{ id: string, url: string }> {
   await newTab(chrome)
-  const view = await visit(app, chrome, url)
-  view.on('dialog', () => {}) // Electron answers beforeunload itself; stop the driver answering it too.
-  if (press) await view.click('body', { position: { x: 5, y: 5 } })
-  return { id: (await tabIds(chrome)).at(-1) as string, view }
+  await visitWithoutPage(app, chrome, url)
+  if (press) await pressAt(app, url)
+  return { id: (await tabIds(chrome)).at(-1) as string, url }
 }
 const closeButton = async (chrome: Page, id: string): Promise<void> => { await chrome.click(`[data-id="${id}"] .close`) }
 const gone = async (chrome: Page, id: string): Promise<boolean> => await waitFor(async () => !(await tabIds(chrome)).includes(id))
@@ -66,7 +98,7 @@ async function still (chrome: Page, id: string): Promise<boolean> {
 
 it('[app:close-asks-before-losing-work] asks before closing a tab with unsaved work, and only then', async () => {
   const origin = await serve()
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launch()
   try {
     await stubNativeDialogs(app)
     // Nobody pressed into it: it closes, whatever its handler says.
@@ -98,7 +130,7 @@ it('[app:close-asks-before-losing-work] asks before closing a tab with unsaved w
     await delay(ABSENCE_SETTLE_MS)
     expect(await questionGone(app)).toBe(true) // No second question was stacked.
     expect(await still(chrome, editor.id)).toBe(true)
-    expect(await editor.view.evaluate(() => document.title)).toBe('editor')
+    expect(await evaluateIn(app, editor.url, 'document.title')).toBe('editor')
 
     await closeButton(chrome, editor.id)
     await answer(app, 'Leave')
@@ -106,11 +138,11 @@ it('[app:close-asks-before-losing-work] asks before closing a tab with unsaved w
 
     // The closed tab comes back with its address: it was written down while its page was still there.
     await runCommand(chrome, 'tab.reopen')
-    expect(await waitFor(() => app.windows().some((view) => view.url() === `${origin}/editor`))).toBe(true)
+    expect(await showing(app, `${origin}/editor`)).toBe(true)
 
     // Work typed into a frame holds the tab too.
     const framed = await open(app, chrome, `${origin}/framed`, false)
-    await framed.view.frameLocator('iframe').locator('body').click({ position: { x: 5, y: 5 } })
+    await pressAt(app, framed.url, IN_FRAME)
     await closeButton(chrome, framed.id)
     await answer(app, 'Leave')
     expect(await gone(chrome, framed.id)).toBe(true)
@@ -124,7 +156,7 @@ it('[app:close-asks-before-losing-work] asks before closing a tab with unsaved w
 
 it('closes the tabs that do not object and asks about each that does, one after another', async () => {
   const origin = await serve()
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launch()
   try {
     const first = (await tabIds(chrome))[0] as string
     const one = await open(app, chrome, `${origin}/editor?one`)
@@ -150,12 +182,12 @@ it('closes the tabs that do not object and asks about each that does, one after 
 
 it('asks before the window or the browser closes, loses nothing on "Stay", and keeps the tabs for the next start', async () => {
   const origin = await serve()
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launch()
   let profile = ''
   try {
     profile = await app.evaluate(({ app }) => app.getPath('userData'))
     const free = await open(app, chrome, `${origin}/plain`)
-    await free.view.evaluate(() => { (window as unknown as { kept: boolean }).kept = true })
+    await evaluateIn(app, free.url, 'window.kept = true')
     const editor = await open(app, chrome, `${origin}/editor`)
     await chrome.click(`[data-id="${free.id}"]`)
 
@@ -164,12 +196,12 @@ it('asks before the window or the browser closes, loses nothing on "Stay", and k
     expect(await inFront(chrome)).toBe(editor.id)
     await answer(app, 'Stay')
     expect(await still(chrome, free.id)).toBe(true)
-    expect(await free.view.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true)
+    expect(await evaluateIn(app, free.url, 'window.kept')).toBe(true)
 
     await runCommand(chrome, 'app.quit')
     await answer(app, 'Stay')
     expect(await still(chrome, editor.id)).toBe(true)
-    expect(await free.view.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true)
+    expect(await evaluateIn(app, free.url, 'window.kept')).toBe(true)
 
     // Asked again, and this time let go: the process ends, with both tabs in the saved session.
     const ended = new Promise<void>((resolve) => { app.process().once('exit', () => { resolve() }) })
@@ -188,7 +220,7 @@ it('asks before the window or the browser closes, loses nothing on "Stay", and k
 
 it.skipIf(process.platform === 'win32')('ends on a termination signal without asking', async () => {
   const origin = await serve()
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launch()
   try {
     await open(app, chrome, `${origin}/editor`)
     const ended = new Promise<void>((resolve) => { app.process().once('exit', () => { resolve() }) })
@@ -228,7 +260,7 @@ async function pressInFrame (app: ElectronApplication, url: string): Promise<boo
 
 it('[app:close-asks-before-losing-work] counts a press inside a frame from another site, for the page and for the frame', async () => {
   // The frame is served as `localhost`, another site than the page's 127.0.0.1, so it gets a process of its own.
-  const { app, chrome } = await launchShell({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] })
+  const { app, chrome } = await launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] })
   try {
     await stubNativeDialogs(app)
     // Keys typed there with no press count too (`before-input-event`), which only a real keyboard can show.
@@ -238,13 +270,13 @@ it('[app:close-asks-before-losing-work] counts a press inside a frame from anoth
     ] as const
     for (const [name, url] of cases) {
       const tab = await open(app, chrome, url, false)
-      await tab.view.waitForSelector('iframe')
       // The frame is a document of its own process: wait until it has drawn its field.
       expect(await waitFor(async () => await app.evaluate(async ({ webContents }, target) => {
         const frame = webContents.getAllWebContents().find((one) => one.getURL() === target)?.mainFrame.framesInSubtree[1]
         return await frame?.executeJavaScript(`document.getElementById('i') !== null && document.readyState === 'complete'`) === true
       }, url)), name).toBe(true)
-      expect(await pressInFrame(app, url), name).toBe(true)
+      // A frame just drawn may not be hit yet (seen on Windows): pressed until its field has the focus.
+      expect(await waitFor(async () => await pressInFrame(app, url)), name).toBe(true)
       await closeButton(chrome, tab.id)
       expect(await questionText(app), name).toBe('Leave this page?')
       await answer(app, 'Leave')
@@ -262,11 +294,11 @@ it('[app:close-asks-before-losing-work] counts a press inside a frame from anoth
 
 it('asks one question when the window closes over a navigation\'s own, and can be asked again after "Stay" without the page gathering handlers', async () => {
   const origin = await serve()
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launch()
   try {
     await stubNativeDialogs(app)
     const editor = await open(app, chrome, `${origin}/editor`)
-    await editor.view.evaluate(() => { location.href = '/plain' })
+    await evaluateIn(app, editor.url, "setTimeout(() => { location.href = '/plain' })")
     expect(await questionText(app)).toBe('Leave this page?')
     await runCommand(chrome, 'window.close')
     await answer(app, 'Stay')
@@ -289,7 +321,7 @@ it('asks one question when the window closes over a navigation\'s own, and can b
       } finally {
         wc.debugger.detach()
       }
-    }, editor.view.url())
+    }, editor.url)
     expect(handlers).toBe(1) // The page's own; nothing Orivon added stays behind.
   } finally {
     await closeElectron(app)
@@ -303,16 +335,15 @@ it('asks a page that is still loading, as it asks one that has loaded', async ()
     html(response, `${page('loading', GUARD)}<img src="/never">`)
   })
   servers.push(server)
-  const { app, chrome } = await launchShell()
+  const { app, chrome } = await launch()
   try {
     await stubNativeDialogs(app)
     await newTab(chrome)
     await clickAddressBarRetrying(chrome, `${server.origin}/`)
-    expect(await waitFor(() => app.windows().some((one) => one.url() === `${server.origin}/`))).toBe(true)
-    const view = app.windows().find((one) => one.url() === `${server.origin}/`) as Page
-    view.on('dialog', () => {})
-    await view.waitForSelector('img', { state: 'attached' })
-    await view.click('body', { position: { x: 5, y: 5 } })
+    const url = `${server.origin}/`
+    expect(await showing(app, url)).toBe(true)
+    expect(await waitFor(async () => await evaluateIn(app, url, "document.querySelector('img') !== null") === true)).toBe(true)
+    await pressAt(app, url)
     const id = (await tabIds(chrome)).at(-1) as string
     await closeButton(chrome, id)
     expect(await questionText(app)).toBe('Leave this page?')

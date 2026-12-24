@@ -40,18 +40,19 @@ function harness (sendDatagram: () => Promise<SendOutcome>, windowDatagrams = 4)
 }
 
 describe('createDatagramSink -- a datagram that waits', () => {
-  it('says every few seconds that it is still there, and no more once each is answered or the sink is over', async () => {
+  it('says every few seconds that it is still there, and no more once it is answered or the sink has stopped', async () => {
     vi.useFakeTimers()
     try {
       const answers: Array<(outcome: SendOutcome) => void> = []
       const { sent, sink } = harness(async () => await new Promise((resolve) => { answers.push(resolve) }))
+      const alive = { kind: 'send-ack', handleId: 'h1', datagramsAccepted: 0 }
       sink.handleSend(sendMessage())
       await vi.advanceTimersByTimeAsync(2 * WRITE_HEARTBEAT_MS)
-      expect(sent).toEqual([{ kind: 'send-ack', handleId: 'h1', datagramsAccepted: 0 }, { kind: 'send-ack', handleId: 'h1', datagramsAccepted: 0 }])
+      expect(sent).toEqual([alive, alive])
 
       answers[0]?.({ sent: true })
       await vi.advanceTimersByTimeAsync(2 * WRITE_HEARTBEAT_MS)
-      expect(sent.slice(2)).toEqual([{ kind: 'send-ack', handleId: 'h1', datagramsAccepted: 1 }])
+      expect(sent.slice(2)).toEqual([{ ...alive, datagramsAccepted: 1 }])
 
       sink.handleSend(sendMessage())
       sink.stop()

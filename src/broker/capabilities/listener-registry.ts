@@ -8,6 +8,7 @@
 
 import type { BindScope, IpFamily } from '../../contracts/index.js'
 import { principalKey } from '../policy/principal.js'
+import { holdsIpv4Loopback } from './chosen-endpoint.js'
 import type { TlsListenerReport, TlsServerFacts } from '../secure-listen-contracts.js'
 
 /** A TLS listener as the registry keeps it: its facts are read each time the report asks, never copied. */
@@ -17,8 +18,8 @@ export interface SecureListenerEntry {
   readonly facts: () => TlsServerFacts
 }
 
-/** Which addresses a listener or socket holds its port on. */
-export interface Opened { readonly family: IpFamily, readonly scope: BindScope }
+/** Which addresses a listener or socket holds its port on: the scope's own, or the one `address` it chose. */
+export interface Opened { readonly family: IpFamily, readonly scope: BindScope, readonly address?: string | undefined }
 
 /** Built once by ../index.ts and handed to both `net.ts` (writes) and `embed.ts` (reads). */
 export interface ListenerRegistry {
@@ -29,9 +30,9 @@ export interface ListenerRegistry {
   readonly add: (origin: string, port: number, end?: () => void, opened?: Opened) => () => void
   /** Ends every listener recorded with an `end` for which `held(origin, port)` is true, each once: a listener that throws is skipped. Returns how many it called. */
   readonly endWhere: (held: (origin: string, port: number) => boolean) => number
-  /** Whether `origin` holds `port` on IPv4: what a page may load from `127.0.0.1` (`web.embed`, its media). An IPv6-only listener leaves that address to whoever else holds it. */
+  /** Whether `origin` holds `port` on `127.0.0.1`: what a page may load from there (`web.embed`, its media). A listener on IPv6 only, or on another chosen address, leaves it to whoever else holds it. */
   readonly holds: (origin: string, port: number) => boolean
-  /** The scope at which `origin` holds `port` on IPv4: `'local'` when it does at both. */
+  /** The scope at which `origin` holds `port` on `127.0.0.1`: `'local'` when it does at both. */
   readonly ownIpv4: (origin: string, port: number) => BindScope | undefined
   /**
    * Calls `listener(origin, port)` each time an origin stops holding a port
@@ -53,7 +54,7 @@ export function createListenerRegistry (): ListenerRegistry {
   // Several holdings a port: an origin's IPv4 and IPv6 listeners, or a close
   // and a fresh listen on the same port that overlap.
   const ports = new Map<string, Map<number, Set<Opened>>>()
-  const onIpv4 = (origin: string, port: number): readonly Opened[] => [...ports.get(origin)?.get(port) ?? []].filter((one) => one.family !== 'ipv6')
+  const onIpv4 = (origin: string, port: number): readonly Opened[] => [...ports.get(origin)?.get(port) ?? []].filter((one) => holdsIpv4Loopback(one.family, one.address))
 
   const subscribers = new Set<(origin: string, port: number) => void>()
   const endings = new Set<{ readonly origin: string, readonly port: number, readonly end: () => void }>()
@@ -100,7 +101,7 @@ export function createListenerRegistry (): ListenerRegistry {
       const none = holdings.size === 0
       if (none && byPort.get(port) === holdings) byPort.delete(port)
       if (byPort.size === 0 && ports.get(origin) === byPort) ports.delete(origin)
-      if (holding.family !== 'ipv6' && onIpv4(origin, port).length === 0) announce(origin, port)
+      if (holdsIpv4Loopback(holding.family, holding.address) && onIpv4(origin, port).length === 0) announce(origin, port)
       if (none) changed()
     }
   }

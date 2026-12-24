@@ -40,6 +40,8 @@ const recordTaskbar = async (app: ElectronApplication): Promise<void> => {
     ;(globalThis as unknown as { __taskbar: Recorded }).__taskbar = seen
     BaseWindow.prototype.setProgressBar = function (value: number, options?: { mode?: string }) { seen.progress.push([value, options?.mode]) }
     electronApp.setBadgeCount = ((count?: number) => { seen.badge.push(count); return true }) as typeof electronApp.setBadgeCount
+    // Windows has no count: each window's taskbar entry gets a picture, described by the count.
+    BaseWindow.prototype.setOverlayIcon = function (_icon: unknown, description: string) { seen.badge.push(description === '' ? 0 : Number.parseInt(description, 10)) }
   })
 }
 const taskbar = async (app: ElectronApplication): Promise<Recorded> => await app.evaluate(() => (globalThis as unknown as { __taskbar: Recorded }).__taskbar)

@@ -46,6 +46,7 @@ export type { CreateBrokerOptions } from './broker-options.js'
 export type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
 export type { BrokerFetchMethods, BrokerPresenceGrants, FetchSlot } from './presence-grant-contracts.js'
 export type { PickedPath } from './grants/picked-path-ledger.js'
+export type { BoundMulticast } from './multicast-contracts.js'
 
 /**
  * What `orivon.net.connect` needs from a live TCP connection, minus the
@@ -77,8 +78,7 @@ export interface DialedSocket extends Omit<TcpSocket, keyof Handle> {
  * a socket connecting for a capability the app no longer holds -- see
  * `HandleTable.run`'s own note, in ./handles/handles.ts, to whoever writes this path.
  *
- * `localPort` is the port to dial from, on the IPv4 wildcard address. The broker's `net.connect` passes it only for a holder whose `tcp.router`
- * pattern covers it (`ConnectOptions.localPort`); a caller of its own that has checked its own rule for it may pass it too.
+ * `localPort` is the port to leave from, on the wildcard address, when the caller chose one (`OutgoingPort`, contracts/net-options.ts).
  */
 export type Dial = (addresses: readonly string[], port: number, signal: AbortSignal, localPort?: number) => Promise<DialedSocket>
 
@@ -250,7 +250,7 @@ export interface Broker extends BrokerPresenceGrants {
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */
-    udpBind(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }, way?: CallWay): Promise<FailableUdpSocket>
+    udpBind(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: boolean }, way?: CallWay): Promise<FailableUdpSocket>
     /**
      * Opens a TCP listening socket on `port`, with `udpBind`'s `scope` rule
      * over `tcp.listen.local` and `tcp.listen.network` (ADR-0034). `port: 0`
@@ -263,7 +263,7 @@ export interface Broker extends BrokerPresenceGrants {
      * (handle-contracts.md's "Revocation" section): closing or revoking the
      * server tears down every socket it produced that is still open.
      */
-    listen(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily }, way?: CallWay): Promise<FailableTcpServer>
+    listen(origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }, way?: CallWay): Promise<FailableTcpServer>
     /**
      * `listen` serving TLS (ADR-0120): the same grant, scope rule and refusals, the handshake run here on the trusted
      * side with the app's own certificate (`opts`, already shape-checked at the IPC boundary), and every connection delivered only once its

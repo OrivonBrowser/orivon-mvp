@@ -58,6 +58,17 @@ async function setup (where: DnsWhere, overrides: Partial<CreateBrokerOptions> =
 
 const askedSince = (mark: number): string[] => fixture.asked.slice(mark)
 
+describe('a tunnel that comes on while the question waits', () => {
+  it.each([['a chosen provider', DOH], ['the system\'s servers', SYSTEM]] as const)('asks %s nothing', async (_name, where) => {
+    let on = false
+    const { broker, post } = await setup(where, { routeFor: () => on ? { provider: { connect: async () => { throw new Error('unused') } } } : undefined, proxyConfigured: async () => { on = true; return false } })
+    const mark = fixture.asked.length
+    await expect(broker.net.resolve(APP, { hostname: 'mail.example.net', type: 'MX' })).rejects.toMatchObject({ code: 'revoked' })
+    expect(post).not.toHaveBeenCalled()
+    expect(askedSince(mark)).toEqual([])
+  })
+})
+
 describe('who may ask', () => {
   it('denies an app with no network grant, and a name its grant does not cover, asking nothing', async () => {
     const bare = createBroker(baseDeps())

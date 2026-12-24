@@ -25,6 +25,7 @@ const EVERY_METHOD: Readonly<Record<ControlMethod, true>> = {
   'id.publicKey': true, 'id.sign': true,
   'net.connect': true, 'net.connectSecure': true, 'net.udpBind': true, 'net.listen': true, 'net.listenSecure': true, 'net.close': true,
   'net.setNoDelay': true, 'net.setKeepAlive': true, 'net.lookup': true, 'net.resolve': true, 'net.localAddresses': true, 'net.cancel': true,
+  'net.udpJoinGroup': true, 'net.udpLeaveGroup': true, 'net.udpMulticastInterface': true, 'net.udpMulticastLoopback': true,
   'fetch.open': true,
   'web.openContext': true, 'web.evaluate': true, 'web.close': true, 'web.awaitClose': true, 'web.setEmbedScript': true,
   'secrets.available': true, 'secrets.encrypt': true, 'secrets.decrypt': true,

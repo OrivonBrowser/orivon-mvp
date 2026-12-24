@@ -8,6 +8,7 @@
 import { LIMITS } from '../../contracts/index.js'
 import type { Capabilities, CapabilityKind, FsCapability, IdCapability, NetCapability, Pattern, NativeCapability } from '../../contracts/index.js'
 import { hidFilterToPattern } from './hid-pattern.js'
+import { resourcesToPatterns } from './resource-pattern.js'
 import { widensAuthority } from './update.js'
 import type { PatternSet } from './update.js'
 
@@ -43,6 +44,7 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   if (bindNetwork !== undefined) set['udp.bind.network'] = bindNetwork
   const send = capabilities.net?.udp?.send
   if (send !== undefined) set['udp.send'] = send
+  if (capabilities.net?.udp?.discovery === true) set['udp.discovery'] = []
   // ADR-0017's TLS-terminated capability -- a SEPARATE grant from
   // tcp.connect (manifest.ts's own HttpsCapability doc), and until this fix
   // (2026-09-10, P4-1) it had no mapping here at all: a manifest update that
@@ -86,6 +88,10 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   // `capabilities.bare.worker` (provisional) is left out on purpose. No prompt and no switch grants `bare.worker`: the
   // origin decides it (`src/main/consent/bare-worker-consent.ts`), so a kind in this set would be offered by the
   // first-visit question, asked about in an update and requestable by the page.
+
+  // Only the members above their safe value; a declaration at or below them asks for nothing.
+  const resources = resourcesToPatterns(capabilities.resources ?? {})
+  if (resources.length > 0) set.resources = resources
 
   // ADR-0019: web.contexts IS the pattern list for 'web.context' -- each
   // declared origin is compared exactly against a grant's own patterns

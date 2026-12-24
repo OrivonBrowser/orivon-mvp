@@ -30,7 +30,10 @@ import { errnoOf, fail } from './errors.js'
 import { GrantLedger } from './grants/grant-ledger.js'
 import { CodeGrantLedger } from './grants/code-grant-ledger.js'
 import { createGrantsChangeEmitter, forwardCodeGrantChanges } from './grants/grant-events.js'
+import { filePoolFrom } from './handles/file-pool.js'
+import { resourceAllowance } from './policy/resource-pattern.js'
 import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
+import { canonical, siteCanonical } from './canonical-origin.js'
 import { parsePrincipal, principalKey } from './policy/principal.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
@@ -63,7 +66,10 @@ import type {
 import type { Broker, CreateBrokerOptions } from './broker-contracts.js'
 
 export function createBroker (deps: CreateBrokerOptions): Broker {
-  const handleTable = new HandleTable()
+  const handleTable = new HandleTable({
+    filePool: filePoolFrom(deps.fs.descriptorLimit),
+    openFileAllowance: (origin) => resourceAllowance(grantedPatternsSync(origin, 'resources'), 'openFiles')
+  })
   const ledger = new GrantLedger(deps.ledgerStorage)
   // The picked-path state D-0007 needs, kept apart from `ledger` the same
   // way `ledger` itself is kept apart from `handleTable` -- see
@@ -92,41 +98,20 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     return ledger.manifestFor(key) ?? pinnedManifests.get(key)
   }
 
-  /**
-   * The key a grant, a handle table and the data kept for a holder are filed under, through the one definition of it
-   * (policy/principal.ts's `principalKey`) -- the same one HandleTable's own `#key()` uses, because this ledger's map is a
-   * SEPARATE table keyed on the same string and has to agree with it. `https://app.example:443` and `https://app.example` must
-   * land on one grant record, not two with half the capabilities each. A site's key and an integration principal's
-   * (`integration:<origin>#<declarationId>`) are the two keys: an extension id and an `internal:` caller never are.
-   *
-   * Reported as 'internal', matching errors.ts: this is a broker fault -- every caller is expected to have already derived a
-   * real origin via `callerKeyFromSenderFrame` (T3), which refuses a frame that spells a principal, or to be main handing over
-   * a principal it built -- never an app-visible denial.
-   */
-  function canonical (origin: string): string {
-    const key = principalKey(origin)
-    if (key === null) throw fail('internal', 'broker method called with a string that is not an origin or an integration principal')
-    return key
-  }
-
-  /** The key `use`'s site doors take. An integration's code grants are written through the doors main alone opens (capabilities/use.ts), so a principal is refused here. */
-  function siteCanonical (origin: string): string {
-    if (parsePrincipal(origin)?.kind === 'integration') throw fail('internal', 'broker method called with a string that is not an origin')
-    return canonical(origin)
-  }
-
   // orivon.net's three entry points. Lifted to ./capabilities/net.ts once
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
   // The UDP sockets each principal holds, kept beside the TCP listeners and apart from them: a port the system lets a TCP listener and a UDP socket share is one in each record.
   const udpSockets = createListenerRegistry()
+  // The TCP ports connections were made to leave from, apart from the listeners: nothing loads from one.
+  const leaving = createListenerRegistry()
   // A listener of Orivon's own (a route front, say) may come up on a port a page already listens on: that page's listener is ended when the browser next tells the broker (it does at each change
   // of the integration registry, not when the front opens), and one opened there later is refused. A declaration holds no port for a bind, so an integration installed or updated to declare one ends no listener.
   deps.heldPortsChanged?.(() => { listeners.endWhere((origin, port) => bindCheckOf(deps)?.(port, origin) === true) })
   // One for the broker, whichever host a connection is for: what an integration has open, and the sign-ins to the system's proxy, end together when that proxy moves.
   const ways = deps.systemProxy === undefined ? undefined : createIntegrationWays({ system: deps.systemProxy, resolve: deps.resolve, resolveLookup: deps.resolveLookup })
-  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, udpSockets, ways, socketAllowance: socketAllowanceSync })
+  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, udpSockets, leaving, onGrantsChanged: grantsChanged.onChange, ways, socketAllowance: socketAllowanceSync })
   /**
    * `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave
    * differs. A host on a route has no test stand-in either: a test's server is reached by the route the host is on, never by a direct loopback dial around it.
@@ -141,6 +126,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       canonical,
       listeners,
       udpSockets,
+      leaving,
+      onGrantsChanged: grantsChanged.onChange,
       ways,
       socketAllowance: socketAllowanceSync
     })
@@ -305,6 +292,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       persistError = error
     }
     for (const { grantId } of superseded) await handleTable.revoke(key, grantId)
+    if (superseded.length > 0) grantsChanged.emit(key)
     if (persistError !== undefined) {
       throw fail('internal', 'the version floor could not be persisted', undefined, errnoOf(persistError))
     }
@@ -332,6 +320,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     const superseded = ledger.hydrateFromPinnedManifest(key, manifest)
     pinnedManifests.set(key, manifest)
     for (const { grantId } of superseded) await handleTable.revoke(key, grantId)
+    if (superseded.length > 0) grantsChanged.emit(key)
   }
 
   async function versionFloorFor (origin: string): Promise<string> {

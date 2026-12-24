@@ -51,11 +51,8 @@ if (isChildHostDocument()) {
   // isolated world, where the host script below is the only caller and has no page frame.
   // installOrivon always sets this, whatever the app's own live grants are:
   // only an individual CALL through it can fail, never the install itself.
-  // Typed by the shim's own contract, which is the one `createChildHost` reads: this tree's can be a step ahead of the pinned shim's.
-  const orivon = target.orivon as Parameters<typeof createChildHost>[0]
-
-  // The shim's copy of the contracts lists no `native.run`, a kind only an integration's principal holds and so no app's `Orivon` ever answers.
-  const host = createChildHost(orivon as unknown as Parameters<typeof createChildHost>[0])
+  // The package types `orivon` with the contracts of its own version, which may list fewer capability kinds.
+  const host = createChildHost(target.orivon as Parameters<typeof createChildHost>[0])
   ipcRenderer.on(CHILD_HOST_PAGE_CHANNEL, (event) => {
     const port = event.ports[0]
     if (port !== undefined) host.addPage(port)

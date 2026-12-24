@@ -79,7 +79,7 @@ function connectRisk (patterns: readonly Pattern[]): number {
  * as another site, shows another site's page for the app to read, or opens a door into the device is broad whatever it
  * names; a connect kind grows with the hosts and ports it names and is broad for any public address, for an address
  * that is not public and for a list too long to weigh. The camera, the microphone, the clipboard, a screen share, the
- * app's own folder and a read of any public address with no cookies (`fetch`, the risk of `WEB_FETCH_0_1`'s read) stay
+ * app's own folder, more of the computer than any site may use (`resources`) and a read of any public address with no cookies (`fetch`, the risk of `WEB_FETCH_0_1`'s read) stay
  * below broad: the risk is the colour of a row, and which grants are asked about again for a server's files is decided
  * apart (`../main/consent/broad-grants.ts`). A program started on the computer (`bare.worker`) is the one kind at the top of
  * the scale, so no level softens it.
@@ -95,6 +95,7 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
     case 'tcp.router':
     case 'udp.bind.local':
     case 'udp.bind.network':
+    case 'udp.discovery':
     case 'web.context':
     case 'web.embed':
     case 'secrets':
@@ -109,6 +110,7 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
     case 'fetch':
     case 'integrations.list':
     case 'install.id':
+    case 'resources':
       return 5
     case 'media.screen':
       return 4

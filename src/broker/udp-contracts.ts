@@ -3,6 +3,7 @@
 
 import type { BindScope, Datagram, IpFamily, OrivonErrorCode } from '../contracts/index.js'
 import type { DestroyResource } from './handles/handle-contracts.js'
+import type { BoundMulticast } from './multicast-contracts.js'
 import type { PortRange, TakenPort } from './policy/bind.js'
 
 /**
@@ -42,6 +43,8 @@ export interface BoundUdpSocket {
   /** Live, not a snapshot: implementations expose it as a getter. */
   readonly droppedInbound: number
   readonly destroy: DestroyResource
+  /** Absent on a socket that cannot take part in multicast, as one of Orivon's own tunnels cannot. */
+  readonly multicast?: BoundMulticast
 }
 
 /**
@@ -53,7 +56,9 @@ export interface BoundUdpSocket {
  *
  * `scope` is the interface: `'local'` binds loopback only, `'network'` every
  * interface (ADR-0034). `family` is `IpFamily`, `'ipv4'` when omitted.
- * `localAddress` reports what was actually bound.
+ * `localAddress` reports what was actually bound. `address`, when given, is
+ * the one opened. `reuseAddress` shares the port with sockets that allow it,
+ * and only the broker's own check decides which port may be shared.
  *
  * `signal` fires the instant the grant authorising this bind is revoked while
  * the bind is still in flight, exactly as `Dial`'s does.
@@ -62,4 +67,4 @@ export interface BoundUdpSocket {
  *
  * `ownsIpv4` answers the scope at which the binding origin itself holds a port on IPv4: a bind of an IPv6 address takes a port anyone else holds on 127.0.0.1 as taken.
  */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, taken?: TakenPort, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined) => Promise<BoundUdpSocket>
+export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, taken?: TakenPort, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string, reuseAddress?: boolean) => Promise<BoundUdpSocket>
