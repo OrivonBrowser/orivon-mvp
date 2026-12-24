@@ -71,8 +71,15 @@ again as the app. A verifier-served origin's visit starts from its first request
 
 **[`grant-without-install.ts`](grant-without-install.ts): a loopback origin is asked, not
 refused,** so a local server gets the prompt a published app shows (`d-0118`). Its header lists
-the bounds: loopback only, manifest from the sender frame's origin, session-only grants, and a
-re-hint that would widen a held grant is refused.
+the bounds: loopback only, manifest from the sender frame's origin, session-only grants. The
+manifest is read again at every load, past the HTTP cache, since the developer edits it while the
+browser runs: what was granted stays, and what the manifest asks beyond it, a new permission or more
+of a held one, is asked about at that load. A no keeps the earlier grant and holds until that
+permission is declared differently (`LocalAnswers`). A limit no pattern shows (curves, quota, socket
+count) keeps its earlier value in the registered manifest until the yes, because the broker reads it
+from there. It is one limit for every permission that uses it, so it rises only when each one held is
+allowed more in the same answer; a held permission the manifest no longer names cannot be, and keeps
+it. A page allowed more loads again, since its policy was made from the grants of its load.
 
 **[`granted-origin-csp.ts`](granted-origin-csp.ts): such an origin gets the installed CSP**
 (`d-0050`), because a port that works on its own server and breaks once installed was never

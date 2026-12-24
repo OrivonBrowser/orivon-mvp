@@ -47,10 +47,11 @@ describe('sniffRootType', () => {
     expect(sniffRootType(latin1(`${head}\x00\x00rest`))).toBe(type)
   })
 
-  it.each(SHOWN)('does not type %s from a signature cut short', (_type, head) => {
+  it.each(SHOWN)('does not type %s from a signature cut short', (type, head) => {
     // The WebM DocType is followed by other elements here, so the cut is made inside `webm` itself.
     const cut = head === WEBM ? head.indexOf('webm') + 3 : head.length - 1
-    expect(sniffRootType(latin1(head.slice(0, cut)))).toBeUndefined()
+    // What is left of a signature made of letters alone reads as plain text.
+    expect(sniffRootType(latin1(head.slice(0, cut)))).not.toBe(type)
   })
 
   it('keeps HTML typed as HTML, whatever it goes on to contain', () => {
@@ -64,9 +65,21 @@ describe('sniffRootType', () => {
     expect(sniffRootType(latin1(`${ftyp('mp42')}<html>`))).toBe('video/mp4')
   })
 
-  it('guesses nothing else: no SVG, XML, script, JSON or plain text', () => {
-    for (const text of ['', '<svg xmlns="http://www.w3.org/2000/svg">', '<?xml version="1.0"?><svg>', 'alert(1)', '{"a":1}', 'just words', ' GIF89a', '\x00\x00\x00\x00']) {
-      expect(sniffRootType(latin1(text)), text).toBeUndefined()
+  it('types what holds nothing binary as plain text, SVG, XML, script and JSON included, so none of it runs or is saved', () => {
+    for (const text of ['', 'Hello from IPFS Gateway Checker\n', 'tab\there, feed\x0c, line\r\n, colour \x1b[31m', 'caf\xc3\xa9', '<svg xmlns="http://www.w3.org/2000/svg">', '<?xml version="1.0"?><svg>', 'alert(1)', '{"a":1}', ' GIF89a']) {
+      expect(sniffRootType(latin1(text)), text).toBe('text/plain; charset=utf-8')
+    }
+  })
+
+  it('types UTF-16 text as plain text by its byte order mark, though half its bytes are zero', () => {
+    expect(sniffRootType(latin1('\xff\xfeh\x00i\x00'))).toBe('text/plain; charset=utf-8')
+    expect(sniffRootType(latin1('\xfe\xff\x00h\x00i'))).toBe('text/plain; charset=utf-8')
+    expect(sniffRootType(latin1('h\x00i\x00'))).toBeUndefined()
+  })
+
+  it('guesses nothing for bytes no text holds', () => {
+    for (const bytes of ['\x00\x00\x00\x00', 'words\x00', 'PK\x03\x04', '\x7fELF\x02\x01\x01', '\x1f\x8b\x08', '\x00asm']) {
+      expect(sniffRootType(latin1(bytes)), bytes).toBeUndefined()
     }
   })
 

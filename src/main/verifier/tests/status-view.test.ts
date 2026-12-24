@@ -288,6 +288,12 @@ describe('the servers the person named', () => {
     expect(executionRpcs.some((url) => new URL(url).pathname !== '/')).toBe(true)
   })
 
+  it('lists the servers asked first for logs apart from the others, and no such line beside the person\'s own', () => {
+    const { logRpcs } = DEFAULT_ENDPOINTS
+    expect(lightClientView(facts({ endpoints: { ...ENDPOINTS, logRpcs } }), NOW).endpoints[1]).toEqual({ label: 'Ethereum RPCs for the history of .og names', urls: [...logRpcs] })
+    expect(lightClientView(facts({ endpoints: { ...ENDPOINTS, logRpcs: [] } }), NOW).endpoints[1]?.label).toBe('Beacon API')
+  })
+
   it('masks the path of a server that is not one of Orivon\'s, whoever it is said to belong to', () => {
     expect(lightClientView(facts({ endpoints: { ...ENDPOINTS, executionRpcs: ['https://api.zan.top/eth-mainnet/other'] } }), NOW).endpoints[0]?.urls).toEqual(['https://api.zan.top/••••'])
   })

@@ -1,7 +1,8 @@
 // The one place a served type comes from the bytes: a root that is itself a
 // file has no name to take an extension from. The signatures are those of the
 // WHATWG MIME Sniffing standard, kept to HTML and to what Chromium shows by
-// itself; nothing else is guessed, plain text included.
+// itself; bytes that hold nothing binary, or open with a UTF-16 byte order mark,
+// are plain text, as that standard says, and nothing else is guessed.
 
 const SIGNATURES = [
   '<!DOCTYPE HTML', '<HTML', '<HEAD', '<SCRIPT', '<IFRAME', '<H1', '<DIV', '<FONT', '<TABLE', '<A', '<STYLE',
@@ -93,11 +94,17 @@ function isWebm (bytes: Uint8Array): boolean {
   return false
 }
 
-/** The type a nameless root is served with, or undefined to leave it `application/octet-stream`. HTML is asked first. */
+/** The standard's "binary data byte": a control character no text holds, tab, line feed, form feed, carriage return and escape aside. */
+const isBinary = (byte: number): boolean => byte <= 0x08 || byte === 0x0b || (byte >= 0x0e && byte <= 0x1a) || (byte >= 0x1c && byte <= 0x1f)
+
+/** The type a nameless root is served with, or undefined to leave it `application/octet-stream`. HTML is asked first, and plain text last: SVG, XML and script are then text too, which `nosniff` runs none of. */
 export function sniffRootType (bytes: Uint8Array): string | undefined {
   if (looksLikeHtml(bytes)) return 'text/html; charset=utf-8'
   const shown = SHOWN.find(({ at }) => at.every(([offset, text]) => holds(bytes, offset, text)))
   if (shown !== undefined) return shown.type
   if (isMp4(bytes)) return 'video/mp4'
-  return isWebm(bytes) ? 'video/webm' : undefined
+  if (isWebm(bytes)) return 'video/webm'
+  // UTF-16 text is half zero bytes: its byte order mark says it is text, as the standard has it.
+  if (holds(bytes, 0, '\xff\xfe') || holds(bytes, 0, '\xfe\xff')) return 'text/plain; charset=utf-8'
+  return bytes.some(isBinary) ? undefined : 'text/plain; charset=utf-8'
 }

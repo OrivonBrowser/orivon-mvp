@@ -42,9 +42,8 @@ directory's own `serve.mjs` keeps serving the page. It is bounded:
   under `npm run dev`, and never over `https:`: no such name will ever present a certificate, so
   an attempt could not be told apart from a real one.
 - **Session-only** -- a loopback grant is never persisted (T13c).
-- **A re-hint cannot widen a held grant.** If the manifest now asks for more than was granted on a
-  capability already held, the hint is refused rather than re-prompted, because an
-  all-or-nothing accept would re-grant it under a row the prompt labels as already allowed.
+- **A held grant widens only with a yes.** The manifest is read again at every load, and what it asks
+  beyond what was granted is asked about then; a no keeps the earlier grant.
 - **Not enforced:** that the navigation was *typed*. A link to a loopback URL leads to the same
   prompt.
 

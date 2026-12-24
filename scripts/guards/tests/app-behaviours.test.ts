@@ -224,6 +224,17 @@ describe('findUnrecordedChanges', () => {
     expect(findUnrecordedChanges({ baseCatalogue: base, headCatalogue: head, baseChangelog: stale, headChangelog: stale }).map((u) => u.id)).toEqual(['edit', 'drop'])
   })
 
+  it('reads the section a release makes for its version, where a line the base held is not a new one', () => {
+    const head = HEADER + row('keep', 'not covered: x', 'Stays.') + row('edit', 'not covered: x', 'After.')
+    const before = log(['- **`edit`**: already there.'])
+    const released = (lines: string[]): string => log([]).replace('## [0.1.0]', `## [0.2.0]\n\n### Changed for apps\n\n${lines.join('\n')}\n\n## [0.1.0]`)
+    const check = (lines: string[]): string[] => findUnrecordedChanges({ baseCatalogue: base, headCatalogue: head, baseChangelog: before, headChangelog: released(lines) }).map((u) => u.id)
+    expect(check(['- **`edit`**: already there.', '- **`edit`**: now After.', '- **`drop`**: gone.'])).toEqual([])
+    expect(check(['- **`edit`**: already there.'])).toEqual(['edit', 'drop'])
+    // 0.1.0 names `edit` too, and is a section the base has.
+    expect(check([])).toEqual(['edit', 'drop'])
+  })
+
   it('names a row that was proven and is now not covered', () => {
     const proven = HEADER + row('keep', spec('e2e-a.test.ts'), 'Stays.')
     const weakened = HEADER + row('keep', 'not covered: the spec went', 'Stays.')

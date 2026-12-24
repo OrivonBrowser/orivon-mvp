@@ -11,7 +11,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { gitShow, isInvokedDirectly, mergeBaseOf } from '../lib/cli.mjs'
-import { changedSection } from './app-behaviours.mjs'
+import { addedRecords } from './app-behaviours.mjs'
 
 export const CONTRACTS_DIR = 'src/contracts'
 export const SNAPSHOT = 'test/app-behaviours/contracts-surface.txt'
@@ -89,8 +89,7 @@ export function checkSurface (root) {
 export function findUnrecordedSurfaceChanges ({ baseSnapshot, headSnapshot, baseChangelog, headChangelog }) {
   const base = sectionsOf(baseSnapshot)
   const head = sectionsOf(headSnapshot)
-  const had = new Set(changedSection(baseChangelog).map((line) => line.trim()))
-  const added = changedSection(headChangelog).filter((line) => line.trim() !== '' && !had.has(line.trim())).join('\n')
+  const added = addedRecords(baseChangelog, headChangelog)
   const unrecorded = []
   for (const file of new Set([...base.keys(), ...head.keys()])) {
     const before = base.get(file)

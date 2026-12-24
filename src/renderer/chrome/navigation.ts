@@ -26,11 +26,38 @@ export function createNavigation (): ChromeModule {
   let awayFrom: string | undefined
   /** The edit of each tab that is not in front. The one in front is in the field. */
   const drafts = new Map<string, Draft>()
+  /** The edit main last heard for each tab, so it is told only what changed. */
+  const told = new Map<string, Draft>()
+  /** The tabs of the last state: one that is not among them came from another window, or is new. */
+  let known = new Set<string>()
 
-  /** Tells the style sheet that the field holds an edit, which it shows in place of the elided address. */
+  /** Has main keep `draft` with the tab, which carries it to any window the tab is moved to. */
+  function tell (id: string, draft: Draft | undefined, ctx: ChromeContext): void {
+    const last = told.get(id)
+    if (last?.text === draft?.text && last?.at === draft?.at) return
+    if (draft === undefined) told.delete(id)
+    else told.set(id, draft)
+    void ctx.shell.act('address.draft', { id, draft: draft ?? null })
+  }
+
+  /** Tells the style sheet that the field holds an edit, which it shows in place of the elided address, and main what the edit is. */
   function markDraft (ctx: ChromeContext): void {
     if (addressInput === undefined) return
-    addressInput.dataset['draft'] = String(edited && isEdit(addressInput.value, addressOf(ctx.activeTab())))
+    const active = ctx.activeTab()
+    const at = addressOf(active)
+    const draft = edited && isEdit(addressInput.value, at) ? { text: addressInput.value, at } : undefined
+    addressInput.dataset['draft'] = String(draft !== undefined)
+    if (active !== undefined && active.id === shownTabId) tell(active.id, draft, ctx)
+  }
+
+  /** Takes the edit a tab brought from the window it was moved out of. */
+  function adoptDrafts (state: ShellState): void {
+    for (const { id, addressDraft } of state.tabs) {
+      if (known.has(id) || addressDraft === undefined) continue
+      drafts.set(id, addressDraft)
+      told.set(id, addressDraft)
+    }
+    known = new Set(state.tabs.map((tab) => tab.id))
   }
 
   function setEdited (on: boolean, ctx: ChromeContext): void {
@@ -39,21 +66,25 @@ export function createNavigation (): ChromeModule {
   }
 
   /** Puts the field's edit with the tab it was made on, as the front changes. */
-  function keepEdit (state: ShellState): void {
+  function keepEdit (state: ShellState, ctx: ChromeContext): void {
     const tab = shownTabId === null ? undefined : state.tabs.find((candidate) => candidate.id === shownTabId)
     if (tab === undefined || addressInput === undefined || !edited) return
     const at = addressOf(tab)
     // The page moved on while the keyboard was away: the text is about a page that is gone.
-    if (awayFrom !== undefined && awayFrom !== at) return
-    if (isEdit(addressInput.value, at)) drafts.set(tab.id, { text: addressInput.value, at })
+    const draft = (awayFrom === undefined || awayFrom === at) && isEdit(addressInput.value, at) ? { text: addressInput.value, at } : undefined
+    if (draft !== undefined) drafts.set(tab.id, draft)
+    tell(tab.id, draft, ctx)
   }
 
   /** Drops the edit of a tab that is closed or whose page moved on. */
-  function forgetStale (state: ShellState): void {
+  function forgetStale (state: ShellState, ctx: ChromeContext): void {
     for (const [id, draft] of drafts) {
       const tab = state.tabs.find((candidate) => candidate.id === id)
-      if (tab === undefined || addressOf(tab) !== draft.at) drafts.delete(id)
+      if (tab !== undefined && addressOf(tab) === draft.at) continue
+      drafts.delete(id)
+      if (tab !== undefined) tell(id, undefined, ctx)
     }
+    for (const id of told.keys()) if (!known.has(id)) told.delete(id)
   }
 
   function render (state: ShellState, ctx: ChromeContext): void {
@@ -64,8 +95,9 @@ export function createNavigation (): ChromeModule {
     const address = addressOf(active)
     // Another tab in front: the edit stays with the tab it was made on, and this tab's own comes back.
     const switched = state.activeTabId !== shownTabId
-    if (switched) keepEdit(state)
-    forgetStale(state)
+    adoptDrafts(state)
+    if (switched) keepEdit(state, ctx)
+    forgetStale(state, ctx)
     // The page moved on while the keyboard was away: the edit no longer belongs here.
     const movedOn = !switched && awayFrom !== undefined && awayFrom !== address
     shownTabId = state.activeTabId
@@ -85,7 +117,10 @@ export function createNavigation (): ChromeModule {
         if (addressFocused) addressInput.setSelectionRange(draft.text.length, draft.text.length)
         else awayFrom = address
       } else if (addressFocused) addressInput.select()
+      return
     }
+    // The page moved on under an edit being typed: the edit is about the page it is on now.
+    markDraft(ctx)
   }
 
   return {

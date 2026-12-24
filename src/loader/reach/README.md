@@ -60,9 +60,8 @@ dials. Both numbers are provisional.
 facts are measured in `test/app-loading/e2e-served-csp.test.ts`.
 
 1. **Redirect cap** ([`redirects.ts`](redirects.ts)). The page's loader follows a 3xx back
-   through this handler, so each hop is authorised afresh, but it applies no cap to a
-   `protocol.handle` response (60 hops measured). The 21st hop is a network error, the Fetch
-   standard's limit.
+   through this handler, so each hop is authorised afresh. The 21st hop is a network error, the
+   Fetch standard's limit, here whatever the loader does (Electron 44.9 capped nothing).
 2. **Authorisation** against the live `https.connect` grant.
 3. **A CORS preflight** to a granted host is answered without the network ([`cors.ts`](cors.ts)).
 4. **A socket-allowance slot**, waited for in the queue above, and re-authorisation after any

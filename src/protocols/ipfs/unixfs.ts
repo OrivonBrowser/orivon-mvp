@@ -181,8 +181,8 @@ async function openEntry (opening: Opening, found: UnixFSEntry, segments: readon
   const size = Number(file.size)
   const content = contentOf(opening, file, range?.start ?? 0, range?.end ?? size - 1)
   let contentType: string | undefined
-  if (served.length === 0 && size > 0 && memory.seen === undefined) {
-    const prefix = await readPrefix(contentOf(opening, file, 0, Math.min(SNIFF_BYTES, size) - 1), pathname)
+  if (served.length === 0 && memory.seen === undefined) {
+    const prefix = size === 0 ? new Uint8Array(0) : await readPrefix(contentOf(opening, file, 0, Math.min(SNIFF_BYTES, size) - 1), pathname)
     memory.seen = sniffRootType(prefix) ?? null
   }
   if (served.length === 0) contentType = memory.seen ?? undefined

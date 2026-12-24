@@ -20,7 +20,7 @@ export class EthServersSource {
     const seam = testLightClientServers()
     if (seam === undefined) return servers
     const [consensusRpc = servers.consensusRpc, ...consensusFallbackRpcs] = seam.beacons
-    return { ...servers, executionRpcs: seam.executionRpcs, consensusRpc, consensusFallbackRpcs, localEndpoints: [...seam.executionRpcs, ...seam.beacons] }
+    return { ...servers, executionRpcs: seam.executionRpcs, logRpcs: [], consensusRpc, consensusFallbackRpcs, localEndpoints: [...seam.executionRpcs, ...seam.beacons] }
   }
 
   /** The servers asked now. */
