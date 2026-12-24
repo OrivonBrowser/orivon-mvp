@@ -275,7 +275,8 @@ it('[app:close-asks-before-losing-work] counts a press inside a frame from anoth
         const frame = webContents.getAllWebContents().find((one) => one.getURL() === target)?.mainFrame.framesInSubtree[1]
         return await frame?.executeJavaScript(`document.getElementById('i') !== null && document.readyState === 'complete'`) === true
       }, url)), name).toBe(true)
-      expect(await pressInFrame(app, url), name).toBe(true)
+      // A frame just drawn may not be hit yet (seen on Windows): pressed until its field has the focus.
+      expect(await waitFor(async () => await pressInFrame(app, url)), name).toBe(true)
       await closeButton(chrome, tab.id)
       expect(await questionText(app), name).toBe('Leave this page?')
       await answer(app, 'Leave')
