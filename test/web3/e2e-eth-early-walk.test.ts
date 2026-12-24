@@ -27,7 +27,7 @@ async function title (app: ElectronApplication): Promise<string | undefined> {
   }, URL_ASKED).catch(() => undefined)
 }
 
-it('[app:eth-remembered-name-reads-beside-its-proof] a name opened before is asked for before its proof answers, after a restart', async () => {
+it('a name opened before is asked for before its proof answers, after a restart', async () => {
   await runPhase('eth-early-walk', async (check) => {
     const gateway = await startNamedGateway({ site: SITE })
     const root = gateway.roots['site']!
