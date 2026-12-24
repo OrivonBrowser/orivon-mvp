@@ -5,7 +5,7 @@
 // node is asked, and no public gateway ever is. Reads work without a space (the node keeps nothing for them).
 import { CID } from 'multiformats/cid'
 import { GatewayFailure, GatewayPool, TooLarge, askGateway, readCapped } from '../../../protocols/gateways/gateways.js'
-import { LOCAL_NODE_CONCURRENCY, LOCAL_NODE_QUARANTINE_MS } from '../library/gatherer.js'
+import { LOCAL_NODE_QUARANTINE_MS } from '../library/gatherer.js'
 import type { IpfsGatherer, IpfsSite } from '../library/gatherer.js'
 import { IpnsLookupFailed, resolveIpnsKey } from '../library/ipns.js'
 import type { SequenceStore } from '../library/ipns.js'
@@ -30,9 +30,9 @@ const BLOCK_WAIT_MS = 30_000
 const MAX_KEY_LABEL = 63
 /** A peer id as the node writes one: letters and digits, as base58 and base32 spell them. */
 const PEER_ID = /^[A-Za-z0-9]{1,100}$/
-/** The block reads and record reads in flight to the node at once, and the most one site holds of them: a third of the node's own request slots, so a site that asks for blocks nobody has leaves the node's other requests their slots. */
-const NODE_READS_IN_ALL = Math.max(2, Math.floor(LOCAL_NODE_CONCURRENCY / 3))
-const NODE_READS_PER_PARTITION = Math.max(1, Math.floor(NODE_READS_IN_ALL / 2))
+/** The block reads and record reads in flight to the node at once, and the most one site holds of them: few, since each may be a lookup on the network for a content id a page chose. */
+export const NAMED_READS_IN_ALL = 4
+const NAMED_READS_PER_PARTITION = 2
 
 const refuse = (reason: string): CodeReply<never> => fail('refused', reason)
 
@@ -133,7 +133,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
   const gate = deps.gate ?? new MountGate()
   const lookups = deps.lookups ?? new ProviderLookups()
   /** The node as a gateway of its own, so a block read waits in a slot, a site holds only its share, and a 429 cools the node as it does for a mount. */
-  const pool = new GatewayPool([deps.node.endpoint], NODE_READS_IN_ALL, Date.now, { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true, partitionShare: NODE_READS_PER_PARTITION })
+  const pool = new GatewayPool([deps.node.endpoint], NAMED_READS_IN_ALL, Date.now, { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true, partitionShare: NAMED_READS_PER_PARTITION })
   const spaceRefusal = (space: string | undefined): string | undefined => space !== undefined && !SPACE.test(space) ? 'a read is made only in the space of the site that asks' : undefined
 
   /** The name's mount in `space`, proved now and not taken from a mount kept before: a name that was updated is read as it is, not as it was a moment ago. */

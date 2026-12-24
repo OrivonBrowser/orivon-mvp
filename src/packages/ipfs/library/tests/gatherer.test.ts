@@ -320,7 +320,7 @@ describe('the IPFS gatherer over a node, with each partition holding a share of 
   }
 
   it('leaves another partition its read at once while one partition\'s lookups for blocks nobody has hold their share', async () => {
-    const dead = new Set((await Promise.all(Array.from({ length: 16 }, async (_, i) => await rawBlock(`nobody has ${String(i)}`)))).map((block) => block.cid))
+    const dead = new Set((await Promise.all(Array.from({ length: 2 * LOCAL_NODE_PARTITION_CONCURRENCY }, async (_, i) => await rawBlock(`nobody has ${String(i)}`)))).map((block) => block.cid))
     const node = slowNode(dag.blocks, dead)
     const gatherer = viaNode(node.fetch)
     const left = new AbortController()
@@ -338,7 +338,7 @@ describe('the IPFS gatherer over a node, with each partition holding a share of 
   })
 
   it('stops a partition\'s waiting reads with the caller, and holds none of the share they were queued for', async () => {
-    const dead = new Set((await Promise.all(Array.from({ length: 8 }, async (_, i) => await rawBlock(`nobody has ${String(i)}`)))).map((block) => block.cid))
+    const dead = new Set((await Promise.all(Array.from({ length: LOCAL_NODE_PARTITION_CONCURRENCY + 4 }, async (_, i) => await rawBlock(`nobody has ${String(i)}`)))).map((block) => block.cid))
     const node = slowNode(dag.blocks, dead)
     const gatherer = viaNode(node.fetch)
     const left = new AbortController()
