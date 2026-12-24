@@ -27,6 +27,7 @@ import type { LightClientPace } from './pace.js'
 import { OLD_FINALITY } from './beacon-failover.js'
 import { clockPart } from './older-head.js'
 import { pinnedReads } from './pinned-reads.js'
+import { logsApart } from './log-servers.js'
 import { failoverRpc } from './rpc-failover.js'
 import { reachingBeacon } from './beacon-reach.js'
 import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD, askServersForFeeHistory, askServersForLogs } from './server-ask.js'
@@ -134,7 +135,8 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
   /** What the servers said of a block by its hash, kept for the next call that needs it (`pinned-reads.ts`). */
   const pinned = pinnedReads()
-  const executionFetch = (servers: readonly string[]): WebFetch => clock.watch(pinned.wrap(failoverRpc(servers, fetch, noteProblem, timing, noteCooling)))
+  const overServers = (servers: readonly string[]): WebFetch => logsApart(failoverRpc(servers, fetch, noteProblem, timing, noteCooling), config.logRpcs ?? [], servers, (all) => failoverRpc(all, fetch, undefined, timing, noteCooling))
+  const executionFetch = (servers: readonly string[]): WebFetch => clock.watch(pinned.wrap(overServers(servers)))
   /** A bug report counts each beacon server by its place in the list, as it does the execution servers. An old finality update is an answer: the server was reached and said something true. */
   const noteBeacon = (server: string, problem: string | undefined): void => {
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))

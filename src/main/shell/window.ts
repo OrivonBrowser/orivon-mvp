@@ -225,7 +225,6 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   })
   if (tabs instanceof PageWindowTabs) {
     tabs.elsewhere = () => ordinaryTabs(services)
-    setUpPageWindow(win, tabs)
   }
   // Read by an overlay's handler when it is first used, which is after `entry` exists.
   const overlays = createOverlayHost({
@@ -238,6 +237,8 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     siteTrustFor: async (url, webContentsId) => await panels.siteInfoController.siteTrustFor(url, webContentsId),
     servedUnprotected: async (url, webContentsId) => await panels.siteInfoController.servedUnprotectedFor(url, webContentsId)
   }
+
+  if (tabs instanceof PageWindowTabs) setUpPageWindow(entry)
 
   const context: WindowContext = { window: entry, services }
   const panels = createWindowPanels({ ctx, win, services, tabs, overlays, dirname: import.meta.dirname })

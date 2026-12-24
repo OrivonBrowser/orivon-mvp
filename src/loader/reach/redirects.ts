@@ -1,9 +1,10 @@
 // Redirect hops on the third-party reach path. A 3xx the handler returns is
 // followed by the page's own loader, back through the same handler, so each
 // hop is authorised afresh against the live grant, redirect:'manual' works,
-// connect-src is re-checked and Authorization is dropped cross-origin -- but
-// that loader applies no redirect cap to a protocol.handle response
-// (measured, test/app-loading/e2e-served-csp.test.ts). This file supplies the cap.
+// connect-src is re-checked and Authorization is dropped cross-origin. This
+// file supplies the cap: Electron 44.9 applied none of its own to a
+// protocol.handle response, and what the engine does is measured, not promised
+// (test/app-loading/e2e-served-csp.test.ts).
 
 /** Redirects one chain may take through the handler: the Fetch standard's own limit. */
 export const MAX_REACH_REDIRECTS = 20

@@ -17,6 +17,26 @@ describe('undeclaredReferences', () => {
 
     expect(undeclaredReferences(html, `${ORIGIN}/index.html`, pinned)).toEqual(['/assets/app.js', '/favicon.ico', '/vendor.js'])
   })
+
+  const referencesOf = (html: string): string[] => undeclaredReferences(html, `${ORIGIN}/index.html`, new Set())
+
+  it('reads a quoted `>`, an unquoted value and spaces around `=`', () => {
+    expect(referencesOf('<img alt="a>b" src="x.png"><script src = a.js></script><img src="c>d.png">')).toEqual(['/a.js', '/c%3Ed.png', '/x.png'])
+  })
+
+  it.each([
+    ['1 MiB of tags that never close', '<script'.repeat(Math.ceil((1024 * 1024) / 7))],
+    ['long runs of spaces inside tags', `<script${' '.repeat(4000)}`.repeat(512)],
+    ['quotes that never close', '<img a="'.repeat(128 * 1024)]
+  ])('reads %s within a second', (_name, html) => {
+    const started = performance.now()
+    expect(referencesOf(html)).toEqual([])
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
+  it('looks at the first 2 MiB only', () => {
+    expect(referencesOf(`<script src="early.js"></script>${' '.repeat(2 * 1024 * 1024)}<script src="late.js"></script>`)).toEqual(['/early.js'])
+  })
 })
 
 describe('install: the undeclared-asset warning', () => {

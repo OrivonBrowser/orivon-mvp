@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstallContext, InstallOutcome } from '../install-runner.js'
 import type { InstalledExtension } from '../registry.js'
 
+const netFetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response('ok'))
+
 // store-runner.ts imports 'electron' at module scope through the vendored
 // electron-chrome-web-store package it wires in (this file's own header) --
 // mocked the same way extension-install-prompt.test.ts's own header does,
@@ -9,6 +11,7 @@ import type { InstalledExtension } from '../registry.js'
 // store-runner.ts still runs that whole import chain.
 vi.mock('electron', () => ({
   app: {},
+  net: { fetch: (url: string, init?: RequestInit) => netFetch(url, init) },
   session: { defaultSession: {}, fromPartition: vi.fn() },
   ipcMain: { handle: vi.fn(), on: vi.fn() },
   BrowserWindow: { fromWebContents: vi.fn() },
@@ -16,6 +19,9 @@ vi.mock('electron', () => ({
   powerMonitor: {},
   webContents: { fromFrame: (frame: { tab?: object }) => frame.tab }
 }))
+
+const setFetch = vi.fn<(next: (url: string, init?: RequestInit) => Promise<Response>) => void>()
+vi.mock('../../../../vendor/electron-chrome-web-store/src/browser/utils.js', () => ({ setFetch }))
 
 const installFromStoreCrx = vi.fn<(...args: any[]) => Promise<InstallOutcome>>()
 const uninstallMock = vi.fn()
@@ -46,6 +52,7 @@ vi.mock('../../../../vendor/electron-chrome-web-store/src/browser/index.js', () 
 
 const { buildWebStoreHost, recordUpdateCheck, startWebStore } = await import('../store-runner.js')
 const { patchStoreUpdater } = await import('../registry-runner.js')
+const { setOwnRequests } = await import('../../route/own-requests.js')
 
 const STORE_ENTRY: InstalledExtension = {
   id: 'abcdefghijklmnopabcdefghijklmnop',
@@ -214,6 +221,29 @@ describe('startWebStore: the question before a store install', () => {
     expect((prompt.mock.calls[0] as unknown as [{ title: string }])[0].title).toBe('Add \u201cuBlock Origin Lite\u201d to Orivon?')
     await before({ manifest: MANIFEST, localizedName: 'Something the page says', frame: {} })
     expect((prompt.mock.calls[1] as unknown as [{ title: string }])[0].title).toBe('Add \u201cBlocker\u201d to Orivon?')
+  })
+})
+
+describe('the fetch startWebStore gives the library', () => {
+  it('takes the route of Orivon\'s own requests, without cookies, for web addresses only', async () => {
+    const tunnel = vi.fn(async () => new Response('tunnelled'))
+    await startWebStore({ ...ctxWith(), privateSession: false }, '/preload.js')
+    const supplied = setFetch.mock.calls.at(-1)![0]
+
+    await supplied('https://update.example/x')
+    expect(netFetch).toHaveBeenLastCalledWith('https://update.example/x', { credentials: 'omit' })
+    await expect(supplied('file:///etc/hostname')).rejects.toThrow('web addresses only')
+    // An icon handed over as the picture itself: read, and asked of nobody.
+    await expect((await supplied('data:text/plain;base64,aWNvbg==')).text()).resolves.toBe('icon')
+    expect(netFetch).toHaveBeenCalledTimes(1)
+
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct: tunnel, directSession: () => ({}) })
+    try {
+      await expect((await supplied('https://update.example/y')).text()).resolves.toBe('tunnelled')
+      expect(netFetch).toHaveBeenCalledTimes(1)
+    } finally {
+      setOwnRequests(undefined)
+    }
   })
 })
 

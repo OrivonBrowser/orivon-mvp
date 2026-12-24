@@ -12,15 +12,61 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import { entryCanonicalPath } from './bundle.js'
 import type { LoaderStorage } from '../cache/storage.js'
 
-/** `src`/`href` on the elements that load a subresource. `<a href>` is a navigation, not an asset, and is left out. */
-const SUBRESOURCE = /<(?:script|link|img|source|video|audio|track|iframe|embed)\b[^>]*?\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi
+/** The elements that load a subresource. `<a href>` is a navigation, not an asset, and is left out. */
+const SUBRESOURCE_TAG = /<(?:script|link|img|source|video|audio|track|iframe|embed)\b/gi
+/** The result is only a log line, so this much of a document, and of one tag, is what is looked at. */
+const DOCUMENT_LIMIT = 2 * 1024 * 1024
+const TAG_LIMIT = 4096
+const SPACE = /\s/
+
+/**
+ * The first `src` or `href` of the tag whose name ends at `from`, and where the reading stopped. One forward pass
+ * of at most `TAG_LIMIT` characters; the caller resumes at `end`, so no character is read twice.
+ */
+function tagReference (html: string, from: number): { value: string | undefined, end: number } {
+  const tag = html.slice(from, from + TAG_LIMIT)
+  let at = 0
+  const skip = (test: (char: string) => boolean): void => { while (at < tag.length && test(tag.charAt(at))) at++ }
+  const space = (char: string): boolean => SPACE.test(char)
+  while (at < tag.length) {
+    skip((char) => space(char) || char === '/')
+    if (tag.charAt(at) === '>') break
+    const nameStart = at
+    at++
+    skip((char) => !space(char) && char !== '/' && char !== '>' && char !== '=')
+    const name = tag.slice(nameStart, at).toLowerCase()
+    skip(space)
+    if (tag.charAt(at) !== '=') continue
+    at++
+    skip(space)
+    const quote = tag.charAt(at)
+    let value: string
+    if (quote === '"' || quote === '\'') {
+      const close = tag.indexOf(quote, at + 1)
+      if (close === -1) { at = tag.length; break }
+      value = tag.slice(at + 1, close)
+      at = close + 1
+    } else {
+      const start = at
+      skip((char) => !space(char) && char !== '>')
+      if (at === tag.length && from + at < html.length) break
+      value = tag.slice(start, at)
+    }
+    if (name === 'src' || name === 'href') return { value, end: from + at }
+  }
+  return { value: undefined, end: from + at }
+}
 
 /** The same-origin canonical paths `html` (served at `documentUrl`) loads that are not in `pinned`, sorted. */
 export function undeclaredReferences (html: string, documentUrl: string, pinned: ReadonlySet<string>): string[] {
   const origin = originFromUrl(documentUrl)
   const found = new Set<string>()
-  for (const match of html.matchAll(SUBRESOURCE)) {
-    const raw = (match[1] ?? match[2] ?? match[3] ?? '').trim()
+  const document = html.slice(0, DOCUMENT_LIMIT)
+  const tags = new RegExp(SUBRESOURCE_TAG)
+  while (tags.exec(document) !== null) {
+    const { value, end } = tagReference(document, tags.lastIndex)
+    tags.lastIndex = end
+    const raw = (value ?? '').trim()
     if (raw === '' || /^(?:data|blob|javascript|about):/i.test(raw)) continue
     let resolved: string
     try {
@@ -43,7 +89,7 @@ export async function warnUndeclaredReferences (storage: LoaderStorage, origin: 
     if (entryPath === null) return
     const bytes = await storage.readAsset(origin, entryPath)
     if (bytes === undefined) return
-    const missing = undeclaredReferences(new TextDecoder().decode(bytes), `${origin}${entryPath}`, new Set(tree.assets.map((asset) => asset.path)))
+    const missing = undeclaredReferences(new TextDecoder().decode(bytes.subarray(0, DOCUMENT_LIMIT)), `${origin}${entryPath}`, new Set(tree.assets.map((asset) => asset.path)))
     if (missing.length === 0) return
     console.warn(`[loader] ${origin}'s entry document loads ${String(missing.length)} same-origin file(s) its manifest's "assets" does not declare; they are not pinned and will not be served: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ', ...' : ''}`)
   } catch (error) {

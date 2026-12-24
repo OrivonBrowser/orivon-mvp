@@ -22,7 +22,7 @@ export const GNOSIS_RPCS_HELP = 'Up to four addresses, asked in the order listed
 export const GNOSIS_BEACON_HELP = "Optional. Helios starts from a recent checkpoint, which this server must be able to give, and it is the only server asked for one. An address has no ? part. Leave it empty to keep asking Orivon's Gnosis Chain beacon servers."
 
 /** What the page says of the servers of one chain: its name, the words beside its choices and the servers Orivon asks. */
-const CHAIN_PAGE: Readonly<Record<ServerChain, { readonly name: string, readonly help: string, readonly rpcs: string, readonly beacon: string, readonly defaults: { readonly executionRpcs: readonly string[], readonly consensusRpc: string } }>> = {
+const CHAIN_PAGE: Readonly<Record<ServerChain, { readonly name: string, readonly help: string, readonly rpcs: string, readonly beacon: string, readonly defaults: { readonly executionRpcs: readonly string[], readonly logRpcs?: readonly string[], readonly consensusRpc: string } }>> = {
   ethereum: { name: 'Ethereum', help: SERVERS_HELP, rpcs: RPCS_HELP, beacon: BEACON_HELP, defaults: ETHEREUM_ENDPOINTS },
   gnosis: { name: 'Gnosis Chain', help: GNOSIS_SERVERS_HELP, rpcs: GNOSIS_RPCS_HELP, beacon: GNOSIS_BEACON_HELP, defaults: GNOSIS_ENDPOINTS }
 }
@@ -53,7 +53,9 @@ function serversSection (chain: ServerChain): string {
 <h3>Orivon's ${name} servers</h3>
 <p>Execution servers, asked in turn:</p>
 <ul>${listed(defaults.executionRpcs)}</ul>
-<p>Consensus server:</p>
+${defaults.logRpcs === undefined ? '' : `<p>Execution servers for the history of .og names, asked first for logs:</p>
+<ul>${listed(defaults.logRpcs)}</ul>
+`}<p>Consensus server:</p>
 <ul>${listed([defaults.consensusRpc])}</ul>
 `
 }

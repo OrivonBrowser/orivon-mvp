@@ -145,6 +145,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
       const lead = checkpoints.clockLeadMs?.()
       const config: LightClientConfig = {
         executionRpcs: using.executionRpcs,
+        ...(using.logRpcs === undefined || using.logRpcs.length === 0 ? {} : { logRpcs: using.logRpcs }),
         consensusRpc: using.consensusRpc,
         checkpoint,
         ...(lead !== undefined && lead !== 0 ? { clockLeadMs: lead } : {}),

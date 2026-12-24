@@ -20,7 +20,7 @@ export interface HeliosTest {
   /** Loopback origins standing in for the servers that give a block root only, asked beside `beaconApis`. */
   readonly rootApis?: readonly string[]
   /** Loopback origins Ethereum's light client asks in place of Orivon's: its execution servers, and its beacon servers, the first and then the fallbacks. Both or neither. */
-  readonly lightClient?: { readonly executionRpcs: readonly string[], readonly consensusRpc: string, readonly consensusFallbackRpcs: readonly string[] }
+  readonly lightClient?: { readonly executionRpcs: readonly string[], readonly logRpcs: readonly string[], readonly consensusRpc: string, readonly consensusFallbackRpcs: readonly string[] }
   /** The block root the release's checkpoint is taken to be, for a light client started on recorded answers. */
   readonly shippedRoot?: string
   /** How far off this computer's clock is made to be, for the light client's page. */
@@ -50,7 +50,7 @@ export function heliosTestOf (text: string | undefined): HeliosTest | undefined 
   const clock = typeof gnosisClockMs === 'number' && Number.isInteger(gnosisClockMs) && gnosisClockMs > 0 ? gnosisClockMs : undefined
   const rpcs = loopback(executionRpcs)
   const [consensusRpc, ...consensusFallbackRpcs] = loopback(lightBeacons)
-  const lightClient = rpcs.length === 0 || consensusRpc === undefined ? undefined : { executionRpcs: rpcs, consensusRpc, consensusFallbackRpcs }
+  const lightClient = rpcs.length === 0 || consensusRpc === undefined ? undefined : { executionRpcs: rpcs, logRpcs: [], consensusRpc, consensusFallbackRpcs }
   const root = typeof shippedCheckpointRoot === 'string' && BLOCK_ROOT_PATTERN.test(shippedCheckpointRoot) ? shippedCheckpointRoot : undefined
   if (lightClient === undefined && root === undefined && servers.length === 0 && roots.length === 0 && offset === undefined && days === undefined && clock === undefined) return undefined
   return { ...(lightClient === undefined ? {} : { lightClient }), ...(root === undefined ? {} : { shippedRoot: root }), ...(servers.length === 0 ? {} : { beaconApis: servers }), ...(roots.length === 0 ? {} : { rootApis: roots }), ...(offset === undefined ? {} : { clockOffsetMs: offset }), ...(days === undefined ? {} : { shippedAgeDays: days }), ...(clock === undefined ? {} : { gnosisClockMs: clock }) }
