@@ -3,6 +3,7 @@ import type { LookupAddress } from '../../../contracts/index.js'
 import type { Dial } from '../../../broker/broker-contracts.js'
 import { DOH_PAUSE_MS, DOH_PAUSE_STEPS_MS, GIVEN_UP_MS, HEAD_START_MS, PATIENT_QUERY_TIMEOUT_MS, RETRY_HEAD_START_MS, MAX_CACHED_NAMES, MAX_TTL_SECONDS, MIN_TTL_SECONDS, NEGATIVE_TTL_SECONDS, createNodeLookup } from '../node-dns.js'
 import { createNodeNet } from '../node-net.js'
+import type { NodeDnsReading } from '../protocol.js'
 
 const CLOUDFLARE = 'https://cloudflare-dns.com/dns-query'
 const GOOGLE = 'https://dns.google/resolve'
@@ -385,6 +386,48 @@ describe('a system resolver that filters', () => {
       expect(await lookup('svc.example')).toEqual([{ address: FILTER, family: 'IPv4' }])
       expect(asked).toHaveLength(2)
     }
+  })
+
+  it('rests DNS-over-HTTPS for one failure when many names fail in one outage', async () => {
+    let clock = 0
+    let fail: () => void = () => {}
+    const outage = new Promise<never>((_resolve, reject) => { fail = () => { reject(new Error('timed out')) } })
+    outage.catch(() => {})
+    const readings: NodeDnsReading[] = []
+    const lookup = createNodeLookup({
+      endpoints: [CLOUDFLARE],
+      fetch: async () => await outage,
+      system: async () => [{ address: REAL_ADDRESS, family: 'IPv4' }],
+      report: (reading) => { readings.push(reading) },
+      now: () => clock,
+      headStartMs: 0
+    })
+    const names = Array.from({ length: 6 }, (_, index) => lookup(`peer${String(index)}.example`))
+    clock = 8_000
+    fail()
+    await Promise.all(names)
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(Math.max(...readings.map(({ restingMs }) => restingMs))).toBe(DOH_PAUSE_STEPS_MS[0])
+  })
+
+  it('asks a server that says nothing on that port once a minute, not at each lookup of its name', async () => {
+    let clock = 0
+    let checks = 0
+    const lookup = createNodeLookup({
+      endpoints: [CLOUDFLARE],
+      fetch: async () => { throw new Error('timed out') },
+      system: async () => [{ address: FILTER, family: 'IPv4' }],
+      certifies: async () => { checks += 1; return undefined },
+      now: () => clock
+    })
+    for (const at of [0, 1_000, 59_000]) {
+      clock = at
+      expect(await lookup('peer.example')).toEqual([{ address: FILTER, family: 'IPv4' }])
+    }
+    expect(checks).toBe(1)
+    clock = 61_000
+    await lookup('peer.example')
+    expect(checks).toBe(2)
   })
 
   it('leaves a name unresolved rather than giving the filter\'s address when DNS-over-HTTPS stays silent', async () => {

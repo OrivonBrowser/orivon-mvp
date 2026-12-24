@@ -151,13 +151,12 @@ it('[app:oauth-popup-allowed-provider-answers-opener] an installed app\'s popup 
   await answerAndRead(shell, 'Open')
   expect(await waitFor(async () => (await direct(view)).length === 1), 'the app heard the provider').toBe(true)
   expect(await direct(view)).toEqual([{ from: provider.origin, code: CODE }])
-  // Closed and gone before the next test: a window still open under the name 'oauth' takes the next window.open itself, and
-  // nothing is asked. Found by the page it shows, since its title follows the page's a moment later.
-  const page = `${provider.origin}/direct`
-  await shell.evaluate(({ BaseWindow }, url) => {
-    for (const win of BaseWindow.getAllWindows()) if (win.contentView.children.some((view) => (view as Electron.WebContentsView).webContents?.getURL() === url)) win.close()
-  }, page)
-  expect(await waitFor(async () => !(await shell.evaluate(({ webContents }, url) => webContents.getAllWebContents().some((one) => one.getURL() === url), page))), 'the popup window closed').toBe(true)
+  // Closed, so the next open of the same window name makes a window of its own. The window has its title a moment after its page loads.
+  const closed = async (): Promise<boolean> => {
+    await shell.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows().forEach((win) => { if (win.getTitle().startsWith('direct - ')) win.close() }) })
+    return !shell.windows().some((page) => page.url().startsWith(`${provider.origin}/direct`))
+  }
+  expect(await waitFor(closed), 'the popup is gone').toBe(true)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:oauth-popup-refused-reaches-nothing] an installed app\'s popup to a provider that is refused fetches nothing and answers nothing', async () => {

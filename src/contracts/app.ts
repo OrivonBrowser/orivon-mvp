@@ -6,8 +6,15 @@
 // limit; `Orivon.app` there is the only member that points here.
 
 import type { Grant, Manifest, Pattern } from './manifest.js'
+import type { ResourcesCapability } from './resources.js'
 
 export interface OrivonApp {
+  /**
+   * `LIMITS.undeclaredResources`: what the app may use without declaring
+   * `capabilities.resources`. Present means this browser has that capability;
+   * absent, its own fixed limits apply.
+   */
+  readonly undeclaredResources?: Readonly<Required<ResourcesCapability>>
   manifest(): Promise<Manifest>
   /** What was ACTUALLY granted, which is a subset of what the manifest declares. */
   grants(): Promise<readonly Grant[]>
