@@ -101,9 +101,10 @@ it('[app:first-visit-cover-never-counts-a-cancelled-file-failed] says no file fa
         // The answer reloads the tab as the app, and the tab closes the requests it still waits for. Nothing failed: the app's own load asks for every script again, and the held ones hold it as well.
         const answered = await cover.mark()
         await answerQuestion(running, 'Grant all')
-        const opened = /^(Asking for its page; every file is checked|Reading the copy saved on this computer)$/
-        const told = await waitFor(async () => { const since = await cover.since(answered); return since.slice(since.findIndex((detail) => opened.test(detail)) + 1).some((detail) => detail.startsWith(waiting)) }, 60_000)
-        check(`after the answer the cover says the app is opened and then counts the app's own files (${JSON.stringify(await cover.since(answered))})`, told && (await cover.since(answered)).some((detail) => opened.test(detail)))
+        // The app's load starts the cover's words anew: that it is opened, for as long as that takes, or with none of its files in yet.
+        const anew = new RegExp(`^(Asking for its page; every file is checked|Reading the copy saved on this computer|0 of ${String(SCRIPTS.length)} files in; .*)$`)
+        const told = await waitFor(async () => { const since = await cover.since(answered); const at = since.findIndex((detail) => anew.test(detail)); return at >= 0 && since.slice(at + 1).some((detail) => detail.startsWith(waiting)) }, 60_000)
+        check(`after the answer the cover starts anew and counts the app's own files (${JSON.stringify(await cover.since(answered))})`, told)
         for (const release of releases) release()
         check('the reloaded app ran every script', await waitFor(async () => (await pageValue(running, `${origin}/`, '(window.__ran || []).length')) === SCRIPTS.length, 90_000))
         const lines = await cover.details()

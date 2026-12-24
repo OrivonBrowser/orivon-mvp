@@ -323,7 +323,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // Only the shell's own reads (no fetch metadata) may ask where the name points now: a page's request names a root it chose, and is held to the one its document came from.
     const fromShell = req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none'
     const found = named ?? (typeof expected === 'string' && fromShell
-      ? await sites.latest(host, partition, route, isNavigation(req), choice, shell?.backgroundLane(req.headers), unspaced)
+      ? await sites.latest(host, partition, route, isNavigation(req) || asksForPage(req), choice, shell?.backgroundLane(req.headers), unspaced)
       : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice, asksForPage(req) ? 'page' : shell?.backgroundLane(req.headers), undefined, unspaced))
     const { site, crossCheck } = found
     askAfter = found.askAfter
