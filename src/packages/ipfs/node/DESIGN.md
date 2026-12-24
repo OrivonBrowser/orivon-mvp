@@ -106,6 +106,16 @@ content is still checked. Two, so that one failing does not stop the other. `lig
 no service. An option that is missing or unknown means `light-dht`, the mode that tells no service anything. A change of the setting stops the node, and its next
 start has the new argument.
 
+**A site's reads, and the connections they leave open.** The node keeps its HTTP connections: a host that speaks HTTP/2
+gets one that every request shares, any other up to 16 idle ones, at most 48 idle in all, each dropped after 60 seconds
+unused. The HTTP providers that served a partition's blocks are asked first for its next blocks, without a lookup (up to
+four a site, forgotten after ten minutes unused, never shared between partitions). So such a server is asked for blocks
+it never announced, and learns which blocks the site reads, in what order and when, from this computer's address; the
+lookup services, in return, see fewer of the site's content ids. In `auto`, a node also connects to each lookup service
+as it starts, before anything is looked up: a name lookup, TCP and TLS, with no content id and no name sent, so whoever
+sees the network sees that a node started and which services it is set to ask. Blocks fetched and cache rows are
+committed in batches, so a node that is killed loses at most the last 16 MiB or 5 seconds of them.
+
 **Name resolution.** Every name the node dials is the browser's to resolve, through the host's name lookup: that of a server its HTTP client asks (a lookup service,
 DNS-over-HTTPS, an HTTP provider) and those in peers' addresses (`/dns`, `/dns4`, `/dns6`). A direct node's names go to Chromium's resolver (`../../../main/privacy/chromium-resolver.ts`), where the Secure DNS setting decides whether that is DNS-over-HTTPS; a node on a route with no resolver of its own asks the DNS-over-HTTPS endpoints over it (`../../../main/route/node-dns.ts`), never this computer's. The host answers addresses alone, so the text records behind a `/dnsaddr` name
 are asked of `cloudflare-dns.com` over HTTPS by the node, as a DNSLink is. It opens no port 53 and needs no datagram, so a network that lets no foreign name server through keeps it reading:
@@ -130,7 +140,8 @@ because most peers a walk meets never answer, and a walk that kept the ones that
 the peers nearest the key. A provider behind a relay is in no peer's routing table, so the only address of it is the one in
 the record a peer returned for it: the walk keeps that address, which is what lets the node reach the provider through its
 relay. The walk ends 250 milliseconds after the first provider it has an address for. These numbers are the node's own
-defaults; its `ORIVON_IPFS_DHT_*` variables replace them for a measurement and Orivon sets none of them.
+defaults; its `ORIVON_IPFS_DHT_*` variables replace them for a measurement and Orivon sets none of them. A walk outlives
+the request that started it for up to 15 seconds, and walks running together take their TCP dials from one budget of 192.
 
 **Ready means the health endpoint answers.** The node reports `listening` and `ready` together when
 `GET /health` first answers (as soon as its listener is up; lookups happen on first use): it holds no peer set
@@ -141,7 +152,7 @@ one TCP listener on its loopback address, and while it publishes through the rou
 (no other port is granted), no UDP in this build (WASI has no QUIC, and names are the host's), and in its
 data directory only `blocks.db` with its
 `-journal` file (SQLite, the block store capped inside the node: 8 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it keeps keys. Its own bounds on connections: at most 64
-connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
+connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 16
 HTTP provider reads at once. Every lookup walks on a swarm of its own, so the 300 sockets that `MAX_SOCKETS` allows the node
 are what bounds all of them together. The limits of [`../../../protocols/local-node/node-net-policy.ts`](../../../protocols/local-node/node-net-policy.ts) suffice as they are. SQLite locks the database with a directory
 `blocks.db.lock` beside it, which the node holds for its whole run, so a node that ends without closing its store always leaves it;

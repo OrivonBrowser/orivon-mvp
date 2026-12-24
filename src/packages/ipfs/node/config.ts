@@ -94,6 +94,11 @@ export function keyedStartOf (options: LocalNodeConfig['options']): boolean {
   return options?.[KEEP_ANNOUNCED_OPTION] !== '0' && declares(options, 'sealed-keys')
 }
 
+/** Whether this start is given `--keep`, without which the node answers no route that writes into its store (add, pin, import) and names none of them on `/health`. */
+function keepsOf (options: LocalNodeConfig['options']): boolean {
+  return ['add', 'pin', 'car'].some((feature) => declares(options, feature))
+}
+
 /** A port from an option main sets: a whole number from 1024 to 65535, else none. */
 function portOf (text: string | undefined): number | undefined {
   const port = text !== undefined && /^[1-9][0-9]{3,4}$/u.test(text) ? Number(text) : Number.NaN
@@ -144,6 +149,7 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
     '--request-queue-timeout-ms', String(NODE_QUEUE_TIMEOUT_MS),
     '--routing-mode', routing,
     ...(routing === 'auto' ? ['--delegated-router', DELEGATED_ROUTERS.join(',')] : []),
+    ...(keepsOf(config.options) ? ['--keep'] : []),
     ...(pinsOf(config.options) ? ['--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
     ...(plan === undefined ? [] : ['--publish', ...(plan.port === undefined ? [] : ['--p2p-port', String(plan.port)]), ...(plan.punch === undefined ? [] : ['--punch-port', String(plan.punch)]), ...(plan.relay === undefined ? [] : ['--relay', plan.relay])]),
     ...(keyedStartOf(config.options) ? keyArguments(config.secret) : []),
