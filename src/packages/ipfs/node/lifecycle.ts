@@ -38,6 +38,8 @@ export interface LifecycleDeps {
   readonly released?: () => Promise<void>
   /** True while the node holds something it announces or names: the idle stop waits, so the node stays up to be reached. */
   readonly keepAwake?: () => boolean
+  /** Called for each connection handed to the node. */
+  readonly handed?: () => void
 }
 
 export interface NodeLifecycle {
@@ -96,6 +98,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
   /** A connection the node takes: the port's idle clock stops while it is open. */
   function accepted (connection: TcpSocket): TcpSocket {
     active += 1
+    deps.handed?.()
     clearTimeout(idle)
     const done = (): void => { active -= 1; armIdle() }
     connection.closed.then(done, done)

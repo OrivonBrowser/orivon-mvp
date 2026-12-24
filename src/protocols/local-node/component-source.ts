@@ -60,7 +60,24 @@ export function coreModuleFrom (read: ReadChecked, compiled: { ms: number }, was
   }
 }
 
-export async function loadComponentFrom (read: ReadChecked, name: string, imports: Record<string, unknown>, seams: LoaderSeams = {}): Promise<LoadedComponent> {
+/** A component whose glue is imported and whose pinned core modules are compiled: it instantiates any number of times without reading or compiling again. */
+export interface PreparedComponent {
+  /** A new instance over `imports`, run to its end by the answer of `run`. */
+  readonly load: (imports: Record<string, unknown>) => Promise<LoadedComponent>
+  /** How long the core modules took to compile, in ms. */
+  readonly compileMs: number
+}
+
+/**
+ * Reads, checks, imports and compiles the component `name`. `cores` names the core modules the build pins, so each is read and compiled beside the glue instead of after it; one the glue asks
+ * for that is not named is compiled when asked. Every byte is checked before it is imported or compiled, and a refused file refuses the whole component.
+ */
+export async function prepareComponent (read: ReadChecked, name: string, seams: LoaderSeams = {}, cores: readonly string[] = []): Promise<PreparedComponent> {
+  const compiled = { ms: 0 }
+  const compile = coreModuleFrom(read, compiled, seams.wasm)
+  const modules = new Map(cores.map((file) => [file, Promise.resolve(compile(file))]))
+  // A refusal is reported by the await below, after the glue; a module's promise is not left unhandled until then.
+  for (const module of modules.values()) module.catch(() => {})
   const glueFile = `${name}.js`
   const glue = new TextDecoder().decode(await read(glueFile))
   if (!isJcoOutput(glue)) throw new Error(`${glueFile} is not jco's output for a component`)
@@ -70,7 +87,34 @@ export async function loadComponentFrom (read: ReadChecked, name: string, import
   const instantiate = seams.instantiate === undefined
     ? (await import(/* @vite-ignore */ dataUrl(running)) as { instantiate: Instantiate }).instantiate
     : await seams.instantiate(running, glueFile)
-  const compiled = { ms: 0 }
-  const run = await instantiateComponent(instantiate, coreModuleFrom(read, compiled, seams.wasm), imports)
-  return { run, compileMs: compiled.ms }
+  await Promise.all(modules.values())
+  const getCoreModule: GetCoreModule = async (file) => {
+    let module = modules.get(file)
+    if (module === undefined) {
+      module = Promise.resolve(compile(file))
+      modules.set(file, module)
+      module.catch(() => { modules.delete(file) })
+    }
+    return await module
+  }
+  return {
+    load: async (imports) => ({ run: await instantiateComponent(instantiate, getCoreModule, imports), get compileMs () { return compiled.ms } }),
+    get compileMs () { return compiled.ms }
+  }
+}
+
+/** Prepares a component once and hands the same one out for as long as the page lives; a preparation that failed is forgotten, so the next call reads again. */
+export function keptComponent (prepare: () => Promise<PreparedComponent>): () => Promise<PreparedComponent> {
+  let kept: Promise<PreparedComponent> | undefined
+  return async () => {
+    kept ??= prepare().catch((error: unknown) => {
+      kept = undefined
+      throw error
+    })
+    return await kept
+  }
+}
+
+export async function loadComponentFrom (read: ReadChecked, name: string, imports: Record<string, unknown>, seams: LoaderSeams = {}): Promise<LoadedComponent> {
+  return await (await prepareComponent(read, name, seams)).load(imports)
 }

@@ -29,12 +29,17 @@ export const PAGE_SOURCE: PackedSource = {
 }
 
 /** Reads the pinned file `file`, once, and hands back exactly the bytes that were hashed: a name that is not pinned, or bytes that differ from the pin, are refused. */
-export function packedReader (pins: readonly PinnedFile[], source: PackedSource = PAGE_SOURCE): ReadChecked {
+export function packedReader (pins: readonly PinnedFile[], source: PackedSource = PAGE_SOURCE, spent: (step: 'read' | 'hashed', from: number, to: number) => void = () => {}): ReadChecked {
   return async (file) => {
     const pin = PINNED_NAME.test(file) ? pins.find((entry) => entry.name === file) : undefined
     if (pin === undefined) throw new PackedMismatch(`the component asks for ${JSON.stringify(file)}, which this build does not pin`)
+    const asked = performance.now()
     const bytes = await source.fetchFile(file)
-    if (bytes.length !== pin.bytes || await source.sha256(bytes) !== pin.sha256) throw new PackedMismatch(`${file} is not the file this build pins`)
+    const read = performance.now()
+    spent('read', asked, read)
+    const matches = bytes.length === pin.bytes && await source.sha256(bytes) === pin.sha256
+    spent('hashed', read, performance.now())
+    if (!matches) throw new PackedMismatch(`${file} is not the file this build pins`)
     return bytes
   }
 }
