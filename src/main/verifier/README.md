@@ -164,11 +164,6 @@ which takes its own checkpoints when it starts one. The partition stamp and the 
 stay registered on the default session whatever the host is doing: they are also what keeps `net.fetch` from crashing a
 session that holds an extension's network permission ([`../extensions/README.md`](../extensions/README.md)).
 
-**What would serve a typed address starts with the host.** [`warm-readers.ts`](warm-readers.ts), fed by [`warm-sources.ts`](warm-sources.ts), starts the hosts of the integrations behind what is typed: for an address of a claimed
-scheme, the integration that claims it; for a name, the first name resolver that is on for its group, the active provider of each code its declaration uses, and the reader of the first "Load sites from" row that is On, or of the first
-On row of the scheme the name was last shown under. It names no integration, starts none for a row on Ask or Off, none for a load that would leave by a tunnel and none that is failing, and asks for each at most once in ten seconds.
-Nothing typed is sent anywhere before Enter; what starts may connect to its own services, as an IPFS node does when its page is opened.
-
 **A request for a host the shell serves from a copy it keeps is answered by the shell, with the handler its partition uses.** An allowed app is served
 by a handler (its pinned files, or the verifier read live under a check: [`../../loader/electron/README.md`](../../loader/electron/README.md)), and
 `app-partitions.ts` keeps `origin -> handler`. The host is told which of those origins it answers at all (`shell-serves.ts`'s `relayableOrigins`: `https:`, the default port, a host a
