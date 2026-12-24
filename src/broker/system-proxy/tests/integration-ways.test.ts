@@ -80,7 +80,6 @@ describe('a connection the system sends outside any proxy', () => {
   it('is dialled as it is with no proxy: every checked address at once, from the port that was named', async () => {
     const dial = vi.fn(async () => okSocket({ remoteAddress: PEER }))
     const w = await world({ kind: 'direct' }, { deps: { dial, resolve: async () => [PEER, '8.8.4.4'] } })
-    await w.broker.grant(NODE, 'tcp.router', ['40000-40010'])
     await w.broker.net.connect(NODE, { host: 'peers.test', port: 4001, localPort: 40_001 })
     expect(dial.mock.calls).toEqual([[[PEER, '8.8.4.4'], 4001, expect.any(AbortSignal), 40_001]])
     expect(w.asked).toEqual(['peers.test:4001', `${PEER}:4001`, '8.8.4.4:4001'])
@@ -89,8 +88,9 @@ describe('a connection the system sends outside any proxy', () => {
   it('has no port of this computer to dial from when a proxy carries it', async () => {
     const proxy = await startConnectProxy({})
     const w = await world(via(http(proxy.port)))
-    await w.broker.grant(NODE, 'tcp.router', ['40000-40010'])
-    expect((await failure(w.broker.net.connect(NODE, { host: PEER, port: 4001, localPort: 40_001 }))).code).toBe('unavailable')
+    for (const connect of [w.broker.net.connect, w.broker.net.connectSecure]) {
+      expect((await failure(connect(NODE, { host: PEER, port: 4001, localPort: 40_001 }))).code).toBe('denied')
+    }
     expect(proxy.seen).toEqual([])
   })
 })

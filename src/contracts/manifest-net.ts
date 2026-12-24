@@ -78,9 +78,8 @@ export interface TcpCapability {
    */
   readonly listen?: BindScopes
   /**
-   * Port ranges on the person's home router the holder may have opened to the internet (`OrivonRouterPort`, ./integration-host.js), and the same
-   * ports it may dial from (`ConnectOptions.localPort`, ./net-options.js), so a peer behind another router can meet it. The grammar is `listen`'s:
-   * `"*"` is REJECTED, a declared range is required, and privileged ports below 1024 are denied at every tier. The prompt is the high-risk one
+   * Port ranges on the person's home router the holder may have opened to the internet (`OrivonRouterPort`, ./integration-host.js).
+   * To dial from a port takes no grant (`OutgoingPort`, ./net-options.js). The grammar is `listen`'s: `"*"` is REJECTED, a declared range is required, and privileged ports below 1024 are denied at every tier. The prompt is the high-risk one
    * ("Open port N on your router to the internet"): the router forwards the port to this computer for as long as the holder asks, to whoever dials it.
    * It opens nothing by itself: a holder that listens on the port with `scope: 'network'` still needs `listen.network`, and one that
    * asks for no port opens none.

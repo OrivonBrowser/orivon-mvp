@@ -46,8 +46,8 @@ export function isCapabilityKind (value: string): value is CapabilityKind {
 }
 
 /**
- * The kinds only an integration's own principal may hold. `tcp.router` names the ports its holder may ask the person's router to open and dial from: an integration's host has the
- * `router` door that opens them, and a site has none, so a site granted it would gain only a source port for its connections under a question that promises a port on the router. `native.run` starts a program that acts as the person, which no site may.
+ * The kinds only an integration's own principal may hold. `tcp.router` names the ports its holder may ask the person's router to open: an integration's host has the
+ * `router` door that opens them, and a site has none, so a site granted it would gain nothing under a question that promises a port on the router. `native.run` starts a program that acts as the person, which no site may.
  */
 const INTEGRATION_ONLY: ReadonlySet<CapabilityKind> = new Set(['tcp.router', 'native.run'])
 

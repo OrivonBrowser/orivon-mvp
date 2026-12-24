@@ -148,7 +148,7 @@ describe('integration.capabilities: the refusals a site gets', () => {
   })
 })
 
-// `net.tcp.router` names the ports its holder may ask the person's router to open and dial from. An integration's host has the door that opens them and a site has none, so a
+// `net.tcp.router` names the ports its holder may ask the person's router to open. An integration's host has the door that opens them and a site has none, so a
 // site's manifest that declares it is refused where it is read, and an integration's declaration of any type that may reach a network still reads it.
 describe('net.tcp.router: an integration\'s declaration alone', () => {
   const ROUTER: Capabilities = { net: { tcp: { router: ['49152-65151'] } } }

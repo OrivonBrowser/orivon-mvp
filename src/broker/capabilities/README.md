@@ -78,20 +78,11 @@ scope is `'local'`, `net-bind-grant.ts` takes the first whose ports cover the po
 first: the handle is tied to that grant, so revoking it closes the socket, and `port: 0` lands
 inside that grant's ranges alone, never the union, less the ports another principal holds in either
 IP version (the system would let `::1` and `127.0.0.1` have two holders). The adapter chooses the interface from
-`scope` and `family` (`../policy/bind-scope.ts`), and only `'network'` widens; the app names no
-address. The listener registry records every listener; `web.embed`'s local pattern reads those that
-hold `127.0.0.1`, which an IPv6-only one does not.
+`scope`, `family` and `address` (`../policy/bind-scope.ts`), and only `'network'` widens; `chosen-endpoint.ts` says what the last may be. `web.embed`'s local pattern reads the listeners that hold `127.0.0.1`.
 
 `net-local-addresses.ts` answers `localAddresses` for an origin holding a `.network` bind grant,
 and with nothing where such a bind would be refused (a route, a system proxy) or while a tab sends the
 origin through a tunnel.
-
-`net-udp-discovery.ts` is what `udp.discovery` adds to a UDP socket: group memberships, the sends that need no
-`udp.send` pattern, their pace per origin, and which origin holds which port, so a shared one is never another's.
-
-[`chosen-endpoint.ts`](chosen-endpoint.ts) holds what a named address or outgoing port may be: the
-addresses a bind's scope covers, `localPort`'s range, and the refusal of a port Orivon or another
-origin holds. A listener registers for `web.embed` and media only when it holds `127.0.0.1`.
 
 A connection the listener accepts while the origin is at its socket allowance is destroyed, and the
 same pending read waits for the next one, so a full allowance never stops the listener from

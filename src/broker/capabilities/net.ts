@@ -214,8 +214,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             throw dialRefusal(error)
           }
           if (decoy !== undefined) {
-            // The port kept closed answered. A connection whose both ends are that port is the port connected to itself (a caller that dialled from it, `localPort`, or a system that gave it as the dial's own
-            // end), which nothing took, so it is not replaced: no caller can burn the port by naming it. Any other means something took it: the port is replaced.
+            // The port kept closed answered. A connection whose both ends are that port is the port connected to itself (a system that gave it as the dial's own end; a caller
+            // that names it as `localPort` is refused first), which nothing took, so it is not replaced. Any other means something took it: the port is replaced.
             // Either way the connection is closed unread and the caller is told what a closed port tells.
             if (dialed.localPort !== decoy || dialed.remotePort !== decoy) deps.closedPort?.taken(decoy)
             await dialed.destroy('aborted')

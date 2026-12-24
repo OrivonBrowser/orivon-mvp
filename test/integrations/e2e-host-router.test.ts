@@ -1,9 +1,11 @@
 // A page host that asks the person's router for a port, measured. The page of a Bitcoin node site (test/apps/integrations/node-pages/btc/) calls
-// `orivonIntegration.router` and `orivonIntegration.net.connect` with a `localPort`. The browser answers them under the `tcp.router` grant the
+// `orivonIntegration.router` and `orivonIntegration.net.connect` with a `localPort`. The browser answers the first under the `tcp.router` grant the
 // integration's own principal holds: a port its patterns cover is asked of the router, whose word is the answer (a test build has no router, and
-// says `mapped`); every other port is refused before any router is asked.
+// says `mapped`); every other port is refused before any router is asked. A port to dial from needs no grant.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-host-router.test.ts
+import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
@@ -26,6 +28,15 @@ interface Attempt { readonly ok: boolean, readonly code?: string, readonly value
 interface Surface { readonly keys: string[], readonly routerKeys: string[] }
 
 const hostCall = async <T>(app: ElectronApplication, name: string, argument?: unknown): Promise<T> => await seam<T>(app, 'call', NODE, name, argument)
+
+/** A port of this computer nothing holds now. */
+async function freePort (): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  const { port } = server.address() as AddressInfo
+  await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+  return port
+}
 
 /** Installs the node of a site that declares `capabilities`, starts its host and hands `act` the running shell, which answers the router with `mapped`. */
 async function withNode (phase: string, capabilities: Record<string, unknown>, act: (app: ElectronApplication, check: (what: string, ok: boolean) => void) => Promise<void>): Promise<void> {
@@ -70,15 +81,20 @@ it('[app:integration-router-port-needs-its-grant] a page host asks its router fo
   })
 }, TEST_TIMEOUT_MS)
 
-it('[app:integration-connect-from-a-local-port-needs-the-router-grant] a page host that names a local port to dial from needs a tcp.router pattern that covers it', async () => {
-  await withNode('host-router-connect-local-port', { net: { tcp: { connect: ['127.0.0.1:9'], router: ['49152-49200'] } } }, async (app, check) => {
-    const outside = await hostCall<Attempt>(app, 'probeNet', { kind: 'connect', host: '127.0.0.1', port: 9, localPort: 50_000 })
-    check(`a local port outside the pattern is denied (${JSON.stringify(outside)})`, !outside.ok && outside.code === 'denied')
-    const invalid = await hostCall<Attempt>(app, 'probeNet', { kind: 'connect', host: '127.0.0.1', port: 9, localPort: 80 })
-    check(`a local port that is privileged is invalid (${JSON.stringify(invalid)})`, !invalid.ok && invalid.code === 'invalid')
-  })
-  await withNode('host-router-connect-no-grant', { net: { tcp: { connect: ['127.0.0.1:9'] } } }, async (app, check) => {
-    const denied = await hostCall<Attempt>(app, 'probeNet', { kind: 'connect', host: '127.0.0.1', port: 9, localPort: 49_160 })
-    check(`with no router grant held, a local port is denied (${JSON.stringify(denied)})`, !denied.ok && denied.code === 'denied')
-  })
+it('[app:integration-connect-from-a-local-port] a page host that names a local port dials from it with no grant for the port, as a site does', async () => {
+  const listener = createServer((socket) => { arrived.push(socket.remotePort ?? 0); socket.on('error', () => {}) })
+  const arrived: number[] = []
+  await new Promise<void>((resolve) => { listener.listen(0, '127.0.0.1', resolve) })
+  const { port } = listener.address() as AddressInfo
+  const localPort = await freePort()
+  try {
+    await withNode('host-router-connect-local-port', { net: { tcp: { connect: [`127.0.0.1:${String(port)}`] } } }, async (app, check) => {
+      await hostCall<Attempt>(app, 'probeNet', { kind: 'connect', host: '127.0.0.1', port, localPort })
+      check(`the connection arrives from the port that was named (${JSON.stringify(arrived)}, ${String(localPort)})`, arrived.length === 1 && arrived[0] === localPort)
+      const invalid = await hostCall<Attempt>(app, 'probeNet', { kind: 'connect', host: '127.0.0.1', port, localPort: 80 })
+      check(`a local port that is privileged is invalid (${JSON.stringify(invalid)})`, !invalid.ok && invalid.code === 'invalid')
+    })
+  } finally {
+    listener.close()
+  }
 }, TEST_TIMEOUT_MS)

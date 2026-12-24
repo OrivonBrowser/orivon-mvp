@@ -35,7 +35,7 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   if (listenLocal !== undefined) set['tcp.listen.local'] = listenLocal
   const listenNetwork = capabilities.net?.tcp?.listen?.network
   if (listenNetwork !== undefined) set['tcp.listen.network'] = listenNetwork
-  // `tcp.router`: the ports the holder may have opened on the router and dial from, one pattern list as `listen`'s are.
+  // `tcp.router`: the ports the holder may have opened on the router, one pattern list as `listen`'s are.
   const router = capabilities.net?.tcp?.router
   if (router !== undefined) set['tcp.router'] = router
   const bindLocal = capabilities.net?.udp?.bind?.local

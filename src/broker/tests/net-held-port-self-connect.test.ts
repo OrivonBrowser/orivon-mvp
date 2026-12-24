@@ -10,9 +10,9 @@ import { ownLoopbackPortCheck } from '../transport/own-loopback-ports.js'
 import type { Broker } from '../broker-contracts.js'
 import type { ClosedPort } from '../broker-options.js'
 
-// A holder of `tcp.router` can dial a held port from the port the broker keeps closed (it finds the port by its listen being refused as held). Where the system connects a dial from a port to
-// the same port to itself (Linux does, for a port nothing listens on), the dial of the port kept closed connects, and it must read as the refusal of a closed port, never as something that took
-// the port: a caller that could make the port move at will would exhaust the picks and give back the timing the port removes. On a system that refuses such a dial the same assertions hold.
+// A caller can find the port the broker keeps closed, by its listen being refused as held, and name it as the port its dial leaves from. Linux connects a dial from a port to the same port
+// to itself where nothing listens, so such a dial would reach the port kept closed. It is refused before anything is dialled, as a port in use is, whichever port it is for: a held port and
+// a closed one answer alike, and no caller makes the port move, which would exhaust the picks and give back the timing the port removes.
 
 const ROOM = '1024-65535'
 
@@ -42,23 +42,22 @@ describe('a dial of a held port from the port kept closed, through the real dial
     kept = await until(() => closedPort.current())
     const ownLoopbackPort = ownLoopbackPortCheck({ verifier: () => new Set([heldPort]), nodes: () => new Set(), declared: () => [], routeFront: () => false, closed: () => closedPort.current() })
     broker = createBroker(baseDeps({ dial: dialTcp, ownLoopbackPort, closedPort }))
-    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: [`127.0.0.1:${ROOM}`], router: [ROOM] } } }))
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: [`127.0.0.1:${ROOM}`] } } }))
     await broker.grant(APP, 'tcp.connect', [`127.0.0.1:${ROOM}`])
-    await broker.grant(APP, 'tcp.router', [ROOM])
   })
 
   afterAll(async () => {
     await new Promise<void>((resolve) => { held.close(() => { resolve() }) })
   })
 
-  it('is refused as a closed port is, leaves the port kept closed where it is, and never reaches the held port', async () => {
+  it('is refused as a dial of a closed port from it is, leaves the port kept closed where it is, and never reaches the held port', async () => {
     const answers = new Set<string>()
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const error = await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: heldPort, localPort: kept }))
+    for (const port of [heldPort, kept, heldPort, kept]) {
+      const error = await rejection(broker.net.connect(APP, { host: '127.0.0.1', port, localPort: kept }))
       answers.add(JSON.stringify([error.code, error.message, error.platformCode]))
     }
 
-    expect([...answers]).toEqual([JSON.stringify(['unreachable', 'the network operation failed', 'ECONNREFUSED'])])
+    expect([...answers]).toEqual([JSON.stringify(['limit', 'the chosen port is in use', 'EADDRINUSE'])])
     expect(closedPort.current()).toBe(kept)
     expect(connections).toBe(0)
   })

@@ -362,7 +362,7 @@ export type CapabilityKind =
   | 'tcp.listen.local'
   /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'tcp.listen.network'
-  /** Open a port on the person's router to the internet, and dial from it (`TcpCapability.router`). Its patterns are port ranges. */
+  /** Open a port on the person's router to the internet (`TcpCapability.router`). Its patterns are port ranges. */
   | 'tcp.router'
   /** Reachable only from this device (ADR-0034). */
   | 'udp.bind.local'

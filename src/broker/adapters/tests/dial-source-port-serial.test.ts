@@ -66,15 +66,15 @@ describe('dialTcp over the addresses of a name', () => {
     await dialed.destroy('closed')
   })
 
-  it('from a given port fails as unreachable, with the system code, when every address fails', async () => {
+  it('from a given port fails as that port in use when an address found it so, and whatever else failed', async () => {
     const first = pending(SLOW)
     const second = pending('203.0.113.2')
     const dialing = dialTcp([SLOW, '203.0.113.2'], 4001, new AbortController().signal, FROM).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(0)
-    first.emit('error', errno('ECONNREFUSED'))
+    first.emit('error', errno('EADDRINUSE'))
     await vi.advanceTimersByTimeAsync(0)
-    second.emit('error', errno('EADDRINUSE'))
-    expect(await dialing).toMatchObject({ code: 'unreachable', platformCode: 'EADDRINUSE' })
+    second.emit('error', errno('ECONNREFUSED'))
+    expect(await dialing).toMatchObject({ code: 'limit', platformCode: 'EADDRINUSE' })
     expect(hosts()).toEqual([SLOW, '203.0.113.2'])
   })
 

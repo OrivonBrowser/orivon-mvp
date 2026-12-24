@@ -42,10 +42,8 @@ packets would cost 120 s, past the renderer's 35 s budget for a `net` call, and 
 get a bare transport timeout instead of the broker's `timeout`. A TLS dial stops at a failure
 past the connect, because the next address would answer the same.
 
-**A dial can be bound to a port, and the adapter does not decide whether it may.** `Dial` takes an optional fourth argument, the port to dial from on the IPv4
-wildcard address, and `dialTcp` binds every attempt to it, trying the addresses one at a time instead of racing them (Windows refuses a second socket on a port another holds). The broker's `net.connect` never passes one, so an app's socket gets a port the system
-picks; the one caller that does is the local node's net, which passes only the port it was allowed ([`../../protocols/local-node/README.md`](../../protocols/local-node/README.md)).
-A port something listens on makes the dial fail as `unreachable`.
+**A dial can leave from a chosen port, and the adapter does not decide whether it may.** `Dial`'s optional fourth argument is that port, and `dialTcp` binds every attempt to it, trying the
+addresses one at a time instead of racing them (Windows refuses a second socket on a port another holds). A port in use fails as `limit`, `EADDRINUSE`.
 
 **`nodeFs.readFile` copies rather than views its buffer.** A Node Buffer can be a window into a
 shared pool slab, and structured clone (the path this value takes to the renderer) sends a

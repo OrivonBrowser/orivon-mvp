@@ -23,8 +23,9 @@ export function throughNat64 (dial: Dial, prefixNow: () => Promise<string | unde
  * is opened as asked: its holder sees which addresses it has.
  */
 export function bindThroughNat64 (bind: Bind, bind6: Bind, prefixNow: () => Promise<string | undefined> = createNat64()): Bind {
-  return async (ranges, signal, scope, taken, family = 'ipv4', ownsIpv4, address, reuseAddress) => {
-    if (family !== 'ipv4' || address !== undefined || reuseAddress === true) return await bind(ranges, signal, scope, taken, family, ownsIpv4, address, reuseAddress)
+  return async (ranges, signal, scope, taken, family = 'ipv4', ...own) => {
+    const [, address, reuseAddress] = own
+    if (family !== 'ipv4' || address !== undefined || reuseAddress === true) return await bind(ranges, signal, scope, taken, family, ...own)
     const prefix = await prefixNow()
     if (prefix === undefined) return await bind(ranges, signal, scope, taken)
     const bound = await bind6(ranges, signal, scope, taken)

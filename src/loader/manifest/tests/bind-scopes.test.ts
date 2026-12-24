@@ -116,7 +116,7 @@ describe('tcp.listen / udp.bind -- port ranges (ADR-0034)', () => {
 })
 
 // `router` is an integration's alone (integration-capabilities.test.ts holds the refusal in a site's manifest): its grammar is read through the declaration of an integration.
-describe('tcp.router -- the ports a holder may have opened on the router and dial from', () => {
+describe('tcp.router -- the ports a holder may have opened on the router', () => {
   const routerWith = (router: unknown): Record<string, unknown> =>
     minimal({ integrations: [{ ...SAMPLES['network-node'], capabilities: { net: { tcp: { router } } } }] })
   const declared = (result: ManifestResult): unknown => result.ok ? result.manifest.integrations?.[0]?.capabilities?.net?.tcp?.router : undefined

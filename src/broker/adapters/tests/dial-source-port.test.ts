@@ -52,12 +52,12 @@ describe('dialTcp from a given port', () => {
     expect((await seen).remotePort).toBe(dialed.localPort)
   })
 
-  it.skipIf(process.platform !== 'linux')('fails as unreachable, with the system\'s address-in-use code for the host to name, when a listener holds the port', async () => {
+  it.skipIf(process.platform !== 'linux')('fails as a port in use when a listener holds it', async () => {
     const { port } = await serve()
     const holder = createServer()
     await new Promise<void>((resolve) => { holder.listen(0, '0.0.0.0', resolve) })
     open.push({ close: () => { holder.close() } })
-    await expect(dial(port, (holder.address() as AddressInfo).port)).rejects.toMatchObject({ code: 'unreachable', platformCode: 'EADDRINUSE' })
+    await expect(dial(port, (holder.address() as AddressInfo).port)).rejects.toMatchObject({ code: 'limit', platformCode: 'EADDRINUSE' })
   })
 
   it.skipIf(process.platform !== 'linux')('connects to a second peer from the same port while the first connection is open', async () => {
