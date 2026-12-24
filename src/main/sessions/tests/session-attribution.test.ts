@@ -501,7 +501,7 @@ describe('senderAttributed -- an app the verifier hands to the shell runs in the
   it('follows the tunnel choice of the tab the document is in, as a website does', () => {
     served.add(KEPT)
     setSiteRoutes({ profileFor: () => undefined })
-    setTabTunnelSource({ choiceOfContents: () => 'nym', choiceOfPage: () => undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => 'nym', choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
     const { attributed, register } = attributionRig()
     const inDefault = appTab(attributed, register, DEFAULT_SESSION)
     Object.assign(inDefault.wc, { id: 7 })
@@ -594,7 +594,7 @@ describe('senderAttributed -- a tab with a tunnel choice puts every website in t
 
   it('attributes a document in the profile the tab\'s choice calls for, and not one in the default session', () => {
     setSiteRoutes({ profileFor: () => undefined })
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, choiceOfPage: () => undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
     const { attributed } = attributionRig()
     expect(attributed(tunnelTab(NYM).wc, OTHER)).toBe(true)
     expect(attributed(tunnelTab(DEFAULT_SESSION).wc, OTHER)).toBe(false)
@@ -602,7 +602,7 @@ describe('senderAttributed -- a tab with a tunnel choice puts every website in t
 
   it('attributes a document of a tab with no choice in the default session as it always did', () => {
     setSiteRoutes({ profileFor: () => undefined })
-    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
     const { attributed } = attributionRig()
     expect(attributed(tunnelTab(DEFAULT_SESSION).wc, OTHER)).toBe(true)
     expect(attributed(tunnelTab(NYM).wc, OTHER)).toBe(false)
@@ -610,7 +610,7 @@ describe('senderAttributed -- a tab with a tunnel choice puts every website in t
 
   it('records the verdict at the commit with the choice the tab had then', () => {
     setSiteRoutes({ profileFor: () => undefined })
-    setTabTunnelSource({ choiceOfContents: () => 'nym', choiceOfPage: () => undefined, readFor: () => {}, kindShowing: () => undefined, choiceShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => 'nym', choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
     const { attributed, register } = attributionRig()
     const { wc, commit } = tunnelTab(NYM)
     register(wc)

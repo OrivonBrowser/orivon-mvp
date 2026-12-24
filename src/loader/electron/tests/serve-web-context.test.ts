@@ -130,6 +130,18 @@ describe('reachOnlyHandlerFor -- a host on the integration path', () => {
     expect(asked).toEqual([])
   })
 
+  it('is asked about, and dialled, by the way of the page the context works for', async () => {
+    const asked: Array<readonly [string, string | undefined]> = []
+    const names: string[] = []
+    setReachRoute((_key, way) => { asked.push(['route', way]); return way === 't-0123456789abcdef' ? { provider: recordingRoute(names) } : undefined })
+    const broker = fakeBroker([grant(['granted.example:443'])])
+    broker.app.reachBypassesProxy = async (_origin, _host, _port, way) => { asked.push(['proxy', way]); return false }
+    await reachOnlyHandlerFor(broker, OPENER, 't-0123456789abcdef')(new Request('https://granted.example/'))
+    expect(names, 'the tunnel looks the name up').toEqual(['granted.example:443'])
+    expect(new Set(asked.map(([what]) => what))).toEqual(new Set(['route', 'proxy']))
+    expect(asked.filter(([, way]) => way !== 't-0123456789abcdef')).toEqual([])
+  })
+
   it('follows the router at once: the same host goes to the route as an ordinary name once its domain is no longer on the path', async () => {
     const asked: string[] = []
     setReachRoute(() => ({ provider: recordingRoute(asked) }))

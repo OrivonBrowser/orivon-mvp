@@ -20,10 +20,10 @@ export interface ConnectionRating {
 export interface ConnectionSource {
   /** What the score providers file the integration that answers as the provider `providerId` under (`identityOfEntry`); undefined for a provider that is not installed or whose install pinned nothing. */
   identityOf (providerId: string): IntegrationIdentity | undefined
-  /** Asks the score providers about the integration `identity` names and settles what they answer. Never throws. */
-  ask (identity: IntegrationIdentity, waitMs?: number): Promise<void>
-  /** What the score providers last settled for `identity`: the first provider in the person's order that judged it. */
-  known (identity: IntegrationIdentity): ConnectionRating | undefined
+  /** Asks the score providers about the integration `identity` names and settles what they answer, on the route of the site at `origin` when one is given. Never throws. */
+  ask (identity: IntegrationIdentity, waitMs?: number, origin?: string): Promise<void>
+  /** What the score providers last settled for `identity`, asked on the route of `origin` when one is given: the first provider in the person's order that judged it. */
+  known (identity: IntegrationIdentity, origin?: string): ConnectionRating | undefined
   /** The first provider in the person's order has yet to answer for `identity`, so what it says may yet rate an integration nobody has. A source that cannot tell leaves this out, and nothing is ever pending. */
   pending? (identity: IntegrationIdentity): boolean
 }
@@ -48,8 +48,8 @@ export interface ConnectionLevels {
   forget (providerId: string): void
   /** Where the levels of installed providers come from. A second call replaces the first. */
   attach (source: ConnectionSource): void
-  /** Asks the score providers about an integration not installed yet, named by what it will be filed under, then answers what they settled: what a person is told before they add it. Never rejects. */
-  refreshIdentity (identity: IntegrationIdentity, waitMs?: number): Promise<ConnectionRating | 'not rated'>
+  /** Asks the score providers about an integration not installed yet, named by what it will be filed under, then answers what they settled: what a person is told before they add it. With `origin`, on the route of that site, and kept for it alone. Never rejects. */
+  refreshIdentity (identity: IntegrationIdentity, waitMs?: number, origin?: string): Promise<ConnectionRating | 'not rated'>
   /** Asks the score providers about an installed provider's integration, then answers `levelOf`. A curated level, or a provider that is not installed, asks no one. Never rejects. */
   refresh (providerId: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
   /** Whether `levelOf` reads "not rated" only because the first score provider has yet to answer for the provider's integration: asking again soon may rate it. Asks no one. */
@@ -99,8 +99,8 @@ export function createConnectionLevels (): ConnectionLevels {
     return limit === 'not rated' ? 'not rated' : limit.level < own.level ? limit : own
   }
 
-  function settledFor (identity: IntegrationIdentity): ConnectionRating | 'not rated' {
-    const settled = source?.known(identity)
+  function settledFor (identity: IntegrationIdentity, origin?: string): ConnectionRating | 'not rated' {
+    const settled = source?.known(identity, origin)
     return settled === undefined ? 'not rated' : { level: settled.level, by: settled.by }
   }
 
@@ -117,9 +117,9 @@ export function createConnectionLevels (): ConnectionLevels {
     return identity !== undefined && target !== undefined && hops < MAX_FOLLOWED && pending(target, hops + 1)
   }
 
-  async function ask (identity: IntegrationIdentity, waitMs: number | undefined): Promise<void> {
+  async function ask (identity: IntegrationIdentity, waitMs: number | undefined, origin?: string): Promise<void> {
     try {
-      await source?.ask(identity, waitMs)
+      await source?.ask(identity, waitMs, origin)
     } catch {
       // A source that fails leaves the level as it was: the browser never invents one.
     }
@@ -152,9 +152,9 @@ export function createConnectionLevels (): ConnectionLevels {
     attach: (next) => { source = next },
     refresh: async (providerId, waitMs) => await refresh(providerId, waitMs),
     pending: (providerId) => pending(providerId),
-    async refreshIdentity (identity, waitMs) {
-      await ask(identity, waitMs)
-      return settledFor(identity)
+    async refreshIdentity (identity, waitMs, origin) {
+      await ask(identity, waitMs, origin)
+      return settledFor(identity, origin)
     }
   }
 }

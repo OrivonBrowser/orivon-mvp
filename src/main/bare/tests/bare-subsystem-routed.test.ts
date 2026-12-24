@@ -30,7 +30,7 @@ let tabTunnel: string | undefined
 let subsystem: ReturnType<typeof createBareSubsystem>
 beforeEach(async () => {
   tabTunnel = undefined
-  setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, readFor: () => {}, kindShowing: (origin) => origin === LOOPBACK ? tabTunnel : undefined, choiceShowing: () => undefined })
+  setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: (origin) => origin === LOOPBACK ? tabTunnel : undefined, choiceShowing: () => undefined })
   userData = await mkdtemp(join(tmpdir(), 'orivon-bare-routed-'))
   shared.tracker = createPageTracker()
   ;(shared.tracker as ReturnType<typeof createPageTracker>).recordPageOpened(LOOPBACK)

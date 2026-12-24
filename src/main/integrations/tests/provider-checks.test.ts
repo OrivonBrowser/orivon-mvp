@@ -17,13 +17,16 @@ function depsOver (files: Record<string, FetchedJson | 'hang'>, answerMs = 50): 
 
 const served = (body: unknown): FetchedJson => ({ kind: 'ok', body })
 
+/** The site that offers the catalogue. */
+const SITE = 'https://shop.example'
+
 describe('checkCatalogueFeed', () => {
   const FEED = `ipfs://bafy${'f'.repeat(50)}`
   const catalogue: CatalogueIntegration = { type: 'catalogue', id: 'cat', name: 'Cat', feed: FEED }
   const feed = (body: unknown): ProviderCheckDeps => depsOver({ [servedFeedUrl(FEED)]: served(body) })
 
   it('passes a feed in the catalogue format', async () => {
-    expect(await checkCatalogueFeed(catalogue, feed({ format: 'orivon-catalogue/1', name: 'Cat', entries: [{ address: 'node.eth', name: 'A node' }] }))).toEqual({ ok: true })
+    expect(await checkCatalogueFeed(catalogue, feed({ format: 'orivon-catalogue/1', name: 'Cat', entries: [{ address: 'node.eth', name: 'A node' }] }), SITE)).toEqual({ ok: true })
   })
 
   it.each([
@@ -33,16 +36,16 @@ describe('checkCatalogueFeed', () => {
     ['too many entries', { format: 'orivon-catalogue/1', name: 'x', entries: Array.from({ length: 2001 }, () => ({ address: 'a.eth', name: 'b' })) }],
     ['a list', []]
   ])('refuses a feed with %s', async (_what, body) => {
-    expect(await checkCatalogueFeed(catalogue, feed(body))).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
+    expect(await checkCatalogueFeed(catalogue, feed(body), SITE)).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
   })
 
   it('refuses a feed that is not there', async () => {
-    expect(await checkCatalogueFeed(catalogue, depsOver({}))).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
+    expect(await checkCatalogueFeed(catalogue, depsOver({}), SITE)).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
   })
 
   it('refuses a feed that does not answer within the time it has, and one whose read ends with an error', async () => {
-    expect(await checkCatalogueFeed(catalogue, depsOver({ [servedFeedUrl(FEED)]: 'hang' }, 20))).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
-    expect(await checkCatalogueFeed(catalogue, { fetchJson: () => Promise.reject(new Error('socket hang up')) })).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
+    expect(await checkCatalogueFeed(catalogue, depsOver({ [servedFeedUrl(FEED)]: 'hang' }, 20), SITE)).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
+    expect(await checkCatalogueFeed(catalogue, { fetchJson: () => Promise.reject(new Error('socket hang up')) }, SITE)).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
   })
 
   it.each([
@@ -53,7 +56,7 @@ describe('checkCatalogueFeed', () => {
   ])('refuses a feed at %s without asking for it', async (_what, address) => {
     const asked: string[] = []
     const deps: ProviderCheckDeps = { fetchJson: (url) => { asked.push(url); return Promise.resolve(served({ format: 'orivon-catalogue/1', name: 'x', entries: [] })) } }
-    expect(await checkCatalogueFeed({ ...catalogue, feed: address }, deps)).toMatchObject({ ok: false, refusal: { code: 'feed-not-content-addressed' } })
+    expect(await checkCatalogueFeed({ ...catalogue, feed: address }, deps, SITE)).toMatchObject({ ok: false, refusal: { code: 'feed-not-content-addressed' } })
     expect(asked).toEqual([])
   })
 })

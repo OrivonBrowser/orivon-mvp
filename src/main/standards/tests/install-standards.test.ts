@@ -178,6 +178,9 @@ describe('installing the standards', () => {
     expect(lookup.mock.calls).toEqual([[SITE, 'ipfs://bafy', 'socks5']])
     expect(await ctx.websiteScore?.(SITE, 'ipfs://bafy', 'unknown')).toEqual({ provider: null, level: null })
     expect(lookup).toHaveBeenCalledTimes(1)
+    // A page in no tunnel says so, so that no tab in one that shows the same website decides for it.
+    await ctx.websiteScore?.(SITE, 'ipfs://bafy', 'own')
+    expect(lookup).toHaveBeenLastCalledWith(SITE, 'ipfs://bafy', 'own')
   })
 
   it('answers no level when the score could not be had, and passes a limit on', async () => {

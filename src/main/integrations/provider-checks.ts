@@ -11,8 +11,8 @@ import type { RunRefusal } from './run-refusals.js'
 export type CheckResult = { readonly ok: true } | { readonly ok: false, readonly refusal: RunRefusal }
 
 export interface ProviderCheckDeps {
-  /** Reads an address as JSON, wherever it lives (`https`, `ipfs://`, a name). */
-  readonly fetchJson: (url: string) => Promise<FetchedJson>
+  /** Reads an address as JSON, wherever it lives (`https`, `ipfs://`, a name), on the route of the site at `origin`: the one that offers what is checked. */
+  readonly fetchJson: (url: string, origin: string) => Promise<FetchedJson>
   /** How long a read has to answer. */
   readonly answerMs?: number
 }
@@ -37,10 +37,10 @@ async function within (ms: number, work: Promise<CheckResult>, silent: (why: str
 }
 
 /** The feed is at the content identifier of its file and answers as a catalogue (`docs/architecture/catalogue-feed.md`): the only form a feed is ever read in. */
-export async function checkCatalogueFeed (declaration: CatalogueIntegration, deps: ProviderCheckDeps): Promise<CheckResult> {
+export async function checkCatalogueFeed (declaration: CatalogueIntegration, deps: ProviderCheckDeps, origin: string): Promise<CheckResult> {
   if (!contentAddress(declaration.feed).ok) return refused(feedNotContentAddressed())
   const read = async (): Promise<CheckResult> => {
-    const feed = await deps.fetchJson(servedFeedUrl(declaration.feed))
+    const feed = await deps.fetchJson(servedFeedUrl(declaration.feed), origin)
     return feed.kind === 'ok' && parseCatalogueFeed(feed.body).ok ? ok : refused(feedUnreadable())
   }
   return await within(deps.answerMs ?? ANSWER_MS, read(), () => feedUnreadable())

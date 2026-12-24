@@ -64,12 +64,13 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
   it('looks up through the tunnel of the page the call began in, or the one the chain serves', async () => {
     const asked = lookup({ provider: 'Web3 Score', level: null })
     const serving = async (parties: { sender?: number, tunnel?: string }): Promise<void> => {
-      await createWeb3ScoreProvider(asked, { ...env, partiesOf: () => ({ caller: SITE, ...parties }), tunnelOfPage: (sender) => sender === 7 ? 'socks5' : undefined }).call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy'], ctx)
+      await createWeb3ScoreProvider(asked, { ...env, partiesOf: () => ({ caller: SITE, ...parties }), wayOfPage: (sender: number) => sender === 7 ? 'socks5' : 'own' } as BuiltinEnvironment).call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy'], ctx)
     }
     await serving({ sender: 7 })
     await serving({ sender: 8 })
     await serving({ tunnel: 't-0123456789abcdef' })
-    expect(asked.ways).toEqual(['socks5', undefined, 't-0123456789abcdef'])
+    await serving({})
+    expect(asked.ways).toEqual(['socks5', 'own', 't-0123456789abcdef', undefined])
   })
 
   it('keeps the provider name within what the module allows', async () => {

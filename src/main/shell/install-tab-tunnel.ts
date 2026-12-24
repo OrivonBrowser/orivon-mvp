@@ -45,9 +45,12 @@ export const installTabTunnel: ShellInstaller = {
     }
     setTabTunnelSource({
       choiceOfContents,
+      isInTab: (webContentsId) => {
+        const contents = webContents.fromId(webContentsId)
+        return contents !== undefined && !contents.isDestroyed() && services.windows.findTab(contents) !== null
+      },
       choiceOfPage: (webContentsId) => tunnelOfContents(webContentsId) ?? choiceOfContents(webContentsId),
       kindShowing: tunnelAsking,
-      readFor: (origin, webContentsId) => { openedThrough.opened(origin, tunnelOfContents(webContentsId) ?? 'own') },
       choiceShowing: (origin) => tunnelAsking(origin) ?? choiceShowing(tabsWithChoice(services.windows), origin, hasOwnPartition)
     })
     exposeTabTunnelForTests({

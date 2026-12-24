@@ -27,8 +27,9 @@ import { contentOfAddress, originOfContentId } from './scheme-content.js'
 import type { SchemeContent, SpellAddress } from './scheme-content.js'
 import { readHomeAtRoot } from './site-home.js'
 import { shownAt } from './shown-name.js'
+import { readingAs } from '../route/read-way.js'
+import type { ReadWay } from '../route/read-way.js'
 import { isTunnelKind } from '../route/route-state.js'
-import type { TunnelKind } from '../route/route-state.js'
 
 /** Explore asks about some sixty sites on one load. */
 export const PAGE_LOOKUP_CAPACITY = 128
@@ -42,8 +43,8 @@ const SCHEME_ADDRESS = /^([a-z][a-z0-9]{0,30}):\/\/([^/?#\s]+)/i
 const BARE_ADDRESS = /^([^:/?#\s]+)(?:[/?#]|$)/
 
 export interface PageScoreDeps extends MixedScoreDeps {
-  /** `tunnel`: the one the page that asks leaves by, when it is in a tunnel's profile. */
-  readonly fetchJson: (url: string, origin?: string, tunnel?: TunnelKind) => ReturnType<MixedScoreDeps['fetchJson']>
+  /** `way`: how the page that asks leaves, by its tunnel or directly, whatever tab shows its address besides; undefined when no page asks. */
+  readonly fetchJson: (url: string, origin?: string, way?: ReadWay) => ReturnType<MixedScoreDeps['fetchJson']>
   /** The content CID the name or address `host` names now, resolved as a tab's load resolves it, in `partition`, without the record an installed site pinned: for content that moves under one address (a feed) the content it stands at now; undefined or a throw when it does not resolve or no reader checked it. */
   readonly resolveNameContent: (host: string, partition: string) => Promise<string | undefined>
   /** How the integration serving a scheme spells a name, asked for the page at `partition` (`verifierCanonical`); undefined when it refuses, fails or does not answer in time. Asked only for a spelling that is no content id's own. */
@@ -110,6 +111,9 @@ async function namedBy (address: string, caller: string, spell: SpellAddress): P
   return host === undefined ? undefined : { kind: 'name', host }
 }
 
+/** The way the reads of a lookup are made in, of a page that leaves by `way`: none is made for one whose way cannot be told. */
+const readWayOf = (way: string | undefined): ReadWay | undefined => way === 'own' || isTunnelKind(way) ? way : undefined
+
 /** How one lookup leaves: the client that asks the providers, and whether the reads that go through no route of the caller's are left out. */
 interface Asking { readonly client: MixedScoreClient, readonly routed: boolean }
 
@@ -119,12 +123,12 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   // Least recently used first: a Map keeps insertion order, and a use re-inserts.
   const clients = new Map<string, MixedScoreClient>()
 
-  function clientFor (caller: string, tunnel: TunnelKind | undefined): MixedScoreClient {
+  function clientFor (caller: string, way: ReadWay | undefined): MixedScoreClient {
     // What one tunnel could reach is no answer for a page of another, nor for a direct one.
-    const key = `${tunnel ?? ''} ${caller}`
+    const key = `${way ?? ''} ${caller}`
     let client = clients.get(key)
     if (client === undefined) {
-      client = createMixedScoreClient({ sources: deps.sources, mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: async (url, origin) => await deps.fetchJson(url, origin, tunnel), now, qualifyNames: false })
+      client = createMixedScoreClient({ sources: deps.sources, mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: async (url, origin) => await deps.fetchJson(url, origin, way), now, qualifyNames: false })
       if (clients.size >= MAX_CALLERS) clients.delete(clients.keys().next().value!)
     } else {
       clients.delete(key)
@@ -185,8 +189,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   /** How the lookups of a page that leaves by `way` go: through its tunnel, and routed when it has one or its origin does. Undefined for a way that cannot be told, which is not guessed: nothing is asked. */
   function asking (caller: string, way: string | undefined): Asking | undefined {
     if (way === 'unknown') return undefined
-    const tunnel = isTunnelKind(way) ? way : undefined
-    return { client: clientFor(caller, tunnel), routed: tunnel !== undefined || deps.routedCaller?.(caller) === true }
+    return { client: clientFor(caller, readWayOf(way)), routed: isTunnelKind(way) || deps.routedCaller?.(caller) === true }
   }
 
   async function answer (caller: string, address: string, way: string | undefined): Promise<WebsiteScore> {
@@ -259,7 +262,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     async markFor (callerOrigin, subject, way) {
       if (!limiter.tryConsume(callerOrigin)) throw fail('limit', 'this origin is asking for scores too frequently; wait and retry')
       try {
-        return await markAnswer(callerOrigin, subject, way)
+        return await readingAs(readWayOf(way), async () => await markAnswer(callerOrigin, subject, way), callerOrigin)
       } catch {
         return neutralMark('not-judged')
       }
@@ -267,7 +270,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     async websiteScore (callerOrigin, address, way) {
       if (!limiter.tryConsume(callerOrigin)) throw fail('limit', 'this origin is asking for scores too frequently; wait and retry')
       try {
-        return await answer(callerOrigin, address, way)
+        return await readingAs(readWayOf(way), async () => await answer(callerOrigin, address, way), callerOrigin)
       } catch {
         return { provider: deps.sources()[0]?.address ?? null, level: null }
       }

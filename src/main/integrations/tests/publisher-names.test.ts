@@ -1,11 +1,12 @@
 // The reads a publisher is made of, asked through the real router: who controls the name of a site and what its default record names, answered by the first resolver of
 // the name's namespace in the person's order on the route of the site's origin, and read into a publisher only when both were proven.
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { fail } from '../../../broker/errors.js'
-import type { CodeProvider } from '../../standards/standard-router.js'
+import type { CodeProvider, ProviderContext } from '../../standards/standard-router.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import { createRegistryProviders } from '../../standards/registry-providers.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -16,6 +17,8 @@ import { describeBuiltins } from '../builtins/index.js'
 import { profile } from './support.js'
 
 const ORIGIN = 'https://shop.eth'
+/** A site with a tunnel of its own. */
+const ENTERED = 'https://entered.eth'
 const OWNER = `0x${'ab'.repeat(20)}`
 const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const proof = { by: 'Helios', proven: true, block: 21 }
@@ -29,14 +32,16 @@ const ownerReply = (provenance: Provenance = proof): OwnerReply => ({ owner: OWN
 const recordsReply = (provenance: Provenance = proof): RecordsReply => ({ ownerDefault: { type: 'ipns', value: `ipns://${KEY}` }, records: [], provenance })
 
 /** A resolver of `.eth` that is a row like any other: it answers what it is told to, as an installed one would. */
-function standIn (answers: { owner: () => Promise<OwnerReply>, records: () => Promise<RecordsReply> }): CodeProvider {
+function standIn (answers: { asked?: (context: ProviderContext) => void, owner: () => Promise<OwnerReply>, records: () => Promise<RecordsReply> }): CodeProvider {
   return {
     id: 'stand-in-names',
     name: 'Stand-in names',
     where: 'this computer',
     codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'],
     keys: ['.eth'],
-    async call (code, fn) {
+    servesTunnel: true,
+    async call (code, fn, _args, context) {
+      answers.asked?.(context)
       const answer = fn === 'owner' && code === 'NAMES_OWNER_0_1' ? await answers.owner() : fn === 'resolve' && code !== 'NAMES_PAY_0_1' && code !== 'NAMES_OWNER_0_1' ? await answers.records() : undefined
       if (answer === undefined) throw fail('unavailable', 'no provider can answer this call now')
       if ('failed' in answer) throw fail('unavailable', answer.failed)
@@ -53,11 +58,14 @@ function world (owner: OwnerReply = ownerReply(), records: RecordsReply = record
   standards.providers.govern(table)
   const verifierNameOwner = vi.fn(async () => owner)
   const verifierNameRecords = vi.fn(async () => records)
-  standards.providers.add(standIn({ owner: verifierNameOwner, records: verifierNameRecords }))
+  const tunnels: Array<string | undefined> = []
+  standards.providers.add(standIn({ asked: (context) => { tunnels.push(standards.router.partiesOf(context)?.tunnel) }, owner: verifierNameOwner, records: verifierNameRecords }))
     table.bind(ENS_ID, 'stand-in-names')
-  const names = publisherNamesOver({ router: standards.router, providers: standards.providers })
-  return { service, names, verifierNameOwner, verifierNameRecords, reader: createPublisherReader({ names }) }
+  const names = publisherNamesOver({ router: standards.router, providers: standards.providers }, (origin) => origin === ENTERED)
+  return { service, names, tunnels, verifierNameOwner, verifierNameRecords, reader: createPublisherReader({ names }) }
 }
+
+afterEach(() => { setTabTunnelSource(undefined) })
 
 describe('the reads of a name, through the person\'s resolvers', () => {
   it('know which namespaces a resolver answers who controls a name for', () => {
@@ -74,6 +82,17 @@ describe('the reads of a name, through the person\'s resolvers', () => {
     expect(await names.records(ORIGIN, 'shop.eth', 5_000)).toEqual({ ownerDefault: { type: 'ipns', value: `ipns://${KEY}` }, records: [], provenance: proof })
     expect(verifierNameOwner).toHaveBeenCalledTimes(1)
     expect(verifierNameRecords).toHaveBeenCalledTimes(1)
+  })
+
+  it('are asked in the tunnel the site is read through, and by the site\'s own entry when it has a tunnel of its own', async () => {
+    const { names, tunnels } = world()
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => 'socks5', choiceShowing: () => undefined } as Parameters<typeof setTabTunnelSource>[0])
+    await names.owner(ORIGIN, 'shop.eth', 5_000)
+    await names.records(ORIGIN, 'shop.eth', 5_000)
+    await names.owner(ENTERED, 'entered.eth', 5_000)
+    setTabTunnelSource(undefined)
+    await names.owner(ORIGIN, 'shop.eth', 5_000)
+    expect(tunnels).toEqual(['socks5', 'socks5', undefined, undefined])
   })
 
   it('fail as the resolver does when a name has no resolver of its namespace', async () => {

@@ -93,8 +93,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
-  /** The integration level of a node, by the identity the Web3 Score providers will file its row under once it is added; absent, the question says "Not rated". Never asked for an integration that is not a node. */
-  readonly connectionOf?: ((identity: IntegrationIdentity) => Promise<ConnectionRating | 'not rated'>) | undefined
+  /** The integration level of a node, by the identity the Web3 Score providers will file its row under once it is added; absent, the question says "Not rated". Never asked for an integration that is not a node. `origin` is the site that offers it. */
+  readonly connectionOf?: ((identity: IntegrationIdentity, origin: string) => Promise<ConnectionRating | 'not rated'>) | undefined
   /** Removes what `origin` holds, for an install that takes the place of that version of its package (`PlanPackage.replaces`); true when it is all gone. Absent, such an install is refused. */
   readonly replace?: (origin: string) => Promise<boolean>
   /** Where the files are from when no site offers them: the question names it in place of the site. Absent for an install from a site. */
@@ -406,7 +406,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   try {
     const checked = await checkAll(deps, plan, items, bundle, pin)
     if ('refusal' in checked) return done(refused(checked.refusal))
-    const connections = await connectionsOf(deps, bundle?.tree.root, items)
+    const connections = await connectionsOf(deps, plan.origin, bundle?.tree.root, items)
     const beside = usesBesideStandards(deps.standards, items, checked.modules, plan.origin)
     // A page's sheet lists every integration of the package, whether or not it asks anything.
     const asked = request.page === undefined ? beside.items.filter((item) => !item.asksNothing) : beside.items

@@ -90,9 +90,11 @@ describe('what the question says about a node\'s connection', () => {
   it('asks about the integration under the identity its row will have, before the question, and tells the person', async () => {
     const made = rig({ site: { integrations: [node('a')], files } })
     const asked: IntegrationIdentity[] = []
-    const runner = createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, connectionOf: async (identity) => { asked.push(identity); return ATTILA } })
+    const from: string[] = []
+    const runner = createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, connectionOf: async (identity, origin) => { asked.push(identity); from.push(origin); return ATTILA } })
     const result = await runner.install({ hintedUrl: ORIGIN })
     expect(asked).toEqual([{ kind: 'pinned', bundleHash: result.outcome === 'installed' ? result.bundleHash : '', declarationId: 'a' }])
+    expect(from, 'for the site that offers it, whose tunnel it is asked through').toEqual([ORIGIN])
     expect(made.asked[0]?.facts).toContain('Integration: L2 by Attila')
   })
 

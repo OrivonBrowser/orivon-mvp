@@ -105,7 +105,7 @@ describe('what the shell tells the routes about its tabs', () => {
   })
 
   it('answers from what the shell supplied, and nothing once it is taken away', () => {
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, choiceOfPage: () => undefined, readFor: () => {}, kindShowing: (origin) => origin === SITE ? 'socks5' : undefined, choiceShowing: (origin) => origin === SITE ? 'socks5' : undefined })
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: (origin) => origin === SITE ? 'socks5' : undefined, choiceShowing: (origin) => origin === SITE ? 'socks5' : undefined })
     expect(tabChoiceOfContents(7)).toBe('nym')
     expect(tabChoiceOfContents(8)).toBeUndefined()
     expect(tabKindShowing(SITE)).toBe('socks5')

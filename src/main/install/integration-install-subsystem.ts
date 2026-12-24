@@ -55,12 +55,14 @@ import { createUnpackedInstall } from '../unpacked/unpacked-install.js'
 import { createWidgetAdder } from '../newtab/widget-entries.js'
 import { publishIntegrationInstall, publishPreinstalledAdds } from '../registry.js'
 import type { Subsystem } from '../registry.js'
-import { hostedForgetsOf, hostedProvidersOf } from '../standards/hosted-providers.js'
+import { hostedForgetsOf, hostedProvidersOf, servedByRoutes } from '../standards/hosted-providers.js'
 import { hostedWiringOf } from '../standards/hosted-wiring.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
 import { hostIdOf } from '../integration-host/host-pool.js'
 import { tellSiteDeleted } from '../web3site-data/site-deleted-hook.js'
+import { tabKindShowing } from '../route/tab-tunnel.js'
 import { knownTunnels } from '../route/tunnel-keys.js'
+import { wayOfReadsIn } from '../sessions/page-way.js'
 import { forgetCodeFiles, hostedSiteIds, idleHost, verifierCodePartition, verifierSiteId, verifierStore } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
@@ -114,7 +116,9 @@ export const integrationInstallSubsystem: Subsystem = {
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {
       checkVectors: async (decoder, wasm) => await (runner ??= createDecoderRunner({ host: createDecoderHost() })).checkVectors(decoder, wasm)
     }
-    const publisher = createPublisherReader({ names: publisherNamesOver({ router: standards.router, providers: standards.providers }), dnslinkValues: verifierDnslinkValues })
+    /** Whether the site at `origin` has a tunnel of its own. */
+    const hasTunnel = (origin: string): boolean => servedByRoutes(ctx).siteTunnel(origin) !== undefined
+    const publisher = createPublisherReader({ names: publisherNamesOver({ router: standards.router, providers: standards.providers }, hasTunnel), dnslinkValues: verifierDnslinkValues })
     const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
     // A scheme whose links the system hands to a program is not claimed by a protocol integration until the person says so.
     const systemApp = systemLinkAppsOf(ctx.app)
@@ -141,7 +145,8 @@ export const integrationInstallSubsystem: Subsystem = {
       use: broker.use,
       // Where the capability kinds an integration declares are granted, under its principal, as a site's are.
       broker,
-      provider: { fetchJson: netFetchJson },
+      // By the way of the site that offers the integration, inside an install by that of the page that asked (`wayOf`).
+      provider: { fetchJson: async (url, origin) => await netFetchJson(url, origin) },
       decoders,
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
@@ -150,7 +155,8 @@ export const integrationInstallSubsystem: Subsystem = {
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedProvidersOf(ctx, standards, hostedWiring).hub, storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told the integration level of the content a node runs from before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
-      connectionOf: async (identity) => await standards.connectionLevels.refreshIdentity(identity, CONNECTION_WAIT_MS),
+      // For a site read through a tunnel they are asked through it; any other rating is asked, and kept, as the rows' are.
+      connectionOf: async (identity, origin) => await standards.connectionLevels.refreshIdentity(identity, CONNECTION_WAIT_MS, hasTunnel(origin) || tabKindShowing(origin) !== undefined ? origin : undefined),
       ask: askCaller,
       systemApp,
       agentSwitch: { isOn: agentsOn, turnOn: () => { setAgentsOn(true) } },
@@ -208,7 +214,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // What the packets the build lists declare and look like, as the build embedded it, so an ordinary start reads no packet file: the icons an installed integration may be drawn with are vetted against it,
     // and `completeCarried` and the Web3 Score migration read the packets' blocks and declarations from it. Only a packet handed in by folder (a test's) is read from its files.
     const reading = readListed(listed.packets)
-    const install = createIntegrationInstall({ ...installDeps, turns, widgets, updateExtras, shipped: async () => (await reading).look })
+    const install = createIntegrationInstall({ ...installDeps, turns, widgets, updateExtras, shipped: async () => (await reading).look, wayOf: (caller) => wayOfReadsIn(caller?.contents?.()) })
     // A folder is loaded through the install's own parts, and a private session holds none: it adds and removes nothing.
     const unpacked = ctx.privateSession
       ? undefined

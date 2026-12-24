@@ -5,6 +5,7 @@ import type { ManifestAtRoot } from '../../../loader/fetch/manifest-at-root.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { referenceCid } from '../../../packages/swarm/library/reference.js'
 import { bucketOf } from '../score-provider-client.js'
+import { setTabTunnelSource, tabChoiceShowing, tabKindShowing } from '../../route/tab-tunnel.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
@@ -102,7 +103,24 @@ describe('createPageScoreLookup -- for a routed app', () => {
     // A direct page of the same website shares none of its answers.
     asked.length = 0
     await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`, 'own')
-    expect(asked).toEqual([undefined, undefined])
+    expect(asked, 'and says it is direct, so that no other tab decides for it').toEqual(['own', 'own'])
+  })
+
+  it('reads the names and manifests a direct page asks about directly, though a tab in a tunnel shows the same address', async () => {
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => 'nym', choiceShowing: () => 'nym' } as Parameters<typeof setTabTunnelSource>[0])
+    try {
+      const ways: Array<string | undefined> = []
+      const h = harness(provided(`cid:${CID}`, 2), {
+        resolveNameContent: async (host) => { ways.push(tabChoiceShowing(`https://${host}`)); return ownContentOfAddressHost(host) },
+        manifestAt: async (origin) => { ways.push(tabKindShowing(origin)); return { kind: 'website' } }
+      })
+      await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`, 'own')
+      await h.lookup.markFor(CALLER_A, `ipfs://${CID}`, 'own')
+      expect(ways.length).toBeGreaterThan(1)
+      expect(new Set(ways)).toEqual(new Set([undefined]))
+    } finally {
+      setTabTunnelSource(undefined)
+    }
   })
 
   it('asks nothing for a page whose way cannot be told', async () => {

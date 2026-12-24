@@ -132,6 +132,14 @@ describe('the connection levels of installed providers', () => {
     expect(asked).toEqual([{ id: PINNED_ID, waitMs: 3000 }])
   })
 
+  it('asks about it for a site on that site\'s route, and answers what was settled there and nowhere else', async () => {
+    const settled = new Set<string | undefined>()
+    const levels = createConnectionLevels()
+    levels.attach({ identityOf: () => undefined, ask: async (_identity, _waitMs, origin) => { settled.add(origin) }, known: (_identity, origin) => settled.has(origin) ? ATTILA : undefined })
+    expect(await levels.refreshIdentity(PINNED, 3000, 'https://shop.example')).toEqual(ATTILA)
+    expect([...settled]).toEqual(['https://shop.example'])
+  })
+
   it('says "not rated" for an integration nobody rated, with no source, and when the source fails', async () => {
     expect(await sourced({}, {}).levels.refreshIdentity(PINNED)).toBe('not rated')
     expect(await createConnectionLevels().refreshIdentity(PINNED)).toBe('not rated')

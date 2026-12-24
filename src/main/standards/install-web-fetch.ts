@@ -21,11 +21,12 @@ import { createReadRoute } from '../route/public-read/read-route.js'
 import { proxyAnswerOf, watchConnections } from '../route/public-read/session-ledger.js'
 import { publishWebFetch } from '../registry-web-fetch.js'
 import type { SubsystemContext } from '../registry.js'
-import { tunnelOfContents } from '../sessions/page-way.js'
+import { wayOfReadsFor } from '../sessions/page-way.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { BuiltinEnvironment } from './builtin-providers/environment.js'
 import { answeredByMode } from '../agent-floor/answered-by-mode.js'
 import { answersFile } from './web-fetch/answers-file.js'
+import { roadForPage, type PageRoadDeps } from './web-fetch/page-road.js'
 import { ALLOW, REFUSE_ALL, readCallerOf, readQuestion } from './web-fetch/read-question.js'
 import { createWebFetch, type PersonsAnswer, type ReadQuestion, type WebFetch } from './web-fetch/web-fetch-provider.js'
 import type { StandardsService } from './standards-service.js'
@@ -63,25 +64,32 @@ export function installWebFetch (ctx: SubsystemContext, standards: StandardsServ
     standsFor: (url) => fixtureConnects(url)
   })
   // The session's own answer for the proxy of an address, once, before a request that leaves by it: undefined when it cannot say.
-  const proxyAnswerFor = async (routeOrigin: string | undefined, url: string): Promise<string | undefined> =>
-    await proxyAnswerOf(ownRouteFor(routeOrigin) === 'direct' ? ownDirectSession() as Session | undefined : session.defaultSession)(url)
+  const proxyAnswerFor = async (route: ReturnType<typeof ownRouteFor>, url: string): Promise<string | undefined> =>
+    await proxyAnswerOf(route === 'direct' ? ownDirectSession() as Session | undefined : session.defaultSession)(url)
   const pinned = mainPinnedRoad(net, (partition) => session.fromPartition(partition))
-  // A page in a tunnel is read for through that tunnel, whatever its website's other pages do and whatever its tab shows by now.
-  const routeIn = (tunnel: string | undefined): ReturnType<typeof createReadRoute> => createReadRoute({
-    routeOf: tunnel === undefined ? ownRouteFor : () => 'tunnel',
-    sendBy: (routeOrigin) => tunnel === undefined ? ownFetch(ordinary, routeOrigin) : ownFetchForTab(ordinary, tunnel),
-    proxyAnswerFor,
-    resolveHost: async (name) => fixtureAddress(name) ?? await electronResolveHost(name),
-    judgeProxyWith: electronResolveHost,
-    ledger: connections,
-    openRoad: fixtureOpensProxyRoad,
-    pinned
-  })
+  const roads: PageRoadDeps = {
+    wayOf: wayOfReadsFor,
+    routeOf: ownRouteFor,
+    sendBy: (routeOrigin) => ownFetch(ordinary, routeOrigin),
+    sendIn: (tunnel) => ownFetchForTab(ordinary, tunnel)
+  }
+  const routeFor = (sender: number | undefined): ReturnType<typeof createReadRoute> => {
+    const road = roadForPage(roads, sender)
+    return createReadRoute({
+      ...road,
+      proxyAnswerFor: async (routeOrigin, url) => await proxyAnswerFor(road.routeOf(routeOrigin), url),
+      resolveHost: async (name) => fixtureAddress(name) ?? await electronResolveHost(name),
+      judgeProxyWith: electronResolveHost,
+      ledger: connections,
+      openRoad: fixtureOpensProxyRoad,
+      pinned
+    })
+  }
   const webFetch = createWebFetch({
     env,
     storage: ctx.privateSession || profileFolder === undefined ? undefined : answersFile(join(profileFolder, ANSWERS_FILE)),
     host: {
-      route: (routeOrigin, sender) => routeIn(sender === undefined ? undefined : tunnelOfContents(sender))(routeOrigin),
+      route: (routeOrigin, sender) => routeFor(sender)(routeOrigin),
       extraPorts: fixturePorts,
       ask: async (question, signal) => await ask(ctx, question, signal),
       answeredByMode

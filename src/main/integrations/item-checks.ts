@@ -43,7 +43,7 @@ async function checkedInHost (declaration: PageIntegration, deps: ConformanceDep
 export async function checkItem (declaration: Integration, deps: ItemCheckDeps): Promise<ItemCheck> {
   switch (declaration.type) {
     case 'catalogue': {
-      const failed = refused(await checkCatalogueFeed(declaration, deps.provider))
+      const failed = refused(await checkCatalogueFeed(declaration, deps.provider, deps.conformance.files.origin))
       if (failed !== undefined) return failed
       break
     }

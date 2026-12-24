@@ -392,6 +392,13 @@ describe('captureFaviconInto -- which session asks', () => {
       await captureFaviconInto({ favicon: null, faviconOrigin: null, pendingFaviconUrl: null } as FaviconTarget, ['https://cdn.example/profile-icon.png'], () => PUBLIC_PAGE, () => true, () => {}, profile)
       expect(vi.mocked(net.request).mock.calls[0]?.[0]).toMatchObject({ session: profile })
       expect(new Set(asked)).toEqual(new Set(['nym']))
+
+      // A page in no tunnel says so, or a tab in one that shows the same website would have its icon.
+      asked.length = 0
+      mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+      const { session } = await import('electron')
+      await captureFaviconInto({ favicon: null, faviconOrigin: null, pendingFaviconUrl: null } as FaviconTarget, ['https://cdn.example/direct-icon.png'], () => PUBLIC_PAGE, () => true, () => {}, session.defaultSession)
+      expect(new Set(asked)).toEqual(new Set(['own']))
     } finally {
       setLookupSessionSource(async () => undefined)
     }

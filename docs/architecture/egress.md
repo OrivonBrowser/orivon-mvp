@@ -505,7 +505,8 @@ down, off, removed or has no address, nothing goes another way.
 | A link that opens a program (`mailto:`) | **The program's own way** | The person is asked each time; the address is handed over |
 | A link that opens in an installed app | **The app's own way** | An installed app keeps its own route in any tab |
 
-**What `orivon` gives a website's page**, under the grants it holds.
+**What `orivon` gives a website's page**, under the grants it holds. The dashboard of an integration on a new tab runs as its site in a
+session of its own: its calls take the tunnel of its tab, else the site's own way.
 
 | Way | Leaves | Because |
 |---|---|---|
@@ -522,7 +523,7 @@ down, off, removed or has no address, nothing goes another way.
 | A native worker (`bare.run`) | Refused | It is a process that dials by itself ([above](#the-bare-worker)); one that runs is stopped when a tab shows its website in a tunnel |
 | A Standard code (`use`, and a page's door such as `window.ethereum`) | Tunnel, or refused | An integration that opens connections answers from an instance of its page on that tunnel. One that listens on a port or runs a program has no such instance and is not asked, and neither is one a site runs for itself. What the integration asks while it answers follows the same page (`standards/hosted-providers.ts`) |
 | `trust.websiteScore`, `trust.mark`, `<orivon-mark>` | Tunnel, and nothing for a `.eth` name | The providers are asked through the page's tunnel; no name of the website asked about is proved and no manifest read. A provider at a name Orivon serves, as the default one is, is read as the next table says |
-| `integrations.install` | Tunnel for the files; **direct** for the score of what they hold | The files at the address the page names are read as the page leaves. The sheet's score is asked as for every integration of the browser: a bucket of the hash, to the providers the person has on, naming neither the page nor the address |
+| `integrations.install`, and *Add to browser* on the page | Tunnel; what was added then goes **its own way** | All the install reads leaves as the page that asked does, whatever other tabs show the same address (`route/read-way.ts`): the manifest and files, a catalogue's feed, the site's score and that of a node it brings, and the name that says who publishes it. Once added it is an integration of the browser, whose updates, feed and score are asked as any other's |
 | `pay.request` | **The wallet's own way** | What the sheet reads and the payment it sends go through the person's own network nodes, which follow *Use tunnel to run network nodes*. The page names a payee and an amount, never a server. A payment link's row reads the link through the page's tunnel |
 | `fs`, `id`, `secrets`, `app`, `integrations.installed` | Nothing is sent | They work on this computer |
 
@@ -539,7 +540,9 @@ tunnel. No row of this table has a direct way.
 
 **What Orivon asks because of the page**: its icon, Web3 Score (that of an app's update too) and app manifest leave by the tunnel
 the website was last opened through, also after the tab has gone elsewhere, or are not asked; once no tunnel's tab shows it and a
-direct one does, they go as that one does. The proof of its name and the files of an app it keeps follow the table above.
+direct one does, they go as that one does. The icon of a page, a score it asks for and the files kept for a visit follow that page
+alone, so a page in no tunnel beside one of the same website that is in one has them asked directly. The proof of its name and the files
+of an app it keeps follow the table above.
 
 **An `https` website the person lets in as an app** is an installed app from the yes on, and no longer a website of the tab: its
 pages, the files it keeps and its update checks take the app's own route, which is **none** until the person gives it one. What
@@ -585,8 +588,8 @@ what they know, since files, keys and grants belong to the website.
 - **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers, the loader's bundle reader and the store of the bundles
   integrations run from (`main/integrations/integration-bundles.ts`) receive a `fetch`; the file that builds it is the row above
   (`entry.ts`, `loader/electron/fetch.ts`). The check an install makes of a feed uses the score provider client's fetch,
-  the lookup about no origin of its row. So do the catalogue feeds (`main/integrations/catalogue-feeds.ts`, started by
-  `catalogue-subsystem.ts`): a feed is fetched only as `ipfs://<cid>`, by the verifier, a while after start and when a
+  as a lookup about the site that offers the catalogue. The catalogue feeds (`main/integrations/catalogue-feeds.ts`, started by
+  `catalogue-subsystem.ts`) use it for no origin: a feed is fetched only as `ipfs://<cid>`, by the verifier, a while after start and when a
   catalogue row changes, and never when a need arises.
 - **A tunnel integration's streams.** The loopback server in `src/main/route/integration-tunnel-server.ts` accepts only a caller that
   sends the secret made for each start and opens no connection itself: each stream is opened by the integration's sealed host,

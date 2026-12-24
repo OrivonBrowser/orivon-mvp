@@ -29,7 +29,7 @@ export interface PageInstallDeps {
   readonly spendInput: (tab: unknown) => () => void
   /** The install of this browser, read when a request arrives: it is published after the shell's installers run. */
   readonly installer: () => Pick<InstallRunner, 'install'> | undefined
-  /** The tab as the question panel and the dialogs of an install name it. */
+  /** The tab as the question panel and the dialogs of an install name it; what the install reads leaves as the page in it does. */
   readonly callerFor: (sender: unknown) => DialogCaller
   /** Calls `onLeave` once the tab shows another document or is gone; returns what stops the watch. */
   readonly watch: (sender: unknown, onLeave: () => void) => () => void
@@ -39,8 +39,6 @@ export interface PageInstallDeps {
   readonly tell: (window: ShellWindow, ask: BubbleAsk) => void
   /** How the integration serving a scheme spells a name, for the page that asked: the address of a request is read as that integration spells it (`verifierCanonical`). */
   readonly spell: SpellAddress
-  /** Said before the files at `origin` are read for the page in `sender`: they are read as that page leaves, through its tunnel when it runs in one. */
-  readonly readFor: (origin: string, sender: unknown) => void
   readonly rules?: InstallRules
   readonly log?: (message: string) => void
 }
@@ -127,7 +125,6 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
       if (at === undefined) { started.end(false); return refuse('the address or the hash is not well formed') }
       // The call ended while its address was read: nothing is shown for it, and the press it spent is given back.
       if (call.abandoned.aborted) { started.end(false); giveBack(); return 'cancelled' }
-      deps.readFor(at.origin, call.sender)
       const done = await run(call, tab, install, at)
       started.end(done.dismissed)
       // A request that ended with nothing shown used no press: it may serve whatever else the person meant by it.

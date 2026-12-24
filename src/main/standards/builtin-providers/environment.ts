@@ -7,6 +7,7 @@ import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifi
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { EndedIds } from '../../integration-host/forget-ids.js'
+import type { ReadWay } from '../../route/read-way.js'
 import type { SiteIdHand } from '../hosted-partition.js'
 import { failedSaying } from '../failure-words.js'
 import type { CallContext } from '../../../standards/call-context.js'
@@ -29,8 +30,8 @@ export interface BuiltinEnvironment {
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   /** Whether `origin` is an installed app the person routed through a tunnel. The verifier host carries no app's route, so a read made for it would leave from this computer's own address. */
   readonly routedApp: (origin: string) => boolean
-  /** The tunnel the page in the web contents `sender` runs in (`../../sessions/page-way.ts`); without it no page is in one. */
-  readonly tunnelOfPage?: (sender: number) => string | undefined
+  /** The way of what is read for the page in the web contents `sender`: its tunnel, or `own` for a page in none (`../../sessions/page-way.ts`); without it no page's is known, and a read follows the website asked about. */
+  readonly wayOfPage?: (sender: number) => ReadWay
   /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
   /** Whether `principal` is the principal of an AI agent, as the person's registry says. A lookup it makes follows no offchain gateway; without it no caller is one. */

@@ -2,10 +2,14 @@
 // removal, so the two never overlap.
 import type { BuiltInCarried } from './built-in-carry.js'
 import type { ResolverRows } from './pending-rows.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Integration } from '../../contracts/index.js'
 import { createCarriedUpdates } from './carried-extensions.js'
 import { createCarriedOffers } from './carried-offers.js'
 import type { CarriedOffers } from './carried-offers.js'
+import type { DialogCaller } from '../consent/request-grant.js'
+import { readingAs } from '../route/read-way.js'
+import type { PageWay } from '../route/route-state.js'
 import type { ShippedLook } from './icon-vetting.js'
 import { createInstalledIcons } from './installed-icons.js'
 import type { InstalledIcons } from './installed-icons.js'
@@ -107,7 +111,7 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'forgetIds' | 'tellEnded' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook> }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'forgetIds' | 'tellEnded' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook>, /** How the page or tab an install is asked from leaves; undefined when it is no website's. Absent, none is told. */ readonly wayOf?: (caller: DialogCaller | undefined) => PageWay | undefined }): IntegrationInstall {
   const turns = deps.turns ?? createTurns()
   const extras = deps.updateExtras
   // A Delete tells the packages the principals of the whole site itself (`packagesTold`), so the removals it asks for tell nothing; a removal asked for without `known` and the removal of a replaced version tell the principal they end.
@@ -130,7 +134,14 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     await releaseIfLast(removing, origin, known)
     return !deps.integrations.entries().some((entry) => entry.origin === origin)
   }
-  const { install } = createInstallRunner(updates === undefined ? { ...deps, icons, replace } : { ...deps, icons, replace, updates }, turns)
+  const runner = createInstallRunner(updates === undefined ? { ...deps, icons, replace } : { ...deps, icons, replace, updates }, turns)
+  // Everything an install reads (the site's manifest and files, its score, a catalogue's feed, who publishes it) leaves as the page that asked for it does, whatever other tabs show the site.
+  const install: InstallRunner['install'] = async (request) => {
+    const way = deps.wayOf?.(request.caller)
+    // The page is gone, so nobody can say how it left, and nobody waits for the answer.
+    if (way === 'unknown') return { outcome: 'cancelled' }
+    return await readingAs(way, async () => await runner.install(request), originFromUrl(request.hintedUrl))
+  }
   const offers = createCarriedOffers({ ...deps, ...(extras === undefined ? {} : { paused: (origin: string) => extras.paused(origin, false) }) })
   return {
     install,
