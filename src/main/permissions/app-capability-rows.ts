@@ -22,6 +22,7 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'udp.bind.local': 'Receive data from other programs on this device',
   'udp.bind.network': 'Receive data',
   'udp.send': 'Send data to computers',
+  'udp.send.lan': 'Talk to the devices in your home',
   'udp.discovery': 'Find and talk to other devices on your local network',
   'https.connect': 'Connect to sites',
   fs: 'Store files in a private folder for this site on this device',

@@ -217,6 +217,8 @@ export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { ResourcesCapability } from './resources.js'
 export type { ConsentGranularity } from './consent.js'
 
+export type { LanPort } from './lan.js'
+
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
 

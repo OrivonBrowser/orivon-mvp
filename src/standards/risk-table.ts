@@ -95,6 +95,7 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
     case 'tcp.router':
     case 'udp.bind.local':
     case 'udp.bind.network':
+    case 'udp.send.lan':
     case 'udp.discovery':
     case 'web.context':
     case 'web.embed':

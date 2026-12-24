@@ -33,6 +33,7 @@ function brokerWith (overrides: Partial<CreateBrokerOptions> = {}): Broker {
     webContextHost: { open: async () => 'host-1', evaluate: async () => 'ok', close: async () => {} },
     listen: async () => okListenedServer({ localAddress: '127.0.0.1' }),
     bind: async () => okUdpSocket({ localAddress: '127.0.0.1' }),
+    isNetworkBroadcast: () => false,
     ...overrides
   }))
 }
@@ -72,6 +73,16 @@ const CAPABILITIES: readonly Capability[] = [
     call: async (broker, holder) => {
       const socket = await broker.net.udpBind(holder, { port: 6881 })
       const outcome = await socket.send({ data: BYTES, address: '93.184.216.34', port: 6881, family: 'IPv4' })
+      if (!outcome.sent) throw Object.assign(new Error(outcome.code), { code: outcome.code })
+    }
+  },
+  {
+    kind: 'udp.send.lan',
+    patterns: ['*'],
+    alongside: [['udp.bind.local', ['6881-6889']], ['udp.send', ['*:*']]],
+    call: async (broker, holder) => {
+      const socket = await broker.net.udpBind(holder, { port: 6881 })
+      const outcome = await socket.send({ data: BYTES, address: '192.168.1.5', port: 6881, family: 'IPv4' })
       if (!outcome.sent) throw Object.assign(new Error(outcome.code), { code: outcome.code })
     }
   }
@@ -133,7 +144,7 @@ describe('every capability reads the ledger for an integration as it reads it fo
     // `bare.worker` has a method, and its grant is decided by the origin and never by a grant an integration holds: no principal is an origin that may run one (`src/main/consent/bare-worker-consent.ts`).
     const inTable: Record<CapabilityKind, boolean> = {
       'tcp.connect': true, 'https.connect': true, 'media.camera': false, 'media.microphone': false, 'media.screen': false, 'clipboard.read': false, 'devices.hid': false, 'integrations.list': false, 'install.id': false, 'native.run': false, 'bare.worker': false,
-      'tcp.listen.local': true, 'tcp.listen.network': true, 'tcp.router': false, 'udp.bind.local': true, 'udp.bind.network': true, 'udp.send': true, 'udp.discovery': false, resources: false,
+      'tcp.listen.local': true, 'tcp.listen.network': true, 'tcp.router': false, 'udp.bind.local': true, 'udp.bind.network': true, 'udp.send': true, 'udp.send.lan': true, 'udp.discovery': false, resources: false,
       fs: true, id: true, 'web.context': true, 'web.embed': true, secrets: true, 'trust.score': true, fetch: true
     }
     const served = new Set(CAPABILITIES.map(({ kind }) => kind))
