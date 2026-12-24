@@ -203,7 +203,8 @@ it('[app:tcp-listen-any-interface-accepts-connections] net.createServer().listen
     [{ capability: 'tcp.listen.network', patterns: [BIND_RANGE] }])
   const listening = await call(view, 'listenAnywhere')
   expect(listening.error, JSON.stringify(listening)).toBeUndefined()
-  expect(listening.address?.address, 'listening on every interface').toBe('0.0.0.0')
+  // Every interface: `::`, which takes both families as Node's does, or `0.0.0.0` where the shim listens on IPv4 alone.
+  expect(['::', '0.0.0.0'], 'listening on every interface').toContain(listening.address?.address)
   const port = listening.address?.port ?? 0
   expect(port).toBeGreaterThanOrEqual(BIND_LOW)
   expect(port).toBeLessThanOrEqual(BIND_HIGH)
