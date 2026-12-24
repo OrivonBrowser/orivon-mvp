@@ -68,10 +68,10 @@ describe('VerifierStore: proved names', () => {
     expect(new VerifierStore(dir).allProvedNames()).toEqual({})
   })
 
-  it('forgets a site’s name when a Delete retires its partition', () => {
+  it.each([[false], [true]])('forgets a site’s name when a Delete retires its partition, its id kept: %s', (keepId) => {
     const store = made('orivon-proved-')
     store.recordProvedName('a.eth', proved)
-    store.codePartitions.onRetire?.('https://a.eth', undefined)
+    store.codePartitions.retire('https://a.eth', undefined, { keepId })
     expect(store.allProvedNames()).toEqual({})
   })
 

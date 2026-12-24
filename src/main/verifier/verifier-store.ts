@@ -77,8 +77,8 @@ export class VerifierStore {
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
     this.codePartitions.onRetired = (stamp) => { retiredSpaces.tell([stamp]) }
     this.siteIds = new SiteIds(dir, () => this.keyScopeSalt())
-    this.codePartitions.onRetire = (principal, profile) => {
-      this.siteIds.end(principal, profile)
+    this.codePartitions.onRetire = (principal, profile) => { this.siteIds.end(principal, profile) }
+    this.codePartitions.onForgotten = (principal) => {
       const origin = originOfKeeper(principal)
       if (origin !== undefined && URL.canParse(origin)) this.forgetProvedName(new URL(origin).hostname)
     }
