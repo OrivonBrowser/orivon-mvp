@@ -32,8 +32,8 @@ describe('the files of the agent\'s site', () => {
     expect(read.manifest.capabilities).toEqual({})
   })
 
-  it('are the pages, the stylesheet, the three scripts and the manifest, and nothing else', () => {
-    expect([...built.files.keys()].sort()).toEqual([MANIFEST_PATH, BUILD_WORKER_PATH, '/host.js', '/index.html', '/panel.css', '/panel.html', '/panel.js'].sort())
+  it('are the pages, the stylesheet, the picture, the three scripts and the manifest, and nothing else', () => {
+    expect([...built.files.keys()].sort()).toEqual([MANIFEST_PATH, BUILD_WORKER_PATH, '/host.js', '/icon.svg', '/index.html', '/panel.css', '/panel.html', '/panel.js'].sort())
   })
 
   it('hold pages that name no way of their own to reach the network', () => {
