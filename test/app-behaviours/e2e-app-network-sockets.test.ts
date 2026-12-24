@@ -153,8 +153,8 @@ it('[app:udp-send-outside-grant-is-dropped] a datagram to a host and port the ud
 /** What a system charges a socket's buffer for one datagram of `BURST_BYTES`: its bytes and the kernel's own record of it, rounded up. */
 const DATAGRAM_CHARGE = 2560
 const BURST_BYTES = 1200
-/** Under the 256 datagrams the page's own queue holds, so what is lost is lost before it. */
-const BURST_MOST = 240
+/** Under the 1 MiB of datagrams the page's own queue holds, so what is lost is lost before it. */
+const BURST_MOST = 800
 
 /** The burst a socket of this system can hold when it asks for the buffer Orivon asks for. */
 async function burstHeld (): Promise<number> {

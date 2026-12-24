@@ -1121,7 +1121,7 @@ export const LIMITS = {
   inFlightOperations: 256,
   readWindowBytes: 1024 * 1024,
   writeWindowBytes: 256 * 1024,
-  inboundDatagramWindow: 256,
+  inboundDatagramWindow: 1024,
   inboundDatagramWindowBytes: 1024 * 1024,
   outboundDatagramWindow: 64,
   maxDatagramBytes: 65507,

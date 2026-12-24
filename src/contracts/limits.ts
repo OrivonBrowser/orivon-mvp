@@ -110,8 +110,13 @@ export const LIMITS = {
    * handle-contracts.md SSUdpSocket makes loss the specified behaviour, because
    * UDP has none of TCP's delivery guarantee to preserve and buffering to avoid
    * a drop is how a loss-tolerant protocol becomes an unbounded memory path.
+   *
+   * Large enough that packets of an ordinary size (1.2 to 1.5 kB) meet the byte
+   * bound below first: a smaller count drops them while the memory they may use
+   * stands empty, and a protocol with a window of its own (WireGuard, QUIC)
+   * takes each burst of drops for a congested network.
    */
-  inboundDatagramWindow: 256,
+  inboundDatagramWindow: 1024,
   /**
    * Bytes an inbound UDP socket may hold unacknowledged -- the second bound on
    * the same window, and the one that makes the count above safe to set for
