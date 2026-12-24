@@ -1,7 +1,7 @@
 // The part of the first-visit question that is about codes (`Manifest.standards`): which declared codes are still to be
 // asked, and what an answer to them becomes. Kept apart from ./install-consent-ask.ts so that file stays about capabilities.
 import type { Broker } from '../../broker/broker-contracts.js'
-import type { ThroughBudget } from '../../broker/grants/code-grant-storage.js'
+import type { GivenUnder, ThroughBudget } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantAnswer, CodeGrantPlan } from '../../broker/use-contracts.js'
 import type { Manifest } from '../../contracts/index.js'
 
@@ -43,11 +43,11 @@ export function codesAllowed (plan: CodeGrantPlan, answered: CodeGrantAnswer['gr
   })
 }
 
-/** Grants what the person allowed, remembered and marked as asked at install. A grant that fails is logged and not thrown: the app is already let in. */
-export function grantAllowedCodes (broker: Broker, origin: string, codes: InstallCodes | undefined): void {
+/** Grants what the person allowed, remembered and marked as asked at install, with what the page the question was on was served `under` when that is known. A grant that fails is logged and not thrown: the app is already let in. */
+export function grantAllowedCodes (broker: Broker, origin: string, codes: InstallCodes | undefined, under?: GivenUnder): void {
   if (codes === undefined || codes.groups.length === 0) return
   try {
-    broker.use.grant(origin, codes.plan, { decision: 'remembered', groups: codes.groups }, { askedAtInstall: true, givenUnder: 'checked' })
+    broker.use.grant(origin, codes.plan, { decision: 'remembered', groups: codes.groups }, { askedAtInstall: true, ...(under === undefined ? {} : { givenUnder: under }) })
   } catch (error) {
     console.error('[install-consent] a code could not be granted after the person accepted', origin, error)
   }

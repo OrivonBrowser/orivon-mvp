@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUDGET_REASON } from '../../contracts/index.js'
-import { FORBIDDEN_FIELDS, MAX_FAILURE_DETAIL, budgetReasonOf, isProvenBlock, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
+import { FORBIDDEN_FIELDS, MAX_CALLS_AT_ONCE, MAX_FAILURE_DETAIL, budgetReasonOf, isProvenBlock, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
 
 const CODE = 'ETH_NET_0_1_READONLY'
 
@@ -52,6 +52,12 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true })).toEqual({ ok: true, message: { type: 'ready', provides: [], tunnel: true } })
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: false })).toMatchObject({ ok: false })
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: 'yes' })).toMatchObject({ ok: false })
+  })
+
+  it('reads a ready that says how many calls are answered at once, a whole number from 1 to 48, and refuses any other value of that field', () => {
+    for (const atOnce of [1, 8, MAX_CALLS_AT_ONCE]) expect(parseFromIntegration({ type: 'ready', provides: [CODE], atOnce })).toEqual({ ok: true, message: { type: 'ready', provides: [CODE], atOnce } })
+    expect(MAX_CALLS_AT_ONCE).toBe(48)
+    for (const bad of [0, 49, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '16', null, true, [16]]) expect(parseFromIntegration({ type: 'ready', provides: [CODE], atOnce: bad }), String(bad)).toMatchObject({ ok: false })
   })
 
   it('reads a ready that says an opener of datagram channels is registered too', () => {

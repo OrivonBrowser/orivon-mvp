@@ -13,7 +13,7 @@ import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { bundleDirectory, outcome, startInstall } from './install-seam-support.js'
 import { ORIGIN_A, ORIGIN_B, SITE_A, SITE_B } from './protocol-support.js'
@@ -57,7 +57,7 @@ it('[app:manifest-package-block-installs] a site whose manifest names a package 
     }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SITE_B]: 'b' } })
+      app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SITE_B]: 'b' }, owners: ownedByPublisher(SITE_A, SITE_B) })
       const running = app
       await stubNativeDialogs(running)
       const userData = profileOf(running)

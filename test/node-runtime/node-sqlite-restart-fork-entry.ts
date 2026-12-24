@@ -1,7 +1,7 @@
 // The app's /database.js for ./node-sqlite-restart-entry.ts. `before` writes rows through two connections and ends with a
 // transaction open; `after`, in the next run of Orivon, reads the file.
 
-import '@orivon/shim/sqlite/ready.js'
+import 'orivon-shim/sqlite/ready.js'
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 

@@ -19,7 +19,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { visit } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { bundleDirectory, outcome, startInstall } from './install-seam-support.js'
 import { ORIGIN_A, SITE_A } from './protocol-support.js'
@@ -82,7 +82,7 @@ it('[app:installed-list-needs-the-grant] [app:installed-list-names-what-is-insta
     const kept = await startAppServer()
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a' }, env: { ORIVON_DEV_ORIGINS: '1' } })
+      app = await launchPhase(rig, { names: { [SITE_A]: 'a' }, owners: ownedByPublisher(SITE_A), env: { ORIVON_DEV_ORIGINS: '1' } })
       const running = app
       const chrome = findChrome(running)
       await stubNativeDialogs(running)

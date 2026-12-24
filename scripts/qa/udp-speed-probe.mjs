@@ -72,7 +72,7 @@ async function helpers () {
   await esbuild.build({
     entryPoints: [join(ROOT, 'scripts/qa/udp-speed/helpers.ts')],
     bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile, packages: 'external',
-    alias: { '@orivon/shim/tests/support/shim-esbuild-plugin.js': join(ROOT, 'scripts/qa/udp-speed/shim-plugin.mjs') }, logLevel: 'silent'
+    alias: { 'orivon-shim/tests/support/shim-esbuild-plugin.js': join(ROOT, 'scripts/qa/udp-speed/shim-plugin.mjs') }, logLevel: 'silent'
   })
   try {
     return await import(pathToFileURL(outfile).href)

@@ -3,7 +3,7 @@
 // node's directory ('.' is the directory itself); one that climbs out by `..` is refused.
 import type { FileHandle, FileStat } from '../../../contracts/index.js'
 import { fail } from '../../../broker/errors.js'
-import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import type { WasiFs } from 'orivon-shim/wasi/context.js'
 import type { PageStore } from './page-store.js'
 
 /** The files the node holds open at once. */

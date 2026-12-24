@@ -8,6 +8,8 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
+import { defaultRowsOff } from '../support/launch-env.mjs'
+import { WEB_READY_WAIT_MS } from '../support/launch-electron.mjs'
 import { refusedProviderNames } from '../support/packet-answers.mjs'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { rigLaunchEnv, startRig } from '../web3/app-update-support.js'
@@ -76,6 +78,17 @@ const CHROME_STATE = inMain(`return await chrome.executeJavaScript(\`new Promise
 /** The overlays on screen, by the name in their page's address. */
 export const SHOWN_OVERLAYS = inMain(`return win.contentView.children.filter((v) => v.webContents && v.getVisible()).map((v) => /overlay=([a-z-]+)/.exec(v.webContents.getURL())?.[1]).filter((name) => name !== undefined)`)
 
+/** Resolves once web pages may load (src/main/startup/web-ready.ts), so a tab a spec opens is not held by that gate inside the time it gives the screen. */
+async function untilWebReady (main: Inspector): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new Error(`web pages could not load yet ${String(WEB_READY_WAIT_MS / 1_000)} s after the shell's chrome was up (globalThis.__orivonDevStartup.webReady)`)) }, WEB_READY_WAIT_MS) })
+  try {
+    await Promise.race([main.evaluate('globalThis.__orivonDevStartup?.webReady'), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export interface Shell { main: Inspector, close: () => Promise<void> }
 
 /** The shell on a throwaway profile with an inspector on its main process and nothing on its pages, under the launch environment `served` (`rigLaunchEnv`) that names the pages it opens. */
@@ -86,6 +99,8 @@ export async function launchShell (served: Record<string, string>): Promise<Shel
     ...served
   } as Record<string, string | undefined>
   delete env['ELECTRON_RUN_AS_NODE']
+  // As `launchElectron` starts a run: without it the real IPFS node is asked first and a published name waits on it for over twenty seconds, out of the time a spec gives the screen.
+  env['ORIVON_TEST_ROWS_OFF'] ??= defaultRowsOff(env)
   const child = spawn(electronPath, ['.', `--user-data-dir=${dir}`, '--inspect=0', '--no-sandbox', '--alsa-output-device=null', HERMETIC_RESOLVER], { env, stdio: ['ignore', 'ignore', 'pipe'], detached: true })
   let inspector: Inspector | undefined
   const close = async (): Promise<void> => {
@@ -111,6 +126,7 @@ export async function launchShell (served: Record<string, string>): Promise<Shel
       if (listening === true) break
       await sleep(500)
     }
+    await untilWebReady(main)
     return { main, close }
   } catch (error) {
     await close()

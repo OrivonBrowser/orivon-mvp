@@ -15,6 +15,8 @@ export interface LocalNodeEntry {
   readonly endpointRow?: string
   /** What a site's evidence calls the node when it names the endpoint it was read from. */
   readonly endpointName?: string
+  /** The id of the load order's row that reads through the node, so that typing an address the row would serve can start it. */
+  readonly row?: string
   /** The network and the schemes the node reads, which a loading screen says while it starts (`node-signals.ts`). */
   readonly reads?: NodeReads
   /** Reads the person's choice about the node again and says whether it flipped since it was last read here; the node's own controller decides what a flip does to the node. */
@@ -40,6 +42,9 @@ export const localNodeInputs: LocalNodeInputs = {
   entries: () => inputs.entries?.() ?? [],
   holder: (principal, port) => inputs.holder?.(principal, port)
 }
+
+/** The node the load order's row `row` reads through, as the code that added it said. */
+export const localNodeOfRow = (row: string): PageNode | undefined => [...known.values()].find((entry) => entry.row === row)?.node
 
 /** Whether any node known now has a stand-in: all the load order asks of one. */
 export const localNodeStandsIn = (): boolean => [...known.values()].some((entry) => entry.node.standsIn())

@@ -1,7 +1,7 @@
 {
-  "bundleHash": "sha256:ac7947617e053a38312f29298f9daced881872b9c0225d4babb935207681c2e3",
+  "bundleHash": "sha256:a7f96b60f734870d520eb7aa11a337dfec92d8c6646f96b94a45daa3bde738d7",
   "leaves": {
-    "/.well-known/orivon.json": "sha256:9b745d0ff61bd92e2dc51d9605468b29d6b5caa910029e033a5860119eed4a6a",
+    "/.well-known/orivon.json": "sha256:d6e131e3fb462f3db721b3ae13cf274de3c2f45e6fc9f50a29a543fd07888b92",
     "/account/account.js": "sha256:9106feac9327d4791a344879af4b8f62c7cb5d839a83e1ea109ad8595b63c02c",
     "/account/addresses.js": "sha256:30e2e8c6c8472ce5ec5200b32b56bb0cd7d2d65905cbbe20578a4d24cb075feb",
     "/account/btc-answer.js": "sha256:fff74635f45af2113122eb28dd85cecd2d129c9c97a6f53265e00cd0f97571f9",
@@ -25,7 +25,7 @@
     "/account/store.js": "sha256:77701e3f17058b4d6f24c7a7d14d9df7b7a3a84406f50940eda3fb1dbd98f782",
     "/account/ur-codec.js": "sha256:b810974f0d1527f45d3292e53217c6e030b2daf17373c1266d6cf6b8f9535927",
     "/bridge.js": "sha256:da4000c82174013ed4fa2fc6761a33d9efc0cc5469039c862b68478880cbdad7",
-    "/camera.js": "sha256:f139b6c6c1d62213afa9661ec1036a80305f39a8380d48d7854d1f7585f67c35",
+    "/camera.js": "sha256:d29d74c6eaa3e7fb0d806523f1ac8c4576b215358c21b8c4fcc94fb5515b579f",
     "/devices.js": "sha256:98d61a0660486528c9b2af83fbfb3bd0da90a2e373ddba2f698a87f5a8d95a80",
     "/dom.js": "sha256:9f3b1ccae68cbe7252e01f8a7e6537f3f118de4e67e4d0f1108118f2400f07d1",
     "/host.html": "sha256:e86207ee65cc0605edba304f8c11e33b96dbde2dc4d0a9315cd81000474d4999",
@@ -39,7 +39,7 @@
     "/panel-setup.js": "sha256:f5450da3a3e76ebf54352814a50f96b75bf7b907f65d6820fa3469b458829466",
     "/panel-view.js": "sha256:014f1c1d7342ccfea9ab9ebae0b1aba2f8a5d9f0f8cc8e06f013fcd83aa9703e",
     "/panel.html": "sha256:276a3e3f64d97f459430dff3ca59dfdb5e051e7b2e8d72ce845ab5528bfa5406",
-    "/panel.js": "sha256:6a32fd41d7d684f90f2539a76622c3b5af088ba1f6f464f6266a600093a8e36b",
+    "/panel.js": "sha256:92a4d685090e3ae039bcad833553b5161fc6723ec2802c7f89474ff6dc7961dd",
     "/qr-canvas.js": "sha256:ee1fc833169dfdc2a464f48c9f139a34f1c2d24e465fb041ddcccfac9cbd527f",
     "/ring.js": "sha256:5f3685562010246ba290b90c59b28354670a75b3f76fbfcda5b16913b863d61f",
     "/room.js": "sha256:f6eff958db9baac02ff5858a13217a91a70adf38b61dab17e87c1d848f56ea5c",

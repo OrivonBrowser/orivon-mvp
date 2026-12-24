@@ -6,9 +6,9 @@
 // or a 'reply's `value` as the `SiteProvenance` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN, PROTOCOL_CANONICAL_NAME, VERSION_TEXT } from '../../protocols/verifier-host/protocol.js'
+import { isHeaderPairs, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PROVED_NAME_CHARS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN, PROTOCOL_CANONICAL_NAME, VERSION_TEXT } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
-import type { CrossCheckReport, FromHost, HostReplies, HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import type { CrossCheckReport, FromHost, HostReplies, HostRequest, ProvedName, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { MAX_DNSLINK_VALUES } from '../../protocols/resolution/dnslink.js'
 import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
@@ -87,6 +87,15 @@ export function isNameRecord (value: unknown): value is NameRecord {
     (value['key'] === undefined || isShortString(value['key'], MAX_RECORD_KEY)) &&
     isContentPointer(value['pointer']) &&
     isProvenance(value['provenance'])
+}
+
+/** What a host asks main to remember of a name it proved: records in the shapes a resolver hands over, and small as a whole. */
+export function isProvedName (value: unknown): value is ProvedName {
+  return isRecord(value) &&
+    isShortString(value['name'], MAX_ASKED_HOST) && isShortString(value['resolver'], MAX_SOURCE_ID) &&
+    (value['row'] === undefined || isShortString(value['row'], MAX_SOURCE_ID)) && isShortString(value['servedRow'], MAX_SOURCE_ID) &&
+    isReadonlyArray(value['records'], isNameRecord) && isCount(value['at']) &&
+    JSON.stringify(value).length <= MAX_PROVED_NAME_CHARS
 }
 
 function isRefusal (value: unknown): value is Refusal {
@@ -375,6 +384,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'listening': return typeof message['fingerprint'] === 'string'
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
     case 'shell-serves-applied': return isCount(message['seq'])
+    case 'name-proved': return isServedName(message['host']) && (message['proved'] === null || isProvedName(message['proved']))
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
     case 'load-progress': return isLoadProgress(message)

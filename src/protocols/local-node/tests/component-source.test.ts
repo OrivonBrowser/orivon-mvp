@@ -2,9 +2,10 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
-import { hasJspi, jspiWebAssembly } from '@orivon/shim/wasi/tests/support/jspi.js'
-import { coreModuleFrom, loadComponentFrom } from '../component-source.js'
+import { tourFixture } from 'orivon-shim/wasi-p2/tests/support/component-fixture.js'
+import type { GetCoreModule } from 'orivon-shim/wasi-p2/run.js'
+import { hasJspi, jspiWebAssembly } from 'orivon-shim/wasi/tests/support/jspi.js'
+import { coreModuleFrom, keptComponent, loadComponentFrom, prepareComponent } from '../component-source.js'
 import { PinMismatch, readPinned } from '../pinned-file.js'
 import type { PinnedFile } from '../protocol.js'
 import { install, sha } from './pinned-component.test-helpers.js'
@@ -142,5 +143,51 @@ describe('loadComponentFrom', () => {
       const glue = `${tourFixture().glue}\n  ${DEBUG_LOG}\n`
       expect(await loaded(glue)).toBe(glue)
     })
+  })
+})
+
+describe('prepareComponent', () => {
+  const coresOf = (pins: readonly PinnedFile[]): string[] => pins.map((pin) => pin.name).filter((name) => name.endsWith('.wasm'))
+  /** A glue that asks for every core module at each instantiation, as jco's does. */
+  const askingFor = (cores: readonly string[]) => async () => vi.fn(async (getCoreModule: GetCoreModule) => {
+    await Promise.all(cores.map(async (file) => await getCoreModule(file)))
+    return { 'wasi:cli/run@0.2.0': { run: async function run () {} } }
+  })
+
+  /** The fixture pinned as it is, then `file` changed in one byte. */
+  async function oneByteWrong (file: string): Promise<PinnedFile[]> {
+    const pins = await install(directory, 'local-node')
+    const bytes = await readFile(join(directory, file))
+    bytes[bytes.length - 1] = (bytes[bytes.length - 1] ?? 0) ^ 1
+    await writeFile(join(directory, file), bytes)
+    return pins
+  }
+
+  it.skipIf(!hasJspi)('refuses a core module wrong in one byte that it read beside the glue, and instantiates nothing', async () => {
+    const pins = await oneByteWrong('tour.core2.wasm')
+    const glueInstantiate = vi.fn()
+    await expect(prepareComponent(readerOf(pins), 'local-node', { instantiate: async () => glueInstantiate, wasm: jspiWebAssembly }, coresOf(pins))).rejects.toBeInstanceOf(PinMismatch)
+    expect(glueInstantiate).not.toHaveBeenCalled()
+  })
+
+  it.skipIf(!hasJspi)('compiles each named core module once, however many times it is instantiated', async () => {
+    const pins = await install(directory, 'local-node')
+    const compile = vi.spyOn(jspiWebAssembly, 'compile')
+    const prepared = await prepareComponent(readerOf(pins), 'local-node', { instantiate: askingFor(coresOf(pins)), wasm: jspiWebAssembly }, coresOf(pins))
+    expect(compile).toHaveBeenCalledTimes(coresOf(pins).length)
+    await prepared.load({})
+    await prepared.load({})
+    expect(compile).toHaveBeenCalledTimes(coresOf(pins).length)
+    compile.mockRestore()
+  })
+
+  it('forgets a preparation that failed, so the next asks again, and keeps one that did not', async () => {
+    const good = { load: vi.fn(), compileMs: 0 }
+    const prepare = vi.fn().mockRejectedValueOnce(new Error('no')).mockResolvedValue(good)
+    const kept = keptComponent(prepare)
+    await expect(kept()).rejects.toThrow('no')
+    expect(await kept()).toBe(good)
+    expect(await kept()).toBe(good)
+    expect(prepare).toHaveBeenCalledTimes(2)
   })
 })

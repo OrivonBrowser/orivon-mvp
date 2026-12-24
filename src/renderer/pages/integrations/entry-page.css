@@ -109,3 +109,6 @@
     .pwe-hero .pwo-hcover { padding: 60px 16px 18px; }
   }
 }
+
+/* A grant that is gone: what it reads now, and the way to give it back. */
+.grant-off { flex: none; display: flex; align-items: center; gap: 8px; }

@@ -217,7 +217,7 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 | Member | Present | What it does |
 |---|---|---|
 | `version` | always | `0` |
-| `provide(code, implementation)` | always | Answers a code the entry declares |
+| `provide(code, implementation, { atOnce }?)` | always | Answers a code the entry declares; `atOnce` says how many calls the integration answers side by side |
 | `use` | always | `orivon.use`, on the integration's own grants |
 | `condition(id, words?)` | always | Says, in the integration's own words, that something it depends on has gone wrong or is well again; never throws |
 | `report(facts, detail?)` | always | Says what a bug report states of the integration under its name; never throws |
@@ -239,6 +239,10 @@ them. It is called once per declared code: a code in the entry's `codes` or, for
 a second call on a code, for a name the module does not define and for a group the module marks `coreAnswered`: the core answers those itself, so an
 integration implements only the groups it provides. An object may leave out whole groups of a declared code, and a call of a function of a group it left out is answered `'unavailable'` without being sent, so the router goes on to the next provider, a write included. An object that gives some functions of a group and not all of them provides nothing of the code: the browser refuses the code whole and says which functions are missing. A call arriving before `provide` has run for its
 code is answered `'unavailable'`, and the router goes on to the next provider in the person's order.
+
+**How many calls it is handed at once.** Eight, over all its codes, unless a `provide` says another number: `{ atOnce }`, a whole number from 1 to 48 (anything
+else throws `'invalid'`), the largest given when several do. The browser keeps the other calls, oldest first, while their deadlines run on. A call that serves a page the
+person opened is never kept back, so an integration that answers calls one after the other and claims more makes that page wait behind that many calls.
 
 **What a function receives.** The context first, then the standard's positional arguments, already
 checked against the module's shape:
@@ -499,12 +503,13 @@ is dropped and its ports are closed. The types and their validators are in
   lookup is made by the verifier host for a page, a frame or a file, and a page can name as many slow names as it likes. The host marks the
   lookup it makes for a tab's own document (or for the loader's first look at the tab's origin, which reaches the host first), and only that, with the lane `page` on its `code-call` message, and main keeps room for that lane
   in each of the three counts that refuse a lookup: the host's 64 open calls (others stop at 56), the router's calls in flight to one provider
-  (16 for the others, 8 more for the lane, a call made inside a lane's call keeping it), and this channel's 32 places (others stop at 24). The
+  (16 for the others, 8 more for the lane, a call made inside a lane's call keeping it), and this channel's 64 places (others stop at 56). The
   provider hands the channel the lane through the context main hands out, which never leaves main; the `call` message to the document carries
   `type`, `id`, `code`, `fn`, `args`, `depth` and `deadlineAt` as before, and `proof` when the caller asked. The channel also hands the document at most eight of the calls that serve anything but such a page at once and keeps the rest in
   main, oldest first, so a resolver that answers one call at a time serves the page the person opened after at most eight calls and never after every call a site
-  made; a call held in main still takes one of the channel's places, ends at its deadline or when its asker leaves without being posted, and a stream holds its place in
-  the window until it ends. What is left is that a resolver which counts its own open calls can infer that a call sent while eight others are open is the
+  made. An integration that answers more side by side says how many when it provides a code (`provide`'s `atOnce`, 1 to 48), and is handed that many. A call held
+  in main still takes one of the channel's places, ends at its deadline or when its asker leaves without being posted, and a stream holds its place in
+  the window until it ends. What is left is that a resolver which counts its own open calls can infer that a call sent while as many others as it is handed at once are open is the
   person's, under saturation and only then. A flag on the call, which would tell it on every call, is not given:
   it would hand the integration a history of what the person opens, and the split view the context's rule against naming the request exists to prevent. The
   figures are provisional.
@@ -529,7 +534,7 @@ that run through the browser's socket path, as `net` does for a page, and never 
 
 **Where the files sit.** A component's `module` is a `.wasm` file of the offering site's bundle, and the jco output that runs it sits
 beside it: for `logic/calc.wasm`, the glue is `logic/calc.p2/calc.js` and the core modules it compiles are in `logic/calc.p2/`. The
-output is made as `reactorTranspileCommand` in `wasi-p2/jco-output.ts` of `@orivon/shim` says (`jco transpile logic/calc.wasm --name calc -o calc.p2`, with the
+output is made as `reactorTranspileCommand` in `wasi-p2/jco-output.ts` of `orivon-shim` says (`jco transpile logic/calc.wasm --name calc -o calc.p2`, with the
 asynchronous imports and exports of the world named); a component that exports `background.run` names that export asynchronous too.
 `hash` is the SHA-256 of the module alone, so the output is held to the bundle's own tree: an install refuses a component whose
 module is not the file its declaration names, whose glue is not jco's output, lowers an import the host answers asynchronously as

@@ -12,7 +12,7 @@ These pages follow the rule the matrix follows ([`CLAUDE.md`](../../../CLAUDE.md
 they sit under `planning/`: each says what works today and nothing else. A row changes when the
 code does, in the same pull request, and so does the readable row that sums it up on the matrix
 page. A row of a table kept in [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim) changes there, and the pull request that bumps the
-`@orivon/shim` pin here updates the readable row.
+`orivon-shim` pin here updates the readable row.
 
 What a working app relies on, behaviour by behaviour and each tied to the end-to-end spec that
 proves it, is [`../../../test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md).
@@ -23,7 +23,7 @@ porter learns which gaps are Orivon's before writing a port. Their rows therefor
 the item names in backticks in the first cell, and the status mark first in the status cell
 (`Status` in 2a, `This package` in 2b, `On Orivon` in 2c, `Verdict` in 5). A row of another shape
 is skipped there, and a drift test in that repository fails when a table yields too few rows. The
-generated refusal lists under `src/shim/**/generated/` of `@orivon/shim` are read the same way, for the members a
+generated refusal lists under `src/shim/**/generated/` of `orivon-shim` are read the same way, for the members a
 module refuses.
 
 | File | Table |

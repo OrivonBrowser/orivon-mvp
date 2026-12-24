@@ -1,7 +1,7 @@
 // Bundled against the shim by ./e2e-pay-worker.test.ts as the Web3site's /worker.js: a Worker with an `orivon` of the shape a
 // forked child or a thread gets, whose port the page serves. It asks `orivon.pay` when told to and tells the page, message by
 // message, what each payment came to; it reads a payment's `done` only when asked to, so a spec can leave it unread.
-import { createOrivonClient } from '@orivon/shim/worker/orivon-client.js'
+import { createOrivonClient } from 'orivon-shim/worker/orivon-client.js'
 
 export interface PayWorkerOrder {
   readonly request: unknown

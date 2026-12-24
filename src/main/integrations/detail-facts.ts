@@ -88,10 +88,10 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     },
     ...(broker === undefined && sources.brokerNow === undefined ? {} : { heldKind: (principal: string, kind: CapabilityKind) => (sources.brokerNow?.() ?? broker)?.app.heldSync(principal, kind) === true }),
     ...(sources.brokerNow === undefined ? {} : {
-      allowPrograms: async (principal: Principal, programs: readonly string[]) => {
+      allowKind: async (principal: Principal, kind: CapabilityKind, patterns: readonly string[]) => {
         const live = sources.brokerNow?.()
         if (live === undefined) throw new Error('the broker has not started')
-        await live.grant(principal, 'native.run', programs)
+        await live.grant(principal, kind, patterns)
       }
     }),
     restarts: sources.restarts,

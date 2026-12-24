@@ -253,9 +253,12 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
   }
 
-  const provide = (code: unknown, implementation: unknown): void => {
+  const provide = (code: unknown, implementation: unknown, options?: unknown): void => {
     if (typeof code !== 'string') throw invalid('provide takes a standard code')
     if (typeof implementation !== 'object' || implementation === null || Array.isArray(implementation)) throw invalid('provide takes an object of functions')
+    if (options !== undefined && (typeof options !== 'object' || options === null)) throw invalid('options must be an object')
+    const atOnce = (options as { atOnce?: unknown } | undefined)?.atOnce
+    if (atOnce !== undefined && typeof atOnce !== 'number') throw invalid('atOnce must be a number')
     const given = implementation as Record<string, unknown>
     const names = Object.keys(given)
     const functions = Object.create(null) as Record<string, (...args: unknown[]) => unknown>
@@ -363,7 +366,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       void Promise.resolve().then(async () => await iterator.return?.(undefined)).catch(() => {})
     }
     try {
-      bridge.provide(code, names, dispatch, abort, pull)
+      bridge.provide(code, names, dispatch, abort, pull, atOnce)
     } catch (error) {
       throw revive(error, 'invalid')
     }

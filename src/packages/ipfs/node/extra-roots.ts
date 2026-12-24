@@ -1,6 +1,6 @@
 // The node reads the computer's extra trusted roots from a file beside its database. The page has no system store, so it reads them in the values its host is lent
 // (`../extra-roots-offer.ts`) and writes the file before each start; with none, no file stays from an earlier run.
-import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import type { WasiFs } from 'orivon-shim/wasi/context.js'
 import { OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { EXTRA_ROOTS_VALUE } from '../extra-roots-offer.js'
 import { EXTRA_ROOTS_FILE } from './config.js'

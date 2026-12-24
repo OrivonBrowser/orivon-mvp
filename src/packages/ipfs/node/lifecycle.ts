@@ -3,7 +3,7 @@
 // `idleMs` with no connection open the component is stopped and every socket it opened closed, and the page goes on holding the port, so the next connection starts
 // it again. The port stays the page's while the node is away, which is what keeps another program from taking it between two starts.
 
-import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
 import type { Handle, TcpServer, TcpSocket } from '../../../contracts/index.js'
 import { limitNet } from '../../../protocols/local-node/node-net-policy.js'
 import type { NetLimits } from '../../../protocols/local-node/node-net-policy.js'
@@ -38,6 +38,8 @@ export interface LifecycleDeps {
   readonly released?: () => Promise<void>
   /** True while the node holds something it announces or names: the idle stop waits, so the node stays up to be reached. */
   readonly keepAwake?: () => boolean
+  /** Called when the node takes its own listener on the API port; a connection that waited for the node is handed to it at once. */
+  readonly listening?: () => void
 }
 
 export interface NodeLifecycle {
@@ -171,7 +173,11 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
       connect: async (options) => track(await deps.net.connect(options)),
       udpBind: async (options) => track(await deps.net.udpBind(options)),
       lookup: async (options) => await deps.net.lookup(options),
-      listen: async (options) => options.port === deps.apiPort ? heldListener() : track(await deps.net.listen(options))
+      listen: async (options) => {
+        if (options.port !== deps.apiPort) return track(await deps.net.listen(options))
+        deps.listening?.()
+        return heldListener()
+      }
     }
     return limitNet(tracked, deps.limits)
   }

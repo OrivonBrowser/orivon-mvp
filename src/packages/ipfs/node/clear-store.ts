@@ -1,7 +1,7 @@
 // What the node's page does when the browser says every space is retired because the person cleared cached data (`onForget`'s `cleared`): the node is stopped, its block and pin store is deleted with what
 // SQLite keeps beside it, and the node may run again on an empty store. Everything the node fetched or kept for any site under any stamp is in that store, so none of it is left for a reader of the
 // profile to find, whether or not the page listed the space. The keys of a node that publishes are beside the store and are not part of it: a lasting address survives, as it does at a clear of cached data.
-import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import type { WasiFs } from 'orivon-shim/wasi/context.js'
 import { DATABASE_FILE } from './config.js'
 import type { NodeLifecycle } from './lifecycle.js'
 

@@ -32,7 +32,7 @@ const ORIGIN = 'https://https-server-e2e.orivon.test'
 
 /** Whether the installed shim's TLS server takes every option of Node's: its support table says `partial` of one that serves a single certificate. */
 function serverTakesTlsOptions (): boolean {
-  const path = createRequire(import.meta.url).resolve('@orivon/shim/support.json')
+  const path = createRequire(import.meta.url).resolve('orivon-shim/support.json')
   const table = JSON.parse(readFileSync(path, 'utf8')) as { modules: Array<{ runtime: string, name: string, rows: Array<{ level: string, members: string[] }> }> }
   const row = table.modules.find((entry) => entry.runtime === 'node' && entry.name === 'tls')?.rows.find((entry) => entry.members.includes('createServer'))
   if (row === undefined) throw new Error('the shim\'s support table has no row for tls.createServer')

@@ -46,6 +46,29 @@ describe('the reads of names, blocks and providers', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  it('runs eight block reads of a site at once, and sixteen of the computer', async () => {
+    let open = 0
+    let peak = 0
+    const release: Array<() => void> = []
+    const send = vi.fn(async (url: string) => {
+      if (!url.includes('/ipfs/')) return new Response('', { status: 200 })
+      peak = Math.max(peak, ++open)
+      await new Promise<void>((resolve) => { release.push(resolve) })
+      open--
+      return new Response('', { status: 404 })
+    })
+    const { named } = reads(send as never)
+    const asked = (space: string, count: number) => Array.from({ length: count }, async () => await named.block(space, CID, false))
+    const running = asked(SPACE, 20)
+    await vi.waitFor(() => { expect(release.length).toBe(8) })
+    const others = [...asked('b'.repeat(43), 20), ...asked('c'.repeat(43), 20)]
+    await vi.waitFor(() => { expect(release.length).toBe(16) })
+    expect(peak).toBe(16)
+    const free = setInterval(() => { for (const each of release.splice(0)) each() }, 1)
+    await Promise.all([...running, ...others])
+    clearInterval(free)
+  })
+
   it('does not follow a name whose record points through another name', async () => {
     const { named: reader, mount } = reads()
     mount.mockResolvedValue({ pointers: [typed], records: [record('/ipns/other')], root: undefined })

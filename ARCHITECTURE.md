@@ -95,7 +95,7 @@ to leave, is the AI agent's built-in row and the coin codecs in `src/wallet/`, w
 the ADR lists them, with the files that keep a service's name until the step that moves them, and the service code
 no step names yet.
 
-The Node shim is the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built
+The Node shim is the package [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), built
 in its own repository, pinned to an exact version
 ([`ADR-0119`](docs/decisions/ADR-0119-the-node-shim-is-its-own-repository-under-mit-and-orivon-pins-a-version-of-it.md))
 and bundled into the page and the hidden child host; its tables of what works live there.

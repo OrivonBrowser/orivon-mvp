@@ -1,6 +1,6 @@
 // Bundled against the shim by ./e2e-use-worker.test.ts as the Web3site's /page.js. The page starts its Worker and serves the
 // Worker's `orivon` over a port, as the shim does for a forked child, and hands the spec a function that puts a request to it.
-import { serveOrivon } from '@orivon/shim/worker/orivon-server.js'
+import { serveOrivon } from 'orivon-shim/worker/orivon-server.js'
 import type { WorkerAsk, WorkerReply } from './worker-use-worker-entry.js'
 
 const worker = new Worker('/worker.js')

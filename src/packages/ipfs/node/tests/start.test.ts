@@ -1,17 +1,18 @@
 import { createHash } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
-import { instantiateFrom, tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
-import { hasJspi, jspiWebAssembly } from '@orivon/shim/wasi/tests/support/jspi.js'
-import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import { describe, expect, it, vi } from 'vitest'
+import { instantiateFrom, tourFixture } from 'orivon-shim/wasi-p2/tests/support/component-fixture.js'
+import { hasJspi, jspiWebAssembly } from 'orivon-shim/wasi/tests/support/jspi.js'
+import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
 import type { FromNode, PinnedFile } from '../../../../protocols/local-node/protocol.js'
-import type { Instantiate } from '@orivon/shim/wasi-p2/run.js'
+import type { Instantiate } from 'orivon-shim/wasi-p2/run.js'
 import { DATABASE_FILE, KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY } from '../config.js'
 import { featureOptions } from '../protocol.js'
 import { SET_ASIDE_FILE } from '../store-recovery.js'
 import type { StoreUse } from '../store-recovery.js'
 import { packedReader } from '../packed.js'
 import type { PackedSource } from '../packed.js'
-import { startPageNode } from '../start.js'
+import { COMPONENT_NAME, startPageNode } from '../start.js'
+import { keptComponent, prepareComponent } from '../../../../protocols/local-node/component-source.js'
 import { createPageFs } from '../storage/page-fs.js'
 import { memoryBackend } from './memory-backend.test-helpers.js'
 
@@ -82,6 +83,24 @@ describe('starting the node in the page', () => {
     node.stop()
     await node.finished
     expect(posted).toEqual([])
+  })
+})
+
+describe('a start after the node was stopped', () => {
+  it.skipIf(!hasJspi)('reads and compiles nothing again when the page keeps the prepared component', async () => {
+    const { post, backend } = rig()
+    const { pins, source } = carried()
+    const read = vi.fn(packedReader(pins, source))
+    const compile = vi.spyOn(jspiWebAssembly, 'compile')
+    const component = keptComponent(async () => await prepareComponent(read, COMPONENT_NAME, seams, pins.map((pin) => pin.name).filter((name) => name.endsWith('.wasm'))))
+    const deps = { fs: createPageFs(backend), net: NO_NET, read, post, component }
+    await (await startPageNode({ apiPort: 24_451 }, deps)).finished
+    const [reads, compiles] = [read.mock.calls.length, compile.mock.calls.length]
+    expect(compiles).toBeGreaterThan(0)
+    await (await startPageNode({ apiPort: 24_451 }, deps)).finished
+    expect(read.mock.calls.length).toBe(reads)
+    expect(compile.mock.calls.length).toBe(compiles)
+    compile.mockRestore()
   })
 })
 

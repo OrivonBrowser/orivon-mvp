@@ -25,7 +25,7 @@ describe('the installed package', () => {
 })
 
 describe('shimTypeScript', () => {
-  const packaged = '/work/orivon/node_modules/@orivon/shim/src/shim/child-process/child.ts'
+  const packaged = '/work/orivon/node_modules/orivon-shim/src/shim/child-process/child.ts'
   const source = 'export class Child { pid: number | undefined; killed = false }\n'
 
   it('keeps a field the class declares, as the package\'s own tsconfig compiles it', async () => {
@@ -37,11 +37,11 @@ describe('shimTypeScript', () => {
   it('leaves every other file to Vite, and its own pass off the package\'s files', async () => {
     expect(await transform(source, '/work/orivon/src/main/child.ts')).toBeNull()
     expect(await transform(source, '/work/orivon/node_modules/other/src/child.ts')).toBeNull()
-    expect(await transform('export {}', '/work/orivon/node_modules/@orivon/shim/src/shim/a.js')).toBeNull()
+    expect(await transform('export {}', '/work/orivon/node_modules/orivon-shim/src/shim/a.js')).toBeNull()
     const [js, files] = shimEsbuild.exclude
     expect(js?.test('/work/orivon/src/a.js')).toBe(true)
     expect(files?.test(packaged)).toBe(true)
     expect(files?.test('/work/orivon/src/main/child.ts')).toBe(false)
-    expect(files?.test('C:\\work\\orivon\\node_modules\\@orivon\\shim\\src\\shim\\child.ts')).toBe(true)
+    expect(files?.test('C:\\work\\orivon\\node_modules\\orivon-shim\\src\\shim\\child.ts')).toBe(true)
   })
 })

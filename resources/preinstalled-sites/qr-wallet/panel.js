@@ -21,7 +21,11 @@ async function operation () {
   }
 }
 
+/** The height the signing steps ask the browser for, which narrows it to the sheet's room: the panel draws to fit what it is given, so the browser must not size it from the drawing. */
+const SIGNING_HEIGHT = 600
+
 function startSigning (root) {
+  void window.orivonPanel?.setHeight?.(SIGNING_HEIGHT)?.catch(() => {})
   /** @type {ReturnType<typeof createSigningFlow>} */
   let flow
   const link = createPanelLink({ channel: new BroadcastChannel(CHANNEL), onRequest: (message) => { flow.request(message) }, onEnded: (message) => { flow.ended(message) } })

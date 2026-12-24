@@ -3,7 +3,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { orivonShimPlugin, shimTsconfigRaw } from '@orivon/shim'
+import { orivonShimPlugin, shimTsconfigRaw } from 'orivon-shim'
 import esbuild from 'esbuild'
 import { expect } from 'vitest'
 import type { Page } from 'playwright'
@@ -46,14 +46,14 @@ export async function builtElectronApp (entry: string, title: string, more: More
     appPath: APP_PATH,
     mainDirname: APP_PATH
   }
-  const boot = await readFile(inRepo('../../node_modules/@orivon/shim/dist/electron/boot.js'), 'utf8')
+  const boot = await readFile(inRepo('../../node_modules/orivon-shim/dist/electron/boot.js'), 'utf8')
   const page = (name: string): Uint8Array => text(`<!doctype html><html><head><script src="/boot.js"></script><title>${name}</title></head><body><h1>${name}</h1></body></html>`)
   return {
     '/index.html': page(title),
     ...Object.fromEntries(pages.map(([path, name]) => [`/${path}`, page(name)])),
     ...(preload === undefined ? {} : { '/preload.js': preload }),
     '/boot.js': text(`${boot}\n__orivonElectronBoot(${JSON.stringify(config)})\n`),
-    '/runtime.js': await bundleForApp(inRepo('../../node_modules/@orivon/shim/src/shim/bundler/shared-runtime.ts')),
+    '/runtime.js': await bundleForApp(inRepo('../../node_modules/orivon-shim/src/shim/bundler/shared-runtime.ts')),
     '/main.js': main
   }
 }

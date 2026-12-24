@@ -2,7 +2,7 @@
 // returns, as a wrapper over any `SocketNet`, and the datagram rule of a node that asks a public resolver and nobody else. A node runs in a package's page and
 // goes through the broker, where the grants decide which addresses, ports and scopes it may reach; it takes only these rules, over `socketNetOf(orivonIntegration.net)`.
 
-import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
 import type { Datagram, Handle, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../contracts/index.js'
 import { fail } from '../../broker/errors.js'
 import { canonicalAddress, isPublicUnicast } from '../../broker/policy/address.js'

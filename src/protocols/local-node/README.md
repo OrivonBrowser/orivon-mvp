@@ -35,7 +35,7 @@ loopback port a local node holds, whichever spelling of loopback it uses ([`../.
 **Durable.** No file here uses Electron: each takes what it needs as arguments (a channel to a parent, a directory or a source of checked bytes)
 and runs under plain vitest, so a node's page and a process share them.
 
-**What it depends on.** `@orivon/shim/wasi-p2/` (the WASI 0.2 host, which is
+**What it depends on.** `orivon-shim/wasi-p2/` (the WASI 0.2 host, which is
 durable), [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the address classifier the datagram rule reads), [`../../broker/route/`](../../broker/route/) (the provider type a route is read through) and [`../gateways/`](../gateways/) (the DNS-over-HTTPS query and the allowlisted fetch, which the verifier host uses too). Which addresses a node reaches is the broker's decision, by the grants below.
 
 **What it must never import.** `electron`, and [`src/main/`](../../main/) beyond types. A component is not
@@ -49,7 +49,7 @@ kind's folder, so a kind's code cannot leak into the shared host.
 **A node that cannot be set up says why at once.** A page's start posts `failed` for any throw before the component
 runs: the data directory, the files and network handed to the component, the load. The shell then marks the node failed, a Swarm page names the
 reason, and IPFS reads from its gateways without waiting for a node that will never answer. Guest paths in the WASI host are POSIX on every
-platform (`@orivon/shim`'s README), whatever the host's own `path` is.
+platform (`orivon-shim`'s README), whatever the host's own `path` is.
 
 **A node's sockets are its page's, and the broker's grants decide what they reach.** A node runs in the hidden page of its package. The WASI host gets its sockets from `socketNetOf(orivonIntegration.net)`
 ([`../../packages/swarm/integration/page-net.ts`](../../packages/swarm/integration/page-net.ts), [`lifecycle.ts`](../../packages/ipfs/node/lifecycle.ts)), so every connect, listen, datagram bind and lookup is a call to the broker under the grants the
@@ -87,7 +87,7 @@ and tunnelled for this one (*provisional*; a node per tunnel identity would sett
 **The Swarm node's component has one import of the browser, and only it gets it.** The world imports, beyond WASI 0.2, `orivon:node/chain` ([`chain-import.ts`](../../packages/swarm/node/chain-import.ts), [`orivon-node.wit`](../../packages/swarm/node/orivon-node.wit)): the chain, as one function of a standard
 code at a time. The IPFS node's has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
 [`component-source.ts`](component-source.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
-JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim`). The
+JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `orivon-shim`). The
 page that runs the Swarm node answers the import: [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts) makes each call of `GNOSIS_NET_0_1` on the package's own grant,
 so whichever provider answers that code answers the node (the Helios package by default), through
 [`node-chain-answerer.ts`](../../packages/swarm/integration/node-chain-answerer.ts), which names the functions it will serve, caps the calls open at once, times each one and

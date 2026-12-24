@@ -39,7 +39,7 @@ describe('the stand-in in a build', () => {
     const cores = await import('../../../../main/verifier/local-nodes.js')
     held = cores
     const subsystem = await import('../node-subsystem.js')
-    subsystem.lendIpfsNode()
+    subsystem.lendIpfsNode('https://ipfs.example')
     return { subsystem, seamed: await import('../test-seam.js'), cores }
   }
 

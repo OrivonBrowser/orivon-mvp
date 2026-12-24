@@ -65,7 +65,7 @@ describe('the IPFS node as the list of nodes core follows knows it', () => {
     let rowUsed = true
     ipfs.configureIpfsNode({ readFromNode: () => rowUsed, gatewaysOn: () => false })
     expect(list.eachLocalNode()).toHaveLength(0)
-    ipfs.lendIpfsNode()
+    ipfs.lendIpfsNode('https://ipfs.example')
     expect(list.eachLocalNode()).toHaveLength(1)
     expect(list.eachLocalNode()[0]).toBe(ipfs.ipfsNode)
     expect(list.lentEndpointNames(undefined)).toEqual({ [ipfs.ipfsNode.endpoint()]: "Orivon's IPFS node" })

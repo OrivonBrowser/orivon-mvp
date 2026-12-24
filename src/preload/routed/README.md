@@ -64,7 +64,8 @@ constant the tests hold it to.
 | `ROUTED_LIMIT_RETRY_MS` | 500 ms | `dial.ts` | The back-off before the queue's head retries |
 | `ROUTED_POOL_IDLE_MS` | 10 s | `dial.ts` | How long a kept connection may wait for its next request |
 | `ROUTED_POOL_PER_HOST` | 6 | `dial.ts` | Kept connections to one scheme, host and port |
-| `ROUTED_POOL_MAX` | 16 | `dial.ts` | Kept connections in all, for the page |
+| `ROUTED_POOL_PER_LOOPBACK_HOST` | 16 | `dial.ts` | The same for `localhost`, `127.0.0.1` and `[::1]` |
+| `ROUTED_POOL_MAX` | 32 | `dial.ts` | Kept connections in all, for the page |
 | `ROUTED_IDLE_TIMEOUT_MS` | 300 s | `core.ts` | Silence from the peer, with no caller signal or XHR `timeout` |
 | `ROUTED_MAX_REDIRECTS` | 20 | `core.ts` | The Fetch spec's limit |
 | `ROUTED_MAX_HEAD_BYTES` | 256 KiB | `wire.ts` | A response head: Chromium's cap |

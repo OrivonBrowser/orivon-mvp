@@ -12,7 +12,7 @@ and the wait every write of a pin or a pending consent makes while it runs).
 `../fetch/` imports only this folder's types back, so the value dependency between the two runs
 one way, through `install.ts`.
 
-**What it must never import.** `@orivon/shim`, as the parent README says.
+**What it must never import.** `orivon-shim`, as the parent README says.
 
 ## Design notes
 

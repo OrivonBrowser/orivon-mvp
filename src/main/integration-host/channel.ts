@@ -33,8 +33,10 @@ import type { InboundStream, PreparedStream } from './channel-streams.js'
 import type { ChannelAccountDoor, ChannelDeps, InboundCall, IntegrationChannel } from './channel-types.js'
 export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, HostLogSink, InboundCall, IntegrationChannel } from './channel-types.js'
 
-/** Calls to the integration, and requests from it, in flight at once. */
-export const MAX_IN_FLIGHT = 32
+/** Calls to the integration in flight at once, the ones held in main among them (`channel-lane.ts` says how many of these a page the person opened keeps). */
+export const MAX_IN_FLIGHT = 64
+/** Requests from the integration (`use`, `call-code`) in flight at once. */
+export const MAX_REQUESTS_IN_FLIGHT = 32
 /** The requests (`use` and `call-code`) the integration may make: a burst, then a steady rate. */
 export const REQUEST_BUCKET = { capacity: 128, perSecond: 64 } as const
 /** How often the report facts a document states are taken, apart from its requests, so a burst of calls never drops what a bug report states. Past it the newest waits for room. */
@@ -366,7 +368,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
     const { message } = parsed
     switch (message.type) {
-      case 'ready': provisions.onReady(message); return
+      case 'ready':
+        if (message.atOnce !== undefined) turns.answers(message.atOnce)
+        provisions.onReady(message)
+        return
       case 'lacks': provisions.onLacks(message); return
       case 'reply': onReply(message); return
       case 'step': {
@@ -396,7 +401,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           answer(message.id, { ok: false, code: 'invalid' })
           return
         }
-        if (outbound.size >= MAX_IN_FLIGHT || !takeToken()) {
+        if (outbound.size >= MAX_REQUESTS_IN_FLIGHT || !takeToken()) {
           // A stream has no answer: its refusal is what its first read is told.
           if (message.type === 'call-code' && message.stream === true) outStreams.refuse(message.id)
           else answer(message.id, { ok: false, code: 'limit' })

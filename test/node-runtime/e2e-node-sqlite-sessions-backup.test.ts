@@ -60,7 +60,7 @@ afterAll(async () => {
 
 /** Whether the installed shim lets several connections share a file: its support table says so of `DatabaseSync`. */
 function sharesAFile (): boolean {
-  const path = createRequire(import.meta.url).resolve('@orivon/shim/support.json')
+  const path = createRequire(import.meta.url).resolve('orivon-shim/support.json')
   const table = JSON.parse(readFileSync(path, 'utf8')) as { modules: Array<{ runtime: string, name: string, rows: Array<{ note: string, members: string[] }> }> }
   const row = table.modules.find((entry) => entry.runtime === 'node' && entry.name === 'node:sqlite')?.rows.find((entry) => entry.members.includes('DatabaseSync'))
   if (row === undefined) throw new Error('the shim\'s support table has no row for DatabaseSync')

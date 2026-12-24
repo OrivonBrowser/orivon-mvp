@@ -5,6 +5,8 @@
 import { LoadProgress, NO_PROGRESS, openStep } from '../../resolution/progress.js'
 import type { StepHandle } from '../../resolution/progress.js'
 import { inLoad } from '../tunnel-latch.js'
+import { carriedNames, noteLoadEnd } from './load-line.js'
+import type { InstalledRows } from '../../resolution/load-order.js'
 import type { TunnelLatch } from '../tunnel-latch.js'
 
 /** A tunnel a load may wait on: what the person calls it, and the latch that says whether a request through it has been answered yet. */
@@ -41,19 +43,20 @@ export class PageLoadSteps {
    * `post`: tells main of a claimed load. Absent: nothing is recorded (the reads of a principal's code are no page load).
    * `tunnel`: the tunnel this table's loads leave through, when it is one. Absent: a direct table.
    */
-  constructor (private readonly post: ProgressPost | undefined, private readonly tunnel: TunnelOfTable | undefined) {}
+  constructor (private readonly post: ProgressPost | undefined, private readonly tunnel: TunnelOfTable | undefined, private readonly rows?: { readonly installedRows: () => InstalledRows }) {}
 
   /** The steps a mount records, when it is one in a partition this table tells main of; none otherwise (a mount kept in no partition, a load of records the caller fixed, a table that tells nothing). */
   recorded (wanted: boolean): LoadProgress {
     return this.post !== undefined && wanted ? new LoadProgress() : NO_PROGRESS
   }
 
-  /** Starts telling main how `progress` stands, once. */
+  /** Starts telling main how `progress` stands, and writes the log line of how long it took when it ends, once each. */
   claim (progress: LoadProgress, host: string, partition: string): LoadProgress {
     if (!this.claimed.has(progress)) {
       this.claimed.add(progress)
       this.over.delete(progress)
       this.post?.(progress, host, partition)
+      noteLoadEnd(progress, undefined, undefined, () => carriedNames(this.rows?.installedRows() ?? {}))
     }
     return progress
   }

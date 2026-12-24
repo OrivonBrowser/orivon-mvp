@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, panelFits, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { readRows } from './use-support.js'
@@ -62,7 +62,7 @@ it('[app:integration-install-asks-once] [app:name-resolver-declared-contracts-ch
     const copy = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.copy.example', namespaces: ['.copycat'], title: 'Copy names', contracts: [contractOf('.copycat', [CLAIM])] }))
     const rig = await startRig({ resolver: honest, forged, copy }, {})
     try {
-      const app = await launchPhase(rig, { names: { [SITE]: 'resolver', [FORGED_SITE]: 'forged', [COPY_SITE]: 'copy' } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver', [FORGED_SITE]: 'forged', [COPY_SITE]: 'copy' }, owners: ownedByPublisher(SITE, FORGED_SITE, COPY_SITE) })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 

@@ -4,9 +4,14 @@
 
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { MAX_ADDRESS_NAME, isShownScheme, ADDRESSES } from '../../protocols/address.js'
+import { privateDirAt } from '../launch/private-session.js'
+import { MAX_PROVED_NAMES } from '../../protocols/verifier-host/protocol.js'
+import type { ProvedName } from '../../protocols/verifier-host/protocol.js'
+import { isProvedName } from './host-messages.js'
+import { originOfKeeper } from './code-partitions.js'
 import { retiredSpaces } from './retired-spaces.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
@@ -29,6 +34,21 @@ const SHOWN_SCHEME = {
   replaces: (): boolean => true
 }
 
+/** A remembered proof, held as text: read back only when it still has the shapes and size a host's message must have. */
+const PROVED_NAME = {
+  valid: (value: string): boolean => provedNameOf(value) !== undefined,
+  replaces: (): boolean => true
+}
+
+function provedNameOf (text: string): ProvedName | undefined {
+  try {
+    const read: unknown = JSON.parse(text)
+    return isProvedName(read) ? read : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export class VerifierStore {
   private unkeptSalt: string | undefined
   private unkeptScopeSalt: string | undefined
@@ -36,10 +56,15 @@ export class VerifierStore {
   private readonly keyScopeSaltPath: string
   private readonly dir: string
   private readonly nameSchemes: FloorFile
+  /** A private session's profile is removed with it, and even there nothing of where it has been is written: it remembers in memory alone. */
+  private readonly provedNames: FloorFile | Map<string, string>
   /** What main remembers about the partitions it names for sites' code: their generations, and who asked the node to keep something. Emptied with the salt. */
   readonly codePartitions: CodePartitions
   /** The ids of the sites the integrations are handed: kept across a clear of cached data, ended by the Delete that retires a site's partition. */
   readonly siteIds: SiteIds
+
+  /** Called with the name of each site a Delete forgot, for whoever holds a copy of what is kept of it here. */
+  onSiteForgotten: ((name: string) => void) | undefined
 
   /** The directory in the profile everything this keeps is in. */
   get directory (): string {
@@ -51,10 +76,18 @@ export class VerifierStore {
     this.keyScopeSaltPath = join(dir, 'key-scope-salt')
     this.dir = dir
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SHOWN_SCHEME)
+    this.provedNames = privateDirAt(dirname(dir)) === undefined ? new FloorFile(dir, join(dir, 'proved-names.json'), isTopLevelDomainName, MAX_PROVED_NAMES, 'proved names', PROVED_NAME) : new Map()
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
     this.codePartitions.onRetired = (stamp) => { retiredSpaces.tell([stamp]) }
     this.siteIds = new SiteIds(dir, () => this.keyScopeSalt())
     this.codePartitions.onRetire = (principal, profile) => { this.siteIds.end(principal, profile) }
+    this.codePartitions.onForgotten = (principal) => {
+      const origin = originOfKeeper(principal)
+      if (origin === undefined || !URL.canParse(origin)) return
+      const { hostname } = new URL(origin)
+      this.forgetProvedName(hostname)
+      this.onSiteForgotten?.(hostname)
+    }
   }
 
   /** Every name's kept scheme, for a host that starts: its own pages spell a name by it. */
@@ -77,8 +110,33 @@ export class VerifierStore {
     return scheme === '' ? this.forgetNameScheme(name) : this.saveNameScheme(name, scheme)
   }
 
+  /** What a host that starts is told each name's last proof gave. */
+  allProvedNames (): Record<string, ProvedName> {
+    const kept = this.provedNames instanceof Map ? Object.fromEntries(this.provedNames) : this.provedNames.all()
+    return Object.fromEntries(Object.entries(kept).flatMap(([name, text]) => { const proved = provedNameOf(text); return proved === undefined ? [] : [[name, proved]] }))
+  }
+
+  /** Keeps what a proved load of `name` said, or forgets the name. */
+  recordProvedName (name: string, proved: ProvedName | null): void {
+    if (proved === null) { this.forgetProvedName(name); return }
+    const text = JSON.stringify(proved)
+    if (!(this.provedNames instanceof Map)) { this.provedNames.save(name, text); return }
+    if (!isTopLevelDomainName(name) || provedNameOf(text) === undefined) return
+    this.provedNames.delete(name)
+    this.provedNames.set(name, text)
+    for (const oldest of this.provedNames.keys()) {
+      if (this.provedNames.size <= MAX_PROVED_NAMES) break
+      this.provedNames.delete(oldest)
+    }
+  }
+
+  private forgetProvedName (name: string): void {
+    this.provedNames.delete(name)
+  }
+
   /** Forgets the scheme kept for one name, so it shows as the bare name; whether one was kept. The write to disk is debounced. */
   forgetNameScheme (name: string): boolean {
+    this.forgetProvedName(name)
     return this.nameSchemes.delete(name)
   }
 
@@ -148,15 +206,19 @@ export class VerifierStore {
 
   /** Forgets every name's scheme, so each shows its default until it is next mounted. The file is emptied before this resolves. */
   async forgetNameSchemes (): Promise<void> {
+    if (this.provedNames instanceof Map) this.provedNames.clear()
+    else await this.provedNames.clear()
     await this.nameSchemes.clear()
   }
 
   /** Writes whatever is pending right now, instead of waiting out the debounce. Used by tests; `flushSync` is what quit calls, since nothing after `will-quit` can be awaited. */
   async flush (): Promise<void> {
     await this.nameSchemes.flush()
+    if (!(this.provedNames instanceof Map)) await this.provedNames.flush()
   }
 
   flushSync (): void {
     this.nameSchemes.flushSync()
+    if (!(this.provedNames instanceof Map)) this.provedNames.flushSync()
   }
 }

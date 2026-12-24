@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WasiTerminated } from '@orivon/shim/wasi/termination.js'
+import { WasiTerminated } from 'orivon-shim/wasi/termination.js'
 import type { Datagram, LookupAddress, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../../../contracts/index.js'
 import { checkConnect } from '../../../../broker/policy/connect.js'
 import { SWARM_API_PORT, SWARM_NODE_DECLARATION, SWARM_P2P_PORT, SWARM_RESOLVERS } from '../declaration.js'

@@ -2,8 +2,8 @@
 // `orivon` over a port, as the shim does for a thread, and puts a Pay button on itself: a real click on it sends the Worker the order
 // the spec armed, so the Worker's call reaches the browser inside the click's own activation. The page keeps every payment handle it
 // was given for the Worker, which lets a spec read one after the Worker is gone.
-import { serveOrivon } from '@orivon/shim/worker/orivon-server.js'
-import type { OrivonServer } from '@orivon/shim/worker/orivon-server.js'
+import { serveOrivon } from 'orivon-shim/worker/orivon-server.js'
+import type { OrivonServer } from 'orivon-shim/worker/orivon-server.js'
 import type { PayWorkerMessage, PayWorkerOrder, PayWorkerReply } from './pay-worker-worker-entry.js'
 
 interface PageHandle { status: () => Promise<string> }

@@ -15,7 +15,7 @@ import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
-import { shimTsconfigRaw } from '@orivon/shim'
+import { shimTsconfigRaw } from 'orivon-shim'
 import esbuild from 'esbuild'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -37,7 +37,7 @@ const FIRST = `window.__process = (() => {
 })()`
 
 // Libraries as they branch in the wild, bundled with the shim's `os`.
-const LIBRARIES = `import os from '@orivon/shim/polyfills/os.js'
+const LIBRARIES = `import os from 'orivon-shim/polyfills/os.js'
 
 // iconv-lite: a stream API only where process.versions.node is set.
 const streamsEnabled = typeof process !== 'undefined' && !!process.versions && !!process.versions.node

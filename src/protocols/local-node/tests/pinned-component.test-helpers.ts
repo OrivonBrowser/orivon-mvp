@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
+import { tourFixture } from 'orivon-shim/wasi-p2/tests/support/component-fixture.js'
 import type { PinnedFile } from '../protocol.js'
 
 export const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')

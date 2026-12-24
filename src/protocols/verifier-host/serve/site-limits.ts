@@ -9,6 +9,11 @@ export const SITE_TTL_MS = 2 * 60_000
  * already works this way (`stale-while-revalidate`); this gives `.eth` the
  * same tolerance instead of a hard cliff at `SITE_TTL_MS`. */
 export const STALE_SERVE_MS = 10 * 60_000
+/**
+ * A name whose last proof is younger than this is served from the reads that proof would start, before the new proof answers, which then runs behind the
+ * page as it does for a stale mount. 0: every load waits for its proof. Above 0 an unproved record reaches the page.
+ */
+export const SERVE_BEFORE_PROOF_MS: number = 0
 /** A failed re-prove is not retried instantly -- this paces the retries a
  * burst of requests past the TTL would otherwise each trigger. */
 export const FAILURE_TTL_MS = 5_000

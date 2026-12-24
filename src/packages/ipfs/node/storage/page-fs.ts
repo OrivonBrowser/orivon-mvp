@@ -2,7 +2,7 @@
 // directory (`.` is the directory itself); one that climbs out by `..`, is absolute, holds a NUL or names a device is refused, on every system, so the policy is the
 // same as the utility process's. There is no host path to escape: the backend holds only what the node wrote.
 
-import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import type { WasiFs } from 'orivon-shim/wasi/context.js'
 import type { DirectoryEntry, FileHandle, FileStat } from '../../../../contracts/index.js'
 import { fail } from '../../../../broker/errors.js'
 import { BackendError } from './backend.js'

@@ -14,7 +14,7 @@ in ([`../integration/`](../integration/)) is plain TypeScript for Chromium. The 
 [`../main/`](../main/) (`node-subsystem.ts`).
 
 **What it depends on.** [`../../../protocols/local-node/`](../../../protocols/local-node/) (the protocol types) and
-[`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `@orivon/shim` (`jco-output.ts`, which names the node's one import of the browser).
+[`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `orivon-shim` (`jco-output.ts`, which names the node's one import of the browser).
 
 **What it must never import.** `electron`, and [`src/main/`](../../../main/) beyond types.
 

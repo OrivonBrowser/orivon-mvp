@@ -108,6 +108,31 @@ describe('provide', () => {
     expect(port.sent).toEqual([{ type: 'ready', provides: [CODE] }])
   })
 
+  it('tells the browser the largest number of calls the page said it answers at once, and nothing while it said none', () => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId'], BTC_NET_0_1: ['chainId'], C_0_1: ['chainId'], D_0_1: ['chainId'] })
+    const port = end()
+    runtime.accept(port)
+    const dispatch = async (): Promise<unknown> => await Promise.resolve(null)
+    const provide = (code: string, atOnce?: number): void => { runtime.bridge.provide(code, ['chainId'], dispatch, () => {}, noPull, atOnce) }
+    provide(CODE)
+    provide('BTC_NET_0_1', 12)
+    provide('C_0_1', 3)
+    provide('D_0_1')
+    expect(port.sent.map((message) => (message as { atOnce?: number }).atOnce)).toEqual([undefined, 12, 12, 12])
+    expect(Object.keys(port.sent[0] as object)).toEqual(['type', 'provides'])
+  })
+
+  it.each([0, 49, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '16', null])('refuses %s as the number of calls answered at once, and the code is still the page\'s to provide', (atOnce) => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    const port = end()
+    runtime.accept(port)
+    const dispatch = async (): Promise<unknown> => await Promise.resolve(null)
+    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}, noPull, atOnce as number) })).toMatchObject({ code: 'invalid', message: 'atOnce is a whole number from 1 to 48' })
+    expect(port.sent).toEqual([])
+    provideOne(runtime.bridge)
+    expect(port.sent).toEqual([{ type: 'ready', provides: [CODE] }])
+  })
+
   it('throws plain objects, never an Error, so a thrown code survives the bridge', () => {
     const thrown = refused(() => { createHostRuntime({ [CODE]: ['chainId'] }).bridge.provide('', [], (async () => await Promise.resolve(null)) as never, () => {}, noPull) })
     expect(thrown instanceof Error).toBe(false)

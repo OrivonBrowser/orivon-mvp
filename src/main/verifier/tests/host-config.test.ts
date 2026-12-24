@@ -131,7 +131,7 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
 })
 
 describe('buildHostConfig', () => {
-  const store = { partitionSalt: () => 'salt', allNameSchemes: () => ({ 'page.eth': 'ipfs' }) } as unknown as VerifierStore
+  const store = { partitionSalt: () => 'salt', allNameSchemes: () => ({ 'page.eth': 'ipfs' }), allProvedNames: () => ({}) } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => orderReading(ipfsSource),
     installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => PACKAGE_SOURCES },

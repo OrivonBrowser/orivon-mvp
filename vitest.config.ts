@@ -6,7 +6,7 @@ import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild
 import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
-const SHIM_PACKAGE = '@orivon/shim'
+const SHIM_PACKAGE = 'orivon-shim'
 const SHIM_SOURCE_DIRS = ['src/shim/', 'src/shim-electron/']
 
 /** A shim module itself, never a test or its support files: those drive real `node:*` servers

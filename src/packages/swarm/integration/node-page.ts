@@ -1,9 +1,9 @@
 // One run of the Swarm node in the package's page: its YAML written to the page's files, its WASI host over the page's sockets and files, the chain import answered by the package's
 // own call of the chain's code, and the node's component loaded from checked bytes. The pieces are the ones the node always ran with (`../node-protocol/`,
 // `../../../protocols/local-node/`); what differs is whose sockets and files they sit over. Nothing here is Electron's: it runs under plain vitest with a fake net and store.
-import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
-import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
-import { NODE_CHAIN_IMPORT } from '@orivon/shim/wasi-p2/jco-output.js'
+import { InputStream, OutputStream } from 'orivon-shim/wasi-p2/io.js'
+import { componentImports } from 'orivon-shim/wasi-p2/imports.js'
+import { NODE_CHAIN_IMPORT } from 'orivon-shim/wasi-p2/jco-output.js'
 import { scrubbedOf } from '../../../protocols/local-node/secret-scrub.js'
 import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
 import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'

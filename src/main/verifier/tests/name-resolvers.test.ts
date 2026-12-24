@@ -309,6 +309,13 @@ describe('whether a name resolver stands for a name', () => {
     expect(resolvers.serves('127.0.0.1')).toBe(false)
   })
 
+  it('names the resolver it finds for a name, with the codes its declaration uses, and none for a name no resolver stands for', () => {
+    const entries = seeded(resolver('a', '.orv'))
+    const { resolvers } = service({ entries })
+    expect(resolvers.firstFor('site.orv')).toEqual({ provider: rowNamed(entries, 'A').principal, uses: [] })
+    expect(resolvers.firstFor('site.sol')).toBeUndefined()
+  })
+
   it('is read from the registry as it is now, before the host was handed any list', () => {
     const state: Registry = { entries: [] }
     const { resolvers } = service(state)

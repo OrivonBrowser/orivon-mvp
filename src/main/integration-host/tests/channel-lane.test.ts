@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_CALLS_AT_ONCE } from '../../../integrations/host-protocol.js'
+import { MAX_IN_FLIGHT } from '../channel.js'
 import { OTHER_LANE_WINDOW, PAGE_LANE_ROOM, createPostingWindow, placesFor } from '../channel-lane.js'
 import type { Turn } from '../channel-lane.js'
 
@@ -101,5 +103,40 @@ describe('the window of calls an integration is handed at once', () => {
     expect(dropped).toEqual([['b', error], ['c', error]])
     expect(window.waiting()).toBe(0)
     expect(posted).toEqual(['a'])
+  })
+})
+
+describe('the number of calls an integration says it answers at once', () => {
+  it('takes the place of the default from then on, and posts the waiting calls it makes room for, oldest first', () => {
+    const { window, posted, start } = rigWindow(2)
+    for (const name of ['a', 'b', 'c', 'd', 'e']) start(name)
+    window.answers(4)
+    expect(posted).toEqual(['a', 'b', 'c', 'd'])
+    expect(window.waiting()).toBe(1)
+  })
+
+  it('may be below the default: the calls posted already stay, and the next is posted when fewer than that are left', () => {
+    const { window, posted, start } = rigWindow(3)
+    const turns = ['a', 'b', 'c'].map((name) => start(name))
+    window.answers(1)
+    start('d')
+    turns[0]?.end()
+    turns[1]?.end()
+    expect(posted).toEqual(['a', 'b', 'c'])
+    turns[2]?.end()
+    expect(posted).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('is the largest of those it gave', () => {
+    const { window, posted, start } = rigWindow(8)
+    window.answers(1)
+    window.answers(3)
+    window.answers(2)
+    for (const name of ['a', 'b', 'c', 'd']) start(name)
+    expect(posted).toEqual(['a', 'b', 'c'])
+  })
+
+  it('leaves room among the places of a channel at the most it may be', () => {
+    expect(MAX_CALLS_AT_ONCE).toBeLessThanOrEqual(placesFor(undefined, MAX_IN_FLIGHT))
   })
 })

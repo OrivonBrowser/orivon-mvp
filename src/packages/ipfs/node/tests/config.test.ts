@@ -31,12 +31,12 @@ describe('routingModeOf', () => {
 describe('nodeArguments', () => {
   it('serves on loopback at the given port, online, with the chosen routing (the two lookup services only when allowed), one database in its data directory, and quiet logs', () => {
     expect(nodeArguments({ apiPort: 24_242, options: routingOptions(true) })).toEqual([
-      'ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--routing-mode', 'auto',
+      'ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--max-concurrent-requests', '108', '--request-queue-timeout-ms', '30000', '--routing-mode', 'auto',
       '--delegated-router', 'https://delegated-ipfs.dev/routing/v1,https://cid.contact/routing/v1',
       '--db', '/data/blocks.db', '--trace-filter', 'warn'
     ])
     expect(nodeArguments({ apiPort: 24_242, options: routingOptions(false) })).toEqual([
-      'ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--routing-mode', 'light-dht', '--db', '/data/blocks.db', '--trace-filter', 'warn'
+      'ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--max-concurrent-requests', '108', '--request-queue-timeout-ms', '30000', '--routing-mode', 'light-dht', '--db', '/data/blocks.db', '--trace-filter', 'warn'
     ])
   })
 
@@ -44,21 +44,26 @@ describe('nodeArguments', () => {
     const options = { ...routingOptions(true), ...featureOptions(['add', 'pin', 'publish', 'sealed-keys', 'punch']), ...publishPortOptions(50_000) }
     expect(nodeArguments({ apiPort: 24_242, options })).toEqual(expect.arrayContaining(['--publish', '--db', '--pin-cap-bytes', '--keys-in-memory']))
     expect(storelessArguments({ apiPort: 24_242, options })).toEqual([
-      'ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--routing-mode', 'auto',
+      'ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--max-concurrent-requests', '108', '--request-queue-timeout-ms', '30000', '--routing-mode', 'auto',
       '--delegated-router', 'https://delegated-ipfs.dev/routing/v1,https://cid.contact/routing/v1',
       '--trace-filter', 'warn'
     ])
   })
 
   it('passes the store size and the pin cap only when the node it starts advertises pinning, so a node without the flags never sees them', () => {
-    const base = ['ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--routing-mode', 'light-dht']
+    const base = ['ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--max-concurrent-requests', '108', '--request-queue-timeout-ms', '30000', '--routing-mode', 'light-dht']
     const tail = ['--db', '/data/blocks.db', '--trace-filter', 'warn']
-    const pins = [...base, '--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES), ...tail]
+    const pins = [...base, '--keep', '--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES), ...tail]
     expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(['add', 'pin']) } })).toEqual(pins)
     expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(['pin']) } })).toEqual(pins)
-    expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(['add']) } })).toEqual([...base, ...tail])
+    expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(['add']) } })).toEqual([...base, '--keep', ...tail])
     expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(undefined) } })).toEqual([...base, ...tail])
     expect(nodeArguments({ apiPort: 24_242, options: routingOptions(false) })).toEqual([...base, ...tail])
+  })
+
+  it('passes --keep to a build that adds, pins or imports, since the node answers none of those routes without it', () => {
+    for (const feature of ['add', 'pin', 'car']) expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions([feature]) } })).toContain('--keep')
+    expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(['sealed-keys', 'publish', 'punch']) } })).not.toContain('--keep')
   })
 
   it('sizes one site\'s pin cap as a share of the budget all sites\' pins draw on, so one site cannot take the whole of it', () => {

@@ -276,7 +276,7 @@ describe('a call to the integration', () => {
     await expect(none.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
   })
 
-  it('keeps at most 24 calls that serve anything but a page the person opened in flight, those waiting in main included, and ends every one when the host exits', async () => {
+  it('keeps at most 56 calls that serve anything but a page the person opened in flight, those waiting in main included, and ends every one when the host exits', async () => {
     const r = rig()
     const calls = []
     for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) calls.push(offer(r))
@@ -288,7 +288,7 @@ describe('a call to the integration', () => {
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
   })
 
-  it('keeps the other eight of its 32 places for the calls that serve a page the person opened, and no more than 32 in all', async () => {
+  it('keeps the other eight of its 64 places for the calls that serve a page the person opened, and no more than 64 in all', async () => {
     const r = rig()
     for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) offer(r)
     await settle()
@@ -423,7 +423,7 @@ describe('the calls the integration is handed at once', () => {
     expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
   })
 
-  it('counts the calls waiting in main among the 24 an other call may have in flight, and refuses past them as limit', async () => {
+  it('counts the calls waiting in main among the 56 an other call may have in flight, and refuses past them as limit', async () => {
     const r = rig()
     await fill(r)
     const waiting = []

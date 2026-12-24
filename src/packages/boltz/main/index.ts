@@ -5,7 +5,7 @@ import { BOLTZ_PAYMENT_CARRY } from './earlier-legs.js'
 
 /**
  * The Boltz package as a packet: its site is added from `boltz.orivon.eth`, and the first start adds the two integrations it declares, the node and the swap. The name has no entry of its own yet, so its publisher
- * is the account that owns `orivon.eth` (`../../../main/preinstalled/sites.ts` says how an unminted subname reads); the entry is read again, and set again here, when the name is created and published.
+ * is the account that owns `orivon.eth` (`../../preinstalled.ts` says how an unminted subname reads); the entry is read again, and set again here, when the name is created and published.
  */
 export const BOLTZ_PACKET: PacketListing = {
   name: BOLTZ_PACKAGE,

@@ -4,9 +4,14 @@ import type { LoadProgress } from '../../resolution/progress.js'
 import type { SiteRecord } from './sites.js'
 import { STALE_SERVE_MS } from './site-limits.js'
 
+/** A mount no page load asked for: it starts nothing ahead and remembers nothing. */
+export const NO_PAGE = { page: false, ahead: false } as const
+
 export interface Entry {
   /** The name this mount is of, kept so that every partition's mount of it can be forgotten. */
   readonly host: string
+  /** Who asked for the mount: `page` once a page load the person started waits for it, `ahead` when one began it (`early-walk.ts`). */
+  readonly asked: { page: boolean, readonly ahead: boolean }
   /** The mount this entry is currently waiting on: the very first one for this key, once there is no `good` yet. Once `good`
    * exists, a request within `SITE_TTL_MS` still reads this directly (it is the already-resolved record), so only the stale
    * case has to look at `good`. */

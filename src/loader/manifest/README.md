@@ -18,7 +18,7 @@ share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `st
 [`../../protocols/reserved-names.ts`](../../protocols/reserved-names.ts) (the schemes a `protocol` entry may not take) and
 [`../../wallet/key-list.ts`](../../wallet/key-list.ts) (the path grammar and the longest template an `address-list` entry's `paths` are read by).
 
-**What it must never import.** `@orivon/shim`, as the parent README says.
+**What it must never import.** `orivon-shim`, as the parent README says.
 
 ## Design notes
 

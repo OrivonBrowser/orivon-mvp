@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
 import type { TcpServer, TcpSocket } from '../../../../contracts/index.js'
 import { NODE_NET_LIMITS } from '../../../../protocols/local-node/node-net-policy.js'
 import { createNodeLifecycle } from '../lifecycle.js'

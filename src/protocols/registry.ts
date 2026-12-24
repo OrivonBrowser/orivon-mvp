@@ -305,6 +305,11 @@ export class ProtocolRegistry {
     return canonical === undefined ? name.toLowerCase() : canonical(name)
   }
 
+  /** The rows a walk of `records` over `order` would try, and the pairs it could load. */
+  planOf (records: readonly NameRecord[], order: readonly LoadRow[]): WalkPlan {
+    return planWalk(records, order, { gathered: new Set(this.sourceByRow.keys()), installed: this.installed })
+  }
+
   /** `progress` lists a name step for each resolver tried, each handed the report of its own; `options` is handed to each resolver as it is. */
   async resolve (host: string, signal?: AbortSignal, progress?: LoadProgress, options?: ResolveOptions): Promise<ResolvedName> {
     const served = this.addresses.servedName(host)

@@ -10,8 +10,9 @@ export interface HostKeepsDeps {
   readonly store: () => VerifierStore
 }
 
-export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'nameScheme'> {
+export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'nameScheme' | 'nameProved'> {
   return {
+    nameProved: (name, proved) => { deps.store().recordProvedName(name, proved) },
     nameScheme: (name, scheme) => { if (deps.store().recordNameScheme(name, scheme)) announceNameSchemeChange() }
   }
 }

@@ -168,8 +168,8 @@ it('makes the band of a series with its steps the cap, and lets it scroll to the
 }, QA_TEST_TIMEOUT_MS)
 
 it('holds a band to the spare it may have over its children: a band given far more than its text needs is caught', async () => {
-  // Main counts 52 characters to a line of the request's box and every face draws 85 or more, so five rows of 50 characters are two lines each to main and one to the page: the band is five lines taller than its text.
-  const band = await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(5, 'x'.repeat(50)), chips: [] } })
+  // A character that draws wide takes two places to main and one to a face that draws it narrow (an em dash), so five rows of 50 of them are two lines each to main and one to the page: the band is five lines taller than its text.
+  const band = await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(5, '\u2014'.repeat(50)), chips: [] } })
   expect(() => { holdsAll(band) }, `a band five lines taller than its children passed: ${JSON.stringify(band)}`).toThrow(/not taller than what it holds/)
   expect(band.drawn - band.content).toBeGreaterThan(5 * 15 - 1)
 }, QA_TEST_TIMEOUT_MS)

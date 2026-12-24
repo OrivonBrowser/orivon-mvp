@@ -14,7 +14,7 @@ from the site's own file when none is).
 [`../reach/`](../reach/) for `fetchThirdParty`'s dial; `reach/` imports only `serve.ts`'s types
 back (`ReachDial`), so the value dependency runs one way, from `serve/` into `reach/`.
 
-**What it must never import.** `@orivon/shim`, as the parent README says.
+**What it must never import.** `orivon-shim`, as the parent README says.
 
 `library-route.ts` also reads the reference that names a library from [`../../integrations/library-ref.ts`](../../integrations/library-ref.ts), and takes the shared
 copies through the `LibrarySource` it is handed; the store behind it is [`../../main/libraries/`](../../main/libraries/).

@@ -41,7 +41,7 @@ function bareSpecifier (specifier: string): string {
 /**
  * The preload build has no aliasing of its own, unlike the renderer build's
  * `resolve.alias` below -- so shim code bundled straight into a preload
- * (`@orivon/shim/worker/host.ts`'s own header says which, and why) needs a bare
+ * (`orivon-shim/worker/host.ts`'s own header says which, and why) needs a bare
  * Node specifier resolved through the SAME table. `config` and `resolveId`
  * split one job neither can do alone; see the shim's src/shim/worker/README.md
  * Design notes for why both exist.

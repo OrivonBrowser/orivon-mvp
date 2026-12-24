@@ -2,7 +2,7 @@
 // the grants its declaration asks for and on files it keeps in its own storage. It provides the read group (`get`, `stat`, and in `IPFS_0_3` the names that change, a block, the providers of a content id and
 // the signed record of a name) and the store group (`add`, `pin`, `unpin`, `pins` and the three steps of an import) of `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so. The component's routing is
 // the person's lookup-service switch as its own settings say it at each start, and the component is started again when the switch is turned while it runs (`routing-choice.ts`).
-import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
+import { socketNetOf } from 'orivon-shim/wasi-p2/addresses.js'
 import { featureOptions } from './protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
 import { NODE_API_PORT, NODE_ENDPOINT, STORAGE_WORKER_PATH } from './declaration.js'
@@ -19,11 +19,11 @@ import { createNamedReads } from './named-reads.js'
 import { createNodeReader, createReadBackReader } from './node-reader.js'
 import { createAnnounced } from './announce.js'
 import { createPublishNotes } from './publish-notes.js'
-import { createProvided } from './provided.js'
+import { CALLS_AT_ONCE, createProvided } from './provided.js'
 import { createPublishOps } from './publish.js'
 import { KEPT_NAMES, createSiteNames } from './site-names.js'
 import { siteLetGo, withdrawnUnder } from './let-go.js'
-import { createReads } from './read.js'
+import { MountGate, createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
 import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
@@ -31,10 +31,12 @@ import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-o
 import { SETTINGS_CHANNEL } from '../node-settings-channel.js'
 import { answerSettings } from './settings-answer.js'
 import { createNodeSettingsStore } from './settings.js'
-import { instantiateFromOrigin } from '../../../protocols/local-node/component-source.js'
+import { instantiateFromOrigin, keptComponent, prepareComponent } from '../../../protocols/local-node/component-source.js'
 import { LOCAL_NODE_BLOCK_RETRY } from '../library/gatherer.js'
 import { ipfsTestFrom } from '../integration/test-seam.js'
-import { packedReader } from './packed.js'
+import { PAGE_SOURCE, packedReader } from './packed.js'
+import { startTable } from './start-table.js'
+import type { StartTable } from './start-table.js'
 import { heldNetOf } from './net-guard.js'
 import type { Host } from './net-guard.js'
 import { NODE_PINS } from './pins.js'
@@ -43,7 +45,8 @@ import { heldBefore, keepHolds, takeEarlierHolds } from './holds.js'
 import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
 import { startSecretOf } from './secret.js'
-import { startPageNode } from './start.js'
+import { COMPONENT_NAME, startPageNode } from './start.js'
+import { askStartQuestions } from './start-options.js'
 import { NEW_STORE_WORDS, NO_STORE_WORDS } from './store-recovery.js'
 import type { StoreUse } from './store-recovery.js'
 import { extraRootsOf } from './extra-roots.js'
@@ -76,8 +79,18 @@ function standInRun (): NodeRun {
 function run (host: Host, net: NonNullable<Host['net']>): void {
   const worker = new Worker(STORAGE_WORKER_PATH, { name: 'orivon-ipfs-storage' })
   const fs = createPageFs(remoteBackend(worker))
-  const read = packedReader(NODE_PINS.files)
+  // The table of the start under way, which the steps count into and the node's listener ends.
+  let table: StartTable | undefined
+  const read = packedReader(NODE_PINS.files, PAGE_SOURCE, (step, from, to) => { table?.spent(step, from, to) })
   const options = featureOptions(NODE_PINS.features)
+  // Read, checked and compiled at the first start and kept while the page lives, so a node stopped for being idle starts again without compiling.
+  const cores = NODE_PINS.files.map((file) => file.name).filter((name) => name.endsWith('.wasm'))
+  const component = keptComponent(async () => {
+    const prepared = await prepareComponent(read, COMPONENT_NAME, { instantiate: instantiateFromOrigin }, cores)
+    const done = performance.now()
+    table?.spent('compiled', done - prepared.compileMs, done)
+    return prepared
+  })
   const cipher = { get: () => window.localStorage.getItem(KEY_SECRET_NAME), set: (value: string) => { window.localStorage.setItem(KEY_SECRET_NAME, value) } }
 
   /** What the node says of its start, as the words the person reads of it. */
@@ -89,6 +102,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   let storeless = false
   /** What the run is over, said where the person reads how the node stands: a store that was damaged once, and one that cannot be used for as long as it cannot. */
   function onStore (use: StoreUse): void {
+    table?.running()
     storeless = use === 'none'
     if (use === 'none') host.condition('store', NO_STORE_WORDS, { standing: true })
     else if (use === 'new') host.condition('store', NEW_STORE_WORDS)
@@ -123,14 +137,29 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     released: async () => { await fs.closeOpen() },
     keepAwake: () => told.holds() || standIn,
     condition: (id, words) => { host.condition(id, words) },
+    listening: () => {
+      const line = table?.listening()
+      if (line !== undefined) console.log(line)
+    },
     start: async (nodeNet) => {
-      const secret = await startSecretOf(options, host.secrets, cipher)
-      // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
-      await openChoice.take()
-      await clock.refresh()
-      await publishing.settle()
-      const start = { apiPort: NODE_API_PORT, options: { ...options, ...await routing.take(), ...publishing.options() }, ...(secret === undefined ? {} : { secret }) }
-      const running = standIn ? standInRun() : await startPageNode(start, { fs, closeOpen: fs.closeOpen, onStore, warn: (line) => { console.warn(`[orivon][ipfs-node] ${line}`) }, net: nodeNet, read, post: said, loader: { instantiate: instantiateFromOrigin }, clockLead: clock.nodeLead, extraRoots: await extraRootsOf(async (path) => await fetch(path)) })
+      const times = table = startTable()
+      // The options and the component's files do not depend on each other: both are on their way at once.
+      const prepared = standIn ? undefined : component()
+      // A refusal of it is said where the start awaits it.
+      prepared?.catch(() => {})
+      const asked = await askStartQuestions({
+        base: options,
+        secret: async () => await startSecretOf(options, host.secrets, cipher),
+        clock: clock.refresh,
+        openChoice: openChoice.take,
+        // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
+        settlePort: publishing.settle,
+        routing: routing.take,
+        portOptions: publishing.options,
+        extraRoots: async () => await extraRootsOf(async (path) => await fetch(path))
+      }, times)
+      const start = { apiPort: NODE_API_PORT, options: asked.options, ...(asked.secret === undefined ? {} : { secret: asked.secret }) }
+      const running = prepared === undefined ? standInRun() : await startPageNode(start, { fs, closeOpen: fs.closeOpen, onStore, warn: (line) => { console.warn(`[orivon][ipfs-node] ${line}`) }, net: nodeNet, read, post: said, component: async () => await prepared, clockLead: clock.nodeLead, extraRoots: asked.extraRoots })
       // A node that starts has forgotten the records it kept for sites: each is put to it again.
       names.nodeReady()
       return running
@@ -231,7 +260,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
   const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, storeless: () => storeless, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
-  const namedReads = createNamedReads({ node: keepDeps, reader, sequences })
+  // One gate for the file reads by content id and by name, so a site's reads of both count against one figure.
+  const mounts = new MountGate()
+  const namedReads = createNamedReads({ node: keepDeps, reader, sequences, gate: mounts })
   // The copies of kept folders that sites open: their spaces are listed in the page's own durable storage, and what an earlier run listed is let go of once the page has taken in what an earlier node left.
   const copies = createKeptCopies({ keeps, named: namedReads, lines: createKeptSpaces(lists(KEPT_COPIES)), kept, after: held, note: (ending) => { notes.note('copies', ending) }, log: (line) => { console.log(line) } })
   // An import refused `unavailable` is refused at its start, before anything is held, so it ends `unsent`.
@@ -272,10 +303,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     unavailable: host.unavailable,
     unsent: host.unsent
   })
-  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: namedReads, announced, copies, notes, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
-  host.provide('IPFS_0_1', provided.IPFS_0_1)
-  host.provide('IPFS_0_2', provided.IPFS_0_2)
-  host.provide('IPFS_0_3', provided.IPFS_0_3)
+  const provided = createProvided({ reads: createReads({ reader }, mounts), keeps, imports, named: namedReads, announced, copies, notes, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
+  host.provide('IPFS_0_1', provided.IPFS_0_1, { atOnce: CALLS_AT_ONCE })
+  host.provide('IPFS_0_2', provided.IPFS_0_2, { atOnce: CALLS_AT_ONCE })
+  host.provide('IPFS_0_3', provided.IPFS_0_3, { atOnce: CALLS_AT_ONCE })
   // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
   // A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
   const forget = createForget({ keeps, reader, kept, copies, pending: lists(PENDING_FORGETS), counted: (spaces) => { notes.owing({ spaces }) }, before: async (space) => await withdrawnUnder(publishOps, space), emptyStore: storeEmptiedAfter(held, async () => { await emptyStore({ lifecycle, fs }) }), log: (line) => { console.log(line) } })

@@ -2,7 +2,7 @@
 // blob: address, as the shim starts a child, and serves the Worker's `orivon` over a port, so the spec can set what the page's
 // Worker is handed beside what a Worker an extension starts on the same document is handed. It hands the spec a function that puts a
 // request to its Worker, with the shape ./worker-use-worker-entry.ts answers.
-import { serveOrivon } from '@orivon/shim/worker/orivon-server.js'
+import { serveOrivon } from 'orivon-shim/worker/orivon-server.js'
 import type { WorkerAsk, WorkerReply } from './worker-use-worker-entry.js'
 
 const waiting = new Map<number, (reply: WorkerReply) => void>()
