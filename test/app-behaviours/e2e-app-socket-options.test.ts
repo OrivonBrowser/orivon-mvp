@@ -126,9 +126,38 @@ it('[app:socket-reset-cuts-a-stalled-connection] reset() reaches a peer that has
   })
   expect(after).toEqual({ closed: 'reset', write: 'reset' })
 
-  // The peer learns of a reset when it next reads or writes: a write on a reset connection says so.
+  // This peer reads nothing, so it learns of the end when it next writes. That it is a reset is the next test's.
   const other = accepted[before] as Socket
   await expect.poll(async () => await new Promise<string>((resolve) => {
     other.write('x', (error) => { resolve((error as NodeJS.ErrnoException | null | undefined)?.code ?? 'sent') })
   }), { timeout: 1000, interval: 100 }).not.toBe('sent')
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:socket-reset-cuts-a-stalled-connection] reset() and writable.abort() reach a peer that reads as a reset, never as an ordinary end, with nothing pending', async () => {
+  const seen: string[] = []
+  const before = accepted.length
+  for (const how of ['reset', 'abort', 'close'] as const) {
+    const at = accepted.length
+    await pageCall(server, view, async (to: number, way: 'reset' | 'abort' | 'close') => {
+      const orivon = (window as unknown as { orivon: Orivon }).orivon
+      const socket = await orivon.net.connect({ host: '127.0.0.1', port: to })
+      const writer = socket.writable.getWriter()
+      await writer.write(new Uint8Array([1]))
+      await new Promise((resolve) => { setTimeout(resolve, 200) })
+      socket.closed.catch(() => {})
+      if (way === 'reset') await socket.reset?.()
+      else if (way === 'abort') await writer.abort().catch(() => {})
+      else await socket.close()
+    }, target, how)
+    await expect.poll(() => accepted.length).toBeGreaterThan(at)
+    const other = accepted[at] as Socket
+    // Read only now: what the connection ended with is told on the first read.
+    seen.push(await new Promise<string>((resolve) => {
+      other.once('end', () => { resolve('end') })
+      other.once('error', (error: NodeJS.ErrnoException) => { resolve(String(error.code)) })
+      other.resume()
+    }))
+  }
+  expect(accepted.length).toBe(before + 3)
+  expect(seen).toEqual(['ECONNRESET', 'ECONNRESET', 'end'])
 }, QA_TEST_TIMEOUT_MS)

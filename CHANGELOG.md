@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A connection an app cuts, or that ends because the person took its permission away, reaches the other side as a reset. It arrived as an ordinary end, so a server took a broken connection for a finished one.
 - An app's UDP socket is no longer lost when a tunnel takes more than 15 seconds to start or a name is that slow to look up, and a packet that waited is not sent once the person has taken the permission away.
 - An app's connection, name lookup or UDP packet that was still waiting when you switched on a tunnel for that app could leave beside the tunnel and show your address. It now ends instead.
 - On Windows, removing a folder an app was watching kept the browser busy without end and the app never heard the watch end; it now ends.
