@@ -61,7 +61,7 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   const order = (): readonly LoadRow[] => integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(integrations.entries())
   const rows = (): readonly SchemeRowSource[] => integrations === undefined ? [] : rowSourcesOf(integrations)
   configureIpfsNode({ readFromNode: () => ipfsNodeRowUsed(order(), rows()), gatewaysOn: () => ipfsGatewaysOn(order(), rows()) })
-  lendIpfsNode()
+  lendIpfsNode(originOf(IPFS_PACKET))
   // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways. The row that reads for a
   // website on a tunnel follows the gateways row: no gateway is asked for a site's code unless the person said yes to the gateways. A private window follows them too, with records that live for the
   // run: the rows it switches Off are the window's own copies, and the profile's are never written.
