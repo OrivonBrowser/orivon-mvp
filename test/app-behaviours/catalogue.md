@@ -415,6 +415,9 @@ the row back; the porting skill keeps both sides.
 | `node-dns-records-outside-the-grant` | A record lookup for a name the grant does not cover fails with `EACCES` | Apps that look up names | none | [`e2e-app-node-dns-records`](e2e-app-node-dns-records.test.ts) |
 | `node-net-server-with-no-host-takes-both-families` | A server listening with no host answers on 127.0.0.1 and ::1, and names itself and each peer as Node does | Apps that serve local connections | none | [`e2e-app-node-net-families`](e2e-app-node-net-families.test.ts) |
 | `node-dgram-udp6-both-ways` | A `udp6` socket sends to ::1, hears from it with an IPv6 sender, and answers | Apps that use UDP over IPv6 | none | [`e2e-app-node-net-families`](e2e-app-node-net-families.test.ts) |
+| `node-crypto-every-family-in-a-page` | Every `crypto` key family signs, verifies, derives and agrees as Node does, under the default content policy, in a page; DSA is refused by name | Apps that sign or encrypt | none | [`e2e-app-node-crypto-families`](e2e-app-node-crypto-families.test.ts) |
+| `node-crypto-every-family-in-a-worker` | Every `crypto` key family signs, verifies, derives and agrees as Node does, under the default content policy, in a Web Worker; DSA is refused by name | Apps that sign or encrypt | none | [`e2e-app-node-crypto-families`](e2e-app-node-crypto-families.test.ts) |
+| `node-crypto-every-family-in-a-thread` | Every `crypto` key family signs, verifies, derives and agrees as Node does, under the default content policy, in a `worker_threads` thread; DSA is refused by name | Apps that sign or encrypt | none | [`e2e-app-node-crypto-families`](e2e-app-node-crypto-families.test.ts) |
 
 ## Links
 
