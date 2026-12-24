@@ -158,9 +158,8 @@ export class Sites {
   async get (host: string, partition: string | undefined, retry = false, fresh: boolean | 'app' = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal, unspaced = false): Promise<SiteRecord> {
     signal?.throwIfAborted()
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
-    const key = this.keyOf(partition, host, choice)
+    const [key, now, page] = [this.keyOf(partition, host, choice), this.now(), fresh !== false || lane === 'page']
     let current = this.entries.get(key)
-    const now = this.now()
     if (unspaced && !servesOwnRead(current, now, retry)) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     if (fresh && !unspaced && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || (fresh !== 'app' && this.remount(current.good.site, partition)))) {
       this.entries.delete(key)
@@ -169,7 +168,7 @@ export class Sites {
 
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       if (lane === 'page') current.toPage?.abort(PROMOTED)
-      current.asked.page ||= fresh || lane === 'page'
+      current.asked.page ||= page
       this.use(key, current)
       const record = await holdFor(this.entries, key, current, fresh ? this.steps.forDocument(current.progress, current.settled, host, partition) : current.settled, signal)
       if (fresh) this.tellRow(host, record)
@@ -196,7 +195,6 @@ export class Sites {
     if (fresh && progress !== NO_PROGRESS) this.steps.claim(progress, host, partition) // a page load starts this mount: main sees it from its first step
     const toPage = lane === undefined ? new AbortController() : undefined
     const stop = new AbortController()
-    const page = fresh || lane === 'page'
     const asked = { page, ahead: page && !this.checking.has(key) }
     const mounted = this.mount(host, partition, choice, fixed, progress, lane, toPage?.signal, stop.signal, asked)
     const settled = open?.good === undefined ? mounted : mounted.then((found) => {
