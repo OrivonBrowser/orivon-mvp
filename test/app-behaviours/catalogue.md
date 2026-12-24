@@ -389,6 +389,8 @@ the row back; the porting skill keeps both sides.
 | `electron-clipboard-reads-another-copy-after-allow` | After a click and Allow, `clipboard.readText()` and the other reads answer what another page copied since, with no further question | Electron apps that paste | none | [`e2e-app-electron-desktop-permissions`](e2e-app-electron-desktop-permissions.test.ts) |
 | `electron-badge-and-progress-mark-the-tab` | `app.setBadgeCount` and `win.setProgressBar` draw a count and a line on the tab, and take them away | Electron apps that report unread counts or progress | none | [`e2e-app-electron-desktop-permissions`](e2e-app-electron-desktop-permissions.test.ts) |
 | `electron-toggle-dev-tools-opens-the-browsers` | A menu item with the role `toggleDevTools`, `webContents.openDevTools()` and `toggleDevTools()` open the browser's developer tools from a click, after the browser's question | Electron apps with a View menu | none | [`e2e-app-electron-desktop-permissions`](e2e-app-electron-desktop-permissions.test.ts) |
+| `electron-trash-takes-a-picked-file` | `shell.trashItem` on a file in a picked folder removes the original and keeps a whole copy | Electron apps that delete the person's files | none | [`e2e-app-electron-trash-picked`](e2e-app-electron-trash-picked.test.ts) |
+| `electron-trash-never-deletes-through-a-link` | Trashing or removing a link inside a picked folder removes the link and leaves its target, and a link that leads out of the pick refuses the move | Electron apps that delete folders | none | [`e2e-app-electron-trash-picked`](e2e-app-electron-trash-picked.test.ts) |
 
 ## Names and addresses
 
