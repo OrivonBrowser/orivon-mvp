@@ -10,8 +10,7 @@ export const LOCAL_MANIFEST_REFUSALS: Readonly<Record<LocalManifestRefusal, stri
   'http-status': 'A local page asked to use Orivon permissions, but its server did not answer the manifest request with a file, so the page stays as it was.',
   'too-large': 'A local page asked to use Orivon permissions, but its manifest is larger than Orivon reads, so the page stays as it was.',
   'not-json': 'A local page asked to use Orivon permissions, but its manifest is not valid JSON, so the page stays as it was.',
-  'invalid-manifest': 'A local page asked to use Orivon permissions, but its manifest is not one Orivon accepts, so the page stays as it was.',
-  'widens-held-grants': 'A local page\'s manifest now asks for more than this session granted it, so nothing changed until Orivon restarts.'
+  'invalid-manifest': 'A local page asked to use Orivon permissions, but its manifest is not one Orivon accepts, so the page stays as it was.'
 }
 
 /** Notes a refusal for the report, with the origin and the reason in the log line only; a grant that went through is not noted. */
