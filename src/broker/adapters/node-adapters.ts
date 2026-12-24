@@ -335,12 +335,24 @@ export async function closeServer (server: Server): Promise<void> {
  * ./tls-listen-adapter.ts's, which holds that socket.
  */
 export function resetIncoming (socket: Socket): void {
+  if (finUnderWay(socket)) { socket.destroy(); return }
   try {
     if (typeof socket.resetAndDestroy === 'function') socket.resetAndDestroy()
     else socket.destroy()
   } catch {
     socket.destroy()
   }
+}
+
+/**
+ * This side has ended and the system has not yet taken its FIN, for about one
+ * turn. A reset is impossible then: libuv refuses it (`EINVAL`), and Node lets
+ * go of the handle with the socket still open, for good. `destroy()` closes it,
+ * and the peer sees the end it was being told of anyway. With writes still
+ * queued the FIN has not been asked for, and a reset works.
+ */
+function finUnderWay (socket: Socket): boolean {
+  return socket.writableEnded && !socket.writableFinished && socket.writableLength === 0
 }
 
 /**
@@ -354,6 +366,8 @@ export function resetIncoming (socket: Socket): void {
  * the TLS layer using a handle the reset had just closed.
  */
 export function resetConnection (raw: Socket, socket?: Socket): void {
+  // The TLS socket is the one that ends; destroying it closes the raw one under it.
+  if (socket !== undefined && finUnderWay(socket)) { socket.destroy(); return }
   const wasDestroyed = raw.destroyed
   resetIncoming(raw)
   if (socket === undefined) return

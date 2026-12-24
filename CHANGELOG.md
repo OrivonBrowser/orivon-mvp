@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A connection an app cuts, or that ends because the person took its permission away, reaches the other side as a reset. It arrived as an ordinary end, so a server took a broken connection for a finished one.
 - An app's UDP socket is no longer lost when a tunnel takes more than 15 seconds to start or a name is that slow to look up, and a packet that waited is not sent once the person has taken the permission away.
 - An app's connection, name lookup or UDP packet that was still waiting when you switched on a tunnel for that app could leave beside the tunnel and show your address. It now ends instead.
 - On Windows, removing a folder an app was watching kept the browser busy without end and the app never heard the watch end; it now ends.
@@ -42,6 +43,7 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`socket-reset-cuts-a-stalled-connection`**: reworded. After `reset()`, `writable.abort()` or a permission taken away, the other side of a `connect` or `connectSecure` connection sees a reset (`ECONNRESET`), where it saw an ordinary end; one already told of the end by `writable.close()` may see only that. Apps change nothing; a server that counts broken connections now counts these. Recheck: nothing.
 - **`fs-holds-1024-open-files`**: the row is replaced by `fs-holds-2000-open-files`. An app holds up to 100,000 files open with nothing declared, where 0.1.1 refused the 65th with `limit`. Apps change nothing. Recheck: ports that close files to stay under a limit.
 - **`contracts/resources.ts`**, **`contracts/consent.ts`** (`ConsentGranularity`, moved out of `manifest.ts` unchanged), **`contracts/manifest.ts`**, **`contracts/limits.ts`**, **`contracts/app.ts`**, **`contracts/fs.ts`**: a manifest may declare `capabilities.resources` (`openFiles`, `programs`, `threads`, `sharedMemoryBytes`), the new capability kind `resources`. Up to `LIMITS.undeclaredResources` nothing is declared; above it the person is asked, as a warning. `orivon.app.undeclaredResources` says the browser has it. Apps change nothing. Recheck: none.
 - **`contracts/net-options.ts`**, **`contracts/capability-api.ts`**, **`contracts/handles.ts`** and **`contracts/index.ts`**: `listen`, `listenSecure` and `udpBind` take `address`, one address to open in place of the scope's own; `connect` and `connectSecure` take `localPort`, the port to leave from; and a socket has `reset()`, which cuts the connection at once even while the other side has stopped reading. Apps change nothing. Recheck: none.
