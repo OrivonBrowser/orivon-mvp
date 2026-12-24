@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A site you have not decided about reads `default` for notifications, not `denied`, so a site that checks before it asks now asks.
 - Closing a tab, a window or the browser lost unsaved work without a word: a page that objects now stays, and Leave or Stay is asked first.
 - On a network that drops secure DNS, the IPFS and Swarm nodes no longer stand still for 8 to 18 seconds at each name they look up: this computer's DNS is asked beside it, and its answers are checked as before.
 - Where a network cuts foreign connections short after a few kilobytes, as some countries do, `.eth` names wait once for a server that is cut and not three times, and where every server is cut the page says so and what gets past it: a VPN or a tunnel.
@@ -32,6 +33,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Changed for apps
 
+- `Notification.permission` reads `default` and `permissions.query` `prompt` for an undecided site (`permission-query-reads-prompt-when-a-request-would-ask`).
 What an app that runs on Orivon must now do differently. One line per behaviour, naming its id from
 [`test/app-behaviours/catalogue.md`](test/app-behaviours/catalogue.md), what changed, what apps must
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the

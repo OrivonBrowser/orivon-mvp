@@ -162,3 +162,24 @@ describe('site notifications: the check', () => {
     for (const origin of ['', 'null', 'file:///', 'not a url']) expect(notifications.check(origin, undefined)).toBe(false)
   })
 })
+
+describe('site notifications: what a page reads before it asks', () => {
+  it('is default for a site nobody has answered for, and reading asks and stores nothing', () => {
+    const { notifications, decisions, ask } = setup()
+    expect(notifications.state(SITE)).toBe('default')
+    expect(ask).not.toHaveBeenCalled()
+    expect(decisions.set).not.toHaveBeenCalled()
+  })
+
+  it('is what the person answered, and denied where they block by default or the origin is none', () => {
+    const decisions = memoryDecisions({ 'https://yes.example': 'allow', 'https://no.example': 'block' })
+    let blocked = false
+    const notifications = createSiteNotifications({ decisions, ask: async () => 'allow', windowShowing: () => WINDOW, blockedByDefault: () => blocked })
+    expect(notifications.state('https://yes.example')).toBe('granted')
+    expect(notifications.state('https://no.example')).toBe('denied')
+    expect(notifications.state('null')).toBe('denied')
+    blocked = true
+    expect(notifications.state(SITE)).toBe('denied')
+    expect(notifications.state('https://yes.example')).toBe('granted')
+  })
+})

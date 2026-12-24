@@ -239,5 +239,8 @@ export const STORAGE_CARRY_PORT_MESSAGE = 'orivon-storage-carry-port:'
 /** Ordinary tab's top frame -> main: a service worker controls the document that just began, so the shell can tell a page its worker answered from one nothing answered. See ./sessions/worker-control.ts. */
 export const WORKER_CONTROL_CHANNEL = 'orivon-worker-control:report'
 
+/** A top frame's preload -> main, synchronous, with nothing in it: what the page reads as `Notification.permission` where the engine says denied. Main answers `granted`, `denied`, `default` or null from the sender's own frame (src/main/sessions/notification-state-ipc.ts). */
+export const NOTIFICATION_STATE_CHANNEL = 'orivon-notification:state'
+
 /** A tab's page asks to come to the front after a click on its notification (preload/notification-focus.ts). */
 export const NOTIFICATION_FOCUS_CHANNEL = 'orivon-notification:focus'
