@@ -312,6 +312,21 @@ describe('when the shell cannot answer', () => {
     expect(posted.some((message) => message.type === 'relay-abort')).toBe(false)
   })
 
+  it.each([
+    ['reports an error', (id: number): RelayToHost => ({ type: 'relay-error', id, message: 'the handler failed' })],
+    ['ends its answer before it began one', (id: number): RelayToHost => ({ type: 'relay-end', id })]
+  ])('gives a page being opened the browser\'s page with Try again when the shell %s, never an empty answer', async (_name, message) => {
+    const { relay, lastRequest, requests, answer } = harness()
+    const port = await start(relay)
+    const reply = get(port, '/', { headers: { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } })
+    await until(() => requests().length === 1, 'the request reached the shell')
+    answer(message(lastRequest().id))
+    const done = await reply.done
+    expect(done.status).toBe(502)
+    expect(done.headers['x-orivon-verifier-page']).toBe('unavailable')
+    expect(done.body.toString()).toContain('Try again')
+  })
+
   it('cuts the connection of a request the shell reports an error for after the head, so the client sees an answer that is incomplete', async () => {
     const { relay, lastRequest, requests, answer } = harness()
     const port = await start(relay)

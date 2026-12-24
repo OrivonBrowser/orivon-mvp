@@ -9,6 +9,8 @@ import { BACKGROUND_READ_HEADER, OWN_READ_HEADER, SHELL_ANSWERED_HEADER } from '
 import { isOwnSiteRequest, namedPartition } from '../../../loader/fetch/own-site-request.js'
 import { isHeaderPairs, MAX_RELAYS } from '../protocol.js'
 import type { FromHost, HeaderPairs, RelayToHost } from '../protocol.js'
+import { errorPageHeaders, renderErrorPage } from './error-pages.js'
+import { isNavigation } from './page-files.js'
 
 /** Request headers that belong to this connection or describe a body the relay does not carry, and the mark of the shell's own reads. */
 const NOT_RELAYED_REQUEST = new Set(['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'content-length', OWN_READ_HEADER, BACKGROUND_READ_HEADER])
@@ -38,6 +40,8 @@ export interface ShellRelayDeps {
 interface Relayed {
   readonly res: ServerResponse
   readonly extraCsp: string
+  /** What the address of a page being opened is shown as; undefined for a request that opens no page, which fails as a file does. */
+  readonly shown: (() => string) | undefined
   headSent: boolean
   timer: NodeJS.Timeout | undefined
 }
@@ -109,14 +113,14 @@ export class ShellRelay {
     return isOwnSiteRequest(headers, host)
   }
 
-  /** Hands `req` to the shell. `extraCsp` goes on the answer as a policy of its own, whatever policy the shell's answer carries: what every answer this server writes says of where it came from and who may frame it. */
-  relay (req: IncomingMessage, res: ServerResponse, target: URL, extraCsp: string): void {
+  /** Hands `req` to the shell. `shown` says how the address is shown on the page a navigation nobody answers ends on. `extraCsp` goes on the answer as a policy of its own, whatever policy the shell's answer carries: what every answer this server writes says of where it came from and who may frame it. */
+  relay (req: IncomingMessage, res: ServerResponse, target: URL, extraCsp: string, shown: () => string = () => target.origin): void {
     if (this.open.size >= (this.deps.limit ?? MAX_RELAYS)) {
       res.writeHead(503, { 'content-type': 'text/plain', 'cache-control': 'no-store', 'retry-after': '1' }).end('the verifier is relaying too many requests to the shell right now')
       return
     }
     const id = this.nextId++
-    const state: Relayed = { res, extraCsp, headSent: false, timer: undefined }
+    const state: Relayed = { res, extraCsp, shown: isNavigation(req) ? shown : undefined, headSent: false, timer: undefined }
     this.open.set(id, state)
     // The client left, or the answer is complete: only the first leaves the shell something to stop.
     res.once('close', () => {
@@ -141,10 +145,9 @@ export class ShellRelay {
         state.res.end()
         break
       case 'relay-error':
-        // The shell had no answer (its handler failed, or refused with a network error): the request fails as a load does, with no page of ours in its place.
         console.error(`[verifier] the shell could not answer a relayed request: ${message.message}`)
         this.forget(message.id, state)
-        state.res.destroy()
+        this.end(state)
         break
     }
   }
@@ -193,12 +196,22 @@ export class ShellRelay {
     })
   }
 
-  /** The answer cannot go on: the shell is told to stop, and the client's connection is cut. */
+  /** Ends a request the shell has no answer for: a page being opened gets the browser's page for a site that could not be loaded, since a cut connection reads as a server that sent nothing; anything else, and an answer already begun, is cut. */
+  private end (state: Relayed): void {
+    if (state.shown === undefined || state.headSent || state.res.headersSent) {
+      state.res.destroy()
+      return
+    }
+    const { status, html } = renderErrorPage('unavailable', state.shown(), 'Orivon answers for this site itself, and its answer ended before it began.')
+    state.res.writeHead(status, errorPageHeaders('unavailable')).end(html)
+  }
+
+  /** The answer cannot go on: the shell is told to stop, and the request ends. */
   private fail (id: number, state: Relayed, why: string): void {
     console.error(`[verifier] ${why}`)
     this.forget(id, state)
     this.deps.post({ type: 'relay-abort', id })
-    state.res.destroy()
+    this.end(state)
   }
 
   private forget (id: number, state: Relayed): void {

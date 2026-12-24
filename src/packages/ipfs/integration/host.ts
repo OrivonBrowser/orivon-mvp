@@ -1,11 +1,12 @@
 // The IPFS reader's hidden page, as the browser serves it from the files it ships: it answers `PROTOCOL_0_1` for the schemes `ipfs`, `ipns` and `ipfskept`, reads the node on this computer
-// and the gateways its declaration names, and keeps the newest IPNS record it saw of each key in the page's own storage, which a Clear drops. It keeps nothing per site but the mounts and blocks of its run, which it drops when
+// and the gateways its declaration names, and keeps the newest IPNS record and sequence it saw of each key in the page's own storage, which a Clear drops. It keeps nothing per site but the mounts and blocks of its run, which it drops when
 // the browser retires a site's space.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { lookupSwitch } from './lookup-switch.js'
 import { NODE_ENDPOINT } from './declaration.js'
 import { createIpfsRow } from './row.js'
 import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
+import { storedRecords } from './kept-records.js'
 import { storedSequences } from './sequences.js'
 import { ipfsTestFrom } from './test-seam.js'
 
@@ -18,7 +19,7 @@ const lookup = lookupSwitch(async (path) => await fetch(path))
 // How far this computer's clock is off, read at each mount: an IPNS record's end is judged by it.
 const clock = createPageClock(async (path) => await fetch(path))
 const test = ipfsTestFrom(surface as typeof surface & { readonly testValue?: (name: string) => string | undefined })
-const row = createIpfsRow({ sequences: storedSequences(window.localStorage), lookupService: lookup.allowed, now: clock.now, ...(test?.retryWaitMs !== undefined && { nodeRetryWaitMs: test.retryWaitMs }) })
+const row = createIpfsRow({ sequences: storedSequences(window.localStorage), keptRecords: { keeper: storedRecords(window.localStorage), offline: () => !navigator.onLine }, lookupService: lookup.allowed, now: clock.now, ...(test?.retryWaitMs !== undefined && { nodeRetryWaitMs: test.retryWaitMs }) })
 surface.provide(PROTOCOL_CODE, {
   canonical: row.canonical,
   mount: async (...args: Parameters<typeof row.mount>) => {

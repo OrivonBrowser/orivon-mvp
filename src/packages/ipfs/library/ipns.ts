@@ -46,11 +46,11 @@ export interface SequenceStore {
 
 /**
  * A lookup that found no record that checks, with what its sources said of it beyond the words: the newest record any source sent that was signed by the key and has
- * ended (`ended`), and the sources that answered 404 (`notFoundBy`, each as it is named in `IpnsSources`; a name service is never one). A caller that must tell "no
+ * ended (`ended`), whether all that was offered is older than a record seen before and nothing was forged (`older`), and the sources that answered 404 (`notFoundBy`, each as it is named in `IpnsSources`; a name service is never one). A caller that must tell "no
  * record" or "ended" from "nobody answered" reads these; any other takes it for the ResolutionError it is.
  */
 export class IpnsLookupFailed extends ResolutionError {
-  constructor (failure: ResolutionFailure, message: string, sourceFault: boolean, readonly ended: { readonly sequence: bigint, readonly validUntil: number } | undefined, readonly notFoundBy: readonly string[]) {
+  constructor (failure: ResolutionFailure, message: string, sourceFault: boolean, readonly ended: { readonly sequence: bigint, readonly validUntil: number } | undefined, readonly notFoundBy: readonly string[], readonly older: boolean) {
     super(failure, message, sourceFault)
   }
 }
@@ -230,7 +230,7 @@ export async function resolveIpnsKey (
   const rolledBack = floor !== undefined && result.reasons.some((r) => r.includes('older than'))
   // Nothing gave a record and a source that is not running was among those asked: no wait brings the record, which only a running source holds.
   if (notRunning && !result.lied && !rolledBack) throw new SourceNotRunning(`IPNS name ${key}: ${result.reasons.join('; ')}`)
-  const error = new IpnsLookupFailed(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack, ended, [...notFoundBy])
+  const error = new IpnsLookupFailed(result.lied || rolledBack ? 'unverifiable' : 'unavailable', `IPNS name ${key}: ${result.reasons.join('; ') || 'no source left to ask'}`, result.lied || rolledBack, ended, [...notFoundBy], rolledBack && !result.lied)
   error.plain = {
     page: result.lied || rolledBack
       ? 'What Orivon was told about this address was forged or out of date, so none of it was used.'
