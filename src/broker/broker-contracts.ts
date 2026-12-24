@@ -245,8 +245,9 @@ export interface Broker extends BrokerPresenceGrants {
      * other value is 'invalid'.
      *
      * The returned socket's `send` is ALREADY AUTHORISED PER DATAGRAM against
-     * this origin's live `udp.send` grant -- the caller cannot reach an
-     * unchecked send path, because there is not one. Re-read live rather than
+     * this origin's live `udp.send` grant, or `udp.send.lan` for a device on
+     * the person's own network -- the caller cannot reach an unchecked send
+     * path, because there is not one. Both are re-read live rather than
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */

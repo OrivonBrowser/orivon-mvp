@@ -1,4 +1,4 @@
-// The `udp.send` decisions one socket remembers: a stream over UDP asks the same question of the same grant for every
+// The `udp.send` decisions one socket remembers, or its `udp.send.lan` ones, each in a record of its own: a stream over UDP asks the same question of the same grant for every
 // packet. Only an ALLOWED address LITERAL is kept. Its decision reads the grant's patterns, the address and the port and
 // nothing else, so it holds for as long as the grant does; a name is resolved and judged for each datagram, or an answer
 // that changed since would not be seen (security-model.md T12). What else decides a datagram, the route and the proxy, is

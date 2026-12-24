@@ -102,7 +102,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
 function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: UpdateExtras): IntegrationUpdates {
   const extensions = deps.siteExtensions
   if (extensions === undefined) return base
-  const carried = createCarriedUpdates({ ...deps, siteExtensions: extensions, publisher: extras.publisher, paused: (origin) => extras.paused(origin, false), callerFor: extras.callerFor })
+  const carried = createCarriedUpdates({ ...deps, siteExtensions: extensions, publisher: extras.publisher, paused: extras.paused, callerFor: extras.callerFor })
   return {
     ...base,
     origins: () => [...new Set([...base.origins(), ...carried.origins()])],
@@ -146,7 +146,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     if (way === 'unknown') return { outcome: 'cancelled' }
     return await readingAs(way, async () => await runner.install(request), originFromUrl(request.hintedUrl))
   }
-  const offers = createCarriedOffers({ ...deps, ...(extras === undefined ? {} : { paused: (origin: string) => extras.paused(origin, false) }) })
+  const offers = createCarriedOffers({ ...deps, ...(extras === undefined ? {} : { paused: extras.paused }) })
   return {
     install,
     icons,

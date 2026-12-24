@@ -138,7 +138,11 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                                     // to the internet;
                                                     // listen's port grammar; it opens nothing by itself
       },
-      "udp": { "bind": { "network": ["6881-6889"] }, "send": ["*:*"] },
+      "udp": {
+        "bind": { "network": ["6881-6889"] },
+        "send": ["*:*"],                 // any public address, never the person's own network
+        "sendLan": ["*"]                 // the devices on the person's own network: a question of its own, see below
+      },
       "https": { "connect": ["*:*"] }   // TLS terminated by the broker (ADR-0017); "*:*" is
                                          // UNLIMITED HTTPS and must render as visibly wide as
                                          // tcp.connect's own "*:*" does (A100)
@@ -358,6 +362,26 @@ address is not caught (A245). `udp.send`
 accepts the wildcard host only as `*:*`, so a P2P program that resolves names itself names its
 resolver, as in `udp.send: ["*:*", "1.1.1.1:53"]`, and a refused datagram is dropped without an
 error (A87, A304).
+
+### The person's own network: `udp.sendLan`
+
+`udp.send: ["*:*"]` never reaches a device in the person's home, and a manifest can name only addresses its author knows.
+An app whose peers or devices may be in the same home declares `net.udp.sendLan`, a list of **ports** and no host: `"*"`,
+one port, or a range. It is a capability kind of its own, `udp.send.lan`
+([`ADR-TBD`](../decisions/ADR-TBD-an-app-asks-for-the-devices-on-the-persons-own-network-as-a-question-of-its-own.md)),
+asked as "Talk to the devices in your home: your router, printer, TV and anything else on the same network". The person may
+allow it and refuse `udp.send`, or the reverse, and may take either back while the app runs. Neither implies the other.
+
+| | `udp.send.lan` |
+|---|---|
+| Reaches | Private IPv4 (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) and IPv6 unique-local (fc00::/7) addresses, this computer's own address on such a network included, judged for each datagram after a name is resolved |
+| Never reaches | Loopback, link-local, multicast, broadcast and the broadcast address of a network the computer is on, unspecified and carrier-grade NAT addresses; ports below 1024, the reserved ports (A82) and 5351, where a router takes orders to open a port to the internet |
+| Reaches nothing | While the app's traffic goes through a tunnel, or a system proxy applies |
+| Also needs | A socket bound with `scope: 'network'`, so `udp.bind.network` |
+
+The grant never makes Orivon look a name up: a name is resolved only where `udp.send` allows it, and each answer must then
+pass one grant or the other. One address the manifest can name, on any port, is still written in `udp.send`, as in
+`"192.168.1.20:161"`. Only UDP has this field; a TCP counterpart would be a kind of its own, asked again.
 
 ## v0 surface
 

@@ -409,7 +409,8 @@ mac:
   # It also records what signing made of that program, which the packaged app checks it against.
   sign: ./scripts/build/mac-sign.mjs
   # The reason macOS shows when a page first asks for the camera or microphone; without one
-  # the system ends the process at the request.
+  # the system ends the process at the request. The third is what macOS 15 shows before a
+  # program first reaches the local network; without one it shows a sentence of its own.
   extendInfo:
     NSCameraUsageDescription: A website, app or account you use in Orivon is asking to use your camera.
     NSMicrophoneUsageDescription: A website or app you open in Orivon is asking to use your microphone.

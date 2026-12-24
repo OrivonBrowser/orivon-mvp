@@ -11,12 +11,13 @@ import { widensAuthority } from './update.js'
 import { patternSetFromCapabilities } from './manifest-patterns.js'
 import { parseResourcePattern, RESOURCE_MEMBERS } from './resource-pattern.js'
 import { isDeclarableConnectPattern, type ConnectPatternKind } from './connect-patterns.js'
+import { lanPortRejection } from './lan-send.js'
 import { parsePrincipal } from './principal.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 
 const CAPABILITY_KINDS: readonly CapabilityKind[] = [
   'tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'tcp.router', 'udp.bind.local', 'udp.bind.network',
-  'udp.send', 'udp.discovery', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
+  'udp.send', 'udp.send.lan', 'udp.discovery', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
   'fetch', 'integrations.list', 'install.id', 'media.camera', 'media.microphone', 'media.screen', 'devices.hid', 'resources', 'native.run'
   // clipboard.read (ADR-0032) has no app door, so it is not one of these.
 ]
@@ -142,6 +143,11 @@ export function decideGrantRequest (
     isConnectShaped(capability) &&
     requestedPatterns.some((pattern) => !isDeclarableConnectPattern(pattern, capability))
   ) {
+    return { allowed: false, patterns: [] }
+  }
+
+  // The same rule for `udp.send.lan`: a declared "*" covers "5351" as a port range, yet that port alone is a request the grammar refuses.
+  if (capability === 'udp.send.lan' && requestedPatterns?.some((pattern) => lanPortRejection(pattern) !== null) === true) {
     return { allowed: false, patterns: [] }
   }
 

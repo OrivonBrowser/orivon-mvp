@@ -16,6 +16,7 @@ import { canonicalAddress, classifyAddress } from '../policy/address.js'
 import { checkConnect } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget } from '../policy/connect-routed.js'
+import { lanAuthorises, lanLiteral } from '../policy/lan-send.js'
 import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js'
 import { bindGrantFor, familyArgument, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
 import { allowedAddress, requestedBind } from './chosen-endpoint.js'
@@ -66,6 +67,8 @@ interface SendingSocket {
   /** The way of the page that bound it, which each datagram asks its route with. */
   readonly way: CallWay | undefined
   readonly decisions: SendDecisions
+  /** The same for what `udp.send.lan` allowed, apart: either grant may be taken back alone, and takes with it what it allowed. */
+  readonly lanDecisions: SendDecisions
   /** What `udp.discovery` adds to the socket. */
   readonly discovering: SocketDiscovery
 }
@@ -107,14 +110,22 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
    * this computer: what its grant covers is handed to the stand-in, which
    * answers DNS questions and refuses the rest (../system-proxy/dns-datagrams.ts).
    * The system is not asked, since nothing leaves in a datagram.
+   *
+   * `udp.send.lan` is the second grant, for a device on the person's own
+   * network, read live like the first. It authorises nothing for a routed app
+   * or behind the system's proxy: sent directly it would go round them, and
+   * through a route it would reach the network at the far end, which is not
+   * the person's.
    */
   async function authorisedSend (key: string, socket: SendingSocket, datagram: Datagram, turn: Promise<void> | undefined, handedOver: () => void): Promise<SendOutcome> {
     for (;;) {
       const grant = ledger.currentGrant(key, 'udp.send')
-      if (grant === undefined) return DENIED
       const { routing, way } = socket
       const live = deps.routeFor?.(key, way)
+      const lan = live === undefined && routing === undefined && !socket.unbound ? ledger.currentGrant(key, 'udp.send.lan') : undefined
+      if (grant === undefined && lan === undefined) return DENIED
       if (socket.unbound) {
+        if (grant === undefined) return DENIED
         const address = live === undefined ? canonicalAddress(datagram.address) : null
         // The proxy carries no packet's own lifetime either, so one that asks for it is refused rather than answered without.
         if (address === null || datagram.ttl !== undefined) return DENIED
@@ -125,7 +136,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
       if (!direct) {
         // A route carries no packet's own lifetime, so one that asks for it is refused rather than sent without.
-        if (routing === undefined || live === undefined || datagram.ttl !== undefined) return DENIED
+        if (grant === undefined || routing === undefined || live === undefined || datagram.ttl !== undefined) return DENIED
         const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port)
         if (!routed.allowed) return DENIED
         // The route's channel may take long to open: by then the grant may be gone, or the way of the socket may lead elsewhere.
@@ -133,7 +144,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         return await routing.sendThrough(live, routed.host, datagram.port, datagram.data, stands)
       }
 
-      const decided = await decideDirect(grant, live !== undefined, datagram, () => deps.routeFor?.(key, way) !== undefined)
+      const decided = await decideDirect(grant, lan, live !== undefined, datagram, () => deps.routeFor?.(key, way) !== undefined)
       if ('sent' in decided) return decided
       if (turn !== undefined) await turn
       const literal = classifyAddress(datagram.address) !== 'unparseable'
@@ -142,8 +153,10 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       // What it was decided under may have gone meanwhile. Whether there is a route is asked, never whether it is the same
       // one: a datagram that leaves here goes through none, and `routeFor` may build the route it hands out at each read.
       if (ledger.currentGrant(key, 'udp.send') !== grant || (deps.routeFor?.(key, way) === undefined) !== (live === undefined)) continue
+      if (lan !== undefined && ledger.currentGrant(key, 'udp.send.lan') !== lan) continue
 
-      if (literal) socket.decisions.keep(grant, datagram.address, datagram.port, decided)
+      const under = decided.byLan ? lan : grant
+      if (literal && under !== undefined) (decided.byLan ? socket.lanDecisions : socket.decisions).keep(under, datagram.address, datagram.port, decided)
       const sending = leave(key, socket, datagram, decided)
       handedOver()
       return await sending
@@ -184,8 +197,16 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
   /** Whether the person's traffic to `probeUrl` goes through a proxy, a destination no URL names included (T20). */
   const proxied = async (probeUrl: string | null): Promise<boolean> => probeUrl === null || await deps.proxyConfigured(probeUrl)
 
-  /** Whether `grant` lets one datagram out of the bound socket, and to which addresses; or the outcome of a refusal. `routedNow` reads the route again: it may appear while something is awaited here. */
-  async function decideDirect (grant: Grant, routed: boolean, datagram: Datagram, routedNow: () => boolean): Promise<AllowedSend | SendOutcome> {
+  /** Whether `grant`, or `lan` for a device on the person's own network, lets one datagram out of the bound socket, to which addresses and by which of the two; or the outcome of a refusal. `routedNow` reads the route again: it may appear while something is awaited here. */
+  async function decideDirect (grant: Grant | undefined, lan: Grant | undefined, routed: boolean, datagram: Datagram, routedNow: () => boolean): Promise<AllowedSend & { readonly byLan: boolean } | SendOutcome> {
+    let byLan = false
+    const lanSpeaksFor = lan === undefined
+      ? undefined
+      : (address: string): boolean => {
+          const authorised = lanAuthorises(lan.patterns, address, datagram.port, deps.isNetworkBroadcast)
+          byLan ||= authorised
+          return authorised
+        }
     const probeUrl = proxyProbeUrl(datagram.address, datagram.port)
     let decision: Awaited<ReturnType<typeof checkConnect>>
     try {
@@ -193,9 +214,15 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       // anything, not after. A routed app has its route as its proxy.
       // The name is not looked up here once a route has appeared; this machine itself stays reachable.
       if (!routed && (await proxied(probeUrl) || (!isLoopbackTarget(datagram.address) && routedNow()))) return DENIED
+      const device = lan === undefined ? null : lanLiteral(lan.patterns, datagram.address, datagram.port, deps.isNetworkBroadcast)
+      if (device !== null) return { addresses: [device], probeUrl, byLan: true }
+      if (grant === undefined) return DENIED
       // Only this machine is reached directly while a route is in force, and
       // that needs no resolver.
-      decision = await checkConnect(grant.patterns, datagram.address, datagram.port, routed ? NO_RESOLVER : deps.resolve, ledger.parsedPatternsFor(grant))
+      decision = await checkConnect(
+        grant.patterns, datagram.address, datagram.port, routed ? NO_RESOLVER : deps.resolve, ledger.parsedPatternsFor(grant),
+        lanSpeaksFor === undefined ? {} : { alsoAuthorises: lanSpeaksFor }
+      )
     } catch (error) {
       const mapped = mapIoError(error, 'net')
       // The key is omitted, not set to undefined: exactOptionalPropertyTypes
@@ -204,18 +231,22 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         ? { sent: false, code: mapped.code }
         : { sent: false, code: mapped.code, platformCode: mapped.platformCode }
     }
-    return decision.allowed ? { addresses: decision.addresses, probeUrl } : DENIED
+    return decision.allowed ? { addresses: decision.addresses, probeUrl, byLan } : DENIED
   }
 
   /**
    * `authorisedSend` for a datagram whose every answer is at hand, in one step: the grant that stands now is the one its
    * destination was allowed under, no route is in force, and the proxy probe knows the destination has none. Anything
    * else is `undefined`, never an answer, and takes the whole way. Whether the port is held is never remembered: `leave` asks.
+   * Nor is whether an address on the person's own network is one device: joining a network can make it that network's broadcast.
    */
   function sendAtOnce (key: string, socket: SendingSocket, datagram: Datagram): Promise<SendOutcome> | undefined {
     if (socket.routing !== undefined || socket.unbound) return undefined
     const grant = ledger.currentGrant(key, 'udp.send')
-    const allowed = grant === undefined ? undefined : socket.decisions.get(grant, datagram.address, datagram.port)
+    const lan = ledger.currentGrant(key, 'udp.send.lan')
+    const onLan = lan === undefined ? undefined : socket.lanDecisions.get(lan, datagram.address, datagram.port)
+    const allowed = (grant === undefined ? undefined : socket.decisions.get(grant, datagram.address, datagram.port)) ??
+      (onLan?.addresses.every((address) => deps.isNetworkBroadcast?.(address) === false) === true ? onLan : undefined)
     if (allowed === undefined || allowed.probeUrl === null) return undefined
     if (deps.routeFor?.(key, socket.way) !== undefined || deps.proxyConfigured.known?.(allowed.probeUrl) !== false) return undefined
     return leave(key, socket, datagram, allowed)
@@ -229,8 +260,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
    * A MULTICAST GROUP OR A BROADCAST ADDRESS, from a holder of `udp.discovery`, is ./net-udp-discovery.ts's to decide and
    * needs no `udp.send` pattern. Without that grant it is a destination like any other, which the patterns refuse.
    */
-  function createSender (key: string, bound: Omit<SendingSocket, 'decisions'>): (datagram: Datagram) => Promise<SendOutcome> {
-    const socket: SendingSocket = { ...bound, decisions: createSendDecisions() }
+  function createSender (key: string, bound: Omit<SendingSocket, 'decisions' | 'lanDecisions'>): (datagram: Datagram) => Promise<SendOutcome> {
+    const socket: SendingSocket = { ...bound, decisions: createSendDecisions(), lanDecisions: createSendDecisions() }
     /** By place, the turn of the last datagram that is not handed over yet. */
     const turns = new Map<string, Promise<void>>()
 

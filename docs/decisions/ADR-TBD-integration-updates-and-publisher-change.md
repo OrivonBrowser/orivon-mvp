@@ -11,9 +11,10 @@
 Integrations keep their own look at the site that offered them.
 
 - **The look is over the origins integrations were added from.** The standing watch lists every origin that has an installed
-  integration, whether or not a tab of it is open, once a minute after the start and then every interval. A site the person routed
-  through a tunnel is not looked at, and neither is one that supplies the tunnel the browser needs while the whole browser is on
-  a tunnel: nothing is asked of the network for its name.
+  integration, whether or not a tab of it is open, once a minute after the start and then every interval. The look goes by the
+  route the site itself takes: its files, its name and its publisher are read through the tunnel of a site that has one, and
+  through the browser's while the whole browser is on one. Nothing is read around a tunnel, and one that is down leaves the look
+  unmade.
 - **An update is measured against the declaration the person accepted.** Each installed integration holds that declaration in its
   rows. The offered one is compared with it (`integrationWideningFrom`), never with the site's pin, which moves with every version
   the site installs. A version that adds a background run, another way of running, a code, a namespace, scheme, kind, leg or output,

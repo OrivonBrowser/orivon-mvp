@@ -15,6 +15,7 @@ import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { listenSecureTcp } from '../adapters/tls-listen-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
+import { networkBroadcastCheck } from '../adapters/network-broadcasts.js'
 import { createNat64 } from '../adapters/nat64.js'
 import { bindThroughNat64, throughNat64 } from '../adapters/node-nat64.js'
 import { createClosedPort } from '../adapters/closed-port.js'
@@ -109,6 +110,7 @@ export const brokerIpcSubsystem: Subsystem = {
       resolveLookup: resolvers.resolveLookup,
       dns: dnsResolveOptions(net),
       interfaces: () => networkInterfaces(),
+      isNetworkBroadcast: networkBroadcastCheck(),
       tunnelledByTab: (origin) => tabKindShowing(origin) !== undefined,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
       // Nor a name under a domain found for a carrier other than the route, which would tell that route's far end what the person is about to open.

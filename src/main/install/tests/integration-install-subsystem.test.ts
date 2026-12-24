@@ -473,11 +473,11 @@ describe('the integration install subsystem', () => {
     }) as never)
     await integrationInstallSubsystem.afterReady?.(ctx)
     const folder = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
-    const extras = built.deps?.['updateExtras'] as { paused: (origin: string, suppliesTunnel: boolean) => boolean }
+    const extras = built.deps?.['updateExtras'] as { paused: (origin: string) => boolean }
     const watch = vi.mocked(startUpdateWatch).mock.lastCall?.[0]
-    expect(extras.paused(folder, false)).toBe(true)
+    expect(extras.paused(folder)).toBe(true)
     expect(watch?.paused?.(folder)).toBe(true)
-    expect(extras.paused('https://site.example', false)).toBe(false)
+    expect(extras.paused('https://site.example')).toBe(false)
     expect(watch?.paused?.('https://site.example')).toBe(false)
   })
 

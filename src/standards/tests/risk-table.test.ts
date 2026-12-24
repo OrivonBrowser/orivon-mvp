@@ -14,6 +14,7 @@ const KINDS: Record<CapabilityKind, true> = {
   'udp.bind.local': true,
   'udp.bind.network': true,
   'udp.send': true,
+  'udp.send.lan': true,
   'udp.discovery': true,
   'https.connect': true,
   fs: true,
@@ -51,7 +52,7 @@ describe('capabilityRisk', () => {
   })
 
   it('puts the kinds that reach what a person keeps, is or runs at the broad risk whatever they name', () => {
-    for (const kind of ['secrets', 'id', 'devices.hid', 'web.context', 'web.embed', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'udp.discovery'] as const) {
+    for (const kind of ['secrets', 'id', 'devices.hid', 'web.context', 'web.embed', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'udp.send.lan', 'udp.discovery'] as const) {
       expect(capabilityRisk(kind, []), kind).toBe(BROAD_RISK)
       expect(capabilityRisk(kind, ['8080']), kind).toBe(BROAD_RISK)
     }

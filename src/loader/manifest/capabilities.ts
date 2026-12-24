@@ -27,6 +27,7 @@ import { validateConnectPattern, validatePortRangePattern } from './address-patt
 import { readBare } from './bare.js'
 import { readBrowserReads } from './browser-reads.js'
 import { readDevices } from './devices.js'
+import { validateLanPort } from './lan-ports.js'
 import { readMedia } from './media.js'
 import { readNative } from './native-capability.js'
 import { readPresenceCapabilities } from './presence-capabilities.js'
@@ -50,7 +51,7 @@ const MAX_CURVES = 8
 const CAPABILITIES_KEYS = ['net', 'fs', 'id', 'web', 'secrets', 'media', 'trust', 'fetch', 'integrations', 'install', 'devices', 'resources', 'native', 'bare', 'protocols']
 const NET_KEYS = ['tcp', 'udp', 'https', 'concurrentSockets']
 const TCP_KEYS = ['connect', 'listen', 'router', 'askConnect']
-const UDP_KEYS = ['bind', 'send', 'discovery']
+const UDP_KEYS = ['bind', 'send', 'sendLan', 'discovery']
 const BIND_SCOPES_KEYS = ['local', 'network']
 const HTTPS_KEYS = ['connect']
 const FS_KEYS = ['quotaBytes']
@@ -138,13 +139,15 @@ function readUdp (raw: unknown, path: string): UdpCapability {
   const send = optionalStringArray(raw, path, 'send', MAX_PATTERNS, (pattern, i) => {
     validateConnectPattern(pattern, `${path}.send[${i}]`, 'udp.send')
   })
+  const sendLan = optionalStringArray(raw, path, 'sendLan', MAX_PATTERNS, (pattern, i) => { validateLanPort(pattern, `${path}.sendLan[${i}]`) })
 
   const discovery = ownProperty(raw, 'discovery', isAny)
   if (discovery !== undefined && discovery !== true) reject(`${path}.discovery must be true when present, got ${describeValue(discovery)}`)
 
-  const result: { bind?: BindScopes, send?: readonly Pattern[], discovery?: true } = {}
+  const result: { bind?: BindScopes, send?: readonly Pattern[], sendLan?: readonly Pattern[], discovery?: true } = {}
   if (bind !== undefined) result.bind = bind
   if (send !== undefined) result.send = send
+  if (sendLan !== undefined) result.sendLan = sendLan
   if (discovery === true) result.discovery = true
   return result
 }
