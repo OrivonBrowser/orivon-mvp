@@ -405,6 +405,8 @@ the row back; the porting skill keeps both sides.
 | `eth-slow-content-opens` | A `.eth` page whose name is proved and whose content is slow opens with no click: bytes still arriving are not cut off at 45 s, a starting node is waited for, and a page whose content did not arrive loads again by itself three times before it stops; content nobody gives still ends on its error page after about 45 s | apps published under a `.eth` name, on Swarm above all, opened on a cold node or a slow line | none | [`e2e-eth-slow-content`](../web3/e2e-eth-slow-content.test.ts) |
 | `node-dns-records-with-no-server` | With no server set, `dns.resolveMx`, `resolveTxt`, `resolveSrv` and `reverse` answer records as Node does | Apps that look up mail or service records | none | [`e2e-app-node-dns-records`](e2e-app-node-dns-records.test.ts) |
 | `node-dns-records-outside-the-grant` | A record lookup for a name the grant does not cover fails with `EACCES` | Apps that look up names | none | [`e2e-app-node-dns-records`](e2e-app-node-dns-records.test.ts) |
+| `node-net-server-with-no-host-takes-both-families` | A server listening with no host answers on 127.0.0.1 and ::1, and names itself and each peer as Node does | Apps that serve local connections | none | [`e2e-app-node-net-families`](e2e-app-node-net-families.test.ts) |
+| `node-dgram-udp6-both-ways` | A `udp6` socket sends to ::1, hears from it with an IPv6 sender, and answers | Apps that use UDP over IPv6 | none | [`e2e-app-node-net-families`](e2e-app-node-net-families.test.ts) |
 
 ## Links
 
