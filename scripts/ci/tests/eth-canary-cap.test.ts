@@ -14,7 +14,7 @@ describe('the rows of a network that freezes long answers', () => {
     expect(row('strict-dns-first')?.cap).toBeUndefined()
     expect(row('strict-dns-first')?.block?.drop).toContain('dns.quad9.net')
     expect(row('strict-dns-first')?.block?.reject).toEqual(['ethereum-beacon-api.publicnode.com', 'delegated-ipfs.dev'])
-    expect({ ...row('strict-all'), id: '', cap: undefined }).toEqual({ ...row('strict-dns-first'), id: '', cap: undefined })
+    expect({ ...row('strict-all'), id: '', cap: undefined, known: undefined }).toEqual({ ...row('strict-dns-first'), id: '', cap: undefined, known: undefined })
     expect(row('strict-all')?.cap).toEqual(row('cap-16k-hosting')?.cap)
   })
 
