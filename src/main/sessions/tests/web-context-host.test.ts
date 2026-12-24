@@ -173,6 +173,13 @@ describe('createWebContextHost -- open', () => {
     expect(id.length).toBeGreaterThan(0)
   })
 
+  it('has every request of the context answered by the way of the page that opened it', async () => {
+    const { reachOnlyHandlerFor } = await import('../../../loader/electron/serve.js')
+    setNextWebContents(ORIGIN)
+    await createWebContextHost(stubBroker).open(OPENER, ORIGIN, { width: 100, height: 100 }, 'nym')
+    expect(vi.mocked(reachOnlyHandlerFor).mock.calls.at(-1)?.slice(1)).toEqual([OPENER, 'nym'])
+  })
+
   it('loads the empty document with baseURLForDataURL set to the requested origin', async () => {
     const wc = setNextWebContents(ORIGIN)
     const host = createWebContextHost(stubBroker)

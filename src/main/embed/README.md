@@ -6,7 +6,7 @@ wrote, which `persist:embed-` partition its pages live in, and whether a documen
 inside a shown page may proceed under the app's live `web.embed` grant. `embed-events.ts`: what
 the app is told of a window a shown page asked for and a download it started (ADR-0047), built
 from what Electron reports, with no `electron` import. `embed-host.ts`:
-what Electron calls: `will-attach-webview` (refuse an app with no grant, rewrite the rest)
+what Electron calls: `will-attach-webview` (refuse an app with no grant and a page whose way out cannot be told, rewrite the rest)
 and `did-attach-webview` (register the guest with the broker so a revoke closes it, deny its
 popups and tell the app of each, forget it when it goes) on every `WebContents`, and each embed
 partition's session (every download cancelled and told to the app, every document request judged
@@ -38,6 +38,11 @@ before the load, which for an app routed through a proxy would be a lookup from 
 `routed` argument skips it (the proxy resolves the name and decides what it reaches), and still refuses a loopback or
 private address written in the URL. The embed partition itself is pointed at the app's front when the app's own session is
 (`../route/`).
+
+**A website has an embed partition for each way its pages leave.** A session has one proxy, and one website can be open in a
+tunnel tab and a direct one at once, so the partition is named from the embedding page's way (`../sessions/page-way.ts`), fixed
+when the guest attaches. A tunnel's joins that profile's front (`../route/profile-guests.ts`) before its first guest exists,
+which is what gives every guest the WebRTC policy; its requests wait for that and are refused while it fails.
 
 **`did-attach-webview` learns which app a guest belongs to from the guest's own `session`, not
 from re-reading the embedder's top frame.** `will-attach-webview` picks the guest's partition

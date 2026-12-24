@@ -10,6 +10,7 @@ import type { RoutePace } from '../../protocols/route-pace.js'
 import { StallClock } from '../../protocols/gateways/stall.js'
 import { directLookupSession, lookupSessionFor } from '../route/lookup-session.js'
 import { mainRoutePace } from '../route/main-pace.js'
+import type { ReadWay } from '../route/read-way.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { asOwnRead } from '../../loader/fetch/own-read.js'
 import { ownFetch, ownRequestsTunnelled, signingInToProxies } from '../route/own-requests.js'
@@ -224,12 +225,13 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
 // net.fetch, not Node's fetch: only Chromium's stack honours the resolver rules that send `.eth`
 // and `*.orivon` to the verifier. Imported dynamically, as favicon-fetch.ts's header explains. Redirects
 // are followed because an `ipfs://` address is first served at a path that redirects to its own origin.
-export async function netFetchJson (url: string, origin?: string): Promise<FetchedJson> {
+// `way` is how the page that asks leaves (`orivon.trust`), which the lookup then takes too.
+export async function netFetchJson (url: string, origin?: string, way?: ReadWay): Promise<FetchedJson> {
   const { net } = await import('electron')
   // A routed app's lookup leaves through its route's session; when that cannot be had, it does not leave at all.
   let routed: Awaited<ReturnType<typeof lookupSessionFor>>
   try {
-    routed = origin === undefined ? undefined : await lookupSessionFor(origin)
+    routed = origin === undefined ? undefined : await lookupSessionFor(origin, way)
   } catch {
     return { kind: 'failed', reason: `${url} could not be reached through this app's route.` }
   }

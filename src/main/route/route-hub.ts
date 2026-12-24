@@ -11,7 +11,7 @@ import { fail } from '../../broker/errors.js'
 import { startRouteFront } from './front.js'
 import type { RouteFront } from './front.js'
 import type { RouteStore } from './route-store.js'
-import { tunnelStateOf } from './route-state.js'
+import { isTunnelKind, tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
@@ -176,7 +176,11 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     targetFor,
     providerFor: (key, target) => tracked(key, build(key, target))
   })
-  const routeFor: RouteFor = (key) => routed(key) ? table(identityOf(key)) ?? REFUSING_ROUTE : undefined
+  /** By the page's way (`PageWay`), then by the origin. A page in a tunnel's profile is never answered "no route", whatever its origin's entry says: a tunnel that cannot be had refuses, and so does a way that cannot be told. */
+  const routeFor: RouteFor = (key, way = 'own') => {
+    if (way !== 'own') return (isTunnelKind(way) ? table(profileOrigin(way)) : undefined) ?? REFUSING_ROUTE
+    return routed(key) ? table(identityOf(key)) ?? REFUSING_ROUTE : undefined
+  }
 
   const stopFront = (origin: string): void => {
     const running = fronts.get(origin)

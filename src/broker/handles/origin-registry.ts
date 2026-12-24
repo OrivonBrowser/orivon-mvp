@@ -103,6 +103,11 @@ export class OriginRegistry {
     return total
   }
 
+  /** Every live table, with its origin. */
+  all (): Array<[string, OriginTable]> {
+    return [...this.#tables]
+  }
+
   /** Origins with a live table. Exists so HandleTable's no-allocation rule is testable. */
   size (): number {
     return this.#tables.size

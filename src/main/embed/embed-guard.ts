@@ -9,15 +9,20 @@ import { hashedPartitionName } from '../../broker/grants/origin-hash.js'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
 import { embedAdmissionKind, embedDocumentAllowed } from '../../broker/policy/embed-origin.js'
 import type { Pattern } from '../../contracts/index.js'
+import type { TunnelKind } from '../route/route-state.js'
 
 /**
  * The one session every page `appOrigin` shows runs in: `persist:`, so a
  * shown site keeps the person signed in across restarts, and hashed like
  * the app's own partition (`origin-hash.ts`'s `partitionFor`) but under a
  * different prefix, so it can never coincide with it.
+ *
+ * One for each tunnel a website shows pages through, as the website itself
+ * has a profile for each: a session leaves by one way, and what a shown
+ * site stored on one way would tie it to the other.
  */
-export function embedPartitionFor (appOrigin: string): string {
-  return hashedPartitionName('embed', appOrigin)
+export function embedPartitionFor (appOrigin: string, tunnel?: TunnelKind): string {
+  return hashedPartitionName(tunnel === undefined ? 'embed' : tunnel === 'nym' ? 'e-nym' : 'e-prx', appOrigin)
 }
 
 /** The `<webview>` attributes an app may set that the shell overrides or drops. */

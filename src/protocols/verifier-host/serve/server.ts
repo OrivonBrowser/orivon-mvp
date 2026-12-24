@@ -492,5 +492,6 @@ export function createVerifierServer (registry: ProtocolRegistry, sites: SiteSou
       if (res.headersSent) res.destroy()
       else res.writeHead(500, { 'content-type': 'text/plain' }).end('the verifier failed on this request')
     })
-  })
+    // No site served here has a WebSocket. A page's carries none of the shell's marks, so read as a request it would mount the name on the direct route.
+  }).on('upgrade', (_request, socket) => { socket.destroy() })
 }

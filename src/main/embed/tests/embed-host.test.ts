@@ -51,6 +51,7 @@ const dialogs = vi.hoisted(() => ({ watch: vi.fn() }))
 vi.mock('../../shell/page-dialogs.js', () => ({ watchPageDialogs: dialogs.watch }))
 
 const { installEmbedHost } = await import('../embed-host.js')
+type GuestRoutes = import('../embed-host.js').GuestRoutes
 const { installRelayCallers } = await import('../../route/name-relay/pinned-endpoint.js')
 const { EMBED_EVENT_CHANNEL } = await import('../../channels.js')
 const { embedPartitionFor } = await import('../embed-guard.js')
@@ -93,6 +94,7 @@ function fakeBroker (
 
 const ORIGIN_A = 'https://a.example'
 const ORIGIN_B = 'https://b.example'
+const NO_ROUTE: GuestRoutes = { isRouted: () => false, wayOf: () => 'own', join: async () => {} }
 
 describe('installEmbedHost -- a guest is paired with the app origin its OWN session belongs to', () => {
   // fakeApp is one EventEmitter shared by the whole file (vi.mock runs
@@ -127,6 +129,61 @@ describe('installEmbedHost -- a guest is paired with the app origin its OWN sess
     expect(attach).toHaveBeenCalledTimes(1)
     expect(attach.mock.calls[0]?.[0]).toBe(ORIGIN_A)
     expect(host.ownerOf(42)).toBe(ORIGIN_A)
+  })
+
+  it('shows nothing in a page whose way cannot be told', () => {
+    installEmbedHost(fakeBroker(new Set([ORIGIN_A]), vi.fn()), '/preload/embed.js', { ...NO_ROUTE, wayOf: () => 'unknown' })
+    const embedder = fakeEmbedder(`${ORIGIN_A}/tab`)
+    fakeApp.emit('web-contents-created', {}, embedder)
+    const preventDefault = vi.fn()
+    embedder.emit('will-attach-webview', { preventDefault }, {}, {})
+    expect(preventDefault).toHaveBeenCalled()
+    expect(sessionsByPartition.size).toBe(0)
+  })
+
+  describe('a website that shows pages from a tunnel\'s profile', () => {
+    type Guard = (details: { url: string, resourceType: string }, callback: (answer: { cancel: boolean }) => void) => void
+    const join = vi.fn(async (_tunnel: string, _session: unknown): Promise<void> => {})
+    const guestsOf = (way: 'own' | 'nym' | 'socks5'): { session: FakeSession, ask: (url: string) => Promise<boolean>, headers: () => Record<string, string> } => {
+      installEmbedHost(fakeBroker(new Set([ORIGIN_A]), vi.fn(() => ({ release: vi.fn() }))), '/preload/embed.js', { isRouted: () => false, wayOf: () => way, join })
+      const embedder = fakeEmbedder(`${ORIGIN_A}/tab`)
+      fakeApp.emit('web-contents-created', {}, embedder)
+      embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})
+      const session = sessionsByPartition.get(embedPartitionFor(ORIGIN_A, way === 'own' ? undefined : way)) as FakeSession
+      const guard = session.webRequest.onBeforeRequest.mock.calls.at(-1)?.[0] as Guard
+      const stamp = session.webRequest.onBeforeSendHeaders.mock.calls.at(-1)?.[1] as (details: object, callback: (answer: { requestHeaders: Record<string, string> }) => void) => void
+      return {
+        session,
+        ask: async (url) => await new Promise((resolve) => { guard({ url, resourceType: 'mainFrame' }, ({ cancel }) => { resolve(!cancel) }) }),
+        headers: () => { let sent: Record<string, string> = {}; stamp({ url: 'https://name.eth/', resourceType: 'mainFrame', requestHeaders: { 'X-Orivon-Route': 'socks5' } }, ({ requestHeaders }) => { sent = requestHeaders }); return sent }
+      }
+    }
+    beforeEach(() => { join.mockReset(); join.mockImplementation(async () => {}) })
+
+    it('shows them in a session of that tunnel, pointed before the first of them exists, apart from the one of its direct pages', () => {
+      const { session } = guestsOf('nym')
+      expect(join).toHaveBeenCalledExactlyOnceWith('nym', session)
+      const direct = guestsOf('own').session
+      expect(direct).not.toBe(session)
+      expect(join).toHaveBeenCalledTimes(1)
+    })
+
+    it('looks no name of theirs up on this computer, and has the verifier read a name it serves through that tunnel', async () => {
+      const { session, ask, headers } = guestsOf('nym')
+      expect(await ask('https://named.example/')).toBe(true)
+      expect(session.resolveHost).not.toHaveBeenCalled()
+      expect(session.resolveProxy).not.toHaveBeenCalled()
+      expect(headers()['x-orivon-route']).toBe('nym')
+      expect(Object.keys(headers())).not.toContain('X-Orivon-Route')
+      expect(guestsOf('own').headers()['x-orivon-route']).toBeUndefined()
+    })
+
+    it('loads nothing while the session cannot take the tunnel, and tries again with the next request', async () => {
+      join.mockImplementationOnce(async () => { throw new Error('no front') }).mockImplementationOnce(async () => { throw new Error('still none') })
+      const { ask } = guestsOf('socks5')
+      expect(await ask('https://named.example/')).toBe(false)
+      expect(await ask('https://named.example/')).toBe(true)
+    })
   })
 
   it('answers no for every device on an embed partition, whatever a tab of the same origin was given', () => {
@@ -229,7 +286,7 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
   function attachAndGetSession (appOrigin: string, routed = false): FakeSession {
     const attach = vi.fn((_origin: string, _destroy: () => void) => ({ release: vi.fn() }))
     const broker = fakeBroker(new Set([appOrigin]), attach)
-    installEmbedHost(broker, '/preload/embed.js', () => routed)
+    installEmbedHost(broker, '/preload/embed.js', { ...NO_ROUTE, isRouted: () => routed })
     const embedder = fakeEmbedder(`${appOrigin}/tab`)
     fakeApp.emit('web-contents-created', {}, embedder)
     embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})

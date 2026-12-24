@@ -10,9 +10,11 @@ import { MessageChannelMain } from 'electron'
 import { callerKeyFromSenderFrame, isAttributedSession } from '../../broker/policy/origin.js'
 import type { ControlEvent, PortDeliveryFrame } from '../../broker/transport/relay/port-transport.js'
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { PageWay } from '../route/route-state.js'
 import { CHILD_HOST_PORT_CHANNEL } from '../channels.js'
 import type { ChildHostPool } from './child-host.js'
 import type { PageTracker } from './page-tracker.js'
+import { pagesKey } from './watch-pages.js'
 
 export interface ChildHostRegistry {
   /** One `CHILD_HOST_CONNECT_CHANNEL` request. Silently does nothing for a
@@ -34,10 +36,12 @@ export function createChildHostRegistry (
   pool: ChildHostPool,
   tracker: PageTracker,
   /** `ctx.senderAttributed`, read lazily: the same session check every broker channel applies. */
-  getAttributed: () => ((sender: unknown, origin: string) => boolean) | undefined = () => undefined
+  getAttributed: () => ((sender: unknown, origin: string) => boolean) | undefined = () => undefined,
+  /** How the page that asks leaves, which its children then do too: `unknown` gets it no host (../sessions/page-way.ts's `wayForWork`). */
+  wayOf: (sender: unknown, origin: string) => PageWay = () => 'own'
 ): ChildHostRegistry {
-  /** Origins with a live `tracker.onceEmpty` subscription -- at most one per
-   * origin at a time, so two connect() calls for the same origin before its
+  /** Pages keys (./watch-pages.ts) with a live `tracker.onceEmpty`
+   * subscription -- at most one per key at a time, so two connect() calls for the same origin before its
    * host exists yet do not double-subscribe. Cleared when the subscription
    * fires (the origin's last page just closed, so its host is already being
    * closed too) or the origin's host is closed directly by `closeAll`, so a
@@ -58,12 +62,13 @@ export function createChildHostRegistry (
    * way. */
   const connecting = new WeakSet<object>()
 
-  function watchForEmpty (origin: string): void {
-    if (watching.has(origin)) return
-    watching.add(origin)
-    tracker.onceEmpty(origin, () => {
-      watching.delete(origin)
-      void pool.close(origin).catch((error: unknown) => { console.error('[children] closing the child processes of an origin failed:', error) })
+  function watchForEmpty (origin: string, way: PageWay): void {
+    const pages = pagesKey(origin, way)
+    if (watching.has(pages)) return
+    watching.add(pages)
+    tracker.onceEmpty(pages, () => {
+      watching.delete(pages)
+      void pool.close(origin, way).catch((error: unknown) => { console.error('[children] closing the child processes of an origin failed:', error) })
     })
   }
 
@@ -89,6 +94,8 @@ export function createChildHostRegistry (
       refuse(event.senderFrame)
       return
     }
+    const way = wayOf(event.sender, origin)
+    if (way === 'unknown') { refuse(event.senderFrame); return }
 
     const frame = event.senderFrame
     if (frame !== null) {
@@ -99,10 +106,10 @@ export function createChildHostRegistry (
     }
 
     try {
-      watchForEmpty(origin)
+      watchForEmpty(origin, way)
       let host: Awaited<ReturnType<typeof pool.getOrCreate>>
       try {
-        host = await pool.getOrCreate(origin)
+        host = await pool.getOrCreate(origin, way)
       } catch (error) {
         refuse(event.senderFrame)
         throw error

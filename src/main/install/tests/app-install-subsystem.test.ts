@@ -14,12 +14,14 @@ vi.mock('electron', () => ({
 
 const { appInstallSubsystem, fetchGrantManifest, readCapped } = await import('../app-install-subsystem.js')
 const { OWN_READ_HEADER } = await import('../../../loader/fetch/content-root.js')
-const { createSubsystemContext, publishBroker, publishLoader } = await import('../../registry.js')
+const { createSubsystemContext, publishBroker, publishLoader, publishScoreVerdictFor } = await import('../../registry.js')
 const { stubBroker } = await import('../../../broker/transport/tests/ipc.test-helpers.js')
 
 import type { App } from 'electron'
 import type { Broker } from '../../../broker/broker-contracts.js'
-import type { Loader } from '../../../loader/index.js'
+import type { Loader, LoadUpdateAvailable } from '../../../loader/index.js'
+
+const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 
 const fakeApp = { getPath: () => '/nonexistent/orivon-test-profile' } as unknown as App
 const fakeLoader: Loader = {
@@ -62,6 +64,20 @@ describe('appInstallSubsystem', () => {
     await appInstallSubsystem.afterReady?.(ctx)
 
     expect(ctx.installApp).toBeTypeOf('function')
+  })
+
+  it('asks the Web3 Score of an app\'s update with the origin of the app, whose way the question then takes', async () => {
+    const ctx = createSubsystemContext(fakeApp)
+    publishBroker(ctx, stubBroker([]) as unknown as Broker)
+    publishLoader(ctx, fakeLoader)
+    const asked = vi.fn(async () => ({ status: 'off' as const }))
+    publishScoreVerdictFor(ctx, asked)
+    await appInstallSubsystem.afterReady?.(ctx)
+
+    const update = { outcome: 'update-available', canonicalOrigin: 'https://kept.eth', fromCid: CID, toCid: CID, manifest: {}, pointersVerified: true }
+    // The stand-in broker answers nothing else, so the offer itself is not made.
+    await ctx.appUpdates?.offered(update as unknown as LoadUpdateAvailable).catch(() => {})
+    expect(asked).toHaveBeenCalledExactlyOnceWith(`cid:${CID}`, undefined, 'https://kept.eth')
   })
 
   it('answers a hint from a local file with a refusal while no record of local files exists, and never with an install', async () => {

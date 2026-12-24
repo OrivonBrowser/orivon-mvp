@@ -139,7 +139,7 @@ export interface SubsystemContext {
    * settings and network stack. Published in `main/index.ts` once the shell exists, so a reader treats `undefined` as
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
    */
-  readonly websiteScore: ((origin: string, address: string) => Promise<WebsiteScore>) | undefined
+  readonly websiteScore: ((origin: string, address: string, way?: string) => Promise<WebsiteScore>) | undefined
   /**
    * What an app's `orivon.app.onOpenUrl`, `requestSchemeHandler` and `isSchemeHandler` reach (d-0596): the routing of a
    * link scheme to an app, built with the shell. Published in `main/index.ts`, so a reader treats `undefined` as
@@ -196,8 +196,8 @@ export interface SubsystemContext {
    * routine early in startup and reads it at the moment of use.
    */
   readonly openTabs: OpenTabs | undefined
-  /** The chosen Web3 Score provider's verdict on a page identifier (`./browsing/score-provider-client.ts`), published with `openTabs`. */
-  readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>) | undefined
+  /** The chosen Web3 Score provider's verdict on a page identifier (`./browsing/score-provider-client.ts`), asked by the way of the website at `origin`; published with `openTabs`. */
+  readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>) | undefined
 }
 
 export interface OpenTabs {
@@ -217,7 +217,7 @@ const windowForSenderSlot = createPublishedSlot<(sender: WebContents) => BaseWin
 
 const appUpdatesSlot = createPublishedSlot<AppUpdates>('appUpdates', 'a second one could close over a different Broker or Loader and offer updates the first never heard of')
 const openTabsSlot = createPublishedSlot<OpenTabs>('openTabs', 'a second one could disagree about which tabs are open')
-const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>>('scoreVerdictFor', 'a second one could ask a different provider than the one the person chose')
+const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>>('scoreVerdictFor', 'a second one could ask a different provider than the one the person chose')
 
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
@@ -272,7 +272,7 @@ class SubsystemContextImpl implements SubsystemContext {
     return openTabsSlot.get(this)
   }
 
-  get scoreVerdictFor (): ((id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>) | undefined {
+  get scoreVerdictFor (): ((id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>) | undefined {
     return scoreVerdictForSlot.get(this)
   }
 
@@ -359,7 +359,7 @@ export function publishOpenTabs (ctx: SubsystemContext, openTabs: OpenTabs): voi
 }
 
 /** The one sanctioned way to set `ctx.scoreVerdictFor` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>): void {
+export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>): void {
   scoreVerdictForSlot.publish(ctx, verdictFor)
 }
 

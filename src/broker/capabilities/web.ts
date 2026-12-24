@@ -26,10 +26,12 @@ import { LIMITS } from '../../contracts/index.js'
 import { fail, isOrivonErrorLike } from '../errors.js'
 import { isExactWebContextOrigin } from '../policy/web-context-origin.js'
 import { webContextResultRejection } from '../policy/web-context-result.js'
+import { sameWay } from './net-reroute.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { DestroyResource } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
+import type { CallWay } from '../route/provider.js'
 
 export interface WebCapabilityOptions {
   readonly deps: CreateBrokerOptions
@@ -101,6 +103,8 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
   // origin opened it -- can find its way back to a `handleTable.fail` call.
   // Populated and cleared in lockstep with `hostIdByHandle` below.
   const handleByHostId = new Map<string, { readonly handleId: string, readonly key: string }>()
+  /** The way of the page that opened each context, by handle id: what its requests leave by, whoever scripts it. */
+  const wayByHandle = new Map<string, CallWay | undefined>()
   const idleTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const busy = new Set<string>()
 
@@ -145,7 +149,8 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
 
   async function openContext (
     origin: string,
-    opts: { origin: string, width?: number, height?: number }
+    opts: { origin: string, width?: number, height?: number },
+    way?: CallWay
   ): Promise<{ id: string, origin: string }> {
     const key = canonical(origin)
 
@@ -172,6 +177,9 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
     const width = clampDimension(opts.width, DEFAULT_WIDTH)
     const height = clampDimension(opts.height, DEFAULT_HEIGHT)
 
+    // A context makes requests for as long as it lives, so it ends with the route it was opened on, whatever replaces that.
+    const stillRouted = sameWay(deps.routeFor, { key, way, route: deps.routeFor?.(key, way), endsWithRoute: true })
+
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       if (signal.aborted) throw fail('revoked', 'the grant authorising this context was withdrawn')
 
@@ -183,7 +191,7 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
       // cancelled by a timeout (withWebContextTimeout's own doc), so the
       // host can still hand back a real context after the caller has
       // already given up on it.
-      const openPromise = host.open(key, opts.origin, { width, height })
+      const openPromise = host.open(key, opts.origin, { width, height }, way)
       let hostId: string
       try {
         hostId = await withWebContextTimeout(openPromise, LIMITS.webContextEvaluateMs)
@@ -205,12 +213,17 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
         await host.close(hostId).catch(() => {})
         throw fail('revoked', 'the grant authorising this context was withdrawn')
       }
+      if (!stillRouted()) {
+        await host.close(hostId).catch(() => {})
+        throw fail('revoked', 'the way this origin reaches the network changed while the context was being opened')
+      }
 
       let entryId: string | undefined
       const destroy: DestroyResource = async () => {
         if (entryId !== undefined) {
           clearIdle(entryId)
           hostIdByHandle.delete(entryId)
+          wayByHandle.delete(entryId)
           busy.delete(entryId)
         }
         handleByHostId.delete(hostId)
@@ -226,10 +239,12 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
         origin: key,
         kind: 'webContext',
         authorisedBy: { by: 'grant', grantId: current.id },
-        destroy
+        destroy,
+        stillRouted
       })
       entryId = entry.id
       hostIdByHandle.set(entry.id, hostId)
+      wayByHandle.set(entry.id, way)
       handleByHostId.set(hostId, { handleId: entry.id, key })
       scheduleIdle(key, entry.id)
 
@@ -237,13 +252,15 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
     })
   }
 
-  async function evaluate (origin: string, opts: { id: string, script: string, timeoutMs?: number }): Promise<unknown> {
+  async function evaluate (origin: string, opts: { id: string, script: string, timeoutMs?: number }, way?: CallWay): Promise<unknown> {
     const key = canonical(origin)
 
     // T11c's ownership re-check -- throws 'denied'/'closed' for an id this
     // origin does not currently hold, the SAME check every other handle-
     // scoped operation in this codebase runs before touching anything else.
     handleTable.lookup(key, opts.id)
+    // A context's requests leave as the page that opened it does, so a page that leaves another way may not have it make any.
+    if (wayByHandle.get(opts.id) !== way) throw fail('denied', 'this context was opened by a page that reaches the network another way')
 
     if (host === undefined) throw fail('internal', 'no web-context host is wired in for this build')
     const deadlineMs = evaluateDeadline(opts.timeoutMs)

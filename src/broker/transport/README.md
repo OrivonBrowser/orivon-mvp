@@ -57,6 +57,9 @@ re-exports it.
 sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
 broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
 
+**A web context ends with the page that opened it** ([`page-lifetime.ts`](page-lifetime.ts)). It is addressed by id, so no port
+dies with the page; left to the idle timer it would go on sending by that page's way while another tab shows the website.
+
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 
 **Folder wording is owner-approved verbatim** (`d-0032`, 2026-09-16): three drafts were proposed,

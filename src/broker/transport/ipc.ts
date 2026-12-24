@@ -31,6 +31,9 @@ import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
 import { dnsResolveOptions } from '../../main/privacy/dns-ask.js'
+import { wayOfPage } from '../../main/sessions/page-way.js'
+import { tabKindShowing } from '../../main/route/tab-tunnel.js'
+import type { CallWay } from '../route/provider.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
@@ -99,12 +102,13 @@ async function dispatch (
   fsTransport: FsTransport | undefined,
   abandoned: AbortSignal,
   dialAbandoned: AbortSignal | undefined,
+  way: CallWay | undefined,
   windowForSender?: (sender: unknown) => unknown
 ): Promise<unknown> {
   if (!isControlMethod(method)) throw fail('invalid', `unknown control method: ${method}`)
 
   // Every `net.*` call has one dispatcher, which routes each of its own exhaustively.
-  if (isNetControlMethod(method)) return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
+  if (isNetControlMethod(method)) return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned, way)
   switch (method) {
     case 'app.manifest':
     case 'app.grants':
@@ -162,13 +166,13 @@ async function dispatch (
     case 'web.close':
     case 'web.awaitClose':
     case 'web.setEmbedScript':
-      return await dispatchWeb(broker, origin, method, payload)
+      return await dispatchWeb(broker, origin, method, payload, event.sender, way)
     case 'secrets.available':
     case 'secrets.encrypt':
     case 'secrets.decrypt':
       return await dispatchSecrets(broker, origin, method, payload)
     case 'trust.websiteScore':
-      return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
+      return await dispatchTrust(broker, origin, method, payload, requestGrantCtx, way)
     default: {
       // Exhaustiveness check: if ControlMethod (ipc-validation.ts) ever
       // gains a member no case above names, `method` is not assignable to
@@ -241,6 +245,9 @@ async function withTimeout<T> (work: (abandoned: AbortSignal) => Promise<T>, tim
  * `windowForSender`, when supplied, resolves a tab's window for
  * `dispatch()`'s `app.requestGrant` case alone; omitted, that dialog shows
  * unparented, the same optionality `attributed` already has.
+ *
+ * `wayOf`, when supplied, names how the calling page leaves (`../route/provider.ts`'s
+ * `CallWay`). Asked before anything here waits: the page may be gone by the time the call has its turn.
  */
 export async function handleControlRequest (
   broker: Broker,
@@ -251,7 +258,8 @@ export async function handleControlRequest (
   requestGrantCtx?: ControlCtx,
   fsTransport?: FsTransport,
   attributed?: (sender: unknown, origin: string) => boolean,
-  windowForSender?: (sender: unknown) => unknown
+  windowForSender?: (sender: unknown) => unknown,
+  wayOf?: (sender: unknown, origin: string) => CallWay
 ): Promise<ResponseEnvelope<unknown>> {
   // The envelope itself is untrusted, not just its payload. Reading
   // `envelope.id` off a null or non-object value throws a TypeError straight
@@ -277,6 +285,7 @@ export async function handleControlRequest (
   if (attributed !== undefined && !isAttributedSession(event.senderFrame, event.sender, origin, attributed)) {
     return { id: envelope.id, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
+  const way = wayOf?.(event.sender, origin)
 
   // A dial is findable by its request id from here on, even while the limiter below holds it, so a cancel sent
   // right behind it always finds it (ADR-0071).
@@ -296,7 +305,7 @@ export async function handleControlRequest (
           async () => {
             // The wait in line can outlast the page, whose files were closed when it went: nothing would close one opened now (./DESIGN.md).
             if (envelope.method === 'fs.open' && callerKeyFromSenderFrame(event.senderFrame) !== origin) throw fail('closed', 'the page that asked has gone')
-            return await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender)
+            return await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, way, windowForSender)
           }),
         envelope.timeoutMs
       )
@@ -326,10 +335,11 @@ export function registerBrokerIpc (
   requestGrantCtx?: ControlCtx,
   fsTransport?: FsTransport,
   attributed?: (sender: unknown, origin: string) => boolean,
-  windowForSender?: (sender: unknown) => unknown
+  windowForSender?: (sender: unknown) => unknown,
+  wayOf?: (sender: unknown, origin: string) => CallWay
 ): void {
   ipc.handle(CONTROL_CHANNEL, async (event, envelope) =>
-    await handleControlRequest(broker, event, envelope, transport, limiter, requestGrantCtx, fsTransport, attributed, windowForSender))
+    await handleControlRequest(broker, event, envelope, transport, limiter, requestGrantCtx, fsTransport, attributed, windowForSender, wayOf))
 }
 
 /**
@@ -388,6 +398,7 @@ export const brokerIpcSubsystem: Subsystem = {
       listen: listenTcp,
       listenSecure: listenSecureTcp,
       interfaces: () => networkInterfaces(),
+      tunnelledByTab: (origin) => tabKindShowing(origin) !== undefined,
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
       dns: dnsResolveOptions(net),
@@ -455,7 +466,7 @@ export const brokerIpcSubsystem: Subsystem = {
     // `ctx` itself, not a captured `ctx.requestGrant` -- see RequestGrantCtx's own doc (ipc-validation.ts) for why.
     // A lazy read of `ctx.windowForSender`, same reason `webContextHost` above is a thunk:
     // it publishes only once the shell exists, well after this runs.
-    registerBrokerIpc(ipcMain, broker, transport, limiter, ctx, fsTransport, ctx.senderAttributed, (sender) => ctx.windowForSender?.(sender as WebContents))
+    registerBrokerIpc(ipcMain, broker, transport, limiter, ctx, fsTransport, ctx.senderAttributed, (sender) => ctx.windowForSender?.(sender as WebContents), (sender, origin) => wayOfPage(sender as WebContents, origin))
 
     // ./sync-fs-policy.ts's createSyncFsPolicy calls straight through to
     // broker.fs.confineSync -- ADR-0016's synchronous grant-check/

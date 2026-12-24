@@ -5,6 +5,7 @@
 // a tunnel choice wins over an `off` entry and over the other tunnel, and a `direct` choice wins only over a website with
 // no tunnel of its own, so a tab is never less tunnelled than a promise made for a website (ADR-0101).
 
+import { wayOfRead } from './read-way.js'
 import { canTunnel } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 import { isTunnelKind } from './route-state.js'
@@ -82,7 +83,7 @@ export function choiceForSwitch (kind: TunnelKind | null, everywhere: boolean): 
 export interface TabTunnelSource {
   /** The choice of the tab whose page is the web contents `webContentsId`; undefined for a tab with none and for a contents that is no tab. */
   readonly choiceOfContents: (webContentsId: number) => TabTunnelChoice | undefined
-  /** The tunnel a tab with a tunnel choice goes through, when one shows, or is loading, a page at `origin`. */
+  /** The tunnel a tab with a tunnel choice goes through, when one shows, or is loading, a page at `origin`; else the one the website was last opened through in this run, when it was not opened without one since. */
   readonly kindShowing: (origin: string) => TunnelKind | undefined
 }
 
@@ -98,7 +99,12 @@ export function tabChoiceOfContents (webContentsId: number): TabTunnelChoice | u
   return source?.choiceOfContents(webContentsId)
 }
 
-/** The tunnel a tab with a tunnel choice sends the website at `origin` through, while one shows or loads it. */
+/**
+ * The tunnel the requests Orivon makes about the website at `origin` leave by: that of the page the read is made for (`./read-way.ts`), else a tab's that shows or loads it, else the one it was last opened through
+ * (`TabTunnelSource`). Never what a page's own calls ask: those go by the page's session (`../sessions/page-way.ts`).
+ */
 export function tabKindShowing (origin: string): TunnelKind | undefined {
-  return source?.kindShowing(origin)
+  const way = wayOfRead(origin)
+  if (way === undefined) return source?.kindShowing(origin)
+  return way === 'own' ? undefined : way
 }

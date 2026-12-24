@@ -21,6 +21,7 @@ import type { PendingOperation } from './handle-store.js'
 import { aliasesOf, replaceGrantIn } from './grant-replacement.js'
 import { queueFull, releaseSlot, tryTakeSlot, waitForSlot } from './in-flight.js'
 import { throwIfAbandoned, watchAbandon } from './abandon.js'
+import { releaseUnregistered } from './unregistered.js'
 import type {
   AcquireDerivedRequest,
   AcquireRequest,
@@ -59,9 +60,9 @@ export class HandleTable {
       const table = this.#table(origin)
       table.assertAcquirable(request.authorisedBy)
       table.assertCapacity(request.kind, request.socketLimit, this.#registry.fileBound(origin))
-      return table.insert(origin, request.kind, request.authorisedBy, null, request.destroy, request.stillCovered)
+      return table.insert(origin, request.kind, request.authorisedBy, null, request.destroy, request.stillCovered, request.stillRouted)
     } catch (error) {
-      this.#releaseUnregistered(request.origin, request.destroy)
+      releaseUnregistered(request.origin, request.destroy, this.#onFault)
       throw error
     }
   }
@@ -98,7 +99,7 @@ export class HandleTable {
       parent.children.add(entry.id)
       return entry
     } catch (error) {
-      this.#releaseUnregistered(request.origin, request.destroy)
+      releaseUnregistered(request.origin, request.destroy, this.#onFault)
       throw error
     }
   }
@@ -423,6 +424,21 @@ export class HandleTable {
     this.#registry.deleteIfCurrent(key, existing)
   }
 
+  /**
+   * Closes every handle opened on a route its call would no longer take (`AcquireRequest.stillRouted`), with what is
+   * derived from it. The grants stand: the app opens its sockets again and they take the new route.
+   */
+  async dropRerouted (): Promise<void> {
+    const teardowns: Array<Promise<void>> = []
+    for (const [key, table] of this.#registry.all()) {
+      for (const record of Array.from(table.handles.values())) {
+        if (table.handles.has(record.entry.id) && record.stillRouted?.() === false) teardowns.push(table.closeTree(record, 'sessionEnded', this.#onFault))
+      }
+      this.#reap(key, table)
+    }
+    await Promise.all(teardowns)
+  }
+
   /** What the origin currently holds. Drives the permissions UI. */
   counts (origin: string): OriginCounts {
     const existing = this.#registry.existing(this.#key(origin))
@@ -456,23 +472,5 @@ export class HandleTable {
   /** Drops `key`'s table once it holds nothing at all. See ./origin-registry.ts's `reap`. */
   #reap (key: string, table: OriginTable): void {
     this.#registry.reap(key, table)
-  }
-
-  /**
-   * Releases a resource whose registration was refused. Never throws over the
-   * error that caused the refusal -- that error is the one the caller needs.
-   *
-   * 'failed', not 'closed': the handle never existed, so there is no wire
-   * effect to produce. Only the descriptor needs freeing.
-   */
-  #releaseUnregistered (origin: string, destroy: DestroyResource): void {
-    try {
-      const result = destroy('failed')
-      if (result instanceof Promise) {
-        void result.catch((error: unknown) => { this.#onFault({ origin, handleId: null, error }) })
-      }
-    } catch (error) {
-      this.#onFault({ origin, handleId: null, error })
-    }
   }
 }

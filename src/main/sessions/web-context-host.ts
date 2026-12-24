@@ -20,6 +20,7 @@ import { originHash } from '../../broker/grants/origin-hash.js'
 import { reachOnlyHandlerFor } from '../../loader/electron/serve.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
 import type { Broker, WebContextHost } from '../../broker/broker-contracts.js'
+import type { CallWay } from '../../broker/route/provider.js'
 
 const EMPTY_DOCUMENT = 'data:text/html,<!DOCTYPE html><html><head><title></title></head><body></body></html>'
 
@@ -180,7 +181,7 @@ export function createWebContextHost (getBroker: () => Broker): WebContextHost {
    * precedent), and `will-download` is a plain EventEmitter listener that
    * would otherwise accumulate one per reuse of this slot's session.
    */
-  async function configureSession (contextSession: Session, opener: string, origin: string): Promise<void> {
+  async function configureSession (contextSession: Session, opener: string, origin: string, way: CallWay | undefined): Promise<void> {
     // NOT redundant with permission-gate.ts, which allows several
     // permissions browser-wide and asks the person for two more (its
     // README has the list): these lines are the only thing keeping all
@@ -210,7 +211,7 @@ export function createWebContextHost (getBroker: () => Broker): WebContextHost {
     // from the context's very first moment, not raced against it.
     await contextSession.setProxy({ mode: 'fixed_servers', proxyRules: WEBRTC_ESCAPE_PROXY })
 
-    const reach = withContextCors(reachOnlyHandlerFor(getBroker(), opener), origin)
+    const reach = withContextCors(reachOnlyHandlerFor(getBroker(), opener, way), origin)
     if (contextSession.protocol.isProtocolHandled('https')) contextSession.protocol.unhandle('https')
     contextSession.protocol.handle('https', reach)
     if (contextSession.protocol.isProtocolHandled('http')) contextSession.protocol.unhandle('http')
@@ -244,14 +245,14 @@ export function createWebContextHost (getBroker: () => Broker): WebContextHost {
     goneListeners.forEach((listener) => { listener(id, platformCode) })
   }
 
-  async function open (opener: string, origin: string, size: { width: number, height: number }): Promise<string> {
+  async function open (opener: string, origin: string, size: { width: number, height: number }, way?: CallWay): Promise<string> {
     const slot = allocateSlot(opener)
     const contextSession = electronSession.fromPartition(partitionName(opener, slot), { cache: false })
     // Its proxy is the discard port set below, which confines it harder than the tunnel's front would: the shared identity leaves it alone.
     markOwnProxy(contextSession)
     let webContents: WebContents | undefined
     try {
-      await configureSession(contextSession, opener, origin)
+      await configureSession(contextSession, opener, origin, way)
 
       const view = new WebContentsView({
         webPreferences: {

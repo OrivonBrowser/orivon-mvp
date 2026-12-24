@@ -462,6 +462,10 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     await handleTable.dropOrigin(canonical(origin))
   }
 
+  async function dropRerouted (): Promise<void> {
+    await handleTable.dropRerouted()
+  }
+
   const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, grantsChanged })
   return {
     app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
@@ -485,6 +489,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     revokePersisted,
     revokeUserSelectedPath,
     onGrantsChanged: grantsChanged.onChange,
-    dropOrigin
+    dropOrigin,
+    dropRerouted
   }
 }

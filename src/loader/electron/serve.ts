@@ -42,6 +42,7 @@ import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
 import { reachRouteOf } from './reach-route.js'
+import type { CallWay } from '../../broker/route/provider.js'
 import { clearFullCheckMark, deferTreeVerification, forgetDeferredVerification } from './deferred-verification.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import { createReachSlotPool } from '../reach/slots.js'
@@ -224,13 +225,13 @@ export async function liveCspHeaderFor (broker: Broker, origin: string, options:
  * A granted host is still refused while a system proxy applies and the app is not routed: this path dials with
  * Node, which never sees the proxy (T20). The question is the broker's own, the one `orivon.net` asks.
  */
-function authoriseReachFor (broker: Broker, origin: string): AuthoriseReach {
+function authoriseReachFor (broker: Broker, origin: string, way?: CallWay): AuthoriseReach {
   return async (host, port) => {
     try {
       const grants = await broker.app.grants(origin)
       const patterns = grants.find((grant) => grant.capability === 'https.connect')?.patterns ?? []
       const decision = checkConnectSecure(patterns, host, port)
-      if (decision.allowed && await broker.app.reachBypassesProxy(origin, host, port)) return { allowed: false, code: 'denied', reason: 'system-proxy' }
+      if (decision.allowed && await broker.app.reachBypassesProxy(origin, host, port, way)) return { allowed: false, code: 'denied', reason: 'system-proxy' }
       return decision
     } catch {
       return { allowed: false, code: 'denied', reason: 'not-declared' }
@@ -254,10 +255,12 @@ function authoriseReachFor (broker: Broker, origin: string): AuthoriseReach {
  * `src/main/web-context-host.ts` is the one caller -- it wraps this in the
  * CORS headers a context's own origin needs (this file's own job stops at
  * the reach decision, not the response shape a context's fetch() expects).
+ *
+ * `way` is how the page it works for leaves (`route/provider.ts`'s `CallWay`): every request goes the same way.
  */
-export function reachOnlyHandlerFor (broker: Broker, opener: string): (request: Request) => Promise<Response> {
-  const authoriseReach = authoriseReachFor(broker, opener)
-  const reachDial = nodeReachDial({ routeProvider: reachRouteOf(opener) })
+export function reachOnlyHandlerFor (broker: Broker, opener: string, way?: CallWay): (request: Request) => Promise<Response> {
+  const authoriseReach = authoriseReachFor(broker, opener, way)
+  const reachDial = nodeReachDial({ routeProvider: reachRouteOf(opener, way) })
   const { reserve, release } = reachSlotsFor(broker, opener)
   const options = { redirects: createRedirectChains() }
   return async (request: Request): Promise<Response> =>

@@ -6,8 +6,26 @@
 
 import type { Session } from 'electron'
 import type { AnswerChallenge, ProxyChallenge } from '../../loader/electron/request-fetch.js'
+import { wayOfRead } from './read-way.js'
+import type { ReadWay } from './read-way.js'
+import type { TunnelKind } from './route-state.js'
 
-type LookupSessionSource = (origin: string) => Promise<Session | undefined>
+type LookupSessionSource = (origin: string, way?: ReadWay) => Promise<Session | undefined>
+
+/** The three places a lookup's session is looked for (`lookupSessionsOver`). */
+interface LookupSessions {
+  /** The session of the profile of `kind`, or of the tunnel tabs show `origin` through when none is said; undefined for none. */
+  readonly inTunnel: (origin: string, kind?: TunnelKind) => Session | undefined
+  /** The session of the route `origin` has of its own. */
+  readonly routed: (origin: string) => Promise<Session | undefined>
+  /** The temporary routed session that shows `origin`. */
+  readonly temporary: (origin: string) => Session | undefined
+}
+
+/** A site a tab with a tunnel choice shows is looked up about through that tunnel's profile, ahead of the site's own entry: the page leaves by it. What a page in no tunnel asks (`own`) has the site's own route and no other tab's. */
+export function lookupSessionsOver ({ inTunnel, routed, temporary }: LookupSessions): LookupSessionSource {
+  return async (origin, way) => way === 'own' ? await routed(origin) : inTunnel(origin, way) ?? await routed(origin) ?? temporary(origin)
+}
 
 let source: LookupSessionSource | undefined
 
@@ -16,9 +34,12 @@ export function setLookupSessionSource (next: LookupSessionSource): void {
   source = next
 }
 
-/** The session to ask through for a lookup about `origin`'s app, or about a site a temporary routed tab shows: undefined when neither is routed and the lookup goes the ordinary way. A rejection means the app is routed and its route could not be set up, and the lookup does not happen. */
-export async function lookupSessionFor (origin: string): Promise<Session | undefined> {
-  return await source?.(origin)
+/** The session to ask through for a lookup about `origin`'s app, or about a site a temporary routed tab shows: undefined when neither is routed and the lookup goes the ordinary way. A rejection means the app is routed and its route could not be set up, and the lookup does not happen. `asked` is how the page that asks leaves, when a page does: by a tunnel or by the site's own way, whatever tabs show. */
+export async function lookupSessionFor (origin: string, asked?: ReadWay): Promise<Session | undefined> {
+  const way = asked ?? wayOfRead(origin)
+  // Before the routes run nothing can carry it.
+  if (source === undefined && way !== undefined && way !== 'own') throw new Error('the tunnel is not available yet')
+  return await source?.(origin, way)
 }
 
 /** What a proxy challenge from an app's front is answered with, or undefined when the challenge is not from one. */

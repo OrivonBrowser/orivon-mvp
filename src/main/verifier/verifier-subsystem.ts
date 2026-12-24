@@ -18,6 +18,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
+import { tabKindShowing } from '../route/tab-tunnel.js'
 import { contentAddressOf } from './content-address.js'
 import { checkCertificates, installListeningGate } from './session-checks.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
@@ -244,9 +245,9 @@ async function hostConfig (): Promise<HostConfig> {
   }
 }
 
-/** The tunnel of the profile the website at `origin` lives in, if any: its name is then proved, and its files read, only through that tunnel. */
+/** The tunnel a tab opened the website at `origin` through, else that of the profile it lives in, if any: its name is then proved, and its files read, only through that tunnel. */
 function routeOf (origin: string): { readonly route?: TunnelRoute } {
-  const profile = routesOf()?.hub.profileFor(origin) ?? 'direct'
+  const profile = tabKindShowing(origin) ?? routesOf()?.hub.profileFor(origin) ?? 'direct'
   return profile === 'direct' ? {} : { route: profile }
 }
 
@@ -280,9 +281,8 @@ export async function verifierNameEvidence (origin: string, pin: PinRecord | nul
  * any origin no protocol serves, and a throw when its name cannot be
  * verified now.
  *
- * Mounted in `partition` when given, the origin's own otherwise (the one a tab
- * opening it uses). A caller that is not that origin passes a partition of its
- * own, so what it asks never warms a name for anyone else (A256). `latest` asks the name itself, not what a mounted site holds.
+ * Mounted in `partition` when given, the origin's own otherwise (the one a tab opening it uses). A caller that is not
+ * that origin passes a partition of its own, so what it asks never warms a name for anyone else (A256). `latest` asks the name itself, not what a mounted site holds.
  */
 export async function verifierContentAddress (origin: string, partition?: string, latest = false): Promise<ContentAddress | undefined> {
   if (!servedByVerifier(origin)) return undefined

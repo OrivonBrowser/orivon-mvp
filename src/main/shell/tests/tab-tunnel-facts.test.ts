@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { browserTunnelTabs, kindShowing, noteTabVisit, tabChoiceCounts, tabsWithChoice } from '../tab-tunnel-facts.js'
+import { browserTunnelTabs, createOpenedThrough, kindShowing, noteTabVisit, tabChoiceCounts, tabsWithChoice, tunnelOfAsking } from '../tab-tunnel-facts.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
 
 const SITE = 'https://news.example'
@@ -92,6 +92,22 @@ describe('what the routes ask of the tabs', () => {
     expect([...tabsWithChoice(windows)]).toEqual([{ choice: 'nym', url: `${SITE}/a`, inflightUrl: undefined }, { choice: 'direct', url: '', inflightUrl: `${SITE}/c` }])
   })
 
+  it('has Orivon ask about a website through the tunnel it was last opened through, until only a page with a way of its own shows it', () => {
+    const wayOf = () => 'own' as const
+    const plain = windowsWith({ id: 'a', url: `${SITE}/a` })
+    expect(tunnelOfAsking(plain, SITE, { showing: undefined, openedThrough: 'nym', wayOf }), 'its direct page still shows after the tunnel\'s tab closed').toBeUndefined()
+    expect(tunnelOfAsking(plain, SITE, { showing: 'nym', openedThrough: 'nym', wayOf }), 'the tunnel\'s tab is still there').toBe('nym')
+    expect(tunnelOfAsking(plain, 'https://other.example', { showing: undefined, openedThrough: 'nym', wayOf }), 'no page shows it').toBe('nym')
+    expect(tunnelOfAsking(plain, SITE, { showing: undefined, openedThrough: 'nym', wayOf: () => 'unknown' }), 'a page whose way cannot be told is no direct one').toBe('nym')
+    expect(tunnelOfAsking(windowsWith(), SITE, { showing: undefined, openedThrough: undefined, wayOf })).toBeUndefined()
+  })
+
+  it('walks no page for a website no tunnel opened', () => {
+    const all = vi.fn(() => [])
+    expect(tunnelOfAsking({ all }, SITE, { showing: undefined, openedThrough: undefined, wayOf: () => 'own' })).toBeUndefined()
+    expect(all).not.toHaveBeenCalled()
+  })
+
   it('counts the choices, as numbers and nothing else', () => {
     const windows = windowsWith({ id: 'a', choice: 'nym' }, { id: 'b', choice: 'nym' }, { id: 'c', choice: 'socks5' }, { id: 'd' })
     expect(tabChoiceCounts(windows)).toEqual({ nym: 2, socks5: 1, direct: 0 })
@@ -146,5 +162,22 @@ describe('the tabs the browser-wide prompt lists', () => {
     expect(long?.title.length).toBeLessThanOrEqual(300)
     expect(browserTunnelTabs(windowsWith([{ id: 'a', title: 'plain' }]))).toEqual([])
     expect(browserTunnelTabs({ all: () => [] })).toEqual([])
+  })
+})
+
+describe('createOpenedThrough', () => {
+  it('holds the tunnel a website was last opened through, after its tab is gone, until it is opened with none', () => {
+    const { opened, tunnelOf } = createOpenedThrough()
+    expect(tunnelOf(SITE)).toBeUndefined()
+    opened(SITE, 'nym')
+    opened('https://other.example', 'own')
+    expect(tunnelOf(SITE)).toBe('nym')
+    opened(SITE, 'socks5')
+    expect(tunnelOf(SITE)).toBe('socks5')
+    // A page of the shell, or in a session that says nothing, tells nothing.
+    opened(SITE, 'unknown')
+    expect(tunnelOf(SITE)).toBe('socks5')
+    opened(SITE, 'own')
+    expect(tunnelOf(SITE)).toBeUndefined()
   })
 })

@@ -22,6 +22,12 @@ the proxy's to choose, so what a name that points into the local network reaches
 decision. The paths are in
 [`../capabilities/`](../capabilities/); the broker option is `CreateBrokerOptions.routeFor`.
 
+**Which route a call takes** depends on the page that makes it as well as on its origin: main names the way of the page
+(`CallWay`, an opaque word here), the transport reads it when the call arrives, and `routeFor(key, way)` answers for both.
+What the call opens keeps its way: each datagram asks again with it, and
+[`../capabilities/net-reroute.ts`](../capabilities/net-reroute.ts) says when the route of that way has changed under a
+socket, which `HandleTable.dropRerouted` then closes.
+
 **What it depends on.** [`../broker-contracts.ts`](../broker-contracts.ts) (types),
 [`../errors.ts`](../errors.ts), [`../io-errors.ts`](../io-errors.ts),
 [`../adapters/`](../adapters/) for the stream wrappers and the TLS handshake, `node:net`,

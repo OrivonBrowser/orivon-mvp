@@ -366,6 +366,7 @@ export function stubBroker (
     dropOrigin: async (origin) => {
       calls.push({ method: 'dropOrigin', origin, args: undefined })
       await (overrides.dropOrigin?.(origin) ?? Promise.resolve())
-    }
+    },
+    dropRerouted: notStubbed
   }
 }

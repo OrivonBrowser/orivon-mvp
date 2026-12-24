@@ -9,7 +9,7 @@ import { dispatchTrust } from '../trust.js'
 import type { TrustControlMethod } from '../trust.js'
 import { dispatchWeb } from '../web.js'
 import type { WebControlMethod } from '../web.js'
-import { APP, stubBroker } from '../../tests/ipc.test-helpers.js'
+import { APP, frameFor, stubBroker } from '../../tests/ipc.test-helpers.js'
 
 // The exhaustiveness guard added to transport/dispatch/{fs,app,id}.ts,
 // closing the class A185 found in net.listen: a ControlMethod member with no
@@ -52,7 +52,7 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
   it('dispatchWeb throws internal rather than resolving undefined -- fails against the unfixed code (no default case), which resolves undefined', async () => {
     const broker = stubBroker([])
 
-    await expect(dispatchWeb(broker, APP, UNROUTED as unknown as WebControlMethod, {}))
+    await expect(dispatchWeb(broker, APP, UNROUTED as unknown as WebControlMethod, {}, frameFor(APP).sender))
       .rejects.toMatchObject({ code: 'internal' })
   })
 

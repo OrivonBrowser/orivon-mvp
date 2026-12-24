@@ -6,10 +6,60 @@
 // authorisation, revocation, limits and timeout behaviour itself is
 // ../../tests/web-capability.test.ts's job, against a real broker.
 
-import { describe, expect, it } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { describe, expect, it, vi } from 'vitest'
+import type { Broker } from '../../broker-contracts.js'
 import { handleControlRequest } from '../ipc.js'
+import type { ControlEvent } from '../ipc.js'
 import type { BrokerCall } from './ipc.test-helpers.js'
 import { APP, envelope, frameFor, stubBroker } from './ipc.test-helpers.js'
+
+describe('a web context and the page that opened it', () => {
+  /** The page a call comes from, whose events the test fires. */
+  const page = () => {
+    const events = new EventEmitter()
+    const { senderFrame, sender } = frameFor(APP)
+    return { events, event: { senderFrame, sender: { ...sender, on: events.on.bind(events) } } as ControlEvent }
+  }
+  const contexts = (open: () => Promise<{ id: string, origin: string }>, awaitClose: () => Promise<void> = async () => { await new Promise(() => {}) }) => {
+    const closed: string[] = []
+    return { closed, broker: stubBroker([], { webOpenContext: open, webClose: async (_origin, { id }) => { closed.push(id) }, webAwaitClose: awaitClose }) }
+  }
+  let made = 0
+  const next = async () => ({ id: `ctx-${String(made += 1)}`, origin: 'https://example.com' })
+  const open = async (broker: Broker, event: ControlEvent) => (await handleControlRequest(broker, event, envelope('web.openContext', { origin: 'https://example.com' })) as { result?: { id: string } }).result?.id
+
+  it.each(['did-navigate', 'destroyed', 'render-process-gone'])('ends with it, on %s, while another page of the website still shows and keeps its own', async (gone) => {
+    const { broker, closed } = contexts(next)
+    const [first, second] = [page(), page()]
+    const mine = [await open(broker, first.event), await open(broker, first.event)]
+    await open(broker, second.event)
+    expect(closed).toEqual([])
+    first.events.emit(gone)
+    expect(closed).toEqual(mine)
+  })
+
+  it('is closed when the page went while it was being opened', async () => {
+    let opened = (_context: { id: string, origin: string }): void => {}
+    const { broker, closed } = contexts(async () => await new Promise((resolve) => { opened = resolve }))
+    const asking = page()
+    const answer = open(broker, asking.event)
+    await vi.waitFor(() => { expect(asking.events.listenerCount('destroyed')).toBe(1) })
+    asking.events.emit('destroyed')
+    opened({ id: 'late', origin: 'https://example.com' })
+    await answer
+    expect(closed).toEqual(['late'])
+  })
+
+  it('is forgotten once it closed by itself, and a page that opens many is listened to once', async () => {
+    const { broker, closed } = contexts(next, async () => {})
+    const asking = page()
+    for (let count = 0; count < 20; count += 1) await open(broker, asking.event)
+    expect(asking.events.listenerCount('did-navigate')).toBe(1)
+    asking.events.emit('did-navigate')
+    expect(closed).toEqual([])
+  })
+})
 
 describe('web.openContext', () => {
   it('dispatches to broker.web.openContext with the sender-frame origin and the context origin', async () => {
@@ -21,7 +71,7 @@ describe('web.openContext', () => {
     const response = await handleControlRequest(broker, frameFor(APP), envelope('web.openContext', { origin: 'https://example.com' }))
 
     expect(response).toEqual({ id: 'req-1', ok: true, result: { id: 'ctx-1', origin: 'https://example.com' } })
-    expect(calls).toEqual([{ method: 'web.openContext', origin: APP, args: { origin: 'https://example.com' } }])
+    expect(calls).toEqual([{ method: 'web.openContext', origin: APP, args: { origin: 'https://example.com' } }, { method: 'web.awaitClose', origin: APP, args: { id: 'ctx-1' } }])
   })
 
   it('passes width/height through only when the caller actually sent them (exactOptionalPropertyTypes)', async () => {
@@ -32,7 +82,7 @@ describe('web.openContext', () => {
 
     await handleControlRequest(broker, frameFor(APP), envelope('web.openContext', { origin: 'https://example.com', width: 800, height: 600 }))
 
-    expect(calls).toEqual([{ method: 'web.openContext', origin: APP, args: { origin: 'https://example.com', width: 800, height: 600 } }])
+    expect(calls).toEqual([{ method: 'web.openContext', origin: APP, args: { origin: 'https://example.com', width: 800, height: 600 } }, { method: 'web.awaitClose', origin: APP, args: { id: 'ctx-1' } }])
   })
 
   it('rejects a payload missing origin as invalid, without reaching the broker', async () => {

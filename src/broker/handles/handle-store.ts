@@ -82,6 +82,7 @@ export interface HandleRecord {
   /** What authorises it now: `entry.authorisedBy`, until a grant replacement re-files it (./grant-replacement.ts). */
   authorisation: Authorisation
   readonly stillCovered: ((patterns: readonly Pattern[]) => boolean) | undefined
+  readonly stillRouted: (() => boolean) | undefined
   /** Derived handles, by id. Closing this record closes all of them. */
   readonly children: Set<string>
   readonly operations: Set<PendingOperation>
@@ -256,7 +257,8 @@ export class OriginTable {
     authorisedBy: Authorisation,
     parentId: string | null,
     destroy: DestroyResource,
-    stillCovered?: (patterns: readonly Pattern[]) => boolean
+    stillCovered?: (patterns: readonly Pattern[]) => boolean,
+    stillRouted?: () => boolean
   ): HandleEntry {
     let id = newHandleId()
     // Astronomically unlikely at 128 bits, and free to rule out. An overwrite
@@ -294,6 +296,7 @@ export class OriginTable {
       entry,
       authorisation: current,
       stillCovered,
+      stillRouted,
       children: new Set(),
       operations: new Set(),
       ending: false,
