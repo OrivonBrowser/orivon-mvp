@@ -368,7 +368,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
     const { message } = parsed
     switch (message.type) {
-      case 'ready': provisions.onReady(message); return
+      case 'ready':
+        if (message.atOnce !== undefined) turns.answers(message.atOnce)
+        provisions.onReady(message)
+        return
       case 'lacks': provisions.onLacks(message); return
       case 'reply': onReply(message); return
       case 'step': {

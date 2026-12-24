@@ -14,13 +14,12 @@ export function placesFor (lane: CallLane | undefined, limit: number): number {
 }
 
 /**
- * How many calls that serve anything but a page the person asked to open the integration is handed at once: the rest wait in main,
- * oldest first. An integration that answers one call at a time serves the page's call after at most this many, never after every call
- * a site already made. A call held in main spends its own deadline, so this is at least what a provider reads at once for the sites of a
- * computer (32 files and 16 blocks or records of one that reads content): a read the provider has room for is never a `timeout` it was
- * not sent. Provisional: a measured count of a busy resolver's open calls would settle it.
+ * How many calls that serve anything but a page the person asked to open an integration that says no number is handed at once: the rest
+ * wait in main, oldest first. An integration that answers one call at a time serves the page's call after at most this many, never after
+ * every call a site already made; one that answers more side by side says so itself (`PostingWindow.answers`). Provisional: a measured
+ * count of a busy resolver's open calls would settle it.
  */
-export const OTHER_LANE_WINDOW = 48
+export const OTHER_LANE_WINDOW = 8
 
 /** One call's place in the window: held in main until the integration may be handed it. */
 export interface Turn {
@@ -34,6 +33,8 @@ export interface Turn {
 
 export interface PostingWindow {
   readonly turn: (lane: CallLane | undefined) => Turn
+  /** The integration says it answers `atOnce` calls side by side: the window is the largest number it gave from now on. */
+  readonly answers: (atOnce: number) => void
   /** The calls held in main, each of which still takes one of the channel's places. */
   readonly waiting: () => number
   /** Ends every waiting call with `error`. */
@@ -48,18 +49,20 @@ interface Entry {
   drop: (error: unknown) => void
 }
 
-/** The window of `size` calls an integration is handed at once that serve anything but a page the person opened. A call that serves one is never held. */
+/** The window of calls an integration is handed at once that serve anything but a page the person opened, `size` until the integration says a number. A call that serves one is never held. */
 export function createPostingWindow (size: number = OTHER_LANE_WINDOW): PostingWindow {
   const queue: Entry[] = []
   let handed = 0
+  let given: number | undefined
 
+  const hasRoom = (): boolean => handed < (given ?? size)
   const take = (entry: Entry): void => {
     handed += 1
     entry.posted = true
     entry.post()
   }
   const fill = (): void => {
-    while (handed < size) {
+    while (hasRoom()) {
       const entry = queue.shift()
       if (entry === undefined) return
       take(entry)
@@ -68,6 +71,10 @@ export function createPostingWindow (size: number = OTHER_LANE_WINDOW): PostingW
 
   return {
     waiting: () => queue.length,
+    answers (atOnce) {
+      given = Math.max(given ?? 0, atOnce)
+      fill()
+    },
     close (error) {
       for (const entry of [...queue]) entry.drop(error)
     },
@@ -81,7 +88,7 @@ export function createPostingWindow (size: number = OTHER_LANE_WINDOW): PostingW
           if (!entry.counts) {
             entry.posted = true
             post()
-          } else if (handed < size) take(entry)
+          } else if (hasRoom()) take(entry)
           else queue.push(entry)
         },
         end () {

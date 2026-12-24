@@ -298,8 +298,18 @@ export interface OrivonIntegrationHost {
    * integration implements the groups it provides and never the core's.
    * A call the browser makes before `provide` has run for its code is
    * answered `'unavailable'`.
+   *
+   * `atOnce` is how many calls the integration answers side by side, over all
+   * its codes: a whole number from 1 to 48, and anything else throws
+   * `'invalid'`. The browser hands it that many calls at once and keeps the
+   * others, oldest first, while the deadline of each runs on. It is 8 while no
+   * `provide` gave a number, and the largest one given when several did. A
+   * call that serves a page the person opened is never kept back, so claim no
+   * more than is true: in an integration that answers its calls one after the
+   * other, the person's own page waits behind that many calls. A browser that
+   * does not know `atOnce` ignores it.
    */
-  provide(code: StandardCode, implementation: IntegrationImplementation): void
+  provide(code: StandardCode, implementation: IntegrationImplementation, options?: { readonly atOnce?: number }): void
 
   /**
    * Asks the browser for standard codes, as `orivon.use` does for a site and

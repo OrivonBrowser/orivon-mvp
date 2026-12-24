@@ -35,11 +35,14 @@ A page's read passes each of these, from the page to the node. The last column i
 |---|---|---|
 | Broker, `orivon.use` (`USE_LIMITS.inFlightPerCode`) | calls of one code of one site; over it `limit` at once | 16 per code / none |
 | Router (`heldLimit`), rate bucket (`rate-buckets.ts`) | the same count; 64 calls at once, 8 a second more, over it `limit` | 16 per code / none |
-| Host channel (`MAX_IN_FLIGHT`, `placesFor`, `OTHER_LANE_WINDOW`) | calls to the node's page, those of a page the person opened apart; over it `limit` at once, past the window held in main | none / 56, 48 handed to the page |
+| Host channel (`MAX_IN_FLIGHT`, `placesFor`, and the `atOnce` the page gives with its codes: `CALLS_AT_ONCE`, [`provided.ts`](provided.ts)) | calls to the node's page, those of a page the person opened apart; over it `limit` at once, past the window held in main | none / 56, 48 handed to the page |
 | File reads by content id and name (`MountGate`, [`read.ts`](read.ts)) | finding the content; no turn in `TURN_WAIT_MS` (10 s) is `limit` | 16 / 32 |
 | Block and record reads ([`named-reads.ts`](named-reads.ts)) | a second `MountGate`, same wait; lookups of providers: 1 and 2, refused at once | 8 / 16 |
 | The gatherer's pool ([`node-reader.ts`](node-reader.ts)) | blocks of the files being read | 16 / 32 |
 | The node's request places (`NODE_REQUEST_PLACES`, [`config.ts`](config.ts)) | every request to the node, 30 s to get one | none / 108: the website's reads 48, the pool 32, named 16, read-back 12 |
+
+The page tells the browser it answers 48 calls side by side because that is what the two gates let run at once, 32 file reads and 16 block and record reads: with a smaller number a read that
+has a place would wait in main while its deadline runs, and a larger one would only move the wait from main into the page.
 
 A website the person opened is read through its own reader and pool, not through these gates, so a page's reads never take its places; the node's places are the sum of both, held by
 `tests/read-limits.test.ts`.

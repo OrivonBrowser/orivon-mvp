@@ -5,7 +5,7 @@ import { AGENT_MODES, AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.j
 import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { MAX_CONDITION_ID_CHARS, conditionWordsOf } from '../integrations/condition-report.js'
-import { MAX_FAILURE_DETAIL, failureDetailOf, isProofAsk, isProvenBlock, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
+import { CALLS_AT_ONCE_RULE, MAX_FAILURE_DETAIL, failureDetailOf, isCallsAtOnce, isProofAsk, isProvenBlock, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ProofAsk, RowAsk, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
 import { statementOf } from '../integrations/report-facts.js'
@@ -50,7 +50,8 @@ export interface HostCodeSpec {
 
 /** The closures the main-world installer is handed. Every one throws or rejects with a plain object, which survives the bridge. */
 export interface HostBridge {
-  readonly provide: (code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void, pull: HostPull) => void
+  /** `atOnce`: how many calls the page said it answers at once, when it said so. */
+  readonly provide: (code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void, pull: HostPull, atOnce?: number) => void
   readonly use: (codes: readonly string[], groups: readonly string[] | undefined) => Promise<ReadonlyArray<HostCodeSpec | null>>
   /** With `proof`, resolves to `{ value, proven, block? }` as the browser answered it, for a call that asked for the proof beside the answer. */
   readonly callCode: (code: string, fn: string, args: readonly unknown[], serving: number | undefined, proof?: ProofAsk) => Promise<unknown>
@@ -143,6 +144,8 @@ const isAgentMode = (value: unknown): value is AgentMode => typeof value === 'st
 
 export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel, agent = false): HostRuntime {
   const provided = new Map<string, Provided>()
+  /** The largest number of calls a `provide` said the page answers at once. */
+  let answersAtOnce: number | undefined
   const waiting = new Map<number, Waiting>()
   /** The calls whose async iterable the page holds, by the browser's id for the call. */
   const heldStreams = new Map<number, Provided>()
@@ -356,7 +359,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       if (forgets.registered()) throw refusal('invalid', 'onForget was called already')
       forgets.register(handler, options?.unbounded !== true)
     },
-    provide: (code, names, dispatch, abort, pull) => {
+    provide: (code, names, dispatch, abort, pull, atOnce) => {
       if (typeof code !== 'string' || code.length === 0 || code.length > MAX_CODE_LENGTH) throw refusal('invalid', 'provide takes a standard code')
       if (!isStandardCode(code)) throw refusal('invalid', 'provide takes a standard code')
       if (!Array.isArray(names) || names.length === 0 || names.length > MAX_FUNCTIONS || !names.every((name) => typeof name === 'string')) throw refusal('invalid', 'provide takes between one and 64 functions')
@@ -366,11 +369,13 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       const unknown = names.find((name) => !defined.includes(name))
       if (unknown !== undefined) throw refusal('invalid', `${unknown} is not a function this integration provides for ${code}`)
       if (provided.has(code)) throw refusal('invalid', `${code} was provided already`)
+      if (atOnce !== undefined && !isCallsAtOnce(atOnce)) throw refusal('invalid', CALLS_AT_ONCE_RULE)
       // The browser is told which functions the implementation leaves out, before it hears the code provided: it answers the groups the page gave whole, leaves the others to the next provider, and refuses the code when the page gave part of a group.
       const lacking = defined.filter((name) => !names.includes(name))
       if (lacking.length > 0) { try { post({ type: 'lacks', code, missing: lacking }) } catch { /* the browser hears of the code provided, and judges it whole */ } }
       provided.set(code, { names: Object.freeze([...names]), dispatch, abort, pull })
-      post({ type: 'ready', provides: [...provided.keys()] })
+      if (atOnce !== undefined) answersAtOnce = Math.max(answersAtOnce ?? 0, atOnce)
+      post({ type: 'ready', provides: [...provided.keys()], ...(answersAtOnce === undefined ? {} : { atOnce: answersAtOnce }) })
     },
     use: async (codes, groups) => await request((id) => groups === undefined ? { type: 'use', id, codes: [...codes] } : { type: 'use', id, codes: [...codes], groups: [...groups] }) as ReadonlyArray<HostCodeSpec | null>,
     callCode: async (code, fn, args, serving, proof) => {

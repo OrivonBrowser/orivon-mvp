@@ -14,8 +14,9 @@ import { unsentOf } from './keep.js'
 import type { Keeps } from './keep.js'
 import { notKeptOf } from './kept-copies.js'
 import type { KeptCopies } from './kept-copies.js'
+import { NAMED_READS_IN_ALL } from './named-reads.js'
 import type { NamedReads } from './named-reads.js'
-import { canonicalCid } from './read.js'
+import { MAX_MOUNTS, canonicalCid } from './read.js'
 import type { Reads } from './read.js'
 import type { PublishNotes } from './publish-notes.js'
 
@@ -37,6 +38,9 @@ export interface ProvidedDeps {
   readonly unavailable: (words: string) => Error
   readonly unsent: (words: string) => Error
 }
+
+/** The calls the page tells the browser it answers side by side: the file reads and the block and record reads that run at once for all sites together. Every other call shares these places. */
+export const CALLS_AT_ONCE = MAX_MOUNTS + NAMED_READS_IN_ALL
 
 /** What a lookup of providers is asked for when the page names neither: the time and the number of peers the standard's description says. */
 const DEFAULT_PROVIDERS_MS = 8_000

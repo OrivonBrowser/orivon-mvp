@@ -26,6 +26,12 @@ const MAX_ISOLATION_LENGTH = 128
  */
 export const MAX_FAILURE_DETAIL = 2048
 
+/** The most calls an integration may say it answers at once (`OrivonIntegrationHost.provide`). A channel has places for that many beside the ones it keeps for a page the person opened. */
+export const MAX_CALLS_AT_ONCE = 48
+/** Whether `value` is a number of calls an integration may say it answers at once. */
+export const isCallsAtOnce = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_CALLS_AT_ONCE
+export const CALLS_AT_ONCE_RULE = `atOnce is a whole number from 1 to ${String(MAX_CALLS_AT_ONCE)}`
+
 /** Whether `value` is a block number the browser reads: a whole number from 0 to 9007199254740991, what `IntegrationCallContext.prove` takes. */
 export const isProvenBlock = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
@@ -118,8 +124,8 @@ export type ToIntegration =
  * answering, which this request is made inside.
  */
 export type FromIntegration =
-  /** `tunnel` says `provideTunnel` has run, and `datagrams` that it was given an opener of datagram channels too. */
-  | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: boolean, readonly datagrams?: boolean }
+  /** `atOnce` is the largest number of calls a `provide` said the document answers at once, absent while none said one. `tunnel` says `provideTunnel` has run, and `datagrams` that it was given an opener of datagram channels too. */
+  | { readonly type: 'ready', readonly provides: readonly string[], readonly atOnce?: number, readonly tunnel?: boolean, readonly datagrams?: boolean }
   /** The host's preload refused to take `code` because the implementation lacks `missing`, functions of the standard that the integration was built without. */
   | { readonly type: 'lacks', readonly code: string, readonly missing: readonly string[] }
   /** `proven` (true, when the function said its answer is proven by `IntegrationCallContext.prove`) and `block` (the block it said it proved it at) travel beside the value, never inside it. */
@@ -227,12 +233,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
   const { type, id } = data
   switch (type) {
     case 'ready': {
-      const extra = keysOnly(data, ['type', 'provides', 'tunnel', 'datagrams'])
+      const extra = keysOnly(data, ['type', 'provides', 'atOnce', 'tunnel', 'datagrams'])
       if (extra !== undefined) return refuse(undefined, extra)
       if (!Array.isArray(data.provides) || data.provides.length > MAX_PROVIDED || !data.provides.every((code) => typeof code === 'string' && parseStandardCode(code) !== null)) return refuse(undefined, 'provides is a list of standard codes')
+      if (data.atOnce !== undefined && !isCallsAtOnce(data.atOnce)) return refuse(undefined, CALLS_AT_ONCE_RULE)
       if (data.tunnel !== undefined && data.tunnel !== true) return refuse(undefined, 'tunnel is true when the integration registered its opener')
       if (data.datagrams !== undefined && typeof data.datagrams !== 'boolean') return refuse(undefined, 'datagrams is true or false')
-      return { ok: true, message: { type, provides: [...data.provides as string[]], ...(data.tunnel === true ? { tunnel: true } : {}), ...(data.datagrams === true ? { datagrams: true } : {}) } }
+      return { ok: true, message: { type, provides: [...data.provides as string[]], ...(data.atOnce === undefined ? {} : { atOnce: data.atOnce }), ...(data.tunnel === true ? { tunnel: true } : {}), ...(data.datagrams === true ? { datagrams: true } : {}) } }
     }
     case 'lacks': {
       const extra = keysOnly(data, ['type', 'code', 'missing'])
