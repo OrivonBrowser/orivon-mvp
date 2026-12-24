@@ -33,6 +33,7 @@
   "functions": {
     "resolve": {
       "group": "resolve",
+      "sends": {"address": "name", "scheme": "name", "to": "your name resolver"},
       "args": [
         {
           "name": "name",

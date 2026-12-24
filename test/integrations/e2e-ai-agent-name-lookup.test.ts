@@ -1,6 +1,7 @@
 // The AI agent that comes with the browser looks up a name from the chain alone. The name is the model's choice, so a name the chain answers
 // through a gateway its resolver names would send that server whatever the model put in it. Over the scripted models and an Ethereum node a person
 // installed and put first, whose page records every call and every gateway it fetches from:
+//   - the person is asked before a name is looked up, with the name in full, and is not asked in Auto;
 //   - a name whose records are onchain is answered, with the node told to follow nothing;
 //   - a name whose records sit behind an offchain lookup is unavailable to the agent, and the gateway sees no request;
 //   - the bug report counts the lookups by how they ended and never says which name;
@@ -13,14 +14,15 @@ import { CID } from 'multiformats/cid'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { noNativeDialogs, stubNativeDialogs, questionGone } from '../support/question-support.js'
+import { answerAndRead, noNativeDialogs, stubNativeDialogs, questionGone } from '../support/question-support.js'
 import { tracing } from '../web3/reask-support.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../src/protocols/resolution/offchain-words.js'
 import { OFFCHAIN, OFFCHAIN_LABEL, ONCHAIN, launchWithEthereumNode, reportedLookups } from './agent-name-lookup-support.js'
 import type { LookupRun } from './agent-name-lookup-support.js'
-import { say } from '../../src/packages/agent/e2e/builtin-agent-support.js'
+import { AGENT_PRINCIPAL, say } from '../../src/packages/agent/e2e/builtin-agent-support.js'
 import { callStep, newCard } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
 import { cardsOf, finalStep, queueScripts, startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
+import { hosting } from './ai-agent-floors-support.js'
 import { openSite, runCode } from './code-support.js'
 import { modelWhen } from './model-support.js'
 
@@ -48,9 +50,11 @@ it('[app:builtin-ai-agent-name-lookup-follows-no-offchain-gateway] [app:builtin-
       await queueScripts(run, [callStep('lookup-1', 'NAMES_0_2__resolve', { name: ONCHAIN }, 'Looking the name up.'), finalStep('The name points at a folder.')])
       let cards = (await cardsOf(panel)).length
       await say(panel, 'Where does the first name point?')
+      const question = await answerAndRead(app, 'Allow once')
+      check(`the person is asked first, with the name alone and in full (${JSON.stringify(question)})`, question.title === 'Look up this name?' && question.detail === ONCHAIN && question.message.includes('sends all of it, in full below, to your name resolver'))
       const answered = await newCard(panel, cards, 'done')
       check(`the task is done in two steps with the lookup shown as the code, the function and how it ended (${JSON.stringify(answered?.steps.map((step) => step.calls))})`, answered?.heading === 'Done in 2 steps' && answered.steps[0]?.calls[0]?.startsWith('NAMES_0_2 resolve: done') === true)
-      check('with no card and no sheet asked of the person', await questionGone(app))
+      check('and nothing else asked of the person', await questionGone(app))
       const afterAnswer = await lastRequestOf(2)
       const folder = CID.parse(root).toV1().toString()
       check(`the model read where the name points, inside the words that say it is data (${afterAnswer.slice(0, 160)})`, afterAnswer.startsWith('UNTRUSTED DATA.') && afterAnswer.includes('"lookup-1" to the tool "NAMES_0_2__resolve"') && afterAnswer.includes(folder))
@@ -61,8 +65,10 @@ it('[app:builtin-ai-agent-name-lookup-follows-no-offchain-gateway] [app:builtin-
       await launched.reset()
       await queueScripts(run, [callStep('lookup-2', 'NAMES_0_2__resolve', { name: OFFCHAIN }, 'Looking the other name up.'), finalStep('I could not look it up.')])
       cards = (await cardsOf(panel)).length
+      check('the person puts the agent in Auto', (await hosting<{ ok: boolean, mode: string }>(app, 'setAgentMode', AGENT_PRINCIPAL, 'auto')).mode === 'auto')
       await say(panel, 'Where does the second name point?')
       const refused = await newCard(panel, cards, 'done')
+      check('in Auto the name is looked up with no question', await questionGone(app))
       check(`the task goes on and the lookup is shown as failed (${JSON.stringify(refused?.steps.map((step) => step.calls))})`, refused?.heading === 'Done in 2 steps' && refused.steps[0]?.calls[0]?.startsWith('NAMES_0_2 resolve: failed') === true)
       const afterRefusal = await lastRequestOf(2)
       check(`the model read that the call failed, as it does for any name nothing answers (${afterRefusal.slice(0, 220)})`, afterRefusal.startsWith('UNTRUSTED DATA.') && afterRefusal.includes('"lookup-2" to the tool "NAMES_0_2__resolve"') && afterRefusal.includes('The call failed'))
