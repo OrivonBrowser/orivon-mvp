@@ -2,9 +2,11 @@
 // beacon server that says nothing. What the light client proves is signed, so a recording stays true; only its age moves,
 // which a run sets with `clockOffsetMs` (and lends the package's page the same, `../../test-seam.ts`). `ORIVON_ETH_RECORD=1`
 // asks the real servers instead for what the recording does not hold yet, and writes it; the servers prove only recent blocks, so a
-// recording is made from nothing: delete the file, then run `older-head-replay.test.ts` and `e2e-eth-older-head.test.ts` within ten minutes.
+// recording is made from nothing: delete the file, then run `e2e-eth-older-head.test.ts` and after it `older-head-replay.test.ts`, within ten minutes.
+// Where the network blocks the gateway, the new recording is begun with the old one's `gateway` answer, which the site's own hash names.
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import { createServer as createTlsServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -35,8 +37,6 @@ export interface Recording {
   answers: Record<string, Recorded>
   /** The finality updates, oldest first: one for each time finality advanced while recording. */
   updates: Recorded[]
-  /** Whether the name's whole site opened while it was recorded, so that every answer the browser needs for it is held. */
-  site?: true
 }
 
 /** The call that reads the content hash of the recorded name through ENS's Universal Resolver. */
@@ -91,8 +91,6 @@ export interface Replay {
   step: number
   /** What was asked and not held. */
   readonly missing: string[]
-  /** The name's site opened. */
-  opened: () => void
 }
 
 export function replay (recording: Recording): Replay {
@@ -108,7 +106,6 @@ export function replay (recording: Recording): Replay {
   const session: Replay = {
     step: 0,
     missing,
-    opened: () => { if (RECORDING) recording.site = true },
     answer: async (role, path, body, accept) => {
       if (role === 'beacon' && path.endsWith('/finality_update')) {
         const held = recording.updates[session.step]
@@ -140,16 +137,18 @@ export interface ReplayServers {
   readonly silent: string
   readonly beacon: string
   readonly rpc: string
-  readonly gateway: string
+  /** The port that answers over HTTPS for the first gateway the IPFS reader's declaration names. */
+  readonly gatewayPort: number
   close: () => void
 }
 
-async function listen (server: Server): Promise<string> {
+async function listen (server: Server): Promise<number> {
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
-  return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
+  return (server.address() as AddressInfo).port
 }
 
-export async function startReplayServers (recording: Recording, clockOffsetMs: number): Promise<ReplayServers> {
+/** `gateway`: the certificate the gateway answers under, valid for the names it stands for. */
+export async function startReplayServers (recording: Recording, clockOffsetMs: number, gateway: { readonly cert: string, readonly key: string }): Promise<ReplayServers> {
   const session = replay(recording)
   const serve = (role: Role) => (request: IncomingMessage, response: ServerResponse): void => {
     const chunks: Buffer[] = []
@@ -163,14 +162,15 @@ export async function startReplayServers (recording: Recording, clockOffsetMs: n
       }, () => { response.writeHead(502).end() })
     })
   }
-  const servers = [createServer(() => {}), createServer(serve('beacon')), createServer(serve('rpc')), createServer(serve('gateway'))] as const
-  const [silent, beacon, rpc, gateway] = await Promise.all(servers.map(listen))
+  const servers = [createServer(() => {}), createServer(serve('beacon')), createServer(serve('rpc')), createTlsServer({ cert: gateway.cert, key: gateway.key }, serve('gateway'))] as const
+  const [silent, beacon, rpc, gatewayPort] = await Promise.all(servers.map(listen))
+  const at = (port: number | undefined): string => `http://127.0.0.1:${String(port)}`
   return {
     session,
-    silent: silent!,
-    beacon: beacon!,
-    rpc: rpc!,
-    gateway: gateway!,
+    silent: at(silent),
+    beacon: at(beacon),
+    rpc: at(rpc),
+    gatewayPort: gatewayPort!,
     close: () => { for (const server of servers) { server.closeAllConnections(); server.close() } }
   }
 }
