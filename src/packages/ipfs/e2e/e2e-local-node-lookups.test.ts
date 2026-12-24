@@ -5,8 +5,7 @@
 //     (a profile that names Cloudflare only is "secure": the test build records every call that set it).
 //   - The node's principal can bind no datagram socket and listen on nothing its declaration does not list, so the node holds no UDP socket and no listener beyond its API port.
 //   - While the node's principal looks names up, the browser's process (which opens the node's sockets) holds no datagram socket and no port-53 connection: a lookup never leaves
-//     that process as plain DNS. The node's own resolver, which asks 1.1.1.1 and 1.0.0.1 over TCP for the names of its peers, is the one plain-DNS path there is, and
-//     e2e-local-node-direct.test.ts holds the node to it while it runs against the real network.
+//     that process as plain DNS. The node asks no name server itself: e2e-local-node-direct.test.ts holds it to that while it runs against the real network.
 // Tests build launches force Secure DNS off unless a profile names a choice, so this one names Cloudflare. The sockets are read from the operating system's table, so that test runs
 // on Linux; the whole file is skipped when the node's files were not fetched into resources/.
 //
@@ -22,7 +21,7 @@ import { seamOf } from '../../../../test/support/network-service-restart.js'
 import { delay } from '../../../../test/support/smoke-helpers.mjs'
 import { NODE_API_PORT } from '../node/declaration.js'
 import { netCall, nodePageRuns } from '../../../../test/web3/ipfs-node-page-support.js'
-import { datagrams, dnsOutside, socketsOf } from '../../../../test/web3/local-node-route-support.js'
+import { datagrams, plainDns, socketsOf } from '../../../../test/web3/local-node-route-support.js'
 import type { Socket } from '../../../../test/web3/local-node-route-support.js'
 
 const fetched = existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.js')) && existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.json'))
@@ -79,6 +78,6 @@ describe.skipIf(!fetched)('the IPFS node\'s name lookups and sockets', () => {
       await delay(500)
     }
     expect(datagrams(held), 'no datagram socket').toEqual([])
-    expect(dnsOutside(held, []), 'no connection to port 53 of any address').toEqual([])
+    expect(plainDns(held), 'no connection to port 53 of any address').toEqual([])
   }, 60_000)
 })

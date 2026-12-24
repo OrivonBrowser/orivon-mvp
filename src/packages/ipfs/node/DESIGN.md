@@ -36,7 +36,7 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one, until a site's announce has passed the checks of the node's page (see Publishing below): it opens connections out and listens only on loopback (its page's grants).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
-branch `parity-node-6` at `e82ad6f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; the branch is not yet in that repository's `main`, so the pin is a local build: provisional). The manifest names what the pinned build can do
+branch `parity-node-7` at `881c3bf` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; the branch is not yet in that repository's `main`, so the pin is a local build: provisional). The manifest names what the pinned build can do
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 8 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 512 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is an eighth of that
@@ -106,12 +106,11 @@ content is still checked. Two, so that one failing does not stop the other. `lig
 no service. An option that is missing or unknown means `light-dht`, the mode that tells no service anything. A change of the setting stops the node, and its next
 start has the new argument.
 
-**Two ways to resolve a name.** An HTTP client in the node (a lookup service, DNS-over-HTTPS, an HTTP provider) resolves its
-host through the host's name lookup. A direct node's names go to Chromium's resolver (`../../../main/privacy/chromium-resolver.ts`), where the Secure DNS setting decides whether that is DNS-over-HTTPS; a node on a route with no resolver of its own asks the DNS-over-HTTPS endpoints over it (`../../../main/route/node-dns.ts`), never this computer's. The node's peer-to-peer
-layers resolve the `/dns4`, `/dns6` and `/dnsaddr` names of peers themselves, over TCP to port 53 of `1.1.1.1` and `1.0.0.1`
-(Cloudflare's resolvers, never this computer's own), so the host sees them as TCP connections to two public addresses and
-the node needs no datagram. They are plain DNS whatever the Secure DNS setting says. With the whole browser on a tunnel and nodes following it, those connections go through the
-tunnel like its other streams.
+**Name resolution.** Every name the node dials is the browser's to resolve, through the host's name lookup: that of a server its HTTP client asks (a lookup service,
+DNS-over-HTTPS, an HTTP provider) and those in peers' addresses (`/dns`, `/dns4`, `/dns6`). A direct node's names go to Chromium's resolver (`../../../main/privacy/chromium-resolver.ts`), where the Secure DNS setting decides whether that is DNS-over-HTTPS; a node on a route with no resolver of its own asks the DNS-over-HTTPS endpoints over it (`../../../main/route/node-dns.ts`), never this computer's. The host answers addresses alone, so the text records behind a `/dnsaddr` name
+are asked of `cloudflare-dns.com` over HTTPS by the node, as a DNSLink is. It opens no port 53 and needs no datagram, so a network that lets no foreign name server through keeps it reading:
+such a network costs it the peers known by a `/dnsaddr` name alone. It asks for the names of the peers every walk starts from only where those with a plain address were not reached or
+found nobody. With the whole browser on a tunnel and nodes following it, all of this goes through the tunnel like its other streams.
 
 **A provider behind a relay.** A provider whose only address is `<relay address>/p2p/<relay id>/p2p-circuit/p2p/<peer>`
 can be fetched from: the node ranks it after every provider with a direct address, and reaches it through a circuit relay
@@ -137,9 +136,9 @@ defaults; its `ORIVON_IPFS_DHT_*` variables replace them for a measurement and O
 `GET /health` first answers (as soon as its listener is up; lookups happen on first use): it holds no peer set
 to count, so there is nothing to wait for beyond that.
 
-**What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS, and the two resolvers above),
+**What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS),
 one TCP listener on its loopback address, and while it publishes through the router's port a second one on every interface, on that port alone
-(no other port is granted), no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
+(no other port is granted), no UDP in this build (WASI has no QUIC, and names are the host's), and in its
 data directory only `blocks.db` with its
 `-journal` file (SQLite, the block store capped inside the node: 8 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it keeps keys. Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
