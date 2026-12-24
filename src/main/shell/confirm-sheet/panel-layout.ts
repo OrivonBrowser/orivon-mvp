@@ -425,7 +425,7 @@ const isBox = (value: unknown): value is PanelBox => {
 /**
  * The rectangle, in the window's content pixels, that the panel may take: what the sheet's page reported for its body (CSS pixels, from
  * the sheet's own origin) times the sheet's zoom factor, rounded inwards with a gap, and narrowed to the room between the bands main
- * computed. Null when nothing was reported, when the sheet is not the height main computed for it (its page has not grown yet, or the window has no
+ * computed, a gap over the foot even when the report is of a taller sheet. Null when nothing was reported, when the sheet is not the height main computed for it (its page has not grown yet, or the window has no
  * room), or when what is left is too small to be a page. `sheet` is the sheet view's bounds as main reads them.
  */
 export function panelRectFor (sheet: PanelBox, reported: unknown, bands: PanelBands, zoom: number): PanelBox | null {
@@ -436,7 +436,7 @@ export function panelRectFor (sheet: PanelBox, reported: unknown, bands: PanelBa
   const left = Math.max(sheet.x + side, sheet.x + Math.ceil(reported.x * scale) + GAP_PX)
   const top = Math.max(sheet.y + Math.ceil((bands.top + bands.label) * scale), sheet.y + Math.ceil(reported.y * scale) + GAP_PX)
   const right = Math.min(sheet.x + sheet.width - side, sheet.x + Math.floor((reported.x + reported.width) * scale) - GAP_PX, left + Math.floor(PANEL_SHEET_WIDTH * scale))
-  const bottom = Math.min(sheet.y + sheet.height - Math.ceil(bands.foot * scale), sheet.y + Math.floor((reported.y + reported.height) * scale) - GAP_PX)
+  const bottom = Math.min(sheet.y + sheet.height - Math.ceil(bands.foot * scale) - GAP_PX, sheet.y + Math.floor((reported.y + reported.height) * scale) - GAP_PX)
   const width = right - left
   const height = bottom - top
   if (width < MIN_SIDE_PX || height < MIN_SIDE_PX) return null

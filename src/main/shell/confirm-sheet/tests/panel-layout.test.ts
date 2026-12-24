@@ -246,7 +246,7 @@ describe('the band of a series sheet that carries a panel', () => {
     const spec = series([step(), step({ number: 2 })])
     const bands = bandsOf(spec)
     const rect = panelRectFor(SHEET, { x: 0, y: 0, width: 5000, height: 5000 }, bands, 1)
-    expect(rect).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - bands.top - LABEL_PX - FOOT_PX })
+    expect(rect).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - bands.top - LABEL_PX - FOOT_PX - GAP_PX })
   })
 })
 
@@ -370,19 +370,19 @@ describe('where the panel may sit', () => {
     expect(most?.y).toBe(least?.y)
     expect((most?.height ?? 0) - (least?.height ?? 0)).toBe(PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT)
     expect((most?.y ?? 0) + (most?.height ?? 0)).toBeLessThanOrEqual(tall.y + tall.height - FOOT_PX)
-    // A report that reaches into the foot of the taller sheet is cut at the foot, as in the shorter one.
+    // A report that reaches into the foot of the taller sheet is cut a gap over the foot, as in the shorter one: the page's last report may be of a taller sheet, until it reports again.
     const low = panelRectFor(tall, { ...slot, height: slot.height + 300 }, bands, 1)
-    expect((low?.y ?? 0) + (low?.height ?? 0)).toBe(tall.y + tall.height - FOOT_PX)
+    expect((low?.y ?? 0) + (low?.height ?? 0)).toBe(tall.y + tall.height - FOOT_PX - GAP_PX)
   })
 
   it('is cut back to the room between the bands whatever the page reports, so it never lies over the facts or the buttons', () => {
     const over = panelRectFor(SHEET, { x: 0, y: 0, width: 5000, height: 5000 }, BANDS, 1)
-    expect(over).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + BANDS.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - BANDS.top - LABEL_PX - FOOT_PX })
+    expect(over).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + BANDS.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - BANDS.top - LABEL_PX - FOOT_PX - GAP_PX })
     // A report that starts over the facts, or reaches into the foot, loses that part.
     const high = panelRectFor(SHEET, { ...SLOT, y: 20 }, BANDS, 1)
     expect(high?.y).toBe(SHEET.y + BANDS.top + LABEL_PX)
     const low = panelRectFor(SHEET, { ...SLOT, height: SLOT.height + 200 }, BANDS, 1)
-    expect((low?.y ?? 0) + (low?.height ?? 0)).toBeLessThanOrEqual(SHEET.y + PANEL_SHEET_HEIGHT - FOOT_PX)
+    expect((low?.y ?? 0) + (low?.height ?? 0)).toBeLessThanOrEqual(SHEET.y + PANEL_SHEET_HEIGHT - FOOT_PX - GAP_PX)
   })
 
   it('is no wider than 800, and no taller than the sheet less the bands', () => {
