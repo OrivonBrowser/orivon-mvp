@@ -33,7 +33,7 @@ For whoever writes a Crypto. The functions and their arguments are [`crypto-rule
 
 | Group | Functions | What it gives |
 |---|---|---|
-| `many` | `readMany` | a series or a storage plan, read together; say in `prepare` what a plan may carry |
+| `many` | `readMany` | a series or a storage plan, read together; say in `prepare` what a plan may carry. `told` holds, for each request, what its single `read` was told as JSON text (null where it was not), so the risk of them all is no higher than the risks of the steps you read alone |
 | `told` | `codeId`, `landed` | score lookups by the same code at another address; whether a name change is on the chain |
 | `page` | `page` | the doors: one small step at a time (answer, fail, ask, call, revoke, keys, pay, events), at most 64 for a request. Each runs as the page |
 | `money` | `recipient`, `holdings`, `cost`, `place`, `build`, `look` | the browser's own payments: who a text pays, what is held, the fee, the place in line, the transaction of a move and what became of it |

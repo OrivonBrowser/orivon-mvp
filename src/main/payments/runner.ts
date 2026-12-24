@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { storedPaymentOf, unrunnable } from './confirmed-payment.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
-import { AddressHeldError, confirmedLeg, LegError, UnresolvedSendError } from './executors/executor.js'
+import { AddressHeldError, confirmedLeg, LegError, UnreadPaymentError, UnresolvedSendError } from './executors/executor.js'
 import { forPayment } from './executors/payment-scope.js'
 import type { LegExecutor, LegState, Payer, PendingStep, SentStep } from './executors/executor.js'
 import { isEnded, MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
@@ -260,6 +260,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       const fee = feeStopOf(error, payment, at)
       if (fee !== undefined) log(fee.log)
       const refusal = fee === undefined && error instanceof LegError && error.kind === 'refused' ? refusedAs(error, payment.id, log) : undefined
+      // The record keeps the name of a Crypto that could not read the step: the words of why it stopped name it.
+      if (error instanceof UnreadPaymentError) { payment = withLeg(payment, at, { stopBy: error.crypto }); commit(payment) }
       const ended = afterFailedStart(error, { first: at === 0, sent: sentOf(payment, at), tries, maxTries: MAX_TRIES, ...fee === undefined ? {} : { fee }, ...refusal === undefined ? {} : { refusal } })
       if (ended.kind === 'retry') return 'retry'
       if (ended.kind === 'end') {
@@ -296,6 +298,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         return 'next'
       }
     }
+    // Past the site's deadline the executor sends nothing no node has shown, first or again: it reads the deadline as the leg's `sendBy`, whatever the leg was kept with.
+    if (payment.deadlineAt !== undefined) held = { ...held, sendBy: Math.min(held.sendBy ?? payment.deadlineAt, payment.deadlineAt) }
     // A payment the person let go of while it waited behind a missing transaction is followed all the same, and told as let go if the network drops it.
     const wasLetGo = deps.holds?.holdOn(held.txid)?.letGo !== undefined
     // The intent to send is on disk before the first send of a Bitcoin leg is tried: a launch that finds a leg with an intent and no stamp of a send cannot tell that nothing left.

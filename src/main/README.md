@@ -11,7 +11,7 @@ subsystem registry every other stream plugs into, one directory per job
 `registry-held-use.ts` holds the one field of the question put again when a page that came over plain HTTP uses a code (`heldUse`), its slot and `publishHeldUse`, which `registry.ts` re-exports;
 `registry-marks.ts` holds the three fields of the lookups behind `orivon.trust.websiteScore`, a page's `<orivon-mark>` elements and `orivon.trust.mark` (`websiteScore`, `websiteMark`, `pageMark`), their slots and `publishWebsiteScore`, `publishWebsiteMark` and `publishPageMark`, which `registry.ts` does not re-export;
 `registry-page-fetch.ts` holds the one field of the reader behind `orivon.fetch` (`pageFetch`), its slot and `publishPageFetch`, which `src/main/page-fetch/install-page-fetch.ts` calls and `registry.ts` does not re-export;
-`subsystem-run.ts` runs the subsystems' lifecycle hooks, reports their failures and tells a callback how long each start hook took (`registry.ts` re-exports it; `index.ts` passes the start-up record's, `startup/startup-marks-runner.ts`).
+`subsystem-runs.ts` runs the subsystems' lifecycle hooks, reports their failures and tells a callback how long each start hook took (`registry.ts` re-exports it; `index.ts` passes the start-up record's, `startup/startup-marks-runner.ts`).
 A subsystem hooks in at start through `beforeReady`, `afterReady` (the registrations the rest of the start reads) and `afterWindow` (the slow tail, run once the first window is shown and before any web page may load: the route's first read of the system's settings, loading the person's extensions), each run in the list order of `subsystems.ts`, and at quit through `beforeQuit`.
 
 **Tied to Electron, entirely.** Only the pure `<name>.ts` files run under plain vitest.

@@ -1,6 +1,6 @@
 # ADR-0028: A site shows notifications only after the person allows it, remembered per site
 
-- **Status:** accepted; the question is drawn by the per-site prompt of [ADR-0049](ADR-0049-a-website-is-asked-once-per-site-for-each-powerful-permission.md) in place of the native dialog described below
+- **Status:** accepted; the question is drawn by the per-site prompt of [ADR-0049](ADR-0049-a-website-is-asked-once-per-site-for-each-powerful-permission.md) in place of the native dialog described below; an app (a site with an `orivon.json`) is asked as a website is, [`ADR-0133`](ADR-0133-an-orivon-permission-takes-no-ordinary-web-function-away.md)
 - **Date:** 2026-09-22
 - **Type:** security
 - **Decided by:** owner

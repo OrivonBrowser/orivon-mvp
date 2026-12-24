@@ -8,8 +8,10 @@ import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../packag
 import { swapFixture } from '../../../packages/coin-lib/btc/tests/swap-fixtures.js'
 import { MAX_CHIP } from '../../shell/confirm-sheet/confirm-spec.js'
 import { ownSendPayer } from '../own-send-origin.js'
+import { signFailed } from '../../payments/executors/router-ports.js'
 import { createSendBook, OWN_SEND_ORIGIN } from '../send-book.js'
 import type { PaidAsset, SendBook, SendEntry } from '../send-book.js'
+import { FIXTURE_CRYPTO_NAME } from './one-path-support.js'
 import type { Replaced } from './one-path-support.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
@@ -402,6 +404,13 @@ describe('a payment of the browser\'s own that the Crypto did not read', () => {
     expect(fixture.logs).toHaveLength(1)
     expect(noted).toEqual([expect.objectContaining({ area: 'wallet', code: 'own-payment-not-read' })])
     for (const secret of [ELSEWHERE, PAYEE, 'alice', '1000000000000000000']) expect(JSON.stringify([fixture.logs, noted])).not.toContain(secret)
+  })
+
+  it('refuses it in words that name the Crypto, which the payments read back as their own stop, never as a network failure', async () => {
+    const fixture = await unread(UNREAD[0]?.[1]() as Replaced)
+    fixture.book.hold(entry())
+    const refused: unknown = await sign(fixture, ether(ELSEWHERE)).then(() => undefined, (error: unknown) => error)
+    expect(signFailed(refused)).toMatchObject({ crypto: FIXTURE_CRYPTO_NAME })
   })
 
   it.each(UNREAD)('is not asked for a leg paid to a site either, on its tab or in the background, when `read` %s', async (_name, read) => {

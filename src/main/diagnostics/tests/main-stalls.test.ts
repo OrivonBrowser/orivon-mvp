@@ -4,9 +4,10 @@ import { LOGGED_STALL_MS, LONG_STALL_MS, MAX_STALL_MS, NO_STALLS, StallMonitor, 
 function monitor () {
   let clock = 1_000_000
   const lines: string[] = []
-  const stalls = new StallMonitor({ now: () => clock, log: (line) => { lines.push(line) } })
-  /** The timer's next run, `lateMs` after it was due. */
-  const tick = (lateMs: number): void => { clock += STALL_TICK_MS + lateMs; stalls.tick() }
+  const spent = { ranMs: 0, diskReads: 0 }
+  const stalls = new StallMonitor({ now: () => clock, spent: () => ({ ...spent }), log: (line) => { lines.push(line) } })
+  /** The timer's next run, `lateMs` after it was due, when the thread ran for `ranMs` and read `diskReads` pieces back. */
+  const tick = (lateMs: number, ranMs = 0, diskReads = 0): void => { clock += STALL_TICK_MS + lateMs; spent.ranMs += ranMs; spent.diskReads += diskReads; stalls.tick() }
   const pass = (ms: number): void => { clock += ms }
   return { stalls, lines, tick, pass }
 }
@@ -50,11 +51,12 @@ describe('StallMonitor', () => {
     const { stalls, lines, tick } = monitor()
     tick(LOGGED_STALL_MS - 1)
     expect(lines).toEqual([])
-    tick(LOGGED_STALL_MS)
-    tick(7300)
+    tick(LOGGED_STALL_MS, 1960)
+    tick(400, 90, 5)
+    tick(7300, 210, 1812)
     expect(lines).toEqual([
-      '[orivon] The main process did not answer for about 2.0 s (stall 1 of 2 s or more in this run).',
-      '[orivon] The main process did not answer for about 7.3 s (stall 2 of 2 s or more in this run).'
+      '[orivon] The main process did not answer for about 2.0 s (stall 1 of 2 s or more in this run). Its own work took 2.0 s of that, with 0 reads of its memory back from the disk.',
+      '[orivon] The main process did not answer for about 7.3 s (stall 2 of 2 s or more in this run). Its own work took 0.2 s of that, with 1812 reads of its memory back from the disk.'
     ])
     expect(stalls.counts().over1s).toBe(3)
   })

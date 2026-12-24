@@ -18,6 +18,7 @@ const CALLS: ReadonlyArray<readonly [string, unknown]> = [
   ['net.listen', { port: 0 }],
   ['net.listenSecure', { port: 0, key: PEM, cert: PEM }],
   ['net.lookup', { hostname: 'peer.example' }],
+  ['net.resolve', { hostname: 'peer.example', type: 'MX' }],
   ['web.openContext', { origin: 'https://context.example' }],
   ['web.evaluate', { id: 'a', script: '1' }],
   ['trust.websiteScore', { address: 'ipfs://bafy' }],

@@ -41,6 +41,15 @@ describe('withOffer', () => {
     expect(calls).toEqual(['read a/blocks.db', 'imported {"ok":true,"files":[{"path":"a/blocks.db","size":5}]}'])
   })
 
+  it('has the page\'s storage written to disk before the package takes a yes, and not for a no', async () => {
+    for (const ok of [true, false]) {
+      const calls: string[] = []
+      const handler = withOffer(next, OWN, offerOf(calls), undefined, () => { calls.push('flush') })
+      await asked(handler, OFFER_DONE, { method: 'POST', body: JSON.stringify(ok ? { ok, files: [] } : { ok }) })
+      expect([calls[0] === 'flush', calls.length], String(ok)).toEqual(ok ? [true, 2] : [false, 1])
+    }
+  })
+
   it('is over after the page\'s word: the paths fall through to the bundle, which serves nothing there', async () => {
     const handler = withOffer(next, OWN, offerOf())
     await asked(handler, OFFER_DONE, { method: 'POST', body: JSON.stringify({ ok: false }) })

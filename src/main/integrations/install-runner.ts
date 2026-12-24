@@ -1,6 +1,7 @@
 // What an install does once the plan is read: it fetches the site's files when an integration needs them, checks that each
 // integration does what it says, asks the person once, and only then writes. Whatever was written is taken back when a
 // later step fails, so a refusal leaves the browser as it was. Installs run one at a time.
+import { asGiven, type AnswerJudge } from './build-answer.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { PublisherRead } from '../../integrations/publisher.js'
@@ -89,6 +90,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly addedByBuild?: AddedByBuild
   /** Which declarations the build carries and what it declares in place of what their test hosts would answer (`carried-checks.ts`): none of them starts a test host, and an Address list is pinned under the description the build gives. Given only to the pre-install's runner; absent, every check a person's install makes runs. */
   readonly carriedByBuild?: CarriedByBuild
+  /** Judges the question's answer before it is acted on; given only to the pre-install's runner, for a packet that is not the build's wallet. */ readonly judge?: AnswerJudge
   /** The person's switch for AI agents. Adding an AI agent turns it on, and the question says so while it is off. Absent, an agent is added with the switch as it is. */
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
@@ -291,10 +293,10 @@ function duplicateRefusal (deps: InstallRunDeps, items: readonly PlanItem[], nam
   return held === undefined ? alreadyAdded(names) : heldEntryRefusal(deps.integrations, held.id, held.declaration.name)
 }
 
-async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, shown: readonly PromptItem[]): Promise<PromptAnswer> {
+async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, shown: readonly PromptItem[]): Promise<ReturnType<AnswerJudge>> {
   const turnsAgentsOn = deps.agentSwitch?.isOn() === false && shown.some((item) => item.type === 'ai-agent')
   const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown, ...(turnsAgentsOn ? { turnsAgentsOn } : {}), ...(deps.source === undefined ? {} : { source: deps.source }) })
-  return readInstallAnswer(content, await deps.ask(request.caller, content.question, request.signal))
+  return (deps.judge ?? asGiven)(shown, readInstallAnswer(content, await deps.ask(request.caller, content.question, request.signal)))
 }
 
 /** What one turn of an install produced; `items` is what was written, so the replace offer can be asked once the turn is released. */
@@ -411,7 +413,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     // A page's sheet lists every integration of the package, whether or not it asks anything.
     const asked = request.page === undefined ? beside.items.filter((item) => !item.asksNothing) : beside.items
     // Only a question about one integration shows an icon: with several there is no one name for it to stand beside.
-    const icon = asked.length === 1 && bundle !== undefined && asked[0] !== undefined ? await deps.icons?.fromFetched(bundle, asked[0].declaration, deps.integrations.entries(), plan.package === undefined ? undefined : { origin: plan.origin, name: plan.package.name }) : undefined
+    const icon = asked.length === 1 && bundle !== undefined && asked[0] !== undefined ? await deps.icons?.fromFetched(bundle, asked[0].declaration, deps.integrations.entries()) : undefined
     const shown: PromptItem[] = asked.map((item) => ({
       id: item.id,
       name: item.declaration.name,

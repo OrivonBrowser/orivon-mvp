@@ -32,7 +32,7 @@ function setup (over: { readonly payee?: PayeeJudge, readonly privateSession?: b
   const requests = createPayRequests({
     isTab: (sender) => sender === TAB,
     personInput: () => fresh,
-    spendInput: () => { fresh = false; seen.spent += 1; return () => { fresh = true; seen.given += 1 } },
+    holdInput: () => () => { fresh = false; seen.spent += 1; return () => { fresh = true; seen.given += 1 } },
     servedUnprotected: async () => await Promise.resolve(false),
     watchDocument: (_tab, onChange) => { commits.add(onChange); return () => { commits.delete(onChange) } },
     watchSwitches: (onChange) => { switches.told.add(onChange); return () => { switches.told.delete(onChange) } },

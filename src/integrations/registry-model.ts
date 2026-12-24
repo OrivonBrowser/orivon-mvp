@@ -129,7 +129,7 @@ export interface EntryUse {
 export interface IntegrationEntry {
   /** `builtin:<name>`, `<origin>#<declarationId>`, or `chrome-extension://<id>` for an installed extension. */
   readonly id: string
-  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row, or a built-in that runs a bundle the browser ships. Any other built-in is called by the browser's own principals. */
+  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row. A built-in is called by the browser's own principals. */
   readonly principal?: Principal
   readonly type: IntegrationType
   /** The code, namespace, record type, scheme or tunnel scope the row answers, or the type's own name (`KEY_KIND_BY_TYPE`). */
@@ -159,10 +159,8 @@ export interface IntegrationEntry {
    * person moved it above: the move at start (`settleEngineFirst`) is made once, so the person's place for the row is never taken back.
    */
   readonly enginePlaced?: true
-  /** SHA-256 of the pinned declaration; an installed row, or a built-in that runs a bundle the browser ships. */
+  /** SHA-256 of the pinned declaration; an installed row. */
   readonly declarationHash?: string
-  /** The hash the browser's build pinned the files of a built-in that runs a bundle of its own under; an installed row's bundle is in its grant record (`IntegrationGrant.bundleHash`). */
-  readonly bundleHash?: string
   /** The site and the file's SHA-256 of an extension a Web3site carries, which the revocation list names it by; an extension row only. */
   readonly carrier?: { readonly origin: string, readonly hash: string }
   readonly declaration?: Integration

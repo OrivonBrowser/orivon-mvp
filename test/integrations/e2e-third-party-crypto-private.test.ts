@@ -27,7 +27,7 @@ import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
-import { listFixtureSite, writeListing } from './preinstalled-support.js'
+import { asOwnWallet, listFixtureSite, writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
 import { KEYS_ORIGIN, NOSTR_ORIGIN, NOSTR_PRINCIPAL, NOSTR_ROW, cryptoState, installFrom, launchCryptoApp, startCryptoSites, verifies } from './third-party-crypto-support.js'
@@ -166,7 +166,7 @@ function allowInPrivate (profile: string, ids: readonly string[]): void {
 it('answers from the browser\'s own Crypto in a private window when the installed one is kept out, and from its copy when it is let in', async () => {
   rig = await startCryptoSites()
   server = await startAppServer()
-  listing = writeListing([], [await listFixtureSite(BUILT_IN_SITE, ['nostr'], await builtInFiles(), BUILT_IN_OWNER, BUILT_IN_FOLDER)], undefined, true)
+  listing = writeListing([], [asOwnWallet(await listFixtureSite(BUILT_IN_SITE, ['nostr'], await builtInFiles(), BUILT_IN_OWNER, BUILT_IN_FOLDER))], undefined, true)
 
   // ---- 1. a normal window: an Account and a Crypto installed, the browser's own Crypto made the one in use, a site connected to the Account ----
   const normal = await launch(undefined, [])

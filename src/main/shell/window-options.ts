@@ -25,6 +25,8 @@ export interface ShellWindowOptions {
    * the macOS `activate` recreation -- is shown and focused regardless of the switch: nothing about opening
    * a SECOND window is the unattended-launch case that switch exists for. */
   readonly firstOfLaunch?: boolean | undefined
+  /** An app's second window: one page under a bar with its address (./page-window/). */
+  readonly pageWindow?: boolean | undefined
   /** The window opens maximized, over `place`. */
   readonly maximized?: boolean | undefined
   /** Run once, by the launch, after this window exists, with it: the windows of a restored session that come after the first. */

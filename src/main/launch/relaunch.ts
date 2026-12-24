@@ -4,6 +4,7 @@
 // one site back names it.
 import type { App } from 'electron'
 import { urlsFromArgv, withoutAddresses } from './launch-context.js'
+import { whenPagesAllow } from '../shell/closing/quit-gate.js'
 
 /** The command line, after the program, a new process starts with. `address` is opened as a plain tab when it is a web address, by its origin alone; anything else is left out. */
 export function relaunchArgs (argv: readonly string[], packaged: boolean, address?: string): string[] {
@@ -25,6 +26,9 @@ function siteOf (page: string): string {
 export function restartOrivon (app: Pick<App, 'relaunch' | 'quit' | 'isPackaged'>, argv: readonly string[], address?: string, env: NodeJS.ProcessEnv = process.env): void {
   const appImage = env['APPIMAGE']
   const args = relaunchArgs(argv, app.isPackaged, address)
-  app.relaunch(app.isPackaged && appImage !== undefined && appImage !== '' ? { args, execPath: appImage } : { args })
-  app.quit()
+  // Asked first: a relaunch registered with a quit the person then calls off would start at the next quit instead.
+  whenPagesAllow(() => {
+    app.relaunch(app.isPackaged && appImage !== undefined && appImage !== '' ? { args, execPath: appImage } : { args })
+    app.quit()
+  })
 }

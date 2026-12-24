@@ -48,7 +48,14 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   const spied: SendBook = { ...book, hold: (entry) => { held.push(entry); return realHold(entry) } }
   const calls: OwnSendCall[] = []
   const ending = deferred<OwnSendEnd>()
+  const clicks = { taken: 0, givenBack: 0, chainReadsWhenTaken: -1 }
+  let chainReads = 0
   const door: OwnSends = {
+    takeClick: () => {
+      clicks.taken += 1
+      clicks.chainReadsWhenTaken = chainReads
+      return { fresh: true, giveBack: () => { clicks.givenBack += 1 } }
+    },
     begin: async (call) => {
       calls.push(call)
       // What the book held when the door was asked: a send is held before its payment can ask for a signature.
@@ -57,7 +64,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
       return { ok: true, id: `pay_${calls.length}`, ended: ending.promise, expire: (words: string) => { state.expired.push(words); return state.status.status === 'asking' }, left: () => state.left }
     },
     status: async () => await Promise.resolve(state.status),
-    ethereumChain: async () => await Promise.resolve(state.chain)
+    ethereumChain: async () => { chainReads += 1; return await Promise.resolve(state.chain) }
   }
   const gone: Array<() => void> = []
   const lines: string[] = []
@@ -83,7 +90,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   const page = tab()
   const send = async (command: unknown, from: InternalCaller = page): Promise<any> => await domain.handle(command, from)
   const lookup = async (text = 'shop.fixturens', asset = 'ETH', from: InternalCaller = page): Promise<string> => (await send({ type: 'send.lookup', text, asset }, from)).id
-  return { send, lookup, state, clock, book, held, calls, ending, gone, page, lookups, stats, lines }
+  return { send, lookup, state, clock, book, held, calls, ending, gone, page, lookups, stats, lines, clicks, reads: () => chainReads }
 }
 
 const begin = async (r: ReturnType<typeof rig>, over: Record<string, unknown> = {}, id?: string): Promise<any> =>
@@ -96,6 +103,26 @@ beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
 describe('send.begin', () => {
+  it('takes the person\'s click before the network is read, and hands it to the door', async () => {
+    const r = rig()
+    const id = await r.lookup()
+    const before = r.clicks.taken
+    const read = r.reads()
+    await begin(r, {}, id)
+    expect(r.clicks.chainReadsWhenTaken).toBe(read)
+    expect(r.clicks.taken).toBe(before + 1)
+    expect(r.calls[0]?.click?.fresh).toBe(true)
+    expect(r.clicks.givenBack).toBe(0)
+  })
+
+  it('gives the click back when the door is never asked', async () => {
+    const r = rig()
+    await begin(r, {}, 'no-such-lookup')
+    await begin(r, { asset: 'NONE' }, await r.lookup())
+    expect(r.calls).toEqual([])
+    expect(r.clicks).toMatchObject({ taken: 2, givenBack: 2 })
+  })
+
   it('pays main\'s held answer: the door is given the account main read, the amount and the facts of the name, and answers the id of the payment', async () => {
     const r = rig()
     const answer = await begin(r)

@@ -30,7 +30,7 @@ const principal = integrationPrincipal(ORIGIN, 'trade') ?? ''
 
 /** What a build lists of `site`, as a packet of its own store is listed. */
 async function build (ids: readonly string[], site: NonNullable<Parameters<typeof createRig>[0]>['site']): Promise<ListedSite> {
-  return { ...await listedFrom(rig(site === undefined ? {} : { site }), ids), declarations: site?.integrations ?? [], fromBuild: true as const }
+  return { ...await listedFrom(rig(site === undefined ? {} : { site }), ids, { ownWallet: true }), declarations: site?.integrations ?? [], fromBuild: true as const }
 }
 
 const extras = (more: Partial<MoveExtras> = {}): MoveExtras => ({ hosts: { sleep: async () => {}, end: async () => {} }, relaunch: async () => {}, ...more })

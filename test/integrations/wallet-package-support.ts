@@ -25,7 +25,7 @@ import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
 import { seam, seamRaw } from './channel-support.js'
 import { waitForPageAt, windowViews } from './panel-support.js'
-import { writeListing } from './preinstalled-support.js'
+import { asOwnWallet, writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
 
@@ -65,7 +65,7 @@ export async function startWalletSetup (): Promise<WalletSetup> {
   const [built, ...rest] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
   if (built === undefined || rest.length > 0) throw new Error('the build did not make exactly the wallet packet')
   const text = Object.fromEntries([...built.files].map(([path, bytes]) => [path.slice(1), new TextDecoder().decode(bytes)]))
-  const listing = writeListing([], [built])
+  const listing = writeListing([], [asOwnWallet(built)])
   const rig = await startRig({ wallet: await withDeclaredTree(text) }, {})
   return { rig, listing, close: async () => { await rig.close(); listing.dispose() } }
 }

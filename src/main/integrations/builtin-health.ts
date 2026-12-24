@@ -128,7 +128,6 @@ function lackingHealth (entry: IntegrationEntry, sources: HealthSources): Own | 
 function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   const heldBack = entry.builtIn || entry.principal === undefined || entry.type !== 'account' ? undefined : sources.keysHeldBack?.(entry.principal)
   if (heldBack !== undefined) return needsSetup(heldBack)
-  // A built-in that runs a bundle of the browser's own has a principal and a host like an installed row's, so its host's condition is read the same way.
   const condition = entry.principal === undefined ? undefined : sources.hosted?.(entry.principal)
   if (condition === undefined) return lackingHealth(entry, sources) ?? WORKING
   if (condition.status === 'starting') return STARTING

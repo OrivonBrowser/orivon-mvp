@@ -18,15 +18,16 @@ import type { BareControlMethod } from './bare-params.js'
  * the correct reuse, not a second mechanism). The `bare.*` five are `./bare-params.ts`'s.
  */
 export type ControlMethod =
-  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.clientId' | 'fs.readFile' | 'fs.writeFile'
+  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.clientId'
+  | 'app.setProgress' | 'app.setBadge' | 'app.openDevTools' | 'fs.readFile' | 'fs.writeFile'
   | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes' | 'fs.chmod'
   | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
   | 'fs.userSelected'
   | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
-  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir'
+  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir' | 'fs.dirWatch' | 'fs.watchNext'
   | 'id.publicKey' | 'id.sign'
   | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
-  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.localAddresses' | 'net.cancel'
+  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.resolve' | 'net.localAddresses' | 'net.cancel'
   | 'fetch.open'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
@@ -53,6 +54,7 @@ export function mayCarryNoBudget (method: string): boolean {
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
     method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' || method === 'app.clientId' ||
+    method === 'app.setProgress' || method === 'app.setBadge' || method === 'app.openDevTools' ||
     method === 'fs.readFile' || method === 'fs.writeFile' ||
     method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
     method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' || method === 'fs.chmod' ||
@@ -62,11 +64,12 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'fs.dirReaddir' || method === 'fs.dirStat' || method === 'fs.dirMkdir' ||
     method === 'fs.dirRm' || method === 'fs.dirRename' || method === 'fs.dirReadFile' ||
     method === 'fs.dirWriteFile' || method === 'fs.dirOpen' || method === 'fs.dirRmdir' ||
+    method === 'fs.dirWatch' || method === 'fs.watchNext' ||
     method === 'id.publicKey' || method === 'id.sign' ||
     method === 'net.connect' || method === 'net.connectSecure' ||
     method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
     method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
-    method === 'net.lookup' || method === 'net.localAddresses' || method === 'net.cancel' ||
+    method === 'net.lookup' || method === 'net.resolve' || method === 'net.localAddresses' || method === 'net.cancel' ||
     method === 'fetch.open' ||
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||

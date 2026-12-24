@@ -42,6 +42,7 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-refund-account': 'it waits for the Account this payment\'s key was made with to be the main Account',
   'address-held': 'another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin',
   'given-up': 'you let it go while it waited behind a missing transaction, and the network did not carry it',
+  'not-read': 'the coin support you use could not read a step, so it was not signed and nothing more was sent',
   slow: 'a step is taking longer than expected',
   'send-arrived': 'an earlier payment from the same address has since been shown by the network, so this one was not made',
   'send-unresolved': 'an earlier payment from the same address was sent and the network has not shown what became of it, and this one could not be made so that only one of the two can be mined, so it was not made. Dismiss the earlier payment to pay again, knowing that both could then be mined',
@@ -92,9 +93,13 @@ export function feeAssetWords (leg: Leg): string {
   return network === undefined ? 'Ether' : `Ether on ${network.charAt(0).toUpperCase()}${network.slice(1)}`
 }
 
+/** Why a leg its Crypto could not read stopped or waits, under the Crypto's name when the record holds one. */
+const notReadWords = (stored: StoredLeg): string => stored.stopBy === undefined ? reasonWords('not-read') : `${shown(stored.stopBy, 60)} could not read a step, so it was not signed and nothing more was sent`
+
 /** The words of why a stored leg stopped, naming the coin its network fee is paid in where that is the reason. */
 export const stopWords = (stored: StoredLeg, request?: RequestHold): string => {
   const reason = stored.stop ?? 'check-failed'
+  if (reason === 'not-read') return notReadWords(stored)
   return reason === 'fee-not-covered' ? `the paying address did not hold enough for a step and its network fee, which is paid in ${feeAssetWords(stored.leg)}, so nothing more was sent` : reasonWordsOf(reason, request)
 }
 
@@ -394,7 +399,7 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked || away !== undefined ? 'waiting' : 'active',
     legs,
-    now: late?.now ?? (away !== undefined ? awayWords(away) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? stepAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? (siteSure ? SITE_SURE_WORDS : `It is waiting: ${reasonWordsOf(reason, context.requests?.get(payment.id))}.`) : nowWords(current, at)) + saidWords(current),
+    now: late?.now ?? (away !== undefined ? awayWords(away) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? stepAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? (siteSure ? SITE_SURE_WORDS : `It is waiting: ${reason === 'not-read' ? notReadWords(current) : reasonWordsOf(reason, context.requests?.get(payment.id))}.`) : nowWords(current, at)) + saidWords(current),
     ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : siteLetGo ? `${ifItStopsWords(current)} ${SITE_HOLD_WORDS}` : ifItStopsWords(current)),
     actions: lapsed || away !== undefined ? (tried ? ['dismiss'] : []) : parked ? ['ask-again', ...siteLetGo ? ['let-go' as const] : []] : dismissable || tried ? ['dismiss'] : [],
     ...(risks === '' ? {} : { dismissRisk: risks })

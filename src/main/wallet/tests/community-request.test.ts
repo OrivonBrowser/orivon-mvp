@@ -3,7 +3,9 @@ import { siteCoinRequestRefusal } from '../site-coin-request.js'
 
 const OWN = "m/44'/9999'/0'/0/0"
 
-const refusal = siteCoinRequestRefusal
+/** A request of 32 bytes under the scheme its digest type is signed with, so that a case changes only what it names. */
+const refusal = (request: { payloadType: string, path: string, scheme?: string, payload?: Uint8Array }): string | undefined =>
+  siteCoinRequestRefusal({ scheme: request.payloadType === 'digest-schnorr' ? 'secp256k1-schnorr' : 'secp256k1-ecdsa', payload: new Uint8Array(32), ...request })
 
 describe('what a coin a site defined may ask an Account to sign', () => {
   it('lets a digest be signed at a path no coin of Orivon\'s uses', () => {
@@ -23,6 +25,23 @@ describe('what a coin a site defined may ask an Account to sign', () => {
     const words = refusal({ payloadType, path: OWN })
     expect(words).toContain(payloadType)
     expect(words).toMatch(/^A coin a site defines cannot/)
+  })
+
+  it.each([
+    ['31 bytes', { payload: new Uint8Array(31) }],
+    ['33 bytes', { payload: new Uint8Array(33) }]
+  ])('refuses a digest of %s, which no Account can be held to', (_name, change) => {
+    for (const payloadType of ['digest-ecdsa', 'digest-schnorr']) expect(refusal({ payloadType, path: OWN, ...change })).toMatch(/^A coin a site defines cannot.*32 bytes/)
+  })
+
+  it('refuses a digest type under a scheme that does not sign it', () => {
+    expect(refusal({ payloadType: 'digest-ecdsa', path: OWN, scheme: 'secp256k1-schnorr' })).toMatch(/^A coin a site defines cannot.*secp256k1-ecdsa/)
+    expect(refusal({ payloadType: 'digest-schnorr', path: OWN, scheme: 'secp256k1-ecdsa' })).toMatch(/^A coin a site defines cannot.*secp256k1-schnorr/)
+    expect(refusal({ payloadType: 'digest-ecdsa', path: OWN, scheme: 'ed25519' })).toMatch(/^A coin a site defines cannot/)
+  })
+
+  it('refuses a digest type the browser does not check the answer of', () => {
+    expect(refusal({ payloadType: 'digest-bls', path: OWN })).toMatch(/digest-bls/)
   })
 
   it('refuses a payload type Orivon has no handler for', () => {

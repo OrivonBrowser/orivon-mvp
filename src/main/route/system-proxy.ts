@@ -27,11 +27,15 @@ const UNKNOWN: Snapshot = { applies: true, at: Number.NEGATIVE_INFINITY }
 const SNAPSHOT_URL = 'https://example.com/'
 /** As long as the broker keeps its own answer for one URL (`broker/transport/proxy-probe.ts`). */
 export const SNAPSHOT_TTL_MS = 5_000
-/** How long the question may take: a probe that never settles counts as a question that failed, so a proxy applies (`systemProxyAppliesNow`). */
+/** How long the question may take before it counts as not answered (`unanswered`). */
 export const SNAPSHOT_ASK_TIMEOUT_MS = 10_000
 const TIMED_OUT = Symbol('timed out')
-/** Whether the last question timed out, so that a question that keeps not answering is said once and not at every try. */
-let unanswered = false
+/**
+ * What the questions that ran into their limit have come to since the last one that ended, each step said once in the log. The first after an answer ends nothing (`asked again`): a busy computer is no proxy, what is open
+ * keeps the last answer, and the next question goes out at once. Nothing opens past a proxy meanwhile, because the broker asks for each new use itself and opens nothing while nothing answers, a site's
+ * (`broker/transport/proxy-probe.ts`) and an integration's (`system-ways.ts`). A proxy that did come is gone around by what was open for one more limit at most: a second limit in a row is `closed`, a proxy applies, as before any answer (T20).
+ */
+let unanswered: 'no' | 'asked again' | 'closed' = 'no'
 let snapshot: Snapshot = UNKNOWN
 let asking = false
 /** The settings changed while a question was on its way: it may have been asked of the old ones, so another follows it. */
@@ -81,7 +85,7 @@ export function systemOnlySession (url: string): Session | undefined {
 export function setSystemProxyProbe (next: SystemProxyProbe | undefined, from?: () => Session): void {
   probe = next
   only = from
-  unanswered = false
+  unanswered = 'no'
   clearTimeout(recheck)
   recheck = undefined
   keep(UNKNOWN)
@@ -137,8 +141,8 @@ export async function systemProxyForApp (url: string): Promise<string> {
 
 /**
  * Whether a proxy of the system's own applies to this computer's connections, as of the last answer, for a reader that cannot wait: the route a network node's host
- * leaves by is read on every connect (`RouteHub.hostKindOf`). It is the question T20 asks, so it fails closed as that one does: before the first answer, and when the
- * question fails or does not answer within `SNAPSHOT_ASK_TIMEOUT_MS` (said once in the log), a proxy applies. An answer older than `SNAPSHOT_TTL_MS` is asked again in the background while the old one is read, and a new answer that differs from the old
+ * leaves by is read on every connect (`RouteHub.hostKindOf`). It is the question T20 asks, so it fails closed as that one does: before the first answer, when the
+ * question fails, and when it does not answer within `SNAPSHOT_ASK_TIMEOUT_MS` twice in a row (`unanswered`), a proxy applies. An answer older than `SNAPSHOT_TTL_MS` is asked again in the background while the old one is read, and a new answer that differs from the old
  * one is told to `onSystemProxyAppliesChanged`.
  */
 export function systemProxyAppliesNow (now: () => number = Date.now): boolean {
@@ -176,30 +180,35 @@ function recheckLater (now: () => number): void {
 /** Asks the question in the background and keeps the answer. `forChange`: the mirror saw the settings change, so the question is asked again once, whatever the answer says (`recheck`). */
 function ask (now: () => number, forChange = false): void {
   asking = true
-  const question = async (): Promise<boolean> => {
+  const question = async (): Promise<boolean | typeof TIMED_OUT> => {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const answer = await Promise.race([
         systemProxyFor(SNAPSHOT_URL),
         new Promise<typeof TIMED_OUT>((resolve) => { timer = setTimeout(() => { resolve(TIMED_OUT) }, SNAPSHOT_ASK_TIMEOUT_MS) })
       ])
-      if (answer === TIMED_OUT) {
-        // Closed: a question that never settles would otherwise keep the answer it had, and never ask again.
-        if (!unanswered) console.error(`[route] the question whether a proxy of the system applies did not answer within ${String(SNAPSHOT_ASK_TIMEOUT_MS / 1000)} s: a proxy is taken to apply until it does (T20)`)
-        unanswered = true
-        return true
-      }
-      unanswered = false
+      if (answer === TIMED_OUT) return TIMED_OUT
+      unanswered = 'no'
       return answer.trim() !== 'DIRECT'
     } catch {
-      unanswered = false
+      unanswered = 'no'
       return true
     } finally {
       clearTimeout(timer)
     }
   }
-  void question().then((applies) => {
-    keep({ applies, at: now() })
+  void question().then((answer) => {
+    if (answer === TIMED_OUT) {
+      const next = unanswered === 'no' && snapshot !== UNKNOWN ? 'asked again' : 'closed'
+      if (next !== unanswered) console.error(`[route] the question whether a proxy of the system applies did not answer within ${String(SNAPSHOT_ASK_TIMEOUT_MS / 1000)} s: ${next === 'closed' ? 'a proxy is taken to apply until it does' : 'what is open stays, and it is asked again now'} (T20)`)
+      unanswered = next
+      if (next === 'asked again') {
+        askAgain = true
+        askAgainForChange ||= forChange
+        return
+      }
+    }
+    keep({ applies: answer === TIMED_OUT || answer, at: now() })
     if (forChange) recheckLater(now)
   }).finally(() => {
     asking = false

@@ -23,6 +23,8 @@ export interface HostSource {
   readonly values?: OfferValues
   /** Set for a host whose package takes what the page tells it about itself (`host-offer.ts`): taken for as long as the host runs. */
   readonly report?: OfferReport
+  /** Writes the page's storage to disk, asked when the page says it holds what an offer lent it. */
+  readonly flush?: () => void
 }
 
 const refusal = (reason: string): Response =>
@@ -61,7 +63,7 @@ export async function createHostHandler (source: HostSource, origin: string): Pr
   // over an earlier one that may be owed. One that is not ready yet is asked again by the page's asks.
   const make = source.offer
   const offer = await make?.().catch(() => offerFailed('offer-error'))
-  const offered = make === undefined || offer === undefined ? handler : withOffer(handler, origin, offer, make)
+  const offered = make === undefined || offer === undefined ? handler : withOffer(handler, origin, offer, make, source.flush)
   const valued = source.values === undefined ? offered : withValues(offered, origin, source.values)
   const served = source.report === undefined ? valued : withReport(valued, origin, source.report)
   return async (request) => sandboxed(await served(request))

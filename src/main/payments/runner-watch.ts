@@ -18,7 +18,7 @@ export const isKept = (stored: StoredLeg): boolean => isUnresolved(stored)
 export const keepsLeg = (payment: StoredPayment): boolean => payment.legs.some((stored) => isKept(stored) || isLatePaid(stored))
 
 /** The reasons a payment ends with that only its record tells the person, so that it stays in the panel though nothing moved. */
-const TOLD_BY_RECORD: ReadonlySet<StopReason> = new Set(['address-held', 'check-failed', 'fee-not-covered', 'send-arrived', 'send-unresolved'])
+const TOLD_BY_RECORD: ReadonlySet<StopReason> = new Set(['address-held', 'check-failed', 'fee-not-covered', 'not-read', 'send-arrived', 'send-unresolved'])
 
 /** The reason a check refused a payment, for the log, with anything in it that looks like an id or an address left out: the report is sent to people who must not be able to trace a payment. */
 export const refusalLine = (paymentId: string, error: unknown): string =>

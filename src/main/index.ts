@@ -57,12 +57,14 @@ import { startFailureText } from './startup/start-failure.js'
 import { openWebContent, webContentReady } from './startup/web-ready.js'
 import { afterStart } from './startup/after-start.js'
 import { createAfterWindow } from './startup/after-window.js'
+import { startWriteBehind } from '../broker/adapters/write-behind.js'
 import { verifyDeferredTrees } from '../loader/electron/serve.js'
 import { pruneRestoredApps } from '../loader/electron/restore.js'
 import { withOriginQueue } from './install/origin-queue.js'
 import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
+import { quitHeld } from './shell/closing/quit-gate.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { configureVerifier, verifierCodePartition, verifierSiteId, hostedSiteIds, installedNodesChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierNameContentCid, verifierCanonical, codeRetirementsOf, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
@@ -181,7 +183,7 @@ async function flushStoresBeforeQuit (): Promise<void> {
 let storesFlushed = false
 let quitFlush: Promise<void> | undefined
 app.on('before-quit', (event) => {
-  if (storesFlushed) return
+  if (storesFlushed || quitHeld()) return
   event.preventDefault()
   quitFlush ??= flushStoresBeforeQuit().then(() => {
     storesFlushed = true
@@ -200,7 +202,8 @@ export function boot (runtime: Runtime): void {
   markStartup('bootStart')
   // First of all, so the log holds everything this run printed and the marker is down before anything can fail.
   startDiagnostics({ dir: runtime.dir, isPrivate: runtime.isPrivate })
-  // Read before any store or subsystem opens a file of the profile.
+  // Both before any store or subsystem opens a file of the profile: what a power cut left half written is put right, then whether the profile is new is read.
+  startWriteBehind(runtime.dir)
   decideDefaultProfile(runtime.dir, process.env)
   const launch = startupLaunchOf(app.isPackaged, process.env['APPIMAGE'], process.execPath)
   describeStartup({ firstRun: startsFromDefaultProfile(), electron: process.versions.electron, node: process.versions.node, app: app.getVersion(), packaged: app.isPackaged, launch })
@@ -475,9 +478,7 @@ export function boot (runtime: Runtime): void {
         const firstWindow = createFirstWindow(plan, { intro }, async () => await (await newsRead)?.() === true)
         afterWelcome.windowOpened(intro)
         // Registered as soon as the window exists: a macOS dock click before the tail has run opens a window of its own.
-        app.on('activate', () => {
-          if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell)
-        })
+        app.on('activate', () => { if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell) })
         return firstWindow
       })
       // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window. A facilitator's row may come from a package.

@@ -4,7 +4,9 @@
 // the next start, until the third counted try has been made; a try refused because a source did not answer is not counted (`isPassingRefusal`), so a slow first start never spends the tries, and a site given up gets a fresh run only from `reopen`. The list is the integrations' own owed list (`../integrations/releases-owed.ts`), so a
 // file this build cannot read is kept, never written over, and then answers that no site may be tried. A record opened before the profile's list was set aside ("Start with a new list") writes nothing
 // afterwards: what it holds is what the file held, and writing it back would say a package was added while the new list holds no row of it.
-import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { createOwedList } from '../integrations/releases-owed.js'
 import type { OwedList, OwedWords } from '../integrations/releases-owed.js'
 import { recordSetAsideCount } from '../integrations/set-aside-list.js'
@@ -21,6 +23,20 @@ export const laterKey = (origin: string, id: string): string => `${origin}#${id}
 
 /** The ids of `site` that a profile already holding its rows is tried with once. */
 export const laterIdsOf = (site: { readonly ids: readonly string[], readonly later?: readonly string[] }): readonly string[] => (site.later ?? []).filter((id) => site.ids.includes(id))
+
+/** How a site stands that a lost record cannot show was added: its tries are spent and it is not added again unless the person asks. */
+export const REMOVED = 'refused-removed'
+
+/** Writes the record of the profile anew, in one write, over a file that was not JSON and whose copy is kept: each key with `outcome` and every try spent. */
+export function rebuildPreinstallRecord (userData: string, entries: ReadonlyArray<{ readonly key: string, readonly outcome: PreinstallOutcome }>, log?: Log): void {
+  const path = join(userData, INTEGRATIONS_DIR, PREINSTALLED_FILE)
+  try {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    writeFileAtomic(path, `${JSON.stringify({ version: 1, origins: entries.map(({ key, outcome }) => `${key} ${outcome} ${String(MAX_PREINSTALL_TRIES)}`) })}\n`)
+  } catch (error) {
+    log?.(`[preinstalled-sites] the record could not be written again: ${String(error)}`)
+  }
+}
 
 /** The counted tries a site gets in all. */
 export const MAX_PREINSTALL_TRIES = 3
@@ -39,6 +55,8 @@ export interface PreinstallRecord {
   readonly mayTry: (origin: string) => boolean
   /** Whether the site was added, or the profile already held what it adds (`installed` or `present`): true only for such a last outcome, so false while the file cannot be read and for a site given up. */
   readonly added: (origin: string) => boolean
+  /** Whether the site is listed on the shelf as one the profile has had: `added`, or removed as far as a lost record can tell (`REMOVED`). */
+  readonly onShelf: (origin: string) => boolean
   /** How the last try of the site ended, or undefined when the file holds none that it reads. */
   readonly outcomeOf: (origin: string) => string | undefined
   /** How many tries of the site count toward `MAX_PREINSTALL_TRIES`; 0 when the file holds none that it reads. */
@@ -107,6 +125,7 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
   return {
     mayTry,
     added,
+    onShelf: (origin) => added(origin) || lastOf(origin)?.outcome === REMOVED,
     outcomeOf: (origin) => lastOf(origin)?.outcome,
     triesOf,
     cutShortOf,

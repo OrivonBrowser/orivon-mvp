@@ -103,30 +103,20 @@ describe('the switches of a use a rule would leave off', () => {
   const WORDS = 'A rule of this version refuses ETH_0_1 to a name resolution.'
 
   it('are no switch while the record does not hold the use, and say which rule leaves it off', () => {
-    const rows = groupRowsOf(declaration, planned, [], false, standards.view).get(KEYS) ?? []
+    const rows = groupRowsOf(declaration, planned, [], standards.view).get(KEYS) ?? []
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.every((row) => !row.switchable && !row.on && row.leftOff === WORDS)).toBe(true)
   })
 
   it('stay marked left off of an installed integration whose record holds the use, whatever its groups: a group it holds can be switched off, one it does not hold cannot be switched on', () => {
-    const first = (groupRowsOf(declaration, planned, [], false, standards.view).get(KEYS) ?? [])[0]?.id ?? ''
-    const rows = groupRowsOf(declaration, planned, [{ code: KEYS, groups: [first] }], false, standards.view).get(KEYS) ?? []
+    const first = (groupRowsOf(declaration, planned, [], standards.view).get(KEYS) ?? [])[0]?.id ?? ''
+    const rows = groupRowsOf(declaration, planned, [{ code: KEYS, groups: [first] }], standards.view).get(KEYS) ?? []
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.every((row) => row.leftOff === WORDS)).toBe(true)
     expect(rows.filter((row) => row.on || row.switchable).map((row) => row.id)).toEqual([first])
     expect(rows.find((row) => row.id === first)).toMatchObject({ on: true, switchable: true })
   })
 
-  it('are judged one use at a time for a built-in, which no install added: none is marked left off, the broadcast is a switch the person may turn on, and the keys are none (a rule refuses them to a resolver alone, `reach-checks.ts:73`)', () => {
-    for (const held of [[], [{ code: KEYS, groups: [] }]]) {
-      const keys = groupRowsOf(declaration, planned, held, true, standards.view).get(KEYS) ?? []
-      expect(keys.length).toBeGreaterThan(0)
-      expect(keys.every((row) => row.leftOff === undefined && !row.switchable)).toBe(true)
-      const send = groupRowsOf(declaration, planned, held, true, standards.view).get(SEND) ?? []
-      expect(send.length).toBeGreaterThan(0)
-      expect(send.every((row) => row.leftOff === undefined && row.switchable)).toBe(true)
-    }
-  })
 })
 
 describe('a Crypto that declares a test network closed to sites', () => {

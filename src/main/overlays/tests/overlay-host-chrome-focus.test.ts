@@ -1,6 +1,7 @@
 // An overlay that asks for it hands the keyboard back to the window's own chrome when it closes, and not to the page that held it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_POPUP } from '../overlay-types.js'
 import type { OverlayDef } from '../overlay-types.js'
 
@@ -8,12 +9,12 @@ const { focus } = vi.hoisted(() => ({ focus: { current: undefined as unknown } }
 
 vi.mock('../overlay-view.js', () => ({
   focusedContents: () => focus.current,
-  createOverlayView: (_spec: OverlayViewSpec) => ({
+  createOverlayView: (spec: OverlayViewSpec) => ({
     id: 100,
     attach: () => {},
     detach: () => {},
     hide: () => {},
-    setBounds: () => {},
+    setBounds: drawsAtOnce(spec),
     focusWhenReady: () => {},
     send: () => {},
     refreshBackground: () => {},

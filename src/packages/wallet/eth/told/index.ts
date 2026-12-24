@@ -7,13 +7,15 @@ import { readEthPayload } from '../../../coin-lib/eth/eth-decoder.js'
 import { ethAddressFromKey } from '../../../coin-lib/eth/eth-code.js'
 import type { ChainCall } from './chain.js'
 import { applyWords, riskFor, sayWords, wordsFor } from './call-words.js'
-import type { Explained } from './call-words.js'
+import type { Explained, SheetWords } from './call-words.js'
+import type { CallRisk } from './call-risk.js'
 import { factsOfNameCall } from './name-facts.js'
 import { levelOf, riskNumber } from './levels.js'
 import { callOf, readLanding, readNameSystemCall, withChangedCode } from './name-call.js'
 import type { Landing, LandingCheck } from './name-call.js'
 import { cut } from './facts-fit.js'
 import { readToldInput } from './told-input.js'
+import type { Told } from './told-input.js'
 
 export { codeId, COPY_READ_MS } from './code-id.js'
 export type { ChainCall } from './chain.js'
@@ -61,6 +63,28 @@ const signerOf = (request: ToldRequest, keys: readonly AnsweredKey[]): string | 
   return key === undefined ? undefined : ethAddressFromKey(key.publicKey) ?? undefined
 }
 
+/** The words of the providers for a call no reader claimed and the risk they leave it at; undefined for a payload that is no such call. */
+function judgedCall (request: ToldRequest, keys: readonly AnsweredKey[], told: Told, base: number): { readonly words: SheetWords, readonly risk: CallRisk } | undefined {
+  const plain = readEthPayload(request.payload)
+  if (plain?.unclaimed === undefined || plain.contract === undefined) return undefined
+  const signer = signerOf(request, keys)
+  const judged = told.providers.flatMap((each) => each.says === 'judged' && each.level !== undefined ? [each.level] : [])
+  const lowest = judged.length === 0 ? null : Math.min(...judged)
+  const words = wordsFor({
+    functions: told.providers.flatMap((each) => each.functions === undefined ? [] : [{ by: each.by, functions: each.functions }]),
+    contract: plain.contract, data: plain.unclaimed.data, signer
+  })
+  // A level outside 1 to 4 is no score, which earns nothing.
+  const level = lowest !== null && lowest >= 1 && lowest <= 4 ? lowest : null
+  return { words, risk: riskFor(levelOf(base), { words, providers: told.providers.map((each) => each.says), level, value: plain.unclaimed.value }) }
+}
+
+/** The risk, on the scale of the rules, the second reading of `request` gives: what `read` says with `told`, found from the bytes and the words alone. */
+export function toldRisk (request: ToldRequest, keys: readonly AnsweredKey[], told: unknown, base: number): number {
+  const judged = judgedCall(request, keys, readToldInput(told), base)
+  return judged === undefined ? base : riskNumber(base, judged.risk.risk)
+}
+
 /** The second reading of the Crypto and what it remembers for `landed`. */
 export function createToldReader (): {
   readonly read: (call: ChainCall, input: ToldRead) => Promise<ToldReading>
@@ -93,15 +117,7 @@ export function createToldReader (): {
       let facts = named?.reading === undefined ? base.facts : factsOfNameCall(base.facts, named.reading, named.rows)
       if (named?.changed === true) facts = withChangedCode(facts)
 
-      const judged = told.providers.flatMap((each) => each.says === 'judged' && each.level !== undefined ? [each.level] : [])
-      const lowest = judged.length === 0 ? null : Math.min(...judged)
-      const words = wordsFor({
-        functions: told.providers.flatMap((each) => each.functions === undefined ? [] : [{ by: each.by, functions: each.functions }]),
-        contract: plain.contract, data: plain.unclaimed.data, signer
-      })
-      // A level outside 1 to 4 is no score, which earns nothing.
-      const level = lowest !== null && lowest >= 1 && lowest <= 4 ? lowest : null
-      const risk = riskFor(levelOf(base.risk), { words, providers: told.providers.map((each) => each.says), level, value: plain.unclaimed.value })
+      const { words, risk } = judgedCall(input.request, input.keys, told, base.risk) as { words: SheetWords, risk: CallRisk }
       facts = applyWords(facts, words, named?.reading !== undefined)
       return {
         facts,

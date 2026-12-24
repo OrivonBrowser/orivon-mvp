@@ -76,7 +76,7 @@ export function ungroupAll (ctx: WindowContext, groupId: string): void {
 /** Closes every tab of the group. */
 export function closeGroup (ctx: WindowContext, groupId: string): void {
   const { tabs } = ctx.window
-  for (const id of membersOf(tabs, groupId)) tabs.closeTab(id)
+  tabs.closeTabs(membersOf(tabs, groupId))
 }
 
 /** Hides the group's tabs behind its chip, or shows them again. Collapsing over the tab in front goes to the

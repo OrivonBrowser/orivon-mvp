@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capabilityFailure, domainOf, groupSites, keptWords, nameOf, permissionCount, routeOptions, routeWords, sizeWords, sortSites, storedWords, summaryWords } from '../settings/web3sites/web3sites-model.js'
+import { answerWords, capabilityFailure, domainOf, groupSites, keptWords, nameOf, permissionCount, routeOptions, routeWords, sizeWords, sortSites, storedWords, summaryWords } from '../settings/web3sites/web3sites-model.js'
 import type { SiteRow } from '../settings/web3sites/web3sites-model.js'
 import { OFF_VIEWS, TOR_GONE, VIEWS, WITH_TOR } from '../../tests/tunnel-fixtures.js'
 
@@ -94,6 +94,7 @@ const SITE: SiteRow = {
   pickedPathRows: [],
   deviceRows: [],
   linkSchemes: [],
+  siteRows: [],
   storage: { filesBytes: 0, codeBytes: 0 },
   route: free
 }
@@ -166,15 +167,21 @@ describe('the two lists', () => {
     expect(rows.map((row) => row.appName)).toEqual(['b', 'a'])
   })
 
-  it('counts the switches that are on, the files, the devices and the kinds of link', () => {
+  it('counts the switches that are on, the files, the devices, the kinds of link and what the person allowed', () => {
     const full = site({
       capabilityRows: [{ ...ROW, capability: 'fs', on: true }, { ...ROW, capability: 'https.connect', on: false }],
       pickedPathRows: [{ pickId: 'p', kind: 'file', warning: false, message: '' }],
       deviceRows: [{ key: 'k', label: 'Nano' }],
-      linkSchemes: ['magnet']
+      linkSchemes: ['magnet'],
+      siteRows: [{ kind: 'notifications', label: 'Notifications', value: 'allow' }, { kind: 'camera', label: 'Camera', value: 'block' }]
     })
-    expect(permissionCount(full)).toBe(4)
+    expect(permissionCount(full)).toBe(5)
     expect(permissionCount(SITE)).toBe(0)
+  })
+
+  it('says what the person answered about a website\'s permission', () => {
+    expect(answerWords({ kind: 'notifications', label: 'Notifications', value: 'allow' })).toBe('Notifications: you chose Allow.')
+    expect(answerWords({ kind: 'camera', label: 'Camera', value: 'block' })).toBe('Camera: you chose Block.')
   })
 
   it('says how many permissions, and the version of a site kept offline', () => {

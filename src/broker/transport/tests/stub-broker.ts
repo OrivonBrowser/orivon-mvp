@@ -106,6 +106,7 @@ export function stubBroker (
     boundByOthersSync: Broker['app']['boundByOthersSync']
     onListenersChanged: Broker['app']['onListenersChanged']
     lookup: (origin: string, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+    resolve: (origin: string, opts: { hostname: string, type: unknown }) => Promise<readonly never[]>
     localAddresses: (origin: string) => Promise<readonly LookupAddress[]>
     readFile: (origin: string, path: string) => Promise<Uint8Array>
     writeFile: (origin: string, path: string, data: Uint8Array) => Promise<void>
@@ -183,6 +184,7 @@ export function stubBroker (
         calls.push({ method: 'app.heldSync', origin, args: capability })
         return overrides.heldSync?.(origin, capability) ?? false
       },
+      declaresSync: () => false,
       grantedPatternsSync: () => undefined,
       tlsListenersSync: (origin) => overrides.tlsListenersSync?.(origin) ?? [],
       integrationListenPortsSync: () => overrides.integrationListenPortsSync?.() ?? new Set(),
@@ -240,6 +242,10 @@ export function stubBroker (
       // Satisfies `Broker`; exercised by whichever suite drives net.lookup
       // through `overrides.lookup` -- unused elsewhere the same way udpBind
       // and listen were before their own control methods landed.
+      resolve: async (origin, opts) => {
+        calls.push({ method: 'net.resolve', origin, args: opts })
+        return await (overrides.resolve?.(origin, opts) ?? notStubbed())
+      },
       lookup: async (origin, opts) => {
         calls.push({ method: 'net.lookup', origin, args: opts })
         return await (overrides.lookup?.(origin, opts) ?? notStubbed())

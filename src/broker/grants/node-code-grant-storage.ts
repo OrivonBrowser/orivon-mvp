@@ -5,7 +5,7 @@
 
 import { mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomic } from '../adapters/atomic-write.js'
+import { writeFileBehind } from '../adapters/write-behind.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
 import { originHash } from './origin-hash.js'
@@ -103,7 +103,7 @@ export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {
       if (!isStorable(principal)) throw new Error('only a site, an integration or an extension principal is stored')
       mkdirSync(dirOf(principal), { recursive: true })
       const file: CodesFile = { version: FILE_VERSION, principal, chosenBudgets: true, grants }
-      writeFileAtomic(pathOf(principal), JSON.stringify(file))
+      writeFileBehind(pathOf(principal), JSON.stringify(file))
     },
     delete: (principal) => {
       if (!isStorable(principal)) return

@@ -18,7 +18,8 @@ function mount (active: TabState | undefined): { display: FakeNode, field: FakeN
     querySelector: (selector: string) => selector === '#address' ? input : null,
     createElement: (tag: string) => { const node = new FakeNode(tag); nodes.push(node); return node },
     createTextNode: (text: string) => { const node = new FakeNode('#text'); node.text = text; return node },
-    activeElement: null
+    activeElement: null,
+    documentElement: { dataset: {} }
   })
   const module = createAddressDisplay()
   const ctx = { activeTab: () => active, shell: { act: vi.fn() } } as unknown as ChromeContext

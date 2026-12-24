@@ -212,7 +212,7 @@ async function sign (deps: WalletProvidersDeps, call: Call, session: Session, op
   const rows = [...placed?.rows ?? [], ...send?.rows ?? []]
   const reading = await readCryptoRequest(deps.flow, deps, { session, context, crypto, request, keys, about, rows, ...(ready.asks === undefined ? {} : { asks: ready.asks }), ...(checks.cautions === undefined ? {} : { cautions: checks.cautions }) })
   // Only a site's request may be asked unread: over a payment the browser's own rows would say who is paid with nobody having read the bytes.
-  if (reading.unread === true && isOwnPayment(parties)) return refuseUnreadPayment(deps, code)
+  if (reading.unread === true && isOwnPayment(parties)) return refuseUnreadPayment(deps, code, crypto.by.name)
   const common = { session, context, code, verb: SIGN_VERB }
   const { spec, place } = await frame(deps.flow, common, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
   // The browser's own caller is told the name of the signed bytes, and so is the ledger that holds their place.

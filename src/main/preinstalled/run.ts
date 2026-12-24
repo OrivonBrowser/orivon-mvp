@@ -37,7 +37,7 @@ export interface PreinstallDeps {
   readonly withExtensions?: boolean
   /** The runner that adds `site` from `files`; `notices` collects what the runner says in a notice. */
   readonly runnerFor: (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>, notices: string[]) => InstallRunner
-  /** Called once the rows of `site` are added, to set how each starts (`PreinstalledSite.starts`); not called for a site the profile already held. */
+  /** Called once the rows of `site` are added, to set how each starts (`PreinstalledSite.starts`); not called for a site the profile already held, unless the try before was cut short. */
   readonly settle?: (site: PreinstalledSite, origin: string) => void
   readonly log?: (message: string) => void
   /**
@@ -139,7 +139,8 @@ async function installWithOptional (runner: InstallRunner, origin: string, ids: 
   return second
 }
 
-async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number, ahead?: Loaded): Promise<PreinstallOutcome | 'skipped'> {
+/** `cutShort`: the try before this one was started and never ended, so the rows it finds held may be the ones that try added and did not settle. */
+async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number, ahead?: Loaded, cutShort = false): Promise<PreinstallOutcome | 'skipped'> {
   const { site } = listed
   const loaded = ahead ?? await load(listed, origin)
   // Only the last try of the count says whether the site is tried again at the next start all the same.
@@ -150,6 +151,13 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
     return loaded.code === 'no-files' ? 'refused-no-files' : 'refused-other-files'
   }
   const notices: string[] = []
+  const settle = (): void => {
+    try {
+      deps.settle?.(site, origin)
+    } catch (error) {
+      deps.log?.(`[preinstalled] how the rows of ${origin} start was not set: ${String(error)}`)
+    }
+  }
   try {
     const ids = idsToAdd(deps, site, loaded.files)
     // Nothing a pre-install may add: asking for no ids would be asking for all of them.
@@ -157,18 +165,17 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
     const result = await installWithOptional(deps.runnerFor(site, origin, loaded.files, notices), origin, ids, site.optional ?? [], notices)
     for (const words of notices) noteRefused(origin, 'notice', words)
     if (result.outcome === 'installed') {
-      try {
-        deps.settle?.(site, origin)
-      } catch (error) {
-        deps.log?.(`[preinstalled] how the rows of ${origin} start was not set: ${String(error)}`)
-      }
+      settle()
       return 'installed'
     }
     if (result.outcome === 'cancelled') {
       noteRefused(origin, 'cancelled', 'the install was stopped before it finished.', 'passing')
       return 'cancelled'
     }
-    if (result.refusals.length > 0 && result.refusals.every((refusal) => refusal.code === 'already-added')) return 'present'
+    if (result.refusals.length > 0 && result.refusals.every((refusal) => refusal.code === 'already-added')) {
+      if (cutShort) settle()
+      return 'present'
+    }
     // The refusal that names the try is the first one that is about the site; the try passes only when every refusal comes and goes.
     const shown = result.refusals.find((refusal) => !isPassingRefusal(refusal.code)) ?? result.refusals[0]
     const code = shown?.code ?? 'none'
@@ -229,13 +236,14 @@ async function tryWhole (deps: PreinstallDeps, again: boolean, listed: ListedSit
     results.push({ origin, outcome: 'skipped' })
     return 'done'
   }
+  const cutShort = deps.record.cutShortOf(origin) > 0
   if (!deps.record.start(origin)) {
     noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
     return 'done'
   }
   const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
   const tried = (deps.now ?? Date.now)()
-  const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+  const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead, cutShort)
   timings.push(`${new URL(origin).host} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome}${(outcome === 'installed' || outcome === 'present') && deps.checkedByBuild?.(listed.site, origin) === true ? '; checked by the build' : ''})`)
   leave?.()
   if (outcome === 'skipped') {

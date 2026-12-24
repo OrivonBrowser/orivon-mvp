@@ -29,6 +29,11 @@ function seamHosts (): readonly string[] {
   return raw === undefined ? [] : raw.split(',').map((entry) => entry.trim()).filter((entry) => entry !== '')
 }
 
+/** Whether this document is one of the sign-in hosts, which are shown Firefox's identity. */
+export function onSignInHost (): boolean {
+  return [...SIGN_IN_HOSTS, ...seamHosts()].includes(location.host)
+}
+
 /** Runs in the page's main world through contextBridge.executeInMainWorld,
  * so it is self-contained: it closes over nothing from this module. The
  * property is an accessor on `Navigator.prototype` in Chromium, and an own
@@ -43,7 +48,7 @@ function removeUserAgentData (): void {
  * `@experimental`, and a page that keeps `userAgentData` is degraded, not
  * broken. */
 export function hideUserAgentDataOnSignInHosts (): void {
-  if (![...SIGN_IN_HOSTS, ...seamHosts()].includes(location.host)) return
+  if (!onSignInHost()) return
   try {
     contextBridge.executeInMainWorld({ func: removeUserAgentData })
   } catch (error) {

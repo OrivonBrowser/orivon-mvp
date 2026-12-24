@@ -95,8 +95,8 @@ export interface CryptoClient {
   readonly prepare: (operation: CryptoOperation, from: SigningSource & { readonly format?: string }, keys: readonly AnsweredKey[] | null, about: About) => Promise<Asked>
   /** Null when the Crypto cannot read the request, or did not answer as the standard says. */
   readonly read: (request: SignRequest, keys: readonly AnsweredKey[], about: About, told: Told | null) => Promise<Reading | null>
-  /** One chunk of several requests confirmed once: the reading of them all so far, with `soFar` to hand to the next chunk. Null as `read`. */
-  readonly readMany: (requests: readonly SignRequest[], keys: readonly AnsweredKey[], about: About, soFar: string | null) => Promise<Reading | null>
+  /** One chunk of several requests confirmed once: the reading of them all so far, with `soFar` to hand to the next chunk. `told` is what each request's own `read` was told, aligned with `requests`. Null as `read`. */
+  readonly readMany: (requests: readonly SignRequest[], keys: readonly AnsweredKey[], about: About, soFar: string | null, told?: ReadonlyArray<Told | null>) => Promise<Reading | null>
   readonly finish: (operation: CryptoOperation, carry: string | undefined, signature: Uint8Array, keys: readonly AnsweredKey[]) => Promise<Finished>
   /** The id of the same code at another address; null when the Crypto cannot prove one. */
   readonly codeId: (subject: string) => Promise<string | null>
@@ -228,6 +228,15 @@ function explainedOf (value: unknown): ConfirmExplained | undefined {
     by, signature, sentence, params: named.map((param) => ({ name: (param as Fields)['name'] as string, value: (param as Fields)['value'] as string })), more: more as number,
     ...optional('note', note as string | undefined), ...optional('items', inner), movesValue, grantsPower
   }
+}
+
+/** The longest text of one request's `told` that `readMany` takes, as the standard bounds it. */
+const MAX_TOLD_TEXT = 1_048_576
+
+/** What one request's `read` was told, as `readMany` is handed it; one too long for the standard is left out, so its step is rated by its bytes. */
+const toldText = (told: Told | null): string | null => {
+  const text = told === null ? null : JSON.stringify(told)
+  return text !== null && text.length > MAX_TOLD_TEXT ? null : text
 }
 
 /** A reading of `read` or `readMany`, or undefined for an answer that is not one. */
@@ -404,8 +413,8 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
       return readingFrom(await ask(deps.call, 'read', [code, requestWire(request), keysWire(keys), about, told]))
     },
 
-    async readMany (requests, keys, about, soFar) {
-      return readingFrom(await ask(deps.call, 'readMany', [code, requests.map(requestWire), keysWire(keys), about, soFar]))
+    async readMany (requests, keys, about, soFar, told) {
+      return readingFrom(await ask(deps.call, 'readMany', [code, requests.map(requestWire), keysWire(keys), about, soFar, told === undefined ? null : told.map(toldText)]))
     },
 
     async finish (operation, carry, signature, keys) {

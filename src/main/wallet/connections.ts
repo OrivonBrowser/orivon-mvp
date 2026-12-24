@@ -17,7 +17,7 @@
 // left as it is and not written over; a switch-off is then held for the run only. Nothing leaves the file but on the person's say (`setAside`), after a copy of the whole file that is on disk.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { MAX_CHOICES, forgetSite, isChoicePrincipal } from '../../wallet/address-groups.js'
@@ -263,7 +263,7 @@ export function createConnections (options: ConnectionsOptions): Connections {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const out = fitted()
       if (out === undefined) return 'the site connections would be too large for a start to read'
-      writeFileAtomic(join(dir, CONNECTIONS_FILE), out.text, 0o600)
+      writeFileBehind(join(dir, CONNECTIONS_FILE), out.text, 0o600)
       layout = out.layout
       unsaved = undefined
       return undefined

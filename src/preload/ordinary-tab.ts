@@ -1,8 +1,10 @@
 import { exposeOrivon } from './surface/orivon.js'
 import { exposeFetchRoute } from './expose-fetch-route.js'
+import { installPageChromeObject } from './chrome-object.js'
 import { installDisplayCapture } from './display-capture.js'
 import { installHidAnnounce } from './hid-announce.js'
 import { exposeShimGlobals } from './expose-shim-globals.js'
+import { exposeAppBadge } from './expose-app-badge.js'
 import { exposeChildHostConnect } from './expose-child-host-connect.js'
 import { exposePageDoors } from './expose-page-doors.js'
 import { exposeLanguageModel } from './expose-language-model.js'
@@ -18,6 +20,7 @@ import { installWorkerControlReport } from './worker-control.js'
 import { installPageKeys } from './page-keys.js'
 import { installPageVisibility } from './page-visibility.js'
 import { installSessionStorageHandoff } from './session-storage-handoff.js'
+import { installNotificationFocus } from './notification-focus.js'
 import { hideUserAgentDataOnSignInHosts } from './sign-in-identity.js'
 import { installWebauthnProbe } from './surface/webauthn-probe.js'
 
@@ -57,6 +60,10 @@ export function exposeOrdinaryTabSurface (): void {
   installPermissionQuery()
   // ADR-0106: a website's page asks for its WebGPU adapter through the person's answer for the site -- ./webgpu-ask.ts.
   installWebGpuAsk()
+  // `chrome.loadTimes`, `chrome.csi` and `chrome.app`, which Chromium gives every page and Electron's build leaves out -- ./chrome-object.ts.
+  installPageChromeObject()
+  // A click on a notification brings the tab forward when the page calls window.focus() -- ./notification-focus.ts.
+  installNotificationFocus()
   // ADR-0068: tells the page's navigator.hid a device the person just allowed has connected. Idle until main sends.
   installHidAnnounce()
   // ADR-0046: lets a real app tab's page reach its app's child host, gated
@@ -79,6 +86,8 @@ export function exposeOrdinaryTabSurface (): void {
   // for a real app tab, gated on the identical --orivon-app-tab flag
   // exposeFetchRoute() reads -- see expose-shim-globals.ts's own header.
   exposeShimGlobals()
+  // A registered app's own navigator.setAppBadge, drawn on its tab.
+  exposeAppBadge()
   // S4-2: the discovery trigger. Order relative to the calls above does
   // not matter -- this never touches window.orivon, only the DOM and
   // ipcRenderer.

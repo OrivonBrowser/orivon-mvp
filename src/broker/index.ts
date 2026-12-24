@@ -34,6 +34,7 @@ import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
 import { parsePrincipal, principalKey } from './policy/principal.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
+import { patternSetFromCapabilities } from './policy/manifest-patterns.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
 import { createNetCapability } from './capabilities/net.js'
 import { createIntegrationWays } from './system-proxy/integration-ways.js'
@@ -261,6 +262,14 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const heldSync = (origin: string, capability: CapabilityKind): boolean => grantedPatternsSync(origin, capability) !== undefined
 
+  function declaresSync (origin: string, capability: CapabilityKind): boolean {
+    const key = principalKey(origin)
+    if (key === null) return false
+    const manifest = registeredManifest(key)
+    // Not registered yet: the disk keeps no manifest, so an app on record is left to its grant, never asked as a website.
+    return heldSync(origin, capability) || (manifest === undefined ? ledger.hasPersistedRecord(key) : patternSetFromCapabilities(manifest.capabilities)[capability] !== undefined)
+  }
+
   /** A200: `Broker.app.socketAllowanceSync`, ./socket-usage.ts's `socketAllowanceOf`. */
   function socketAllowanceSync (origin: string): number {
     return socketAllowanceOf(ledger, pinnedManifests, origin)
@@ -410,7 +419,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, dropRerouted, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), listenedByOthersSync: (principal) => listenedByOthers(listeners, principal), boundByOthersSync: (principal) => listenedByOthers(udpSockets, principal), onListenersChanged: listeners.onChange },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), listenedByOthersSync: (principal) => listenedByOthers(listeners, principal), boundByOthersSync: (principal) => listenedByOthers(udpSockets, principal), onListenersChanged: listeners.onChange },
     net,
     netOn,
     id,

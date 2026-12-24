@@ -3,6 +3,8 @@
 // them the first time and remembers "allow" or "block" per origin. The CHECK
 // handler answers Notification.permission, the Permissions API and each
 // notification the page tries to show, from that remembered answer alone.
+// An app (a site with a manifest) is asked like any website: a notification is
+// no grant of its manifest (ADR-0028).
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { NotificationDecision } from './notification-decisions.js'
 import { tabPromptState, type PromptingTab } from './tab-prompts.js'
@@ -20,8 +22,6 @@ export interface SiteNotificationDeps<W, T extends PromptingTab = PromptingTab> 
   ask: (window: W, origin: string, tab: T) => Promise<NotificationAnswer>
   /** `sites.notifications` is `block`: a site with no answer of its own is refused without being asked. */
   blockedByDefault?: () => boolean
-  /** A registered app's origin: its permissions are the manifest's, so it is never asked and nothing is stored for it. */
-  isApp?: (origin: string) => boolean
 }
 
 export interface SiteNotifications<T extends PromptingTab = PromptingTab> {
@@ -35,7 +35,7 @@ export function createSiteNotifications<W, T extends PromptingTab = PromptingTab
   return {
     async request (tab, details) {
       const origin = originFromUrl(details.requestingUrl ?? '')
-      if (origin === null || deps.isApp?.(origin) === true) return false
+      if (origin === null) return false
       // A frame never asks: the question names the page's own site, and a
       // frame from anywhere else would borrow it.
       if (details.isMainFrame !== true) return origin === originFromUrl(tab.getURL()) && allowed(origin)

@@ -12,7 +12,7 @@ import { hidPatternsOf } from '../integrations/hid-grant.js'
 import { siteAsks } from '../sessions/site-asks.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { askQuestion } from '../shell/question/ask-question.js'
-import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
+import { declaresCapability } from '../site-settings/app-origin.js'
 import { createHidAsker, NO_ANSWER } from './hid-asker.js'
 import { createHidGate } from './hid-gate.js'
 import { createIntegrationHid } from './hid-integration.js'
@@ -29,7 +29,7 @@ export const installChoosers: ShellInstaller = {
 
     const gate = createHidGate({
       approvals,
-      isApp: (origin) => isRegisteredAppOrigin(ctx, origin),
+      declaresHid: (origin) => declaresCapability(ctx, origin, 'devices.hid'),
       appPatterns: (origin) => ctx.broker?.app.grantedPatternsSync(origin, 'devices.hid'),
       siteBlocked: blocked,
       requestAsk: (origin, device) => { asker.ask(origin, device) },

@@ -5,7 +5,7 @@
 // understand is kept as the file has it and written back in its place (`unread-grants.ts`).
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { StopReason } from '../../integrations/publisher.js'
@@ -336,7 +336,7 @@ export class GrantStore {
     if (this.#blocked) throw new GrantStoreError('grants.json cannot be used and is not written over')
     try {
       mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 })
-      writeFileAtomic(this.#path, text)
+      writeFileBehind(this.#path, text)
     } catch (error) {
       throw new GrantStoreError(`grants.json could not be written: ${String(error)}`)
     }

@@ -12,6 +12,8 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { startDnsServer } from '../../src/broker/dns/tests/dns-server.test-helpers.js'
+import type { DnsFixture } from '../../src/broker/dns/tests/dns-server.test-helpers.js'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { appManifest, grantApp } from './app-behaviour-support.js'
@@ -30,6 +32,8 @@ const SITE = 'site.socks.test'
 const SLOW = 'slow.socks.test'
 const NEXT = 'next.socks.test'
 const NAMED = 'named.socks.test'
+/** A name a DNS server on this computer has records of. */
+const RECORDS = 'records-fixture.net'
 /** An installed app whose page opens the website. */
 const APP = 'https://tab-tunnel-opener-e2e.orivon.test'
 
@@ -57,6 +61,7 @@ window.probe = {
   addresses: () => attempt(async () => String((await net().localAddresses()).length)),
   listen: (family) => attempt(async () => { const server = await net().listen({ port: 0, scope: 'network', ...(family === undefined ? {} : { family }) }); await server.close(); return 'listening' }),
   lookup: (hostname) => attempt(async () => { await net().lookup({ hostname }); return 'resolved' }),
+  resolve: (hostname) => attempt(async () => { await net().resolve({ hostname, type: 'A' }); return 'resolved' }),
   // Slower than what the browser lets one website ask, so the page is still dialling when its tab closes.
   dialAllTheTime: (host, port) => { setInterval(() => { window.probe.tcp(host, port) }, 10); return 'started' },
   // Tells the website's server what each call answered: a page can be asked nothing from outside while its tab loads another address.
@@ -73,6 +78,7 @@ window.probe = {
 `
 
 let socks: Socks5Fixture
+let dns: DnsFixture
 let site: Website
 let siteAsked = 0
 let slow: Website
@@ -99,6 +105,7 @@ beforeAll(async () => {
     response.end(script ? SCRIPT : `<!doctype html><title>${request.headers.host?.startsWith(NEXT) === true ? 'next' : 'sockets'}</title><body><script src="/app.js"></script></body>`)
   })
   slow = await website(() => { slowAsked += 1 })
+  dns = await startDnsServer(() => ({ records: [{ type: 1, data: [93, 184, 216, 34] }] }))
   ;[tcp, tls, held, through] = [await counting(), await counting(), await counting(), await counting()]
   ;[udp, throughUdp] = [await countingDatagrams(), await countingDatagrams()]
   const to = (port: number): { host: string, port: number } => ({ host: '127.0.0.1', port })
@@ -119,7 +126,7 @@ beforeAll(async () => {
 }, 60_000)
 
 afterAll(async () => {
-  for (const one of [site, slow, tcp, tls, held, through, udp, throughUdp, socks]) await one.close()
+  for (const one of [site, slow, tcp, tls, held, through, udp, throughUdp, socks, dns]) await one.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -127,13 +134,14 @@ const url = (host = SITE): string => `http://${host}:${String(site.port)}/`
 
 async function start (): Promise<{ app: ElectronApplication, chrome: Page }> {
   const launched = await launchShell({
+    env: { ORIVON_TEST_DNS_SERVERS: dns.server },
     args: [`--host-resolver-rules=MAP ${SITE} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => {
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
     }
   })
   const lan = [tcp.port, tls.port, held.port].map((port) => `${String(HERE)}:${String(port)}`)
-  const connect = [...lan, `${NAMED}:${String(tcp.port)}`]
+  const connect = [...lan, `${NAMED}:${String(tcp.port)}`, `${RECORDS}:25`]
   const send = [`${String(HERE)}:${String(udp.port)}`]
   const ports = ['1024-65535']
   const manifest = appManifest('tab-tunnel-sockets', { net: { tcp: { connect, listen: { network: ports } }, udp: { bind: { local: ports, network: ports }, send }, https: { connect: lan } } })
@@ -156,7 +164,7 @@ async function probe (view: Page, name: string, ...args: ReadonlyArray<string | 
 const connected = (host: string, port: number): number => socks.requests.filter((request) => request.command === 'connect' && request.destination === host && request.port === port).length
 const datagramsThrough = (): number => socks.datagrams.filter((key) => key === `${String(HERE)}:${String(udp.port)}`).length
 
-it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel reaches a peer only through it: TCP, TLS, a name and a datagram go to the proxy, and a network bind, a network listener and a lookup are refused', async () => {
+it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel reaches a peer only through it: TCP, TLS, a name and a datagram go to the proxy, and a network bind, a network listener, a lookup and a question to this computer\'s DNS servers are refused', async () => {
   expect(HERE, 'this computer has a LAN address for the test to reach').toBeDefined()
   const here = String(HERE)
   const { app, chrome } = await start()
@@ -167,19 +175,19 @@ it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel
     await probe(view, 'secure', here, tls.port)
     await probe(view, 'tcp', NAMED, tcp.port)
     await probe(view, 'datagram', here, udp.port)
-    const refused = { bind: await probe(view, 'bind', 'network'), listen: await probe(view, 'listen'), lookup: await probe(view, 'lookup', NAMED) }
+    const refused = { bind: await probe(view, 'bind', 'network'), listen: await probe(view, 'listen'), lookup: await probe(view, 'lookup', NAMED), resolve: await probe(view, 'resolve', RECORDS) }
     const inIpv6 = [await probe(view, 'bind', 'network', 'ipv6'), await probe(view, 'bind', 'network', 'both'), await probe(view, 'listen', 'ipv6'), await probe(view, 'listen', 'both')]
     expect(inIpv6, 'nor is this computer reached on its IPv6 addresses').toEqual(['denied', 'denied', 'denied', 'denied'])
     expect(await probe(view, 'addresses'), 'and the page is told none of its addresses').toBe('0')
     await delay(1000)
     expect({
-      direct: { tcp: tcp.connections(), tls: tls.connections(), datagrams: udp.hits() },
+      direct: { tcp: tcp.connections(), tls: tls.connections(), datagrams: udp.hits(), questions: dns.asked },
       proxy: { tcp: connected(here, tcp.port), tls: connected(here, tls.port), named: connected(NAMED, tcp.port), datagrams: datagramsThrough() },
       refused
     }).toEqual({
-      direct: { tcp: 0, tls: 0, datagrams: 0 },
+      direct: { tcp: 0, tls: 0, datagrams: 0, questions: [] },
       proxy: { tcp: 1, tls: 1, named: 1, datagrams: 1 },
-      refused: { bind: 'denied', listen: 'denied', lookup: 'denied' }
+      refused: { bind: 'denied', listen: 'denied', lookup: 'denied', resolve: 'denied' }
     })
   } finally {
     await closeElectron(app)
@@ -240,6 +248,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a tab of the same website with no 
     const [direct, asked, sent] = [tcp.connections(), connected(here, tcp.port), udp.hits()]
     await probe(plain, 'tcp', here, tcp.port)
     await probe(tunnelled, 'tcp', here, tcp.port)
+    expect([await probe(tunnelled, 'resolve', RECORDS), dns.asked.length, await probe(plain, 'resolve', RECORDS), dns.asked.length], 'a name is asked of this computer\'s DNS servers for the direct page alone').toEqual(['denied', 0, 'resolved', 1])
     await probe(plain, 'sendFromKept', here, udp.port)
     await delay(1000)
     expect({ direct: tcp.connections() - direct, proxy: connected(here, tcp.port) - asked, datagrams: udp.hits() - sent }, 'each page by its own way').toEqual({ direct: 1, proxy: 1, datagrams: 1 })

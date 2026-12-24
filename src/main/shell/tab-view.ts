@@ -14,8 +14,10 @@ import { showContextMenu } from './context-menu.js'
 import { pageMenuItems } from './page-menu-items.js'
 import { forgetNavigation, leaveAllowed } from './leave-page-prompt.js'
 import { watchPageDialogs } from './page-dialogs.js'
+import { watchTouch } from './closing/page-unload.js'
 import { windowOpenHandler } from './popups.js'
 import { ownPageOnly } from './own-page-only.js'
+import { appWindowFor } from './page-window/for-tab.js'
 import { watchFileNavigation } from './local-file-navigation.js'
 import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition.js'
 import { askBeforeLeavingRoute, chooseLeave, leaveForOpen } from './leaving-route.js'
@@ -39,6 +41,7 @@ import { loadServedAddresses } from './served-address.js'
 import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
 import { gatewayLinkTarget, loadInTab } from './load-in-tab.js'
 import { releaseOriginDocument, trackDocumentOrigin } from './tab-origin-liveness.js'
+import { giveFramesChromeObject } from './frame-chrome-object.js'
 import { watchLoadFailure } from './load-failure.js'
 import { trackInflightUrl } from './inflight-url.js'
 import { wireSignInIdentity } from './sign-in-identity-tab.js'
@@ -176,6 +179,7 @@ export function wireView (id: string, record: TabRecord): void {
   // it no longer shows.
   const shown = (): boolean => record.view === view
   wireSignInIdentity(wc) // ./sign-in-identity-tab.ts's own header says why this runs here.
+  giveFramesChromeObject(wc)
   trackInflightUrl(wc, record, shown)
   wc.on('page-title-updated', () => { record.host.emitState() })
   watchLoadFailure(wc, () => { record.host.emitState() }, () => record.host.services?.isPrivate === true)
@@ -361,6 +365,7 @@ export function wireView (id: string, record: TabRecord): void {
   })
   wc.on('did-start-navigation', (details) => { if (details.isMainFrame && !details.isSameDocument) forgetNavigation(wc) })
   watchPageDialogs(wc, shown)
+  watchTouch(wc)
   refuseHeldNavigation(wc)
   const gatewayTarget = (url: string): string | undefined => gatewayRedirectFor(record.host.services?.settings, url)
   loadServedAddresses(wc, () => record.internalPage !== null, {
@@ -429,6 +434,7 @@ export function wireView (id: string, record: TabRecord): void {
             record.host.adoptWindow?.(view, partition, record.tunnelChoice)
           }
         }),
+    appWindow: appWindowFor(wc, record, (view, url) => { watchAppTab(view, appTabArgsFor(url, record.host.broker), url) }),
     partitionFor: (url) => partitionForTab(url, record.tunnelChoice),
     webPreferencesFor: (url) => tabWebPreferences(record.host.preloadPath, undefined, appTabArgsFor(url, record.host.broker)),
     isApp: (url) => popupTargetIsApp(url, record.host.broker),

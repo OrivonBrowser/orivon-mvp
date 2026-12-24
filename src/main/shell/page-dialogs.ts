@@ -11,7 +11,7 @@
 // close the panel and send nothing to Electron's callback, which takes the
 // browser process down when its frame is gone.
 import type { IpcMainEvent, WebContents, WebFrameMain } from 'electron'
-import { PAGE_DIALOG_CHANNEL } from '../channels.js'
+import { PAGE_DIALOG_CHANNEL, PAGE_PRINT_CHANNEL } from '../channels.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { askQuestion, type AskQuestion } from './question/ask-question.js'
 import type { QuestionResult, QuestionSpec } from './question/question-spec.js'
@@ -213,6 +213,9 @@ export function watchPageDialogs (contents: WebContents, shown: () => boolean, a
     if (request === undefined || request.type !== 'prompt' || event.senderFrame !== contents.mainFrame) { reply(request === undefined ? undefined : defaultReply(request.type)); return }
     handle(request, event.senderFrame, reply)
   })
+
+  // `window.print()`: a page in a tab prints. A page held for a window is answered by its guard, which this never runs beside.
+  contents.ipc.on(PAGE_PRINT_CHANNEL, (event: IpcMainEvent) => { event.returnValue = true })
 
   // `alert` and `confirm`, from Electron: exactly the one handler Electron installed is replaced.
   const emitter = contents as unknown as DialogEmitter

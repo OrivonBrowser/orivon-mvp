@@ -15,6 +15,7 @@ import { sessionRoutesLike } from '../route/site-routes.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import type { LeaveChoice } from './leaving-route.js'
 import { MAX_TABS } from './tab-limits.js'
+import type { GateRequest } from './page-window/gate.js'
 
 export type PopupRoute = 'adopt' | 'new-tab'
 
@@ -120,6 +121,8 @@ export interface PopupHost {
   isApp: (url: string) => boolean
   /** The `.eth` address a gateway address opens as, or undefined: such an open is a new tab or window, which maps it before choosing a session, and never a popup that loads the gateway address in its opener's. Absent in a test with no gateway. */
   gatewayTarget?: (url: string) => string | undefined
+  /** A registered app's page opening a window of its own (./page-window/gate.ts); undefined: an ordinary popup. */
+  appWindow?: (request: GateRequest) => WindowOpenHandlerResponse | undefined
   /** True when the pop-up blocker refuses this open (site-settings/popup-blocker.ts). Absent in a test with no blocker: nothing is refused. */
   popupBlocked?: (details: HandlerDetails, opener: PopupOpener) => boolean
   /** Asks the person whether `url`, an address another program on the computer handles, may be handed to it: what a click on a link to it does. `byPerson` says the person's own press led to the open, which is spent by now. Absent in a test with no gate: such an open does nothing. */
@@ -319,6 +322,8 @@ export function windowOpenHandler (
   opener: () => PopupOpener
 ): (details: HandlerDetails) => WindowOpenHandlerResponse {
   const limiter = newWindowLimiter()
+  // No spacing: a window asked for waits its turn in a line, so two opens in a row are not one too many.
+  const asked = newBudget(MAX_NEW_WINDOWS_PER_MINUTE_PER_TAB)
   return (details) => {
     if (host.atCapacity()) return { action: 'deny' }
     // Ahead of the blocker, which would count the link as a pop-up and spend the press the door reads: the link opens no window of its own, whatever it says.
@@ -373,6 +378,16 @@ export function windowOpenHandler (
       }).catch((error: unknown) => { console.error('[route] opening a window from a routed app failed:', error) })
       return { action: 'deny' }
     }
+    const windowed = host.appWindow?.({
+      details,
+      from,
+      loadOptions,
+      fits: (url) => staysInOpenerSession({ ...details, url }, from, host),
+      webPreferences: host.webPreferencesFor(details.url),
+      limit: () => asked.allow() && processWindowBudget.allow(),
+      tabOpened: (page) => { held(page) }
+    })
+    if (windowed !== undefined) return windowed
     if (host.gatewayTarget?.(details.url) !== undefined || routePopup(details, from, host.partitionFor(details.url), host.isApp) === 'new-tab') {
       // routePopup's 'new-tab' returns before disposition is ever weighed (a builtin address, a
       // cross-origin app target, an opener-severing feature), and a shift-click, a 'new-window' with

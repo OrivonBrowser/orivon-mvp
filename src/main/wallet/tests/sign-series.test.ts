@@ -9,7 +9,7 @@ import type { CodeProvider } from '../../standards/standard-router.js'
 import type { ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import { cleanConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { SeriesBody } from '../../shell/confirm-sheet/series-body.js'
-import { call, callWithoutGas, CONTRACT, DEPOSIT_SELECTOR, explainDeposits, id, nodeAnswers, OTHER_CONTRACT, PAYEE_TWO, recordingDoor, rowOf, sendSeries, seriesOf, toldRead, transfer } from './series-support.js'
+import { call, callWithoutGas, CONTRACT, DEPOSIT_SELECTOR, explainDeposits, id, nodeAnswers, OTHER_CONTRACT, PAYEE_TWO, recordingDoor, rowOf, sendSeries, seriesOf, toldRead, toldReads, transfer } from './series-support.js'
 import { codeOf, ETH_ADDRESS_0, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -81,6 +81,14 @@ describe('the one sheet of a series', () => {
     const calm = await walletFixture({ replace: calmAsAWhole })
     explainDeposits(calm)
     expect((await sheetOf(calm, seriesOf([call(), call()]))).risk).toBe('medium')
+  })
+
+  it('is not rated above its steps when a score provider explains every step: the reading of them all is told what each single reading was', async () => {
+    const fixture = await walletFixture({ replace: toldReads() })
+    explainDeposits(fixture)
+    const sheet = await sheetOf(fixture, seriesOf([call(), call()]))
+    expect(bodyOf(sheet).steps.map((step) => step.risk)).toEqual(['medium', 'medium'])
+    expect(sheet.risk).toBe('medium')
   })
 
   it('refuses a series with a step the Crypto cannot read, before any sheet, and signs nothing', async () => {

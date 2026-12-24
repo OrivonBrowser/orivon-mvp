@@ -281,6 +281,8 @@ export interface StateSpec {
   pointer?: 'idle' | 'keep'
   /** Count http(s) page errors too. Default: shell pages only, since a fixture may misbehave on purpose. */
   includeContentErrors?: boolean
+  /** Which window's composite is kept and compared; the first when not given. */
+  window?: number
 }
 
 /** One shown shell view whose pre-paint colour disagrees with the colour its own page paints. */
@@ -424,8 +426,8 @@ export async function captureState (app: ElectronApplication, name: string, spec
 
   const { found: backing, skipped: backingSkipped } = await backingFindings(app, pages.filter((p) => shownUrls.includes(p.url())))
 
-  const composite: Buffer | undefined = snap.composites[0]?.png
-  const approximate = snap.composites[0]?.ambiguous === true
+  const composite: Buffer | undefined = snap.composites[spec.window ?? 0]?.png
+  const approximate = snap.composites[spec.window ?? 0]?.ambiguous === true
   const since = lastMark.get(app) ?? { console: 0, pageErrors: 0 }
   lastMark.set(app, mark(app))
   const errors = errorsSince(app, since).filter((e) => spec.includeContentErrors === true || !isContent(e.url))

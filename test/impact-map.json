@@ -192,6 +192,7 @@
     { "prefix": "src/main/startup", "run": ["window", "packages/extensions"] },
     { "prefix": "src/main/storage", "run": ["sites"] },
     { "prefix": "src/main/tab-groups", "run": ["tabs", "packages/ipfs"] },
+    { "prefix": "src/main/tab-marks", "run": ["app-behaviours", "tabs", "qa"] },
     { "prefix": "src/main/tab-search", "run": ["tabs", "packages/ipfs"] },
     { "prefix": "src/main/verifier", "run": ["web3", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm", "packages/ens"] },
     { "prefix": "src/main/verifier/site-ids*", "run": ["integrations", "web3", "packages/helios", "packages/ipfs", "packages/og", "packages/swarm", "packages/ens"] },

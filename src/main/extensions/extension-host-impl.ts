@@ -8,6 +8,7 @@ import { screen, session } from 'electron'
 import type { BaseWindow, Session, WebContents } from 'electron'
 import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
 import { createShellWindow } from '../shell/window.js'
+import { isPageWindow } from '../shell/page-window/open-page-window.js'
 import { defaultWindowSize, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH } from '../shell/window-frame.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import type { SubsystemContext } from '../registry.js'
@@ -108,7 +109,7 @@ const MINIMUM_WINDOW = { width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT }
  */
 function windowFor (bridge: ShellBridge, windowId: number | undefined): BaseWindow | undefined {
   if (windowId !== undefined) return bridge.services.windows.all().find((w) => w.window.id === windowId)?.window
-  const ordinary = bridge.services.windows.all().filter((w) => !w.window.isDestroyed() && !popupWindows.has(w.window))
+  const ordinary = bridge.services.windows.all().filter((w) => !w.window.isDestroyed() && !popupWindows.has(w.window) && !isPageWindow(w.window))
   return (ordinary.find((w) => w.window.isFocused()) ?? ordinary.at(-1) ?? bridge.services.windows.focused())?.window
 }
 
@@ -186,7 +187,7 @@ export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerO
 
   removeWindow: (win) => { if (!win.isDestroyed()) win.close() },
 
-  windowType: (win) => popupWindows.has(win) ? 'popup' : 'normal',
+  windowType: (win) => popupWindows.has(win) || isPageWindow(win) ? 'popup' : 'normal',
 
   updateWindow: (win, props) => {
     if (win.isDestroyed()) return

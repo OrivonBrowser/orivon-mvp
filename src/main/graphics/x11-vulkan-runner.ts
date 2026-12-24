@@ -9,6 +9,7 @@ import { GUARD_FILE, readGuardRecord, writeGuardRecord } from './guard-file.js'
 import { NO_GUARD_RECORD, SOFTWARE_CHECK_MS, applyX11Vulkan, offersX11Setting, ozonePlatformOf, planStart, revertAfterEnd, revertAfterStatus, sameGuardRecord, turnedOn, windowPainted } from './x11-vulkan.js'
 import type { DisplayServer, GuardRecord, Revert, X11Reading } from './x11-vulkan.js'
 import type { X11Offer } from './graphics-domain.js'
+import { quitHeld } from '../shell/closing/quit-gate.js'
 
 export const X11_SETTING = 'graphics.webgpuOnX11'
 
@@ -92,7 +93,7 @@ export function startX11Vulkan (dir: string): void {
     run = state
     if (!plan.applySwitches) return
     applyX11Vulkan(app.commandLine)
-    app.on('before-quit', () => { quitting = true })
+    app.on('before-quit', () => { if (!quitHeld()) quitting = true })
     app.on('child-process-gone', (_event, details) => { onChildEnd(state, details.type, details.reason) })
   } catch (error) {
     console.error('[graphics] the WebGPU-on-X11 setting could not start:', error)

@@ -154,7 +154,8 @@ export function installSurfaceUdp (
         const arrived = (datagram: MainWorldDatagram): void => {
           enqueued += 1
           queuedSizes.push(datagram.data.byteLength)
-          controller.enqueue(datagram)
+          // The socket can go on delivering after its stream is over (a silent port, a reader that cancelled): nobody reads these, so they are dropped.
+          try { controller.enqueue(datagram) } catch { /* already settled */ }
         }
         u.onDatagram(arrived)
         u.onDatagrams((data, peers) => { unpackInto(data, peers, arrived) })

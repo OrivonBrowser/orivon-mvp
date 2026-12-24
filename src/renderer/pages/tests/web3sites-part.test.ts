@@ -98,7 +98,7 @@ describe('Web3sitesPart.setCapability', () => {
   })
 })
 
-const row = (origin: string): Record<string, unknown> => ({ origin, appName: 'A', display: origin, icon: null, keptOffline: null, capabilityRows: [], pickedPathRows: [], deviceRows: [], linkSchemes: [], storage: { filesBytes: 0, codeBytes: 0 }, route: { state: 'off', via: null, blocked: {} } })
+const row = (origin: string): Record<string, unknown> => ({ origin, appName: 'A', display: origin, icon: null, keptOffline: null, capabilityRows: [], pickedPathRows: [], deviceRows: [], linkSchemes: [], siteRows: [], storage: { filesBytes: 0, codeBytes: 0 }, route: { state: 'off', via: null, blocked: {} } })
 
 describe('Web3sitesPart.load', () => {
   it('says the list is unknown when main does not answer the first request, and clears that on the next answer', async () => {
@@ -217,6 +217,15 @@ describe('Web3sitesPart.forgetLink', () => {
     const bridge = { request: async (_domain: string, command: unknown) => { sent.push(command); return { apps: [], identity: 'not-started' } } } as unknown as OrivonInternal
     await new Web3sitesPart(bridge, () => {}).forgetLink('https://torrent.example', 'magnet')
     expect(sent).toEqual([{ type: 'forgetLink', origin: 'https://torrent.example', scheme: 'magnet' }, { type: 'list' }])
+  })
+})
+
+describe('Web3sitesPart.forgetAnswer', () => {
+  it('asks main to forget what the person answered the site, then fetches the list again', async () => {
+    const sent: unknown[] = []
+    const bridge = { request: async (_domain: string, command: unknown) => { sent.push(command); return { apps: [], identity: 'not-started' } } } as unknown as OrivonInternal
+    await new Web3sitesPart(bridge, () => {}).forgetAnswer('https://torrent.example', 'notifications')
+    expect(sent).toEqual([{ type: 'forgetAnswer', origin: 'https://torrent.example', kind: 'notifications' }, { type: 'list' }])
   })
 })
 

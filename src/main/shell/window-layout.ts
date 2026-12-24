@@ -22,6 +22,8 @@ export interface WindowLayoutDeps {
   readonly pageInsets?: () => PageInsets
   /** A kiosk window has no chrome: the page takes the whole window. */
   readonly kiosk?: boolean
+  /** The chrome is one bar of this height, whatever the rows above and the bookmarks would be: a page window's. */
+  readonly barHeight?: number | undefined
 }
 
 /** While a tab is pressed the chrome view grows to the right by this many window widths, and downward by this many window heights (see `chromeRect`). */
@@ -48,12 +50,13 @@ export function chromeRect (content: { width: number, height: number }, rows: nu
   return { x: 0, y: 0, width: content.width * (1 + REACH_WINDOWS), height: content.height * (1 + REACH_WINDOWS) }
 }
 
-export function createWindowLayout ({ win, chrome, fullscreenTabId, bookmarksBarShown, pageInsets, kiosk = false }: WindowLayoutDeps): WindowLayout {
+export function createWindowLayout ({ win, chrome, fullscreenTabId, bookmarksBarShown, pageInsets, kiosk = false, barHeight }: WindowLayoutDeps): WindowLayout {
   let reach = false
   let reachTimer: ReturnType<typeof setTimeout> | null = null
 
   function chromeHeight (): number {
     if (kiosk) return 0
+    if (barHeight !== undefined) return barHeight
     return bookmarksBarShown() ? CHROME_HEIGHT : CHROME_TOP_ROWS
   }
 

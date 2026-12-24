@@ -165,3 +165,5 @@ lets the entry go. A send whose recheck found the name changed or unread reads `
 
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.
+
+**The send form offers Ethereum's assets only on the chain the browser's Ethereum is on.** A direct transfer plans no route on another chain, so an asset of another one could be chosen and never paid.

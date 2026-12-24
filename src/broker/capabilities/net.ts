@@ -1,6 +1,6 @@
 // `orivon.net`'s entry points -- connect, connectSecure, udpBind, listen,
-// listenSecure, lookup, localAddresses; udpBind, the listeners and the addresses
-// live in ./net-udp.ts, ./net-listen.ts and ./net-local-addresses.ts. Split
+// listenSecure, lookup, resolve, localAddresses; udpBind, the listeners, resolve and the
+// addresses live in ./net-udp.ts, ./net-listen.ts, ./net-resolve.ts and ./net-local-addresses.ts. Split
 // from ../index.ts along Rule 2's seam (README.md's Design notes). SAME
 // DEPENDENCY SHAPE AS ../index.ts ITSELF: the HandleTable, GrantLedger and
 // `canonical` it already built are passed in, and nothing below holds state
@@ -13,12 +13,13 @@ import { fail } from '../errors.js'
 import { closedPortRefusal, dialRefusal, dialTimedOut, mapIoError, timedOutAtClosedPort } from '../io-errors.js'
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
-import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorised } from '../policy/connect-routed.js'
+import { NO_RESOLVER, checkRoutedConnect, isDirectTarget, isLoopbackTarget, routedStillAuthorised } from '../policy/connect-routed.js'
 import { assertSameWay, sameWay } from './net-reroute.js'
 import { dialThroughRoute } from '../route/routed-socket.js'
 import { checkLookup } from '../policy/lookup.js'
 import { checkBind } from '../policy/bind.js'
 import { createConnectSecure } from './net-connect-secure.js'
+import { createResolve } from './net-resolve.js'
 import { createListen } from './net-listen.js'
 import { createUdpBind } from './net-udp.js'
 import { createLocalAddresses } from './net-local-addresses.js'
@@ -153,10 +154,11 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     // Read once per call: a route that changes later applies to the next one,
     // and this one is refused (`assertSameWay` below).
     // This machine itself is never sent through a route: the proxy's loopback
-    // is not the app's, and nothing leaves the computer.
+    // is not the app's, and nothing leaves the computer. Nor is an integration's address of the person's own network (`isDirectTarget`).
     const route = deps.routeFor?.(key, way)
-    const viaRoute = route !== undefined && !isLoopbackTarget(opts.host)
-    const stillRouted = isLoopbackTarget(opts.host) ? undefined : sameWay(deps.routeFor, { key, way, route })
+    const direct = isDirectTarget(key, opts.host)
+    const viaRoute = route !== undefined && !direct
+    const stillRouted = direct ? undefined : sameWay(deps.routeFor, { key, way, route })
     // An integration on no route: each connection goes the way the system sends it. This machine is reached directly, and the system is not asked about it.
     const ownWay = route === undefined && ways?.carries(key) === true
     const leg = ownWay && !isLoopbackTarget(opts.host) ? ways?.leg(key, opts.host, opts.port) : undefined
@@ -425,5 +427,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   /** `orivon.net.localAddresses` -- ./net-local-addresses.ts, sharing this file's state. */
   const localAddresses = createLocalAddresses({ deps, ledger, canonical, ways })
 
-  return { connect, connectSecure, udpBind, listen, listenSecure, lookup, localAddresses }
+  const resolve = createResolve({ deps, handleTable, ledger, canonical, outbound: OUTBOUND_CAPABILITIES })
+
+  return { connect, connectSecure, udpBind, listen, listenSecure, lookup, resolve, localAddresses }
 }

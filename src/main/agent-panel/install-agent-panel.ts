@@ -13,6 +13,7 @@ import { createAgentPanel } from './agent-panel.js'
 import { agentModeReadings, startAgentModes } from './agent-modes.js'
 import { createAgentWork } from './agent-work.js'
 import { createFolderExporter } from './folder-exporter.js'
+import { quitHeld } from '../shell/closing/quit-gate.js'
 
 export const installAgentPanel: ShellInstaller = {
   name: 'agent-panel',
@@ -38,8 +39,10 @@ export const installAgentPanel: ShellInstaller = {
       log: (message) => { console.warn(message) }
     })
     // Ahead of the handler that holds the quit while the stores flush, which starts shutting the hosts down: the agent's calls are
-    // answered `closed` before the model's host can fail them, so its tasks end as stopped and not as faults.
+    // answered `closed` before the model's host can fail them, so its tasks end as stopped and not as faults. A quit held for a page with
+    // unsaved work may be called off, so it stops nothing.
     app.prependListener('before-quit', () => {
+      if (quitHeld()) return
       try {
         work.quit(integrations.entries().flatMap((row) => row.type === 'ai-agent' && row.principal !== undefined ? [row.principal] : []))
       } catch (error) {

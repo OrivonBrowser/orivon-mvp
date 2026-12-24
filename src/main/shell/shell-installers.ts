@@ -47,6 +47,7 @@ import { installSitePermissions } from '../site-settings/install-site-permission
 import { installSiteSessions } from './install-site-sessions.js'
 import { installSiteStorageSeam } from '../site-storage/install-site-storage-seam.js'
 import { installTabGroups } from '../tab-groups/install-tab-groups.js'
+import { installTabMarks } from '../tab-marks/install-tab-marks.js'
 import { installTabTunnel } from './install-tab-tunnel.js'
 import type { ShellServices } from './shell-services.js'
 
@@ -97,6 +98,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installSiteSessions,
   installSiteStorageSeam,
   installTabGroups,
+  installTabMarks,
   installTabSlots,
   installTabTunnel,
   installTabVisibility,

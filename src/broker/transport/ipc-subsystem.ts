@@ -5,8 +5,8 @@
 import { networkInterfaces } from 'node:os'
 import { tabKindShowing } from '../../main/route/tab-tunnel.js'
 import { wayOfPage } from '../../main/sessions/page-way.js'
-import { ipcMain, MessageChannelMain, net, session } from 'electron'
-import type { MessagePortMain, WebContents } from 'electron'
+import { ipcMain, net, session } from 'electron'
+import type { WebContents } from 'electron'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
 import { publishBroker } from '../../main/registry.js'
 import { createBroker } from '../index.js'
@@ -24,8 +24,9 @@ import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { foundNameJudge } from '../../main/route/found-domain-reading.js'
 import { withoutIntegrationNames, withoutNames } from '../../main/route/integration-names.js'
-import { systemProxyForApp } from '../../main/route/system-proxy.js'
+import { onSystemProxyAppliesChanged, systemProxyForApp } from '../../main/route/system-proxy.js'
 import { systemProxyForIntegrations } from '../../main/route/integration-system-proxy.js'
+import { dnsResolveOptions } from '../../main/privacy/dns-ask.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { QUIET_PORTS, heldNodePorts, keepClear, verifierPorts } from '../../main/verifier/loopback-port.js'
 import { declaredListensOf } from '../../main/verifier/page-node.js'
@@ -39,6 +40,7 @@ import { noteReusedRequestId } from '../../main/diagnostics/request-id-notes.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { devPasswordStorage } from '../../main/passwords/dev-password-storage.js'
 import { createMainBareHost } from './bare-host.js'
+import { realPortPair } from './relay/electron-port-pair.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
 import { createPendingUses } from './pending-uses.js'
@@ -49,47 +51,16 @@ import { createSyncFsPolicy } from './sync-fs-policy.js'
 import { fail } from '../errors.js'
 import { registerBrokerIpc, registerSyncFsIpc } from './ipc.js'
 import type { FsTransport } from './dispatch/fs.js'
-import type { PortLike, PortPair, PortTransport } from './relay/port-transport.js'
+import { createWatchTransport } from './dispatch/fs-watch.js'
+import type { PortTransport } from './relay/port-transport.js'
 
 const NO_PORTS: ReadonlySet<number> = new Set()
-
-/** A real `PortPair`, backed by an actual `MessageChannelMain`. The one place this module constructs one; a sealed integration host's sockets are given theirs from here (../../main/integration-host/). */
-export function realPortPair (): PortPair {
-  const { port1, port2 } = new MessageChannelMain()
-  const wrapped: PortLike = {
-    // `transfer` is `readonly unknown[]` at this structural boundary
-    // (./relay/port-transport.ts's own PortPair.port2, `unknown` for the same
-    // reason) but is ALWAYS, in production, an array of this module's own
-    // freshly-minted MessagePortMain values -- the only thing anything in
-    // this file ever puts in one (transport/relay/server.ts's AcceptedMessage.port,
-    // the sole BrokerToRendererMessage member that carries a transferable
-    // -- contracts/ipc.ts's own header rule 1). Cast at this one real-
-    // Electron call site rather than widening MessagePortMain's own
-    // `.postMessage` signature.
-    // PASSING `undefined` AS THE TRANSFER LIST IS NOT THE SAME AS OMITTING
-    // IT. Electron's MessagePortMain binding validates the argument when it
-    // is present at all, so `postMessage(message, undefined)` throws
-    // "transferables must be an array of MessagePorts" -- and that is every
-    // ordinary data message, not just an accept. A plain object PortLike
-    // accepts `undefined` happily, so unit tests cannot see this; the real
-    // e2e caught it as every socket byte pump failing at once.
-    postMessage: (message, transfer) => {
-      if (transfer === undefined) port1.postMessage(message)
-      else port1.postMessage(message, transfer as MessagePortMain[])
-    },
-    onMessage: (listener) => { port1.on('message', (event) => { listener(event.data) }) },
-    onClose: (listener) => { port1.on('close', listener) },
-    close: () => { port1.close() }
-  }
-  port1.start()
-  return { port1: wrapped, port2 }
-}
 
 /**
  * Builds the production `Broker` and registers it on `ipcMain`. The one
  * place this module's `electron` value imports are used.
  *
- * `critical: true` (subsystem-run.ts's own doc on `Subsystem.critical`): if this
+ * `critical: true` (subsystem-runs.ts's own doc on `Subsystem.critical`): if this
  * fails, no control channel is ever registered and every `orivon.*` call
  * from every app is unroutable for the rest of the run. `main/index.ts`
  * treats a critical failure here as fatal to startup rather than opening a
@@ -136,6 +107,7 @@ export const brokerIpcSubsystem: Subsystem = {
       listenSecure: listenSecureTcp,
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
+      dns: dnsResolveOptions(net),
       interfaces: () => networkInterfaces(),
       tunnelledByTab: (origin) => tabKindShowing(origin) !== undefined,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
@@ -150,7 +122,7 @@ export const brokerIpcSubsystem: Subsystem = {
       // that one is pointed at the tunnel's front and would always say "a
       // proxy", refusing every app the person left off the tunnel. It is one
       // question for every net capability, not an app-scoped one.
-      proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
+      proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url), undefined, onSystemProxyAppliesChanged),
       // An integration on no tunnel is not refused behind that proxy: each of its connections goes the way the system sends it.
       systemProxy: systemProxyForIntegrations({ privateSession: ctx.privateSession }),
       // Told at each change of the integration registry and at no other moment: a route front or a node port that came up on a port a page listens on ends that listener at the next change, not when it comes up.
@@ -213,7 +185,7 @@ export const brokerIpcSubsystem: Subsystem = {
     // FailableFileHandle instead of RegisteredSocket. One instance for the
     // subsystem's whole lifetime, exactly like `transport`. `dirRegistry`
     // (A195) is its DirectoryHandle counterpart, over FailableDirectoryHandle.
-    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry() }
+    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry(), watches: createWatchTransport() }
     const limiter = createControlLimiter(realNow)
     const broker = createBroker(deps)
     // publishBroker (src/main/registry.ts) is the one sanctioned way to set
@@ -225,7 +197,7 @@ export const brokerIpcSubsystem: Subsystem = {
     // subsystem above this one precisely so this is never undefined here --
     // thrown rather than silently skipping the check below, since a broker
     // channel enforcing origin without session would be a capability
-    // enforcing less than it claims to (subsystem-run.ts's own doc on
+    // enforcing less than it claims to (subsystem-runs.ts's own doc on
     // `Subsystem.critical`, which this subsystem already carries).
     if (ctx.senderAttributed === undefined) throw fail('internal', 'ctx.senderAttributed is not published -- session-attribution subsystem is missing or misordered')
     // `ctx` itself, not a captured `ctx.requestGrant` -- see RequestGrantCtx's own doc (control-ctx.ts) for why.

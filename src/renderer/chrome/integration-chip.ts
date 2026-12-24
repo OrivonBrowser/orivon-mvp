@@ -1,5 +1,6 @@
 import { hasSite, must } from './context.js'
 import type { ChromeModule } from './context.js'
+import { popupButton } from './popup-button.js'
 
 /**
  * The status chip in the address pill before the Web2 / Web2.5 / Web3 mark: "Asking your Alpha node..." while the page in front
@@ -17,7 +18,7 @@ export function createIntegrationChip (): ChromeModule {
       const el = must(region.querySelector<HTMLButtonElement>('button'), '#integration-chip button missing')
       button = el
       words = must(el.querySelector<HTMLElement>('.integration-chip-text'), '.integration-chip-text missing')
-      el.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('uses') })
+      popupButton(el, ctx.shell, () => 'uses')
       el.addEventListener('click', () => {
         const active = ctx.activeTab()
         if (!hasSite(active)) return

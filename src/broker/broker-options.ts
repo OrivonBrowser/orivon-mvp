@@ -1,6 +1,7 @@
 // The options `createBroker` takes: the adapters and policies it is built from. Split out of
 // ./broker-contracts.ts, which keeps the broker's own surface and re-exports this name.
 
+import type { DnsResolveOptions } from './dns/options.js'
 import type { CodeGrantStorage } from './grants/code-grant-storage.js'
 import type { MeterStorage } from './grants/meter-storage.js'
 import type { LedgerStorage } from './grants/ledger-storage.js'
@@ -111,6 +112,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly answerRefused?: (reason: ConnectDenialReason) => void
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
+  /** How `orivon.net.resolve` asks DNS; absent, it is refused (./dns/options.ts). */
+  readonly dns?: DnsResolveOptions
   /** This computer's network cards as `os.networkInterfaces` lists them, read per call; absent, `net.localAddresses` answers none. */
   readonly interfaces?: () => InterfaceTable
   /** Whether a tab with a tunnel choice shows or is loading `origin`, which `routeFor` does not say. Omitted, none does. */

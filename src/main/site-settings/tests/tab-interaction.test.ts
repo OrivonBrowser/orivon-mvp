@@ -125,6 +125,27 @@ describe('TabInteraction', () => {
     expect(interaction.read(tab).consumed, 'a spend given back once is not given back again over a later one').toBe(true)
   })
 
+  it('holds one click for a later spend, which finds it spent by another, gone with its document, or still its own beside a newer click', () => {
+    const tab = new FakeTab()
+    const interaction = new TabInteraction<FakeTab>(() => 1000)
+    interaction.watch(tab)
+    expect(interaction.hold(tab)(), 'no click yet').toBeUndefined()
+    tab.input('mouseDown')
+    const [first, second] = [interaction.hold(tab), interaction.hold(tab)]
+    const giveBack = first()
+    expect(giveBack).toBeTypeOf('function')
+    expect(second(), 'spent by the first').toBeUndefined()
+    giveBack?.()
+    expect(interaction.read(tab).consumed).toBe(false)
+    const older = interaction.hold(tab)
+    tab.input('mouseDown')
+    expect(older()).toBeTypeOf('function')
+    expect(interaction.read(tab).consumed, 'the newer click is left alone').toBe(false)
+    const left = interaction.hold(tab)
+    tab.emit('did-navigate')
+    expect(left(), 'the document it was made on is gone').toBeUndefined()
+  })
+
   it('forgets the input when a new document commits, and not for a change of address inside one', () => {
     const { interaction, tab } = rig()
     tab.input('mouseDown')

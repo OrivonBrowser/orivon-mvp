@@ -17,8 +17,8 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     /** Answers with the show result waiting for this page, if one is. */
     ready: async (): Promise<unknown> => await invoke({ type: 'ready' }),
     request: async (command: unknown): Promise<unknown> => await invoke({ type: 'request', command }),
-    /** Tells main how tall the content is, so the view sizes to it. */
-    size: (height: number): void => { void invoke({ type: 'size', height }) },
+    /** Tells main how tall the content is, so the view sizes to it, and with `drawn` that a show is laid out, so the view can go on screen. */
+    size: (height: number, drawn?: boolean): void => { void invoke({ type: 'size', height, drawn: drawn === true }) },
     close: (reason: 'request' | 'escape' | 'blur'): void => { void invoke({ type: 'close', reason }) },
     /** Main's messages: `{ type: 'show', payload }` and `{ type: 'event', event }`. Returns the unsubscribe. */
     onEvent: (listener: (message: unknown) => void): (() => void) => {

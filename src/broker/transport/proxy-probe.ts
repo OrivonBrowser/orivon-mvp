@@ -67,14 +67,21 @@ async function resolveWithTimeout (resolveProxy: (url: string) => Promise<string
  * `'DIRECT'` for "nothing applies here", anything else naming a proxy or a
  * PAC failure -- into `ProxyProbe`'s fail-closed boolean, cached per URL for
  * `CACHE_TTL_MS`. `now` is injected only so a test can control the clock;
- * every real caller omits it.
+ * every real caller omits it. `onChange` tells of a change of the system's proxy,
+ * which empties the cache: an answer from before it may not stand for after it.
  */
-export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string>, now: () => number = Date.now): ProxyProbe {
+export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string>, now: () => number = Date.now, onChange?: (listener: () => void) => void): ProxyProbe {
   type Entry = { readonly proxied: boolean, readonly expiresAt: number }
   // Insertion order IS recency order: `remember` below always deletes a key
   // before re-setting it, so the least recently used entry is always
   // whichever one Map iterates first -- `cache.keys().next()`.
   const cache = new Map<string, Entry>()
+  /** How many times the system's proxy changed: an answer asked before a change is not kept. */
+  let changes = 0
+  onChange?.(() => {
+    changes += 1
+    cache.clear()
+  })
 
   function remember (url: string, entry: Entry): void {
     cache.delete(url)
@@ -97,6 +104,7 @@ export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string
     const answer = known(url)
     if (answer !== undefined) return answer
 
+    const askedAt = changes
     let proxied: boolean
     try {
       proxied = (await resolveWithTimeout(resolveProxy, url)).trim() !== 'DIRECT'
@@ -104,7 +112,7 @@ export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string
       proxied = true
     }
 
-    remember(url, { proxied, expiresAt: now() + CACHE_TTL_MS })
+    if (askedAt === changes) remember(url, { proxied, expiresAt: now() + CACHE_TTL_MS })
     return proxied
   }
   return Object.assign(probe, { known })

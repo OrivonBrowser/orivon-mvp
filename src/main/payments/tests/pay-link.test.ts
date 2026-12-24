@@ -92,7 +92,7 @@ describe('a link on a page whose files nothing checked, through the real gate', 
     const requests = createPayRequests({
 payee: () => PAYEES,       isTab: (sender) => sender === TAB,
       personInput: () => true,
-      spendInput: () => () => {},
+      holdInput: () => () => () => {},
       watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
       servedUnprotected: async () => { if (over.commitDuringTrust === true) commit(); return unprotected },
       sheet: { show: async (call) => { shown.push({ origin: call.origin, unprotected: call.unprotected }); return await new Promise<PaymentSheetResult>(() => {}) } },

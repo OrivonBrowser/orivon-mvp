@@ -66,6 +66,7 @@ function fakeDir (overrides: Partial<FailableDirectoryHandle> = {}): FailableDir
     readFile: vi.fn(async () => new Uint8Array([7])),
     writeFile: vi.fn(async () => {}),
     open: vi.fn(async () => fakeFile()),
+    watch: vi.fn(async () => { throw new Error('no watch in this double') }),
     ...overrides
   }
 }

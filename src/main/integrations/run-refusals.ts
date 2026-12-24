@@ -44,6 +44,7 @@ export type RunRefusalCode =
   | 'too-many'
   | 'too-many-rows'
   | 'not-saved'
+  | 'needs-the-person'
 
 /**
  * The codes that say nothing about what a site carries: Orivon could not reach something, start something or write something at this moment, and a later try may find
@@ -163,6 +164,8 @@ export const filesChanged = (origin: string): RunRefusal =>
 export const keptOtherBundle = (origin: string, kind: KeptBundleKind): RunRefusal =>
   refusal('other-bundle', keptBundle(origin, kind).words)
 
+export const needsThePerson = (name: string): RunRefusal =>
+  ({ code: 'needs-the-person', words: `${name} would be given your keys, addresses or payments, so Orivon does not add it by itself. Add it yourself from its site.` })
 export const alreadyAdded = (name: string): RunRefusal =>
   refusal('already-added', `${name} is added already.`)
 

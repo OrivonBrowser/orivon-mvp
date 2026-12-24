@@ -27,7 +27,7 @@ async function mount (answer: Web3Score) {
   const press = vi.fn()
   const active: { tab: unknown } = { tab: siteTab }
   const ctx = {
-    shell: { act, press, web3ScoreFor: () => Promise.resolve(answer), siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
+    shell: { act, press, prewarm: vi.fn(), web3ScoreFor: () => Promise.resolve(answer), siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
     activeTab: () => active.tab,
     anchorFor: () => ANCHOR
   } as unknown as ChromeContext
@@ -88,7 +88,7 @@ describe('the Web mark in the address bar', () => {
     try {
       const calls = vi.fn(() => Promise.resolve(score({ level: 4, judgedBy: 'Attila', markPending: true })))
       const ctx = {
-        shell: { act: vi.fn(), press: vi.fn(), web3ScoreFor: calls, siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
+        shell: { act: vi.fn(), press: vi.fn(), prewarm: vi.fn(), web3ScoreFor: calls, siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
         activeTab: () => siteTab,
         anchorFor: () => ANCHOR
       } as unknown as ChromeContext
@@ -117,7 +117,7 @@ describe('the Web mark in the address bar', () => {
     try {
       const calls = vi.fn(() => Promise.resolve(score({ level: 3, pending: false, asking: true })))
       const ctx = {
-        shell: { act: vi.fn(), press: vi.fn(), web3ScoreFor: calls, siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
+        shell: { act: vi.fn(), press: vi.fn(), prewarm: vi.fn(), web3ScoreFor: calls, siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
         activeTab: () => siteTab,
         anchorFor: () => ANCHOR
       } as unknown as ChromeContext

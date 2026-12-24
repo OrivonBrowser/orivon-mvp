@@ -27,6 +27,7 @@ import { attachShellPageLog } from './shell-page-log.js'
 import { exposeWindowSystemEnd } from './window-end-test-seam.js'
 import { isNetworkServiceEnd } from '../sessions/network-service-restart.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
+import { quitHeld } from '../shell/closing/quit-gate.js'
 
 let service: DiagnosticsService | undefined
 let classify: (contents: WebContents) => { internalPage: string | undefined, isTab: boolean } = () => ({ internalPage: undefined, isTab: true })
@@ -92,7 +93,14 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     captureConsole(console, (level, text) => { started.log(level, text) })
     started.begin()
     // The clock that does not move with the wall clock: a computer that sleeps or has its time set must not read as a stall.
-    const stallMonitor = new StallMonitor({ now: () => performance.now(), log: (line) => { console.warn(line) } })
+    const stallMonitor = new StallMonitor({
+      now: () => performance.now(),
+      spent: () => {
+        const { user, system } = process.threadCpuUsage()
+        return { ranMs: (user + system) / 1000, diskReads: process.resourceUsage().majorPageFault }
+      },
+      log: (line) => { console.warn(line) }
+    })
     stalls = stallMonitor
     exposeWindowSystemEnd(noteWindowSystemEnd)
     setInterval(() => { stallMonitor.tick() }, STALL_TICK_MS).unref()
@@ -100,7 +108,7 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     setProblemNoter((problem) => started.noteProblem(problem)?.id)
     registerPromptApiIpc({ ipc: { on: (channel, listener) => { ipcMain.on(channel, (event, raw) => { listener(event, raw) }) } } })
 
-    app.on('before-quit', () => { quitting = true })
+    app.on('before-quit', () => { if (!quitHeld()) quitting = true })
     // An orderly quit removes the marker; app.exit() and a crash do not reach will-quit, which is how the next start knows.
     app.once('will-quit', () => { started.end() })
     process.once('exit', () => { started.flush() })

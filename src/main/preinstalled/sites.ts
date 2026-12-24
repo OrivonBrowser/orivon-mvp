@@ -18,6 +18,8 @@ export interface PreinstalledSite {
   readonly later?: readonly string[]
   /** How the rows of some of those ids start (`PacketListing.starts`). */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
+  /** The site is the build's own wallet (`PacketListing.ownWallet`). */
+  readonly ownWallet?: true
   /** The bundle hash of the site's files, which every integration added from them is judged under. */
   readonly bundleHash: string
   /** Who published the site when the files were read: the baseline each added integration records, which a later look at the site is compared with. */
@@ -35,6 +37,7 @@ export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
     folder: 'qr-wallet',
     ids: ['qr-wallet'],
     bundleHash: 'sha256:ac7947617e053a38312f29298f9daced881872b9c0225d4babb935207681c2e3',
-    publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
+    publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' },
+    ownWallet: true
   }
 ]

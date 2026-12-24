@@ -12,6 +12,7 @@ import { crossingAnchor, promptAnchor } from '../actions/prompt-anchor.js'
 import { requestSlot } from '../../overlays/tab-slots.js'
 import { isWidgetPage } from '../../newtab/widget-pages.js'
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
+import { isHeldPage } from '../page-window/held-pages.js'
 import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion, updateQuestion } from './question-overlay.js'
 import { changedSpec, needsPanel, needsToolbar, normaliseSpec, type QuestionChange, type QuestionResult, type QuestionSpec } from './question-spec.js'
 
@@ -86,8 +87,9 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
   function resolveTab (target: QuestionTarget): { window: ShellWindow, tabId: string } | undefined | 'gone' {
     if (target.window !== undefined && target.tabId !== undefined) return { window: target.window, tabId: target.tabId }
     if (target.contents !== undefined) {
+      // A page held for a window it has not been allowed yet asks nothing (../page-window/held-guard.ts).
       // A widget's page is in no tab: drawn over the tab in front, its question would read as that tab's own.
-      if (isDestroyed(target.contents) || isWidgetPage(target.contents)) return 'gone'
+      if (isDestroyed(target.contents) || isWidgetPage(target.contents) || isHeldPage(target.contents)) return 'gone'
       const found = deps.windows.findTab(target.contents as never)
       if (found !== null) return found
     }

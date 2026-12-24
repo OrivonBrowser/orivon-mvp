@@ -25,7 +25,8 @@ function setup (isPrivate = false): { ask: (command: unknown) => unknown, store:
       onChange: () => () => {}
     },
     defaultFor: (kind) => kind.values[0] ?? 'ask',
-    isApp: (origin) => origin === 'https://app.example'
+    isApp: (origin) => origin === 'https://app.example',
+      declared: () => false
   })
   const domain = sitesDomain(controller, { isPrivate })
   return { ask: (command) => domain.handle(command, caller), store }
@@ -74,7 +75,6 @@ describe('the sites domain', () => {
     expect(ask({ type: 'resetSite', origin: ['a'] })).toBeUndefined()
     expect(ask({ type: 'set', origin: SHOP, kind: 'camera', value: 'ask' })).toMatchObject({ ok: false })
     expect(ask({ type: 'set', origin: SHOP, kind: 'devices', value: 'allow' })).toMatchObject({ ok: false })
-    expect(ask({ type: 'set', origin: 'https://app.example', kind: 'camera', value: 'allow' })).toMatchObject({ ok: false, rows: [] })
     expect(store.entries()).toEqual([])
   })
 })
@@ -105,7 +105,8 @@ describe('the sites domain with approved devices', () => {
       store,
       notifications: { get: (o) => notifications.get(o), set: () => {}, forget: () => {}, clear: () => {}, entries: () => [], onChange: () => () => {} },
       defaultFor: (kind) => kind.values[0] ?? 'ask',
-      isApp: (origin) => origin === 'https://app.example'
+      isApp: (origin) => origin === 'https://app.example',
+      declared: () => false
     })
     const domain = sitesDomain(controller, { isPrivate: false, devices })
     return { ask: (command: unknown) => domain.handle(command, caller), store, rows }
@@ -144,7 +145,8 @@ describe('the sites domain: apps whose first visit was refused', () => {
       store: new SiteSettingsStore(null),
       notifications: { get: () => undefined, set: () => {}, forget: () => {}, clear: () => {}, entries: () => [], onChange: () => () => {} },
       defaultFor: (kind) => kind.values[0] ?? 'ask',
-      isApp: () => false
+      isApp: () => false,
+      declared: () => false
     })
     const domain = sitesDomain(controller, { isPrivate, declinedApps: { list: () => [...held].sort(), remove: (origin) => held.delete(origin) } })
     return { ask: (command) => domain.handle(command, caller), held }
@@ -187,7 +189,8 @@ describe('forgetting every site\'s answers', () => {
       store,
       notifications: { get: () => undefined, set: () => {}, forget: () => {}, clear: () => {}, entries: () => [], onChange: () => () => {} },
       defaultFor: (kind) => kind.values[0] ?? 'ask',
-      isApp: (origin) => origin === APP
+      isApp: (origin) => origin === APP,
+      declared: () => false
     })
     const approvals = new HidApprovals(null)
     approvals.approve(SHOP, NANO)
@@ -195,7 +198,7 @@ describe('forgetting every site\'s answers', () => {
     const devices = createDeviceRows(approvals, (origin) => origin !== APP)
     const gate = createHidGate({
       approvals,
-      isApp: (origin) => origin === APP,
+      declaresHid: (origin) => origin === APP,
       appPatterns: (origin) => origin === APP ? ['vendor=2c97'] : undefined,
       siteBlocked: () => false,
       requestAsk: () => {}

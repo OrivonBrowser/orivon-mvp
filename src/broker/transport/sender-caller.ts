@@ -18,6 +18,7 @@ export function senderCaller (event: ControlEvent, windowForSender?: (sender: un
     stillOn: (checkedOrigin) => !event.sender.isDestroyed() && callerKeyFromSenderFrame(event.sender.mainFrame) === checkedOrigin,
     id: event.sender,
     document: documentOf(event.sender),
-    contents: () => event.sender
+    contents: () => event.sender,
+    topFrame: () => event.senderFrame === event.sender.mainFrame
   }
 }

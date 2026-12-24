@@ -88,7 +88,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
         first.title === `${NAME} plans these steps` && first.detail.includes('Keep files on this computer through IPFS (add), asks you each time'))
       check('and shows the agent\'s reason as the agent\'s words', first.detail.includes(`The agent says: "${WHY}"`) && first.message.includes('its own words, not the browser\'s'))
       check(`the message says what the card is and names no agent, and the facts name the agent once and count the steps in words (${JSON.stringify([first.message, first.facts])})`,
-        first.message === PLAN_MESSAGE && first.facts.join('|') === `Agent: ${NAME}|Steps: 1, and it asks you each time`)
+        first.message === PLAN_MESSAGE && first.facts.join('|') === `Agent: ${NAME} from ${SITE}|Steps: 1, and it asks you each time`)
       check(`with Not now first and Go ahead second (${JSON.stringify(first.buttons)})`, first.buttons.join() === 'Not now,Go ahead')
       await answerQuestion(app, 'Not now')
       const declined = await declinedPlan

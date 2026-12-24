@@ -51,8 +51,8 @@ export interface ConfirmedLeg {
   readonly destination: string
   readonly payer: Payer
   /**
-   * The most the network may ask for the transaction of a leg after the first, fixed when the person confirmed: a leg that is one transaction and would cost more is not signed. A leg of several calls
-   * is held to its own (`planned-steps.ts`).
+   * The most the network may ask for the transaction of a leg after the first, fixed when the person confirmed: a leg that would cost more is not signed. A leg of several calls
+   * is held to it in all, and each call to its share (`planned-steps.ts`).
    */
   readonly most?: bigint
   /**
@@ -241,6 +241,11 @@ export type LegErrorKind = 'refused' | 'declined' | 'cancelled' | 'unavailable'
 export class LegError extends Error {
   override readonly name = 'LegError'
   constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
+}
+
+/** The wallet was asked to sign a payment whose bytes the active Crypto did not read: asking again would be read the same way, so it is told and not retried. `crypto` is the Crypto's name. */
+export class UnreadPaymentError extends LegError {
+  constructor (readonly crypto: string) { super('unavailable', 'the active Crypto could not read the payment') }
 }
 
 /** Why a payment waits for an address that another payment has not finished with (signed and held, sent and not in a block, or still being made), in Orivon's own words. */

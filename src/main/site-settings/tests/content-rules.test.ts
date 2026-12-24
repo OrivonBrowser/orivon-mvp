@@ -41,19 +41,33 @@ describe('content rules', () => {
     expect(r.soundBlocked('http://localhost:8001/x')).toBe(false)
   })
 
-  it('has no answer for a page that is not a website or is a registered app', () => {
-    const { store, rules: r } = rules({ apps: [SITE] })
+  it('has no answer for a page that is not a website', () => {
+    const { store, rules: r } = rules()
     store.set(SITE, 'javascript', 'block')
-    expect(r.valueFor('javascript', `${SITE}/`)).toBeUndefined()
-    expect(r.scriptsBlocked(`${SITE}/`)).toBe(false)
     for (const url of ['orivon://settings/', 'file:///tmp/a.html', 'chrome-extension://abc/page.html', 'about:blank', '', undefined]) {
       expect(r.valueFor('javascript', url)).toBeUndefined()
     }
   })
 
+  it('lets an app open pop-ups with no click under the default, and takes it away only for its own Block', () => {
+    const { store, rules: r } = rules({ apps: [SITE] })
+    expect(r.valueFor('popups', `${SITE}/`)).toBe('allow')
+    expect(r.valueFor('popups', 'about:blank', () => `${SITE}/`)).toBe('allow')
+    store.set(SITE, 'popups', 'block')
+    expect(r.valueFor('popups', `${SITE}/`)).toBe('block')
+  })
+
+  it('stops an app\'s scripts, images and sound where the person blocked them, for the site or for every site', () => {
+    const { store, rules: r } = rules({ apps: [SITE], defaults: { sound: 'block' } })
+    expect(r.scriptsBlocked(`${SITE}/`)).toBe(false)
+    store.set(SITE, 'javascript', 'block')
+    expect(r.scriptsBlocked(`${SITE}/`)).toBe(true)
+    expect(r.soundBlocked(`${SITE}/`)).toBe(true)
+  })
+
   describe('a blank or blob: document, which runs with the origin that made it', () => {
     it('takes the site rule of the page that opened it', () => {
-      const { store, rules: r } = rules({ apps: ['https://app.example'] })
+      const { store, rules: r } = rules()
       store.set(SITE, 'sound', 'block')
       store.set(SITE, 'popups', 'block')
       const opener = () => `${SITE}/cart`
@@ -61,7 +75,6 @@ describe('content rules', () => {
       expect(r.soundBlocked('', opener)).toBe(true)
       expect(r.valueFor('popups', 'about:blank', opener)).toBe('block')
       expect(r.soundBlocked('about:blank', () => 'https://other.example/')).toBe(false)
-      expect(r.valueFor('popups', 'about:blank', () => 'https://app.example/')).toBeUndefined()
       expect(r.valueFor('popups', 'about:blank', () => 'orivon://settings/')).toBeUndefined()
     })
 

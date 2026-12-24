@@ -22,7 +22,7 @@ import { readHeldNotes, readPreparedNotes } from './leg-notes.js'
 import { legacyItems, repeatsAnywhere, repeatsMember, sameJson } from './kept-file.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
-export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'wait-lapsed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'given-up', 'send-arrived', 'send-unresolved'] as const
+export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'wait-lapsed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'given-up', 'send-arrived', 'send-unresolved', 'not-read'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
 export interface StoredLeg {
@@ -31,7 +31,7 @@ export interface StoredLeg {
   readonly destination: string
   /** The person's own address a failed leg comes back to, for a facilitator that is told one when the leg is prepared. */
   readonly refund?: string
-  /** The most the network may ask for the leg, in units of the coin it is paid from: set on a leg after the first that is paid from coins, at the fee the plan read with the margin of a later leg, and never moved by a later quote. */
+  /** The most the network may ask for the leg, in units of the coin the fee is paid in: set on a leg after the first, at the fee the plan read with the margin of a later leg, and never moved by a later quote. */
   readonly most?: string
   readonly prepared?: PreparedLeg
   readonly state: RunState
@@ -39,6 +39,8 @@ export interface StoredLeg {
   readonly held?: LegState
   /** Why the leg ended, for a `failed` leg. */
   readonly stop?: StopReason
+  /** The Crypto that could not read the leg's transaction, when that is why it stopped or waits (`not-read`). */
+  readonly stopBy?: string
   /** A transaction the leg sent ahead of the one it holds, such as an allowance: a leg that sent one is kept as a record that says so, and is not told as one that sent nothing. */
   readonly sent?: SentStep
   /** The transaction of `sent` while no block shows it: it holds the paying address, and a launch that finds the leg ended holds it again. */
@@ -289,6 +291,8 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (value['held'] !== undefined && held === undefined) return undefined
   const stop = value['stop']
   if (stop !== undefined && !STOP_REASONS.includes(stop as never)) return undefined
+  const stopBy = value['stopBy'] === undefined ? undefined : readText(value['stopBy'], 80)
+  if (value['stopBy'] !== undefined && stopBy === undefined) return undefined
   const sent = value['sent']
   if (sent !== undefined && !SENT_STEPS.includes(sent as never)) return undefined
   const pending = value['pending'] === undefined ? undefined : readPending(value['pending'])
@@ -299,7 +303,7 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (signed && held === undefined) return undefined
   if ((runState === 'quoted' || runState === 'awaiting-signature') && held !== undefined) return undefined
   if (runState !== 'quoted' && runState !== 'failed' && prepared === undefined) return undefined
-  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(most === undefined ? {} : { most: most as string }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
+  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(most === undefined ? {} : { most: most as string }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(stopBy === undefined ? {} : { stopBy }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
 }
 
 export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {

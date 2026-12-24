@@ -10,7 +10,7 @@
 // trusted because the preload is well-behaved -- not the payload, and not
 // the envelope carrying it.
 
-import type { BindScope, IpFamily, Pattern, RequestEnvelope } from '../../contracts/index.js'
+import type { BindScope, DnsRecordType, IpFamily, Pattern, RequestEnvelope } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import { isBindScope, isIpFamily } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
@@ -345,6 +345,13 @@ export function isFetchOpenParams (payload: unknown): payload is FetchOpenParams
 export function isNetLookupParams (payload: unknown): payload is NetLookupParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { hostname?: unknown }).hostname === 'string'
+}
+
+/** `net.resolve`: shape only; which names and types can be asked is the broker's to decide. */
+export function isNetResolveParams (payload: unknown): payload is { readonly hostname: string, readonly type: DnsRecordType } {
+  if (!isNetLookupParams(payload)) return false
+  const { type } = payload as { type?: unknown }
+  return typeof type === 'string' || typeof type === 'number'
 }
 
 /**

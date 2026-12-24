@@ -11,6 +11,10 @@ describe('Auto\'s first question', () => {
     expect(spec.facts).toEqual(['Agent: Helper'])
   })
 
+  it('names the site the agent came from in the Agent fact', () => {
+    expect(autoQuestionSpec('Helper', 'agent.example').facts).toEqual(['Agent: Helper from agent.example'])
+  })
+
   it('says in plain words what goes ahead with no question', () => {
     expect(spec.message).toBe('In Auto, Helper goes ahead with no question when it changes something, reads a website, publishes, or reads an address it wrote itself.')
   })

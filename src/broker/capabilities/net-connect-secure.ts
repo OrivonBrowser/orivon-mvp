@@ -22,7 +22,7 @@ import { normalizeHost } from '../policy/canonical-host.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import { classifyAddress } from '../policy/address.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
-import { NO_RESOLVER, isLoopbackTarget } from '../policy/connect-routed.js'
+import { NO_RESOLVER, isDirectTarget, isLoopbackTarget } from '../policy/connect-routed.js'
 import { isInternetHost } from '../../protocols/servers/server-address.js'
 import { dialSecureThroughRoute } from '../route/routed-secure.js'
 import { assertSameWay, sameWay } from './net-reroute.js'
@@ -137,10 +137,11 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     if (current === undefined) throw fail('denied', 'https.connect is not granted to this origin')
 
     // Read once per call: a route that changes later applies to the next one,
-    // and this one is refused. Only a peer other than this machine goes through it.
+    // and this one is refused. Only a peer that is reached through it goes through it (`isDirectTarget`).
     const route = deps.routeFor?.(key, way)
-    const viaRoute = route !== undefined && !isLoopbackTarget(hostArg)
-    const stillRouted = isLoopbackTarget(hostArg) ? undefined : sameWay(deps.routeFor, { key, way, route })
+    const direct = isDirectTarget(key, hostArg)
+    const viaRoute = route !== undefined && !direct
+    const stillRouted = direct ? undefined : sameWay(deps.routeFor, { key, way, route })
     // An integration on no route: the way the system sends it, as ./net.ts's connect. This machine is reached directly, and the system is not asked about it.
     const ownWay = route === undefined && ways?.carries(key) === true
     const leg = ownWay && !isLoopbackTarget(hostArg) ? ways?.leg(key, hostArg, port) : undefined

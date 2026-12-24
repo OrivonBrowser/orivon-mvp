@@ -1,6 +1,7 @@
 // What the Web3sites lists decide, apart from the page they are drawn on: the rows main lists for a site, which list a
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { ADDRESSES } from '../../../../protocols/address.js'
+import type { SiteKind } from '../../../../main/site-settings/kinds.js'
 import type { TunnelView } from '../../../../main/route/tunnel-view.js'
 import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import { installedTunnelLabel } from '../../shared/tunnel-words.js'
@@ -20,6 +21,8 @@ export interface SiteRow {
   readonly capabilityRows: ReadonlyArray<CapabilityRow>
   readonly pickedPathRows: ReadonlyArray<{ readonly pickId: string, readonly kind: string, readonly warning: boolean, readonly message: string }>
   readonly deviceRows: ReadonlyArray<{ readonly key: string, readonly label: string }>
+  /** What the person told the site about a website's permissions (location, notifications), each with a switch that takes it back. */
+  readonly siteRows: ReadonlyArray<{ readonly kind: SiteKind, readonly label: string, readonly value: string }>
   /** The metered groups the site holds, each with today's use against its daily budget and a box to change it. Absent from an older answer. */
   readonly budgets?: readonly BudgetRow[]
   /** What the site used through each integration that spends a metered group for it, against the figure it is held to, each with a box to change the figure. Absent from an older answer. */
@@ -175,7 +178,12 @@ export function groupSites (sites: readonly SiteRow[]): Record<SiteList, SiteRow
 
 /** The switches that are on: what the site may do now. */
 export function permissionCount (site: SiteRow): number {
-  return site.capabilityRows.filter((row) => row.on).length + site.pickedPathRows.length + site.deviceRows.length + site.linkSchemes.length
+  return site.capabilityRows.filter((row) => row.on).length + site.pickedPathRows.length + site.deviceRows.length + site.linkSchemes.length + site.siteRows.filter((row) => row.value === 'allow').length
+}
+
+/** What the person told a site about one of a website's permissions. Switching the row off has it asked again. */
+export function answerWords (row: SiteRow['siteRows'][number]): string {
+  return `${row.label}: you chose ${row.value === 'allow' ? 'Allow' : 'Block'}.`
 }
 
 function permissionWords (count: number): string {

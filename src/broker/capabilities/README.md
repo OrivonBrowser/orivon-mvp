@@ -19,6 +19,8 @@ state of its own, only `GrantLedger` and `canonical`. UDP sends: [`DESIGN.md`](D
 
 Why some of it has its shape: [`DESIGN.md`](DESIGN.md).
 
+`folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end.
+
 **Breaking an app.** What a working app relies on is a row of
 [`test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md), proven by an end-to-end spec, so a
 change here that breaks one fails a test that names it. A new or changed capability needs its rows and specs

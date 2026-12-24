@@ -65,6 +65,22 @@ describe('adding the sites a build lists', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('boom'))
   })
 
+  it('sets how the rows start when the try before was cut short after they were added', async () => {
+    const { base, record } = setup({ outcome: 'refused', refusals: [{ code: 'already-added', words: 'Already added.' }] })
+    const settle = vi.fn()
+    const listed = await listedFrom(rig(), ['trade'])
+    record.start(ORIGIN)
+    expect(await createPreinstaller({ ...withSites(base, [listed]), settle }).run()).toEqual([{ origin: ORIGIN, outcome: 'present' }])
+    expect(settle).toHaveBeenCalledWith(listed.site, ORIGIN)
+  })
+
+  it('leaves the rows of a site the profile held before any try as they are', async () => {
+    const { base } = setup({ outcome: 'refused', refusals: [{ code: 'already-added', words: 'Already added.' }] })
+    const settle = vi.fn()
+    await createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), settle }).run()
+    expect(settle).not.toHaveBeenCalled()
+  })
+
   it('never adds a declaration that runs a program on this computer: the rest of its site is added, and a site with nothing else is neither tried nor written down', async () => {
     const program = { type: 'network-node', id: 'chat', name: 'Chat', codes: ['LLM_0_1'], entry: 'node.html', capabilities: { native: { programs: [{ name: 'tool', title: 'Tool', file: 'tool', commands: { run: [] } }] } } } as unknown as Integration
     const made = createRig({ site: { integrations: [standardDeclaration(), program], files: { 'trade.json': tradeFile(), 'node.html': '<!doctype html>' } } })

@@ -11,8 +11,8 @@ describe('devSwitches', () => {
     expect(devSwitches([], fresh)).toEqual({ switches: ['--user-data-dir=/tmp/orivon-dev-profile-abc123'], profile: '/tmp/orivon-dev-profile-abc123' })
   })
 
-  it('passes the arguments after `npm run dev --` to Electron, but not its own --skip-intro', () => {
-    expect(devSwitches(['--skip-intro', '--password-store=basic'], fresh).switches)
+  it('passes the arguments after `npm run dev --` to Electron, but not its own --skip-intro and --hot', () => {
+    expect(devSwitches(['--skip-intro', '--hot', '--password-store=basic'], fresh).switches)
       .toEqual(['--user-data-dir=/tmp/orivon-dev-profile-abc123', '--password-store=basic'])
   })
 

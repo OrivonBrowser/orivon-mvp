@@ -29,8 +29,8 @@ export interface Reply {
 }
 
 /** The Crypto's functions over `read`, the answer of the chain to one read, which the test counts. */
-export function rulesOver (read: (fn: string, args: readonly unknown[]) => unknown = () => { throw new Error('no read expected') }, told?: EthRulesDeps['told']): (fn: string, ...args: unknown[]) => Promise<Reply> {
-  const rules = createEthRules({ reader: createChainReader(() => 0), ...(told === undefined ? {} : { told }) })
+export function rulesOver (read: (fn: string, args: readonly unknown[]) => unknown = () => { throw new Error('no read expected') }, told?: EthRulesDeps['told'], toldRisk?: EthRulesDeps['toldRisk']): (fn: string, ...args: unknown[]) => Promise<Reply> {
+  const rules = createEthRules({ reader: createChainReader(() => 0), ...(told === undefined ? {} : { told }), ...(toldRisk === undefined ? {} : { toldRisk }) })
   const handle = new Proxy({}, { get: (_target, name) => name === 'then' ? undefined : async (...args: unknown[]) => await Promise.resolve(read(String(name), args)) }) as unknown as CodeHandle
   const use = (async () => await Promise.resolve(handle)) as unknown as OrivonUse
   const context = { depth: 1, deadlineAt: Number.POSITIVE_INFINITY, signal: new AbortController().signal, use, progress: () => {}, prove: () => {} } as unknown as IntegrationCallContext

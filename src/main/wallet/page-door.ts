@@ -18,6 +18,7 @@ import { MAX_TEXT, runDoor } from './page-door-run.js'
 import type { DoorOutcome, DoorStepEnv, Row } from './page-door-run.js'
 import { holderOf } from './page-doors.js'
 import type { HeldDoor } from './page-doors.js'
+import type { TakenClick } from './send-door.js'
 import { siteNonces } from './site-nonces.js'
 import type { SiteNonces } from './site-nonces.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
@@ -45,8 +46,10 @@ export interface PageDoorDeps {
   readonly notice: WalletNotice
   /** The keys a `keys` step names; `named` is whether they may be told at all (`./page-door-keys.ts`). */
   readonly keys: (origin: string, code: StandardCode, asks: ReadonlyArray<{ readonly scheme: string, readonly path: string }>, named: boolean, signal: AbortSignal) => Promise<PlainValue | undefined>
-  /** Pays what a `pay` step orders through the payment sheet and answers its receipt; rejects as a payment does. Absent, a `pay` step ends `unavailable`. */
-  readonly pay?: (origin: string, order: PlainValue, tools: CompatTools, by: { readonly name: string, readonly codes: readonly StandardCode[], readonly strike: (reason: string) => void }) => Promise<PlainValue>
+  /** Pays what a `pay` step orders through the payment sheet and answers its receipt; rejects as a payment does. Absent, a `pay` step ends `unavailable`. `click` is the press taken for the request (`click`). */
+  readonly pay?: (origin: string, order: PlainValue, tools: CompatTools, by: { readonly name: string, readonly codes: readonly StandardCode[], readonly strike: (reason: string) => void }, click?: TakenClick) => Promise<PlainValue>
+  /** Reads the person's press in the tab that asked; what it answers spends it, which only a payment does. Undefined while nothing pays. */
+  readonly click?: (tools: CompatTools) => (() => TakenClick) | undefined
   /** The origin took a row of `code` back: the wallet keeps the mark that stops a Level 4 site connecting itself again. */
   readonly disconnected?: (origin: string, code: string, group: string) => void
   /** What else the question of an `ask` names, kept for the time of the question. */
@@ -164,7 +167,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
     await open
   }
 
-  function envFor (origin: string, tools: CompatTools, held: HeldDoor, holder: NonNullable<ReturnType<typeof holderOf>>, named: boolean): DoorStepEnv {
+  function envFor (origin: string, tools: CompatTools, held: HeldDoor, holder: NonNullable<ReturnType<typeof holderOf>>, named: boolean, click: () => TakenClick | undefined = () => undefined): DoorStepEnv {
     const { principal } = holder.row
     const declaration = holder.row.declaration as CryptoIntegration
     const codes = codesOf(declaration, holder.door)
@@ -205,7 +208,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
       keys: async (asks) => await deps.keys(origin, holder.code, asks, named || tools.holds(holder.code, ADDRESSES), tools.abandoned),
       pay: async (order) => {
         if (deps.pay === undefined) throw Object.assign(new Error('this browser has no payments'), { name: 'OrivonError', code: 'unavailable' })
-        return await deps.pay(origin, order, tools, { name: holder.row.name, codes, strike: (reason) => { deps.strike(principal as string, `page: ${reason}`) } })
+        return await deps.pay(origin, order, tools, { name: holder.row.name, codes, strike: (reason) => { deps.strike(principal as string, `page: ${reason}`) } }, click())
       },
       nonces: deps.nonces ?? siteNonces
     }
@@ -266,6 +269,14 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
       const name = requestName(request.method, request.args)
       const asks = held.door.asks.includes(name)
       const tell = (told: PlainValue): void => { if (tools.caller.id !== undefined && tools.caller.stillOn(origin)) deps.events.told(tools.caller.id, origin, held.door.name, told) }
+      // The click behind a request that asks is read before the first wait: the Crypto may take longer to order a payment than a click lasts. It is spent only by the one payment it is
+      // handed to, so that a request that pays nothing (a connection, a signature) takes no pop-up from the page.
+      let seen = asks ? deps.click?.(tools) : undefined
+      const handOver = (): TakenClick | undefined => {
+        const spend = seen
+        seen = undefined
+        return spend?.()
+      }
       try {
         const holder = holderOf(deps.entries(), held.door.name, held.codes)
         const stranger = !holdsAny(tools, held)
@@ -282,7 +293,7 @@ export function createPageDoorHost (deps: PageDoorDeps): DoorHost {
           await notice(origin, tools, code)
           return failed(held, 'declined')
         }
-        const { env, asked, paid } = noted(envFor(origin, tools, held, holder, asks))
+        const { env, asked, paid } = noted(envFor(origin, tools, held, holder, asks, handOver))
         const args = decodePlain(encodeCall(request.args, MAX_TEXT) ?? '', MAX_TEXT)
         if (args === undefined) return { ok: false, code: -32602, message: "The request's parameters could not be sent." }
         const outcome = await runDoor(env, { kind: 'request', method: request.method, args, origin, holds: env.held() as unknown as PlainValue, ...(deps.testNetwork === undefined ? {} : { test: deps.testNetwork }) })

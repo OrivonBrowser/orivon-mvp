@@ -6,10 +6,12 @@ import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world
 import { call, TIMEOUT_MS } from './control-call.js'
 import { barePathsBridge, bareRunBridge, readBareVersions } from './bare.js'
 import { fetchOpen } from './fetch.js'
-import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netUdpBindBridge } from './net.js'
+import { watchFolder } from './folder-watch.js'
+import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netResolveBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { payRequestBridge } from './pay.js'
 import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
+import { appOpenDevTools, appSetProgress } from './tab-marks.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
@@ -194,6 +196,7 @@ function buildDirectoryBridge (id: string): MainWorldDirectoryBridge {
     open: async (path, flags) => {
       return buildFileBridge(await call<FsFileDescriptor>('fs.dirOpen', { id, path, flags }, TIMEOUT_MS.fs))
     },
+    watch: async (opts) => await watchFolder(id, opts),
     close: async () => { await call('fs.close', { id }, TIMEOUT_MS.fs) }
   }
 }
@@ -307,7 +310,7 @@ function deniedThrow (): never {
  */
 function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
-  const app = { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, clientId: deniedRejection }
+  const app = { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, clientId: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection }
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
     app,
@@ -331,7 +334,7 @@ function exposeFallback (): void {
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection, mark: deniedRejection },
     integrations: { installed: deniedRejection, install: deniedRejection },
-    net: { lookup: deniedRejection, localAddresses: deniedRejection },
+    net: { lookup: deniedRejection, resolve: deniedRejection, localAddresses: deniedRejection },
     use: deniedRejection,
     pay: deniedRejection,
     fetch: deniedRejection,
@@ -379,6 +382,8 @@ export function buildOrivonBridge (): MainWorldBridge {
     appClientId,
     integrationsInstalled,
     integrationsInstall,
+    appSetProgress,
+    appOpenDevTools,
     fsReadFile,
     fsWriteFile,
     fsSync: fsSyncEnvelope,
@@ -408,6 +413,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     netListen: netListenBridge,
     netListenSecure: netListenSecureBridge,
     netLookup: netLookupBridge,
+    netResolve: netResolveBridge,
     netLocalAddresses: netLocalAddressesBridge,
     bareVersions: readBareVersions(),
     bareRun: bareRunBridge,

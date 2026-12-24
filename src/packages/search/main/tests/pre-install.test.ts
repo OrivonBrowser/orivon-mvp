@@ -13,6 +13,7 @@ import { createRig } from '../../../../main/integrations/tests/install-rig.js'
 import type { Rig } from '../../../../main/integrations/tests/install-rig.js'
 import { ALICE, ens, updatesRig } from '../../../../main/integrations/tests/updates-rig.js'
 import { createTurns } from '../../../../main/integrations/turns.js'
+import { carriedPacketsOf } from '../../../../main/preinstalled/listed.js'
 import { listedFrom } from '../../../../main/preinstalled/tests/site-fixture.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { startPreinstalls } from '../../../../main/preinstalled/start.js'
@@ -58,10 +59,10 @@ describe('the search package added at a profile\'s first start', () => {
     expect(made.packageNames.of(ORIGIN)?.name).toBe('orivon.search')
   })
 
-  it('draws each engine with the icon its own files carry, which the listed package keeps', async () => {
+  it('draws each engine with the icon its own files carry, which the carried package keeps', async () => {
     const network = await serving()
     await network.runner.install({ hintedUrl: `${ORIGIN}/` })
-    const urls = await createInstalledIcons(network.bundles, network.packageNames).urlsFor(network.integrations.entries().filter((row) => row.type === 'search'))
+    const urls = await createInstalledIcons(network.bundles, carriedPacketsOf([await listedFrom(network, SEARCH_PACKET.ids)])).urlsFor(network.integrations.entries().filter((row) => row.type === 'search'))
     expect([...urls.keys()]).toEqual(SEARCH_ENGINES.map((engine) => `${ORIGIN}#${engine.id}`))
     for (const url of urls.values()) expect(url).toMatch(/^data:image\/(?:svg\+xml|png);base64,/)
   })

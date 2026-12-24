@@ -1,5 +1,6 @@
 import type { ChromeModule } from './context.js'
 import { must } from './context.js'
+import { popupButton } from './popup-button.js'
 
 /** What the button says while payments are in progress. */
 export const paymentsWords = (count: number): string => count === 1 ? '1 payment in progress' : `${String(count)} payments in progress`
@@ -11,7 +12,7 @@ export function createWalletButton (): ChromeModule {
     name: 'wallet',
     init: (ctx) => {
       const button = must(document.querySelector<HTMLButtonElement>('#identity'), '#identity missing')
-      button.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('wallet') })
+      popupButton(button, ctx.shell, () => 'wallet')
       button.addEventListener('click', () => { ctx.shell.openWallet(ctx.anchorFor(button)) })
     },
     render: (state) => {

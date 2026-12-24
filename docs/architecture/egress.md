@@ -51,6 +51,10 @@ tab set to the proxy offers no private window, which cannot be held to it
 | `src/broker/adapters/node-adapters.ts` | Any TCP host:port the broker's checks allow; the system resolver (`resolveHost` and `resolveLookup`, used by the broker's own tests alone: the names of an app and of a local node go to Chromium's resolver, below) | An unrouted app's `orivon.net.connect` and `listen`; the local nodes | Not routed. A routed app never gets here: the broker uses the route's provider for it |
 | `src/broker/adapters/closed-port.ts` | Nothing outbound: it listens on `127.0.0.1` and `::1` for a moment to find a loopback port that is free, and closes the sockets | Choosing the loopback port a connection to a port held for another principal is dialled at, in its place | Loopback only, nothing leaves this computer |
 | `src/main/privacy/chromium-resolver.ts` | Chromium's resolver (`net.resolveHost`), with the Secure DNS setting applied | The names an unrouted app's `orivon.net.connect`, `connectSecure`, `udp` and `lookup`, and a direct local node's lookups, resolve before the broker's checks and the dial | Not routed. A routed app resolves nothing here: the name goes to its route. A name under a domain found for a proxy is refused before Chromium is asked ([below](#domains-a-proxy-is-found-to-resolve)), so no resolver hears of it. |
+| `src/broker/adapters/dns-classic.ts` | The DNS servers this computer is set to use, over UDP and TCP, and no other host | An unrouted app's `orivon.net.resolve` where Secure DNS names no provider | Not routed: refused for a routed app and behind a system proxy |
+| `src/broker/adapters/dns-https.ts` | The person's Secure DNS provider, over the app's route, by name | A routed app's `orivon.net.resolve` | Routed |
+| `src/main/privacy/dns-ask.ts` | The person's Secure DNS provider (`quad9.net` or `cloudflare-dns.com`) by Orivon's own request, or this computer's servers | An unrouted app's `orivon.net.resolve` | On the system's proxy while the whole browser is on a tunnel; refused behind a system proxy |
+| `src/main/privacy/dns-doh.ts` | The DNS-over-HTTPS server it is handed, by the `fetch` it is handed | The POST of an unrouted app's `orivon.net.resolve` | As `dns-ask.ts`, which hands it both |
 | `src/broker/adapters/tls-adapter.ts` | The same hosts, over TLS | An unrouted app's `orivon.net.connectSecure` | Not routed. A routed app reuses its handshake over the route's stream (`routed-secure.ts`) |
 | `src/broker/adapters/tls-listen-adapter.ts` | Nothing outbound: it serves TLS on the listener `node-adapters.ts` opens, on loopback or, for a `network` scope, every interface | An unrouted app's `orivon.net.listenSecure` | Not routed. A routed app listens on loopback only, and its clients are on this computer |
 | `src/broker/adapters/credential-probe.ts` | Nothing: it builds a TLS context from a bundle or an encrypted key on a worker thread to learn whether it opens in time, with no socket | An app's `orivon.net.connectSecure` or `orivon.net.listenSecure` that carries a PKCS#12 bundle or a passphrase-protected key | Never leaves this computer, so a route has nothing to carry |
@@ -484,7 +488,7 @@ tunnel's profile ([`ADR-0101`](../decisions/ADR-0101-a-tab-can-carry-a-tunnel-ch
 How everything below leaves is decided by that session, never by what the tab shows. *Refused* also means: when the tunnel is
 down, off, removed or has no address, nothing goes another way.
 
-**What the engine gives a page.** `e2e-tab-tunnel-engine-ways` drives each of these but the last seven.
+**What the engine gives a page.** `e2e-tab-tunnel-engine-ways` drives each of these but the last eight.
 
 | Way | Leaves | Because |
 |---|---|---|
@@ -498,6 +502,7 @@ down, off, removed or has no address, nothing goes another way.
 | WebRTC | No datagram; a TURN server over TCP by the tunnel, its name unresolved here | `disable_non_proxied_udp` on every web contents of the session, from its creation |
 | A download | Tunnel | It stays in the session it began in |
 | Its Retry | Tunnel | The same; once that session is gone, Retry is refused |
+| A tab the page opens, and a window of its own (`window.open` with a size) | The opener's tunnel | A page of the opener's own session stays in that session, whose way its calls take too; any other address opens in a tab with the choice the opener's tab has, which is none when the website is in the tunnel by its own entry: another website then goes by its own way. The page of a window loads nothing until the person answers |
 | A page on this computer (`localhost`, `127.0.0.1`), as the page itself | **Direct** | It is no website to tunnel and runs in the default session, so whatever it asks of the internet leaves as in any tab |
 | A file of this computer typed in the tab | **Direct** | It opens in a tab of its own, in a session of its own, and asks as that does |
 | A certificate a server left out of its chain | Not shown | The engine fetches it with a session's proxy by its own design; no test here sees one |
@@ -512,7 +517,8 @@ session of its own: its calls take the tunnel of its tab, else the site's own wa
 |---|---|---|
 | `net.connect`, `net.connectSecure` | Tunnel, with the name unresolved here | The broker asks for the route of the page's way (`capabilities/net.ts`, `sessions/page-way.ts`) |
 | A datagram | Tunnel | Each one asks again, with the way its socket was bound with, one of a batch and one to a peer sent to a moment ago included |
-| `net.lookup` | Refused | No tunnel resolves names for a page. No call asks DNS for records of another kind: `net.resolve` is written in the contracts and this build answers it nowhere |
+| `net.lookup` | Refused | No tunnel resolves names for a page |
+| `net.resolve` | Tunnel, to the person's Secure DNS provider; refused when that setting names none | The question takes the page's way (`capabilities/net-resolve.ts`): it is sent as DNS over HTTPS through the tunnel, the provider's name unresolved here, and this computer's DNS servers are never asked it. The same question of a page in no tunnel is another one, asked directly |
 | `net.localAddresses` | Nothing is sent, and none is told | This computer's own addresses are what the tunnel hides. Another page of the website is told none either, while a tab shows it in a tunnel |
 | `net.listen`, `net.listenSecure`, `net.udpBind` for the network, in IPv4, IPv6 or both | Refused | A tunnel gives no address others can reach, and a global IPv6 address is this computer's own |
 | The same for this computer, and a socket to it | Never leaves this computer | No tunnel carries it |
@@ -521,11 +527,11 @@ session of its own: its calls take the tunnel of its tab, else the site's own wa
 | A shown page (`<webview>`, `web.embed`), and all the engine gives it | Tunnel | It runs in a session of that tunnel's; its names are not looked up here |
 | A child process: its script, `fetch`, `WebSocket`, every `orivon.*` call | Tunnel | Its requests are made in the profile's session, its host runs in a session of that tunnel's, and its calls carry its page's way |
 | A native worker (`bare.run`) | Refused | It is a process that dials by itself ([above](#the-bare-worker)); one that runs is stopped when a tab shows its website in a tunnel |
-| A Standard code (`use`, and a page's door such as `window.ethereum`) | Tunnel, or refused | An integration that opens connections answers from an instance of its page on that tunnel. One that listens on a port or runs a program has no such instance and is not asked, and neither is one a site runs for itself. What the integration asks while it answers follows the same page (`standards/hosted-providers.ts`) |
+| A Standard code (`use`, and a page's door such as `window.ethereum`) | Tunnel, or refused | An integration that opens connections answers from an instance of its page on that tunnel. One that listens on a port or runs a program has no such instance and is not asked, and neither is one a site runs for itself. What the integration asks while it answers follows the same page (`standards/hosted-providers.ts`). One thing no tunnel carries is reached without it: an address of the person's own network that the integration's grant names as that literal, such as a model server at home. It never leaves that network, and no page can add one |
 | `trust.websiteScore`, `trust.mark`, `<orivon-mark>` | Tunnel, and nothing for a `.eth` name | The providers are asked through the page's tunnel; no name of the website asked about is proved and no manifest read. A provider at a name Orivon serves, as the default one is, is read as the next table says |
 | `integrations.install`, and *Add to browser* on the page | Tunnel; what was added then goes **its own way** | All the install reads leaves as the page that asked does, whatever other tabs show the same address (`route/read-way.ts`): the manifest and files, a catalogue's feed, the site's score and that of a node it brings, and the name that says who publishes it. Once added it is an integration of the browser, whose updates, feed and score are asked as any other's |
 | `pay.request` | **The wallet's own way** | What the sheet reads and the payment it sends go through the person's own network nodes, which follow *Use tunnel to run network nodes*. The page names a payee and an amount, never a server. A payment link's row reads the link through the page's tunnel |
-| `fs`, `id`, `secrets`, `app`, `integrations.installed` | Nothing is sent | They work on this computer |
+| `fs`, a watch on a folder the person picked, `id`, `secrets`, `app`, a mark on the page's tab, opening the developer tools, `integrations.installed` | Nothing is sent | They work on this computer |
 
 **A name Orivon serves, and the files behind it**, as a page, a file of one, or anything Orivon itself reads of it. The server
 that proves names keeps a set of readers for each tunnel, and an integration they read through answers from its instance on that

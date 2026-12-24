@@ -57,3 +57,18 @@ export function isFsDirOpenParams (payload: unknown): payload is FsDirOpenParams
     typeof (payload as { path?: unknown }).path === 'string' &&
     typeof (payload as { flags?: unknown }).flags === 'string'
 }
+
+export interface FsDirWatchParams { readonly id: string, readonly path?: string, readonly recursive?: boolean }
+export function isFsDirWatchParams (payload: unknown): payload is FsDirWatchParams {
+  if (typeof payload !== 'object' || payload === null) return false
+  const { id, path, recursive } = payload as { id?: unknown, path?: unknown, recursive?: unknown }
+  return typeof id === 'string' && (path === undefined || typeof path === 'string') && (recursive === undefined || typeof recursive === 'boolean')
+}
+
+/** fs.watchNext: `end` waits for the watch to be over and takes none of its changes. */
+export interface FsWatchNextParams { readonly id: string, readonly end?: boolean }
+export function isFsWatchNextParams (payload: unknown): payload is FsWatchNextParams {
+  if (typeof payload !== 'object' || payload === null) return false
+  const { id, end } = payload as { id?: unknown, end?: unknown }
+  return typeof id === 'string' && (end === undefined || typeof end === 'boolean')
+}

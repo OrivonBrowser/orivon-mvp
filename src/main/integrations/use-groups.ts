@@ -31,15 +31,14 @@ export interface UseGroupRow {
 }
 
 /**
- * The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. An installed integration is judged as its install is: the uses a reach
+ * The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. The integration is judged as its install is: the uses a reach
  * rule leaves off (together with the uses beside them) are no switch whatever the record holds, so the person can take such a group away and never give it. A declaration the rules refuse whole
- * (a rule about a use it cannot do without) has no use an install would offer: every one is refused for the switch, the optional uses beside the one the rule is about among them, and a use no rule is about reads as refused with its integration. A built-in
- * row came in through no install, so each of its uses is judged alone.
+ * (a rule about a use it cannot do without) has no use an install would offer: every one is refused for the switch, the optional uses beside the one the rule is about among them, and a use no rule is about reads as refused with its integration.
  */
-export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], builtIn: boolean, view: ReachView): ReadonlyMap<string, readonly UseGroupRow[]> {
+export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], view: ReachView): ReadonlyMap<string, readonly UseGroupRow[]> {
   const refusalsOf = (considered: readonly PlannedUse[]): ReturnType<typeof installReachRefusals> => installReachRefusals(declaration, considered, view)
-  const judged = builtIn ? undefined : judgeUses(declaration, planned, refusalsOf)
-  const refused = judged === undefined ? [] : judged.refusals.length > 0 ? refusedWholeWords(declaration, planned, judged.refusals, refusalsOf) : judged.leftOff
+  const judged = judgeUses(declaration, planned, refusalsOf)
+  const refused = judged.refusals.length > 0 ? refusedWholeWords(declaration, planned, judged.refusals, refusalsOf) : judged.leftOff
   const leftOff = new Map<string, string>(refused.map((left) => [left.code, left.words]))
   return new Map(planned.filter((use) => use.defined && use.groups.length > 0).map((use) => {
     // A use alone that an install would refuse cannot be turned on either.

@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { isRecord, readStoredFile, setAside } from '../integrations/stored-file.js'
@@ -462,7 +462,7 @@ export class CodePartitions {
       read: composeReplacing(SHAPES.read, keepers('read', read), layouts.read)
     }
     const members = [`"version":${String(FILE_VERSION)}`, `"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'announced', 'read'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
-    writeFileAtomic(this.path, fileText(members, this.unread.top))
+    writeFileBehind(this.path, fileText(members, this.unread.top))
     this.unread = { ...this.unread, layouts: { generations: composed.generations.layout, kept: composed.kept.layout, announced: composed.announced.layout, read: composed.read.layout } }
   }
 }

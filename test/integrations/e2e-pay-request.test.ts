@@ -3,7 +3,8 @@
 // confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s. A page
 // that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that, and a request that names
 // the Ethereum zero address as a payee is answered `invalid` with no question and no sheet. An https name whose files an unprotected mount
-// served (a `.eth` name loaded through its `content.http` record) reaches the sheet, which wears the Unprotected mark.
+// served (a `.eth` name loaded through its `content.http` record) reaches the sheet, which wears the Unprotected mark. A payee that the Crypto of its
+// coin refuses, and one that no Crypto could judge, open no sheet: the page reads `denied` for both, and the person is told which.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { REFUSED_PAYEE_WORDS, UNJUDGED_PAYEE_WORDS } from '../../src/main/payments/pay-request.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { confirmGone, pressConfirmOnce, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
@@ -23,7 +25,7 @@ import { selfSigned } from '../support/self-signed.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { ddocSite, startRecordServer } from '../web3/record-server-support.js'
 import type { RecordServer } from '../web3/record-server-support.js'
-import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf } from './pay-support.js'
+import { armButton, click, DENIED_MESSAGE, forgeUserActivation, payOutcome, seen, settled, statusOf, waitNotice } from './pay-support.js'
 import type { PaySeen } from './pay-support.js'
 import { paymentsEnv, view as paymentsInProgress } from './payments-support.js'
 import { buttonOf, named, openName as openNameIn, readMark, seedHttpRowOn } from './plain-http-name-support.js'
@@ -351,4 +353,49 @@ it('[app:pay-needs-a-secure-page] opens the payment sheet for a bitcoin: link a 
   await answerQuestion(app, 'Allow on this site')
   await pressReject(await waitConfirm(app))
   expect((await settled(linked.site, linked.view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+}, QA_TEST_TIMEOUT_MS)
+
+/** A test-network address, which is not one of the coin a request for Bitcoin is paid in. */
+const TEST_NETWORK_PAYEE = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx'
+
+/** Switches the installed Bitcoin Crypto off or on, as the person's own switch does. */
+async function switchBitcoin (on: boolean): Promise<void> {
+  const switched = await app.evaluate((_electron, turnOn: boolean) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { entries: () => ReadonlyArray<{ id: string, key: string, type: string }>, switchOn: (id: string, key: string) => boolean, switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations
+    const rows = (hook?.entries() ?? []).filter((row) => row.type === 'crypto' && row.key.includes('BTC_0_1'))
+    return rows.map((row) => turnOn ? hook?.switchOn(row.id, row.key) : hook?.switchOff(row.id, row.key))
+  }, on)
+  expect(switched).toEqual([true])
+}
+
+it('[app:pay-says-why-a-payee-was-not-paid] answers denied, with no sheet, for an address the Crypto of its coin refuses and for one nobody could judge, and tells the person which', async () => {
+  const { site, view } = await newSite('pay-payee')
+  const askAt = async (to: string): Promise<void> => {
+    await armButton(site, view, 1, { amount: { value: '0.001', unit: 'BTC' }, accepts: [{ code: 'BTC_0_1', to }] })
+    await click(view)
+  }
+  /** Reads the notice in the sheet's place, closes it, and reads what the page was answered. */
+  const told = async (words: string): Promise<void> => {
+    const { said } = await waitNotice(app)
+    expect(said.message).toBe(words)
+    expect(said.buttons).toEqual(['Close'])
+    expect(await confirmGone(app)).toBe(true)
+    await answerQuestion(app, 'Close')
+    expect((await settled(site, view, 0)).ended).toEqual({ error: 'denied', message: DENIED_MESSAGE })
+    expect((await paymentsInProgress(app)).items).toEqual([])
+  }
+
+  await askAt(TEST_NETWORK_PAYEE)
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  await told(REFUSED_PAYEE_WORDS)
+
+  await switchBitcoin(false)
+  try {
+    await askAt(BITCOIN_PAYEE)
+    await told(UNJUDGED_PAYEE_WORDS)
+  } finally {
+    await switchBitcoin(true)
+  }
+  expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

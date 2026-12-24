@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CryptoMoney, PricedMove } from '../../wallet/crypto-money.js'
 import { createPrices, depositMove } from '../network-cost.js'
+import { MAX_UNITS } from '../../../payments/units.js'
 
 type Cost = Awaited<ReturnType<CryptoMoney['cost']>>
 const SITE = 'https://shop.eth'
@@ -27,6 +28,18 @@ describe('what the network charges for moves', () => {
     ['answers after the time a price is waited for', async () => await new Promise(() => {})]
   ])('is not known when the Crypto %s', async (_what, answer) => {
     expect(await rig(answer).prices(SITE)('BTC_0_1', MOVES)).toBeUndefined()
+  })
+
+  it.each<[string, bigint, bigint]>([
+    ['a fee above the most a payment can carry', MAX_UNITS + 1n, MAX_UNITS + 1n],
+    ['a reserve above the most a payment can carry', 5n, MAX_UNITS + 1n],
+    ['a reserve below the fee', 7n, 5n]
+  ])('is not known when the Crypto answers %s', async (_what, fee, reserve) => {
+    expect(await rig(() => ({ ok: true, value: { ok: true, fee, reserve } })).prices(SITE)('BTC_0_1', MOVES)).toBeUndefined()
+  })
+
+  it('is known when the reserve is the fee, up to the most a payment can carry', async () => {
+    expect(await rig(() => ({ ok: true, value: { ok: true, fee: MAX_UNITS, reserve: MAX_UNITS } })).prices(SITE)('BTC_0_1', MOVES)).toEqual({ fee: MAX_UNITS, reserve: MAX_UNITS })
   })
 
   it('is not known while no Crypto of the coin is on', async () => {

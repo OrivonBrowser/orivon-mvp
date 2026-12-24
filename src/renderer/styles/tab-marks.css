@@ -1,0 +1,41 @@
+/* An app page's progress and badge on its tab. */
+.tab .tab-progress {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--waccent) 25%, transparent);
+  pointer-events: none;
+}
+.tab .tab-progress > span { display: block; height: 100%; background: var(--waccent); }
+.tab .tab-progress.busy > span { width: 40%; animation: tab-progress-busy 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .tab .tab-progress.busy > span { width: 100%; animation: none; opacity: 0.6; }
+}
+@keyframes tab-progress-busy {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+/* Over the icon's upper corner, so a pinned and a narrow tab carry it too. */
+.tab .tab-count {
+  position: absolute;
+  left: 19px;
+  top: 1px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  color: #fff;
+  background: var(--waccent);
+  pointer-events: none;
+}
+.tab .tab-count.dot { left: 22px; top: 4px; min-width: 7px; width: 7px; height: 7px; padding: 0; border-radius: 50%; }

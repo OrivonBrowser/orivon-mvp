@@ -6,8 +6,9 @@ import { secp256k1 } from '@noble/curves/secp256k1'
 import { describe, expect, it } from 'vitest'
 import { coin, money as btcMoneyOver, outpoint, PAYEE, STRANGER_KEY, world as btcWorld } from '../../../../packages/wallet/btc/money/tests/rig.js'
 import type { Coin } from '../../../../packages/wallet/btc/money/tests/rig.js'
-import { BTC_REQUIRES } from '../../../../packages/coin-lib/btc/btc-code.js'
-import { BIP84, privateKeyAt } from '../../../../packages/coin-lib/btc/tests/psbt-fixtures.js'
+import { BIP84, privateKeyAt } from '../../../../../test/support/bitcoin-test-wallet.js'
+import { CRYPTO_REQUIRES } from '../../../wallet/builtins.js'
+import type { CryptoRequires } from '../../../../wallet/crypto.js'
 import { createCryptoMoney } from '../../../wallet/crypto-money.js'
 import type { Answer, CryptoMoney, Looked } from '../../../wallet/crypto-money.js'
 import { abandonTransfer, advanceTransfer } from '../chain-transfer.js'
@@ -166,7 +167,7 @@ describe('over the Bitcoin Crypto\'s own functions', () => {
     const asked: string[] = []
     const bytes: string[] = []
     const real = createCryptoMoney({
-      code: 'BTC_0_1', by: { id: 'c', name: 'Bitcoin' }, requires: BTC_REQUIRES, strike: (reason) => { throw new Error(reason) },
+      code: 'BTC_0_1', by: { id: 'c', name: 'Bitcoin' }, requires: CRYPTO_REQUIRES['BTC_0_1'] as CryptoRequires, strike: (reason) => { throw new Error(reason) },
       call: async (fn, args) => { asked.push(fn); return await (rules[fn] as (...given: unknown[]) => Promise<unknown>)(...args) }
     })
     const r = rig({ money: real, send: async (state) => { bytes.push(state.signedHex); return 'sent' } })

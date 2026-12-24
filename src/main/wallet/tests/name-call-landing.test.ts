@@ -1,7 +1,7 @@
 // The names a signed call changes, as the installed Crypto read them, told to the real forgetter over a clock the test turns: only once the person confirmed and the Account
 // signed, with the Crypto asked whether the chain shows the change yet.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nameJudgementReading, countNameJudgement, resetNameCalls } from '../../diagnostics/name-change-hook.js'
+import { nameJudgementReading, countNameJudgement, resetDeclaredCalls } from '../../diagnostics/declared-call-hook.js'
 import type { SignResult } from '../../../wallet/account.js'
 import { claimData, REGISTRY, setTextData } from '../../../packages/wallet/eth/told/tests/world.js'
 import { nameChangeForgetter } from '../name-change-forget.js'
@@ -39,7 +39,7 @@ async function rigOf (over: ToldWorldOptions = {}) {
 const NEW = 'https://new.example'
 const setText = (label: string, value = NEW): Record<string, unknown> => ({ to: REGISTRY, data: setTextData(label, 'url', value), gas: 100_000 })
 
-beforeEach(resetNameCalls)
+beforeEach(resetDeclaredCalls)
 
 describe('a signed call that sets a record is followed until the node answers the new record', () => {
   it('keeps dropping the names while the Crypto finds the old record, and stops once it finds the new one', async () => {

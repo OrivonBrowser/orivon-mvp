@@ -30,6 +30,7 @@ import { completeCarried } from '../preinstalled/carried-block.js'
 import { addsOf, builtInCarriesOf, carriedPacketsOf, isOfferedOnly, listedSites, pairedNamesOf, readListed, rowCarriesOf, shelfPackagesOf } from '../preinstalled/listed.js'
 import { listedIconOf } from '../preinstalled/listed-icon.js'
 import { createPreinstallRecord } from '../preinstalled/record.js'
+import { keepRemovals } from '../preinstalled/removals-kept.js'
 import { createServed, withServed } from '../preinstalled/served.js'
 import { createHolds } from '../preinstalled/holds.js'
 import { anyMayBeTried } from '../preinstalled/record.js'
@@ -126,6 +127,8 @@ export const integrationInstallSubsystem: Subsystem = {
     // The packages and sites this build carries, to add at the profile's first start; the packages' names are the ones only their own origins hold.
     const listed = listedSites()
     const adds = addsOf(listed.packets)
+    // Before any pass or page reads the record of the sites tried: one that is no longer JSON must not read as nothing ever tried.
+    keepRemovals({ userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, sites: [...listed.packets, ...listed.sites], integrations })
     publishPreinstalledAdds(ctx, adds)
     // The origins of the packages the build carries: whichever pass of the pre-install adds one of them marks its protocol rows as the browser's own (`../preinstalled/start.ts`); a vendored site's origin is none of them.
     const packageOrigins = new Set(adds.map(({ origin }) => origin))
@@ -135,7 +138,7 @@ export const integrationInstallSubsystem: Subsystem = {
       loader,
       integrations,
       // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with, and a package the build lists stays a package while it holds nothing once the profile added it, or while the person is the one who adds it.
-      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => shelfPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).added, !ctx.privateSession) }),
+      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets), listed: () => shelfPackagesOf(listed.packets, createPreinstallRecord({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData'), log: () => {} }).onShelf, !ctx.privateSession) }),
       standards: { view: standards.view, providers: standards.providers },
       // Read at the moment of the question: the shield is published once the shell exists.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
@@ -214,7 +217,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // What the packets the build lists declare and look like, as the build embedded it, so an ordinary start reads no packet file: the icons an installed integration may be drawn with are vetted against it,
     // and `completeCarried` and the Web3 Score migration read the packets' blocks and declarations from it. Only a packet handed in by folder (a test's) is read from its files.
     const reading = readListed(listed.packets)
-    const install = createIntegrationInstall({ ...installDeps, turns, widgets, updateExtras, shipped: async () => (await reading).look, wayOf: (caller) => wayOfReadsIn(caller?.contents?.()) })
+    const install = createIntegrationInstall({ ...installDeps, turns, widgets, updateExtras, shipped: async () => (await reading).look, carriedPacket: carriedPacketsOf(listed.packets), wayOf: (caller) => wayOfReadsIn(caller?.contents?.()) })
     // A folder is loaded through the install's own parts, and a private session holds none: it adds and removes nothing.
     const unpacked = ctx.privateSession
       ? undefined
