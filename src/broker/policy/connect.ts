@@ -218,6 +218,11 @@ export interface ConnectCheckOptions {
    * allows nothing: the caller that knows this computer's addresses is the one that may accept a fake-IP answer.
    */
   readonly ownAddress?: (address: string) => boolean
+  /**
+   * A second grant that speaks for a resolved address the patterns do not (./lan-send.ts). It is asked about answers only: whether a name may be resolved at all is still decided by the
+   * patterns alone.
+   */
+  readonly alsoAuthorises?: (address: string) => boolean
 }
 
 /**
@@ -309,7 +314,7 @@ export async function checkConnect (
     // An answer of the fake-IP range that this computer holds is no proxy's stand-in for the name: the allowance does not reach it, and only a pattern that names the address does.
     const held = fakeIp && isFakeIpAnswer(address) && ownAddress?.(address) === true
     const authorised = (allowance: boolean): boolean => eligible.some((pattern) => patternAuthorises(pattern, requested, address, port, allowance))
-    if (!authorised(fakeIp && !held)) {
+    if (!authorised(fakeIp && !held) && options.alsoAuthorises?.(address) !== true) {
       return deny(held && authorised(true) ? 'own-address' : 'no-pattern-match', [...addresses, address])
     }
 

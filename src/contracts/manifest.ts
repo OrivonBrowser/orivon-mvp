@@ -369,6 +369,8 @@ export type CapabilityKind =
   /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'udp.bind.network'
   | 'udp.send'
+  /** The devices of the person's own network, which `udp.send` reaches only one by one (`LanPort`, ./lan.js). */
+  | 'udp.send.lan'
   /** Multicast and broadcast on the local network (`UdpCapability.discovery`); no patterns. */
   | 'udp.discovery'
   | 'https.connect'

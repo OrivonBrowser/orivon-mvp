@@ -8,6 +8,7 @@ import { cappedRows, describeConnectCapability, portsPhrase, WARNING_MARK } from
 import { describeEmbedGrant } from './grant-prompt-embed.js'
 import { describeDevicesGrant } from './grant-prompt-devices.js'
 import { describeDiscoveryGrant } from './grant-prompt-discovery.js'
+import { describeLanGrant } from './grant-prompt-lan.js'
 import { describeMediaGrant } from './grant-prompt-media.js'
 import { describeResourcesGrant } from './grant-prompt-resources.js'
 import { BARE_WORKER_EXPLANATION, BARE_WORKER_ROW_SENTENCE } from './bare-worker-words.js'
@@ -74,6 +75,8 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
         'This Web3site can send data to any computer on the internet, not just specific ones.',
         patterns
       )
+    case 'udp.send.lan':
+      return describeLanGrant(patterns)
     case 'udp.discovery':
       return describeDiscoveryGrant()
     // ADR-0034: two scopes per direction, each its own capability kind and
