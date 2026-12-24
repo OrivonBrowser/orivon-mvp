@@ -17,6 +17,14 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`tab-tunnel-carries-the-page-sockets`**: new. In a tab on a tunnel `orivon.net` goes through that tunnel: no network listener or bind, no address from `localAddresses`, no multicast, no chosen port to leave from, and a socket ends when its tunnel changes. An app that listens for others must handle the refusal.
+- **`tunnelled-website-children-leave-through-the-tunnel`**: new. Pages of one website in a direct tab and in a tunnel tab have child processes of their own.
+
+### Fixed
+
+- **An app with network access, opened in a tab on a tunnel, no longer connects directly.** Everything it opens leaves through that tab's tunnel or not at all: connections, packets, name lookups, child processes and the pages it shows inside its own.
+- **What Orivon asks about a page leaves by that page's tunnel**: its score, its icon and the files of a first visit, also after the tab has gone elsewhere.
+
 ## [0.1.2] - 2026-12-24
 
 Release, published 2026-12-24. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.1.2).
