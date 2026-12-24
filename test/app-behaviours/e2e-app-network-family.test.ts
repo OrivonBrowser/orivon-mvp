@@ -7,7 +7,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-network-family.test.ts
 import { createSocket } from 'node:dgram'
 import { connect, createServer } from 'node:net'
-import type { AddressInfo } from 'node:net'
+import type { AddressInfo, Server } from 'node:net'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, grantApp, pageCall, startAppServer } from './app-behaviour-support.js'
@@ -135,11 +135,22 @@ it('[app:local-addresses-need-a-network-grant] net.localAddresses is denied to a
   }
 }, QA_TEST_TIMEOUT_MS)
 
+/** Listens with `server` on 127.0.0.1 at the first port of `RANGE` from `from` up that no other program holds, and answers it. */
+async function holdPort (server: Server, from: number): Promise<number> {
+  for (let port = from; ; port++) {
+    const failed = await new Promise<NodeJS.ErrnoException | undefined>((resolve) => {
+      server.once('error', resolve)
+      server.listen(port, '127.0.0.1', () => { server.off('error', resolve); resolve(undefined) })
+    })
+    if (failed === undefined) return port
+    if (failed.code !== 'EADDRINUSE' || port === Number(RANGE.split('-')[1])) throw failed
+  }
+}
+
 // Windows and macOS let a listener on every interface open beside a program that holds 127.0.0.1; the site has the network grant from the row above.
 it('[app:listen-takes-an-ip-family] a port another program listens on at 127.0.0.1 is taken, for the network as for this computer', async () => {
   const other = createServer((socket) => { socket.end('the other program') })
-  const port = 47290
-  await new Promise<void>((resolve, reject) => { other.once('error', reject); other.listen(port, '127.0.0.1', resolve) })
+  const port = await holdPort(other, 47290)
   try {
     const outcomes = await pageCall(server, view, async (taken: number) => {
       const orivon = (window as unknown as { orivon: Orivon }).orivon

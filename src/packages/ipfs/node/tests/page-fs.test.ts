@@ -101,6 +101,18 @@ describe('the page filesystem', () => {
     await expect(fs.rm('missing', {})).rejects.toMatchObject({ code: 'notFound' })
   })
 
+  it('lists with kinds where asked', async () => {
+    const fs = createPageFs(memoryBackend())
+    await fs.mkdir('sub', { recursive: true })
+    await (await fs.open('sub/a', 'w')).close()
+    await (await fs.open('b', 'w')).close()
+    expect([...await fs.readdir('.', { kinds: true })].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { name: 'b', isFile: true, isDirectory: false },
+      { name: 'sub', isFile: false, isDirectory: true }
+    ])
+    expect(await fs.readdir('sub', { kinds: true })).toEqual([{ name: 'a', isFile: true, isDirectory: false }])
+  })
+
   it('serves no stream: a program of this host reads and writes by position', async () => {
     const file = await createPageFs(memoryBackend()).open('x', 'w')
     expect(() => file.readable()).toThrow()
