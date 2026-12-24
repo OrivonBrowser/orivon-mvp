@@ -95,6 +95,7 @@ Release, published 2026-12-24. [Release page](https://github.com/OrivonBrowser/o
 - **The blocker that comes with a new profile blocks from the first page.** Until it has read its lists, about a second, a page's own parts wait for it, eight seconds at most; the page itself does not. Updates of its lists wait for the first page, so a slow line brings the page first.
 - **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.
 - The history of a `.og` name is read from `public-eth.nownodes.io` and `rpc.mevblocker.io`, the servers that still give old records; `.eth` names are not asked of them.
+- Orivon runs on Electron 44.13.3, with the browser engine's fixes of the last two months.
 - An error page says in words what the IPFS or Swarm node or the gateways answered, and what happens next; the addresses and status codes are in the log and a bug report.
 
 ### Fixed
@@ -141,6 +142,8 @@ Everything else:
 - **An app's connection, name lookup or UDP packet that was waiting when you switched on a tunnel for that app** could leave beside the tunnel and show your address. It now ends instead.
 - A connection an app cuts, or that ends because you took its permission away, reaches the other side as a reset, where a server took a broken connection for a finished one.
 - An app's UDP socket is no longer lost when a tunnel or a name lookup is slow to start, and a fast download over UDP loses fewer packets: Orivon asks the system for a queue of up to 4 MB in front of each socket.
+- While the whole browser is on a tunnel, installs, icons and update checks of the Chrome Web Store go through it, where they left beside it.
+- An app's own window no longer moves or resizes itself while a question or a popup is open in it.
 - On Windows, removing a folder an app was watching no longer keeps the browser busy without end.
 - Allowing a new app reopens it at the address its page is at by then, so a search typed before you answered is kept when the page holds it in its address.
 - Text you typed in the address bar and did not send stays with its tab when you move the tab to another window.
