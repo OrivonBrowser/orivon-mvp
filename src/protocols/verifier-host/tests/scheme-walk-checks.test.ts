@@ -41,6 +41,32 @@ function rig (rows: ReadonlyArray<readonly [string, boolean]>, says: (row: strin
   return { asked, through: async (name: string, walk: SchemeWalk) => await (mounter.through as NonNullable<SchemeMounter['through']>)('ipfs', name, undefined, undefined, undefined, undefined, walk) }
 }
 
+describe('what the integration said of why it could not serve', () => {
+  const SAYS = 'The last record of this address ended.'
+  const askedNext: readonly LoadRow[] = [{ id: ROW, mode: 'on' }, { id: SECOND, mode: 'ask' }]
+  const failing = (over: { readonly name?: string, readonly said?: (row: string) => string } = {}) => {
+    const sources = [source(ROW, true), source(SECOND, true)].map((each) => ({ ...each, name: over.name ?? each.name }))
+    const rowOf = new Map(sources.map((each) => [each.handle, each.row]))
+    const mounter = throughRows({
+      config: { protocolRows: sources },
+      claimOf: () => CLAIM,
+      answerer: { mount: async (...args) => { throw new ResolutionError('unavailable', 'cannot serve', false, (over.said ?? (() => SAYS))(rowOf.get(args[7]?.by.row ?? '') ?? '')) } }
+    }, { mount: async () => { throw new Error('never asked') } }, undefined)
+    return async (rows: readonly LoadRow[]) => await (mounter.through as NonNullable<SchemeMounter['through']>)('ipfs', CID, undefined, undefined, undefined, undefined, walkOf(rows))
+  }
+
+  it('stays on the page that offers the next row, and on the one when every row failed: the first row\'s words', async () => {
+    await expect(failing()(askedNext)).rejects.toMatchObject({ row: SECOND, said: SAYS })
+    await expect(failing({ said: (row) => row === ROW ? SAYS : 'another reason' })(order(ROW, SECOND))).rejects.toMatchObject({ failure: 'unavailable', said: SAYS })
+  })
+
+  it('is left out when another integration\'s row said it, since the page would show it as this one\'s words', async () => {
+    const error = await failing({ name: 'Somebody else' })(order(ROW, SECOND)).catch((thrown: unknown) => thrown)
+    expect(error).toMatchObject({ failure: 'unavailable' })
+    expect((error as ResolutionError).said).toBeUndefined()
+  })
+})
+
 describe('the key a typed address names', () => {
   it('is the key as the address spells it, in the record a name that leads to a key holds, when the claim\'s addresses are of the record type of keys', () => {
     expect(keyRecordOf(CLAIM, KEY)).toEqual({ key: KEY, record: { type: 'contenthash', pointer: ipnsKey(KEY), provenance: { via: 'address' } } })

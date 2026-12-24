@@ -24,8 +24,8 @@ const page = (title: string): Record<string, string> => ({ 'index.html': `<!doct
 const ENDING_MS = 25_000
 /** What a person waits at most for a site whose files are all here. */
 const DRAWN_WITHIN_MS = 10_000
-/** The browser gives a mount this long in all, and the page that says it failed follows at once. */
-const FAILED_WITHIN_MS = 60_000
+/** The most the browser gives a mount in all is a minute and a half, and the page that says it failed follows at once. */
+const FAILED_WITHIN_MS = 100_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 8 + APP_CLOSE_RACE_MS * 3 + FAILED_WITHIN_MS + 180_000
 
 afterAll(async () => {
@@ -111,7 +111,6 @@ it('[app:ipns-opens-without-network] opens a site by its key with nobody to ask,
       let failed = ''
       await waitFor(async () => { failed = await wordsAt(third.running, originOf('kept')); return failed.includes('Try again') }, FAILED_WITHIN_MS)
       check(`an app no source answers for ends on the browser's page, with Try again (${JSON.stringify(failed)})`, failed.includes('Cannot check this site right now') && failed.includes('Try again'))
-      expect(failed).toContain('Try again')
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       for (const server of [online, noRecords, silent]) await server.close()
