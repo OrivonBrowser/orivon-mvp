@@ -5,6 +5,7 @@ import { setMode } from '../../../resolution/load-order.js'
 import { rootId } from '../../../resolution/records.js'
 import { DEFAULT_WITH_IPFS, NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import type { SiteRecord, Sites } from '../sites.js'
+import { ProvedNames } from '../early-walk.js'
 import type { World } from './early-walk.test-helpers.js'
 import { CID_A, CID_B, P, recordOf, table, world } from './early-walk.test-helpers.js'
 
@@ -137,6 +138,16 @@ describe('Sites: a name whose last proof is known', () => {
     expect(w.mounts).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(10_000)
     await held
+  })
+
+  it('reads nothing ahead for the load the person’s yes to another row is waiting on', async () => {
+    let waiting = false
+    const w = await visited()
+    const answered: World = { ...w, proved: new ProvedNames(undefined, () => {}, () => waiting) }
+    answered.proved.learn('a.eth', w.proved.get('a.eth')!)
+    waiting = true
+    const { ms } = await timed(table(answered))
+    expect(ms).toBe(5_000)
   })
 
   it('remembers nothing for a load through a source the person chose', async () => {

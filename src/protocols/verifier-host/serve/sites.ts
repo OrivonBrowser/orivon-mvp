@@ -458,10 +458,10 @@ export class Sites {
         return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, time, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
       stage = 'proving the name'
-      early = new EarlyLoad({ registry: this.registry, proved: this.proved, host, partition, choice, fixed: fixed !== undefined || claimed !== undefined, starts: ahead, order: () => this.order, generation: () => this.generation, now: this.now, signal: stopped, deadlineAt, time, readerCounts: this.readerCounts })
+      early = new EarlyLoad({ registry: this.registry, proved: this.proved, host, partition, choice, fixed: fixed !== undefined || claimed !== undefined, starts: ahead, order: () => this.order, generation: () => this.generation, now: this.now, signal: stopped, deadlineAt, time })
       const loading = (row: string): void => { if (!stopped.aborted) this.tellRow(host, row) }
       const record = (resolved: ResolvedName, walked: WalkedSite): SiteRecord => recordOf(this.registry, resolved, walked, { order, choice, partition, progress, timeoutMs: this.timeoutMs, now: this.now })
-      const unproved = await early.serveAhead(progress, loading)
+      const unproved = early.servesAhead ? await early.serveAhead(progress, loading) : undefined
       if (unproved !== undefined) return { ...record(unproved.resolved, unproved.walked), unproved: true as const }
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
       const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await valuesOfDnsName(named, claimed.scheme, stopped, this.dnsRecords) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {

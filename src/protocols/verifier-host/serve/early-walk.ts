@@ -22,7 +22,12 @@ export class ProvedNames {
   /** Raised by a change that can make a read already under way the wrong one to use: the tunnel's, or a scheme's claim. */
   private changes = 0
 
-  constructor (initial: Readonly<Record<string, ProvedName>> | undefined, private readonly tell: (host: string, proved: ProvedName | null) => void) {
+  constructor (
+    initial: Readonly<Record<string, ProvedName>> | undefined,
+    private readonly tell: (host: string, proved: ProvedName | null) => void,
+    /** Whether the person's yes to another row is waiting to be used by a load of the space: that load follows the yes, so nothing is read ahead for it. */
+    readonly answering: (partition: string) => boolean = () => false
+  ) {
     this.kept = new Map(Object.entries(initial ?? {}))
   }
 
@@ -84,8 +89,10 @@ export interface EarlyStart {
   readonly signal: AbortSignal
   readonly deadlineAt: number
   readonly time: WalkTime
-  readonly readerCounts: WalkRequest['readerCounts'] | undefined
 }
+
+/** A page load serves what a reader checked on its own word and names the reader, which main rates for what the page shows: the walk ahead refuses only what nothing checked. */
+const WORD_IS_JUDGED_LATER = async (): Promise<boolean> => true
 
 export class EarlyLoad {
   private readonly stop = new AbortController()
@@ -108,11 +115,11 @@ export class EarlyLoad {
     this.epoch = this.proved?.epoch ?? 0
     this.entry = this.proved?.get(from.host)
     const entry = this.entry
-    if (entry === undefined || !from.starts || !this.isFirst(entry.records)) return
+    if (entry === undefined || !from.starts || this.answered() || !this.isFirst(entry.records)) return
     const signal = AbortSignal.any([from.signal, this.stop.signal])
     // Only the row that served last, and the person's "what the owner chose" row, which decides whether the owner's record is read at all.
     const order = from.order().filter((row) => row.id === 'owner' || row.id === entry.servedRow)
-    const request: WalkRequest = { order, signal, deadlineAt: from.deadlineAt, time: from.time, checkedOnly: true, ...(partition !== undefined && { partition }), ...(entry.row !== undefined && { nameRow: entry.row }), ...(choice.holdsSiteData === true && { holdsSiteData: true }), ...(from.readerCounts !== undefined && { readerCounts: from.readerCounts }) }
+    const request: WalkRequest = { order, signal, deadlineAt: from.deadlineAt, time: from.time, checkedOnly: true, readerCounts: WORD_IS_JUDGED_LATER, ...(partition !== undefined && { partition }), ...(entry.row !== undefined && { nameRow: entry.row }), ...(choice.holdsSiteData === true && { holdsSiteData: true }) }
     this.running = from.registry.walk(entry.name, entry.records, request)
       .catch(() => { this.failed = true; return undefined })
   }
@@ -126,14 +133,23 @@ export class EarlyLoad {
     return first?.kind === 'try' && first.row === served
   }
 
-  private stands (records: readonly NameRecord[]): boolean {
-    return this.generation === this.from.generation() && this.epoch === this.proved?.epoch && this.isFirst(records)
+  private answered (): boolean {
+    return this.from.partition !== undefined && this.proved?.answering(this.from.partition) === true
   }
 
-  /** The load served from the early walk before the proof answers, when `SERVE_BEFORE_PROOF_MS` lets it; the caller proves the name behind it. */
+  private stands (records: readonly NameRecord[]): boolean {
+    return this.generation === this.from.generation() && this.epoch === this.proved?.epoch && !this.answered() && this.isFirst(records)
+  }
+
+  /** Whether this load may be served before its proof answers (`SERVE_BEFORE_PROOF_MS`). Asked first, so a load that may not waits for nothing before its proof starts. */
+  get servesAhead (): boolean {
+    return this.entry !== undefined && this.running !== undefined && this.from.now() - this.entry.at < SERVE_BEFORE_PROOF_MS && this.stands(this.entry.records)
+  }
+
+  /** The load served from the early walk before the proof answers, when `servesAhead`; the caller proves the name behind it. */
   async serveAhead (progress: LoadProgress, loading: (row: string) => void): Promise<{ readonly resolved: ResolvedName, readonly walked: WalkedSite } | undefined> {
     const entry = this.entry
-    if (entry === undefined || this.running === undefined || this.from.now() - entry.at >= SERVE_BEFORE_PROOF_MS || !this.stands(entry.records)) return undefined
+    if (entry === undefined || this.running === undefined || !this.servesAhead) return undefined
     const walked = await this.running
     if (walked === undefined || !this.stands(entry.records)) return undefined
     this.adopted = true

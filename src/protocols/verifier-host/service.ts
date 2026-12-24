@@ -227,7 +227,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
   registry.addresses.learnSchemes((name) => learned.get(name))
-  const proved = new ProvedNames(config.provedNames, (host, kept) => { deps.post({ type: 'name-proved', host, proved: kept }) })
+  const proved = new ProvedNames(config.provedNames, (host, kept) => { deps.post({ type: 'name-proved', host, proved: kept }) }, (partition) => consent.pending(partition) !== undefined)
   // What a typed DNS name publishes is looked up only for a load some row of its scheme may serve on the route the load is on: the rule that refuses a row of a tunnel's website (`tunnel-reads.ts`), asked before any query leaves.
   const dnsRecordsOn = (tunnel: TunnelRoute | undefined, read: DnsRecordsOf): DnsRecordsOf => async (domain, signal, scheme) => {
     const refused = lookupRefusal(config, tunnel, rowsOfClaim(acceptedRowSources(config.protocolRows), schemeRows.claimOf(scheme)).map(viaOfRow))
