@@ -9,11 +9,13 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tab-tunnel-page-sockets.test.ts
 import { writeFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startDnsServer } from '../../src/broker/dns/tests/dns-server.test-helpers.js'
 import type { DnsFixture } from '../../src/broker/dns/tests/dns-server.test-helpers.js'
+import { reachableCards } from '../../src/broker/policy/local-addresses.js'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { appManifest, grantApp } from './app-behaviour-support.js'
@@ -26,6 +28,9 @@ import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { serveApp } from '../node-runtime/pinned-app.js'
 import { delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+
+/** An address `net.localAddresses` tells; none on a machine whose one card holds an address no network uses (a documentation range, say). */
+const CARD = reachableCards(networkInterfaces()).flatMap((one) => one.addresses).find((one) => one.family === 'IPv4')?.address
 
 const SITE = 'site.socks.test'
 /** A website that takes a connection and never answers. */
@@ -186,7 +191,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a website in a tab set to a tunnel
     const inIpv6 = [await probe(view, 'bind', 'network', 'ipv6'), await probe(view, 'bind', 'network', 'both'), await probe(view, 'listen', 'ipv6'), await probe(view, 'listen', 'both')]
     expect(inIpv6, 'nor is this computer reached on its IPv6 addresses').toEqual(['denied', 'denied', 'denied', 'denied'])
     expect(await probe(view, 'addresses'), 'and the page is told none of its addresses').toBe('0')
-    expect([await probe(view, 'listenAt', here), await probe(view, 'leaveFrom', here, tcp.port, 40_123), await probe(view, 'discover')],
+    expect([await probe(view, 'listenAt', CARD ?? here), await probe(view, 'leaveFrom', here, tcp.port, 40_123), await probe(view, 'discover')],
       'nor does it open one it names, leave from a port of its choosing or join a group').toEqual(['denied', 'denied', 'denied'])
     await delay(1000)
     expect({
@@ -258,7 +263,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a tab of the same website with no 
     await probe(plain, 'tcp', here, tcp.port)
     await probe(tunnelled, 'tcp', here, tcp.port)
     expect([await probe(tunnelled, 'resolve', RECORDS), dns.asked.length, await probe(plain, 'resolve', RECORDS), dns.asked.length], 'a name is asked of this computer\'s DNS servers for the direct page alone').toEqual(['denied', 0, 'resolved', 1])
-    expect([await probe(plain, 'listenAt', here), await probe(plain, 'joinFromKept')], 'the direct page is told of no address that this computer has it, and hears no multicast, meanwhile').toEqual(['unreachable', 'denied'])
+    expect([await probe(plain, 'listenAt', CARD ?? here), await probe(plain, 'joinFromKept')], 'the direct page is told of no address that this computer has it, and hears no multicast, meanwhile').toEqual(['unreachable', 'denied'])
     await probe(plain, 'sendFromKept', here, udp.port)
     await delay(1000)
     expect({ direct: tcp.connections() - direct, proxy: connected(here, tcp.port) - asked, datagrams: udp.hits() - sent }, 'each page by its own way').toEqual({ direct: 1, proxy: 1, datagrams: 1 })
@@ -267,7 +272,7 @@ it('[app:tab-tunnel-carries-the-page-sockets] a tab of the same website with no 
     expect(await waitFor(async () => (await tabIds(chrome)).join() === plainTab)).toBe(true)
     await probe(plain, 'sendFromKept', here, udp.port)
     await delay(1000)
-    expect([await probe(plain, 'listenAt', here), await probe(plain, 'joinFromKept')], 'and has both again').toEqual(['listening', 'joined'])
+    expect([await probe(plain, 'listenAt', CARD ?? here), await probe(plain, 'joinFromKept')], 'and has both again').toEqual(CARD === undefined ? ['unreachable', 'unreachable'] : ['listening', 'joined'])
     expect({ closed: held.closed(), datagrams: udp.hits() - sent }, 'and what the direct page opened is as it was').toEqual({ closed: 0, datagrams: 2 })
   } finally {
     await closeElectron(app)
