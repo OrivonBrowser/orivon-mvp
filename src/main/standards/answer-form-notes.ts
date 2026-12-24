@@ -30,6 +30,14 @@ export function noteSwitchedOff (moduleCode: string): void {
   })
 }
 
+/**
+ * Notes that an ask for a code of an installed standard was refused because the integration that brought it waits for the person's OK (its publisher was not proven or changed), which its switch in
+ * Settings does not show. Never the site, the integration or the code.
+ */
+export function noteStandardWaits (): void {
+  noteProblem({ area: 'standards', summary: 'An ask for an installed standard was refused because the integration that brought it waits for your OK in Available networks.', code: 'standard-waits' })
+}
+
 const REFUSALS = {
   'argument-form': { official: (code: string, fn: string) => `A call of ${fn} of ${code} was refused for an argument the standard does not allow.`, other: 'A call of an installed standard was refused for an argument it does not allow.' },
   'sole-answerer': { official: (code: string, fn: string) => `A call of ${fn} of ${code} ended at its first provider, which the standard lets alone answer.`, other: 'A call of an installed standard ended at its first provider, which it lets alone answer.' },

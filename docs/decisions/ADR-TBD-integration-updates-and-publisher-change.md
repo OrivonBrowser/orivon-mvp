@@ -54,7 +54,7 @@ Integrations keep their own look at the site that offered them.
 - **A change stops the integration.** Another account or key records "stopped" in the integration's record: its rows read as off,
   so the router, the registry's providers and the launch of Background execution all skip it; its host is stopped and not started
   again; the health card reads "Needs your OK: new publisher" with Review and Remove. A record with no baseline, or one whose read
-  could not be proven when the integration was added, is stopped at once as "publisher not recorded". A read that could not be proven
+  could not be proven when the integration was added, is stopped at once as "publisher not recorded", and the install ends with a notice that names what is held off and where to accept it. A read that could not be proven
   at a later look stops nothing, and offers and moves nothing: the site's integrations stay as they are until a proven read
   comes back, and an update the person pressed meanwhile is refused with a notice. A `.eth` name whose pointers no proving node
   checked is not updated either. A private session runs the same look and records a stop in memory, and offers no version.
