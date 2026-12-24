@@ -8,7 +8,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { budgetChangeOf } from '../standards/budget-rows.js'
 import type { BudgetChange } from '../standards/budget-rows.js'
-import { PROGRAM_GRANT_ID, allowProgramQuestion, allowedProgram } from './allow-program.js'
+import { allowOf, allowed } from './allow-kind.js'
 import { entryDetail } from './entry-detail.js'
 import type { DetailFacts, EntryDetail, LevelFact } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
@@ -84,22 +84,22 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
     }
   }
 
-  /** Gives back the permission to run the programs of `row`, once the person allowed what the question listed. An update that moved the declaration while the question was open gets nothing: it was not what was read. */
-  const allowProgram = async (row: IntegrationEntry, ask: AskPerson | undefined): Promise<EntryReply> => {
+  /** Gives back what `grant` names for `row`, once the person allowed what the question listed. An update that moved the declaration while the question was open gets nothing: it was not what was read. */
+  const allowAgain = async (row: IntegrationEntry, grant: string, ask: AskPerson | undefined): Promise<EntryReply> => {
     if (service.privateSession) return refused('private-session')
     const { principal } = row
-    const question = allowProgramQuestion(row)
-    if (principal === undefined || question === undefined || facts?.revocationOf?.(row) !== undefined) return INVALID
-    if (ask === undefined || facts?.allowPrograms === undefined) return { ok: false, reason: 'unavailable' }
-    if (facts.heldKind?.(principal, 'native.run') === true) return OK
-    if (!allowedProgram(await ask(question))) return { ok: false, reason: 'declined', detail: `${row.name} still may not run its program: you did not allow it.` }
+    const allow = allowOf(row, grant)
+    if (principal === undefined || allow === undefined || facts?.revocationOf?.(row) !== undefined) return INVALID
+    if (ask === undefined || facts?.allowKind === undefined) return { ok: false, reason: 'unavailable' }
+    if (facts.heldKind?.(principal, allow.kind) === true) return OK
+    if (!allowed(await ask(allow.question))) return { ok: false, reason: 'declined', detail: allow.declined }
     const now = service.entries().find((each) => each.id === row.id)
     if (now === undefined || now.declarationHash !== row.declarationHash || facts.revocationOf?.(now) !== undefined) return refused('wrong-state')
     try {
-      await facts.allowPrograms(principal, (row.declaration?.capabilities?.native?.programs ?? []).map((program) => program.name))
+      await facts.allowKind(principal, allow.kind, allow.patterns)
       return OK
     } catch (error) {
-      log(`[integrations] ${principal} was not allowed to run its program: ${String(error)}`)
+      log(`[integrations] ${principal} was not allowed ${allow.kind}: ${String(error)}`)
       return { ok: false, reason: 'failed' }
     }
   }
@@ -137,7 +137,8 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       if (service.grants.blocked) return listUnreadable()
       const held = recordOf(id)
       if (held === undefined) return refused('unknown-entry')
-      if (grant === PROGRAM_GRANT_ID) return on ? allowProgram(held.row, ask) : INVALID
+      // A grant of a kind the ledger holds is not in the record: giving it back is a question of its own.
+      if (allowOf(held.row, grant) !== undefined) return on ? allowAgain(held.row, grant, ask) : INVALID
       const item = held.grant.grants.find((each) => each.id === grant)
       // A grant the person cannot do without is a label, not a switch.
       if (item === undefined || !item.optional) return INVALID

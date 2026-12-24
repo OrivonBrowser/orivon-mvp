@@ -426,13 +426,13 @@ describe('its grants', () => {
     const all = seeded(installed(runner, 'LLM_0_1'))
     const grant = grantFor(runner, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }] })
     const rowOf = (extra: Partial<DetailFacts>) => detailOf(all, `${ORIGIN}#runner`, grant, extra).grants.find((item) => item.id === 'capability:native.run')
-    const allowPrograms = async (): Promise<void> => {}
+    const allowKind = async (): Promise<void> => {}
     const { words, detail } = capabilityRowsOf(runner)[0]!
     expect(detail).toMatch(/a file named tool\b[^]*\ntool --serve$/)
-    expect(rowOf({ heldKind: () => true, allowPrograms })).toEqual({ id: 'capability:native.run', words, detail, icon: 'native.run', risk: 10, optional: false, on: true })
-    expect(rowOf({ heldKind: () => false, allowPrograms })).toEqual({ id: 'capability:native.run', words, detail, icon: 'native.run', risk: 10, optional: false, on: false, allow: true })
+    expect(rowOf({ heldKind: () => true, allowKind })).toEqual({ id: 'capability:native.run', words, detail, icon: 'native.run', risk: 10, optional: false, on: true })
+    expect(rowOf({ heldKind: () => false, allowKind })).toEqual({ id: 'capability:native.run', words, detail, icon: 'native.run', risk: 10, optional: false, on: false, allow: true })
     // One Orivon turned off gets nothing back, and a page that cannot ask offers nothing.
-    expect(rowOf({ heldKind: () => false, allowPrograms, revocationOf: () => 'It was unsafe.' })?.allow).toBeUndefined()
+    expect(rowOf({ heldKind: () => false, allowKind, revocationOf: () => 'It was unsafe.' })?.allow).toBeUndefined()
     expect(rowOf({ heldKind: () => false })?.allow).toBeUndefined()
   })
 
@@ -444,6 +444,12 @@ describe('its grants', () => {
     const camera = detailOf(all, `${ORIGIN}#signer`, grant, { heldKind: (_who, kind) => kind === 'media.camera' }).grants.find((item) => item.id === 'capability:media.camera')
     expect(camera).toEqual({ id: 'capability:media.camera', words: 'Use the camera in its panel', icon: 'media.camera', risk: 5, optional: false, on: true })
     expect(detailOf(all, `${ORIGIN}#signer`, grant, { heldKind: () => false }).grants.find((item) => item.id === 'capability:media.camera')?.on).toBe(false)
+    const rowOf = (extra: Partial<DetailFacts>) => detailOf(all, `${ORIGIN}#signer`, grant, extra).grants.find((item) => item.id === 'capability:media.camera')
+    const allowKind = async (): Promise<void> => {}
+    expect(rowOf({ heldKind: () => false, allowKind })).toEqual({ ...camera, on: false, allow: true })
+    expect(rowOf({ heldKind: () => true, allowKind })?.allow).toBeUndefined()
+    expect(rowOf({ heldKind: () => false, allowKind, revocationOf: () => 'It was unsafe.' })?.allow).toBeUndefined()
+    expect(rowOf({ heldKind: () => false })?.allow).toBeUndefined()
   })
 
   it('words the grant of a protocol by the schemes it serves, with no clause about the servers it reaches', () => {

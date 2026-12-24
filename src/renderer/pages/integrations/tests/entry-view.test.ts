@@ -188,6 +188,7 @@ describe('an integration\'s page', () => {
     expect(row?.querySelector('.row-detail')?.textContent).toBe('It runs as you.\ntool --serve')
     const allow = row?.querySelector('.btn')
     expect(allow?.textContent).toBe('Allow')
+    expect(row?.querySelector('.grant-state')?.textContent).toBe('Off')
     press(allow)
     expect(asked).toContainEqual(['setGrant', { id: ID, grant: 'capability:native.run', on: true }])
 
