@@ -186,6 +186,23 @@ describe('a file of a live-served app, read by the shell because a page of the a
     expect(await read(ownRead)).not.toHaveProperty(PARTITION_HEADER)
   })
 
+  it('names no partition for a load in flight on another route than the read leaves by', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    loadsInFlight.begin('on-a-tunnel', app, 'nym')
+    expect(await read(ownRead)).not.toHaveProperty(PARTITION_HEADER)
+    loadsInFlight.end('on-a-tunnel')
+  })
+
+  it('is a load in flight itself until it ends, so the mount it starts is one of that page', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    await page()
+    await read(ownRead)
+    captured.completed?.({ id: 71 })
+    expect(loadsInFlight.has(app, 'direct')).toBe(true)
+    captured.completed?.({ id: 72 })
+    expect(loadsInFlight.has(app, 'direct')).toBe(false)
+  })
+
   it('is not taken for one without the run\'s secret, or without the mark, so no worker names a partition and no read of the shell\'s own is filed under a page', async () => {
     installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
     await page()
