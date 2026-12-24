@@ -61,10 +61,10 @@ the page would be asked), which is what a wallet's webcam check goes by before i
 `shortcuts-page.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
 `store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
 `adm-zip`, `pbf`,
+[`../route/own-requests.ts`](../route/own-requests.ts)'s `ownFetch` (the store library's own requests),
 [`../route/site-partition.ts`](../route/site-partition.ts) (durable: which profile a session name stands for, and the names of the two profile sessions), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts)'s `webRequestOwnerFor`/
 `RUN_LAST` and [`../install/granted-origin-csp.ts`](../install/granted-origin-csp.ts)'s
-`withAppendedCsp` (`extension-sandbox-csp.ts`'s own dependencies -- the same header-composition
-seam `granted-origin-csp.ts` itself uses, reused rather than duplicated),
+`withAppendedCsp` (`extension-sandbox-csp.ts`'s dependencies),
 [`../../broker/policy/extension-manifest.ts`](../../broker/policy/extension-manifest.ts)
 (durable: the manifest facts, the stripped-manifest copy, the install prompt's words, and the
 words `extensions-view.ts` reuses for the page),
