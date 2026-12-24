@@ -7,6 +7,7 @@ import type { Server } from 'node:https'
 import { ADDRESSES } from '../address.js'
 import { ResolutionError, followedVersion } from '../resolution/records.js'
 import { ProtocolRegistry } from '../registry.js'
+import { ProvedNames } from './serve/early-walk.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
@@ -226,6 +227,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
   registry.addresses.learnSchemes((name) => learned.get(name))
+  const proved = new ProvedNames(config.provedNames, (host, kept) => { deps.post({ type: 'name-proved', host, proved: kept }) })
   // What a typed DNS name publishes is looked up only for a load some row of its scheme may serve on the route the load is on: the rule that refuses a row of a tunnel's website (`tunnel-reads.ts`), asked before any query leaves.
   const dnsRecordsOn = (tunnel: TunnelRoute | undefined, read: DnsRecordsOf): DnsRecordsOf => async (domain, signal, scheme) => {
     const refused = lookupRefusal(config, tunnel, rowsOfClaim(acceptedRowSources(config.protocolRows), schemeRows.claimOf(scheme)).map(viaOfRow))
@@ -239,6 +241,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       if (served?.namespace.startsWith('.') !== true) return
       // No row: the name's records were not found, so nothing is known of where its page would live and it is shown as the bare name, which is said only when it was shown otherwise.
       if (row === undefined) {
+        proved.forget(served.name)
         if (learned.delete(served.name)) deps.post({ type: 'name-scheme', host: served.name, scheme: '' })
         return
       }
@@ -258,7 +261,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     code ? MAX_CONCURRENT_CODE_MOUNTS : undefined,
     dns,
     // The word that lifts the hold on a claimed scheme's page is the one the server holds a document to: asked of main afresh, since the mount outlives the answer.
-    readerCountsNow)
+    readerCountsNow,
+    // A principal's read is no load of a page: it remembers and starts nothing.
+    code ? undefined : proved)
     everySites.push({ sites: made, code, registry: of })
     return made
   }
@@ -350,6 +355,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
         forgetWalks(request.host)
+        proved.forget(request.host)
         return { forgotten: everySites.reduce((total, kept) => total + kept.sites.forgetHost(request.host), 0) }
       }
       case 'mount': {
@@ -374,6 +380,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     proxyAsks: (asks) => { proxyAsks = asks },
     nameSchemes: (schemes) => {
       learned.clear()
+      proved.clear()
       for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)
     },
     gatherReply: (message) => { stores.gather.reply(message) },
@@ -386,6 +393,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     tunnelForgotten: (route) => {
       if (!isAnsweredRoute(route)) return
       answeredRoutes.delete(route)
+      proved.abandon()
       latchOf(route === 'browser' ? undefined : route)?.forget()
     },
     callProgress: (message) => { askNode.progress(message); stores.gather.progress(message); protocolAsker.progress(message) },
@@ -410,6 +418,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       for (const [scheme, row] of rowsBefore) if (rowsNow.get(scheme) !== row) { moved.add(scheme); left.add(row) }
       for (const [scheme, row] of rowsNow) if (rowsBefore.get(scheme) !== row) moved.add(scheme)
       // A name's page the Web3 row read through the row that left is not served either: it stands at the name's own address, not under the scheme's.
+      if (moved.size > 0) proved.abandon()
       if (moved.size > 0) for (const { sites: table } of everySites) { table.forgetWhere((host) => hostIsUnder(host, moved)); table.forgetServedVia(left) }
     },
     codeReply: (reply) => { askNode.reply(reply) },
