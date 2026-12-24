@@ -5,9 +5,6 @@
 // row-building time, rather than each caller re-deriving its own "is this L4" branch -- code-guidelines.md Rule 3.
 // Whether the score allows it is resolved once per site by ./score-softening.ts; this file only applies the answer.
 //
-// A summary marked `keepsWarning` (`bare.worker`: a program run as the person) is returned as it is at every level:
-// no score makes it safer, so none softens it.
-//
 // WHAT THIS DOES NOT TOUCH: the rollback warning (update-outcomes-prompt.ts,
 // describeRollbackChoice) and the "this app asked for these together"
 // staged note (site-info/main-view.ts) never go through
@@ -23,7 +20,7 @@ import type { CapabilityGrantSummary } from './grant-prompt-connect.js'
 import { WARNING_MARK } from './grant-prompt-connect.js'
 import { riskLevelOf, shownRisk, type RiskLevel } from './risk-scale.js'
 
-/** A summary that warns is a high one, bar the one kind that is severe (`bare.worker`), which `keepsWarning` marks and nothing softens. */
+/** A summary that warns is a high one: no capability kind is severe, and a severe row never softens. */
 const WARNED_LEVEL = 'high'
 
 /**
@@ -40,7 +37,7 @@ const WARNED_LEVEL = 'high'
  * broad grants" is a fact about the grant, not an alarm about its size.
  */
 export function summaryAtLevel (summary: CapabilityGrantSummary, level: ScoreLevel | undefined): CapabilityGrantSummary {
-  if (!summary.warning || summary.keepsWarning === true) return summary
+  if (!summary.warning) return summary
   if (shownRisk(WARNED_LEVEL, { enabled: true, firstPriorityLevel4: level === 4, anyWarning: false }) === WARNED_LEVEL) return summary
   const message = summary.message
     .split('\n')

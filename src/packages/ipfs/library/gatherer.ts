@@ -13,6 +13,8 @@ import { GatewayPool } from '../../../protocols/gateways/gateways.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
 import { resolveIpnsKey } from './ipns.js'
 import type { SequenceStore, VerifiedIpnsRecord } from './ipns.js'
+import { recordOrKept } from './kept-record.js'
+import type { KeptRecords } from './kept-record.js'
 import { retryOn } from './block-fetch.js'
 import { DEFAULT_LIMITS, lengthened } from './limits.js'
 import type { IpfsLimits } from './limits.js'
@@ -39,6 +41,8 @@ export interface IpfsGathererOptions {
   readonly ipnsSequences: SequenceStore
   /** The time IPNS records are judged by (`IpnsSources.now`). */
   readonly ipnsNow?: () => number
+  /** The records to open a name by when nobody answers with one. Unset for a reader that must say what a name points to now, or that nobody does. */
+  readonly keptRecords?: KeptRecords
   readonly limits?: Partial<IpfsLimits>
   /**
    * `gateways` is the one node Orivon runs on this computer, not public gateways: a bad answer
@@ -165,9 +169,11 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
     ipns: async (key: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => {
       report?.('Looking up the IPNS record')
       const named = options.ipnsNameServices
-      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [], nameServicesAfter: local, ...(options.ipnsNow !== undefined && { now: options.ipnsNow }) }, options.ipnsSequences, waits, signal, onRefusal)
+      const once = async (until: AbortSignal = signal): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [], nameServicesAfter: local, ...(options.ipnsNow !== undefined && { now: options.ipnsNow }) }, options.ipnsSequences, waits, until, onRefusal)
       // A node that found no record answers the same for as long as it remembers the miss, as it does for a block.
-      return waits.blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(waits.blockRetry, pool.route), () => pool.now(), signal)
+      const patiently = async (): Promise<VerifiedIpnsRecord> => waits.blockRetry === undefined ? await once() : await retryWhileWanted(async () => await once(), retryOn(waits.blockRetry, pool.route), () => pool.now(), signal)
+      if (options.keptRecords === undefined) return await patiently()
+      return await recordOrKept({ key, once, patiently, highest: options.ipnsSequences.highest(key), now: options.ipnsNow ?? Date.now, wait: (ms) => pool.route.wait(ms), recordMs: waits.recordTimeoutMs ?? waits.blockTimeoutMs, report, signal }, options.keptRecords)
     },
     resolveTxt: report === undefined
       ? options.resolveTxt

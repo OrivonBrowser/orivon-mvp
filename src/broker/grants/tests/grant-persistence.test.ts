@@ -17,6 +17,16 @@ function manifestWith (capabilities: Manifest['capabilities']): Manifest {
 // store must never mint more authority than a fresh requestGrant() call for
 // the same (capability, patterns) would be allowed right now.
 describe('hydrateGrants', () => {
+  it('drops a stored grant of a kind it does not know, bare.worker say, and restores the others', () => {
+    const storage = memoryLedgerStorage()
+    storage.grants.set(APP, { 'bare.worker': { patterns: [], grantedAt: 1 }, fs: { patterns: [], grantedAt: 2 } })
+    const manifest = manifestWith({ fs: { quotaBytes: 1024 } })
+
+    const restored = hydrateGrants(storage, APP, manifest, () => 'fresh-id')
+
+    expect([...restored.keys()]).toEqual(['fs'])
+  })
+
   it('returns an empty map when nothing was ever persisted for this origin', () => {
     const storage = memoryLedgerStorage()
     const manifest = manifestWith({ net: { tcp: { connect: ['*:*'] } } })

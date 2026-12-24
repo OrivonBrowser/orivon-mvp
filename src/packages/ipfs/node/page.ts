@@ -23,7 +23,7 @@ import { createProvided } from './provided.js'
 import { createPublishOps } from './publish.js'
 import { KEPT_NAMES, createSiteNames } from './site-names.js'
 import { siteLetGo, withdrawnUnder } from './let-go.js'
-import { createReads } from './read.js'
+import { MountGate, createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
 import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
@@ -260,7 +260,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
   const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, storeless: () => storeless, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
-  const namedReads = createNamedReads({ node: keepDeps, reader, sequences })
+  // One gate for the file reads by content id and by name, so a site's reads of both count against one figure.
+  const mounts = new MountGate()
+  const namedReads = createNamedReads({ node: keepDeps, reader, sequences, gate: mounts })
   // The copies of kept folders that sites open: their spaces are listed in the page's own durable storage, and what an earlier run listed is let go of once the page has taken in what an earlier node left.
   const copies = createKeptCopies({ keeps, named: namedReads, lines: createKeptSpaces(lists(KEPT_COPIES)), kept, after: held, note: (ending) => { notes.note('copies', ending) }, log: (line) => { console.log(line) } })
   // An import refused `unavailable` is refused at its start, before anything is held, so it ends `unsent`.
@@ -301,7 +303,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     unavailable: host.unavailable,
     unsent: host.unsent
   })
-  const provided = createProvided({ reads: createReads({ reader }), keeps, imports, named: namedReads, announced, copies, notes, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
+  const provided = createProvided({ reads: createReads({ reader }, mounts), keeps, imports, named: namedReads, announced, copies, notes, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable, unsent: host.unsent })
   host.provide('IPFS_0_1', provided.IPFS_0_1)
   host.provide('IPFS_0_2', provided.IPFS_0_2)
   host.provide('IPFS_0_3', provided.IPFS_0_3)

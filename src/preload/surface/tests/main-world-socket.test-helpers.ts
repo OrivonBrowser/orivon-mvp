@@ -9,12 +9,12 @@ import vm from 'node:vm'
 import { installOrivon as installLast } from '../main-world-socket.js'
 import { SURFACE_BUILDERS } from '../main-world-install.js'
 import type {
-  MainWorldBareWorkerBridge, MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
+  MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge, SurfaceBuilders
 } from '../main-world-bridges.js'
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
 import type { BindScope } from '../../../contracts/capability-api.js'
-import type { BarePaths, SecureListenOptions } from '../../../contracts/index.js'
+import type { SecureListenOptions } from '../../../contracts/index.js'
 import type { FileStat, SendRefusal } from '../../../contracts/handles.js'
 import type { ResponseEnvelope } from '../../../contracts/ipc.js'
 
@@ -221,9 +221,6 @@ export function fakeBridge (
   useStream: MainWorldBridge['useStream']
   payRequest: MainWorldBridge['payRequest']
   fetchOpen: MainWorldBridge['fetchOpen']
-  bareVersions: { readonly bare: string } | null
-  bareRun: (entry: string, args?: readonly string[]) => Promise<MainWorldBareWorkerBridge>
-  barePaths: () => Promise<BarePaths>
   netResolve: () => Promise<readonly never[]>
   netLocalAddresses: () => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
 } {
@@ -287,10 +284,6 @@ export function fakeBridge (
     netLookup: async () => [],
     netResolve: async () => [],
     netLocalAddresses: async () => [],
-    // Present so this fake satisfies the bridge shape; main-world-socket-bare.test.ts drives orivon.bare.
-    bareVersions: null,
-    bareRun: async () => { throw new Error('bare.run is not stubbed') },
-    barePaths: async () => ({ root: '/', separator: '/' }),
     // Present so this fake satisfies the bridge shape; main-world-socket-use.test.ts drives orivon.use.
     useRequest: async (codes) => codes.map(() => null),
     useCall: async () => undefined,

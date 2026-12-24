@@ -1,9 +1,6 @@
 // The control channel's method names: the closed set of operations a page may request over CONTROL_CHANNEL.
 // Split out of ./ipc-validation.ts, which keeps the payload shapes and validators.
 
-import { isBareControlMethod } from './bare-params.js'
-import type { BareControlMethod } from './bare-params.js'
-
 /**
  * The wired control operations. Anything else is 'invalid'.
  *
@@ -15,7 +12,7 @@ import type { BareControlMethod } from './bare-params.js'
  * resolves a `FileHandle`, so every subsequent call against it is `fs.read`/
  * `fs.write`/`fs.fstat`/`fs.truncate`/`fs.sync`/`fs.close` -- fs.open's own
  * six, reused for free (A194's own transport/dispatch/fs.ts comment on why that is
- * the correct reuse, not a second mechanism). The `bare.*` five are `./bare-params.ts`'s.
+ * the correct reuse, not a second mechanism).
  */
 export type ControlMethod =
   | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.clientId'
@@ -37,7 +34,6 @@ export type ControlMethod =
   | 'use.request' | 'use.call' | 'use.stream' | 'use.next' | 'use.cancel'
   | 'pay.request' | 'pay.status'
   | 'door.request' | 'door.wait'
-  | BareControlMethod
 
 /**
  * The methods whose request may carry no budget of the page's (`NO_BUDGET`, ../../main/channels.ts): each waits for the person, for a wallet or for a program that is running, and the broker
@@ -81,6 +77,5 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'integrations.installed' || method === 'integrations.install' ||
     method === 'use.request' || method === 'use.call' || method === 'use.stream' || method === 'use.next' || method === 'use.cancel' ||
     method === 'pay.request' || method === 'pay.status' ||
-    method === 'door.request' || method === 'door.wait' ||
-    isBareControlMethod(method)
+    method === 'door.request' || method === 'door.wait'
 }

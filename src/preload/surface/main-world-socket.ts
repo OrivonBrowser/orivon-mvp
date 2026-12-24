@@ -20,7 +20,7 @@ export function installOrivon (
   const slot = target as Record<symbol, SurfaceBuilders | undefined>
   const {
     toOrivonError, callRevived, buildSocket, buildServer, buildUdpSocket, buildFile, buildDirectory, buildWebContext,
-    captureCaller, callerIsRefused, guarded, makeUse, makeRequestIdentity, payRequestCopy, buildPayment, buildBareWorker, makeFetch
+    captureCaller, callerIsRefused, guarded, makeUse, makeRequestIdentity, payRequestCopy, buildPayment, makeFetch
   } = slot[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
   delete slot[Symbol.for('orivon.surface-builders')]
 
@@ -112,11 +112,6 @@ export function installOrivon (
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts))),
       resolve: guarded(async (opts: unknown) => await dial(bridge.netResolve, opts, (records) => records)),
       localAddresses: guarded(async () => await callRevived(bridge.netLocalAddresses()))
-    }),
-    bare: Object.freeze({
-      versions: bridge.bareVersions === null ? null : Object.freeze({ bare: bridge.bareVersions.bare }),
-      run: guarded(async (entry: string, args?: readonly string[]) => buildBareWorker(await callRevived(bridge.bareRun(entry, args)))),
-      paths: guarded(async () => await callRevived(bridge.barePaths()))
     })
   }
   // Not on the child host's object: it never meets a page, so there is no call to attribute.

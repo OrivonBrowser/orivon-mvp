@@ -1,5 +1,5 @@
 /**
- * What the three fetch steps share (fetch-bundled-extensions.mjs, fetch-local-nodes.mjs, fetch-bare-runtime.mjs): a file is kept only when it
+ * What the two fetch steps share (fetch-bundled-extensions.mjs, fetch-local-nodes.mjs): a file is kept only when it
  * is the one its pin names, and `--required` decides whether one that could not be had fails the run. Node built-ins only.
  */
 import { createHash } from 'node:crypto'

@@ -292,12 +292,6 @@ built app, and unless the build is the ordinary one (`ORIVON_ORDINARY_BUILD=1`),
 does; it binds 9000 and 6667. The server's release check may reach `api.github.com` from the main process
 (`--host-resolver-rules` does not cover it); no assertion depends on the answer.
 
-[`e2e-bare-pear-desktop.test.ts`](../../test/capabilities/e2e-bare-pear-desktop.test.ts) runs a Pear desktop app built by
-the SDK's `pear-desktop` template: its Bare worker, allowed at the highest warning level, meets a native peer on a HyperDHT
-testnet of this machine and a line goes each way, and closing the tab ends the worker. The app is built outside this
-repository, so it skips unless `ORIVON_PEAR_DESKTOP_APP` names the built output and `ORIVON_PEAR_DESKTOP_MODULES` the
-template's installed dependencies, which the native peer loads.
-
 A spec that needs a USB HID device makes one with
 [`virtual-hid`](../../test/support/virtual-hid/README.md): a Docker container creates it through `/dev/uhid`
 and opens its hidraw node to the user. Where Docker or `/dev/uhid` is missing the spec skips with the reason in
@@ -429,7 +423,6 @@ last run. All three launch Electron headless, like `test:e2e`.
 | [`e2e-qa-visual-libraries`](../../test/qa/e2e-qa-visual-libraries.test.ts) | The Libraries page of orivon://settings/integrations when the shared-library store cannot work as usual, in light and in dark, with the same checks as `e2e-qa-visual`: the notice for a list that cannot be read, the one for a list nearly as large as is read with the way out, and the copies in the folder that the list does not show with their count, size and a button that asks twice, and what the page says after the second press |
 | [`e2e-qa-visual-node-runner`](../../test/qa/e2e-qa-visual-node-runner.test.ts) | The node runner's sheet over the Integrations tab with a node's own runner page in its body, in light and in dark, with the same checks as `e2e-qa-visual`: the sync progress, the peers and the disk use drawn whole and readable |
 | [`e2e-qa-journey`](../../test/qa/e2e-qa-journey.test.ts) | A bookmark starred in the toolbar is on disk, survives a relaunch on the same profile, and so does removing it; a name carrying an IPFS contenthash and a Swarm record opens, and its site info reads the Loaded from block with the Load from button |
-| [`e2e-qa-visual-question-levels`](../../test/qa/e2e-qa-visual-question-levels.test.ts) | The question panel's plain warning and its highest level (a red "Highest risk" band above the title), asked through the test seam, in light and in dark, with the same checks as `e2e-qa-visual` |
 | [`e2e-qa-adversarial`](../../test/qa/e2e-qa-adversarial.test.ts) | Corrupt profile files, tab churn, a killed renderer and an abandoned load leave the shell working and consistent |
 | [`e2e-qa-evidence`](../../test/qa/e2e-qa-evidence.test.ts) | The failure bundle holds what the page logged and threw, a dead renderer, the main log and real pixels |
 | [`e2e-qa-launch-size`](../../test/qa/e2e-qa-launch-size.test.ts) | A launch that names a colour scheme is brought to the capture size before the spec opens anything, so a popover opened before the first state is not closed by that state's own sizing: a window that opens smaller (the Windows runner's 1024 by 768 display) is sized at launch, and the popover is still open after `prepareWindow` |

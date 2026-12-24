@@ -268,11 +268,11 @@ export class ResolutionError extends Error {
 /**
  * Sources the person chose could not serve, and the source of the row `row` could: the error page offers to load the site through it
  * once, and nothing is sent to it until the person says so. Always an `unavailable` failure. `server` is the host of the web server
- * the row would load from, for a row that loads from one.
+ * the row would load from, for a row that loads from one. `said`: what the integration that serves the address said of why it could not (`ResolutionError.said`).
  */
 export class SourceOffered extends ResolutionError {
-  constructor (readonly row: string, message: string, readonly server?: string) {
-    super('unavailable', message)
+  constructor (readonly row: string, message: string, readonly server?: string, said?: string) {
+    super('unavailable', message, false, said)
   }
 }
 
@@ -314,8 +314,8 @@ export interface HeldThrough {
 }
 
 /** The offer for `row`. */
-export function sourceOffered (row: string, message: string, server?: string): SourceOffered {
-  return new SourceOffered(row, message, server)
+export function sourceOffered (row: string, message: string, server?: string, said?: string): SourceOffered {
+  return new SourceOffered(row, message, server, said)
 }
 
 /**

@@ -55,13 +55,11 @@ Block mean something; not remembering Not now keeps a dismissal from becoming a 
 ## Consequences
 
 - A site asks once and, if allowed, can show notifications from then on, across restarts.
-- Electron's check handler is a boolean, so `Notification.permission` reads `'denied'` for a site
-  nobody has decided yet, not `'default'`. A page that calls `requestPermission()` still gets
-  asked; a page that reads `permission` first and gives up on `'denied'` never asks. Measured
-  on a real page (2026-09-23, `test/sites/e2e-site-permissions.test.ts` under a private session bus):
-  an undecided site reads `'denied'` from both `Notification.permission` and the Permissions API,
-  `requestPermission()` still reaches the prompt, and a remembered Allow reads `'granted'` after a
-  restart. Whether to report `'default'` instead is `docs/open-questions.md` A243.
+- Electron's check handler is a boolean, which cannot say "not decided". The tab's preload and the per-site
+  registry give a page the third answer: `Notification.permission` reads `'default'` and the Permissions API `'prompt'`
+  where a request would ask, and `requestPermission()` answers `'default'` for a question closed without a choice. Both
+  read `'denied'` where the person blocked the site or Settings blocks by default. Only a tab's top frame is told this; a
+  frame and a worker read what the check handler says.
 - A decided site can be reset to undecided from the permissions panel.
 - `web-context-host.ts`'s deny-everything handlers keep notifications away from `ADR-0019`
   isolated contexts.

@@ -11,7 +11,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { outcome, startInstall } from './install-seam-support.js'
@@ -32,7 +32,7 @@ it('[app:name-resolver-hosted-as-a-page-is-tested-at-install] a name resolver ho
     const lax = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.lax.example', namespaces: ['.laxns'], title: 'Lax names', codes: ['NAMES_0_1', 'NAMES_0_2'], acceptsAnyChange: true }))
     const rig = await startRig({ honest, lax }, {})
     try {
-      const app = await launchPhase(rig, { names: { [SITE]: 'honest', [LAX_SITE]: 'lax' } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'honest', [LAX_SITE]: 'lax' }, owners: ownedByPublisher(SITE, LAX_SITE) })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 

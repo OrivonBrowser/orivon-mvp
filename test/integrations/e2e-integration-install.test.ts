@@ -23,7 +23,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readChoiceDetails, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
@@ -116,7 +116,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await site('1.0.0'), v2: await site('2.0.0', 'Renamed score'), provider: providerFiles(), feed }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
@@ -192,7 +192,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       app = undefined
 
       // The site changes what it declares: the name now leads to another version and the browser keeps what the person accepted.
-      app = await launchPhase(rig, { names: { [SITE]: 'v2', [PROVIDER]: 'provider' }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v2', [PROVIDER]: 'provider' }, owners: ownedByPublisher(SITE), reuse: userData })
       await stubNativeDialogs(app)
       const restored = profileOf(app)
       await startInstall(app)
@@ -226,6 +226,7 @@ it('refuses an install while the list of installed integrations is one another v
       const origin = contentOrigin(rig, 'v1')
       app = await launchPhase(rig, {
         names: { [SITE]: 'v1', [PROVIDER]: 'provider' },
+        owners: ownedByPublisher(SITE),
         seed: (dir) => {
           mkdirSync(join(dir, 'integrations'), { recursive: true })
           writeFileSync(join(dir, 'integrations', 'installed.json'), NEWER_INSTALLED)
@@ -250,7 +251,7 @@ it('refuses an install while the list of installed integrations is one another v
       await closeElectron(app, { keepProfile: true })
       app = undefined
       rmSync(file)
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, owners: ownedByPublisher(SITE), reuse: userData })
       await stubNativeDialogs(app)
       await startInstall(app, undefined, origin)
       const asked = await openQuestion(app)

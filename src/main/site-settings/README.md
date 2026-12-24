@@ -58,7 +58,7 @@ asks would never ask. The engine's `query` gives the state from the decision a r
 `denied` for a stored block, a default of block, a question the page closed on this load, and a location
 allow (the page is told no whatever is stored), `prompt` otherwise, and it reads, never asks, stores or notes. Where a tab is
 shown is not a decision, so a tab out of sight still reads `prompt`. The names are `electron-names.ts`'s `queryKindOf`;
-notifications are not among them, because their answers are kept in `sessions/site-notifications.ts`. The page-side half is
+notifications are not among them: `sessions/notification-state-ipc.ts` answers their query. The page-side half is
 [`../../preload/permission-query.ts`](../../preload/permission-query.ts), and
 [`../sessions/permission-query-ipc.ts`](../sessions/permission-query-ipc.ts) is where main answers it.
 

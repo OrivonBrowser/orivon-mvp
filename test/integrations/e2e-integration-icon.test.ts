@@ -18,7 +18,7 @@ import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { builtIn, describeBuiltIns, openIntegrations } from '../support/integrations-page-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { iconSiteFiles, iconSiteNames } from '../apps/integrations/icon-site/site.mjs'
@@ -71,7 +71,7 @@ it('[app:integration-own-icon-vetted] a site\'s icon is drawn beside its integra
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ site: await withDeclaredTree(iconSiteFiles({ builtInMark, names: ICON_SITE_NAMES })) }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'site' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'site' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       await describeBuiltIns(app, [BUILT_IN])
       const userData = profileOf(app)

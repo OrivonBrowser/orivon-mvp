@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { APP, baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
@@ -220,49 +220,5 @@ describe('turnOnCapability for a local file nobody let use Orivon permissions', 
 
     expect(await turnOnCapability(broker, key, 'fs', [])).toBe('not-registered')
     expect(await broker.app.grants(key)).toEqual([])
-  })
-})
-
-describe('the bare.worker switch', () => {
-  const WORKER = manifestWith({ bare: { worker: { pack: 'worker/', entries: ['main.js'] } } } as never)
-  const LISTED = 'https://k51listed.ipns.orivon'
-
-  it('turns a listed publisher\'s pre-grant off through the consent alone: no ledger grant to revoke, no decline recorded', async () => {
-    const broker = realBroker()
-    await broker.registerApp(LISTED, WORKER)
-    const turnOff = vi.fn(() => true)
-    expect(await turnOffCapability(broker, LISTED, 'bare.worker', { turnOff })).toBe('ok')
-    expect(turnOff).toHaveBeenCalledExactlyOnceWith(LISTED)
-    expect(await broker.declinedCapabilitiesFor(LISTED)).toBeUndefined()
-    expect(await broker.app.grants(LISTED)).toEqual([])
-  })
-
-  it('revokes a loopback page\'s session grant through the ordinary path, since the consent holds no pre-grant for it', async () => {
-    const broker = realBroker()
-    const loopback = 'http://127.0.0.1:5173'
-    await broker.registerApp(loopback, WORKER)
-    await broker.grant(loopback, 'bare.worker', [])
-    const changed = vi.fn()
-    broker.onGrantsChanged(changed)
-    expect(await turnOffCapability(broker, loopback, 'bare.worker', { turnOff: () => false })).toBe('ok')
-    expect(broker.app.heldSync(loopback, 'bare.worker')).toBe(false)
-    expect(changed).toHaveBeenCalled()
-  })
-
-  it('turns the pre-grant back on only through the consent, and never writes a ledger grant for it', async () => {
-    const broker = realBroker()
-    await broker.registerApp(LISTED, WORKER)
-    const turnOn = vi.fn(() => true)
-    expect(await turnOnCapability(broker, LISTED, 'bare.worker', [], { turnOn })).toBe('ok')
-    expect(turnOn).toHaveBeenCalledExactlyOnceWith(LISTED)
-    expect(await broker.app.grants(LISTED)).toEqual([])
-  })
-
-  it('refuses to turn it on for an origin the consent does not list, or with no consent at all: a loopback page is asked at use', async () => {
-    const broker = realBroker()
-    await broker.registerApp(LISTED, WORKER)
-    expect(await turnOnCapability(broker, LISTED, 'bare.worker', [], { turnOn: () => false })).toBe('not-declared')
-    expect(await turnOnCapability(broker, LISTED, 'bare.worker', [])).toBe('not-declared')
-    expect(await broker.app.grants(LISTED)).toEqual([])
   })
 })

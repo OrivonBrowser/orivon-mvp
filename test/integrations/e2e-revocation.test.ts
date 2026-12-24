@@ -22,7 +22,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../s
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
@@ -144,7 +144,7 @@ it('a list that names an installed integration turns it off while the browser ru
     try {
       rig = await startRig({ v1: site, provider: providerFiles(), feed }, {})
       const env = { ORIVON_TEST_REVOCATIONS_URL: server.address }
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, env })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, owners: ownedByPublisher(SITE), env })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
@@ -177,7 +177,7 @@ it('a list that names an installed integration turns it off while the browser ru
       app = undefined
       server.body = undefined
       const hitsBefore = server.hits
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, reuse: userData, env })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, owners: ownedByPublisher(SITE), reuse: userData, env })
       await stubNativeDialogs(app)
       check('the browser asks again after it starts', await waitFor(() => server.hits > hitsBefore, FETCH_TIMEOUT_MS))
       check(`an answer of none changes nothing: the integration stays off (${JSON.stringify(statesOf(userData))})`, statesOf(userData)['search'] === 'off')

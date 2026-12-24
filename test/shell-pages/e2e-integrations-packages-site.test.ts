@@ -16,7 +16,7 @@ import { backLink, openIntegrations } from '../support/integrations-page-support
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { outcome, startInstall } from '../integrations/install-seam-support.js'
 import { ORIGIN_A, SITE_A } from '../integrations/protocol-support.js'
@@ -64,7 +64,7 @@ it('lists the package a site offers beside the shipped ones, keeps it under the 
     const rig = await startRig({ a: await withDeclaredTree(pricingSite()) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE_A]: 'a' } })
+      app = await launchPhase(rig, { names: { [SITE_A]: 'a' }, owners: ownedByPublisher(SITE_A) })
       const running = app
       await stubNativeDialogs(running)
       await startInstall(running, ORIGIN_A)

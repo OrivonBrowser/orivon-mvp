@@ -15,6 +15,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
+import { SHARED_HOST_URL } from '../../src/main/integration-host/shared-wire.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -151,8 +152,11 @@ it('one site brings a node, a source, a score provider and a name resolver; they
         const answered = (await runCode(reader.site, reader.view, 'ETH_NET_0_1', [{ fn: 'getBalance', args: [NODE_ADDRESSES.known] }], { groups: ['read'] })).steps[0]
         check(`a second site's call for a balance is answered by the installed node (${JSON.stringify(answered)})`, answered?.ok === true && answered.value === '0x2a')
         // The three pages are three hosts: a process, a session and a net surface each, and no store in common.
-        const hosts = await seam<Array<{ pid: number, storagePath: string | null }>>(app, 'hosts')
-        check(`the node, the source and the resolver were started on demand, three hosts with a process and a session of their own (${JSON.stringify(hosts)})`, hosts.length === 3 && ['node.html', 'source.html', 'names.html'].every((entry) => hosts.some((host) => JSON.stringify(host).includes(entry))) && new Set(hosts.map((host) => host.pid)).size === 3 && new Set(hosts.map((host) => host.storagePath)).size === 3 &&
+        // Typing a name also starts what this browser carries to serve it, in its own page of Workers: none of the site's is in it.
+        const running = await seam<Array<{ url: string, pid: number, storagePath: string | null }>>(app, 'hosts')
+        const hosts = running.filter((host) => host.url.startsWith(`${ORIGIN}/`))
+        check(`no other page of an integration runs than the browser's page of Workers (${JSON.stringify(running)})`, running.every((host) => host.url === SHARED_HOST_URL || hosts.includes(host)) && new Set(running.map((host) => host.pid)).size === running.length)
+        check(`the node, the source and the resolver were started on demand, three hosts with a process and a session of their own (${JSON.stringify(hosts)})`, hosts.length === 3 && ['node.html', 'source.html', 'names.html'].every((entry) => hosts.some((host) => host.url.endsWith(`/${entry}`))) && new Set(hosts.map((host) => host.pid)).size === 3 && new Set(hosts.map((host) => host.storagePath)).size === 3 &&
           IDS.filter((id) => id !== 'score').every((id) => hosts.some((host) => host.storagePath?.endsWith((hostPartition(ORIGIN, id) ?? '').replace(/^persist:/, '')) === true)))
         const surface = async (id: string): Promise<{ keys: string[], netKeys: string[] }> => await hostCall(id, 'probeSurface')
         const [node, source, resolver] = [await surface('node'), await surface('source'), await surface('names')]

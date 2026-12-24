@@ -19,6 +19,18 @@
 
 **A pin the node refuses for a reason a site can act on is told in words of its own.** A pin the node ends with no block landing (504, or 404 when none arrived) is `unavailable` or `not-found` in `NOT_ON_NETWORK_WORDS`; a 500 (a fault of the node's own store or of an address it was given), a 429 (the node is keeping other content) and a 400 (a block it cannot check or read) are `unavailable` in `NODE_FAULT_WORDS`, `NODE_BUSY_WORDS` and `CANNOT_KEEP_WORDS`, which a page may read ([`keep-words.ts`](keep-words.ts)). The node's page says them for a site's pin ([`../node/keep.ts`](../node/keep.ts)).
 
+## A name nobody answers for
+
+An `ipns://` address opens the version this device last saw when no newer record can be had, so a site whose files are here opens with the network gone ([`../library/kept-record.ts`](../library/kept-record.ts); the reader's page keeps the records in its own storage, [`kept-records.ts`](kept-records.ts)).
+
+- **It is no new trust.** The record kept is the one the key signed. It is checked again as a source's would be: the signature, the end it states, and the newest sequence seen. One that has ended opens nothing, and the page says the day it ended.
+- **The sources are asked first, always**, since the node on this computer may hold a newer record with no network at all. While the computer says it is offline they get `IPNS_SETTLE_GRACE_MS`; otherwise one source's own wait, so what is kept never takes the place of an answer that was only slow. A name with a kept record gets no patient retry: the node's wait before it (`LOCAL_NODE_MISS_MEMORY_MS`) is longer than a mount has.
+- **A source that lied is told**, and a source that offers only older records than the one kept is passed over.
+- **The load's step says so**, and nothing else does: the next load asks again.
+- **Only the reader does this.** The node's page, which answers a site that asks what a name points to now (`IPFS_0_3`), reads no kept record.
+
+A `.eth` name is not opened this way: its pointer is proved against Ethereum at each load, and nothing is shown before the proof. An app the browser keeps whole opens from its pin, whatever its address.
+
 ## Reading ahead
 
 A tab reads a site over the six connections Chromium keeps to one host and finds its files in rounds: the document, then its scripts and styles, then what those import. Each round pays the network's wait for each block. The reader holds the verified document first, so [`read-ahead.ts`](read-ahead.ts) reads the files it names before the page asks. The blocks land in the mount's memory, where the page's read finds them or joins the read under way, so a file is fetched once. Only the same source is asked, for files of the same site.

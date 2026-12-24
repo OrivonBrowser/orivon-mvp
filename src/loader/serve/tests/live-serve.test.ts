@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER, VERIFIER_PAGE_HEADER } from '../../fetch/content-root.js'
 import { PageReads } from '../../fetch/page-reads.js'
 import { leafOf } from '../../leaf-hash.js'
 import { parseManifest } from '../../manifest/manifest.js'
@@ -269,6 +269,32 @@ describe('the handler an app runs on before its files are pinned', () => {
       const { handle } = await handlerOver({ onUncheckedAnswer }, held)
       expect((await handle('/')).status).toBe(503)
       expect(onUncheckedAnswer).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('when the verifier could not load the site and wrote its page for it', () => {
+    const PAGE = '<h1>Cannot check this site right now</h1>'
+    const unavailable = (): Response => new Response(PAGE, { status: 502, headers: { [VERIFIER_PAGE_HEADER]: 'unavailable', 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'", 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
+
+    it('shows a page being opened that page, under its own policy, and the app is neither blocked nor in use', async () => {
+      const { fetchVerified, seen } = verifier(unavailable)
+      const onServed = vi.fn()
+      const { handle, badData } = await handlerOver({ onServed }, { fetchVerified, seen })
+      const response = await handle('/', { headers: { 'sec-fetch-mode': 'navigate' } })
+      expect(response.status).toBe(502)
+      expect(await response.text()).toBe(PAGE)
+      expect(response.headers.get('content-security-policy')).toBe("default-src 'none'")
+      expect(badData).not.toHaveBeenCalled()
+      expect(onServed).not.toHaveBeenCalled()
+    })
+
+    it('fails a file the page asked for, and a page whose failure the verifier wrote no page for', async () => {
+      const { fetchVerified, seen } = verifier(unavailable)
+      const { handle } = await handlerOver({}, { fetchVerified, seen })
+      expect((await handle('/app.js')).type).toBe('error')
+      const bare = verifier(() => new Response('a source lied', { status: 502 }))
+      const second = await handlerOver({}, bare)
+      expect((await second.handle('/', { headers: { 'sec-fetch-mode': 'navigate' } })).type).toBe('error')
     })
   })
 

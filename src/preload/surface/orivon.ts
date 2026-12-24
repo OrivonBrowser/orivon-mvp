@@ -4,7 +4,6 @@ import { installOrivon } from './main-world-socket.js'
 import { releaseSurfaceBuilders, SURFACE_BUILDERS } from './main-world-install.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
-import { barePathsBridge, bareRunBridge, readBareVersions } from './bare.js'
 import { fetchOpen } from './fetch.js'
 import { watchFolder } from './folder-watch.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netResolveBridge, netUdpBindBridge } from './net.js'
@@ -347,8 +346,7 @@ function exposeFallback (): void {
     use: deniedRejection,
     pay: deniedRejection,
     fetch: deniedRejection,
-    web: { openContext: deniedRejection, setEmbedScript: deniedRejection },
-    bare: { versions: null, run: deniedRejection, paths: deniedRejection }
+    web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
   })
 }
 
@@ -425,9 +423,6 @@ export function buildOrivonBridge (): MainWorldBridge {
     netLookup: netLookupBridge,
     netResolve: netResolveBridge,
     netLocalAddresses: netLocalAddressesBridge,
-    bareVersions: readBareVersions(),
-    bareRun: bareRunBridge,
-    barePaths: barePathsBridge,
     useRequest: useRequestBridge,
     useCall: useCallBridge,
     useStream: useStreamBridge,

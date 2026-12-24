@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import type { InboundCall } from '../channel.js'
-import { MAX_IN_FLIGHT } from '../channel.js'
+import { MAX_IN_FLIGHT, MAX_REQUESTS_IN_FLIGHT } from '../channel.js'
 import { fail } from '../../../broker/errors.js'
 import { BUDGET_REASON } from '../../../contracts/index.js'
 import { OTHER_LANE_WINDOW, PAGE_LANE_ROOM } from '../channel-lane.js'
@@ -302,15 +302,15 @@ describe('a call the document makes for a stream', () => {
   it('holds one place among those in flight until it ends', async () => {
     const r = streamRig()
     r.answerWith(() => generator([6], { sent: 1 }))
-    for (let id = 1; id <= MAX_IN_FLIGHT; id++) callCode(r, { id })
+    for (let id = 1; id <= MAX_REQUESTS_IN_FLIGHT; id++) callCode(r, { id })
     const steps = (): unknown[] => r.sent.filter((message) => message.type === 'step')
-    callCode(r, { id: MAX_IN_FLIGHT + 1 })
-    r.channel.receive({ type: 'pull', id: MAX_IN_FLIGHT + 1 })
-    expect(steps()).toEqual([{ type: 'step', id: MAX_IN_FLIGHT + 1, ok: false, code: 'limit' }])
+    callCode(r, { id: MAX_REQUESTS_IN_FLIGHT + 1 })
+    r.channel.receive({ type: 'pull', id: MAX_REQUESTS_IN_FLIGHT + 1 })
+    expect(steps()).toEqual([{ type: 'step', id: MAX_REQUESTS_IN_FLIGHT + 1, ok: false, code: 'limit' }])
     r.channel.receive({ type: 'cancel', id: 1 })
-    callCode(r, { id: MAX_IN_FLIGHT + 2 })
+    callCode(r, { id: MAX_REQUESTS_IN_FLIGHT + 2 })
     // A stream the channel starts is answered by what it leads to, on a later turn; one it refuses is answered at once.
-    r.channel.receive({ type: 'pull', id: MAX_IN_FLIGHT + 2 })
+    r.channel.receive({ type: 'pull', id: MAX_REQUESTS_IN_FLIGHT + 2 })
     expect(steps()).toHaveLength(1)
     await settle()
     expect(steps()).toHaveLength(2)
@@ -319,7 +319,7 @@ describe('a call the document makes for a stream', () => {
   it('tells the first read of a stream it did not start for too many requests that it was held back, whenever the read comes, and nothing before it', async () => {
     const r = streamRig()
     r.answerWith(() => generator([6], { sent: 1 }))
-    for (let id = 1; id <= MAX_IN_FLIGHT; id++) callCode(r, { id })
+    for (let id = 1; id <= MAX_REQUESTS_IN_FLIGHT; id++) callCode(r, { id })
     callCode(r, { id: 900 })
     callCode(r, { id: 901 })
     await settle()

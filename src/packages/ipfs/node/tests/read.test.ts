@@ -180,7 +180,7 @@ describe('an IPFS stat for the code of a site', () => {
 })
 
 describe('the fairness of a site\'s reads', () => {
-  it('lets a space hold a third of the mounts: its fifth waits behind its four, and another space is served at once', async () => {
+  it('lets a space hold half of the mounts: its seventeenth waits behind its sixteen, and another space is served at once', async () => {
     const gate = new MountGate()
     const held: Array<() => void> = []
     const started: string[] = []
@@ -189,11 +189,11 @@ describe('the fairness of a site\'s reads', () => {
     const own = Array.from({ length: MAX_MOUNTS_PER_SPACE + 1 }, (_, at) => gate.run(SPACE, wait(`own${String(at)}`), signal))
     const other = gate.run(OTHER, wait('other'), signal)
     await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(started).toEqual(['own0', 'own1', 'own2', 'own3', 'other'])
-    expect(MAX_MOUNTS).toBe(3 * MAX_MOUNTS_PER_SPACE)
+    expect(started).toEqual([...Array.from({ length: MAX_MOUNTS_PER_SPACE }, (_, at) => `own${String(at)}`), 'other'])
+    expect(MAX_MOUNTS).toBe(2 * MAX_MOUNTS_PER_SPACE)
     for (const release of held.splice(0)) release()
     await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(started).toContain('own4')
+    expect(started).toContain(`own${String(MAX_MOUNTS_PER_SPACE)}`)
     for (const release of held.splice(0)) release()
     await Promise.all([...own, other])
   })

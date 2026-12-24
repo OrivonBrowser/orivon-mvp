@@ -36,7 +36,6 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
-import type { OrivonBare } from './bare.js'
 import type { DnsRecord, DnsRecordType, ResolveOptions } from './dns.js'
 import type { OrivonFetch } from './fetch.js'
 import type { OrivonFs } from './fs.js'
@@ -73,7 +72,6 @@ export interface Orivon {
   readonly pay: OrivonPay
   /** Read any address the way a tab would load it (`fetch.ts`); needs the `fetch` grant. */
   readonly fetch: OrivonFetch
-  readonly bare: OrivonBare
 }
 
 /**

@@ -18,7 +18,7 @@ export function isQuestionView (value: unknown): value is QuestionView {
     Array.isArray(buttons) && buttons.length > 0 && buttons.every((label) => typeof label === 'string') &&
     typeof cancelId === 'number' && Array.isArray(guarded) && guarded.every((index) => typeof index === 'number') &&
     numbers(value['doublePress']) && numbers(value['doublePressWhenRisky']) && typeof value['doubleNote'] === 'string' && typeof value['doublePressMs'] === 'number' &&
-    (focus === 'dialog' || typeof focus === 'number') && typeof guardMs === 'number' && (typeof value['warning'] === 'boolean' || value['warning'] === 'highest') &&
+    (focus === 'dialog' || typeof focus === 'number') && typeof guardMs === 'number' && typeof value['warning'] === 'boolean' &&
     optionalString(value['title']) && optionalString(value['detail']) && optionalString(value['origin']) && optionalString(value['checkboxLabel']) &&
     (input === undefined || (isRecord(input) && typeof input['initial'] === 'string' && typeof input['max'] === 'number')) &&
     optionalString(value['choicesNote']) && optionalString(value['optionsLabel']) && optionalString(value['link']) && optionalString(value['icon']) && isChoiceList(value['choices']) && isRoom(value['room']) &&
@@ -61,12 +61,7 @@ export function displayOrder (buttons: readonly string[], cancelId: number): num
   return cancelId >= 0 && cancelId < buttons.length ? [cancelId, ...rest] : rest
 }
 
-/** The button drawn filled: the first that is not the way out, and at the highest level the way out itself. */
-export function filledIndex (view: { readonly buttons: readonly string[], readonly cancelId: number, readonly warning: boolean | 'highest' }): number {
-  return view.warning === 'highest' ? view.cancelId : primaryIndex(view.buttons, view.cancelId)
-}
-
-/** The button that accepts: the first one that is not the way out. */
+/** The button the strongest style goes to: the first one that is not the way out. */
 export function primaryIndex (buttons: readonly string[], cancelId: number): number {
   return displayOrder(buttons, cancelId).find((index) => index !== cancelId) ?? -1
 }

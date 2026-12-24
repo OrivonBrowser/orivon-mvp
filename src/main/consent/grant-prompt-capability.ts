@@ -11,7 +11,6 @@ import { describeDiscoveryGrant } from './grant-prompt-discovery.js'
 import { describeLanGrant } from './grant-prompt-lan.js'
 import { describeMediaGrant } from './grant-prompt-media.js'
 import { describeResourcesGrant } from './grant-prompt-resources.js'
-import { BARE_WORKER_EXPLANATION, BARE_WORKER_ROW_SENTENCE } from './bare-worker-words.js'
 
 /**
  * ADR-0019's `web.context`. AT THE WARNING LEVEL A LISTEN/BIND GRANT CARRIES
@@ -179,9 +178,6 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return describeDevicesGrant(capability, patterns)
     case 'resources':
       return describeResourcesGrant(patterns)
-    case 'bare.worker':
-      // No score level softens it (`./grant-level.ts`): the program runs as the person, whoever the site is.
-      return { warning: true, message: `${WARNING_MARK}${BARE_WORKER_ROW_SENTENCE}`, explanation: BARE_WORKER_EXPLANATION, keepsWarning: true }
     case 'media.camera':
     case 'media.microphone':
     case 'media.screen':

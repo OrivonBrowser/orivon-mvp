@@ -30,7 +30,6 @@ import { fileURLToPath } from 'node:url'
 import { spawnCommandSync } from '../lib/cli.mjs'
 import { buildOrReuse } from '../build/build-reuse.mjs'
 import { fetchBundledExtensions, prepareBundledExtensions } from '../build/fetch-bundled-extensions.mjs'
-import { fetchBareRuntime } from '../build/fetch-bare-runtime.mjs'
 import { fetchLocalNodes } from '../build/fetch-local-nodes.mjs'
 import { devSwitches, makeDevProfile, removeWhenDone, sweepDevProfiles } from './dev-profile.mjs'
 
@@ -40,10 +39,10 @@ const hot = passed.includes('--hot') || process.env.npm_config_hot === 'true'
 const skipIntro = passed.includes('--skip-intro') || process.env.npm_config_skip_intro === 'true'
 const intro = skipIntro ? 'off' : process.env.ORIVON_INTRO ?? 'always'
 sweepDevProfiles()
-// What a launch needs and git ignores: the bundled extensions a new profile installs, the local nodes' files, and the
-// Bare runtime that starts a Pear desktop app's worker. Side by side, since each only checks its own files once they
-// are here. A failed fetch costs only what it brings, which then says why it is off.
-const fetched = await Promise.all([fetchBundledExtensions().then(async (failures) => [...failures, ...await prepareBundledExtensions()]), fetchLocalNodes(), fetchBareRuntime()])
+// What a launch needs and git ignores: the bundled extensions a new profile installs and the local nodes' files. Side by
+// side, since each only checks its own files once they are here. A failed fetch costs only what it brings, which then
+// says why it is off.
+const fetched = await Promise.all([fetchBundledExtensions().then(async (failures) => [...failures, ...await prepareBundledExtensions()]), fetchLocalNodes()])
 for (const failure of fetched.flat()) console.error(`[dev] ${failure}`)
 const { switches, profile } = devSwitches(passed, () => makeDevProfile())
 if (profile !== null) console.error(`[dev] fresh profile for this launch: ${profile}`)

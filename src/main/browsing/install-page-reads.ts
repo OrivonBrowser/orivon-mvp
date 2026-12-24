@@ -20,7 +20,7 @@ export function installPageReads (
     sources: shell.scoreSources.list,
     mixOn: () => shell.settings.get('web3.scoreMix'),
     isDevEthName: names.isDevEthName,
-    fetchJson: async (url, origin, way) => await netFetchJson(url, origin, undefined, way),
+    fetchJson: async (url, origin, way) => await netFetchJson(url, origin, way),
     // An app or a website with a route of its own; a page in a tunnel's profile says so itself (`way`).
     routedCaller: (caller) => ctx.routes?.hub.isRouted(caller) === true,
     resolveNameContent: names.resolveNameContent,

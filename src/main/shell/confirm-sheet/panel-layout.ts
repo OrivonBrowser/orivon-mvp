@@ -16,8 +16,8 @@ export const PANEL_SHEET_HEIGHT = 600
 export const PANEL_SHEET_MAX_HEIGHT = 820
 /** The sheet's side padding, the row of small caps over the panel, and the foot that holds the buttons. */
 export const SIDE_PX = 18
-export const LABEL_PX = 30
-export const FOOT_PX = 84
+export const LABEL_PX = 26
+export const FOOT_PX = 72
 /** The least height the panel keeps; the band above it scrolls when the facts are longer than the room. */
 export const MIN_BODY_PX = 140
 /** The least the panel may be on a side; the same floor `validPanelRect` has. */
@@ -41,8 +41,8 @@ export interface PanelBands {
 export const SETUP_TOP_PX = 56
 /** The tallest the band of the asker and the facts may be in a sheet of the least height. */
 export const MAX_TOP_PX = PANEL_SHEET_HEIGHT - LABEL_PX - FOOT_PX - MIN_BODY_PX
-/** What the box under the band holds besides the panel: the stylesheet's padding under it and the gap `panelRectFor` keeps on each side. */
-const BODY_PAD_PX = 8
+/** What the box under the band holds besides the panel: the stylesheet's padding under it (none: the foot keeps its own) and the gap `panelRectFor` keeps on each side. */
+const BODY_PAD_PX = 0
 export const BODY_CHROME_PX = BODY_PAD_PX + 2 * GAP_PX
 
 // Heights of one line of each part of the band, and the gaps and boxes round them, in CSS pixels. The sheet's stylesheet draws the band's lines at exactly these heights and
@@ -76,6 +76,15 @@ const ROW_GAP = 4
 const ROW_CHARS = 55
 const PAYLOAD_LINE = 15
 const PAYLOAD_CHARS = 52
+// The box of what came out of the request, in the facts: a column as wide as its widest label and the values beside it, in a face whose characters are all one width.
+// The character is counted a little wider than the widest such face draws it, so a line that only just fits is counted as it wraps, and the sizes round it are the stylesheet's.
+const PAYLOAD_CHAR_PX = 7.55
+const STRIPE_PX = 4
+const FACTS_SIDE_PAD = 14
+const PAYLOAD_SIDE_PAD = 10
+const PAYLOAD_BORDER = 1
+const LABEL_COLUMN_GAP = 14
+const PAYLOAD_PX = PANEL_SHEET_WIDTH - 2 * SIDE_PX - STRIPE_PX - 2 * (FACTS_SIDE_PAD + PAYLOAD_BORDER + PAYLOAD_SIDE_PAD)
 const CAPTION_LINE = 15
 const CAPTION_GAP = 6
 /** The dashed box round what came out of the request, apart from its rows: its border and padding, its caption and the gap under it. */
@@ -123,18 +132,20 @@ export const BAND_CSS: readonly BandRule[] = [
   { selector: '.cs-top .cs-op', property: 'line-height', px: [OP_LINE] },
   { selector: '.cs-top .cs-facts', property: 'min-height', px: [FACTS_MIN_PX] },
   { selector: '.cs-top .cs-facts', property: 'margin-bottom', px: [FACTS_MARGIN_PX] },
-  { selector: '.cs-facts-main', property: 'padding', px: [FACTS_PAD / 2, 14] },
+  { selector: '.cs-facts', property: 'margin', px: [0, SIDE_PX] },
+  { selector: '.cs-stripe', property: 'width', px: [STRIPE_PX] },
+  { selector: '.cs-facts-main', property: 'padding', px: [FACTS_PAD / 2, FACTS_SIDE_PAD] },
   { selector: '.cs-facts-main', property: 'gap', px: [BLOCK_GAP] },
   { selector: '.cs-facts-main > .cs-facts-scroll', property: 'gap', px: [BLOCK_GAP] },
   { selector: '.cs-top .cs-headline', property: 'line-height', px: [HEADLINE_LINE] },
   { selector: '.cs-top .cs-chip', property: 'line-height', px: [CHIP_LINE - 6] },
   { selector: '.cs-chips', property: 'gap', px: [CHIP_GAP] },
-  { selector: '.cs-rows', property: 'gap', px: [ROW_GAP, 14] },
+  { selector: '.cs-rows', property: 'gap', px: [ROW_GAP, LABEL_COLUMN_GAP] },
   { selector: '.cs-top .cs-facts .cs-readby', property: 'line-height', px: [READBY_LINE] },
   { selector: '.cs-top .cs-facts .cs-rows', property: 'line-height', px: [ROW_LINE] },
   { selector: '.cs-top .cs-facts .cs-payload-rows', property: 'line-height', px: [PAYLOAD_LINE] },
   { selector: '.cs-top .cs-facts .cs-payload-caption', property: 'line-height', px: [CAPTION_LINE] },
-  { selector: '.cs-payload', property: 'padding', px: [8, 10] },
+  { selector: '.cs-payload', property: 'padding', px: [8, PAYLOAD_SIDE_PAD] },
   { selector: '.cs-payload-caption', property: 'margin', px: [0, 0, CAPTION_GAP] },
   { selector: '.cs-top .cs-facts .cs-unprotected-line', property: 'line-height', px: [NOTE_LINE] },
   { selector: '.cs-top .cs-facts .cs-agent-words', property: 'line-height', px: [NOTE_LINE] },
@@ -199,6 +210,34 @@ export function headLines (spec: ConfirmSpec): HeadLines {
 
 const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value: string }>, perLine: number, line: number): number =>
   rows.reduce((sum, row) => sum + linesOf(`${row.label} ${row.value}`, perLine) * line, 0) + Math.max(0, rows.length - 1) * ROW_GAP
+
+/** How many lines `text` takes in a column of `perLine` characters, its words wrapped whole and a word longer than the column broken where the line ends. */
+function wrappedLines (text: string, perLine: number): number {
+  let lines = 1
+  let used = 0
+  for (const word of text.split(/\s+/u).filter((each) => each !== '')) {
+    let units = unitsOf(word)
+    if (used > 0 && used + 1 + units <= perLine) {
+      used += 1 + units
+      continue
+    }
+    if (used > 0) lines += 1
+    const more = Math.ceil(units / perLine) - 1
+    lines += more
+    units -= more * perLine
+    used = units
+  }
+  return lines
+}
+
+/** How tall the lines of the request's box are: each row's value beside the widest label, and each line a Crypto quoted as a flag across the whole box. */
+function payloadRowsHeight (rows: ConfirmFacts['rows'], said: ReadonlyArray<{ readonly value: string }>): number {
+  const labelPx = Math.max(0, ...rows.map((row) => unitsOf(row.label))) * PAYLOAD_CHAR_PX
+  const beside = Math.max(1, Math.floor((PAYLOAD_PX - labelPx - LABEL_COLUMN_GAP) / PAYLOAD_CHAR_PX))
+  const whole = Math.floor(PAYLOAD_PX / PAYLOAD_CHAR_PX)
+  const lines = [...rows.map((row) => wrappedLines(row.value, beside)), ...said.map((line) => wrappedLines(line.value, whole))]
+  return lines.reduce((sum, count) => sum + count * PAYLOAD_LINE, 0) + Math.max(0, lines.length - 1) * ROW_GAP
+}
 
 /** How many rows the parameters of a provider's block fill when they wrap as they come: each is its name and its value a gap apart, and the parameters are a gap apart. */
 function paramRows (params: ConfirmExplained['params']): number {
@@ -296,7 +335,7 @@ function factsHeight (spec: ConfirmSpec): number {
   const { headline, rows, chips } = spec.facts
   const shell = rows.filter((row) => row.payload !== true)
   const { pills, said } = flagsOf(chips)
-  const payload = [...rows.filter((row) => row.payload === true), ...said]
+  const payload = rows.filter((row) => row.payload === true)
   const chipRows = Math.ceil(pills / CHIPS_PER_ROW)
   const natural = FACTS_PAD + linesOf(headline, HEADLINE_CHARS) * HEADLINE_LINE +
     under(spec.readBy === undefined ? 0 : linesOf(`Read by ${spec.readBy.name}, Not rated`, READBY_CHARS) * READBY_LINE) +
@@ -304,7 +343,7 @@ function factsHeight (spec: ConfirmSpec): number {
     under(pills === 0 ? 0 : chipRows * CHIP_LINE + (chipRows - 1) * CHIP_GAP) +
     under(shell.length === 0 ? 0 : rowsHeight(shell, ROW_CHARS, ROW_LINE)) +
     under(spec.explained === undefined ? 0 : explainedHeight(spec.explained)) +
-    under(payload.length === 0 ? 0 : PAYLOAD_BOX + rowsHeight(payload, PAYLOAD_CHARS, PAYLOAD_LINE)) +
+    under(payload.length + said.length === 0 ? 0 : PAYLOAD_BOX + payloadRowsHeight(payload, said)) +
     under(spec.agentWords === undefined ? 0 : PAYLOAD_BOX + linesOf(spec.agentWords, AGENT_CHARS) * NOTE_LINE)
   return Math.max(FACTS_MIN_PX, natural)
 }
@@ -386,7 +425,7 @@ const isBox = (value: unknown): value is PanelBox => {
 /**
  * The rectangle, in the window's content pixels, that the panel may take: what the sheet's page reported for its body (CSS pixels, from
  * the sheet's own origin) times the sheet's zoom factor, rounded inwards with a gap, and narrowed to the room between the bands main
- * computed. Null when nothing was reported, when the sheet is not the height main computed for it (its page has not grown yet, or the window has no
+ * computed, a gap over the foot even when the report is of a taller sheet. Null when nothing was reported, when the sheet is not the height main computed for it (its page has not grown yet, or the window has no
  * room), or when what is left is too small to be a page. `sheet` is the sheet view's bounds as main reads them.
  */
 export function panelRectFor (sheet: PanelBox, reported: unknown, bands: PanelBands, zoom: number): PanelBox | null {
@@ -397,7 +436,7 @@ export function panelRectFor (sheet: PanelBox, reported: unknown, bands: PanelBa
   const left = Math.max(sheet.x + side, sheet.x + Math.ceil(reported.x * scale) + GAP_PX)
   const top = Math.max(sheet.y + Math.ceil((bands.top + bands.label) * scale), sheet.y + Math.ceil(reported.y * scale) + GAP_PX)
   const right = Math.min(sheet.x + sheet.width - side, sheet.x + Math.floor((reported.x + reported.width) * scale) - GAP_PX, left + Math.floor(PANEL_SHEET_WIDTH * scale))
-  const bottom = Math.min(sheet.y + sheet.height - Math.ceil(bands.foot * scale), sheet.y + Math.floor((reported.y + reported.height) * scale) - GAP_PX)
+  const bottom = Math.min(sheet.y + sheet.height - Math.ceil(bands.foot * scale) - GAP_PX, sheet.y + Math.floor((reported.y + reported.height) * scale) - GAP_PX)
   const width = right - left
   const height = bottom - top
   if (width < MIN_SIDE_PX || height < MIN_SIDE_PX) return null

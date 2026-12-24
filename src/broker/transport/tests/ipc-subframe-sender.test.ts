@@ -33,7 +33,6 @@ const EVERY_METHOD: Readonly<Record<ControlMethod, true>> = {
   'use.request': true, 'use.call': true, 'use.stream': true, 'use.next': true, 'use.cancel': true,
   'pay.request': true, 'pay.status': true,
   'integrations.installed': true, 'integrations.install': true,
-  'bare.run': true, 'bare.paths': true, 'bare.close': true, 'bare.kill': true, 'bare.awaitExit': true,
   'door.request': true, 'door.wait': true
 }
 const METHODS = Object.keys(EVERY_METHOD) as ControlMethod[]

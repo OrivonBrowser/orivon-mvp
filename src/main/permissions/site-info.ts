@@ -53,8 +53,6 @@ export interface SiteCapabilityRow {
    * long enough for the manifest to change underneath it.
    */
   readonly patterns: readonly Pattern[]
-  /** A line under the row that says why it is as it is, when the row's own words do not: a grant that comes from a list of Orivon's, not from the person. */
-  readonly note?: string
 }
 
 /** A newer version of an installed app, offered because its name moved: what the popover shows and offers to take. */

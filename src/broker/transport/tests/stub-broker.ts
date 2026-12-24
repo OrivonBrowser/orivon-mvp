@@ -144,8 +144,6 @@ export function stubBroker (
     heldSync: (origin: string, capability: CapabilityKind) => boolean
     /** `Broker.use`, each member recorded as `use.<member>` and deferring to the override given. */
     use: Partial<BrokerUseMethods>
-    bareRun: Broker['bare']['run']
-    barePaths: Broker['bare']['paths']
     registerApp: (origin: string, manifest: Manifest) => Promise<void>
     versionFloorFor: (origin: string) => Promise<string>
     rollbackAcknowledgedVersionFor: (origin: string) => Promise<string | undefined>
@@ -393,17 +391,6 @@ export function stubBroker (
       }
     },
     use: stubUse(calls, overrides.use ?? {}),
-    bare: {
-      run: async (origin, entry, args, caller) => {
-        calls.push({ method: 'bare.run', origin, args: { entry, args, caller } })
-        return await (overrides.bareRun?.(origin, entry, args, caller) ?? notStubbed())
-      },
-      paths: async (origin, caller) => {
-        calls.push({ method: 'bare.paths', origin, args: caller })
-        return await (overrides.barePaths?.(origin, caller) ?? notStubbed())
-      },
-      counts: () => ({ held: 0, exitedAwaitingPage: 0 })
-    },
     registerApp: async (origin, manifest) => {
       calls.push({ method: 'registerApp', origin, args: manifest })
       await (overrides.registerApp?.(origin, manifest) ?? notStubbed())

@@ -22,7 +22,6 @@
 .row-message { flex: 1; min-width: 0; }
 .row-detail { display: block; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; white-space: pre-line; }
 .row-note { flex-basis: 100%; color: var(--wwarn); font-size: 11px; }
-.row-note-info { color: var(--wink-dim); }
 /* What stands where the switch would, for a state the person cannot change. */
 .grant-state { flex: none; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 20px; white-space: nowrap; color: var(--wink-dim); background: color-mix(in srgb, var(--wink) 8%, transparent); }
 

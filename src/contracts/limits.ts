@@ -232,23 +232,6 @@ export const LIMITS = {
    */
   secureHandshakeMs: 10_000,
   /**
-   * The most files a worker pack (`orivon.bare`, `bare.ts`) may list in its `pack.json`. PROVISIONAL: AI-chosen,
-   * awaiting owner confirmation. Sized for a worker's whole dependency closure with its add-ons, each a file.
-   */
-  barePackMaxFiles: 20_000,
-  /** The most bytes a worker pack's files may hold in all. PROVISIONAL: AI-chosen, awaiting owner confirmation. */
-  barePackMaxBytes: 512 * 1024 * 1024,
-  /**
-   * How long a stopping worker has between its IPC end closing and the broker killing its process tree, so a
-   * database it holds can finish a write. PROVISIONAL: AI-chosen, awaiting owner confirmation.
-   */
-  bareStopGraceMs: 3000,
-  /**
-   * The most workers one origin may have running at once (`orivon.bare`, `bare.ts`); a start past it is refused
-   * `unavailable`, naming the gate. PROVISIONAL: AI-chosen, awaiting owner confirmation.
-   */
-  bareWorkers: 8,
-  /**
    * What any site may use without declaring `capabilities.resources`
    * (`manifest.js`'s `ResourcesCapability`): the files it holds open at once,
    * and, for each WebAssembly program a page starts together with everything

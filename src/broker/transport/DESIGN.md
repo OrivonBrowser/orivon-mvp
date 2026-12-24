@@ -55,13 +55,6 @@ A request that needs no question is not held back.
 
 **`use.request` waits once for a code the page holds, never for one it does not.** A restored page that asks at load can reach the router before a provider whose rows are read at start has been added, so `request` asks the router (`UseRouter.settling`) about each code the page was given (a group of it, among the groups the request names) and waits for the answers as far as the request's own end: its time, or its page leaving. A code the page was not given (never asked, declined, or a group it did not name) is `null` at once and never asked about, so how long a request takes says nothing of what is installed. The report line of a wait names the codes waited for and how it ended, never the asker and never a code a site defined, whose name carries the site that defined it.
 
-## `bare.*` (provisional)
-
-`orivon.bare`: `bare.run` answers a descriptor of ids and tags and delivers four ports (the IPC
-duplex, stdin, stdout, stderr), each its own credit window ([`relay/bare-worker.ts`](relay/bare-worker.ts)); `bare.awaitExit` is a
-long poll that ends each wait after 25 s. `bare-host.ts` is the worker host's three functions as the broker's `BareHost`,
-`bare-params.ts` the payload checks.
-
 **`ask: false` answers from what the site holds.** A `use.request` that carries `ask: false` (the only value the validator takes) opens no question and records nothing: it is answered with the handles of the codes when the site already holds the groups it names and no held-again question is due, and with `null` for every code otherwise, whether the code was never asked, was declined or has no provider. `LanguageModel.availability()` uses it to learn whether the grant is held without ever asking.
 
 **Only a secure page can ask.** A page whose origin is plain `http:` to a name that is not this computer is answered `unavailable` before the question is drawn
