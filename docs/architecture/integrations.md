@@ -470,7 +470,7 @@ need that node.
 ### Pre-installed sites
 
 A build can carry the files of a site, the ids of the integrations it adds from them, the bundle hash the files must have and the publisher
-the build read for the site (`src/main/preinstalled/sites.ts`; the files are in `resources/preinstalled-sites/`). It can also turn a package of
+the build read for the site (`src/packages/preinstalled.ts`; the files are in `resources/preinstalled-sites/`). It can also turn a package of
 `src/packages/` into such a site (`src/packages/preinstalled.ts`; `src/main/preinstalled/README.md` says how a package becomes a packet). Either way the
 build writes the site's files to a folder of the packet store beside the main build, `out/main/packets/<store>/`, and embeds in the main build only that folder's
 name, bundle hash and what the build read of its checked manifest (namespaces, look, declarations, `package` block); a run reads the folder back and refuses the site when a file is missing or is not the one the build hashed, and reads nothing else of it at a start. Which sites a build carries is

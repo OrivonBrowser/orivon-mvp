@@ -15,7 +15,7 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf 
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { chooseCode, openIntegrations } from '../support/integrations-page-support.js'
 import { recordedOutcome, siteRows } from '../integrations/preinstalled-support.js'
-import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
+import { PREINSTALLED_SITES } from '../../src/packages/preinstalled.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
 import { privacyNotice } from '../../scripts/build/bundles/privacy-notice-plugin.js'

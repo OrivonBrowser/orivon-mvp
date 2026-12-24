@@ -6,7 +6,7 @@ import { ATTILA_DECLARATION } from '../integration/declaration.js'
 /**
  * The package as the build lists it: its site's name, the declaration to add, and who publishes the site. *Provisional*: the name is a subname of its own, apart from the
  * site that serves the score files (`attila.orivon.eth`), and its publisher is the account the listing records, which is how a name with no entry of its own reads
- * (`../../../main/preinstalled/sites.ts`). Creating the name and serving the packet's files at it settles both, and the publisher is read again then. This is the one place
+ * (`../../preinstalled.ts`). Creating the name and serving the packet's files at it settles both, and the publisher is read again then. This is the one place
  * the name is written.
  */
 export const ATTILA_PACKET: PacketListing = {
