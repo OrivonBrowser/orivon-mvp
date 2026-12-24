@@ -391,6 +391,7 @@ the row back; the porting skill keeps both sides.
 | `electron-toggle-dev-tools-opens-the-browsers` | A menu item with the role `toggleDevTools`, `webContents.openDevTools()` and `toggleDevTools()` open the browser's developer tools from a click, after the browser's question | Electron apps with a View menu | none | [`e2e-app-electron-desktop-permissions`](e2e-app-electron-desktop-permissions.test.ts) |
 | `electron-trash-takes-a-picked-file` | `shell.trashItem` on a file in a picked folder removes the original and keeps a whole copy | Electron apps that delete the person's files | none | [`e2e-app-electron-trash-picked`](e2e-app-electron-trash-picked.test.ts) |
 | `electron-trash-never-deletes-through-a-link` | Trashing or removing a link inside a picked folder removes the link and leaves its target, and a link that leads out of the pick refuses the move | Electron apps that delete folders | none | [`e2e-app-electron-trash-picked`](e2e-app-electron-trash-picked.test.ts) |
+| `electron-own-proxy-carries-the-apps-requests` | With a SOCKS5 or HTTP proxy set by `session.setProxy`, `net.fetch`, `fetch`, an image and a WebSocket reach the server only through it, by name | Electron apps with a proxy setting | none | [`e2e-app-electron-own-proxy`](e2e-app-electron-own-proxy.test.ts) |
 
 ## Names and addresses
 
