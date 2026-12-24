@@ -21,6 +21,10 @@ afterEach(() => {
   Object.defineProperty(globalThis, 'WebSocket', { value: originalWebSocket, configurable: true, writable: true })
 })
 
+/** How long after a new update its block arrives: two reads of the head, and less than a server may be silent. */
+const BLOCK_LATE_MS = 1_000
+const SILENCE_MS = 2_000
+
 const wait = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
 async function until (what: string, ready: () => boolean | Promise<boolean>, ms: number): Promise<void> {
@@ -47,13 +51,15 @@ describe('the light client following a fallback beacon server, on a recorded mai
       const { origin, pathname, search } = new URL(url)
       if (origin === FIRST && !firstAnswers) return await new Promise<Response>((_resolve, reject) => { init?.signal?.addEventListener('abort', () => { reject(init.signal?.reason) }, { once: true }) })
       if (pathname.endsWith('/finality_update')) finalityAsked++
+      // A second server that limits blocks gives the new one seconds after the update that names it.
+      if (!RECORDING && session.step === 1 && pathname.includes('/beacon/blocks/')) await wait(BLOCK_LATE_MS)
       const body = typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as ArrayBuffer | undefined)
       const answer = await session.answer(origin === RPC ? 'rpc' : 'beacon', `${pathname}${search}`, body, 'application/json')
       if (answer === undefined) return new Response('{}', { status: 404 })
       return new Response(Buffer.from(answer.body, 'base64'), { status: answer.status, headers: { 'content-type': answer.type } })
     }
     const client = startHeliosLightClient({ executionRpcs: [RPC], consensusRpc: FIRST, consensusFallbackRpcs: [SECOND], checkpoint: recording.root }, fetch, () => {}, 'direct',
-      { syncWaitMs: 60_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: 500, beaconHedgeMs: 200 })
+      { syncWaitMs: 60_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000, beaconSilenceMs: SILENCE_MS, beaconHedgeMs: 200 })
     const head = async (): Promise<number> => Number(await client.provider.request({ method: 'eth_blockNumber' }))
 
     await until('synced', () => client.status().state === 'synced', 60_000)
@@ -71,7 +77,20 @@ describe('the light client following a fallback beacon server, on a recorded mai
     session.step = 1
     const asked = finalityAsked
     const since = realNow()
-    await until('the head moves on', async () => await head().then((block) => block > first, () => false), RECORDING ? 500_000 : 90_000)
+    // A name is read at every moment of the step: from the block before until the new one is there, and on past the new one's first minute.
+    let last = first
+    const readable = async (): Promise<number> => {
+      last = await head().catch(async (error: unknown) => {
+        if (RECORDING) return last
+        // Only the few milliseconds in which Helios checks an update may refuse: the next read answers.
+        console.warn(`refused once: ${String(error)}`)
+        await wait(100)
+        return await head()
+      })
+      return last
+    }
+    await until('the head moves on', async () => await readable() > first, RECORDING ? 500_000 : 90_000)
+    if (!RECORDING) await until('the new block is past its first minute', async () => await readable() > first && Date.now() > attestedAt(recording, 1) + 90_000, 120_000)
     // Kept here, so that nothing after it can lose the wait for finality.
     if (RECORDING) await saveRecording(recording)
     await wait(24_000)

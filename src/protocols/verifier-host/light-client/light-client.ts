@@ -7,7 +7,7 @@
 import { ResolutionError } from '../../resolution/records.js'
 import { withTimeout } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
-import { clockJump, correctedNow, heliosClockHeld, heliosClockLead, installHeliosClock, measureClockLead, readClocks, setHeliosClockLead } from './clock.js'
+import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, readClocks, setHeliosClockLead } from './clock.js'
 import type { ClockLead } from './clock.js'
 import { UNTRUSTED_REASON, certificateDates, wrongDateReason } from './cert-dates.js'
 import { checkMainnet, wrongChainText } from './chain-check.js'
@@ -136,7 +136,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const reach = firstBeaconReach(beacons, config, report)
   /** Whether the servers have said what the time is, so the age of a fallback's block is not judged by this computer's clock alone. */
   let timeKnown = false
-  const olderHead = new OlderHead(async () => timeKnown || await measureLead([...beacons.slice(1), ...config.executionRpcs]) !== undefined)
+  const olderHead = new OlderHead({ known: () => timeKnown, learn: async () => await measureLead([...beacons.slice(1), ...config.executionRpcs]) !== undefined })
   let confirming = false
   /** The execution servers' answers to a question about the time are short: one that comes says the network is there, so what it stops is what is long. */
   const confirmCut = (): void => {
@@ -156,7 +156,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     // Nothing the client waits for can arrive: a load that waits for it says why now.
     if (reach.allCut()) settle()
     else if (reach.mayBeCut()) confirmCut()
-  }, async (text, firstAnswered) => { await olderHead.served(text, firstAnswered) }, {
+  }, olderHead, {
     hedgeAfterMs: pace.beaconHedgeMs,
     heldBack: reach.heldBack,
     arrivedWhole: reach.arrivedWhole,
@@ -251,8 +251,8 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     consecutiveFailures = 0
     const at = Number(BigInt(head.timestamp)) * 1000
     const lead = heliosClockLead()
-    const older = heliosClockHeld(olderHead) ? { olderHeadMinutes: Math.max(1, Math.round((correctedNow() - at) / 60_000)) } : {}
-    setState({ state: 'synced', block: Number(BigInt(head.number)), at, ...older, ...(lead !== 0 && { clockLeadMs: lead, ...(leadBroad && { clockLeadBroad: true as const }) }) })
+    const older = olderHead.minutesAt(at)
+    setState({ state: 'synced', block: Number(BigInt(head.number)), at, ...(older !== undefined && { olderHeadMinutes: older }), ...(lead !== 0 && { clockLeadMs: lead, ...(leadBroad && { clockLeadBroad: true as const }) }) })
     // Wakes a request waiting in `provider.request` the moment a refresh
     // recovers from a downgrade, instead of after its full SYNC_WAIT_MS.
     settle()
@@ -347,7 +347,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const run = async (attempt: number): Promise<void> => {
     problems.clear()
     noMainnet = false
-    olderHead.release()
+    olderHead.start()
     setState({ state: 'syncing', since: Date.now() })
     try {
       await checkChain()
@@ -414,7 +414,6 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const begin = (): void => {
     if (begun) return
     begun = true
-    reach.tryAgain(fetch) // orivon:floating-ok -- it catches its own failure
     void run(0)
   }
   if (pace.startAfterMs <= 0) begin()

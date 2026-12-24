@@ -174,19 +174,21 @@ export interface ClockHold {
   readonly until: number
 }
 
-/** Whoever follows the chain: the host has one Helios clock, and a light client for the direct route and one for each tunnel route. */
-const ONLY: object = {}
+/** `owner` is whoever follows the chain: the host has one Helios clock, and a light client for the direct route and one for each tunnel route. */
 let hold: ClockHold & { readonly owner: object } | undefined
-/** Until when each owner counts as following the chain by Helios's own rule. */
+/** Until when each owner needs the true time: it follows the chain by Helios's own rule, or is starting. */
 const current = new Map<object, number>()
 
 /**
  * Holds Helios's clock, and only Helios's, at `at`; `undefined` lets go of the caller's own hold. It never tells a time later
- * than the true one, and lets itself go at `until`.
+ * than the true one, and lets itself go at `until`. An owner that holds no longer needs the true time, so it stands in no
+ * other's way.
  */
-export function holdHeliosClock (next: ClockHold | undefined, owner: object = ONLY): void {
-  if (next !== undefined) hold = { ...next, owner }
-  else if (hold?.owner === owner) hold = undefined
+export function holdHeliosClock (next: ClockHold | undefined, owner: object): void {
+  if (next !== undefined) {
+    hold = { ...next, owner }
+    current.delete(owner)
+  } else if (hold?.owner === owner) hold = undefined
 }
 
 /** `owner` was just given an answer Helios is to judge at the true time, until `until`: another's hold does not apply meanwhile. */
@@ -206,9 +208,10 @@ function heliosTime (real: number): number {
   return hold !== undefined && chain < hold.until && !wantedByAnother(hold.owner, chain) ? Math.min(chain, hold.at) : chain
 }
 
-/** Whether Helios is being told a time earlier than the chain's, by `owner`'s hold where one is named. */
-export function heliosClockHeld (owner?: object): boolean {
-  return (owner === undefined || hold?.owner === owner) && heliosTime(trueNow()) !== correctedNow()
+/** Whether Helios is being told a time earlier than the chain's. */
+export function heliosClockHeld (): boolean {
+  const real = trueNow()
+  return heliosTime(real) !== real + lead
 }
 
 /** This computer's time with the lead added where one is known: what IPNS records are judged by. */

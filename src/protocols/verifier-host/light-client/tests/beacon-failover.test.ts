@@ -26,7 +26,7 @@ function servers (answers: Record<string, Answer>): { fetch: (url: string, init?
     fetch: async (url, init) => {
       asked.push(url)
       const answer = answers[url]
-      if (answer === undefined) throw new Error(`connect ECONNREFUSED ${url}`)
+      if (answer === undefined) throw Object.assign(new Error(`connect ECONNREFUSED ${url}`), { code: 'ECONNREFUSED' })
       return await answer(init)
     }
   }
@@ -71,7 +71,7 @@ describe('failoverBeacon', () => {
   ])('asks the next server when the first %s', async (_why, first) => {
     const s = servers({ ...(first !== undefined && { [atA]: first }), [atB]: json() })
     expect((await ask(s.fetch)).status).toBe(200)
-    expect(s.asked).toEqual([atA, atB])
+    expect(s.asked.filter((url) => url.endsWith(PATH))).toEqual([atA, atB])
   })
 
   it('asks the next server when the first gives an old finality update, and takes a recent one', async () => {
@@ -92,7 +92,7 @@ describe('failoverBeacon', () => {
   const update = `${A}/eth/v1/beacon/light_client/finality_update`
   const updateB = 'https://b.beacon/prefix/eth/v1/beacon/light_client/finality_update'
   const askFinality = async (list: ReturnType<typeof servers>, heard?: (firstAnswered: boolean) => void): Promise<Response> =>
-    await failoverBeacon([A, B], NAME, list.fetch, SILENCE_MS, undefined, undefined, async (_text, firstAnswered) => { heard?.(firstAnswered) })(`${NAME}/eth/v1/beacon/light_client/finality_update`, { method: 'GET' })
+    await failoverBeacon([A, B], NAME, list.fetch, SILENCE_MS, undefined, undefined, { served: async (_text, firstAnswered) => { heard?.(firstAnswered) }, updates: () => {}, blockAsked: () => {} })(`${NAME}/eth/v1/beacon/light_client/finality_update`, { method: 'GET' })
 
   it.each([['ahead', -3_600_000], ['behind', 3_600_000]])('judges the age of an update by the chain\'s time, on a computer an hour %s', async (_which, lead) => {
     atOneInstant()
@@ -308,7 +308,8 @@ describe('failoverBeacon, a server that has sent nothing', () => {
     await get(beacon)
     expect(Date.now() - began).toBeLessThan(BOUND_MS)
     await get(beacon)
-    expect(s.asked).toEqual([atA, atB, atB])
+    // Beside them the silent one is asked by itself, for something small.
+    expect(s.asked.filter((url) => url.endsWith(PATH))).toEqual([atA, atB, atB])
     expect(heard).toContainEqual([A, 'did not answer in time'])
   })
 
@@ -360,6 +361,13 @@ describe('failoverBeacon, a server that has sent nothing', () => {
   it('asks a server held back after the others', async () => {
     const s = servers({ [atA]: json(), [atB]: json() })
     await get(hedged(s.fetch, { heldBack: (server) => server === A }))
-    expect(s.asked).toEqual([atB])
+    expect(s.asked.filter((url) => url.endsWith(PATH))).toEqual([atB])
+  })
+
+  it('tries one held back by itself, so that it is heard as soon as it answers', async () => {
+    const s = servers({ [atB]: json(), [`${A}/eth/v1/beacon/light_client/finality_update`]: json() })
+    const heard: Array<[string, string | undefined]> = []
+    await get(hedged(s.fetch, { heldBack: (server) => server === A }, heard))
+    expect(heard).toContainEqual([A, undefined])
   })
 })
