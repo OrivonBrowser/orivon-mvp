@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import type { watch as fsWatch } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -51,6 +52,22 @@ const hearAll = async (from: BrokerFolderWatch, ...paths: string[]): Promise<Map
   await hear(from, (heard) => paths.every((path) => heard.has(path)))
 
 describe('DirectoryHandle.watch', () => {
+  it('ends when Windows names the watched folder by its full path, which it repeats until the watch closes', async () => {
+    let say: (type: string, name: string) => void = () => {}
+    let closed = 0
+    const system = ((_path: string, _options: unknown, listener: typeof say) => {
+      say = listener
+      return { on: () => {}, close: () => { closed += 1 } }
+    }) as unknown as typeof fsWatch
+    const watching = await watch(true, folder, createFolderWatches(createFolderWatcher('win32', system), Date.now))
+    say('rename', 'a.txt')
+    say('rename', `\\\\?\\C:\\picked`)
+    say('rename', `\\\\?\\C:\\picked`)
+    const heard = await hear(watching, (_heard, news) => news.done)
+    expect([...heard]).toEqual([['a.txt', 'entry'], ['.', 'entry']])
+    expect(closed).toBe(1)
+  })
+
   it('hears a file made, written, renamed and removed by another program', async () => {
     const watching = await watch()
     execFileSync(process.execPath, ['-e', 'require("node:fs").writeFileSync(process.argv[1], "1")', join(folder, 'a.txt')])
