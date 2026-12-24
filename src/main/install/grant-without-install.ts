@@ -120,27 +120,33 @@ export function widensHeldGrants (held: PatternSet, declared: PatternSet): boole
   return widensAuthority(held, heldKindsOnly)
 }
 
+/** A manifest section with a limit the broker reads from the registered manifest and no grant shows, and the capabilities that use it. */
+type LimitSection = 'id' | 'fs' | 'net'
+const LIMIT_USERS: Readonly<Record<LimitSection, readonly CapabilityKind[]>> = { id: ['id'], fs: ['fs'], net: NET_CAPABILITY_KINDS }
+const LIMIT_SECTIONS = Object.keys(LIMIT_USERS) as readonly LimitSection[]
+
 /** The parts of `manifest` that say what `kind` reaches, as one text: its patterns and the limit no pattern shows. */
 function declarationOf (manifest: Manifest, kind: CapabilityKind): string {
   const { capabilities } = manifest
-  const limit = kind === 'id' ? capabilities.id?.curves : kind === 'fs' ? capabilities.fs?.quotaBytes : NET_CAPABILITY_KINDS.includes(kind) ? capabilities.net?.concurrentSockets : undefined
-  return JSON.stringify([[...patternSetFromCapabilities(capabilities)[kind] ?? []].sort(), limit ?? null])
+  const limits = { id: capabilities.id?.curves, fs: capabilities.fs?.quotaBytes, net: capabilities.net?.concurrentSockets }
+  const section = LIMIT_SECTIONS.find((name) => LIMIT_USERS[name].includes(kind))
+  return JSON.stringify([[...patternSetFromCapabilities(capabilities)[kind] ?? []].sort(), (section === undefined ? undefined : limits[section]) ?? null])
 }
 
-/** `manifest` with the limits of `previous` for `kinds`: what the origin may do of them stays as it was. */
-function keepingLimits (manifest: Manifest, previous: Capabilities, kinds: readonly CapabilityKind[]): Manifest {
+/** `manifest` with the limits of `previous` in `sections`, also where it no longer has the section: an absent quota or socket count is a larger one. */
+function keepingLimits (manifest: Manifest, previous: Capabilities, sections: readonly LimitSection[]): Manifest {
   const { id, fs, net: network, ...rest } = manifest.capabilities
-  const keptId = kinds.includes('id') ? previous.id : id
-  const keptFs = kinds.includes('fs') ? previous.fs : fs
+  const keptId = sections.includes('id') ? previous.id : id
+  const keptFs = sections.includes('fs') ? previous.fs : fs
   const { concurrentSockets, ...reach } = network ?? {}
-  const sockets = kinds.some((kind) => NET_CAPABILITY_KINDS.includes(kind)) ? previous.net?.concurrentSockets : concurrentSockets
+  const sockets = sections.includes('net') ? previous.net?.concurrentSockets : concurrentSockets
   return {
     ...manifest,
     capabilities: {
       ...rest,
       ...(keptId === undefined ? {} : { id: keptId }),
       ...(keptFs === undefined ? {} : { fs: keptFs }),
-      ...(network === undefined ? {} : { net: { ...reach, ...(sockets === undefined ? {} : { concurrentSockets: sockets }) } })
+      ...(network === undefined && sockets === undefined ? {} : { net: { ...reach, ...(sockets === undefined ? {} : { concurrentSockets: sockets }) } })
     }
   }
 }
@@ -148,10 +154,20 @@ function keepingLimits (manifest: Manifest, previous: Capabilities, kinds: reado
 interface Reread {
   /** What the origin was registered with until now. */
   readonly previous: Capabilities
-  /** The capabilities it holds that the manifest now asks more of, and the person has not said no to as they are declared now. */
+  /** The capabilities it holds, declared or not: a grant outlives its line in the manifest. */
+  readonly held: readonly CapabilityKind[]
+  /** The ones the manifest now asks more of, and the person has not said no to as they are declared now. */
   readonly widened: readonly CapabilityKind[]
-  /** The ones the person has said no to as they are declared now: not asked about, and left as they were. */
-  readonly refused: readonly CapabilityKind[]
+  /** The sections whose limit the manifest now raises for a capability that is held, or was refused as it is declared now. */
+  readonly raised: readonly LimitSection[]
+}
+
+/** What of `raised` stays as it was once the person allowed `accepted`: a limit is one for all that use it, so it rises only when every held one was allowed more. */
+function stillKept ({ held, raised }: Reread, accepted: readonly CapabilityKind[]): readonly LimitSection[] {
+  return raised.filter((section) => {
+    const uses = (kind: CapabilityKind): boolean => LIMIT_USERS[section].includes(kind)
+    return !accepted.some(uses) || !held.filter(uses).every((kind) => accepted.includes(kind))
+  })
 }
 
 /**
@@ -159,8 +175,10 @@ interface Reread {
  * manifest now declares it differently, so the question about it is asked again; one declared as it was stays refused.
  */
 async function rereadOf (broker: Broker, origin: string, manifest: Manifest, said: Refusals): Promise<Reread> {
-  const declared = patternSetFromCapabilities(manifest.capabilities)
-  const held = patternSetFromGrants(await broker.app.grants(origin))
+  const { capabilities } = manifest
+  const declared = patternSetFromCapabilities(capabilities)
+  const grants = patternSetFromGrants(await broker.app.grants(origin))
+  const held = Object.keys(grants) as CapabilityKind[]
   const previous = await broker.app.manifest(origin).then((registered): Capabilities => registered.capabilities, (): Capabilities => ({}))
   const differs = (kind: CapabilityKind): boolean => said.get(kind) !== declarationOf(manifest, kind)
 
@@ -172,17 +190,20 @@ async function rereadOf (broker: Broker, origin: string, manifest: Manifest, sai
     if (still.length > 0) await broker.recordDeclinedConsent(origin, still)
   }
 
-  const heldKinds = (Object.keys(held) as CapabilityKind[]).filter((kind) => Object.hasOwn(declared, kind))
-  // `covers()` sees no curve, quota or socket count, so a rise of one is looked for apart, in the kinds it belongs to.
-  const raises = (kind: CapabilityKind): boolean => {
-    const from = (field: boolean): Capabilities => field ? previous : manifest.capabilities
-    const earlier: InvisibleLimitFields = { id: from(kind === 'id').id, fs: from(kind === 'fs').fs, net: from(NET_CAPABILITY_KINDS.includes(kind)).net }
-    return widensInvisibleLimits(earlier, manifest.capabilities)
-  }
-  const widened = heldKinds.filter((kind) => widensHeldGrants(held, { [kind]: declared[kind] }) || raises(kind))
+  // `covers()` sees no curve, quota or socket count, so a rise of one is looked for apart. A refused one is kept low too: switched on later, it is what was refused.
+  const bound = [...held, ...still.filter((kind) => Object.hasOwn(declared, kind) && !differs(kind))]
+  const raised = LIMIT_SECTIONS.filter((section) => {
+    const earlier: InvisibleLimitFields = { id: capabilities.id, fs: capabilities.fs, net: capabilities.net, [section]: previous[section] }
+    return bound.some((kind) => LIMIT_USERS[section].includes(kind)) && widensInvisibleLimits(earlier, capabilities)
+  })
+  const open = held.filter((kind) => Object.hasOwn(declared, kind) && differs(kind))
+  // A rise no answer could allow is not asked about: the same question would come back after every yes.
+  const askable = raised.filter((section) => !stillKept({ previous, held, widened: [], raised: [section] }, open).includes(section))
+  const uses = (kind: CapabilityKind, sections: readonly LimitSection[]): boolean => sections.some((section) => LIMIT_USERS[section].includes(kind))
+  const wider = (kind: CapabilityKind): boolean => widensHeldGrants(grants, { [kind]: declared[kind] })
   // A grant that covers what is declared leaves no refusal standing: one the person switches off later is a new no.
-  for (const kind of heldKinds) if (!widened.includes(kind)) said.delete(kind)
-  return { previous, widened: widened.filter(differs), refused: widened.filter((kind) => !differs(kind)) }
+  for (const kind of held) if (Object.hasOwn(declared, kind) && !wider(kind) && !uses(kind, raised)) said.delete(kind)
+  return { previous, held, widened: open.filter((kind) => wider(kind) || uses(kind, askable)), raised }
 }
 
 /**
@@ -227,7 +248,7 @@ export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin
   const alreadyRegistered = deps.broker.app.isRegisteredSync(origin)
   const said = deps.answers.of(origin)
   if (!alreadyRegistered) said.clear()
-  const reread: Reread = alreadyRegistered ? await rereadOf(deps.broker, origin, manifest, said) : { previous: {}, widened: [], refused: [] }
+  const reread: Reread = alreadyRegistered ? await rereadOf(deps.broker, origin, manifest, said) : { previous: {}, held: [], widened: [], raised: [] }
   // From the moment the origin is registered the tab counts as the app's, so a
   // page that moved on while the question was open would be rebuilt as the
   // app before the person had answered, and the answer would go nowhere.
@@ -235,13 +256,13 @@ export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin
   let outcome: InstallConsentOutcome
   try {
     // A limit the broker reads from the manifest and no grant shows (`widensInvisibleLimits`) stays as it was until the person has said yes to more.
-    await deps.broker.registerApp(origin, keepingLimits(manifest, reread.previous, [...reread.widened, ...reread.refused]))
+    await deps.broker.registerApp(origin, keepingLimits(manifest, reread.previous, reread.raised))
     outcome = await requestInstallConsent(deps.broker, deps.consent, origin, manifest, caller, {
       widened: reread.widened,
       answered: async (accepted) => {
-        const refused = reread.widened.filter((kind) => !accepted.includes(kind))
-        for (const kind of refused) said.set(kind, declarationOf(manifest, kind))
-        if (refused.length < reread.widened.length) await deps.broker.registerApp(origin, keepingLimits(manifest, reread.previous, [...refused, ...reread.refused]))
+        for (const kind of reread.widened) if (!accepted.includes(kind)) said.set(kind, declarationOf(manifest, kind))
+        const kept = stillKept(reread, accepted)
+        if (kept.length < reread.raised.length) await deps.broker.registerApp(origin, keepingLimits(manifest, reread.previous, kept))
       }
     })
     for (const kind of await deps.broker.declinedCapabilitiesFor(origin) ?? []) if (!said.has(kind)) said.set(kind, declarationOf(manifest, kind))

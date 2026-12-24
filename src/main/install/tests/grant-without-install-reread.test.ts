@@ -129,4 +129,55 @@ describe('a limit no pattern shows', () => {
     expect((await declared()).fs).toEqual({ quotaBytes: 1024 })
     expect(await held()).toEqual({ 'https.connect': ['*:443'], fs: [] })
   })
+
+  it('keeps the limit of a permission the page holds and its manifest no longer names, and asks when it is named with more', async () => {
+    const quota = page()
+    await quota.load({ fs: { quotaBytes: 1024 } })
+    expect((await quota.load({})).asked).toEqual([])
+    expect((await quota.declared()).fs, 'no quota would be no bound').toEqual({ quotaBytes: 1024 })
+    expect((await quota.load({ fs: { quotaBytes: 4096 } }, () => [])).asked).toEqual([['fs']])
+    expect((await quota.declared()).fs).toEqual({ quotaBytes: 1024 })
+
+    const count = page()
+    await count.load(sockets(10))
+    for (const capabilities of [{}, { net: { concurrentSockets: 512 } }]) {
+      expect((await count.load(capabilities)).asked).toEqual([])
+      expect((await count.declared()).net).toEqual({ concurrentSockets: 10 })
+    }
+  })
+
+  it('does not raise the socket count of a held permission through a question about another one', async () => {
+    const other: Capabilities = { net: { udp: { send: ['b.example.com:9'] }, concurrentSockets: 512 } }
+    for (const answer of [() => [], () => ['udp.send'], () => null] satisfies Answer[]) {
+      const { load, declared } = page()
+      await load(sockets(10))
+      expect((await load(other, answer)).asked).toEqual([['udp.send']])
+      expect((await declared()).net?.concurrentSockets).toBe(10)
+    }
+  })
+
+  it('asks once, and does not come back at the next load, when one network permission is allowed and another refused', async () => {
+    const { load, declared, held } = page()
+    await load(sockets(10))
+    const both: Capabilities = { net: { https: { connect: ['a.example.com:443'] }, tcp: { connect: ['a.example.com:80'] }, concurrentSockets: 128 } }
+    expect((await load(both, () => ['tcp.connect'])).asked).toEqual([['tcp.connect', 'https.connect']])
+    expect(await held()).toEqual({ 'https.connect': ['a.example.com:443'], 'tcp.connect': ['a.example.com:80'] })
+    const again = await load(both)
+    expect(again.asked).toEqual([])
+    expect(again.result).not.toHaveProperty('allowedMore')
+    expect((await declared()).net?.concurrentSockets).toBe(10)
+    const more = { net: { ...both.net, concurrentSockets: 200 } }
+    expect((await load(more)).asked).toEqual([['tcp.connect', 'https.connect']])
+    expect((await declared()).net?.concurrentSockets).toBe(200)
+  })
+
+  it.each(cases)('keeps %s refused when the permission is switched off and on again', async (_name, kind, before, after) => {
+    const { broker, load, declared } = page()
+    await load(before)
+    await load(after, () => [])
+    for (const grant of await broker.app.grants(ORIGIN)) await broker.revoke(ORIGIN, grant.id)
+    await broker.recordDeclinedConsent(ORIGIN, [kind])
+    expect((await load(after)).asked).toEqual([])
+    expect(await declared()).toEqual(before)
+  })
 })

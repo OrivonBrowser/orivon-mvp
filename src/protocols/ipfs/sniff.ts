@@ -1,8 +1,8 @@
 // The one place a served type comes from the bytes: a root that is itself a
 // file has no name to take an extension from. The signatures are those of the
 // WHATWG MIME Sniffing standard, kept to HTML and to what Chromium shows by
-// itself; bytes that hold nothing binary are plain text, as that standard says,
-// and nothing else is guessed.
+// itself; bytes that hold nothing binary, or open with a UTF-16 byte order mark,
+// are plain text, as that standard says, and nothing else is guessed.
 
 const SIGNATURES = [
   '<!DOCTYPE HTML', '<HTML', '<HEAD', '<SCRIPT', '<IFRAME', '<H1', '<DIV', '<FONT', '<TABLE', '<A', '<STYLE',
@@ -104,5 +104,7 @@ export function sniffRootType (bytes: Uint8Array): string | undefined {
   if (shown !== undefined) return shown.type
   if (isMp4(bytes)) return 'video/mp4'
   if (isWebm(bytes)) return 'video/webm'
+  // UTF-16 text is half zero bytes: its byte order mark says it is text, as the standard has it.
+  if (holds(bytes, 0, '\xff\xfe') || holds(bytes, 0, '\xfe\xff')) return 'text/plain; charset=utf-8'
   return bytes.some(isBinary) ? undefined : 'text/plain; charset=utf-8'
 }

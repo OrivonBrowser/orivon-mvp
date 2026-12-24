@@ -71,6 +71,12 @@ describe('sniffRootType', () => {
     }
   })
 
+  it('types UTF-16 text as plain text by its byte order mark, though half its bytes are zero', () => {
+    expect(sniffRootType(latin1('\xff\xfeh\x00i\x00'))).toBe('text/plain; charset=utf-8')
+    expect(sniffRootType(latin1('\xfe\xff\x00h\x00i'))).toBe('text/plain; charset=utf-8')
+    expect(sniffRootType(latin1('h\x00i\x00'))).toBeUndefined()
+  })
+
   it('guesses nothing for bytes no text holds', () => {
     for (const bytes of ['\x00\x00\x00\x00', 'words\x00', 'PK\x03\x04', '\x7fELF\x02\x01\x01', '\x1f\x8b\x08', '\x00asm']) {
       expect(sniffRootType(latin1(bytes)), bytes).toBeUndefined()
