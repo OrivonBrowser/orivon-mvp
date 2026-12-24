@@ -96,6 +96,27 @@ describe('OlderHead', () => {
     expect(asked).toBe(1)
   })
 
+  it('holds for a recent update as soon as the servers have told the time, not at the next poll', async () => {
+    let tell: (known: boolean) => void = () => {}
+    const head = new OlderHead({ known: () => false, learn: async () => await new Promise<boolean>((resolve) => { tell = resolve }) })
+    await head.served(update(60_000), false)
+    expect(heliosClockHeld()).toBe(false)
+    tell(true)
+    await vi.advanceTimersByTimeAsync(0)
+    vi.setSystemTime(NOW + 10_000)
+    expect(heliosNow()).toBe(NOW - 60_000 + 12_000)
+  })
+
+  it.each([['the first server answered meanwhile', true], ['they cannot tell it', false]])('holds nothing for a recent update when %s', async (_why, told) => {
+    let tell: (known: boolean) => void = () => {}
+    const head = new OlderHead({ known: () => false, learn: async () => await new Promise<boolean>((resolve) => { tell = resolve }) })
+    await head.served(update(60_000), false)
+    if (told) await head.served(update(24_000), true)
+    tell(told)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(heliosClockHeld()).toBe(false)
+  })
+
   it('says how old the block read is only once it is older than Helios allows by itself', async () => {
     const head = new OlderHead(known)
     await head.served(update(24_000), false)

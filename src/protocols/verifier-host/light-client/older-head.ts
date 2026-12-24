@@ -109,18 +109,26 @@ export class OlderHead {
     this.note(times)
     // While the first server answers, however old, Helios's own rule judges it.
     if (firstAnswered) { this.follow(); return }
-    // Helios takes a young block by the true time as well, so the answer is not kept waiting for the servers to tell it.
+    // Helios takes a young block by the true time as well, so the answer is not kept waiting for the servers to tell it: the hold comes when they have.
     if (this.fresh(times) && !this.time.known()) {
-      void this.time.learn() // orivon:floating-ok -- it never rejects
       this.follow()
+      const turn = this.turn
+      // orivon:floating-ok -- `learn` never rejects
+      void this.time.learn().then((known) => { if (known && turn === this.turn) this.take(times) })
       return
     }
     const turn = this.turn
     const known = this.time.known() || await this.time.learn()
     if (turn !== this.turn) return
+    if (known) this.take(times)
+    else this.release()
+  }
+
+  /** Holds the clock for `times`, the servers having told the time, or refuses a block past the limit. */
+  private take (times: FinalityTimes): void {
     this.note(times)
     const newest = this.newest
-    if (!known || newest === undefined) { this.release(); return }
+    if (newest === undefined) { this.release(); return }
     const now = correctedNow()
     if (now - newest.attestedAt > MAX_HEAD_AGE_MS) {
       this.release()
