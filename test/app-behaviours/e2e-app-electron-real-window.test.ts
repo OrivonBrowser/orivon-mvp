@@ -11,6 +11,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Manifest } from '../../src/contracts/index.js'
 import { serveApp } from '../node-runtime/pinned-app.js'
+import { bindingOf, keyCodeOf, modifiersOf } from '../support/key-bindings.js'
 import { closeElectron, assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { answerAndRead, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -297,10 +298,10 @@ it('[app:electron-second-window-reload-is-no-close] the page\'s reload says no c
   expect([await said('close'), await windowCount()]).toEqual([0, before])
 
   await types(child, 'kept')
-  await shell.evaluate(({ webContents }, url) => {
+  await shell.evaluate(({ webContents }, { url, keyCode, modifiers }) => {
     const contents = webContents.getAllWebContents().find((each) => each.getURL() === url)
-    for (const type of ['keyDown', 'keyUp'] as const) contents?.sendInputEvent({ type, keyCode: 'R', modifiers: ['control'] })
-  }, CHILD)
+    for (const type of ['keyDown', 'keyUp'] as const) contents?.sendInputEvent({ type, keyCode, modifiers })
+  }, { url: CHILD, keyCode: keyCodeOf(bindingOf('nav.reload')), modifiers: modifiersOf(bindingOf('nav.reload')) })
   expect((await answerAndRead(shell, 'Stay')).message).toBe('Leave this page?')
   expect([await said('close'), await windowCount(), await typed(child)]).toEqual([1, before, 'kept'])
   await el('release')
