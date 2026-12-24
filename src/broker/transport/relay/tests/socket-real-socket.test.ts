@@ -75,7 +75,8 @@ describe('createSocketRelay against a real local TCP server', () => {
 
 // What the OTHER side of a connection sees, through the real handle table: a cut is an RST (contracts/handles.ts's close
 // table), and only an RST tells a peer that the connection broke rather than ended. Nothing is pending in either
-// direction, since unread or unsent bytes make the system send an RST whatever the broker does.
+// direction: bytes the broker has not read make the system send an RST whatever the broker does, and libuv reports an RST
+// that finds bytes the peer has not read as an ordinary end.
 describe('a connection that is cut, as its peer sees it', () => {
   const ORIGIN = 'https://app.example'
   const GRANT = 'grant-1'
@@ -90,7 +91,7 @@ describe('a connection that is cut, as its peer sees it', () => {
       closing.push(() => { socket.destroy() })
       socket.on('end', () => { seen('an ordinary end') })
       socket.on('error', (error: NodeJS.ErrnoException) => { seen(String(error.code)) })
-      socket.resume()
+      socket.on('data', (chunk) => { socket.write(chunk) })
     }
     const server = secure ? createTlsServer({ cert, key }, onPeer) : createServer(onPeer)
     closing.push(() => { server.close() })
@@ -116,7 +117,9 @@ describe('a connection that is cut, as its peer sees it', () => {
     const port = fakePort()
     createSocketRelay({ origin: ORIGIN, socket, port, registry: createPortRegistry<RegisteredSocket>(), readWindowBytes: 1_024, writeWindowBytes: 1_024 })
     port.emit({ kind: 'write', handleId: id, chunk: new Uint8Array([1]) })
-    await vi.waitFor(() => { expect(port.sent).toContainEqual(expect.objectContaining({ kind: 'write-ack', bytesAccepted: 1 })) })
+    // The byte's way there and back: a secure peer that is still writing its session tickets when the RST comes loses the
+    // error to that write, and then reads an ordinary end.
+    await vi.waitFor(() => { expect(port.sent).toContainEqual(expect.objectContaining({ kind: 'data' })) })
     return { table, port, id, seen: saw }
   }
 
