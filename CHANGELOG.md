@@ -18,6 +18,7 @@ now do and which ports to recheck. CI requires a line here for a row of that pag
 public surface of `src/contracts/` (named `contracts/<file>`).
 
 - **`orivon-shim`** 0.10.0: the Node shim's package on npm is named `orivon-shim`; `@orivon/shim` ends at 0.9.0. An app that bundles it installs `orivon-shim` and writes that name in its imports and its build. Recheck: every port that bundles the shim.
+- **`node-net-local-socket-server-on-page`**: reworded, for the package's new name only. Apps change nothing. Recheck: none.
 
 ## [0.1.2] - 2026-12-24
 
