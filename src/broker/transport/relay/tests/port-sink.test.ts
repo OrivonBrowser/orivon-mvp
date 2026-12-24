@@ -362,7 +362,7 @@ describe('createPortSink -- a rejected writer.close()', () => {
 })
 
 describe('createPortSink -- write-abort (RST)', () => {
-  it('aborts the writer, fires onAbort (never onSinkFailed) with a reset write-failed, and discards further writes', async () => {
+  it('fires onAbort (never onSinkFailed) with a reset write-failed, leaves the writer to it, and discards further writes', async () => {
     const { writable, abortReasons } = controllableWritable()
     const send = vi.fn()
     const onSinkFailed = vi.fn()
@@ -378,10 +378,21 @@ describe('createPortSink -- write-abort (RST)', () => {
     expect(onAbort).toHaveBeenCalledOnce()
     expect(failures(send)).toEqual([{ kind: 'write-failed', handleId: HANDLE, code: 'reset' }])
     await tick()
-    expect(abortReasons).toHaveLength(1)
+    // Aborting it too would end a secure connection in order before the reset (./socket-real-socket.test.ts).
+    expect(abortReasons).toEqual([])
 
     sink.handleWrite({ kind: 'write', handleId: HANDLE, chunk: chunk(4) })
     expect(onAbort).toHaveBeenCalledTimes(1) // the refused write did not re-fire it
+  })
+
+  it('aborts the writer itself where nothing is wired to reset a socket', async () => {
+    const { writable, abortReasons } = controllableWritable()
+    const sink = createPortSink({ handleId: HANDLE, writable, send: vi.fn(), windowBytes: 1_000 })
+
+    sink.handleAbort({ kind: 'write-abort', handleId: HANDLE })
+    await tick()
+
+    expect(abortReasons).toHaveLength(1)
   })
 })
 

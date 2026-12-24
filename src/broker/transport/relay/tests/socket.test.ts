@@ -70,7 +70,7 @@ describe('createSocketRelay -- write side (new: routes write/write-end/write-abo
     expect(closed).toBe(true)
   })
 
-  it('write-abort reaches both the writer\'s abort() and socket.abort(), and frees the registry slot', async () => {
+  it('write-abort reaches socket.abort() alone, and frees the registry slot', async () => {
     const abortReasons: unknown[] = []
     const writable = new WritableStream<Uint8Array>({ abort (r) { abortReasons.push(r) } })
     const { socket, abortSpy } = fakeTcpSocket(new ReadableStream(), writable)
@@ -81,7 +81,8 @@ describe('createSocketRelay -- write side (new: routes write/write-end/write-abo
     port.emit({ kind: 'write-abort', handleId: 'handle-1' })
     await tick()
 
-    expect(abortReasons).toHaveLength(1)
+    // The writer is left to the reset, which ends the socket under it.
+    expect(abortReasons).toEqual([])
     // socket.abort() -- not socket.fail() -- is what reaches HandleTable.abort
     // in production, the path that produces a real RST rather than a plain
     // destroy (handles.ts).

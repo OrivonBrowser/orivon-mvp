@@ -119,7 +119,7 @@ describe('per-origin limits (T11, T11b)', () => {
 
     expect(thrown(() => openFor(t, APP)).code).toBe('limit')
     expect(t.counts(APP).files).toBe(LIMITS.undeclaredResources.openFiles)
-  })
+  }, 60_000) // A hundred thousand handles: under a second, and many on a slow machine.
 
   it('bounds an origin by its own allowance, asked at each open, and no other origin by it', () => {
     let allowance = 3
