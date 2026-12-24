@@ -18,7 +18,7 @@ it and its size) and the facts the page's `libraries` and `removeLibrary` comman
 
 `builtin-sqlite.ts` is the SQLite library Orivon ships: the pinned id, version and hash of the engine's `sqlite3.wasm`, and the
 registry row that says this build ships it. The hash is the one the shim's bundler plugin states in a port's declaration
-(`shimAssets()` of `@orivon/shim`, in [`src/shim/bundler/`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/bundler/README.md)), and its test fails when the engine package changes, so a new
+(`shimAssets()` of `orivon-shim`, in [`src/shim/bundler/`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/bundler/README.md)), and its test fails when the engine package changes, so a new
 engine release is a decision about every port's declaration and never a silent one.
 
 **What it depends on.** [`src/integrations/`](../../integrations/) (`library-ref.ts`, the reference that names a copy, and the type of a registry row),

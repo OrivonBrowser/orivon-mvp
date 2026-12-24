@@ -2,7 +2,7 @@
 // it is run again: over a store made again when the one there is damaged, and with none for this run when it cannot be used. The store also holds what sites asked to keep, so it is never deleted: a
 // damaged one is set aside, whole, and one that is only held or has no room is left as it is. While there is none, the page refuses to keep anything (`keep.ts`).
 
-import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import type { WasiFs } from 'orivon-shim/wasi/context.js'
 import { DATABASE_FILE } from './config.js'
 
 /** How long a store that is there but cannot be used is waited for before each further run: whoever holds it lets go in seconds. */

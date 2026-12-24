@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
 import type { Datagram, LookupAddress, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../../contracts/index.js'
 import { DNS_PORT, MAX_ACCEPTED, MAX_ANSWERS, MAX_LISTENERS, MAX_SOCKETS, NO_PEER_AFTER_MS, limitNet, resolversOnly, watchPeers } from '../node-net-policy.js'
 

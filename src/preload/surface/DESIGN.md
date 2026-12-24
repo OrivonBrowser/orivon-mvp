@@ -15,7 +15,7 @@ says, so a page that changed the list, or the budget, would only lose its own tr
 
 **`orivon.fetch` is built from the shared slot like the rest, and is the one member a surface may lack.** `installOrivon` makes it from
 `makeFetch`; the child host does not install that builder, so its `orivon.fetch` rejects `unavailable` before it reaches the bridge. A Worker
-never reaches this file: its client (`worker/orivon-client.ts` of `@orivon/shim`) rejects `unavailable` itself and sends nothing, as
+never reaches this file: its client (`worker/orivon-client.ts` of `orivon-shim`) rejects `unavailable` itself and sends nothing, as
 `orivon.pay` answers `unavailable` from a forked child. A page with no capability surface at all (`exposeFallback`) rejects `denied`.
 
 **The `Response` is built in the main world, from plain data.** `contextBridge` copies a `Response` as a dead object with no body, and the body's

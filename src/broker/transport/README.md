@@ -20,7 +20,7 @@ registry definitions. `dispatch/` and `relay/` do not import each other, and `re
 A `PortTransport` may bring its own `deliver`, which `dispatch/net.ts` uses in place of `deliverPort`: `deliverPort` names the frame's site, which is right for a page and wrong for an integration's host (its frame belongs to the site that offered it, and the host is not that site), so the host's own transport
 ([`src/main/integration-host/net-bridge.ts`](../../main/integration-host/net-bridge.ts)) checks that the frame is the host's main frame instead.
 
-**What it must never import.** `@orivon/shim`, [`src/loader/`](../../loader/),
+**What it must never import.** `orivon-shim`, [`src/loader/`](../../loader/),
 [`src/preload/`](../../preload/) or any renderer code. This directory is the trust boundary;
 importing something on the far side of it inverts the trust direction.
 

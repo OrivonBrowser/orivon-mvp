@@ -1,7 +1,7 @@
 // Bundled against the shim by ./e2e-use-worker.test.ts as the Web3site's /worker.js: a Worker with an `orivon` of the shape a
 // forked child or a thread gets, whose port the page serves. It asks `orivon.use` and calls a handle's functions on request and
 // answers each request with plain data, so the spec reads what a Worker saw.
-import { createOrivonClient } from '@orivon/shim/worker/orivon-client.js'
+import { createOrivonClient } from 'orivon-shim/worker/orivon-client.js'
 
 /** What the Worker saw of one handle: the names of its functions and the shape it was handed to it in. */
 export interface SeenHandle { readonly code: string, readonly functions: readonly string[], readonly frozen: boolean, readonly noPrototype: boolean, readonly thenable: boolean }

@@ -11,7 +11,7 @@ OUT_DIR=<an empty directory> sh integration-fixtures/component-logic/build.sh
 
 `build.sh` needs `RUSTUP_HOME` and `CARGO_HOME` (Rust with the `wasm32-wasip2` target) and `ORIVON_JCO_DIR` (the jco library, outside
 every repository). It writes `component-logic.wasm` and `component-logic.p2/` into `OUT_DIR`. The imports the host answers
-asynchronously are `ASYNC_IMPORTS` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim`, and its
+asynchronously are `ASYNC_IMPORTS` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `orivon-shim`, and its
 `reactorTranspileCommand` names the same command.
 
 The glue is then minified with esbuild (`esbuild.transform(glue, { minify: true, format: 'esm' })`), which keeps it under the size

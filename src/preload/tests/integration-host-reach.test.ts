@@ -31,7 +31,7 @@ function reaches (entry: string): { files: Set<string>, packages: Set<string> } 
   return { files, packages }
 }
 
-const shimOf = (entry: string): string[] => [...reaches(join(preload, entry)).packages].filter((name) => name.startsWith('@orivon/shim')).sort()
+const shimOf = (entry: string): string[] => [...reaches(join(preload, entry)).packages].filter((name) => name.startsWith('orivon-shim')).sort()
 
 describe('what the two preloads of an integration host carry', () => {
   it('a page host\'s preload reaches no part of the component runtime', () => {
@@ -40,6 +40,6 @@ describe('what the two preloads of an integration host carry', () => {
   })
 
   it('a component host\'s preload does, so the walk that cleared the page half sees it', () => {
-    expect(shimOf('integration-component-host.ts')).toContain('@orivon/shim/worker/launch.js')
+    expect(shimOf('integration-component-host.ts')).toContain('orivon-shim/worker/launch.js')
   })
 })

@@ -1,6 +1,6 @@
 // A site that ships a WebAssembly program for its Bare worker in `bare/` gets that worker from `bare-sidecar`, in the
 // page's own sandbox. The program here is a small stand-in for `bare.wasm` that the Node shim carries for its own tests
-// (src/shim/wasix/tests/fixtures/bare-worker.c of `@orivon/shim`): it does what the shim's start of a worker asks of a
+// (src/shim/wasix/tests/fixtures/bare-worker.c of `orivon-shim`): it does what the shim's start of a worker asks of a
 // program, so these rows prove the browser's side without building Bare. e2e-app-bare-worker.test.ts runs the real one.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ const BUNDLE = new TextEncoder().encode('the bundle')
 interface Run { readonly ipc: string, readonly output: string, readonly ended: string }
 
 function standIn (): Uint8Array {
-  const file = fileURLToPath(new URL('../../node_modules/@orivon/shim/src/shim/wasix/tests/fixtures/bare-worker.generated.json', import.meta.url))
+  const file = fileURLToPath(new URL('../../node_modules/orivon-shim/src/shim/wasix/tests/fixtures/bare-worker.generated.json', import.meta.url))
   const built = JSON.parse(readFileSync(file, 'utf8')) as { exceptions: string }
   return new Uint8Array(inflateRawSync(Buffer.from(built.exceptions, 'base64')))
 }

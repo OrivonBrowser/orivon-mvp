@@ -11,7 +11,7 @@ main: `setReachFoundNames` is given the judgement of main's found-domain record,
 [`../fetch/`](../fetch/) (the `verifier-origin.ts` exception, `fetch/budget.ts`'s type, `fetch/bounded.ts`'s pool) and
 [`../../main/route/found-names.ts`](../../main/route/found-names.ts) (`fetch.ts` and `resolve.ts` ask whether a name is under a found domain, and the words of the refusal), [`../../main/route/verifier-name-guard.ts`](../../main/route/verifier-name-guard.ts) (`fetch.ts` asks whether the session's proxy would carry a name the verifier serves before it fetches it) and [`../../main/route/own-read-decision.ts`](../../main/route/own-read-decision.ts) (and has the name's front decide it before the read is given its headers, so the read carries the own-read mark).
 
-**What it must never import.** `@orivon/shim`, as the parent README says. This is
+**What it must never import.** `orivon-shim`, as the parent README says. This is
 the one folder in this directory that imports `electron`, and all of it is tied to Electron.
 
 ## Design notes

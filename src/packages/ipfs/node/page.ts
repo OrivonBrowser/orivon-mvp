@@ -2,7 +2,7 @@
 // the grants its declaration asks for and on files it keeps in its own storage. It provides the read group (`get`, `stat`, and in `IPFS_0_3` the names that change, a block, the providers of a content id and
 // the signed record of a name) and the store group (`add`, `pin`, `unpin`, `pins` and the three steps of an import) of `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so. The component's routing is
 // the person's lookup-service switch as its own settings say it at each start, and the component is started again when the switch is turned while it runs (`routing-choice.ts`).
-import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
+import { socketNetOf } from 'orivon-shim/wasi-p2/addresses.js'
 import { featureOptions } from './protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
 import { NODE_API_PORT, NODE_ENDPOINT, STORAGE_WORKER_PATH } from './declaration.js'

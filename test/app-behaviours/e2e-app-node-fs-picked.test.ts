@@ -43,7 +43,7 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app, { open: [root] })
-  const shim = dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json'))
+  const shim = dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json'))
   const files = {
     '/index.html': new TextEncoder().encode(`<!doctype html><title>${TITLE}</title><body><button id="pick">pick</button><script src="/app.js"></script></body>`),
     '/app.js': await entry('./node-fs-picked-entry.ts', 'iife'),

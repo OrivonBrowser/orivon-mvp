@@ -529,7 +529,7 @@ that run through the browser's socket path, as `net` does for a page, and never 
 
 **Where the files sit.** A component's `module` is a `.wasm` file of the offering site's bundle, and the jco output that runs it sits
 beside it: for `logic/calc.wasm`, the glue is `logic/calc.p2/calc.js` and the core modules it compiles are in `logic/calc.p2/`. The
-output is made as `reactorTranspileCommand` in `wasi-p2/jco-output.ts` of `@orivon/shim` says (`jco transpile logic/calc.wasm --name calc -o calc.p2`, with the
+output is made as `reactorTranspileCommand` in `wasi-p2/jco-output.ts` of `orivon-shim` says (`jco transpile logic/calc.wasm --name calc -o calc.p2`, with the
 asynchronous imports and exports of the world named); a component that exports `background.run` names that export asynchronous too.
 `hash` is the SHA-256 of the module alone, so the output is held to the bundle's own tree: an install refuses a component whose
 module is not the file its declaration names, whose glue is not jco's output, lowers an import the host answers asynchronously as

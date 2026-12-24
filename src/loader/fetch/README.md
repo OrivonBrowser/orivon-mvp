@@ -14,7 +14,7 @@ request header, and the other headers shared with the verifier: the mark and run
 `undeclared-assets.ts` back, so the two folders depend on each other in both directions at this
 one seam.
 
-**What it must never import.** `@orivon/shim`, as the parent README says.
+**What it must never import.** `orivon-shim`, as the parent README says.
 
 ## Design notes
 

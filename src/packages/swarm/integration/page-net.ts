@@ -2,9 +2,9 @@
 // the package (public hosts, the declared loopback ports, the socket count). What the grants cannot say stays here, as the node's own rules: no more than 128 accepted connections, 4
 // listeners and 64 addresses to a lookup, and datagrams only to and from a public resolver's port 53, where the grants name the two resolvers the node asks (`SWARM_RESOLVERS`: no wildcard reaches that port).
 // `stop` ends the node: it closes what is open and makes every later call throw the host's termination, which unwinds the node at its next import.
-import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
-import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
-import { WasiTerminated } from '@orivon/shim/wasi/termination.js'
+import { socketNetOf } from 'orivon-shim/wasi-p2/addresses.js'
+import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
+import { WasiTerminated } from 'orivon-shim/wasi/termination.js'
 import type { Handle, OrivonNet } from '../../../contracts/index.js'
 import { NODE_NET_LIMITS, limitNet, resolversOnly, watchPeers } from '../../../protocols/local-node/node-net-policy.js'
 import type { NetLimits } from '../../../protocols/local-node/node-net-policy.js'

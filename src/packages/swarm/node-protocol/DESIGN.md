@@ -180,7 +180,7 @@ for 250, it spends that thread on connections that peers reset, and a first visi
 small sites open a few seconds sooner and an 8.9 MB file takes more than twice as long, since a Bee peer serves a light
 node only a few chunks a second on credit. A first start finds its bootnodes over UDP DNS, which
 the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 servers at once
-(`@orivon/shim`'s WASI host) and its first peer arrives three to eight seconds
+(`orivon-shim`'s WASI host) and its first peer arrives three to eight seconds
 after the start.
 
 **What a report says of the node.** The Swarm package's section of `orivon://report`, `packages.swarm`: [`../README.md`](../README.md).

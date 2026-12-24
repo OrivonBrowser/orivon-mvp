@@ -7,7 +7,7 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-clipboard-shell.test.ts
 import { fileURLToPath } from 'node:url'
-import { shimTsconfigRaw } from '@orivon/shim'
+import { shimTsconfigRaw } from 'orivon-shim'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -22,7 +22,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js
 import { ABSENCE_SETTLE_MS, delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 /** Whether the installed shim keeps what a page knows of the clipboard: what was last pasted or written on it. */
-const keepsClipboard = existsSync(join(dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json')), 'src/shim-electron/clipboard-mirror.ts'))
+const keepsClipboard = existsSync(join(dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json')), 'src/shim-electron/clipboard-mirror.ts'))
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const HTML = 'text/html; charset=utf-8'
 const JS = 'text/javascript'
@@ -30,7 +30,7 @@ const MAGNET = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=
 // A registered app's own policy admits no inline script: the page is a file, and the shim bundle comes second.
 const PAGE = '<!doctype html><title>clipboard</title><body><input id="field"><button id="go">go</button><script src="/shim.js"></script></body>'
 // What an app's bundler makes of `import { clipboard, shell } from 'electron'`, and a page that uses them.
-const SHIM_ENTRY = `import { clipboard, shell } from '@orivon/shim/electron/index.js'
+const SHIM_ENTRY = `import { clipboard, shell } from 'orivon-shim/electron/index.js'
 declare global { interface Window { __r: Record<string, unknown>, __next: () => void } }
 window.__r = {}
 window.__next = () => {}

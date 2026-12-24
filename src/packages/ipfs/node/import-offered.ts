@@ -5,7 +5,7 @@
 // yet is `waiting`, never `none`: `import-when-ready.ts` asks again, so the node is never started on empty storage beside an earlier node that is coming; and a carry that
 // `failed` leaves the node down in the same way, so that the next start asks again over empty storage and the identity and the pins are never orphaned by a fresh node.
 
-import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import type { WasiFs } from 'orivon-shim/wasi/context.js'
 import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, failedOf, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
 import { refusedBy } from '../../../integrations/offer-wait.js'

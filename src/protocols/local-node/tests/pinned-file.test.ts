@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
+import { tourFixture } from 'orivon-shim/wasi-p2/tests/support/component-fixture.js'
 import { PinMismatch, readPinned } from '../pinned-file.js'
 import { install } from './pinned-component.test-helpers.js'
 

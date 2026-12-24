@@ -3,7 +3,7 @@
 // `idleMs` with no connection open the component is stopped and every socket it opened closed, and the page goes on holding the port, so the next connection starts
 // it again. The port stays the page's while the node is away, which is what keeps another program from taking it between two starts.
 
-import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
 import type { Handle, TcpServer, TcpSocket } from '../../../contracts/index.js'
 import { limitNet } from '../../../protocols/local-node/node-net-policy.js'
 import type { NetLimits } from '../../../protocols/local-node/node-net-policy.js'

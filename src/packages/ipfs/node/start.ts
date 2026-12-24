@@ -1,10 +1,10 @@
 // Starts the IPFS node's component in the page: the arguments, the files and the network the component is handed, and the load. On the page's own files and the broker's sockets, with nothing
 // reached by a path of this computer, and every reason for failing said at once. The component runs on the page's own thread: its waits on a socket or a file suspend through JSPI.
 
-import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
-import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
-import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
-import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import { componentImports } from 'orivon-shim/wasi-p2/imports.js'
+import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
+import { InputStream, OutputStream } from 'orivon-shim/wasi-p2/io.js'
+import type { WasiFs } from 'orivon-shim/wasi/context.js'
 import { scrubbedOf } from '../../../protocols/local-node/secret-scrub.js'
 import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
 import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'

@@ -2,9 +2,9 @@
 // once the component's export has returned. A failure acknowledges nothing, so the browser keeps owing the stamps.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentLaunch } from '../../main/integration-host/component-launch.js'
-import { ERASE_MS } from '@orivon/shim/worker/integration-component-host.js'
-import type { ComponentWorker } from '@orivon/shim/worker/integration-component-host.js'
-import type { ComponentErasure, FromComponent, ToComponent } from '@orivon/shim/worker/integration-component-protocol.js'
+import { ERASE_MS } from 'orivon-shim/worker/integration-component-host.js'
+import type { ComponentWorker } from 'orivon-shim/worker/integration-component-host.js'
+import type { ComponentErasure, FromComponent, ToComponent } from 'orivon-shim/worker/integration-component-protocol.js'
 import { MAX_HANDED_STAMPS, clearUnsupportedLine, forgetUnsupportedLine } from '../component-forgetting.js'
 import { provideComponent } from '../integration-host-component.js'
 import { createHostRuntime } from '../integration-host-surface.js'

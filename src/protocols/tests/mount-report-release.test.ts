@@ -1,6 +1,6 @@
 // A mounted site outlives the load that mounted it, so it must not keep that load's progress alive.
 import { describe, expect, it } from 'vitest'
-import { collectGarbage } from '@orivon/shim/tests/support/collect-garbage.js'
+import { collectGarbage } from 'orivon-shim/tests/support/collect-garbage.js'
 import { buildSite } from '../../../test/apps/swarm-gateway/encode.mjs'
 import type { MountedSite } from '../resolution/providers.js'
 import type { StepReport } from '../resolution/progress.js'

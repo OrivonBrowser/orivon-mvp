@@ -1,10 +1,10 @@
 // Loads jco's output for a node from a source of already-checked bytes: the glue is imported and each core module compiled from those same bytes, the
 // glue with its debug log switched off (the one edit), so nothing can change between the check and the run. No file or hash of a platform is named
 // here, so a node that runs in a page loads from its own bundle through the same steps a node run as a process loads from a directory
-// (component.ts). Entered through the WASI host (@orivon/shim/wasi-p2/run.ts).
+// (component.ts). Entered through the WASI host (orivon-shim/wasi-p2/run.ts).
 
-import { isJcoOutput, instantiateComponent, nodeTranspileCommand, unmarkedNodeAsyncImports } from '@orivon/shim/wasi-p2/run.js'
-import type { GetCoreModule, Instantiate } from '@orivon/shim/wasi-p2/run.js'
+import { isJcoOutput, instantiateComponent, nodeTranspileCommand, unmarkedNodeAsyncImports } from 'orivon-shim/wasi-p2/run.js'
+import type { GetCoreModule, Instantiate } from 'orivon-shim/wasi-p2/run.js'
 
 export interface LoadedComponent {
   /** Runs the component to its end and resolves with its exit code. */

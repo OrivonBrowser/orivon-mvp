@@ -18,7 +18,7 @@ export const WEIGHTS = 'test/spec-weights.json'
 export const FULL = '@full'
 export const CORE = '@core'
 /** The Node shim, a package the app core runs: a change to its code arrives as a new version of it in package.json and the lockfile. */
-export const SHIM_PACKAGE = '@orivon/shim'
+export const SHIM_PACKAGE = 'orivon-shim'
 /** The files a new version of a dependency changes. */
 const DEPENDENCY_FILES = ['package.json', 'package-lock.json']
 const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']

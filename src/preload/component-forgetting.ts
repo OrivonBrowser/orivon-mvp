@@ -3,7 +3,7 @@
 // all of them (it has no `forgetting` or `clearing` export), one line of counts says so, for the report a person sends, however many retirements the browser sent together: a Clear is up to 64
 // messages and the clear, and writes one line. A stretch in which the component did not finish an erasure (it ran out of time, trapped, threw or could not start) writes its one line too, and
 // that line keeps what the same stretch left untold. The row of an integration that works shows no note of it. No Electron.
-import type { ComponentHost } from '@orivon/shim/worker/integration-component-host.js'
+import type { ComponentHost } from 'orivon-shim/worker/integration-component-host.js'
 
 /** The most stamps remembered as handed to the component: the oldest is let go of past it, and one let go of is not told to a component with no `clearing` export. */
 export const MAX_HANDED_STAMPS = 4096

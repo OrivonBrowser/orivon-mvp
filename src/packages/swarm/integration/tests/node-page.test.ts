@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Instantiate } from '@orivon/shim/wasi-p2/run.js'
-import { tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
+import type { Instantiate } from 'orivon-shim/wasi-p2/run.js'
+import { tourFixture } from 'orivon-shim/wasi-p2/tests/support/component-fixture.js'
 import type { LocalNodeState } from '../../../../protocols/local-node/protocol.js'
 import { SWARM_API_PORT } from '../declaration.js'
 import { keptInStorage, startSwarmNode } from '../node-page.js'

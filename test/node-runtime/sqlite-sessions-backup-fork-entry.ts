@@ -7,7 +7,7 @@
 // of the host, this file gives the same answers to every case but the ones the spec marks Orivon's (a second connection to an open
 // file with an earlier shim, a destination outside the app's files, and the number of times `progress` runs).
 
-import '@orivon/shim/sqlite/ready.js'
+import 'orivon-shim/sqlite/ready.js'
 import { mkdirSync, readFileSync, readdirSync } from 'fs'
 
 declare const require: (id: string) => unknown

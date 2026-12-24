@@ -45,7 +45,7 @@ repository). It writes `lib-hash.wasm`, `lib-hash.p2/`, `consumer.wasm` and `con
 - **`consumer`** is a logic component of the world `orivon:integration` that also imports `orivon:lib/hash@0.1.0`. It answers
   `LIBHASH_0_1@library-component.eth`: `digest` (the 32 bytes), `hex` (as 64 digits) and `twice` (the hash of the hash, as 64 digits), each by
   calling the library. It is transpiled as a logic component is (`reactorTranspileCommand` in
-  [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim` names the same command); the library import is not among
+  [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `orivon-shim` names the same command); the library import is not among
   the imports the host answers asynchronously, so it is called as a plain function.
 
 The glue is then minified with esbuild (`esbuild.transform(glue, { minify: true, format: 'esm' })`), which keeps the lines the host reads
