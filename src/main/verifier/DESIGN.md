@@ -118,3 +118,8 @@ own: each would fail as the last did, and the person's press on the button, a lo
 reads as missing and the log says so once ([`kept-json.ts`](kept-json.ts)). A salt that cannot be written is made for the run
 (`verifier-store.ts`), so what is kept under it is not found again. A file whose damage would hand back an id or a partition that a
 Delete ended (`site-ids.ts`, `code-partitions.ts`) is not treated this way: it stops what depends on it.
+
+**What would serve a typed address starts with the host.** [`warm-readers.ts`](warm-readers.ts), fed by [`warm-sources.ts`](warm-sources.ts), starts the hosts of the integrations behind what is typed: for an address of a claimed
+scheme, the integration that claims it; for a name, the first name resolver that is on for its group, the active provider of each code its declaration uses, and the reader of the first "Load sites from" row that is On, or of the first
+On row of the scheme the name was last shown under. It names no integration, starts none for a row on Ask or Off, none for a load that would leave by a tunnel and none that is failing, and asks for each at most once in ten seconds.
+Nothing typed is sent anywhere before Enter; what starts may connect to its own services, as an IPFS node does when its page is opened.

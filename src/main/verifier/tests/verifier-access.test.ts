@@ -45,6 +45,15 @@ describe('prewarmVerifier', () => {
     prewarmVerifier('example.com')
     expect(start).not.toHaveBeenCalled()
   })
+
+  it('asks for what would serve a Web3 address, with the tunnel choice of the tab, and for nothing on a Web2 one', () => {
+    const warm = vi.fn()
+    provideVerifierAccess({ start, ready: async () => {}, warm })
+    prewarmVerifier('example.com')
+    expect(warm).not.toHaveBeenCalled()
+    prewarmVerifier('vitalik.eth', 'direct')
+    expect(warm).toHaveBeenCalledWith('vitalik.eth', 'direct')
+  })
 })
 
 describe('holdForVerifier', () => {

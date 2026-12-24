@@ -49,8 +49,8 @@ export const omniboxQuery: ChromeAction = (payload, ctx) => {
   }
   const anchor = rectOf(payload['anchor'])
   if (anchor === undefined) return undefined
-  // A name typed here is about to be opened: the verifier host starts now rather than after Enter.
-  prewarmVerifier(payload['text'])
+  // A name typed here is about to be opened: the verifier host and what would serve it start now rather than after Enter.
+  prewarmVerifier(payload['text'], ctx.window.tabs.activeTunnelChoice())
   const service = omniboxFor(ctx)
   const reply = service.query(payload['text'], payload['typing'] === true)
   const { overlays } = ctx.window

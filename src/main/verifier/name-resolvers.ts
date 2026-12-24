@@ -69,6 +69,8 @@ export interface NameResolvers {
   readonly admits: (host: string, outcome: NameOutcome) => boolean
   /** Whether a name resolver stands for `name`'s group as the groups hold it now: a row of the group the router decides the name by (the group of its domain, or of `*` when its domain has none) that is on, can be asked, has a provider for every code its declaration needs (`uses` that are not optional), and sits above the engine row. A row whose reads nothing can answer stands for no name, so an address that works is never replaced by one that cannot load. Read from the registry at each call, so it answers before the host has been handed a list. */
   readonly serves: (name: string) => boolean
+  /** The resolver `serves` finds for `name`: its principal and the codes its declaration uses. Undefined when none stands for the name. */
+  readonly firstFor: (name: string) => { readonly provider: string | undefined, readonly uses: readonly string[] } | undefined
 }
 
 const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 12)}`
@@ -173,6 +175,21 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
   // Read at each call, never kept: the build's list of packages may be filled after the row was handed out.
   const carried = (handle: string): boolean => { const entry = entriesOf.get(handle); return entry !== undefined && deps.carried?.(entry) === true }
 
+  /** The row of the list, as the groups hold it now, that stands for `name`: see `NameResolvers.serves`. */
+  function standingFor (name: string): IntegrationEntry | undefined {
+    const spelled = spellHost(name)
+    if (spelled.kind !== 'name') return undefined
+    const { list, entries } = read()
+    const namespace = list.some((entry) => entry.namespace === spelled.namespace) ? spelled.namespace : '*'
+    for (const entry of list) {
+      if (entry.namespace !== namespace) continue
+      if ('kind' in entry) { if (entry.state !== 'off') return undefined; continue }
+      const row = entries.get(entry.handle)
+      if (entry.unaskable !== true && (entry.state === undefined || entry.state === 'on') && answersItsUses(row)) return row
+    }
+    return undefined
+  }
+
   return {
     entries () {
       const found = read()
@@ -200,17 +217,10 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     names: () => shown,
     hasGroup: (namespace) => (handed ?? []).some((entry) => entry.namespace === namespace),
     admits: (host, outcome) => outcomeFits(host, outcome, handed ?? []),
-    serves (name) {
-      const spelled = spellHost(name)
-      if (spelled.kind !== 'name') return false
-      const { list, entries } = read()
-      const namespace = list.some((entry) => entry.namespace === spelled.namespace) ? spelled.namespace : '*'
-      for (const entry of list) {
-        if (entry.namespace !== namespace) continue
-        if ('kind' in entry) { if (entry.state !== 'off') return false; continue }
-        if (entry.unaskable !== true && (entry.state === undefined || entry.state === 'on') && answersItsUses(entries.get(entry.handle))) return true
-      }
-      return false
+    serves: (name) => standingFor(name) !== undefined,
+    firstFor (name) {
+      const entry = standingFor(name)
+      return entry === undefined ? undefined : { provider: providerOf(entry), uses: entryUses(entry).map((use) => use.code) }
     }
   }
 }
