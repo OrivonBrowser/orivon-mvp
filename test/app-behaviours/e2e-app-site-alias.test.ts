@@ -38,7 +38,7 @@ it('[app:site-is-the-app-object] orivon.site is the very object orivon.app is, f
   })
   expect(shape.same).toBe(true)
   expect(shape.frozen).toBe(true)
-  expect(shape.members).toEqual(['clientId', 'grants', 'isSchemeHandler', 'manifest', 'onOpenUrl', 'requestGrant', 'requestSchemeHandler'])
+  expect(shape.members).toEqual(['clientId', 'grants', 'isSchemeHandler', 'manifest', 'onOpenUrl', 'openDevTools', 'requestGrant', 'requestSchemeHandler', 'setProgress'])
   expect(shape.appMembers).toEqual(shape.members)
 
   const read = async (): Promise<{ viaSite: unknown, viaApp: unknown, siteId: unknown, appId: unknown }> => await pageCall(server, view, async () => {
