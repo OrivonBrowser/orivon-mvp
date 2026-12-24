@@ -29,6 +29,25 @@ afterEach(async () => {
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
 describe('inside the directory', () => {
+  it('lists with kinds, where a link that leads outside or nowhere is neither a file nor a folder', async () => {
+    await mkdir(join(root, 'sub'))
+    await writeFile(join(root, 'sub', 'a.txt'), 'a')
+    await writeFile(join(root, 'b.txt'), 'b')
+    await symlink(join(root, 'sub'), join(root, 'inside'))
+    await symlink(outside, join(root, 'out'))
+    await symlink(join(base, 'nothing'), join(root, 'gone'))
+    const listed = await fs.readdir('.', { kinds: true })
+    expect([...listed].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { name: 'b.txt', isFile: true, isDirectory: false },
+      { name: 'gone', isFile: false, isDirectory: false },
+      { name: 'inside', isFile: false, isDirectory: true },
+      { name: 'out', isFile: false, isDirectory: false },
+      { name: 'sub', isFile: false, isDirectory: true }
+    ])
+    expect(await fs.readdir('sub', { kinds: true })).toEqual([{ name: 'a.txt', isFile: true, isDirectory: false }])
+    await expect(fs.readdir('out', { kinds: true })).rejects.toMatchObject({ code: 'denied' })
+  })
+
   it('creates, writes, reads, lists, renames and removes a file', async () => {
     const created = await fs.open('a.txt', 'wx+')
     await created.write({ position: 0, data: new TextEncoder().encode('hello') })
