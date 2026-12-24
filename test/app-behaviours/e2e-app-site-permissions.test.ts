@@ -85,6 +85,8 @@ it('[app:permission-query-reads-prompt-when-a-request-would-ask] an installed ap
   const state = async (name: string): Promise<string> => await view.evaluate(async (permission) => (await navigator.permissions.query({ name: permission } as never)).state, name)
   for (const name of ['camera', 'microphone', 'clipboard-read', 'midi', 'idle-detection', 'window-management']) expect(await state(name)).toBe('prompt')
   expect(await state('geolocation')).toBe('denied')
+  expect(await state('notifications')).toBe('prompt')
+  expect(await view.evaluate(() => Notification.permission)).toBe('default')
   // Reading is not asking: no question opened, and nothing was stored for the kinds that were only read.
   await delay(300)
   expect(await promptShown()).toBe(false)
@@ -106,7 +108,7 @@ it('[app:app-with-grants-is-asked-as-a-website] an app that holds grants is aske
   const view = await open(GRANTED)
   expect(await answer(view, '#geo', 'Block')).toEqual([GRANTED, 'wants to know your location'])
   expect(await result(view)).toBe('code1')
-  expect(await view.evaluate(() => Notification.permission)).toBe('denied')
+  expect(await view.evaluate(() => Notification.permission)).toBe('default')
   expect(await answer(view, '#notify', 'Allow')).toEqual([GRANTED, 'wants to show notifications'])
   expect(await waitFor(async () => await view.evaluate(() => (window as unknown as { __r: { notify?: string } }).__r.notify) === 'granted')).toBe(true)
 
@@ -129,7 +131,7 @@ it('[app:app-answers-are-listed-beside-its-permissions] the site popup lists an 
   expect(await popover.locator('.permissions .section-heading').count()).toBe(0)
   expect(await popover.locator('.perm-select[data-kind="notifications"]').inputValue()).toBe('allow')
   await popover.locator('.perm-select[data-kind="notifications"]').selectOption('default')
-  expect(await waitFor(async () => await view.evaluate(() => Notification.permission) === 'denied')).toBe(true)
+  expect(await waitFor(async () => await view.evaluate(() => Notification.permission) === 'default')).toBe(true)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:app-content-rules-apply] a person\'s block of images for a site stops an installed app\'s images too', async () => {

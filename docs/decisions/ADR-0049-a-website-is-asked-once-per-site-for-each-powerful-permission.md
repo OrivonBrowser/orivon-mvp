@@ -82,8 +82,8 @@ platforms. Excluding registered apps keeps the manifest the one place an app's a
 
 ## Consequences
 
-- An undecided site reads `denied` from `Notification.permission` and from the Permissions API for
-  every asked kind, not only notifications (`docs/open-questions.md` A243).
+- Electron's check handler can only say granted or denied, so a tab's top frame is given `prompt`
+  (`Notification.permission`: `default`) for what a request would ask about.
 - There is no in-use indicator on the tab, and blocking a site does not stop a stream already running.
   This is ADR-0032's stated divergence, and it still stands.
 - A page that never asks is never shown a question: Sensors, local fonts, the wake lock and persistent

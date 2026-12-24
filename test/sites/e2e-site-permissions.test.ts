@@ -316,7 +316,7 @@ it.skipIf(!sessionBusIsPrivate())('asks a site once about notifications, remembe
         await stubNativeDialogs(first)
         const view = await navigateToFixture(first, QUIET_URL, TITLE)
         const before = await evaluateRetrying(view, async () => [Notification.permission, (await navigator.permissions.query({ name: 'notifications' })).state])
-        check(`a site nobody has answered for does not read as granted (Notification.permission, Permissions API: ${before.join(', ')})`, !before.includes('granted'))
+        check(`a site nobody has answered for reads default and prompt (got ${before.join(', ')})`, before[0] === 'default' && before[1] === 'prompt')
 
         await view.click('#notify')
         const prompt = await waitForPrompt(first)
