@@ -4,7 +4,7 @@
 import { closeSync, constants, lstatSync, openSync, readFileSync, realpathSync, watch as fsWatch } from 'node:fs'
 import type { BigIntStats, FSWatcher } from 'node:fs'
 import { readdir } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, win32 } from 'node:path'
 import { confinePath } from '../policy/paths.js'
 import type { SystemWatch, SystemWatchRequest, FolderWatcher } from '../fs-contracts.js'
 
@@ -32,7 +32,7 @@ const OUT_OF_WATCHES: ReadonlySet<string | undefined> = new Set(['ENOSPC', 'EMFI
 
 interface Watched { readonly watcher: FSWatcher, readonly ino: bigint, readonly dev: bigint }
 
-export function createFolderWatcher (platform: NodeJS.Platform = process.platform): FolderWatcher {
+export function createFolderWatcher (platform: NodeJS.Platform = process.platform, systemWatch: typeof fsWatch = fsWatch): FolderWatcher {
   const perFolder = platform === 'linux'
 
   return { supply: () => watchSupply(platform), watch }
@@ -104,7 +104,7 @@ export function createFolderWatcher (platform: NodeJS.Platform = process.platfor
         }
         // The name the system gives the folder's own changes; off Linux a child of that name is told apart below.
         const self = perFolder ? '.' : basename(path)
-        const watcher = fsWatch(target, { persistent: false, recursive: recursive && !perFolder }, (type, name) => { heard(rel, self, type, name) })
+        const watcher = systemWatch(target, { persistent: false, recursive: recursive && !perFolder }, (type, name) => { heard(rel, self, type, name) })
         watcher.on('error', () => { failed(rel) })
         nodes.set(rel, { watcher, ino: found.ino, dev: found.dev })
         added = true
@@ -129,6 +129,12 @@ export function createFolderWatcher (platform: NodeJS.Platform = process.platfor
       if (name === null || String(name) === '') {
         if (at === '' && !isStillThere('')) end('gone')
         else onChange('missed', at === '' ? '.' : at)
+        return
+      }
+      // Windows names the watched folder by a full path only while it is being removed, and says so without end, with the
+      // folder still there to `lstat` for as long as the watch holds it open.
+      if (platform === 'win32' && win32.isAbsolute(String(name))) {
+        end('gone')
         return
       }
       const heardName = platform === 'win32' ? String(name).replaceAll('\\', '/') : String(name)

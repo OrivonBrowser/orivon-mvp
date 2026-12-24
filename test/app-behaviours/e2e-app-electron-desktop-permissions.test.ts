@@ -135,11 +135,24 @@ it('[app:electron-clipboard-reads-another-copy-after-allow] after a click and Al
   expect(await promptShown()).toBe(false)
 
   await copyElsewhere('rich')
+  // The app's own `focus` handler reads what was copied while it was away.
+  await expect.poll(async () => (await el('atFocus') as string[]).at(-1)).toBe('rich text')
   await el('readAll') // the first read after another copy
   await delay(1000)
   const later = await el('readAll')
   expect(await promptShown()).toBe(false)
   expect(later).toEqual({ text: 'rich text', html: expect.stringContaining('<b>rich</b>'), image: '3x2', formats: ['image/png', 'text/html', 'text/plain'], items: ['image/png', 'text/html', 'text/plain'], has: true })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:electron-notification-with-buttons-reaches-another-tab] with the person on another tab, a notification with buttons is the browser\'s own and a card, one notification', async () => {
+  await recordNative()
+  await selectTab(1)
+  expect(await waitFor(async () => await view.evaluate(() => document.visibilityState === 'hidden' || !document.hasFocus()))).toBe(true)
+  await el('notify', 'call from Ada', ['Answer'])
+  await expect.poll(native).toContain('call from Ada')
+  await selectTab(0)
+  expect(await waitFor(async () => await placeOf(view, 'Answer') !== undefined), 'the card with the button waits for the person').toBe(true)
+  expect((await el('events') as string[]).filter((event) => event.endsWith(':call from Ada'))).toEqual(['show:call from Ada'])
 }, QA_TEST_TIMEOUT_MS)
 
 interface Marks { width: string | null, busy: boolean, count: string | null }

@@ -38,9 +38,14 @@ void app.whenReady().then(async () => {
   button('open', () => { main.webContents.openDevTools(); return 'called' })
   button('toggle', () => { main.webContents.toggleDevTools(); return 'called' })
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Look', submenu: [{ role: 'toggleDevTools' }] }]))
+  const atFocus: string[] = []
+  // An app that looks for a link in the clipboard each time its window comes forward.
+  main.on('focus', () => { void Promise.resolve(clipboard.readText()).then((text) => { atFocus.push(text) }) })
   ;(window as unknown as { el: unknown }).el = {
-    notify: (title: string) => {
-      const note = new Notification({ title, body: 'from the app' })
+    atFocus: () => atFocus,
+    notify: (title: string, buttons: string[] = []) => {
+      const note = new Notification({ title, body: 'from the app', actions: buttons.map((text) => ({ type: 'button' as const, text })) })
+      note.on('click', () => { events.push(`click:${title}`) })
       note.on('show', () => { events.push(`show:${title}`) })
       note.on('close', () => { events.push(`close:${title}`) })
       note.on('failed', () => { events.push(`failed:${title}`) })

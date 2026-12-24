@@ -28,6 +28,8 @@ export type {
   PeerCertificate,
   TcpServer,
   UdpSocket,
+  UdpMulticast,
+  GroupOptions,
   Datagram,
   SendRefusal,
   LookupAddress,
@@ -61,7 +63,6 @@ export type {
   Grant,
   GrantId,
   CapabilityKind,
-  ConsentGranularity,
   Pattern
 } from './manifest.js'
 
@@ -79,6 +80,8 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   IpFamily,
+  ListenAddress,
+  OutgoingPort,
   ResolveOptions,
   DnsRecord,
   DnsRecordType,
@@ -98,6 +101,8 @@ export type { OrivonApp, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
+export type { ResourcesCapability } from './resources.js'
+export type { ConsentGranularity } from './consent.js'
 
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
