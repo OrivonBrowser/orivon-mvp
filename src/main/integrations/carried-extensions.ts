@@ -162,7 +162,7 @@ export interface CarriedUpdateDeps extends InstallPlanDeps {
   readonly siteExtensions: SiteExtensions
   readonly publisher: PublisherReader
   readonly ask: InstallRunDeps['ask']
-  /** Whether looking at `origin` must wait: it is routed through a tunnel. */
+  /** Whether `origin` is never looked at (`UpdateExtras.paused`). */
   readonly paused: (origin: string) => boolean
   /** The tab a question about `origin` is drawn in, when one is open. */
   readonly callerFor?: ((origin: string) => DialogCaller | undefined) | undefined
