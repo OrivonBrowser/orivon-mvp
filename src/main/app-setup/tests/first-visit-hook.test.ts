@@ -2,8 +2,14 @@ import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import type { OnBeforeRequestListenerDetails, WebContents } from 'electron'
 import type { FirstVisit, FirstVisitResult, SetupHost } from '../../install/first-visit.js'
-import { firstVisitBeforeRequest } from '../first-visit-hook.js'
 import type { TabScreens } from '../tab-screens.js'
+
+const uncheckedRowShown = vi.fn<(origin: string, tab: number) => Promise<string | undefined>>(async () => undefined)
+vi.mock('../../verifier/loaded-under-origin.js', () => ({ uncheckedRowShown }))
+const confirmGiven = vi.fn(async () => {})
+vi.mock('../../verifier/verifier-subsystem.js', () => ({ uncheckedSourceNow: () => ({ confirmGiven }) }))
+
+const { firstVisitBeforeRequest } = await import('../first-visit-hook.js')
 
 const URL_ = 'https://abc.ipfs.orivon/page'
 const ORIGIN = 'https://abc.ipfs.orivon'
@@ -45,14 +51,14 @@ function rig (options: { kind?: 'first' | 'declined' | 'known' | 'settling' | 'l
   const destroyed = options.destroyed === true
   // A destroyed web contents throws from everything but `isDestroyed`.
   const getURL = (): string => { if (destroyed) throw new TypeError('Object has been destroyed'); return (options.at ?? (() => URL_))() }
-  const contents = Object.assign(page, { isDestroyed: () => destroyed, getURL }) as unknown as WebContents
+  const contents = Object.assign(page, { id: 7, isDestroyed: () => destroyed, getURL }) as unknown as WebContents
   const handler = firstVisitBeforeRequest({
     firstVisit: () => visit,
     tabSetup: () => options.screens === false ? () => undefined : () => screens,
     contentsById: () => options.contents === false ? undefined : contents,
     windowForSender: () => undefined
   })
-  return { handler, screens, visit, run, page }
+  return { handler, screens, visit, run, page, contents }
 }
 
 describe('firstVisitBeforeRequest', () => {
@@ -168,5 +174,28 @@ describe('firstVisitBeforeRequest', () => {
     await vi.waitFor(() => { expect(run).toHaveBeenCalled() })
     expect(run.mock.calls[0]!.slice(0, 2)).toEqual([ORIGIN, URL_])
     expect(run.mock.calls[0]![4]).toBeInstanceOf(AbortSignal)
+  })
+})
+
+describe('what the visit is told of the page the question is put on', () => {
+  const GIVEN = { capabilities: ['id' as const], codes: [] }
+
+  it('confirms the grants for the integration that served it unchecked, as the asking tab shows it', async () => {
+    uncheckedRowShown.mockResolvedValueOnce('p0123456789ab')
+    let done = false
+    const { handler, contents } = rig({ run: async (host) => { await (await host.uncheckedPage?.())?.(GIVEN); done = true; return { outcome: 'plain', why: 'website' } } })
+    await handler(details(), CONTINUE)
+    await vi.waitFor(() => { expect(done).toBe(true) })
+    expect(uncheckedRowShown).toHaveBeenLastCalledWith(ORIGIN, contents.id)
+    expect(confirmGiven).toHaveBeenCalledExactlyOnceWith(ORIGIN, 'p0123456789ab', GIVEN)
+  })
+
+  it('has nothing to confirm for any other page, nor for a tab that is gone', async () => {
+    for (const destroyed of [false, true]) {
+      let answer: unknown = 'not asked'
+      const { handler } = rig({ destroyed, run: async (host) => { answer = await host.uncheckedPage?.(); return { outcome: 'plain', why: 'website' } } })
+      await handler(details(), CONTINUE)
+      await vi.waitFor(() => { expect(answer).toBeUndefined() })
+    }
   })
 })
