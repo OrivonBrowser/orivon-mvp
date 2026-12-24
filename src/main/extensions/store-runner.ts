@@ -31,10 +31,12 @@ export interface StoreApi {
 
 /** The library's requests (update check, CRX download, icon) are Orivon's own: they take the browser's
  * route (`ownFetch`), carry no cookies, and reach web addresses only (`net.fetch` would also read a file). */
-const storeFetch = ownFetch(async (url, init) => {
+const webFetch = ownFetch(async (url, init) => {
   if (!/^https?:/i.test(url)) throw new Error('the store asks web addresses only')
   return await net.fetch(url, { ...init, credentials: 'omit' })
 })
+/** The store's page may hand its icon as a `data:` address: the picture itself, read with no request. */
+const storeFetch: typeof webFetch = async (url, init) => await (/^data:/i.test(url) ? fetch(url) : webFetch(url, init))
 
 /** Every download this library makes, host or no host, is checked against
  * this -- see installer.ts's own doc on why `host.installCrx` still gets a

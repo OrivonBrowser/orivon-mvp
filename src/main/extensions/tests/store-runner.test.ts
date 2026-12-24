@@ -194,6 +194,9 @@ describe('the fetch startWebStore gives the library', () => {
     await supplied('https://update.example/x')
     expect(netFetch).toHaveBeenLastCalledWith('https://update.example/x', { credentials: 'omit' })
     await expect(supplied('file:///etc/hostname')).rejects.toThrow('web addresses only')
+    // An icon handed over as the picture itself: read, and asked of nobody.
+    await expect((await supplied('data:text/plain;base64,aWNvbg==')).text()).resolves.toBe('icon')
+    expect(netFetch).toHaveBeenCalledTimes(1)
 
     setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct: tunnel, directSession: () => ({}) })
     try {
