@@ -14,6 +14,7 @@ import type { IpfsGatherer, PatientSite } from '../library/gatherer.js'
 import type { EntryStat, FolderEntries } from '../../../protocols/resolution/folder.js'
 import type { IpfsLimits } from '../library/limits.js'
 import { memorySequenceStore } from '../library/ipns.js'
+import type { KeptRecords } from '../library/kept-record.js'
 import type { SequenceStore } from '../library/ipns.js'
 import type { DataGatherer, GatheredFile } from '../../../protocols/resolution/providers.js'
 import { ResolutionError, SiteFileError } from '../../../protocols/resolution/records.js'
@@ -51,6 +52,8 @@ export interface RowOptions {
   readonly fetch?: Fetch
   /** The newest IPNS record sequence seen of each key. */
   readonly sequences?: SequenceStore
+  /** The signed records a name is opened by when nobody answers with one, and whether the computer says it has no network. Absent: a name nobody answers for opens nothing. */
+  readonly keptRecords?: KeptRecords
   /** The time IPNS records are judged by; this computer's when absent. */
   readonly now?: () => number
   /** The waits and bounds of the gatherers, where the defaults do not fit the surroundings. */
@@ -199,7 +202,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const newMountId = options.newMountId ?? randomId
   const maxMounts = options.maxMounts ?? MAX_MOUNTS
   const ipnsNow = options.now ?? Date.now
-  const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNow, ...(options.limits !== undefined && { limits: options.limits }) }
+  const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNow, ...(options.keptRecords !== undefined && { keptRecords: options.keptRecords }), ...(options.limits !== undefined && { limits: options.limits }) }
   const nodeLimits = options.nodeRetryWaitMs === undefined ? options.limits : { ...options.limits, blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: options.nodeRetryWaitMs } }
   // With the switch off nothing but the node is asked for a record: the key of an `ipns://` address reaches no third party.
   const node = createIpfsGatherer({ ...common, ipnsNameServices: () => lookupAllowed() ? nameServices : [], ...(nodeLimits !== undefined && { limits: nodeLimits }), gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
@@ -221,7 +224,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     if (row.endpoint !== undefined) {
       const { origin } = row.endpoint
       const server = serverReads(origin)
-      return { server, gatherer: createIpfsGatherer({ fetch: server.fetch, resolveTxt: noDns, ipnsSequences, ipnsNow, ipnsNameServices: [], gateways: [origin], ...(options.limits !== undefined && { limits: options.limits }) }) }
+      return { server, gatherer: createIpfsGatherer({ ...common, fetch: server.fetch, ipnsNameServices: [], gateways: [origin] }) }
     }
     if (row.own === GATEWAYS_ROW) return { gatherer: gateways }
     if (row.own === NODE_ROW) return { gatherer: node }
@@ -360,8 +363,9 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       const gone = new Set(partitions)
       let unwritten: unknown
       if (cleared === true) {
-        // The newest sequence seen of each IPNS name is a list of the names read, shared by every site: a Clear drops it, and a retired space does not (it is not any one site's).
+        // The newest sequence seen of each IPNS name, and its record, are a list of the names read, shared by every site: a Clear drops them, and a retired space does not (they are not any one site's).
         try { ipnsSequences.clear?.() } catch (error) { unwritten = error }
+        try { options.keptRecords?.keeper.clear() } catch (error) { unwritten = error }
         node.forgetAll()
         gateways.forgetAll()
       } else {

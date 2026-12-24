@@ -243,7 +243,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
   if (shell?.wants(host, req.headers) === true) {
     const target = pathOf(req.url, host)
     if (target === undefined) res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
-    else shell.relay(req, res, target, SERVED_CONTENT_CSP)
+    else shell.relay(req, res, target, SERVED_CONTENT_CSP, () => registry.addresses.displayOrigin(`https://${host}`))
     return
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {

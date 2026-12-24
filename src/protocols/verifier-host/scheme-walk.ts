@@ -43,6 +43,12 @@ interface Attempt {
 /** The claim as the integration is asked for `source`'s row: the row it serves, and the hold of the claim to one site's pages, which a row's read never lifts. */
 const askedAs = (source: SchemeRowSource, claim: SchemeClaim): SchemeClaim => ({ ...viaOfRow(source), ...(claim.onlyFrom === undefined ? {} : { onlyFrom: claim.onlyFrom }) })
 
+/** Whether `source` is a row of the integration that serves the claim, as a person reads who it is. */
+const isOfClaim = (source: SchemeRowSource | undefined, claim: SchemeClaim): boolean => {
+  const by = source === undefined ? undefined : viaOfRow(source).by
+  return by !== undefined && by.name === claim.by.name && by.site === claim.by.site
+}
+
 /** Whether a failure leaves the next row worth asking: only a source that could not serve, or one that sent what failed its check, as a name's walk goes on after. */
 const cured = (error: ResolutionError): boolean => error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault)
 
@@ -115,13 +121,15 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
         const failure = mostSpecificFailure(attempts.map((attempt) => attempt.error.failure))
         const reasons = attempts.map((attempt) => `${rowNameOf(attempt.row, installed)}: ${attempt.error.message}`).join('; ')
         const sourceFault = failure === 'unverifiable' && attempts.filter((attempt) => attempt.error.failure === 'unverifiable').every((attempt) => attempt.error.sourceFault)
-        return new ResolutionError(failure, clipMessage(`${address} could not be loaded (${reasons})`), sourceFault)
+        // The page shows these words as the claim's integration's own, so only what that integration said of the failure the page is for is kept, the first row's: the one the person put first.
+        const said = attempts.find(({ row, error }) => error.said !== undefined && error.failure === failure && isOfClaim(sources.get(row), claim))?.error.said
+        return new ResolutionError(failure, clipMessage(`${address} could not be loaded (${reasons})`), sourceFault, said)
       }
       const offeredAt = (row: string): ResolutionError => {
         const failed = attempts.length === 0 ? undefined : exhausted()
         // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing address is not cured by asking another source.
         if (failed !== undefined && !cured(failed)) return failed
-        const offer = sourceOffered(row, failed?.message ?? clipMessage(`${address} could not be loaded: ${rowNameOf(row, installed)} is set to ask`))
+        const offer = sourceOffered(row, failed?.message ?? clipMessage(`${address} could not be loaded: ${rowNameOf(row, installed)} is set to ask`), undefined, failed?.said)
         if (offer instanceof SourceOffered) openStep(progress, { stage: 'content', by: rowNameOf(row, installed), label: LOADING_LABEL })?.asking(WAITING_WORDS)
         return offer
       }

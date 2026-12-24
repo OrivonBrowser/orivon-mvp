@@ -17,7 +17,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Manifest } from '../../contracts/index.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import { entryCanonicalPath } from '../fetch/bundle.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_CHECKED, LOADED_UNDER_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_CHECKED, LOADED_UNDER_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER, VERIFIER_PAGE_HEADER } from '../fetch/content-root.js'
 import type { PageReads } from '../fetch/page-reads.js'
 import { leafOf } from '../leaf-hash.js'
 import { createRedirectChains } from '../reach/redirects.js'
@@ -45,8 +45,8 @@ export interface UpstreamResponse {
 
 export type FetchUpstream = (url: string, init: { readonly method: string, readonly headers: Record<string, string>, readonly signal: AbortSignal }) => Promise<UpstreamResponse>
 
-/** What a held page keeps of the verifier's answer: its type, the policy that stops it running anything, and that nothing keeps it. */
-const HELD_PAGE_HEADERS = ['content-type', 'content-security-policy', 'cache-control', 'x-content-type-options'] as const
+/** What a page of the verifier's own keeps of its answer: its type, the policy that stops it running anything, and that nothing keeps it. */
+const VERIFIER_PAGE_KEEPS = ['content-type', 'content-security-policy', 'cache-control', 'x-content-type-options'] as const
 
 /** How many bytes of files held whole, for a leaf to be computed over them, one handler has in flight at once; the oldest file may go one file past it. */
 const HELD_BYTES = 96 * 1024 * 1024
@@ -199,11 +199,11 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     return Response.error()
   }
 
-  /** The verifier's own page saying the person is being asked before the site loads from its server, passed on as it came: a failed load would show a person nothing of why. */
-  const heldPage = (upstream: UpstreamResponse, head: boolean): Response => {
+  /** A page the verifier wrote itself (the person is being asked before the site loads from its server, or the site could not be loaded), passed on as it came: a failed load would show a person nothing of why. */
+  const verifierPage = (upstream: UpstreamResponse, head: boolean): Response => {
     deps.recordCoverage?.('denied')
     const headers: Record<string, string> = {}
-    for (const name of HELD_PAGE_HEADERS) {
+    for (const name of VERIFIER_PAGE_KEEPS) {
       const value = upstream.headers?.get(name) ?? null
       if (value !== null) headers[name] = value
     }
@@ -306,7 +306,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     if (verifier) {
       const failure = upstream.headers?.get(FAILURE_HEADER) ?? null
       if (failure === DDOC_MISMATCH) { void upstream.body?.cancel().catch(() => {}); return block({ differing: [path] }) }
-      if (failure === HELD_FAILURE) return heldPage(upstream, head)
+      if (failure === HELD_FAILURE) return verifierPage(upstream, head)
       if (failure === 'unverifiable') { void upstream.body?.cancel().catch(() => {}); return block({ differing: [], invalid: `${path} is not what its address names` }) }
       if (upstream.status === 409) {
         // The name leads to another root than the one this version was read from: the app's next version, if it can be read.
@@ -316,6 +316,8 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
         return await retry()
       }
     }
+    // A page nobody could be answered with is the verifier's own, which says why and offers Try again; a file of the page is a failed load.
+    if (verifier && upstream.status >= 500 && upstream.headers?.get(VERIFIER_PAGE_HEADER) != null && isNavigationRequest(request)) return verifierPage(upstream, head)
     // A host that is unwell, or a gateway that lied with no honest one to say so, is a failed load of this file.
     if (upstream.status >= 500) { void upstream.body?.cancel().catch(() => {}); return failedLoad() }
     if (upstream.status !== 200 && upstream.status !== 206) return refused(path, upstream)
