@@ -5,7 +5,7 @@ import { agreeingChain } from './agree.js'
 import { censusText, cutCensus, sharedFinalized } from './cut.js'
 import { chunkedChain } from './logs.js'
 import { nodeChain } from './rpc.js'
-import type { CutChain } from './rpc.js'
+import type { CutChain, NodeOptions } from './rpc.js'
 import { validateShared } from './validate.js'
 
 // The census tool: cuts `src/protocols/og/census.json` from two public nodes that must agree on every read, so anybody can run it again
@@ -17,7 +17,13 @@ import { validateShared } from './validate.js'
 //   run.mjs --out PATH       write somewhere else
 //   run.mjs --validate       after the cut, read a sample of the shared log read name by name and compare
 
-export const DEFAULT_NODES: readonly [string, string] = ['https://rpc.mevblocker.io', 'https://gateway.tenderly.co/public/mainnet']
+interface Side extends Pick<NodeOptions, 'logsUrl' | 'logSpan' | 'gapMs'> { readonly url: string }
+
+/** Two sides, no operator on both. MEV Blocker holds wide log queries open when asked many, so NOWNodes gives the first side's; Tenderly gives 1,500 blocks at once with no key. */
+export const DEFAULT_NODES: readonly [Side, Side] = [
+  { url: 'https://rpc.mevblocker.io', logsUrl: 'https://public-eth.nownodes.io' },
+  { url: 'https://gateway.tenderly.co/public/mainnet', logSpan: 1_500, gapMs: 100 }
+]
 export const CENSUS_FILE = fileURLToPath(new URL('../../../src/protocols/og/census.json', import.meta.url))
 
 const flagValue = (argv: readonly string[], flag: string): string | undefined => {
@@ -29,9 +35,11 @@ const flagValue = (argv: readonly string[], flag: string): string | undefined =>
 export async function main (argv: readonly string[], env: Record<string, string | undefined> = process.env): Promise<number> {
   const started = Date.now()
   const say = (line: string): void => { console.error(`[${String(Math.round((Date.now() - started) / 1000))}s] ${line}`) }
-  const urls: [string, string] = [env['OG_RPC_A'] ?? DEFAULT_NODES[0], env['OG_RPC_B'] ?? DEFAULT_NODES[1]]
+  const sideOf = (named: string | undefined, side: Side): Side => named === undefined ? side : { url: named }
+  const sides: [Side, Side] = [sideOf(env['OG_RPC_A'], DEFAULT_NODES[0]), sideOf(env['OG_RPC_B'], DEFAULT_NODES[1])]
+  const urls: [string, string] = [sides[0].url, sides[1].url]
   const counters = { sent: 0, busy: 0 }
-  const nodes: [CutChain, CutChain] = [nodeChain(urls[0], { counters }), nodeChain(urls[1], { counters })]
+  const nodes: [CutChain, CutChain] = [nodeChain(sides[0].url, { ...sides[0], counters }), nodeChain(sides[1].url, { ...sides[1], counters })]
   let chunks = 0
   const chain = chunkedChain(agreeingChain(nodes[0], nodes[1], urls), { onChunk: () => { if (++chunks % 500 === 0) say(`${String(chunks)} log ranges read, ${String(counters.sent)} requests, ${String(counters.busy)} busy answers`) } })
   const out = flagValue(argv, '--out') ?? CENSUS_FILE
