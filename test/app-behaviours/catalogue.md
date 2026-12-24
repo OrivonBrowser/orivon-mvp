@@ -448,6 +448,8 @@ has a line, so a capability cannot land without that decision.
 | `media.microphone` | `app-media-declared-is-asked-once`, `app-media-undeclared-is-asked-as-a-website` |
 | `media.screen` | `app-screen-declared-shows-the-picker`, `app-screen-undeclared-shows-the-picker`, `electron-desktop-capturer-serves-the-picked-source` |
 | `clipboard.read` | not covered: a contract entry with no implementation behind it |
+| `resources` | not covered: a contract entry with no implementation behind it |
+| `udp.discovery` | not covered: a contract entry with no implementation behind it |
 | `secrets` | not covered: no spec drives `orivon.secrets` from an app's page |
 | `trust.score` | `score-lookup-needs-the-trust-grant`, `score-lookup-answers-the-chosen-provider` |
 | `devices.hid` | `app-hid-undeclared-is-a-websites`, `app-hid-declared-opens-the-chooser`, `app-hid-device-asked-and-announced`, `app-hid-approved-device-is-remembered`, `app-hid-device-can-be-forgotten`, `website-hid-chooser-unless-blocked` |

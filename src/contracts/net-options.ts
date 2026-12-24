@@ -37,6 +37,60 @@ import type { BindScope } from './capability-api.js'
 export type IpFamily = 'ipv4' | 'ipv6' | 'both'
 
 /**
+ * The one address a listener or a UDP socket is opened on (`address` of
+ * `listen`, `listenSecure` and `udpBind`), in place of the scope's own. An
+ * address literal, never a name, without brackets or a zone:
+ *
+ * - `scope: 'local'`, the default: any address in `127.0.0.0/8`, or `::1`.
+ *   macOS has only `127.0.0.1` of the first unless the person added more.
+ * - `scope: 'network'`: one of the addresses `net.localAddresses()` answers.
+ *
+ * The grant and its ports are the scope's, as without it. Any other address
+ * rejects `'unreachable'` with `platformCode` `EADDRNOTAVAIL`. The address
+ * decides the IP version: a `family` that does not fit it, `'both'` included,
+ * and anything that is not an address literal reject `'invalid'`.
+ *
+ * The socket stays on that address: while the computer no longer has it (the
+ * network changed), nothing reaches the socket, and nothing moves it to the
+ * new one. A page's own media and a `web.embed` local pattern load only from
+ * a listener on `127.0.0.1` or on a whole scope.
+ *
+ * A browser without this option ignores it and opens the scope's own:
+ * `localAddress` shows what was opened.
+ */
+export type ListenAddress = string
+
+/**
+ * The port an outgoing connection leaves from (`localPort` of `connect` and
+ * `connectSecure`), an integer from 1024 to 65535, for programs that connect
+ * to each other through routers. Anything else rejects `'invalid'`. It adds
+ * no grant and widens none.
+ *
+ * A program that listens on the port cannot also connect from it: the
+ * connection rejects, and so does every new try while the listener is open. TCP
+ * hole punching that needs a listener and outgoing connections on one port at
+ * once therefore does not work; two sides that only connect to each other from
+ * chosen ports need no listener. What else one port serves is the system's
+ * rule. On Linux, further connections from it to other destinations while
+ * nothing listens on it, and a listener opened after a connection left from
+ * it. On Windows neither: one socket per port. macOS is not measured.
+ *
+ * A port that cannot be used rejects `'limit'` with `platformCode`
+ * `EADDRINUSE`: a listener holds it, the app's own included, another site
+ * holds it, or a connection from it to the same destination is open or closed
+ * moments ago (`TcpSocket.reset` leaves none behind, `close` may for about a
+ * minute).
+ *
+ * A connection through the person's proxy or tunnel has no port of the app's
+ * choosing: asking for one rejects `'denied'`. This computer itself is
+ * reached directly, so the port applies there.
+ *
+ * A browser without this option ignores it: the socket's `localPort` shows
+ * the port that was used.
+ */
+export type OutgoingPort = number
+
+/**
  * `orivon.net.connect`'s argument.
  */
 export interface ConnectOptions {
@@ -54,6 +108,8 @@ export interface ConnectOptions {
    * `AbortSignal` rejects with `'invalid'`.
    */
   readonly signal?: AbortSignal
+  /** The port to leave from: `OutgoingPort`. */
+  readonly localPort?: OutgoingPort
 }
 
 /**
@@ -70,6 +126,8 @@ export interface SecureConnectOptions {
   readonly port: number
   /** Abandons the attempt: `ConnectOptions.signal`'s meaning, the same for both calls. */
   readonly signal?: AbortSignal
+  /** The port to leave from: `OutgoingPort`. */
+  readonly localPort?: OutgoingPort
   /**
    * Default true. `false` completes the handshake whatever the certificate
    * says, and the connection is then ENCRYPTED BUT UNAUTHENTICATED: anyone
@@ -125,6 +183,8 @@ export interface SecureListenOptions {
   readonly scope?: BindScope
   /** `listen`'s `family`, with its default (`'ipv4'`). */
   readonly family?: IpFamily
+  /** `listen`'s `address`: `ListenAddress`. */
+  readonly address?: ListenAddress
   /** The server's certificate chain in PEM. Paired with `key`; `pfx` is the alternative. */
   readonly cert?: string
   /** The private key for `cert`, in PEM. */
