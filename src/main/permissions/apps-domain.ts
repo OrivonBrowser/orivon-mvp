@@ -67,7 +67,7 @@ export interface AppsDeps {
   readonly userDataPath: string
   /** The USB devices the person approved for each app (ADR-0068). */
   readonly devices: Pick<DeviceRows, 'rows' | 'forget'>
-  /** What the person answered each app for a website's permissions (ADR-0133): listed on its card, beside its own. */
+  /** What the person answered each app for a website's permissions (ADR-0133): listed in its Web3sites panel, beside its own. */
   readonly answers?: Pick<SiteSettingsController, 'rowsFor' | 'set'>
   /** The kinds of link each app was chosen to open (d-0596). */
   readonly links: Pick<SchemeChoices, 'schemesOf' | 'get' | 'forget'>
