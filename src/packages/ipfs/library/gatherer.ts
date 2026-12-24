@@ -33,7 +33,7 @@ import { checkCidAccepted } from './verify-block.js'
 export interface IpfsGathererOptions {
   readonly fetch: Fetch
   readonly gateways: readonly string[]
-  /** w3name-style services, asked for an IPNS record after the gateways; a function is read at each lookup, for a list the person can change while the host runs. */
+  /** w3name-style services, asked for an IPNS record after the gateways, and by a local node only once it has given none; a function is read at each lookup, for a list the person can change while the host runs. */
   readonly ipnsNameServices?: readonly string[] | (() => readonly string[])
   readonly resolveTxt: ResolveTxt
   readonly ipnsSequences: SequenceStore
@@ -67,8 +67,8 @@ const GATEWAYS_NAME = 'public gateways'
 /** What a progress line calls the node Orivon runs. */
 const NODE_SOURCE_NAME = "Orivon's IPFS node"
 
-/** What the one endpoint of a local node takes at once: what three gateways would, since each block it lacks is a lookup of its own. */
-export const LOCAL_NODE_CONCURRENCY = 12
+/** The block reads one reader has open at the node: half of the node's request places (`node/config.ts`, which the sum of every reader's limit is held to). The node answers what it holds over kept loopback connections at once, so reading few at a time only queues a page's files behind each other. */
+export const LOCAL_NODE_CONCURRENCY = 48
 /**
  * What one partition's block fetches hold of the node's slots at once: a third, so a site whose lookups hang (a block nobody
  * serves is asked for up to `LOCAL_NODE_BLOCK_TIMEOUT_MS`) leaves the other two thirds to the rest, and three partitions
@@ -165,7 +165,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
     ipns: async (key: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => {
       report?.('Looking up the IPNS record')
       const named = options.ipnsNameServices
-      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [], ...(options.ipnsNow !== undefined && { now: options.ipnsNow }) }, options.ipnsSequences, waits, signal, onRefusal)
+      const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [], nameServicesAfter: local, ...(options.ipnsNow !== undefined && { now: options.ipnsNow }) }, options.ipnsSequences, waits, signal, onRefusal)
       // A node that found no record answers the same for as long as it remembers the miss, as it does for a block.
       return waits.blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(waits.blockRetry, pool.route), () => pool.now(), signal)
     },

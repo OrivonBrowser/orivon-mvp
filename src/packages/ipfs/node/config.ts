@@ -33,6 +33,10 @@ export const STORE_CAP_BYTES = 8 * 1024 * 1024 * 1024
 /** What one partition's pins may hold, in bytes: an eighth of the budget all partitions' pins share, so one site that keeps as much as it may leaves room for seven others. A node only has the flag when it advertises pinning. */
 export const PIN_CAP_BYTES = 512 * 1024 * 1024
 
+/** The requests the node answers at once; a further one waits `NODE_QUEUE_TIMEOUT_MS` for a place and is then answered 503. The block reads of the browser's two readers, the record and provider reads and the read-back of a keep take these places (`tests/read-limits.test.ts`); a keep, a name and a lookup wait for one when the readers hold them all. */
+export const NODE_REQUEST_PLACES = 96
+export const NODE_QUEUE_TIMEOUT_MS = 30_000
+
 /** The mode a config names; a start that names none, or one this build does not know, asks the network only: the choice that tells no service anything. */
 export function routingModeOf (options: LocalNodeConfig['options']): RoutingMode {
   return options?.[ROUTING_OPTION] === 'auto' ? 'auto' : 'light-dht'
@@ -136,6 +140,8 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
     PROGRAM_NAME,
     '--addr', `127.0.0.1:${String(config.apiPort)}`,
     '--online',
+    '--max-concurrent-requests', String(NODE_REQUEST_PLACES),
+    '--request-queue-timeout-ms', String(NODE_QUEUE_TIMEOUT_MS),
     '--routing-mode', routing,
     ...(routing === 'auto' ? ['--delegated-router', DELEGATED_ROUTERS.join(',')] : []),
     ...(pinsOf(config.options) ? ['--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
