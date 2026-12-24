@@ -12,7 +12,7 @@ The rule and its reasons: T18 in `docs/architecture/security-model.md` and ADR-0
 | `for-tab.ts` | The gate with one tab's shell behind it |
 | `open-page-window.ts`, `marks.ts` | Making the window, and which windows are page windows. `window.ts` binds the maker |
 | `page-window-tabs.ts` | Its one tab; every other open goes to an ordinary window |
-| `setup-page-window.ts`, `features.ts`, `min-width.ts` | Title, `resizeTo` and `moveTo`, size and place kept on screen, never narrower than the site's name needs |
+| `setup-page-window.ts`, `features.ts`, `min-width.ts` | Title, `resizeTo` and `moveTo` (ignored while a popup or a question of the tab is open), size and place kept on screen, never narrower than the site's name needs |
 
 The window is `../window.ts`'s own with `pageWindow: true`: the same frame, chrome view, tab code, panels and
 questions, with one bar in place of the tab strip and toolbar (`src/renderer/styles/page-window.css`), whose address
