@@ -14,7 +14,7 @@ import { addSite, ORIGIN_GUI, ORIGIN_PLAIN, packageSiteFiles, PKG_GUI, SITE_GUI,
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS * 2 + 300_000
@@ -52,7 +52,7 @@ async function withPackages (label: string, run: (app: ElectronApplication, chro
     }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE_GUI]: 'gui', [SITE_PLAIN]: 'names' } })
+      app = await launchPhase(rig, { names: { [SITE_GUI]: 'gui', [SITE_PLAIN]: 'names' }, owners: ownedByPublisher(SITE_GUI, SITE_PLAIN) })
       await stubNativeDialogs(app)
       expect(await addSite(app, ORIGIN_GUI, 1)).toBe(true)
       expect(await addSite(app, ORIGIN_PLAIN, 2)).toBe(true)

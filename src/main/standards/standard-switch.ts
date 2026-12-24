@@ -5,7 +5,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { standardId } from '../integrations/builtins/standards.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
-import { noteSwitchedOff } from './answer-form-notes.js'
+import { noteStandardWaits, noteSwitchedOff } from './answer-form-notes.js'
 
 /** Whether a row is the standard defined by the module `moduleCode`: the built-in row of an official one, or an installed integration that declares that code. */
 const defines = (row: IntegrationEntry, moduleCode: string): boolean =>
@@ -22,14 +22,24 @@ export function standardIsOn (entries: readonly IntegrationEntry[], moduleCode: 
   return rows.length === 0 || rows.some((row) => row.state === 'on')
 }
 
+/** The rows the switch is read from and, for the words of a report alone, the integrations that wait for the person. */
+type SwitchSource = Pick<IntegrationsService, 'entries'> & { readonly grants?: Pick<IntegrationsService['grants'], 'stopped'> }
+
 /** The switch the broker is given: the rows are read at every ask, so a switch the person turned counts at once, and a registry that is not up reads as off. */
-export function standardSwitchOf (integrations: () => Pick<IntegrationsService, 'entries'> | undefined): StandardSwitch {
+export function standardSwitchOf (integrations: () => SwitchSource | undefined): StandardSwitch {
   return {
     isOn: (moduleCode) => {
       const held = integrations()
       return held !== undefined && standardIsOn(held.entries(), moduleCode)
     },
-    refused: noteSwitchedOff
+    refused: (moduleCode) => {
+      const held = integrations()
+      const stops = held?.grants?.stopped()
+      // A row whose integration waits for the person reads off whatever its own switch says, so turning the switch on would change nothing: the report says which of the two it was.
+      const waits = stops !== undefined && held?.entries().some((row) => defines(row, moduleCode) && row.principal !== undefined && stops.has(row.principal)) === true
+      if (waits) noteStandardWaits()
+      else noteSwitchedOff(moduleCode)
+    }
   }
 }
 

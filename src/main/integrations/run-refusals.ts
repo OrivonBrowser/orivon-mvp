@@ -1,7 +1,9 @@
 // The words of every refusal an install makes after the plan: what the checks of a declaration found, and what stopped
 // the run. Each has a stable code, as the plan's refusals (`./install-refusals.ts`) do.
-import type { StandardCode } from '../../contracts/index.js'
-import { keptBundle, tooManyRows as tooManyRowsPlanned } from './install-refusals.js'
+import type { Integration, StandardCode } from '../../contracts/index.js'
+import { heldEntryRefusal, keptBundle, tooManyRows as tooManyRowsPlanned } from './install-refusals.js'
+import type { Refusal } from './install-refusals.js'
+import type { IntegrationsService } from './integrations-service.js'
 import type { KeptBundleKind } from './kept-words.js'
 
 export type RunRefusalCode =
@@ -168,6 +170,13 @@ export const needsThePerson = (name: string): RunRefusal =>
   ({ code: 'needs-the-person', words: `${name} would be given your keys, addresses or payments, so Orivon does not add it by itself. Add it yourself from its site.` })
 export const alreadyAdded = (name: string): RunRefusal =>
   refusal('already-added', `${name} is added already.`)
+
+/** Why the registry refused an add as a duplicate: an entry this build does not act on holds the id of an item, which appeared after the plan was made, or the integration is added already. */
+export function duplicateRefusal (integrations: Pick<IntegrationsService, 'entries' | 'holdsUnreadableId'> & Parameters<typeof heldEntryRefusal>[0], items: readonly { readonly id: string, readonly declaration: Pick<Integration, 'name'> }[], names: string): Refusal | RunRefusal {
+  const rows = integrations.entries()
+  const held = items.find((item) => integrations.holdsUnreadableId(item.id) && !rows.some((row) => row.id === item.id))
+  return held === undefined ? alreadyAdded(names) : heldEntryRefusal(integrations, held.id, held.declaration.name)
+}
 
 export const declaredDifferently = (name: string, origin: string): RunRefusal =>
   refusal('declared-differently', `${name} is added already, as an older version of what ${origin} declares now.`)
