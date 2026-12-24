@@ -34,7 +34,7 @@ function rig (holds: boolean, recordMs = 0) {
   return { fetch, serviceAsked, asked }
 }
 const make = (fetch: ReturnType<typeof fakeGateways>['fetch'], localNode: boolean) =>
-  createIpfsGatherer({ fetch, gateways: [NODE], ipnsNameServices: [NAMES], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode, limits: { hedgeDelayMs: 20, blockRetry: undefined } })
+  createIpfsGatherer({ fetch, gateways: [NODE], ipnsNameServices: [NAMES], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode, limits: { hedgeDelayMs: 20 } })
 
 describe('the name services of an IPNS lookup', () => {
   it('are not asked by a local node that has the record, however long it takes', async () => {

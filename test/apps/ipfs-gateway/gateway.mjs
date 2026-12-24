@@ -302,9 +302,7 @@ export async function startFixtureGateway (sites, options = {}) {
     res.writeHead(404).end('no such request')
   }
 
-  /** Block requests being answered now, and the most there have been at once. */
-  let blocksOpen = 0
-  let blocksPeak = 0
+  let [blocksOpen, blocksPeak] = [0, 0] // block requests being answered now, and the most there have been at once
 
   const handle = (req, res) => {
     const url = new URL(req.url ?? '/', `http://${HOST}`)
@@ -336,8 +334,7 @@ export async function startFixtureGateway (sites, options = {}) {
     }
     const raw = /^\/ipfs\/([^/]+)$/.exec(url.pathname)
     if (raw !== null && url.searchParams.get('format') === 'raw') {
-      blocksOpen += 1
-      blocksPeak = Math.max(blocksPeak, blocksOpen)
+      blocksPeak = Math.max(blocksPeak, ++blocksOpen)
       res.once('close', () => { blocksOpen -= 1 })
       const key = CID.parse(raw[1]).toString()
       const block = blocks.get(key) ?? network?.blocks.get(key)
