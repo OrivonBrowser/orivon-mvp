@@ -13,7 +13,7 @@ shown only under a sheet ([`../loading-screen/`](../loading-screen/README.md)); 
 **What it depends on.** [`../install/`](../install/) (`first-visit.ts` types), [`../diagnostics/`](../diagnostics/) (`problem-hook.ts` and the type of a note), [`../loading-screen/`](../loading-screen/) (the cover's overlay name and
 the claim that keeps the protocol's own screen off), [`../overlays/`](../overlays/) (`requestSlot`), [`../integration-host/host-view.ts`](../integration-host/host-view.ts)'s `isIntegrationHost`,
 [`../shell/`](../shell/) (`navigation-hold.ts`, `window-registry.ts`, `home.ts`, types of the tab), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts),
-[`../verifier/verifier-subsystem.ts`](../verifier/verifier-subsystem.ts)'s `verifiedHostFilter`,
+[`../verifier/verifier-subsystem.ts`](../verifier/verifier-subsystem.ts)'s `verifiedHostFilter` and `uncheckedSourceNow`, [`../verifier/loaded-under-origin.ts`](../verifier/loaded-under-origin.ts) (which integration served the page a question is put on),
 [`../../loader/fetch/verifier-origin.ts`](../../loader/fetch/verifier-origin.ts), `../registry.ts` (`windowForSender`).
 
 **What it must never import.** The loader's or the broker's code, other than types: what to ask and what to install is decided in `../install/`.

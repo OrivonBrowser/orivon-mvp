@@ -39,7 +39,7 @@ function screensFake (): TabScreens & { calls: string[] } {
   }
 }
 
-function rig (options: { kind?: 'first' | 'declined' | 'known' | 'settling' | 'later', run?: (host: SetupHost) => Promise<FirstVisitResult>, screens?: boolean, contents?: boolean, at?: () => string, destroyed?: boolean, commits?: boolean } = {}): { handler: ReturnType<typeof firstVisitBeforeRequest>, screens: ReturnType<typeof screensFake>, visit: FirstVisit, run: ReturnType<typeof vi.fn>, page: EventEmitter } {
+function rig (options: { kind?: 'first' | 'declined' | 'known' | 'settling' | 'later', run?: (host: SetupHost) => Promise<FirstVisitResult>, screens?: boolean, contents?: boolean, at?: () => string, destroyed?: boolean, commits?: boolean } = {}): { handler: ReturnType<typeof firstVisitBeforeRequest>, screens: ReturnType<typeof screensFake>, visit: FirstVisit, run: ReturnType<typeof vi.fn>, page: EventEmitter, contents: WebContents } {
   const screens = screensFake()
   const page = new EventEmitter()
   const run = vi.fn(async (_origin: string, _url: string, _caller: unknown, host: SetupHost, _signal?: AbortSignal): Promise<FirstVisitResult> => {

@@ -90,11 +90,13 @@ it('[app:first-visit-grant-on-an-unchecked-key-is-asked-once] a broad grant give
       await second.chrome.click('#site-permissions-btn')
       check('the key popup opens', await waitFor(() => popupOf() !== undefined, 10_000))
       const popup = popupOf() as Page
-      await popup.waitForSelector('.row-list .row .switch')
-      await popup.click('.row-list .row .switch')
+      const moveSwitch = async (from: 'true' | 'false'): Promise<void> => {
+        await popup.click(`.row-list .row .switch[aria-checked="${from}"]`)
+        await popup.click('.btn-primary:text-is("Confirm")')
+      }
+      await moveSwitch('true')
       check('the grant is taken back', await waitFor(() => !savedGrants(profile as string, origin).includes('id'), 20_000))
-      await popup.waitForSelector('.row-list .row .switch[aria-checked="false"]')
-      await popup.click('.row-list .row .switch')
+      await moveSwitch('false')
       check('and given again', await waitFor(() => savedGrants(profile as string, origin).includes('id'), 20_000))
       await clickAddressBarRetrying(second.chrome, `ipns://${key}`)
       check('the next load asks about it', await heldQuestion(second.running, host) !== undefined)
