@@ -19,7 +19,7 @@ describe('the ruler', () => {
   it('has the Page mark alone for a load that only fetched a page, as one served from a mount already made is', () => {
     const fetching = step({ stage: 'page', state: 'running', by: 'Orivon', label: 'Fetching the page', startedMs: 20 })
     expect(marks(load([fetching]))).toEqual(['Page current'])
-    const showing = step({ stage: 'page', state: 'running', by: 'Orivon', label: 'Showing the page', startedMs: 300 })
+    const showing = step({ stage: 'page', state: 'running', by: 'Orivon', label: 'Running the code of the page', startedMs: 300 })
     expect(marks(load([{ ...fetching, state: 'done', endedMs: 300 }, showing], { ended: 'loaded' }))).toEqual(['Page current'])
     const refused = step({ stage: 'page', state: 'failed', startedMs: 20, endedMs: 200 })
     expect(marks(load([refused], { ended: 'failed' }))).toEqual(['Page failed'])
@@ -56,7 +56,7 @@ describe('the ruler', () => {
     const content = step({ stage: 'content', state: 'done', startedMs: 1000, endedMs: 4000 })
     const fetched = step({ stage: 'page', state: 'done', startedMs: 4000, endedMs: 4200, label: 'Fetching /' })
     expect(marks(load([NAME_DONE, content, fetched], { ended: 'loaded' }))).toEqual(['Name done', 'Content done', 'Page done'])
-    const showing = step({ stage: 'page', state: 'running', by: 'Orivon', label: 'Showing the page', startedMs: 4200 })
+    const showing = step({ stage: 'page', state: 'running', by: 'Orivon', label: 'Running the code of the page', startedMs: 4200 })
     expect(marks(load([NAME_DONE, content, fetched, showing], { ended: 'loaded' }))).toEqual(['Name done', 'Content done', 'Page current'])
   })
 

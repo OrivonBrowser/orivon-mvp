@@ -7,7 +7,7 @@ import { loadReadings, recordLoadProgress, recordPageShown } from '../load-progr
 import { loadingScreenOverlay } from '../loading-screen-overlay.js'
 import { closeCoverForReadyPage } from '../page-ready.js'
 
-vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn() }))
+vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn(), hasAsk: () => false }))
 vi.mock('../load-progress-store.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../load-progress-store.js')>()
   return { ...actual, recordPageShown: vi.fn(actual.recordPageShown) }

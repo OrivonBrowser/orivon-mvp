@@ -1,112 +1,131 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_STEP_BY, MAX_STEP_DETAIL } from '../../../protocols/resolution/progress.js'
+import { MAX_STEP_DETAIL } from '../../../protocols/resolution/progress.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../../protocols/resolution/progress.js'
-import { stepsForScreen } from '../screen-steps.js'
+import type { PageFilesNow, PageNow } from '../page-activity.js'
+import { isRunningCode, stepsForScreen } from '../screen-steps.js'
+import type { ScreenFacts } from '../screen-steps.js'
 
 const DONE: LoadStep = { stage: 'content', by: 'IPFS', label: 'Loading the content', state: 'done', startedMs: 10, endedMs: 400 }
-const PAGE: LoadStep = { stage: 'page', by: 'IPFS', label: 'Fetching /', state: 'done', startedMs: 400, endedMs: 650 }
-const loading = (over: Partial<LoadSteps>): LoadSteps => ({ startedAt: 1000, steps: [DONE, PAGE], ...over })
+const PAGE: LoadStep = { stage: 'page', by: 'IPFS node', label: 'Fetching the page', state: 'done', startedMs: 400, endedMs: 650 }
+const RUNNING: LoadStep = { stage: 'content', by: 'IPFS', label: 'Loading the content', state: 'running', startedMs: 10 }
+const load = (over: Partial<LoadSteps> = {}): LoadSteps => ({ startedAt: 1_000, steps: [DONE, PAGE], ended: 'loaded', ...over })
+const facts = (over: Partial<ScreenFacts> = {}): ScreenFacts => ({ own: true, openedAt: 1_000, page: undefined, ...over })
+const files = (over: Partial<PageFilesNow> = {}): PageFilesNow => ({ asked: 7, in: 5, failed: 0, bytes: 120_000, waitingFor: '/src/main.js', lastEndedAt: 3_000, ...over })
+const allIn = (over: Partial<PageFilesNow> = {}): PageFilesNow => { const { waitingFor: _none, ...rest } = files({ in: 7, ...over }); return rest }
+const here = (over: Partial<PageNow> = {}): PageNow => ({ document: 'in', documentAt: 1_700, ...over })
+/** The step the screen is about: what it adds after the host's. */
+const added = (said: LoadSteps | undefined, over: Partial<ScreenFacts>): LoadStep | undefined => stepsForScreen(said, facts(over)).steps.at(-1)
 
-describe('the steps the screen is told', () => {
-  it('adds "Showing the page", running from when the last step ended, once the load ended well', () => {
-    expect(stepsForScreen(loading({ ended: 'loaded' })).steps).toEqual([DONE, PAGE, { stage: 'page', by: 'Orivon', label: 'Showing the page', state: 'running', startedMs: 650 }])
+describe('before the verifier host has said how the load goes', () => {
+  it('always has a step: the tab made ready, then the page asked for', () => {
+    expect(stepsForScreen(undefined, facts({ own: false }))).toEqual({ startedAt: 1_000, ended: 'loaded', steps: [{ stage: 'name', by: 'Orivon', label: 'Opening the page', state: 'running', startedMs: 0, detail: 'Getting this tab ready to ask for the page' }] })
+    expect(added(undefined, { own: false, page: { document: 'asked' } })?.detail).toBe('Asked for the page; waiting for the first answer')
   })
 
-  it('adds nothing while the load goes, and nothing when it failed', () => {
-    const going = loading({})
-    expect(stepsForScreen(going)).toBe(going)
-    const failed = loading({ ended: 'failed' })
-    expect(stepsForScreen(failed)).toBe(failed)
+  it('takes a report with no step in it for none', () => {
+    expect(added({ startedAt: 1_000, steps: [] }, { page: { document: 'asked' } })?.label).toBe('Opening the page')
   })
 
-  it('starts "Showing the page" at the start of the load when there is no step to follow', () => {
-    expect(stepsForScreen(loading({ ended: 'loaded', steps: [] })).steps).toEqual([expect.objectContaining({ label: 'Showing the page', startedMs: 0 })])
+  it('says a node is starting while the address waits for it', () => {
+    expect(added(undefined, { own: false, page: { document: 'asked' }, connecting: 'Orivon is connecting to Swarm to fetch this site.' })?.detail).toBe('Orivon is connecting to Swarm to fetch this site.')
   })
 
-  it('keeps everything else the host said', () => {
-    const said = loading({ ended: 'loaded', folded: 3 })
-    expect(stepsForScreen(said)).toMatchObject({ startedAt: 1000, folded: 3, ended: 'loaded' })
+  it('says where an app is opened from, in the stage of the page, since no name is looked up for it', () => {
+    expect(added(undefined, { own: false, page: { document: 'asked', app: 'saved' } })).toMatchObject({ stage: 'page', label: 'Opening the app', detail: 'Reading the copy saved on this computer' })
+    expect(added(undefined, { own: false, page: { document: 'asked', app: 'checked' } })).toMatchObject({ stage: 'page', detail: 'Asking for its page; every file is checked' })
+  })
+
+  it('says it after the steps of the load before, which stay drawn as done, never as what goes on now', () => {
+    const steps = stepsForScreen(load(), facts({ own: false, openedAt: 9_000, page: { document: 'asked' } }))
+    expect(steps.steps.slice(0, 2)).toEqual([DONE, PAGE])
+    expect(steps.steps.at(-1)).toMatchObject({ label: 'Opening the page', state: 'running', startedMs: 8_000 })
+    expect(added(load({ ended: 'failed' }), { own: false, page: { document: 'asked' } })?.label).toBe('Opening the page')
   })
 })
 
-describe('"Showing the page" with the files the page asked for', () => {
-  const showing = (files: PageFiles | undefined, over: Partial<LoadSteps> = {}): LoadStep | undefined =>
-    stepsForScreen(loading({ ended: 'loaded', ...(files !== undefined && { files }), ...over })).steps.at(-1)
-  const counts = (over: Partial<PageFiles> = {}): PageFiles => ({ asked: 7, served: 5, failed: 0, bytes: 120_000, waiting: '/assets/index-5f3a.js', ...over })
+describe('while the host tells the load', () => {
+  it('leaves a load that goes, and this navigation\'s own that failed, to the host', () => {
+    const { ended: _ended, ...rest } = load({ steps: [RUNNING] })
+    expect(stepsForScreen(rest, facts())).toBe(rest)
+    expect(stepsForScreen(rest, facts({ own: false }))).toBe(rest)
+    const failed = load({ ended: 'failed' })
+    expect(stepsForScreen(failed, facts())).toBe(failed)
+  })
+})
 
-  it('says no line when no file was asked, as before', () => {
-    const step = showing(undefined)
-    expect(step).toEqual({ stage: 'page', by: 'Orivon', label: 'Showing the page', state: 'running', startedMs: 650 })
-    expect(step).not.toHaveProperty('detail')
+describe('once the page is here', () => {
+  it('says it is being read while it has asked for nothing', () => {
+    expect(added(load(), { page: here() })).toEqual({ stage: 'page', by: 'Orivon', label: 'Reading the page', state: 'running', startedMs: 700, detail: 'The page is here; reading which files it needs' })
+    expect(added(load(), {})?.label).toBe('Reading the page')
   })
 
-  it('says how many files it waits for, out of those asked, and which, by the row that serves them', () => {
-    expect(showing(counts())).toMatchObject({ label: 'Showing the page', state: 'running', by: 'IPFS', detail: 'Waiting for 2 of 7 files: /assets/index-5f3a.js' })
-    expect(showing(counts({ asked: 4, served: 2, failed: 1, waiting: '/b.css' }))?.detail).toBe('Waiting for 1 of 4 files: /b.css')
+  it('counts the files that came out of those asked for, with the bytes, and names the one waited for longest, by the row that serves them', () => {
+    expect(added(load(), { page: here({ files: files() }) })).toMatchObject({ by: 'IPFS node', label: 'Fetching the files of the page', detail: '5 of 7 files in (117 KB); fetching /src/main.js', startedMs: 700 })
+    expect(added(load(), { page: here({ files: files({ asked: 1, in: 0, bytes: 0 }) }) })?.detail).toBe('0 of 1 file in (0 B); fetching /src/main.js')
+    expect(added(undefined, { own: false, page: here({ app: 'checked', files: files() }) })).toMatchObject({ by: 'Orivon', detail: '5 of 7 files in (117 KB); fetching /src/main.js' })
   })
 
-  it('writes "file" for one file asked', () => {
-    expect(showing(counts({ asked: 1, served: 0, waiting: '/app.js' }))?.detail).toBe('Waiting for 1 of 1 file: /app.js')
+  it('takes the host\'s bytes when it has seen more of them, which it counts while a file is still being sent', () => {
+    const said = load({ files: { asked: 6, served: 5, failed: 0, bytes: 5 * 1024 * 1024 } })
+    expect(added(said, { page: here({ files: files() }) })?.detail).toBe('5 of 7 files in (5 MB); fetching /src/main.js')
+    expect(added(said, { own: false, page: here({ files: files() }) })?.detail).toContain('117 KB')
   })
 
-  it('leaves the path out when none is named, for the files past what is tracked', () => {
-    const { waiting: _waiting, ...unnamed } = counts({ asked: 300, served: 10 })
-    expect(showing(unnamed)?.detail).toBe('Waiting for 290 of 300 files')
+  it('takes the host\'s counts for a page the browser told nothing of, without the files its client cancelled', () => {
+    const said = (over: Partial<PageFiles>): LoadSteps => load({ files: { asked: 9, served: 5, failed: 0, cancelled: 2, bytes: 120_000, waiting: '/b.js', ...over } })
+    expect(added(said({}), {})?.detail).toBe('5 of 7 files in (117 KB); fetching /b.js')
+    const { waiting: _waiting, ...unnamed } = said({}).files as PageFiles
+    expect(added(load({ files: unnamed }), {})?.detail).toBe('5 of 7 files in (117 KB); fetching the rest')
+    expect(added(said({ served: 7 }), {})?.detail).toBe('All 7 files are in (117 KB); running its code')
+    expect(added(said({ served: 6, failed: 1 }), {})?.detail).toBe('Running without 1 file of 7 that did not come')
+    expect(added(said({ asked: 2, served: 0 }), {})?.label).toBe('Reading the page')
+    expect(added(said({}), { own: false, page: here() })?.label).toBe('Reading the page')
   })
 
-  it('says the files are fetched, with the bytes in the words the page step uses, and that the page is starting up, by Orivon', () => {
-    const { waiting: _waiting, ...allServed } = counts({ asked: 7, served: 7 })
-    expect(showing(allServed)).toMatchObject({ by: 'Orivon', detail: 'All 7 files fetched (117 KB); the page is starting up' })
-    const { waiting: _one, ...one } = counts({ asked: 1, served: 1, bytes: 2048 })
-    expect(showing(one)?.detail).toBe('All 1 file fetched (2 KB); the page is starting up')
+  it('goes on telling the files after some did not come, and says so', () => {
+    expect(added(load(), { page: here({ files: files({ in: 3, failed: 2, lastFailed: { file: '/a.css', why: 'answered 502' } }) }) })?.detail).toBe('3 of 7 files in (117 KB), 2 did not come; fetching /src/main.js')
   })
 
-  it('says how many were fetched and how many failed when some did not come, by Orivon', () => {
-    const { waiting: _waiting, ...rest } = counts({ asked: 7, served: 5, failed: 2 })
-    expect(showing(rest)).toMatchObject({ by: 'Orivon', detail: '5 of 7 files fetched, 2 failed; the page is starting up' })
+  it('never says the files are what goes on once they are all in: the code of the page runs, counted from the last of them', () => {
+    expect(added(load(), { page: here({ files: allIn() }) })).toEqual({ stage: 'page', by: 'Orivon', label: 'Running the code of the page', state: 'running', startedMs: 2_000, detail: 'All 7 files are in (117 KB); running its code' })
+    expect(added(load(), { page: here({ files: allIn({ asked: 1, in: 1 }) }) })?.detail).toBe('Its 1 file is in (117 KB); running its code')
   })
 
-  it('leaves the files the page\'s own client cancelled out of every number, so a reload never reads as a failure', () => {
-    const { waiting: _waiting, ...rest } = counts({ asked: 12, served: 7, cancelled: 5, bytes: 120_000 })
-    expect(showing(rest)).toMatchObject({ by: 'Orivon', detail: 'All 7 files fetched (117 KB); the page is starting up' })
-    expect(showing(counts({ asked: 12, served: 5, cancelled: 5 }))?.detail).toBe('Waiting for 2 of 7 files: /assets/index-5f3a.js')
-    const { waiting: _other, ...withFailure } = counts({ asked: 12, served: 6, failed: 1, cancelled: 5 })
-    expect(showing(withFailure)?.detail).toBe('6 of 7 files fetched, 1 failed; the page is starting up')
-    expect(showing(counts({ asked: 3, served: 0, cancelled: 2, waiting: '/c.js' }))?.detail).toBe('Waiting for 1 of 1 file: /c.js')
+  it('names the file that did not come, and why, when the page goes on without it', () => {
+    expect(added(load(), { page: here({ files: allIn({ in: 6, failed: 1, lastFailed: { file: '/src/x.js', why: 'answered 502' } }) }) })?.detail).toBe('Running without 1 file that did not come (answered 502): /src/x.js')
   })
 
-  it('says no line when every file asked was cancelled, as when none was asked', () => {
-    const { waiting: _waiting, ...allLeft } = counts({ asked: 4, served: 0, cancelled: 4 })
-    const step = showing(allLeft)
-    expect(step).not.toHaveProperty('detail')
-    expect(step?.by).toBe('Orivon')
+  it('says what a call of the page waits on, and that a question waits for the person, before anything of the files', () => {
+    expect(added(load(), { page: here({ files: allIn(), asking: 'the IPFS node' }) })?.detail).toBe('The page is asking the IPFS node')
+    expect(added(load(), { page: here({ files: allIn(), asking: 'the IPFS node' }), question: true })).toMatchObject({ label: 'Waiting for your answer', detail: 'The page goes on once you answer the question above' })
+    expect(added(load(), { page: here({ files: files() }), question: true })?.label).toBe('Fetching the files of the page')
   })
 
-  it('takes the row of the last page step, else Orivon', () => {
-    const first: LoadStep = { ...PAGE, by: 'Gateway one', label: 'Fetching /one' }
-    const last: LoadStep = { ...PAGE, by: 'Gateway two', label: 'Fetching /two' }
-    expect(showing(counts(), { steps: [DONE, first, last] })?.by).toBe('Gateway two')
-    expect(showing(counts(), { steps: [DONE] })?.by).toBe('Orivon')
-    expect(showing(counts(), { steps: [] })?.by).toBe('Orivon')
-    expect(showing(counts({ asked: 2, served: 2, waiting: undefined as never }), { steps: [DONE, last] })?.by).toBe('Orivon')
+  it('cuts a long path, never the counts', () => {
+    const detail = added(load(), { page: here({ files: files({ waitingFor: `/${'assets/'.repeat(30)}x.js` }) }) })?.detail
+    expect(detail).toHaveLength(MAX_STEP_DETAIL)
+    expect(detail?.startsWith('5 of 7 files in (117 KB); fetching /assets/')).toBe(true)
   })
 
-  it('cuts a long path, never the count, and stays within the limits of a step', () => {
-    const step = showing(counts({ asked: 7, served: 5, waiting: `/${'assets/'.repeat(11)}vendor-chunk-4f9a2c.js` }), { steps: [DONE, { ...PAGE, by: 'x'.repeat(MAX_STEP_BY) }] })
-    expect(step?.detail?.startsWith('Waiting for 2 of 7 files: /assets/')).toBe(true)
-    expect(step?.detail?.endsWith('\u2026')).toBe(true)
-    expect(step?.detail).toHaveLength(MAX_STEP_DETAIL)
-    expect(step?.by).toHaveLength(MAX_STEP_BY)
+  it('fits the words that matter in the 53 characters the column holds', () => {
+    const lines = [
+      added(undefined, { own: false }), added(undefined, { own: false, page: { document: 'asked' } }), added(undefined, { own: false, page: { document: 'asked', app: 'saved' } }), added(undefined, { own: false, page: { document: 'asked', app: 'checked' } }),
+      added(load(), { page: here() }), added(load(), { page: here({ files: allIn({ asked: 1_234, in: 1_234 }) }) }), added(load(), { page: here(), question: true })
+    ].map((step) => step?.detail ?? '')
+    for (const line of lines) expect(line.length, line).toBeLessThanOrEqual(53)
   })
 
-  it('words nothing for a load that failed or goes, whatever files it counted', () => {
-    const going = loading({ files: counts() })
-    expect(stepsForScreen(going)).toBe(going)
-    const failed = loading({ ended: 'failed', files: counts() })
-    expect(stepsForScreen(failed)).toBe(failed)
+  it('never starts a step before the last one ended, whatever the clocks say', () => {
+    expect(added(load(), { openedAt: 0, page: here({ documentAt: 900 }) })?.startedMs).toBe(650)
   })
+})
 
-  it('keeps the files in the steps it hands on', () => {
-    expect(stepsForScreen(loading({ ended: 'loaded', files: counts() })).files).toEqual(counts())
+describe('whether the line can change with nothing told', () => {
+  it('is so only while the page is read or its code runs', () => {
+    expect(isRunningCode(stepsForScreen(load(), facts({ page: here({ files: allIn() }) })))).toBe(true)
+    expect(isRunningCode(stepsForScreen(load(), facts({ page: here() })))).toBe(true)
+    expect(isRunningCode(stepsForScreen(load(), facts({ page: here({ files: files() }) })))).toBe(false)
+    expect(isRunningCode(stepsForScreen(undefined, facts({ own: false })))).toBe(false)
+    expect(isRunningCode({ startedAt: 1, steps: [] })).toBe(false)
   })
 })

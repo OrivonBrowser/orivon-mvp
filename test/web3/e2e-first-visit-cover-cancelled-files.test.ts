@@ -1,6 +1,7 @@
 // Grant all, answered while a first visit's page is still fetching its files, reloads the tab as the app and cancels every file the first load was still
 // fetching. The loading cover counts what the page asked for, and a file the tab itself cancelled is neither fetched nor failed: no line of the cover
-// says a file failed on a site where none did. A dozen scripts, three of them held back by the content store until the test lets them go: a page has six calls at
+// says a file did not come on a site where every one does. The app is served by the shell's own handler from there on, and the cover goes on telling its files: it never stands on
+// what the first load said, nor on words that say nothing of the load. A dozen scripts, three of them held back by the content store until the test lets them go: a page has six calls at
 // once to a row (`SPACE_CALLS_AT_ONCE`), beside the first visit's own reads, so the held scripts are as many as can all be in the content store's hands together.
 // The app is published under a name in the web3 update rig and visited by it.
 import { afterAll, expect, it } from 'vitest'
@@ -93,20 +94,20 @@ it('[app:first-visit-cover-never-counts-a-cancelled-file-failed] says no file fa
         await clickAddressBarRetrying(chrome, NAME)
         await waitQuestion(running, 60_000)
         // The first load is a plain page under the question: its scripts arrive in order, and the held ones are asked for and not answered, which the cover says as it waits.
-        const waiting = `Waiting for ${String(HELD.length)} of ${String(SCRIPTS.length)} files`
-        check(`the cover waits for the ${String(HELD.length)} held scripts of ${String(SCRIPTS.length)}`, await waitFor(async () => (await cover.details()).some((detail) => detail.startsWith(waiting)), 60_000))
+        const waiting = `${String(SERVED)} of ${String(SCRIPTS.length)} files in`
+        check(`the cover says ${String(SERVED)} of the ${String(SCRIPTS.length)} scripts are in, and names one it waits for`, await waitFor(async () => (await cover.details()).some((detail) => detail.startsWith(waiting) && /; fetching \/part-\d+\.js$/.test(detail)), 60_000))
         check('every held script was asked of the content store, which answers none', await waitFor(() => HELD.every((path) => asked(path) >= 1), 30_000))
 
-        // The answer reloads the tab as the app, and the tab closes the requests it still waits for. Nothing failed. The first load's own lines, such as "All 1 file fetched"
-        // while the page had asked for one file, were read before the answer: only a line read after it says the tab closed its requests, and the held scripts are let go after that.
+        // The answer reloads the tab as the app, and the tab closes the requests it still waits for. Nothing failed: the app's own load asks for every script again, and the held ones hold it as well.
         const answered = await cover.mark()
         await answerQuestion(running, 'Grant all')
-        check('the cover read how many files were fetched once the tab reloaded', await waitFor(async () => (await cover.since(answered)).some((detail) => /files? fetched/.test(detail)), 60_000))
+        const opened = /^(Asking for its page; every file is checked|Reading the copy saved on this computer)$/
+        const told = await waitFor(async () => { const since = await cover.since(answered); return since.slice(since.findIndex((detail) => opened.test(detail)) + 1).some((detail) => detail.startsWith(waiting)) }, 60_000)
+        check(`after the answer the cover says the app is opened and then counts the app's own files (${JSON.stringify(await cover.since(answered))})`, told && (await cover.since(answered)).some((detail) => opened.test(detail)))
         for (const release of releases) release()
         check('the reloaded app ran every script', await waitFor(async () => (await pageValue(running, `${origin}/`, '(window.__ran || []).length')) === SCRIPTS.length, 90_000))
         const lines = await cover.details()
-        const after = await cover.since(answered)
-        check(`the cover read that the ${String(SERVED)} files that arrived were fetched once the tab reloaded, and no line of it says a file failed (${JSON.stringify(lines)})`, after.some((detail) => detail.startsWith(`All ${String(SERVED)} files fetched`)) && lines.every((detail) => !/failed/.test(detail)))
+        check(`no line of the cover says a file did not come, and none says nothing of the load (${JSON.stringify(lines)})`, lines.every((detail) => !/did not come|failed|is checked against/.test(detail)))
       } finally {
         await cover.stop()
       }
