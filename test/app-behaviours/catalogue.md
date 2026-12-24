@@ -397,6 +397,8 @@ the row back; the porting skill keeps both sides.
 | `electron-second-window-kept-comes-back` | A `close` the app prevents after the person pressed the window's close button brings the page back into the tab, painted at `show()` | Electron apps that hide a window instead of closing it | none | [`e2e-app-electron-real-window`](e2e-app-electron-real-window.test.ts) |
 | `electron-second-window-refused-is-painted` | Refuse paints the window in the tab, its load goes on, and no further question is asked until the tab is loaded anew | Electron apps with a second window | none | [`e2e-app-electron-real-window`](e2e-app-electron-real-window.test.ts) |
 | `electron-second-window-closes-with-the-tab` | Reloading the tab closes the app's windows, and a page's own `window.open` of an app page answers the window's handle, which closes it | Electron apps with a second window | none | [`e2e-app-electron-real-window`](e2e-app-electron-real-window.test.ts) |
+| `electron-second-window-draws-its-menu-and-boxes` | An app's second window draws its menu bar, popup and message box in itself, runs its accelerators, and is pictured | Electron apps with a second window | none | [`e2e-app-electron-real-window`](e2e-app-electron-real-window.test.ts) |
+| `electron-second-window-leaves-for-another-site` | A page in an app's second window that goes to another site stays there, main hears did-navigate, and the tab still closes it | Electron apps with a second window | none | [`e2e-app-electron-real-window`](e2e-app-electron-real-window.test.ts) |
 
 ## Names and addresses
 

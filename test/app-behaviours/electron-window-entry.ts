@@ -1,7 +1,7 @@
 // The main process of the Electron app e2e-app-electron-real-window.test.ts serves: a button of its first window makes
 // a second one, as an app's "pop out" button does.
 
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 
 void app.whenReady().then(async () => {
   const main = new BrowserWindow({ width: 600, height: 400 })
@@ -25,6 +25,7 @@ void app.whenReady().then(async () => {
     })
     made.on('closed', () => { log.push('closed') })
     made.webContents.on('did-finish-load', () => { log.push('finished') })
+    made.webContents.on('did-navigate', () => { log.push('navigated') })
     void made.loadFile('child.html')
   }
   const button = document.createElement('button')
@@ -36,6 +37,12 @@ void app.whenReady().then(async () => {
   ;(window as unknown as { el: unknown }).el = {
     log: () => [...log],
     keep: () => { keep = true },
+    menu: () => {
+      Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'File', submenu: [{ label: 'Stamp', accelerator: 'CmdOrCtrl+J', click: (_item, window) => { log.push(`stamp from window ${String(window?.id)}`) } }] }]))
+    },
+    popup: () => { Menu.buildFromTemplate([{ label: 'Popped', click: (_item, window) => { log.push(`popped from window ${String(window?.id)}`) } }]).popup({ window: second as BrowserWindow, x: 20, y: 60 }) },
+    box: () => { void dialog.showMessageBox(second as BrowserWindow, { message: 'Sure?', buttons: ['Yes', 'No'] }).then(({ response }) => { log.push(`box ${String(response)}`) }) },
+    picture: async () => (await (second as BrowserWindow).webContents.capturePage()).getSize(),
     release: () => { keep = false },
     show: () => { second?.show() },
     resize: () => { second?.setSize(600, 420) },

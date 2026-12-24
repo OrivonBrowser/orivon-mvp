@@ -1,8 +1,12 @@
 // An Electron app's second window, through the shim in a real tab: made during a click it is a window of the system,
 // after the browser's question, whose page talks to main through the preload; refused it is painted in the tab; kept
-// by the app's `close` handler it comes back painted; and the tab's reload closes it.
+// by the app's `close` handler it comes back painted; and the tab's reload closes it. Its menu bar, popup and
+// message box are drawn in it, and a page there that goes to another site stays.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-real-window.test.ts
+import { createServer } from 'node:http'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Manifest } from '../../src/contracts/index.js'
@@ -21,8 +25,13 @@ const FRAME = 'iframe[data-orivon-electron-window]'
 let shell: ElectronApplication
 let chrome: Page
 let view: Page
+let server: Server
+let elsewhere: string
 
 beforeAll(async () => {
+  server = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>elsewhere</title>') })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  elsewhere = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/`
   const launched = await launchShell({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
   shell = launched.app
   chrome = launched.chrome
@@ -39,6 +48,7 @@ afterAll(async () => {
     expect(await noNativeDialogs(shell)).toEqual([])
     await closeElectron(shell)
   }
+  await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() })
   expect(await assertNoElectronSurvivors()).toEqual([])
 }, 60_000)
 
@@ -82,6 +92,57 @@ it('[app:electron-second-window-is-a-window] a second BrowserWindow made at a cl
   expect((await state()).visible).toBe(true)
   await el('resize')
   expect(await waitFor(async () => Math.abs(((await state()).size[0] ?? 0) - 600) <= 2), 'setSize resizes the window').toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+/** The middle of what reads `label` in `page`, or in a closed shadow root of it: the shim draws its boxes and menus in one. */
+async function placeOf (page: Page, label: string): Promise<{ x: number, y: number } | undefined> {
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    interface Node { nodeType: number, nodeValue: string, backendNodeId: number, children?: Node[], shadowRoots?: Node[] }
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true }) as unknown as { root: Node }
+    const stack: Node[] = [root]
+    while (stack.length > 0) {
+      const node = stack.pop() as Node
+      if (node.children?.some((each) => each.nodeType === 3 && each.nodeValue.trim() === label) === true) {
+        const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: node.backendNodeId }).catch(() => ({ model: undefined }))
+        const quad = model?.content
+        if (quad !== undefined) return { x: ((quad[0] ?? 0) + (quad[4] ?? 0)) / 2, y: ((quad[1] ?? 0) + (quad[5] ?? 0)) / 2 }
+      }
+      stack.push(...node.children ?? [], ...node.shadowRoots ?? [])
+    }
+    return undefined
+  } finally {
+    await cdp.detach()
+  }
+}
+
+async function press (page: Page, label: string): Promise<void> {
+  expect(await waitFor(async () => await placeOf(page, label) !== undefined), `'${label}' is drawn`).toBe(true)
+  const at = await placeOf(page, label) as { x: number, y: number }
+  await page.mouse.click(at.x, at.y)
+}
+
+const logs = async (line: string): Promise<boolean> => await waitFor(async () => (await log()).includes(line))
+
+it('[app:electron-second-window-draws-its-menu-and-boxes] the menu bar, an accelerator, a popup, a message box and a picture work in the window', async () => {
+  const child = childPage() as Page
+  await el('menu')
+  await child.bringToFront()
+  await child.keyboard.press('F10')
+  await press(child, 'File')
+  await press(child, 'Stamp')
+  expect(await logs('stamp from window 2'), 'the bar\'s item ran with the window').toBe(true)
+  const stamps = async (): Promise<number> => (await log()).filter((line) => line === 'stamp from window 2').length
+  await child.keyboard.press('Control+J')
+  expect(await waitFor(async () => await stamps() === 2), 'the accelerator ran').toBe(true)
+  await el('popup')
+  await press(child, 'Popped')
+  expect(await logs('popped from window 2')).toBe(true)
+  await el('box')
+  await press(child, 'No')
+  expect(await logs('box 1')).toBe(true)
+  expect(await el('picture')).toMatchObject({ width: expect.any(Number), height: expect.any(Number) })
+  expect((await el<{ width: number }>('picture')).width).toBeGreaterThan(0)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:electron-second-window-kept-comes-back] a close the app prevents brings the page back into the tab, painted at show()', async () => {
@@ -142,4 +203,23 @@ it('[app:electron-second-window-closes-with-the-tab] reloading the tab closes th
   expect(await view.evaluate(() => (window as any).popped.document.title)).toBe('child window')
   await view.evaluate(() => { (window as any).popped.close() })
   expect(await waitFor(async () => await windowCount() === before), 'window.close() closes it').toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:electron-second-window-leaves-for-another-site] a page there that goes to another site stays in its window, and main hears it', async () => {
+  await view.reload()
+  await view.waitForFunction(() => 'el' in window)
+  // The test before the last keeps nothing; a page kept in the tab would not be asked about.
+  await view.evaluate(() => { localStorage.removeItem('orivon-partition/painted-windows') })
+  const before = await windowCount()
+  await openWindow('Open')
+  expect(await logs('finished')).toBe(true)
+  const child = childPage() as Page
+  const heard = async (): Promise<number> => (await log()).filter((line) => line === 'navigated').length
+  const at = await heard()
+  await child.evaluate((to) => { location.href = to }, elsewhere)
+  expect(await waitFor(async () => await heard() === at + 1), 'did-navigate fired').toBe(true)
+  expect(await windowCount()).toBe(before + 1)
+  expect(await state()).toMatchObject({ destroyed: false })
+  await view.reload()
+  expect(await waitFor(async () => await windowCount() === before), 'the tab still closes it').toBe(true)
 }, QA_TEST_TIMEOUT_MS)
