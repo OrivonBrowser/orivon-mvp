@@ -26,6 +26,12 @@ const PRESENCE_ONLY_KINDS = ['fs', 'id', 'secrets', 'fetch'] as const
 export function patternSetFromCapabilities (capabilities: Capabilities): PatternSet {
   const set: Partial<Record<CapabilityKind, readonly Pattern[]>> = {}
 
+  // First, because this order is the order of the rows in every question, and
+  // the first-visit panel shows two or three before it scrolls: "Grant all" is
+  // pressed over what is in sight, and this row is about the person's home.
+  const sendLan = capabilities.net?.udp?.sendLan
+  if (sendLan !== undefined) set['udp.send.lan'] = sendLan
+
   const connect = capabilities.net?.tcp?.connect
   if (connect !== undefined) set['tcp.connect'] = connect
   // BindScopes (ADR-0034): a `local` list and a `network` list, one

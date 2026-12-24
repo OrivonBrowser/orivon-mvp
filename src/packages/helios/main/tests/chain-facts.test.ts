@@ -47,6 +47,15 @@ const section = (name = ETH): unknown => packageSections()[name]
 const words = (): string => plainSections(packageSections()).map(({ title, lines }) => `${title}\n${lines.join('\n')}`).join('\n')
 
 describe('a chain\'s facts in the bug report', () => {
+  it('says how old the block names are read from is, while a backup beacon server is followed', () => {
+    install()
+    take(factsReport({ ...FACTS, state: 'synced', olderHeadMinutes: 7 }))
+    expect(section()).toMatchObject({ lightClient: { state: 'synced', olderHeadMinutes: 7 } })
+    expect(words()).toContain('Reading names from a block 7 minutes old, through a backup beacon server.')
+    take(factsReport({ ...FACTS, state: 'synced' }))
+    expect(words()).not.toContain('Reading names from')
+  })
+
   it('states each thing as a number, a flag or a word, under the chain\'s own section once its page has told any', () => {
     install()
     expect(Object.keys(packageSections())).toEqual([HELIOS_PACKET.name])
@@ -86,7 +95,7 @@ describe('a chain\'s facts in the bug report', () => {
   it('carries no address, name or path, whatever a report holds', () => {
     install()
     const secret = 'https://mine.secret-site.eth/home/ann/key-abc123'
-    take({ ...factsReport(FACTS), factsFailure: secret, factsSource: secret, factsProblem: secret, factsFetch: secret, factsAgeHours: secret, factsSeconds: secret, factsSyncMs: secret, factsExecution1: secret, factsConsensus1: '1,2,3,4,5,6', factsUrl: secret, factsLead: secret })
+    take({ ...factsReport(FACTS), factsFailure: secret, factsSource: secret, factsProblem: secret, factsFetch: secret, factsAgeHours: secret, factsSeconds: secret, factsSyncMs: secret, factsOlderHead: secret, factsExecution1: secret, factsConsensus1: '1,2,3,4,5,6', factsUrl: secret, factsLead: secret })
     expect(`${JSON.stringify(packageSections())}\n${words()}`).not.toMatch(/secret|mine|ann\b|abc123|https/)
     expect(section()).toMatchObject({ servers: { execution2: { answered: 3 } } })
     const before = JSON.stringify(packageSections())
@@ -105,7 +114,7 @@ describe('a chain\'s facts in the bug report', () => {
   it('stays within a section\'s limits and a report\'s keys with every server of every role having failed every way', () => {
     install()
     const servers = SERVER_ROLES.flatMap((role) => Array.from({ length: MAX_PLACES[role] }, (_, at) => server(role, at + 1, { answered: 1_000_000, cut: 1, refused: 1, silent: 1, nameNotFound: 1, unreachable: 1 })))
-    const report = factsReport({ ...FACTS, msToFirstSync: 1, problem: 'too-old', fetchProblem: 'disagree', own: { execution: true, consensus: true }, lead: { ms: 5, broad: true }, servers })
+    const report = factsReport({ ...FACTS, msToFirstSync: 1, olderHeadMinutes: 9, problem: 'too-old', fetchProblem: 'disagree', own: { execution: true, consensus: true }, lead: { ms: 5, broad: true }, servers })
     expect(Object.keys(report).length).toBeLessThanOrEqual(MAX_REPORT_KEYS)
     take(report)
     expect(section()).toMatchObject({ serversLeftOut: expect.any(Number) as number })

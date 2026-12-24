@@ -12,14 +12,15 @@ const IPFS = 'https://bafy.ipfs.orivon/'
 const OTHER = 'https://example.com/'
 
 /** `readiness`: for each cancel, whether the close it ran was told the page's document was ready, to the cover's tab, to another tab and to another window. */
-function setup (): { contents: EventEmitter, asks: SlotAsk[], cancels: Array<ReturnType<typeof vi.fn>>, readiness: boolean[][], prewarmed: ShellWindow[], deps: LoadingScreenDeps } {
-  const contents = new EventEmitter()
+function setup (): { contents: EventEmitter, asks: SlotAsk[], cancels: Array<ReturnType<typeof vi.fn>>, readiness: boolean[][], prewarmed: ShellWindow[], page: { begin: ReturnType<typeof vi.fn>, arrived: ReturnType<typeof vi.fn>, stop: ReturnType<typeof vi.fn> }, deps: LoadingScreenDeps } {
+  const contents = Object.assign(new EventEmitter(), { id: 42 })
+  const page = { begin: vi.fn(), arrived: vi.fn(), stop: vi.fn() }
   const asks: SlotAsk[] = []
   const cancels: Array<ReturnType<typeof vi.fn>> = []
   const readiness: boolean[][] = []
   const prewarmed: ShellWindow[] = []
   return {
-    contents, asks, cancels, readiness, prewarmed,
+    contents, asks, cancels, readiness, prewarmed, page,
     deps: {
       findTab: (candidate) => candidate === (contents as unknown as WebContents) ? { window: WINDOW, tabId: 't1' } : null,
       ask: (ask) => {
@@ -33,7 +34,8 @@ function setup (): { contents: EventEmitter, asks: SlotAsk[], cancels: Array<Ret
       },
       screenFor: (url) => url.includes('.ipfs.orivon') || url.startsWith('https://ipfs.orivon/') ? { title: 'Loading from IPFS' } : undefined,
       prewarm: (window) => { prewarmed.push(window) },
-      routeOf: () => 'direct'
+      routeOf: () => 'direct',
+      watchPage: () => page
     }
   }
 }
@@ -61,7 +63,7 @@ describe('the loading-screen watcher: the route of the cover', () => {
     watchLoadingScreen(s.contents as unknown as WebContents, { ...s.deps, routeOf: (url, contents) => { asked.push([url, contents]); return 'socks5' } })
     start(s, IPFS)
     vi.advanceTimersByTime(SHOW_AFTER_MS)
-    expect(s.asks[0]?.payload).toEqual({ url: IPFS, startedAt: NAV, route: 'socks5' })
+    expect(s.asks[0]?.payload).toEqual({ url: IPFS, startedAt: NAV, route: 'socks5', page: 42 })
     expect(asked).toEqual([[IPFS, s.contents]])
   })
 })
@@ -74,7 +76,7 @@ describe('the loading-screen watcher: when the cover goes up', () => {
     expect(s.asks).toHaveLength(0)
     vi.advanceTimersByTime(1)
     expect(s.asks).toHaveLength(1)
-    expect(s.asks[0]).toMatchObject({ window: WINDOW, tabId: 't1', slot: 'cover', overlay: 'loading-screen', payload: { url: IPFS, startedAt: NAV, route: 'direct' } })
+    expect(s.asks[0]).toMatchObject({ window: WINDOW, tabId: 't1', slot: 'cover', overlay: 'loading-screen', payload: { url: IPFS, startedAt: NAV, route: 'direct', page: 42 } })
   })
 
   it('prewarms the overlay in the tab\'s window as the navigation starts', () => {
@@ -109,7 +111,7 @@ describe('the loading-screen watcher: when the cover goes up', () => {
     vi.advanceTimersByTime(SHOW_AFTER_MS)
     start(s, 'https://other.ipfs.orivon/')
     expect(s.asks).toHaveLength(2)
-    expect(s.asks[1]?.payload).toEqual({ url: 'https://other.ipfs.orivon/', startedAt: NAV + SHOW_AFTER_MS, route: 'direct' })
+    expect(s.asks[1]?.payload).toEqual({ url: 'https://other.ipfs.orivon/', startedAt: NAV + SHOW_AFTER_MS, route: 'direct', page: 42 })
     // The first ask ended in the replacement and must not read as the screen going away.
     s.asks[0]?.closed('replaced')
     start(s, 'https://third.ipfs.orivon/')
@@ -125,7 +127,7 @@ describe('the loading-screen watcher: when the cover goes up', () => {
     expect(s.asks).toHaveLength(0)
     vi.advanceTimersByTime(100)
     expect(s.asks).toHaveLength(1)
-    expect(s.asks[0]?.payload).toEqual({ url: 'https://other.ipfs.orivon/', startedAt: NAV + 200, route: 'direct' })
+    expect(s.asks[0]?.payload).toEqual({ url: 'https://other.ipfs.orivon/', startedAt: NAV + 200, route: 'direct', page: 42 })
   })
 
   it('does nothing for a tab the window does not know', () => {
@@ -203,7 +205,7 @@ describe('the loading-screen watcher: when it goes away', () => {
     vi.advanceTimersByTime(SHOW_AFTER_MS)
     s.contents.emit('did-redirect-navigation', { url: 'https://bafy.ipfs.orivon/', isMainFrame: true })
     s.contents.emit('did-redirect-navigation', { url: 'https://bafy.ipfs.orivon/', isMainFrame: true })
-    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://ipfs.orivon/bafy', startedAt: NAV, route: 'direct' }, { url: 'https://bafy.ipfs.orivon/', startedAt: NAV, route: 'direct' }])
+    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://ipfs.orivon/bafy', startedAt: NAV, route: 'direct', page: 42 }, { url: 'https://bafy.ipfs.orivon/', startedAt: NAV, route: 'direct', page: 42 }])
   })
 
   it('asks for the screen with the address a redirect led to when it leads there before the delay is over', () => {
@@ -213,7 +215,7 @@ describe('the loading-screen watcher: when it goes away', () => {
     s.contents.emit('did-redirect-navigation', { url: 'https://bafy.ipfs.orivon/', isMainFrame: true })
     expect(s.asks).toHaveLength(0)
     vi.advanceTimersByTime(SHOW_AFTER_MS)
-    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://bafy.ipfs.orivon/', startedAt: NAV, route: 'direct' }])
+    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://bafy.ipfs.orivon/', startedAt: NAV, route: 'direct', page: 42 }])
   })
 
   it('tells the cover when its navigation started, the same through a redirect and again for the next navigation to the same address', () => {
@@ -232,7 +234,7 @@ describe('the loading-screen watcher: when it goes away', () => {
     start(s, 'https://ipfs.orivon/bafy')
     s.contents.emit('did-redirect-navigation', { url: 'https://frame.ipfs.orivon/', isMainFrame: false })
     vi.advanceTimersByTime(SHOW_AFTER_MS)
-    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://ipfs.orivon/bafy', startedAt: NAV, route: 'direct' }])
+    expect(s.asks.map((ask) => ask.payload)).toEqual([{ url: 'https://ipfs.orivon/bafy', startedAt: NAV, route: 'direct', page: 42 }])
   })
 
   it('withdraws when loading stops, however it ended', () => {

@@ -110,6 +110,14 @@ export const OWN_READ_HEADER = 'x-orivon-own-read'
 export const BACKGROUND_READ_HEADER = 'x-orivon-background-read'
 
 /**
+ * Set to `1`, beside `OWN_READ_HEADER`, on a file of an app served live, which the shell's handler reads because a page of the app asked it (`../electron/fetch.ts`'s `fetchFromVerifier`).
+ * The request has no frame, so the stamp takes the read for that page's by this mark, and names the page's partition on it only while the browser has a load of that very site in flight
+ * (`../../main/verifier/partition-stamp.ts`): the files of one load then share one mount and the site's own space. Believed only beside the run's own-read secret, and removed before the
+ * request leaves.
+ */
+export const APP_PAGE_READ_HEADER = 'x-orivon-app-page-read'
+
+/**
  * Set to `1` by the verifier's server, and by nothing else, on every response the shell answered for a request it relayed: the
  * shell's own headers never carry it (the server drops a copy the shell wrote, and an upstream's headers are never copied to a
  * response), so a document that has it was answered by the shell's handler and by no gateway or network page.

@@ -8,6 +8,7 @@ import type { LedgerStorage } from './grants/ledger-storage.js'
 import type { BareHost } from './bare-contracts.js'
 import type { StandardRegistryView, StandardSwitch } from './use-contracts.js'
 import type { ConnectDenialReason, Resolver } from './policy/connect.js'
+import type { BroadcastCheck } from './policy/lan-send.js'
 import type { RouteBrokerOptions } from './route/provider.js'
 import type { SystemProxy } from './system-proxy/way.js'
 import type { BrokerFs, PickPath } from './fs-contracts.js'
@@ -116,6 +117,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly dns?: DnsResolveOptions
   /** This computer's network cards as `os.networkInterfaces` lists them, read per call; absent, `net.localAddresses` answers none. */
   readonly interfaces?: () => InterfaceTable
+  /** True for the address where one of this computer's networks delivers to every device at once (./adapters/network-broadcasts.ts), asked per datagram. Omitted, a `udp.send.lan` grant reaches nothing. */
+  readonly isNetworkBroadcast?: BroadcastCheck
   /** Whether a tab with a tunnel choice shows or is loading `origin`, which `routeFor` does not say. Omitted, none does. */
   readonly tunnelledByTab?: (origin: string) => boolean
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */

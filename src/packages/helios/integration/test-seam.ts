@@ -1,8 +1,9 @@
 // Test builds only: what a run lends the page through `orivonIntegration.testValue` (the browser hands it only to a host of a test build, and only the value given for this package's name): the beacon
 // servers Ethereum's client asks for a fresh checkpoint in place of Orivon's, and how old the release's own checkpoint is taken to be, so a suite reaches the state of an old release at any date. The value
-// is a JSON object of `beaconApis` and `checkpointRootApis` (loopback origins), `shippedCheckpointAgeDays`, `clockOffsetMs` and `gnosisClockMs`; anything else, and any origin that is not on this computer, is left out.
+// is a JSON object of `beaconApis`, `checkpointRootApis`, `executionRpcs` and `lightBeacons` (loopback origins), `shippedCheckpointAgeDays`, `shippedCheckpointRoot`, `clockOffsetMs` and `gnosisClockMs`; anything else, and any origin that is not on this computer, is left out.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import type { CheckpointReading } from './checkpoints.js'
+import { BLOCK_ROOT_PATTERN } from './light-client/protocol.js'
 
 /** The name a test run gives this package's value under. */
 export const TEST_VALUE_NAME = 'orivon.helios'
@@ -18,6 +19,10 @@ export interface HeliosTest {
   readonly shippedAgeDays?: number
   /** Loopback origins standing in for the servers that give a block root only, asked beside `beaconApis`. */
   readonly rootApis?: readonly string[]
+  /** Loopback origins Ethereum's light client asks in place of Orivon's: its execution servers, and its beacon servers, the first and then the fallbacks. Both or neither. */
+  readonly lightClient?: { readonly executionRpcs: readonly string[], readonly consensusRpc: string, readonly consensusFallbackRpcs: readonly string[] }
+  /** The block root the release's checkpoint is taken to be, for a light client started on recorded answers. */
+  readonly shippedRoot?: string
   /** How far off this computer's clock is made to be, for the light client's page. */
   readonly clockOffsetMs?: number
   /** The instant, in ms, Gnosis Chain's client reads as the time, so answers recorded from the chain at that instant are replayed for as long as they are checked. */
@@ -36,15 +41,19 @@ export function heliosTestOf (text: string | undefined): HeliosTest | undefined 
     return undefined
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
-  const { beaconApis, checkpointRootApis, clockOffsetMs, shippedCheckpointAgeDays, gnosisClockMs } = parsed as { beaconApis?: unknown, checkpointRootApis?: unknown, clockOffsetMs?: unknown, shippedCheckpointAgeDays?: unknown, gnosisClockMs?: unknown }
+  const { beaconApis, checkpointRootApis, clockOffsetMs, shippedCheckpointAgeDays, gnosisClockMs, executionRpcs, lightBeacons, shippedCheckpointRoot } = parsed as Readonly<Record<string, unknown>>
   const loopback = (list: unknown): string[] => Array.isArray(list) ? list.filter((origin): origin is string => typeof origin === 'string' && LOOPBACK_ORIGIN.test(origin)) : []
   const servers = loopback(beaconApis)
   const roots = loopback(checkpointRootApis)
   const offset = typeof clockOffsetMs === 'number' && Number.isInteger(clockOffsetMs) && clockOffsetMs !== 0 ? clockOffsetMs : undefined
   const days = typeof shippedCheckpointAgeDays === 'number' && Number.isFinite(shippedCheckpointAgeDays) && shippedCheckpointAgeDays >= 0 ? shippedCheckpointAgeDays : undefined
   const clock = typeof gnosisClockMs === 'number' && Number.isInteger(gnosisClockMs) && gnosisClockMs > 0 ? gnosisClockMs : undefined
-  if (servers.length === 0 && roots.length === 0 && offset === undefined && days === undefined && clock === undefined) return undefined
-  return { ...(servers.length === 0 ? {} : { beaconApis: servers }), ...(roots.length === 0 ? {} : { rootApis: roots }), ...(offset === undefined ? {} : { clockOffsetMs: offset }), ...(days === undefined ? {} : { shippedAgeDays: days }), ...(clock === undefined ? {} : { gnosisClockMs: clock }) }
+  const rpcs = loopback(executionRpcs)
+  const [consensusRpc, ...consensusFallbackRpcs] = loopback(lightBeacons)
+  const lightClient = rpcs.length === 0 || consensusRpc === undefined ? undefined : { executionRpcs: rpcs, consensusRpc, consensusFallbackRpcs }
+  const root = typeof shippedCheckpointRoot === 'string' && BLOCK_ROOT_PATTERN.test(shippedCheckpointRoot) ? shippedCheckpointRoot : undefined
+  if (lightClient === undefined && root === undefined && servers.length === 0 && roots.length === 0 && offset === undefined && days === undefined && clock === undefined) return undefined
+  return { ...(lightClient === undefined ? {} : { lightClient }), ...(root === undefined ? {} : { shippedRoot: root }), ...(servers.length === 0 ? {} : { beaconApis: servers }), ...(roots.length === 0 ? {} : { rootApis: roots }), ...(offset === undefined ? {} : { clockOffsetMs: offset }), ...(days === undefined ? {} : { shippedAgeDays: days }), ...(clock === undefined ? {} : { gnosisClockMs: clock }) }
 }
 
 /** The test value this run gave the package, when the browser is a test build that gave one. */

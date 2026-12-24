@@ -16,7 +16,7 @@ const places = SERVER_ROLES.flatMap((role) => Array.from({ length: MAX_PLACES[ro
 
 /** Every key and every word a chain's section may hold. */
 export const CHAIN_SECTION_WORDS: readonly string[] = [
-  'lightClient', 'state', 'failure', 'failedStarts', 'msToFirstSync', 'checkpoint', 'source', 'ageHours', 'problem', 'fetchProblem', 'clock', 'secondsBehind', 'ownExecution', 'ownBeacon', 'servers', 'serversLeftOut',
+  'lightClient', 'state', 'failure', 'failedStarts', 'msToFirstSync', 'olderHeadMinutes', 'checkpoint', 'source', 'ageHours', 'problem', 'fetchProblem', 'clock', 'secondsBehind', 'ownExecution', 'ownBeacon', 'servers', 'serversLeftOut',
   ...places, ...SERVER_OUTCOMES, ...FACT_STATES, ...LIGHT_CLIENT_FAILURES, ...CHECKPOINT_SOURCES, ...CHECKPOINT_PROBLEMS, ...FETCH_PROBLEMS
 ]
 
@@ -52,7 +52,7 @@ export function createChainFactsStore (chain: ServerChain): { readonly take: (to
         ...(current.fetchProblem === undefined ? {} : { fetchProblem: current.fetchProblem })
       }
       const section: Record<string, SectionValue> = {
-        lightClient: { state: current.state, failedStarts: past.failedStarts + current.failedStarts, ...(failure === undefined ? {} : { failure }), ...(msToFirstSync === undefined ? {} : { msToFirstSync }) },
+        lightClient: { state: current.state, failedStarts: past.failedStarts + current.failedStarts, ...(failure === undefined ? {} : { failure }), ...(msToFirstSync === undefined ? {} : { msToFirstSync }), ...(current.olderHeadMinutes === undefined ? {} : { olderHeadMinutes: current.olderHeadMinutes }) },
         checkpoint,
         ...(secondsBehind === undefined ? {} : { clock: { secondsBehind } }),
         ...(current.own.execution ? { ownExecution: true } : {}),
@@ -111,6 +111,7 @@ export function chainWords (title: string, execution: string): PlainWords {
       })
       return [
         `Light client: ${String(client['state'])}${failed}${synced}.`,
+        ...(client['olderHeadMinutes'] === undefined ? [] : [`Reading names from a block ${String(client['olderHeadMinutes'])} minute${client['olderHeadMinutes'] === 1 ? '' : 's'} old, through a backup beacon server.`]),
         `Checkpoint: ${from}${checkpoint['problem'] === undefined ? '' : `; unusable: ${String(checkpoint['problem'])}`}${checkpoint['fetchProblem'] === undefined ? '' : `; the last fetch failed: ${String(checkpoint['fetchProblem'])}`}.`,
         clockWords(group(section['clock'])['secondsBehind']),
         ...(own.length === 0 ? [] : [`The person uses their own ${own.join(' and ')} servers; those are not counted.`]),

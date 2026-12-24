@@ -12,6 +12,9 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A page on your own computer whose `orivon.json` you edit is asked, at the next reload, about whatever it now wants beyond what you allowed. A change that asked more of a permission it held was refused until Orivon restarted.
+- Text you typed in the address bar and did not send stays with its tab when you move the tab to another window.
+- An IPFS or IPNS address that is one text file opens in the tab. It was saved to your Downloads folder as a file named `download`.
 - A connection an app cuts, or that ends because the person took its permission away, reaches the other side as a reset. It arrived as an ordinary end, so a server took a broken connection for a finished one.
 - An app's UDP socket is no longer lost when a tunnel takes more than 15 seconds to start or a name is that slow to look up, and a packet that waited is not sent once the person has taken the permission away.
 - An app's connection, name lookup or UDP packet that was still waiting when you switched on a tunnel for that app could leave beside the tunnel and show your address. It now ends instead.
@@ -43,6 +46,8 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`local-manifest-edit-is-asked-on-reload`**: new. The manifest of a page on a loopback origin is read at every load, and what it asks beyond what was granted is asked about then, a wider list for a held permission included. Apps change nothing: edit the manifest and reload. Recheck: none.
+- **`single-file-root-opens`**: reworded. A root that is one text file is served `text/plain` and shown, where it was `application/octet-stream` and downloaded; SVG, XML and script roots are text too and do not run. A page that fetches such a root reads the same bytes under another `Content-Type`. Recheck: none.
 - **`socket-reset-cuts-a-stalled-connection`**: reworded. After `reset()`, `writable.abort()` or a permission taken away, the other side of a `connect` or `connectSecure` connection sees a reset (`ECONNRESET`), where it saw an ordinary end; one already told of the end by `writable.close()` may see only that. Apps change nothing; a server that counts broken connections now counts these. Recheck: nothing.
 - **`fs-holds-1024-open-files`**: the row is replaced by `fs-holds-2000-open-files`. An app holds up to 100,000 files open with nothing declared, where 0.1.1 refused the 65th with `limit`. Apps change nothing. Recheck: ports that close files to stay under a limit.
 - **`contracts/resources.ts`**, **`contracts/consent.ts`** (`ConsentGranularity`, moved out of `manifest.ts` unchanged), **`contracts/manifest.ts`**, **`contracts/limits.ts`**, **`contracts/app.ts`**, **`contracts/fs.ts`**: a manifest may declare `capabilities.resources` (`openFiles`, `programs`, `threads`, `sharedMemoryBytes`), the new capability kind `resources`. Up to `LIMITS.undeclaredResources` nothing is declared; above it the person is asked, as a warning. `orivon.app.undeclaredResources` says the browser has it. Apps change nothing. Recheck: none.
@@ -126,7 +131,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **A `.eth` page with slow content opens by itself**: the 45 s a load has is now for silence, up to 135 s while bytes arrive; the wait for a starting Swarm or IPFS node is not counted, and the loading screen says Orivon is connecting; a page whose content did not arrive loads again three times before it stops. Content nobody gives fails when it did before.
 - The first `.eth` page after a start waits for the Ethereum light client's first sync (35 s direct, longer through a tunnel) instead of 8 s, the proof's own deadline starting after it. A page that cannot open yet loads by itself once it can, and a failed light client is tried again when a page asks or the network comes back.
 - **A name that points at one picture or video opens**: an IPFS root that is a single file is typed from its first bytes (images, audio, video, PDF), where it was saved as an unnamed download.
-- A `.eth` name no longer fails when the first Ethereum beacon server refuses a request or stops part way through a large answer: Orivon asks a second one. Where the first cannot be reached at all, names still do not open.
+- A `.eth` name no longer fails when the first Ethereum beacon server refuses a request or stops part way through a large answer: Orivon asks a second one. Where the first cannot be reached at all, a block up to 15 minutes old is read from the second, and Settings and the bug report say how old.
 - A computer whose clock is off no longer waits on an unreachable first beacon server while the second answers well: the age of an answer is judged by the servers' time, from the first request.
 - Where the first beacon server refuses the connection or its name is not found, Orivon waits for the second one's limit and asks it again, where the burst of requests used to be refused and the light client failed.
 - A computer whose date is days off opens `.eth` sites again when three independent servers agree on the time, IPNS records and the IPFS node included; otherwise a date that makes servers' certificates fail is named as the reason.

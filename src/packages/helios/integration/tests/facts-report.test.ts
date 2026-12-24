@@ -42,6 +42,17 @@ describe('what the page says of a chain for the bug report', () => {
     expect(await said()).toMatchObject({ run: 7, state: 'synced', failure: 'clock-behind', failedStarts: 1, msToFirstSync: 8000, secondsBehind: 40, source: 'fetched', ageHours: 2 })
   })
 
+  it('keeps how old the block read is while a backup beacon server is followed, and drops it once it is not', async () => {
+    const { notes, said } = page()
+    notes.state({ state: 'synced', block: 1, at: 0, olderHeadMinutes: 7 })
+    expect((await said()).olderHeadMinutes).toBe(7)
+    notes.state({ state: 'synced', block: 2, at: 0 })
+    expect(await said()).not.toHaveProperty('olderHeadMinutes')
+    notes.state({ state: 'synced', block: 3, at: 0, olderHeadMinutes: 12 })
+    notes.state({ state: 'syncing', since: 0 })
+    expect(await said()).not.toHaveProperty('olderHeadMinutes')
+  })
+
   it('adds up the counts of each client started, none of a server the person named', async () => {
     const { notes, said } = page()
     notes.client(ORIVON)([counts(1, 2)])

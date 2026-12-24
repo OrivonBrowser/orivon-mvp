@@ -9,14 +9,16 @@ import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import type { SchemeClaim } from '../../../protocols/scheme-claims.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
-import { announceNodeStarting } from '../../verifier/node-signals.js'
-import { recordLoadProgress } from '../load-progress-store.js'
+import { KEPT_AFTER_END_MS, recordLoadProgress } from '../load-progress-store.js'
 import { loadingScreenOverlay, REOPENED_WITHIN_MS } from '../loading-screen-overlay.js'
 
-const slotClosed = vi.hoisted(() => vi.fn())
-vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed }))
+const { slotClosed } = vi.hoisted(() => ({ slotClosed: vi.fn() }))
+vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed, hasAsk: () => false }))
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+
+/** A cover that has nothing of the load to draw but what goes on now: the page is being opened. */
+const OPENING = { steps: { ended: 'loaded', steps: [expect.objectContaining({ by: 'Orivon', label: 'Opening the page', state: 'running' })] } }
 
 /** `front` is the tab the window shows: a cover is only ever shown over the tab in front. */
 function rig (): { handler: ReturnType<typeof loadingScreenOverlay.attach>, close: ReturnType<typeof vi.fn>, send: ReturnType<typeof vi.fn>, window: unknown, front: { id: string | null } } {
@@ -57,7 +59,8 @@ describe('the loading-screen overlay', () => {
       detail: 'Every block is checked against its content address before it is shown.',
       address: `ipfs://${CID}/docs/`,
       busy: true,
-      by: 'IPFS'
+      by: 'IPFS',
+      steps: expect.objectContaining(OPENING.steps)
     })
     expect(close).not.toHaveBeenCalled()
   })
@@ -70,9 +73,9 @@ describe('the loading-screen overlay', () => {
       { scheme: 'bare', followsNames: false, by: { row: 'pbare', name: 'Bare' } }
     ])
     try {
-      expect(handler.show?.({ url: 'https://hello.mynet.orivon/page' })).toEqual({ title: 'Reading a contract', detail: 'Asking the chain', address: 'mynet://hello/page', busy: true, by: 'My network' })
+      expect(handler.show?.({ url: 'https://hello.mynet.orivon/page' })).toEqual({ title: 'Reading a contract', detail: 'Asking the chain', address: 'mynet://hello/page', busy: true, by: 'My network', steps: expect.objectContaining(OPENING.steps) })
       expect(handler.show?.({ url: 'https://mynet.orivon/Hello/page' })).toMatchObject({ address: 'mynet://Hello/page', by: 'My network' })
-      expect(handler.show?.({ url: 'https://hello.bare.orivon/' })).toEqual({ title: 'Loading', detail: '', address: 'bare://hello/', busy: true, by: 'Bare' })
+      expect(handler.show?.({ url: 'https://hello.bare.orivon/' })).toEqual({ title: 'Loading', detail: '', address: 'bare://hello/', busy: true, by: 'Bare', steps: expect.objectContaining(OPENING.steps) })
       expect(handler.show?.({ url: `https://${CID}.ipfs.orivon/` })).toMatchObject({ title: 'Loading from IPFS', by: 'IPFS' })
     } finally {
       ADDRESSES.claimSchemes(CLAIMS)
@@ -88,7 +91,7 @@ describe('the loading-screen overlay', () => {
   it('closes and shows nothing for a payload that is not exactly one address string', () => {
     const { handler, close } = rig()
     const good = `https://${CID}.ipfs.orivon/`
-    const payloads = [undefined, null, 'str', 7, [], {}, { url: 7 }, { url: good, extra: 1 }, { url: good + 'x'.repeat(5000) }, { url: good, startedAt: '10' }, { url: good, startedAt: Number.NaN }, { url: good, startedAt: -1 }, { url: good, route: 'tor' }, { url: good, route: 7 }, { url: good, route: undefined }, { url: good, startedAt: Infinity }, { url: good, startedAt: 1, extra: 1 }]
+    const payloads = [undefined, null, 'str', 7, [], {}, { url: 7 }, { url: good, extra: 1 }, { url: good + 'x'.repeat(5000) }, { url: good, startedAt: '10' }, { url: good, startedAt: Number.NaN }, { url: good, startedAt: -1 }, { url: good, route: 'tor' }, { url: good, route: 7 }, { url: good, route: undefined }, { url: good, startedAt: Infinity }, { url: good, page: -1 }, { url: good, page: 1.5 }, { url: good, page: '1' }, { url: good, startedAt: 1, extra: 1 }]
     for (const payload of payloads) {
       expect(handler.show?.(payload), JSON.stringify(payload)).toBeUndefined()
     }
@@ -216,9 +219,9 @@ describe('the loading-screen overlay', () => {
       expect(other.send).not.toHaveBeenCalled()
     })
 
-    it('shows nothing of the steps before the verifier host has said any, then sends each report of the load of the address it shows', () => {
+    it('says the page is being opened before the verifier host has said anything, then sends each report of the load of the address it shows', () => {
       const { handler, send } = rig()
-      expect(showing(handler, { url: urlOf(1) })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: urlOf(1) })).toMatchObject(OPENING)
       recordLoadProgress(hostOf(1), `https://${hostOf(1)}`, 'direct', steps(1000))
       expect(send).toHaveBeenCalledTimes(1)
       expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(1000) })
@@ -256,7 +259,7 @@ describe('the loading-screen overlay', () => {
       showing(handler, { url: urlOf(5) })
       await Promise.resolve()
       expect(send).toHaveBeenCalledTimes(1)
-      expect(showing(handler, { url: urlOf(6) })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: urlOf(6) })).toMatchObject(OPENING)
       await Promise.resolve()
       expect(send).toHaveBeenCalledTimes(1)
     })
@@ -316,7 +319,7 @@ describe('the loading-screen overlay', () => {
     it('ignores a load that ended before the navigation it covers, and takes the first that started with it', async () => {
       recordLoadProgress(hostOf(13), `https://${hostOf(13)}`, 'direct', steps(9000, { ended: 'loaded' }))
       const { handler, send } = rig()
-      expect(showing(handler, { url: urlOf(13), startedAt: 10_000 })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: urlOf(13), startedAt: 10_000 })).toMatchObject(OPENING)
       await Promise.resolve()
       expect(send).not.toHaveBeenCalled()
       recordLoadProgress(hostOf(13), `https://${hostOf(13)}`, 'direct', steps(10_000))
@@ -327,13 +330,13 @@ describe('the loading-screen overlay', () => {
     it('follows a load still running that began before the navigation, since the document is served from it, and its end', async () => {
       recordLoadProgress(hostOf(19), `https://${hostOf(19)}`, 'direct', steps(9000))
       const { handler, send } = rig()
-      expect(showing(handler, { url: urlOf(19), startedAt: 10_000 })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: urlOf(19), startedAt: 10_000 })).toMatchObject(OPENING)
       await Promise.resolve()
       expect(send).toHaveBeenCalledTimes(1)
       expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(9000) })
       recordLoadProgress(hostOf(19), `https://${hostOf(19)}`, 'direct', steps(9000, { ended: 'loaded' }))
       expect(send).toHaveBeenCalledTimes(2)
-      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: expect.objectContaining({ ended: 'loaded', steps: expect.arrayContaining([expect.objectContaining({ label: 'Showing the page' })]) }) })
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: expect.objectContaining({ ended: 'loaded', steps: expect.arrayContaining([expect.objectContaining({ label: 'Reading the page' })]) }) })
     })
 
     it('keeps the steps on screen when the same address is shown for a newer navigation while its load goes, and follows that load to its end', () => {
@@ -377,10 +380,10 @@ describe('the loading-screen overlay', () => {
       const { handler } = rig()
       showing(handler, { url: urlOf(25), startedAt: 1000 })
       recordLoadProgress(hostOf(25), `https://${hostOf(25)}`, 'direct', steps(1100))
-      expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(26)}/`, startedAt: 5000 })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(26)}/`, startedAt: 5000 })).toMatchObject(OPENING)
       showing(handler, { url: urlOf(25), startedAt: 6000 })
       recordLoadProgress(hostOf(25), `https://${hostOf(25)}`, 'direct', steps(6100))
-      expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(25)}/`, startedAt: 7000, route: 'nym' })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(25)}/`, startedAt: 7000, route: 'nym' })).toMatchObject(OPENING)
     })
 
     it('does not show the failed end of the load it followed once a newer navigation covers: that load was aborted', () => {
@@ -397,18 +400,18 @@ describe('the loading-screen overlay', () => {
     it('shows no steps again for a newer navigation when none had been told, and takes the load that started with it', () => {
       const { handler, send } = rig()
       showing(handler, { url: urlOf(21), startedAt: 1000 })
-      expect(showing(handler, { url: urlOf(21), startedAt: 5000 })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: urlOf(21), startedAt: 5000 })).toMatchObject(OPENING)
       recordLoadProgress(hostOf(21), `https://${hostOf(21)}`, 'direct', steps(5100))
       expect(send).toHaveBeenCalledTimes(1)
     })
 
-    it('never takes the steps of an earlier load as its own once the cover closed for longer than the window: the next cover starts plain', async () => {
+    it('never takes the steps of an earlier load as its own once the cover closed for longer than the window: the next cover starts from the page being opened', async () => {
       const { handler, send } = rig()
       showing(handler, { url: urlOf(22), startedAt: 1000 })
       recordLoadProgress(hostOf(22), `https://${hostOf(22)}`, 'direct', steps(1100, { ended: 'loaded' }))
       handler.closed?.('tab-switch')
       vi.advanceTimersByTime(REOPENED_WITHIN_MS)
-      expect(showing(handler, { url: urlOf(22), startedAt: 5000 })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: urlOf(22), startedAt: 5000 })).toMatchObject(OPENING)
       await Promise.resolve()
       expect(send.mock.calls.filter(([event]) => (event as { type: string }).type === 'steps')).toHaveLength(1)
     })
@@ -439,30 +442,30 @@ describe('the loading-screen overlay', () => {
         expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(31)}/`, startedAt: 5000 })).toMatchObject({ address: `ipfs://${labelOf(31)}/`, steps: expect.objectContaining({ startedAt: 1100 }) })
       })
 
-      it('starts plain past the window, and drops what it kept then', () => {
+      it('starts from the page being opened past the window, and drops what it kept then', () => {
         const { handler } = rig()
         drewAndClosed(handler, 32)
         expect(vi.getTimerCount()).toBe(1)
         vi.advanceTimersByTime(REOPENED_WITHIN_MS)
         expect(vi.getTimerCount()).toBe(0)
-        expect(showing(handler, { url: urlOf(32), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(32), startedAt: 5000 })).toMatchObject(OPENING)
       })
 
-      it('starts plain for another site, and uses up what was kept', () => {
+      it('starts from the page being opened for another site, and uses up what was kept', () => {
         const { handler } = rig()
         drewAndClosed(handler, 33)
-        expect(showing(handler, { url: urlOf(34), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(34), startedAt: 5000 })).toMatchObject(OPENING)
         handler.closed?.('request')
-        expect(showing(handler, { url: urlOf(33), startedAt: 6000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(33), startedAt: 6000 })).toMatchObject(OPENING)
       })
 
-      it('starts plain for another route', () => {
+      it('starts from the page being opened for another route', () => {
         const { handler } = rig()
         drewAndClosed(handler, 40)
-        expect(showing(handler, { url: urlOf(40), startedAt: 5000, route: 'nym' })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(40), startedAt: 5000, route: 'nym' })).toMatchObject(OPENING)
       })
 
-      it('starts plain for words a caller brought, and leaves what was kept for the cover that follows', () => {
+      it('starts from the page being opened for words a caller brought, and leaves what was kept for the cover that follows', () => {
         const { handler } = rig()
         drewAndClosed(handler, 41)
         expect(showing(handler, { url: urlOf(41), text: { title: 'Setting up', detail: '', busy: true }, startedAt: 5000 })).not.toHaveProperty('steps')
@@ -470,11 +473,11 @@ describe('the loading-screen overlay', () => {
         expect(showing(handler, { url: urlOf(41), startedAt: 6000 })).toMatchObject({ steps: expect.objectContaining({ startedAt: 1100 }) })
       })
 
-      it('keeps one entry for each tab: another tab starts plain and leaves the first tab\'s steps for it', () => {
+      it('keeps one entry for each tab: another tab starts from the page being opened and leaves the first tab\'s steps for it', () => {
         const { handler, front } = rig()
         drewAndClosed(handler, 35)
         front.id = 'tab-2'
-        expect(showing(handler, { url: urlOf(35), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(35), startedAt: 5000 })).toMatchObject(OPENING)
         handler.closed?.('tab-switch')
         expect(vi.getTimerCount()).toBe(1)
         drewAndClosed(handler, 36)
@@ -566,41 +569,41 @@ describe('the loading-screen overlay', () => {
         expect(showing(handler, { url: urlOf(52), startedAt: 5000 })).toMatchObject(parked)
       })
 
-      it('starts plain past the window counted from the words cover\'s close, and drops what it parked then', () => {
+      it('starts from the page being opened past the window counted from the words cover\'s close, and drops what it parked then', () => {
         const { handler } = rig()
         drewAndWordedOver(handler, 53)
         handler.closed?.('request')
         vi.advanceTimersByTime(REOPENED_WITHIN_MS)
         expect(vi.getTimerCount()).toBe(0)
-        expect(showing(handler, { url: urlOf(53), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(53), startedAt: 5000 })).toMatchObject(OPENING)
       })
 
-      it('starts plain for another site, and uses up what was parked, whether the words are still up or not', () => {
+      it('starts from the page being opened for another site, and uses up what was parked, whether the words are still up or not', () => {
         const { handler } = rig()
         drewAndWordedOver(handler, 54)
-        expect(showing(handler, { url: urlOf(55), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(55), startedAt: 5000 })).toMatchObject(OPENING)
         handler.closed?.('request')
-        expect(showing(handler, { url: urlOf(54), startedAt: 6000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(54), startedAt: 6000 })).toMatchObject(OPENING)
         drewAndWordedOver(handler, 56)
         handler.closed?.('request')
-        expect(showing(handler, { url: urlOf(57), startedAt: 7000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(57), startedAt: 7000 })).toMatchObject(OPENING)
         handler.closed?.('request')
-        expect(showing(handler, { url: urlOf(56), startedAt: 8000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(56), startedAt: 8000 })).toMatchObject(OPENING)
       })
 
-      it('starts plain for another route', () => {
+      it('starts from the page being opened for another route', () => {
         const { handler } = rig()
         drewAndWordedOver(handler, 58)
         handler.closed?.('request')
-        expect(showing(handler, { url: urlOf(58), startedAt: 5000, route: 'nym' })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(58), startedAt: 5000, route: 'nym' })).toMatchObject(OPENING)
       })
 
-      it('keeps one entry for each tab: the steps are the first tab\'s, and another tab starts plain', () => {
+      it('keeps one entry for each tab: the steps are the first tab\'s, and another tab starts from the page being opened', () => {
         const { handler, front } = rig()
         drewAndWordedOver(handler, 59)
         front.id = 'tab-2'
         handler.closed?.('tab-switch')
-        expect(showing(handler, { url: urlOf(59), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(59), startedAt: 5000 })).toMatchObject(OPENING)
         handler.closed?.('tab-switch')
         front.id = 'tab-1'
         expect(showing(handler, { url: urlOf(59), startedAt: 6000 })).toMatchObject(parked)
@@ -616,7 +619,7 @@ describe('the loading-screen overlay', () => {
         showing(handler, { url: urlOf(60), text: { ...words, busy: false } })
         handler.closed?.('request')
         expect(vi.getTimerCount()).toBe(0)
-        expect(showing(handler, { url: urlOf(60), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(60), startedAt: 5000 })).toMatchObject(OPENING)
       })
 
       it('starts the window when words a caller brought are refused and the cover closes, with nothing else to start it', () => {
@@ -627,7 +630,7 @@ describe('the loading-screen overlay', () => {
         expect(vi.getTimerCount()).toBe(1)
         vi.advanceTimersByTime(REOPENED_WITHIN_MS)
         expect(vi.getTimerCount()).toBe(0)
-        expect(showing(handler, { url: urlOf(61), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(61), startedAt: 5000 })).toMatchObject(OPENING)
       })
 
       it('holds the window again when the words are shown again, which is when the person comes back to the tab', () => {
@@ -654,7 +657,7 @@ describe('the loading-screen overlay', () => {
         vi.advanceTimersByTime(REOPENED_WITHIN_MS)
         expect(vi.getTimerCount()).toBe(0)
         handler.closed?.('request')
-        expect(showing(handler, { url: urlOf(63), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(63), startedAt: 5000 })).toMatchObject(OPENING)
       })
 
       it('lets go of what it parked when the overlay is disposed, with the words up or closed', () => {
@@ -662,13 +665,27 @@ describe('the loading-screen overlay', () => {
         drewAndWordedOver(handler, 64)
         handler.disposed?.()
         expect(vi.getTimerCount()).toBe(0)
-        expect(showing(handler, { url: urlOf(64), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(64), startedAt: 5000 })).toMatchObject(OPENING)
         handler.closed?.('request')
         drewAndWordedOver(handler, 65)
         handler.closed?.('request')
         handler.disposed?.()
         expect(vi.getTimerCount()).toBe(0)
-        expect(showing(handler, { url: urlOf(65), startedAt: 5000 })).not.toHaveProperty('steps')
+        expect(showing(handler, { url: urlOf(65), startedAt: 5000 })).toMatchObject(OPENING)
+      })
+
+      it('drops steps parked while they went on once the store holds nothing of that load, so no step is shown going for ever', () => {
+        const { handler, send } = rig()
+        const other = `parked-elsewhere-${String(67)}.ipfs.orivon`
+        showing(handler, { url: urlOf(67), startedAt: 1000 })
+        recordLoadProgress(hostOf(67), `https://${hostOf(67)}`, 'direct', steps(1100))
+        showing(handler, { url: urlOf(67), text: words })
+        recordLoadProgress(hostOf(67), `https://${hostOf(67)}`, 'direct', steps(1100, { ended: 'loaded' }))
+        vi.advanceTimersByTime(KEPT_AFTER_END_MS)
+        recordLoadProgress(other, `https://${other}`, 'direct', steps(1100))
+        send.mockClear()
+        showing(handler, { url: urlOf(67), startedAt: 200_000 })
+        expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: expect.objectContaining(OPENING.steps) })
       })
 
       it('never takes an earlier visit\'s ended load for the new navigation\'s own: only the load it parked is told again', async () => {
@@ -692,13 +709,13 @@ describe('the loading-screen overlay', () => {
       expect(send).toHaveBeenCalledTimes(1)
     })
 
-    it('follows a .eth name under its own host, and sends the page "Showing the page" once the load ended well', () => {
+    it('follows a .eth name under its own host, and says the page is being read once the load ended well', () => {
       const { handler, send } = rig()
       showing(handler, { url: 'https://follow.eth/docs/' })
       recordLoadProgress('follow.eth', 'https://follow.eth', 'direct', steps(11_000, { ended: 'loaded', steps: [{ stage: 'content', by: 'IPFS', label: 'Loading the content', state: 'done', startedMs: 5, endedMs: 400 }] }))
       expect(send).toHaveBeenLastCalledWith({
         type: 'steps',
-        steps: expect.objectContaining({ steps: [expect.objectContaining({ state: 'done' }), { stage: 'page', by: 'Orivon', label: 'Showing the page', state: 'running', startedMs: 400 }] })
+        steps: expect.objectContaining({ steps: [expect.objectContaining({ state: 'done' }), { stage: 'page', by: 'Orivon', label: 'Reading the page', state: 'running', startedMs: 400, detail: 'The page is here; reading which files it needs' }] })
       })
     })
 
@@ -709,22 +726,5 @@ describe('the loading-screen overlay', () => {
       recordLoadProgress('site.sol', 'https://site.sol', 'direct', steps(12_000))
       expect(send).toHaveBeenCalledTimes(1)
     })
-  })
-})
-
-const SWARM_READS = { network: 'Swarm', schemes: ['bzz:'] }
-
-describe('the loading screen while a node is starting', () => {
-  afterEach(() => { announceNodeStarting('swarm-node', false, SWARM_READS) })
-
-  it('says Orivon is connecting to Swarm over an address that node serves, until it is ready', () => {
-    const { handler, send } = rig()
-    handler.show?.({ url: 'https://name.eth/' })
-    announceNodeStarting('swarm-node', true, SWARM_READS)
-    expect(send).not.toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
-    learn({ 'name.eth': 'bzz' })
-    expect(send).toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
-    announceNodeStarting('swarm-node', false, SWARM_READS)
-    expect(send).not.toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ detail: 'Orivon is connecting to Swarm to fetch this site.' }) })
   })
 })

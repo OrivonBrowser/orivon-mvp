@@ -77,7 +77,7 @@ const ethereumFacts = factsOf('ethereum', () => ethereum.checkpointReading())
 const gnosisFacts = factsOf('gnosis', () => gnosis.checkpointReading())
 // Ethereum's WebAssembly is a file of this package, compiled when a first client of any of its three networks starts.
 const ethereumBuild = pageEthereumFactory(routed, initSync)
-const ethereum = createChainSource({ network: 'mainnet', factory: ethereumBuild('mainnet'), fetch, store, asked: askedSince(async (path) => await routed(path)), signedIn: askedSince(async (path) => await routed(path), SIGNED_IN_VALUE), onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', ETHEREUM_ENDPOINTS), notes: serverNotes.ethereum, facts: ethereumFacts })
+const ethereum = createChainSource({ network: 'mainnet', factory: ethereumBuild('mainnet'), fetch, store, asked: askedSince(async (path) => await routed(path)), signedIn: askedSince(async (path) => await routed(path), SIGNED_IN_VALUE), onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', { ...ETHEREUM_ENDPOINTS, ...test?.lightClient }), notes: serverNotes.ethereum, facts: ethereumFacts })
 // Gnosis Chain's client is Orivon's own build of Helios, served beside this page; a test build may set the instant it reads as the time, so answers recorded from the chain are replayed.
 const gnosisClock = test?.gnosisClockMs
 if (gnosisClock !== undefined) pinGnosisClock(gnosisClock)

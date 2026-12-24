@@ -74,7 +74,7 @@ again as the app. A verifier-served origin's visit starts from its first request
 
 **[`grant-without-install.ts`](grant-without-install.ts): a loopback origin is asked, not
 refused,** so a local server gets the prompt a published app shows (`d-0118`). Its header lists
-the bounds, and [`local-manifest-note.ts`](local-manifest-note.ts) tells `orivon://report` of a refusal.
+the bounds, and [`local-manifest-note.ts`](local-manifest-note.ts) tells `orivon://report` of a refusal. [`DESIGN.md`](DESIGN.md) says how an edited manifest is asked about.
 
 **[`granted-origin-csp.ts`](granted-origin-csp.ts): such an origin gets the installed CSP**
 (`d-0050`): a port that works on its own server and breaks once installed was never
