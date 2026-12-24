@@ -8,6 +8,8 @@ export type ReadKind = string
 
 /** The kind of a read of a web address. */
 export const PAGE: ReadKind = 'page'
+/** The kind of a name looked up: shown as the name alone, since no address is made of it. */
+export const NAME: ReadKind = 'name'
 
 /** What a read sends and to whom, as the record of what the agent was shown compares it and as the person is shown it. */
 export interface AddressRead {
@@ -58,5 +60,5 @@ export function addressReadOf (view: ReadShapes, code: string, fn: string, args:
   const named = sends.path === undefined ? undefined : field(sends.path)
   const path = typeof named === 'string' ? named : undefined
   const inside = (path ?? '').replace(/^\/+|\/+$/gu, '')
-  return { kind: scheme, key: readKey(address, path), shown: `${scheme}://${address}${inside === '' ? '' : `/${inside}`}`, target: sends.to }
+  return { kind: scheme, key: readKey(address, path), shown: scheme === NAME ? address : `${scheme}://${address}${inside === '' ? '' : `/${inside}`}`, target: sends.to }
 }

@@ -33,6 +33,14 @@ describe('the question about an address the agent composed', () => {
     expect(new Set(titles).size).toBe(3)
   })
 
+  it('asks about a name as a name, with the name alone and who hears it', () => {
+    const spec = composedReadQuestion({ name: 'Helper' }, 'name', 'alice.eth', 'your name resolver')
+    expect(spec.title).toBe('Look up this name?')
+    expect(spec.message).toContain('Helper wants to look up this name. Orivon did not show it this name, and cannot tell whether you typed it.')
+    expect(spec.message).toContain('Looking it up sends all of it, in full below, to your name resolver. Allow once looks up this name only.')
+    expect(spec.detail).toBe('alice.eth')
+  })
+
   it('asks about a web address under one title, and about anything else under who receives it', () => {
     expect(composedReadQuestion({ name: 'Helper' }, 'page', 'x', 'https://pages.example').title).toBe('Read this address?')
     expect(composedReadQuestion({ name: 'Helper' }, 'ipfs', 'ipfs://x', 'the IPFS network').title).toBe('Fetch this from the IPFS network?')
