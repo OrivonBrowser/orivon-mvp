@@ -10,7 +10,7 @@ describe('the grants of a first question put on a page nothing checked', () => {
     const confirm = vi.fn<Confirm>(async () => { h.events.push(`confirm:${(await grantsOf(h)).join()}`) })
     h.host.uncheckedPage = async () => { h.events.push('page-read'); return confirm }
     await settled(await run(h))
-    expect(confirm).toHaveBeenCalledExactlyOnceWith({ capabilities: ['fs'], codes: [] })
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({ capabilities: ['fs'] })
     const order = ['page-read', 'serve-live', 'confirm:fs', 'enter'].map((event) => h.events.indexOf(event))
     expect(order, h.events.join(' ')).toEqual([...order].sort((a, b) => a - b))
     expect(order).not.toContain(-1)

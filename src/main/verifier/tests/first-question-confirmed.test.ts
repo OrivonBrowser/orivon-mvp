@@ -36,7 +36,6 @@ const SIGN = 'CRYPTO_ACCESS_0_1'
 const claim = (row: string) => ({ scheme: 'keyed', followsNames: false, by: { row, name: 'A keyed reader' } })
 const ID: { capability: CapabilityKind, patterns: readonly Pattern[] } = { capability: 'id', patterns: [] }
 const EVERYWHERE = { capability: 'tcp.connect' as CapabilityKind, patterns: ['*:*'] as readonly Pattern[] }
-const NO_CODES = { codes: [] }
 
 let nextId = 1
 function opened (word: LoadedUnder): Page {
@@ -80,7 +79,7 @@ function setup (path: string | null = null) {
     const row = await uncheckedRowShown(SITE, page.id)
     grants.push(...given)
     for (const listener of listeners) listener(SITE)
-    if (row !== undefined) await source.confirmGiven(SITE, row, { capabilities: given.map(({ capability }) => capability), ...NO_CODES })
+    if (row !== undefined) await source.confirmGiven(SITE, row, { capabilities: given.map(({ capability }) => capability) })
     await tell()
   }
   return { grants, codes, state, choices, source, tell, answerOn }
@@ -169,16 +168,6 @@ describe('a broad grant given in the first question, on a page an integration se
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
-
-  it('confirms the groups of a standard code allowed in the same question, and no other group of it', async () => {
-    const { source, codes } = setup()
-    const row = await uncheckedRowShown(SITE, opened('unchecked-https').id) as string
-    codes.push({ code: SIGN, group: 'sign', grantedAt: 1, givenUnder: 'checked' } as CodeGrant)
-    await source.confirmGiven(SITE, row, { capabilities: [], codes: [{ code: SIGN, groups: ['sign'] }] })
-    expect(source.holds(SITE)).toEqual(['http', 'node'])
-    codes.push({ code: SIGN, group: 'other', grantedAt: 1, givenUnder: 'checked' } as CodeGrant)
-    expect(source.holds(SITE)).toContain('https')
   })
 })
 

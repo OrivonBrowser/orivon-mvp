@@ -70,7 +70,13 @@ describe('grantAllowedCodes', () => {
   it('grants remembered, asked at install', () => {
     const calls: BrokerCall[] = []
     grantAllowedCodes(brokerOf(codes.plan, calls), APP, codes)
-    expect(calls).toEqual([{ method: 'use.grant', origin: APP, args: [codes.plan, { decision: 'remembered', groups: codes.groups }, { askedAtInstall: true, givenUnder: 'checked' }] }])
+    expect(calls).toEqual([{ method: 'use.grant', origin: APP, args: [codes.plan, { decision: 'remembered', groups: codes.groups }, { askedAtInstall: true }] }])
+  })
+
+  it('records what the page it was asked on was served under, as a code asked for later does', () => {
+    const calls: BrokerCall[] = []
+    grantAllowedCodes(brokerOf(codes.plan, calls), APP, codes, 'unchecked-https')
+    expect((calls[0]?.args as unknown[])[2]).toEqual({ askedAtInstall: true, givenUnder: 'unchecked-https' })
   })
 
   it('grants nothing for no answer, or an answer with no group', () => {
