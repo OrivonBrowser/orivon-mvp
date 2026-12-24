@@ -116,7 +116,8 @@ export function createPageFs (backend: FileBackend): PageFs {
       }
     }),
     stat: async (path) => await guarded(async () => statOf(await backend.stat(confined(path)))),
-    readdir: async (path) => await guarded(async () => await backend.readdir(confined(path))),
+    // Names alone: a caller that asks for each entry's kind is ready for a file system that does not say it.
+    readdir: (async (path: string) => await guarded(async () => await backend.readdir(confined(path)))) as unknown as WasiFs['readdir'],
     mkdir: async (path, options) => { await guarded(async () => { await backend.mkdir(confined(path), options?.recursive === true) }) },
     rm: async (path, options) => {
       await guarded(async () => {

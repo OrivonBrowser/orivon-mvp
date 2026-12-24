@@ -144,7 +144,8 @@ export async function createPageFiles (store: PageStore, options: PageFsOptions 
       return handleOf(path, held, flags)
     },
     stat: async (path) => statOf(segmentsOf(path).join('/')),
-    readdir: async (given) => {
+    // Names alone: a caller that asks for each entry's kind is ready for a file system that does not say it.
+    readdir: (async (given: string) => {
       const path = segmentsOf(given).join('/')
       statOf(path)
       if (files.has(path)) throw fail('invalid', `${path} is a file`)
@@ -152,7 +153,7 @@ export async function createPageFiles (store: PageStore, options: PageFsOptions 
       const names = new Set<string>()
       for (const entry of [...files.keys(), ...folders]) if (entry.startsWith(prefix) && entry !== path) names.add(entry.slice(prefix.length).split('/')[0] ?? '')
       return [...names].sort()
-    },
+    }) as unknown as WasiFs['readdir'],
     mkdir: async (given, mkdirOptions) => {
       const segments = segmentsOf(given)
       const path = segments.join('/')
