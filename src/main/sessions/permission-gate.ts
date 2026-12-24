@@ -21,7 +21,7 @@ import { createExternalLinks, type LinkRouting } from './external-links.js'
 import { askSite } from '../site-settings/ask-site.js'
 import { NotificationDecisions } from './notification-decisions.js'
 import { siteAsks } from './site-asks.js'
-import { createSiteNotifications } from './site-notifications.js'
+import { createSiteNotifications, type NotificationState } from './site-notifications.js'
 import { allowTabCaptureMediaRequest } from './tab-capture-media.js'
 
 let decisions: NotificationDecisions | undefined
@@ -70,6 +70,11 @@ const siteNotifications = createSiteNotifications<object, WebContents>({
   ask: async (_window, _origin, tab) => await askSite(['notifications'], tab),
   blockedByDefault: () => notificationsBlocked()
 })
+
+/** What a page of `origin` reads as its notification permission. */
+export function notificationState (origin: string): NotificationState {
+  return siteNotifications.state(origin)
+}
 
 /** Answers a request that waits on the person. `granted` runs right after a `true` has been told to Electron. */
 function answerWhenAsked (answer: Promise<boolean>, callback: (granted: boolean) => void, granted?: () => void): void {

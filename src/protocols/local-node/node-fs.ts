@@ -6,7 +6,7 @@ import { lstat, mkdir, open, readdir, realpath, rename, rm, stat } from 'node:fs
 import type { FileHandle as NodeFileHandle } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
-import type { FileHandle, FileStat } from '../../contracts/index.js'
+import type { DirectoryEntry, FileHandle, FileStat } from '../../contracts/index.js'
 import type { WasiFs } from '@orivon/shim/wasi/context.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
 import { fail } from '../../broker/errors.js'
@@ -113,6 +113,26 @@ export async function createConfinedFs (directory: string): Promise<WasiFs> {
     }
   }
 
+  /** A link says what `stat` of it would; one that leads outside the directory, or to nothing, is neither kind. */
+  async function kindOf (path: string): Promise<{ isFile: boolean, isDirectory: boolean }> {
+    try {
+      const { isFile, isDirectory } = statOf(await stat(await confine(path)))
+      return { isFile, isDirectory }
+    } catch {
+      return { isFile: false, isDirectory: false }
+    }
+  }
+
+  async function listing (path: string, options?: { kinds?: boolean }): Promise<string[] | DirectoryEntry[]> {
+    return await translated(async () => {
+      const folder = await confine(path)
+      if (options?.kinds !== true) return await readdir(folder)
+      return await Promise.all((await readdir(folder, { withFileTypes: true })).map(async (entry) => entry.isSymbolicLink()
+        ? { name: entry.name, ...await kindOf(join(path, entry.name)) }
+        : { name: entry.name, isFile: entry.isFile(), isDirectory: entry.isDirectory() }))
+    })
+  }
+
   return {
     open: async (path, flags) => await translated(async () => {
       if (!OPEN_FLAGS.has(flags)) throw Object.assign(new Error('unsupported open flags'), { code: 'EINVAL' })
@@ -127,7 +147,7 @@ export async function createConfinedFs (directory: string): Promise<WasiFs> {
       }
     }),
     stat: async (path) => await translated(async () => statOf(await stat(await confine(path)))),
-    readdir: async (path) => await translated(async () => await readdir(await confine(path))),
+    readdir: listing as WasiFs['readdir'],
     mkdir: async (path, options) => { await translated(async () => { await mkdir(await confine(path), { recursive: options?.recursive === true, mode: 0o700 }) }) },
     rm: async (path, options) => {
       await translated(async () => {
