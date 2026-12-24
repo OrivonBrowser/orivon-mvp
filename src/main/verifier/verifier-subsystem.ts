@@ -332,7 +332,7 @@ export function verifierView (): LightClientView {
     ownServers: servers.own,
     ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
     ...(ipfsFromNode(ethTestSeam()) && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
-    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, consensusFallbackRpcs: servers.consensusFallbackRpcs, checkpointBeaconApis: [...renewal.servers(), ...renewal.rootServers()], swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
+    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, logRpcs: servers.logRpcs, consensusRpc: servers.consensusRpc, consensusFallbackRpcs: servers.consensusFallbackRpcs, checkpointBeaconApis: [...renewal.servers(), ...renewal.rootServers()], swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
   }, Date.now())
 }
 

@@ -86,6 +86,31 @@ describe('what a node answers is read as the chain it speaks of', () => {
     expect(await node.getTransaction('0xab')).toBeNull()
   })
 
+  it('asks the server named for logs, in pieces no wider than it takes, and the node for the rest', async () => {
+    const asked: string[] = []
+    const node = nodeChain('http://node.invalid', {
+      clock: instantClock(),
+      gapMs: 0,
+      logsUrl: 'http://logs.invalid',
+      logSpan: 1_500,
+      fetch: (url, init) => {
+        const { method, params } = JSON.parse(String(init?.body)) as { method: string, params: [{ fromBlock?: string, toBlock?: string }] }
+        const { fromBlock, toBlock } = params[0]
+        asked.push([String(url), method, ...(fromBlock === undefined ? [] : [Number(fromBlock), Number(toBlock)])].join(' '))
+        const log = { address: '0x5564886ca2C518d1964E5FCea4f423b41Db9F561', topics: [], data: '0x', blockNumber: fromBlock, transactionHash: '0xab', logIndex: '0x0', removed: false }
+        return Promise.resolve(reply({ result: method === 'eth_getLogs' ? [log] : null }))
+      }
+    })
+    expect((await node.getLogs({ fromBlock: 1, toBlock: 4_000 })).map((log) => log.blockNumber)).toEqual([1, 1_501, 3_001])
+    await node.getTransaction('0xab')
+    expect(asked).toEqual(['http://logs.invalid eth_getLogs 1 1500', 'http://logs.invalid eth_getLogs 1501 3000', 'http://logs.invalid eth_getLogs 3001 4000', 'http://node.invalid eth_getTransactionByHash'])
+  })
+
+  it('says why a request was refused when the node says it only beside its message', async () => {
+    const node = nodeChain('http://node.invalid', { clock: instantClock(), gapMs: 0, fetch: () => Promise.resolve(reply({ error: { code: -32602, message: 'invalid params', data: 'Block range too large' } })) })
+    await expect(node.getLogs({ fromBlock: 1, toBlock: 2 })).rejects.toThrow('invalid params: Block range too large')
+  })
+
   it('has no block for a number the node does not know', async () => {
     const node = nodeChain('http://node.invalid', { clock: instantClock(), gapMs: 0, fetch: () => Promise.resolve(reply({ result: null })) })
     expect(await node.getBlock(5)).toBeNull()

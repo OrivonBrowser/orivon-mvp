@@ -51,6 +51,7 @@ export async function lightClientConfig (deps: LightClientConfigDeps): Promise<P
     lightClient: {
       ...(lead !== undefined && lead !== 0 && { clockLeadMs: lead }),
       executionRpcs: servers.executionRpcs,
+      ...(servers.logRpcs.length > 0 && { logRpcs: servers.logRpcs }),
       consensusRpc: servers.consensusRpc,
       ...(servers.consensusFallbackRpcs.length > 0 && { consensusFallbackRpcs: servers.consensusFallbackRpcs }),
       ...(servers.consensusFallbackRpcs.length > 0 && deps.beaconSilent?.(servers.consensusRpc) === true && { consensusSilent: true as const }),

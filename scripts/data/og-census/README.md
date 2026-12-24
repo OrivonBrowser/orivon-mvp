@@ -48,16 +48,15 @@ makes names `unavailable` ([`DESIGN.md`](../../../src/protocols/og/DESIGN.md) se
 and commit it with the release
 ([`release-checklist.md`](../../../docs/development/release-checklist.md) section Before tagging a release).
 
-**How long it takes.** About an hour: the registry's whole history, 3,500 ranges of 7,500 blocks, and the resolver
-proxy's, each asked of two nodes that answer a few requests a second. At block 26,505,416 the cut took 58 minutes,
-and `--validate` four more: 18,070 requests in all, a quarter of them answered busy and asked again. Run it in the
+**How long it takes.** An hour to an hour and a half: the registry's whole history, 3,500 ranges of 7,500 blocks, and the resolver
+proxy's, each asked of two nodes that answer a few requests a second. Run it in the
 background (`nice -n 19 node scripts/data/og-census/run.mjs --validate 2> census.log &`) and read the log's last lines.
-Never two at once: MEV Blocker answers 429 above about three requests a second, and a second cut only makes both slower.
+Never two at once: a public node answers 429 or stops answering when asked too much, and a second cut only makes both slower.
 
 ## The two nodes, and why both
 
-`https://rpc.mevblocker.io` and `https://gateway.tenderly.co/public/mainnet`, or any two others in `OG_RPC_A` and
-`OG_RPC_B`. **Every read is made of both and compared; two answers that differ stop the cut**, naming the read. A public
+`https://eth.api.pocket.network`, whose logs are read from `https://public-eth.nownodes.io`, and
+`https://gateway.tenderly.co/public/mainnet`, or any two others in `OG_RPC_A` and `OG_RPC_B`. **Every read is made of both and compared; two answers that differ stop the cut**, naming the read. A public
 node can leave out a log that exists, and a census read from one node alone would be that node's word. Two independent
 operators saying the same make the file one a reader of this repository can reproduce. Each node must serve
 `eth_getLogs` over a range of several thousand blocks for a rare topic, archive state, and `eth_getTransactionByHash`
@@ -74,8 +73,8 @@ same block: the hash of it is in the file.
 3. For each name, its state at the block and its whole history of registry and resolver logs, and for a wrapped name the
    wrapper's transfers of its token; the freshness rule turns them into the entry.
 
-A query over millions of blocks is asked as ranges of 7,500 blocks (MEV Blocker refuses more than 10,000), three at a time,
-each range of both nodes. Each node takes its requests at least 200 ms apart, and one that answers 429, a server error
+A query over millions of blocks is asked as ranges of 7,500 blocks, three at a time, each range of both nodes, and of
+Tenderly in pieces of 1,500, all it gives with no key. Each node takes its requests at least 200 ms apart (Tenderly 100), and one that answers 429, a server error
 or not at all is asked again after one to two seconds, up to 40 requests, before the cut stops.
 
 The history of every name is read **once for all of them**: one query over the registry's life with topic 1 as the list of

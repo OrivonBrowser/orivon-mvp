@@ -3,8 +3,8 @@ import type { Eip1193Provider } from '../../ens/resolver.js'
 import type { WebFetch } from '../egress.js'
 
 // What the light client cannot prove, asked of the servers it uses: the logs and transactions of blocks older than the 8,191 it
-// knows. The request goes through the same failover (`rpc-failover.ts`: hedging, cooldowns, the servers' own order) and the same
-// egress as the light client's, to the same servers, and nothing here names one of them: an error says a status or a code and the
+// knows. The request goes through the light client's own lane (`log-servers.ts`: the servers for logs first, then the others, over
+// `rpc-failover.ts`) and the same egress, and nothing here names one of them: an error says a status or a code and the
 // words of the server's own answer with every configured address masked. What comes back is the servers' word and proves nothing.
 
 /** The only methods a read of the servers may make: history, which a provider that proves cannot give. State is always the light client's. */

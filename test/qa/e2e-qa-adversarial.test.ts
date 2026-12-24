@@ -42,10 +42,14 @@ afterAll(async () => {
 type Shell = { orivonShell: { openInternal: (page: string) => void } }
 const dashboardOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().endsWith('/newtab/index.html'))
 
-/** The URL of the tab view the window is showing, read from the main process, never from the address bar. */
+/**
+ * The URL of the tab view the window is showing, read from the main process, never from the address bar: '' for the new-tab page,
+ * which has no address, and undefined when no tab's view is shown.
+ */
 async function shownTabUrl (app: ElectronApplication): Promise<string | undefined> {
-  const shown = (await windowGeometry(app)).flatMap((w) => w.views).filter((v) => v.visible && !v.url.startsWith('orivon-shell:'))
-  return shown[0]?.url
+  const visible = (await windowGeometry(app)).flatMap((w) => w.views).filter((v) => v.visible)
+  const page = visible.find((v) => !v.url.startsWith('orivon-shell:'))
+  return page?.url ?? (visible.some((v) => v.url.endsWith('/newtab/index.html')) ? '' : undefined)
 }
 
 describe('damaged profile state: the shell starts and works, never crashes', () => {

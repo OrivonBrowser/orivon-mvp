@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 // default session's one granted-origin CSP handler -- a bare fake webRequest
 // is enough, since no test here inspects what got registered.
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn(async () => ({ response: 1, checkboxChecked: false })) }))
-const fetched = vi.hoisted(() => ({ calls: [] as Array<{ url: string, headers: Record<string, string> }> }))
+const fetched = vi.hoisted(() => ({ calls: [] as Array<{ url: string, headers: Record<string, string>, cache?: string | undefined }> }))
 vi.mock('electron', () => ({
-  net: { fetch: vi.fn(async (url: string, init?: { headers?: Record<string, string> }) => { fetched.calls.push({ url, headers: init?.headers ?? {} }); return new Response('{}') }) },
+  net: { fetch: vi.fn(async (url: string, init?: { headers?: Record<string, string>, cache?: string }) => { fetched.calls.push({ url, headers: init?.headers ?? {}, cache: init?.cache }); return new Response('{}') }) },
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } }
 }))
 
@@ -146,6 +146,12 @@ describe('fetchGrantManifest', () => {
     await fetchGrantManifest('https://kept.eth/orivon.json')
     expect(fetched.calls).toHaveLength(1)
     expect(Object.keys(fetched.calls[0]?.headers ?? {})).toContain(OWN_READ_HEADER)
+  })
+
+  it('never answers from the HTTP cache: a manifest edited since the last load is the one that is read', async () => {
+    fetched.calls.length = 0
+    await fetchGrantManifest('http://127.0.0.1:4780/.well-known/orivon.json')
+    expect(fetched.calls.map((call) => call.cache)).toEqual(['no-store'])
   })
 
   it('sends the mark to no other host: the secret reaches only the verifier', async () => {

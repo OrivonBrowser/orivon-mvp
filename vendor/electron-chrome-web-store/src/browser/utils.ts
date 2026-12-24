@@ -1,8 +1,10 @@
 import * as path from 'node:path'
 import { app, net } from 'electron'
 
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>
+
 // Include fallbacks for node environments that aren't Electron
-export const fetch =
+const platformFetch: Fetch =
   // Prefer Node's fetch until net.fetch crash is fixed
   // https://github.com/electron/electron/pull/45050
   globalThis.fetch ||
@@ -12,6 +14,15 @@ export const fetch =
       'electron-chrome-web-store: Missing fetch API. Please upgrade Electron or Node.',
     )
   })
+
+// Orivon patch: the host supplies the fetch, so the update check, the CRX
+// download and the icon read leave by the browser's own route.
+let hostFetch: Fetch | undefined
+export function setFetch(next: Fetch | undefined): void {
+  hostFetch = next
+}
+export const fetch: Fetch = async (url, init) => await (hostFetch ?? platformFetch)(url, init)
+
 export const getChromeVersion = () => process.versions.chrome || '131.0.6778.109'
 
 export function compareVersions(version1: string, version2: string) {

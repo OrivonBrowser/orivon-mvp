@@ -8,6 +8,9 @@ export const DEFAULT_ENDPOINTS = {
   // Each answer is proven, so any of these may serve a request; while all are healthy the earlier is asked first. Each must
   // resolve on Quad9, the default secure DNS, and give an eth_getProof with no key (tests/live-default-servers.test.ts).
   executionRpcs: ['https://eth.rpc.blxrbdn.com', 'https://ethereum-rpc.publicnode.com', 'https://api.zan.top/eth-mainnet', 'https://ethereum-json-rpc.stakely.io'],
+  // Asked before the ones above for logs, and for a transaction by its hash: what a `.og` name's history is read from. The ones
+  // above refuse logs older than a day or refuse them all. Each must answer 9,000 blocks of old logs with no key.
+  logRpcs: ['https://public-eth.nownodes.io', 'https://eth.api.pocket.network'],
   consensusRpc: 'https://ethereum-beacon-api.publicnode.com',
   // Asked, in order, when the one above gives no usable answer (light-client/beacon-failover.ts).
   consensusFallbackRpcs: ['https://lodestar-mainnet.chainsafe.io'],
