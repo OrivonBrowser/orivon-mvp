@@ -80,14 +80,12 @@ export async function orivonStorageFor (
   // The two never both hold real data outside the migration's own already-
   // logged conflict case, so summing them is not a double count in the
   // ordinary case.
-  // `native/` is the copy of a Bare worker's pack, written from the app's own code, so it counts as code.
-  const [filesBytes, oldFilesBytes, codeBytes, workerBytes] = await Promise.all([
+  const [filesBytes, oldFilesBytes, codeBytes] = await Promise.all([
     directorySizeBytes(join(appDataRoot(userDataPath, origin), 'files')),
     directorySizeBytes(join(appRoot, 'files')),
-    directorySizeBytes(join(appRoot, 'code')),
-    directorySizeBytes(join(appDataRoot(userDataPath, origin), 'native'))
+    directorySizeBytes(join(appRoot, 'code'))
   ])
-  return { filesBytes: filesBytes + oldFilesBytes, filesQuotaBytes, codeBytes: codeBytes + workerBytes, codeVersion }
+  return { filesBytes: filesBytes + oldFilesBytes, filesQuotaBytes, codeBytes, codeVersion }
 }
 
 export interface BrowserStorageEstimate {

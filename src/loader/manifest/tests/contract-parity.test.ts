@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseManifest } from '../manifest.js'
 import type {
-  BareCapability,
-  BareWorkerCapability,
   Capabilities,
   DevicesCapability,
   EmbedCapability,
@@ -44,8 +42,7 @@ type FullManifest = Omit<Full<Manifest>, 'capabilities' | 'widgets' | 'package'>
   // sample of each type. 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
   // fields, so a kitchen-sink manifest naming them would fail the round-trip
   // or prove nothing.
-  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices' | 'native' | 'bare'> & {
-    readonly bare: Omit<Full<BareCapability>, 'worker'> & { readonly worker: Full<BareWorkerCapability> }
+  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices' | 'native'> & {
     readonly devices: Omit<Full<DevicesCapability>, 'hid'> & { readonly hid: ReadonlyArray<Full<HidDeviceFilter>> }
     readonly media: Full<MediaCapability>
     readonly trust: Full<TrustCapability>
@@ -101,7 +98,6 @@ const KITCHEN_SINK: FullManifest = {
     integrations: { list: true },
     install: { id: true },
     devices: { hid: [{ vendorId: 0x2c97, productId: 0x4011, usagePage: 0xffa0, usage: 1 }] },
-    bare: { worker: { pack: 'workers/', entries: ['main.js'] } }
   }
 }
 

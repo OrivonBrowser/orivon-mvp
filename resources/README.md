@@ -17,8 +17,6 @@
 - `gnosis-light-client/`: Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
   module, `index.js` and `index_bg.wasm`, and the licence), carried by the Helios package's packet as the files of its page, which runs it when
   something reads Gnosis Chain. Its pin file is the package's ([`src/packages/helios/gnosis-light-client.json`](../src/packages/helios/gnosis-light-client.json)); only the fetched files are here.
-- [`bare-runtime/`](bare-runtime/README.md): the program that starts a Pear desktop app's worker, pinned for each operating
-  system and architecture, from one npm tarball.
 - [`nym-tunnel/`](nym-tunnel/): Nym's mixnet client as WebAssembly, the tunnel of the Nym package (`src/packages/nym/`). Built
   from Nym's source with one patch (`vendor/nym-smolmix/`).
 
@@ -28,8 +26,7 @@ and the browser runs only files that match. `ORIVON_<NAME>_DIR` (`ORIVON_NYM_TUN
 copy them from instead. A fetch that no gateway answers leaves `.fetch-failed.json` in the folder, which holds the next
 fetches back for six hours (`docs/development/setup.md` section The local nodes' files).
 
-`electron-builder.yml` copies each folder here into the package's resources folder (`extraResources`; of `bare-runtime/`
-only the folder of the system being packaged); a run from source reads them from this checkout.
+`electron-builder.yml` copies each folder here into the package's resources folder (`extraResources`); a run from source reads them from this checkout.
 
 **What it depends on.** Nothing: it holds data.
 

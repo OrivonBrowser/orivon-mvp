@@ -20,12 +20,8 @@ export interface QuestionSpec {
   readonly message: string
   /** Extra lines under the message, shown as written: a `\n` is a line break. */
   readonly detail?: string
-  /**
-   * Draws the panel in the warning style. `'highest'` is the level above it, for a grant that lets a page run a program on
-   * this computer: a red band reading "Highest risk" above the title, and every button but the way out answers only on a
-   * double press. Only the panel can hold it, so a question with no window to ask in is answered with its way out.
-   */
-  readonly warning?: boolean | 'highest'
+  /** Draws the panel in the warning style. */
+  readonly warning?: boolean
   /** The site or app the question is about, computed in main from a committed address, never from page text. */
   readonly origin?: string
   /** Left to right, at most MAX_BUTTONS. */
@@ -121,7 +117,7 @@ export interface QuestionView {
   readonly title: string | undefined
   readonly message: string
   readonly detail: string | undefined
-  readonly warning: boolean | 'highest'
+  readonly warning: boolean
   readonly origin: string | undefined
   readonly buttons: readonly string[]
   readonly cancelId: number
@@ -236,9 +232,6 @@ export function sanitizePageText (text: string, maxLength = MAX_PAGE_MESSAGE, ma
 }
 
 export const isPageKind = (kind: QuestionKind): boolean => kind.startsWith('page-')
-
-/** True for a question only the panel may ask: a page's own, and the highest-risk level, whose double press a native box cannot hold. */
-export const needsPanel = (spec: Pick<QuestionSpec, 'kind' | 'warning'>): boolean => isPageKind(spec.kind) || spec.warning === 'highest'
 
 /** True for the kinds that change what is allowed: they need the toolbar in view, so the person sees where the question comes from. */
 export const needsToolbar = (spec: Pick<QuestionSpec, 'kind'>): boolean => spec.kind === 'consent' || spec.kind === 'confirm'
@@ -364,10 +357,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
   const page = isPageKind(spec.kind)
   const clean = (text: string, max: number): string => page ? sanitizePageText(text, max) : cleanText(text, max)
   const wanted = spec.focus ?? (needsToolbar(spec) ? 'dialog' : 0)
-  const cancelId = inRange(spec.cancelId, buttons.length) ? spec.cancelId : buttons.length - 1
-  // The highest level asks for two presses on every button that is not the way out, whatever the caller listed.
-  const everyAnswer = spec.warning === 'highest' ? buttons.map((_, index) => index).filter((index) => index !== cancelId) : []
-  const doublePress = [...new Set([...(spec.doublePress ?? []), ...everyAnswer])].filter((index) => inRange(index, buttons.length))
+  const doublePress = [...new Set(spec.doublePress ?? [])].filter((index) => inRange(index, buttons.length))
   const whenRisky = [...new Set(spec.doublePressWhenRisky ?? [])].filter((index) => inRange(index, buttons.length) && !doublePress.includes(index))
   const options = spec.options === undefined ? undefined : cleanOptions(spec.options)
   const badge = spec.badge === undefined ? undefined : cleanBadge(spec.badge)
@@ -378,16 +368,15 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     ...(spec.title === undefined ? {} : { title: cleanText(spec.title, MAX_TITLE) }),
     message: clean(spec.message, page ? MAX_PAGE_MESSAGE : MAX_MESSAGE),
     ...(spec.detail === undefined ? {} : { detail: clean(spec.detail, page ? MAX_PAGE_MESSAGE : MAX_DETAIL) }),
-    ...(spec.warning === true || spec.warning === 'highest' ? { warning: spec.warning } : {}),
+    ...(spec.warning === true ? { warning: true } : {}),
     ...(spec.origin === undefined ? {} : { origin: cleanText(spec.origin, MAX_ORIGIN) }),
     buttons,
-    cancelId,
+    cancelId: inRange(spec.cancelId, buttons.length) ? spec.cancelId : buttons.length - 1,
     guarded: [...new Set([...(spec.guarded ?? []), ...doublePress, ...whenRisky])].filter((index) => inRange(index, buttons.length)),
     ...(doublePress.length === 0 ? {} : { doublePress }),
     ...(whenRisky.length === 0 ? {} : { doublePressWhenRisky: whenRisky }),
     ...(spec.doublePressNote === undefined || doublePress.length === 0 ? {} : { doublePressNote: cleanText(spec.doublePressNote, MAX_NOTE) }),
-    // At the highest level the keyboard starts on the way out, whatever the caller asked.
-    focus: spec.warning === 'highest' ? cancelId : wanted === 'dialog' || inRange(wanted, buttons.length) ? wanted : 'dialog',
+    focus: wanted === 'dialog' || inRange(wanted, buttons.length) ? wanted : 'dialog',
     ...(spec.input === undefined ? {} : { input: { initial: cleanInput(spec.input.initial, MAX_INPUT) } }),
     ...(spec.checkboxLabel === undefined ? {} : { checkboxLabel: cleanText(spec.checkboxLabel, MAX_LABEL) }),
     ...(spec.choices === undefined ? {} : { choices: cleanChoices(spec.choices) }),
@@ -427,7 +416,7 @@ export function viewOf (id: string, spec: QuestionSpec): QuestionView {
     title,
     message: spec.message,
     detail,
-    warning: spec.warning === 'highest' ? 'highest' : spec.warning === true,
+    warning: spec.warning === true,
     origin: spec.origin,
     buttons: spec.buttons,
     cancelId: spec.cancelId,

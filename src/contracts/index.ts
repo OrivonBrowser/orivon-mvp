@@ -15,7 +15,7 @@
 //
 // Reading order for someone new: errors -> handles -> manifest -> embed ->
 // integrations -> name-calls -> account-descriptors -> integration-protocols -> name-gateways -> integration-search -> crypto-integration -> wallet-integrations -> capability-api -> app -> trust -> fetch -> installed -> mark ->
-// standards -> pay -> integration-host-tunnel -> integration-host -> devices -> bare. Those are the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./mark.ts,
+// standards -> pay -> integration-host-tunnel -> integration-host -> devices. Those are the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./mark.ts,
 // ./integrations.ts and ./ipc.ts hold its runtime values, and this file re-exports all of them.
 
 export type { OrivonErrorCode, OrivonError } from './errors.js'
@@ -210,8 +210,6 @@ export type {
 } from './integration-host.js'
 
 export type { OrivonNative, NativeConnection, OrivonAgentPanel } from './integration-host-native.js'
-
-export type { OrivonBare, BarePaths, BareExit, BareWorker, BareCapability, BareWorkerCapability } from './bare.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { ResourcesCapability } from './resources.js'

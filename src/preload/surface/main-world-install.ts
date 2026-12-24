@@ -2,7 +2,6 @@
 // these, then installOrivon (./main-world-socket.ts), which removes the slot they filled. A failed one is followed by
 // releaseSurfaceBuilders, so no script finds a half-filled slot. README.md's Design notes.
 import { installSurfaceAttribution } from './main-world-attribution.js'
-import { installSurfaceBare } from './main-world-bare.js'
 import { installSurfaceCodeStream } from './main-world-code-stream.js'
 import { installSurfaceErrors } from './main-world-errors.js'
 import { installSurfaceFetch } from './main-world-fetch.js'
@@ -22,7 +21,7 @@ type SurfaceInstaller = (limits: OrivonLimits, target?: object, attributeCallers
 export const SURFACE_BUILDERS: readonly SurfaceInstaller[] = [
   installSurfaceErrors, installSurfaceSockets, installSurfaceUdp, installSurfaceFiles, installSurfaceAttribution,
   installSurfaceValues, installSurfaceCodeStream, installSurfaceUse, installSurfaceIdentity, installSurfacePay,
-  installSurfaceBare, installSurfaceFetchBody, installSurfaceFetch
+  installSurfaceFetchBody, installSurfaceFetch
 ]
 
 /** The child host's: all but `orivon.fetch`, which rejects `unavailable` there. */

@@ -32,7 +32,6 @@ import { toFailureResponse } from './response-envelope.js'
 import { documentOf } from './page-leaving.js'
 import { withTimeout } from './with-timeout.js'
 import { dispatchApp } from './dispatch/app.js'
-import { dispatchBare } from './dispatch/bare.js'
 import { dispatchFetch } from './dispatch/fetch.js'
 import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
@@ -167,12 +166,6 @@ async function dispatch (
     case 'door.request':
     case 'door.wait':
       return await dispatchDoor(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
-    case 'bare.run':
-    case 'bare.paths':
-    case 'bare.close':
-    case 'bare.kill':
-    case 'bare.awaitExit':
-      return await dispatchBare(broker, origin, method, payload, event, transport, senderCaller(event, windowForSender), abandoned, way)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
       // gains a member no case above names, `method` is not assignable to

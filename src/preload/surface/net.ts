@@ -19,7 +19,7 @@ import { buildSocketBridge } from './socket-bridge-result.js'
 import type { SocketControl, SocketDescriptor } from './socket-bridge-result.js'
 import type { BindScope, DnsRecord, DnsRecordType, IpFamily, LookupAddress, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 
-/** The one listener on PORT_CHANNEL, which ./fetch.ts shares for the ports of fetch bodies and ./bare.ts for a worker's four: a second would hold every port twice. */
+/** The one listener on PORT_CHANNEL, which ./fetch.ts shares for the ports of fetch bodies: a second would hold every port twice. */
 export const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
 
 /**

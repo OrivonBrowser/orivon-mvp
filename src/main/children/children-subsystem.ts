@@ -23,13 +23,6 @@ import { quitHeld } from '../shell/closing/quit-gate.js'
 /** The live pages of every origin in this process, fed from the real windows once this subsystem has started: what ends a site's own integration with the site's last page. */
 export const pageTracker: PageTracker = createPageTracker()
 
-let shared: PageTracker | undefined
-
-/** The one page tracker of this process, for whatever else must end with an app's last page; undefined until this subsystem has started. */
-export function sharedPageTracker (): PageTracker | undefined {
-  return shared
-}
-
 export const childrenSubsystem: Subsystem = {
   name: 'children',
   afterReady: (ctx: SubsystemContext) => {
@@ -38,7 +31,6 @@ export const childrenSubsystem: Subsystem = {
       return ctx.broker
     }
 
-    shared = pageTracker
     watchPages(app, pageTracker, isIntegrationHost)
     // Counted apart, by way: the children of a page end with the last page that leaves as it does, and everything else with the last page of the origin.
     const tracker = createPageTracker()

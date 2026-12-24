@@ -120,16 +120,7 @@ export const TIMEOUT_MS = {
    */
   door: NO_BUDGET,
   /** door.wait: the long poll on a door's events. Main ends each wait by its own clock, so this budget is always the later of the two. */
-  doorWait: 30_000,
-  /**
-   * bare.run and bare.paths (provisional): a page on this computer is asked first, under the highest warning (a person's
-   * own time, as `grant`'s), and a worker's pack is then written to disk, up to LIMITS.barePackMaxBytes.
-   */
-  bareRun: 300_000,
-  /** bare.awaitExit: the broker ends each wait after BARE_EXIT_POLL_MS (25 s) and the page asks again, so this is always the later of the two. */
-  bareExit: 30_000,
-  /** bare.close: the stop sequence, up to LIMITS.bareStopGraceMs for the worker to end on its own and then the kill of its process tree. */
-  bareClose: 15_000
+  doorWait: 30_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */

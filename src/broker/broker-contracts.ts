@@ -13,7 +13,6 @@ import type { BrokerFsMethods } from './fs-contracts.js'
 import type { BrokerWebMethods } from './web-context-contracts.js'
 import type { CallWay } from './route/provider.js'
 import type { BrokerEmbedMethods } from './embed-contracts.js'
-import type { BrokerBareMethods } from './bare-contracts.js'
 import type { BrokerSecretsMethods } from './secrets-contracts.js'
 import type { BrokerPresenceGrants } from './presence-grant-contracts.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
@@ -302,8 +301,6 @@ export interface Broker extends BrokerPresenceGrants {
   readonly secrets: BrokerSecretsMethods
   /** `orivon.use`: the plan, the grants and the call checks of standard codes (./use-contracts.ts). */
   readonly use: BrokerUseMethods
-  /** `orivon.bare` (provisional): starts a Bare worker through the host and files its handle under the grant. `BrokerBareMethods` -- ./bare-contracts.js. */
-  readonly bare: BrokerBareMethods
   /**
    * Registers -- or replaces -- an origin's manifest. Called once per app
    * session, before any capability call for that origin. Existing grants are

@@ -20,13 +20,6 @@ describe('summaryAtLevel', () => {
     expect(summaryAtLevel(summary, 4)).toEqual({ warning: false, message: 'Unlimited network access' })
   })
 
-  it('leaves a summary that keeps its warning exactly as it is, at level 4 too: no score makes a whole-computer grant safer', () => {
-    const summary: CapabilityGrantSummary = { warning: true, message: '⚠ Run a program on your computer', explanation: 'no limits', keepsWarning: true }
-    for (const level of [1, 2, 3, 4, undefined] as const) {
-      expect(summaryAtLevel(summary, level)).toBe(summary)
-    }
-  })
-
   it('strips the glyph from every line of a multi-line message (web.context, one origin per line)', () => {
     const summary: CapabilityGrantSummary = {
       warning: true,

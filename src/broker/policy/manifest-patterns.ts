@@ -91,10 +91,6 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   const hid = capabilities.devices?.hid
   if (hid !== undefined) set['devices.hid'] = hid.map(hidFilterToPattern)
 
-  // `capabilities.bare.worker` (provisional) is left out on purpose. No prompt and no switch grants `bare.worker`: the
-  // origin decides it (`src/main/consent/bare-worker-consent.ts`), so a kind in this set would be offered by the
-  // first-visit question, asked about in an update and requestable by the page.
-
   // Only the members above their safe value; a declaration at or below them asks for nothing.
   const resources = resourcesToPatterns(capabilities.resources ?? {})
   if (resources.length > 0) set.resources = resources

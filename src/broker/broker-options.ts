@@ -5,7 +5,6 @@ import type { DnsResolveOptions } from './dns/options.js'
 import type { CodeGrantStorage } from './grants/code-grant-storage.js'
 import type { MeterStorage } from './grants/meter-storage.js'
 import type { LedgerStorage } from './grants/ledger-storage.js'
-import type { BareHost } from './bare-contracts.js'
 import type { StandardRegistryView, StandardSwitch } from './use-contracts.js'
 import type { ConnectDenialReason, Resolver } from './policy/connect.js'
 import type { BroadcastCheck } from './policy/lan-send.js'
@@ -155,6 +154,4 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly privateSessionGuard?: () => { readonly tempDir: string, readonly isPrivateDirName: (name: string) => boolean }
   /** Tells the person why their pick was refused, injected like `webContextHost` so the picker guard never imports `electron` itself. Omitted, the refusal stays silent to the person; the app-facing outcome (a plain cancellation, never a distinguishable error) is identical either way. */
   readonly notifyPickRefused?: (info: { readonly origin: string, readonly appName: string | undefined, readonly reason: string }) => void
-  /** The Bare worker host (`src/main/bare/`), read on every call because the shell builds it after the broker; absent, `orivon.bare.run` refuses `unavailable`. */
-  readonly bareHost?: () => BareHost | undefined
 }

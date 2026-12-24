@@ -46,7 +46,6 @@ import { siteThroughSettings } from '../standards/site-through-settings.js'
 import { thirdPartyTunnelView } from '../permissions/site-info.js'
 import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
-import { installedBareWorkerConsent } from '../consent/bare-worker-consent.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
@@ -150,7 +149,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const softeningFor = softeningFromContext(ctx, scoreLevelOverrideFor)
   const permissions = createPermissionsController(ctx, softeningFor)
   const siteSettings = siteSettingsControllerFor(services, ctx)
-  const appSwitches = createAppSwitches(ctx, softeningFor, announceEntryChange, installedBareWorkerConsent)
+  const appSwitches = createAppSwitches(ctx, softeningFor, announceEntryChange)
   // An app's devices are listed under Settings, Web3sites; a website's are under Sites; the origin decides which (ADR-0068).
   // An app not opened this session is still an app: its record on disk says so.
   const deviceRows = createDeviceRows(services.hidDevices, (origin) =>

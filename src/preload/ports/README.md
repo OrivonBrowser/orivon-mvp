@@ -6,11 +6,9 @@ handle id to its port whatever the socket's kind; and `socket.ts`, `datagram.ts`
 free of Electron: they hold a `PortLike`, not a `MessagePortMain`. The body of an `orivon.fetch` read arrives
 the same way, over a port `socket-bridge.ts` correlates by handle id, and `socket.ts`'s `SocketPort` carries
 its read half and its credit; its write half stays unused.
-`bare-worker.ts` is one `orivon.bare` worker (provisional): a `SocketPort` for each of its four ports, the exit as a long
-poll, and the one `closed` the handle has.
 
 **What it depends on.** [`../orivon-error.ts`](../orivon-error.ts), and within this folder
-`socket.ts`, whose `PortLike` and plumbing the others build on.
+`socket.ts`, whose `PortLike` and plumbing the other three build on.
 
 **What it must never import.** [`../../broker/`](../../broker/), as the parent README says.
 Nothing under [`../surface/`](../surface/): the surface wraps these closures, never the reverse.

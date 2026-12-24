@@ -102,20 +102,6 @@ function authorOf (author: unknown): string {
   return typeof named === 'string' ? named.replace(/<[^>]*>|\([^)]*\)/g, '').trim() : ''
 }
 
-/**
- * The notices of the programs the package ships beside the app, which no build loads, so no module id names them: the
- * Bare runtime and the libraries linked into it, whose licence texts are committed next to its pin (`resources/bare-runtime/`).
- */
-export function shippedProgramNotices (root: string): Notice[] {
-  const folder = posix.join(slashed(root), 'resources', 'bare-runtime')
-  const pin = JSON.parse(readFileSync(posix.join(folder, 'bare-runtime.json'), 'utf8')) as { version: string, licence: { spdx: string, file: string }, linked?: ReadonlyArray<{ name: string, version: string, spdx: string, file: string }> }
-  const textOf = (file: string): { file: string, text: string } => ({ file, text: readFileSync(posix.join(folder, file), 'utf8').trim() })
-  return [
-    { name: 'bare-runtime', version: pin.version, licence: pin.licence.spdx, texts: [textOf(pin.licence.file)] },
-    ...(pin.linked ?? []).map(({ name, version, spdx, file }) => ({ name: `bare-runtime/${name}`, version, licence: spdx, texts: [textOf(file)] }))
-  ]
-}
-
 /** The copyright holder of a package that ships no licence file: its author, else the project its repository field names. */
 function holderOf (manifest: { name?: unknown, author?: unknown, repository?: unknown }, fallbackName: string): string {
   const author = authorOf(manifest.author)
@@ -217,7 +203,7 @@ export function licenceNotices (root: string, outFile?: string): Plugin {
         if (!existsSync(dir)) throw new Error(`a prebuilt bundle names the package folder ${dir}, which is not installed: reinstall the package the bundle belongs to, or regenerate the bundle there`)
       }
       const dirs = [...new Set([...[...bundled].filter((dir) => existsSync(dir)), ...embedded])]
-      const notices = [...shippedProgramNotices(root), ...dirs.flatMap((dir) => {
+      const notices = [...dirs.flatMap((dir) => {
         const notice = noticeOf(dir, dir.slice(slashed(root).length + 1))
         if (notice === undefined && dir.includes(NODE_MODULES)) throw new Error(`${dir} declares no licence and ships no licence file: decide whether it may ship, then name it here`)
         return notice === undefined ? [] : [notice]

@@ -179,7 +179,7 @@ export class OriginTable {
   dropping = false
   inFlight = 0
   /** Live rows by budget, kept as they are made and unlinked: counting them on every acquisition grows with their number. */
-  readonly #live = { sockets: 0, files: 0, identities: 0, webContexts: 0, embeds: 0, fetches: 0, bareWorkers: 0 }
+  readonly #live = { sockets: 0, files: 0, identities: 0, webContexts: 0, embeds: 0, fetches: 0 }
   /** Operations waiting for an in-flight slot, oldest first (./in-flight.ts). */
   readonly slotWaiters: SlotWaiter[] = []
 
@@ -461,12 +461,11 @@ export class OriginTable {
   }
 }
 
-/** Which of an origin's budgets a handle counts against. A worker's limit is its own capability's (../capabilities/bare.ts). */
-function budgetOf (kind: HandleKind): 'sockets' | 'files' | 'identities' | 'webContexts' | 'embeds' | 'fetches' | 'bareWorkers' {
+/** Which of an origin's budgets a handle counts against. */
+function budgetOf (kind: HandleKind): 'sockets' | 'files' | 'identities' | 'webContexts' | 'embeds' | 'fetches' {
   if (SOCKET_KINDS.has(kind)) return 'sockets'
   if (kind === 'file') return 'files'
   if (kind === 'webContext') return 'webContexts'
   if (kind === 'fetch') return 'fetches'
-  if (kind === 'bareWorker') return 'bareWorkers'
   return kind === 'embed' ? 'embeds' : 'identities'
 }

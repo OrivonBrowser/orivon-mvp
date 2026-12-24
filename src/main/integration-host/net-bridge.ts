@@ -107,7 +107,7 @@ export function createHostNet (deps: HostNetDeps): HostNet {
     }
   }
 
-  const transport: PortTransport = { createPortPair: deps.createPortPair, registry, dials: createPendingDials(), uses: createPendingUses(), bare: createPortRegistry(), deliver }
+  const transport: PortTransport = { createPortPair: deps.createPortPair, registry, dials: createPendingDials(), uses: createPendingUses(), deliver }
 
   async function run (event: ControlEvent, method: NetControlMethod, id: string, payload: unknown, timeoutMs: number): Promise<unknown> {
     const frame = event.senderFrame
