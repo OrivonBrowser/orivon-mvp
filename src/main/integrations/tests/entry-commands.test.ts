@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import type { Integration } from '../../../contracts/index.js'
+import type { Integration, AccountIntegration } from '../../../contracts/index.js'
 import { removeIntegration } from '../../../integrations/registry-edit.js'
 import { createRegistryProviders } from '../../standards/registry-providers.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
@@ -60,7 +60,7 @@ describe('the Allow of a program an integration may no longer run', () => {
     service.grants.put(grantFor(declared(['--serve']), ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }] }))
     const allowed: unknown[] = []
     const asked: QuestionSpec[] = []
-    const detail = facts({ heldKind: () => false, allowPrograms: async (...given) => { allowed.push(given) }, ...over.extra })
+    const detail = facts({ heldKind: () => false, allowKind: async (...given) => { allowed.push(given) }, ...over.extra })
     const domain = integrationsDomain({
       service: over.privateSession === true ? { ...service, privateSession: true } : service,
       modules: [],
@@ -75,7 +75,7 @@ describe('the Allow of a program an integration may no longer run', () => {
     expect(await run(allow)).toEqual({ ok: true })
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({ kind: 'consent', title: 'Let Runner run a program on this computer?', buttons: ['Cancel', 'Allow'], cancelId: 0, guarded: [1], doublePressWhenRisky: [1], choices: [{ risk: 'severe', fixed: true, message: 'Run Tool, a program on this computer', detail: expect.stringContaining('tool --serve') }] })
-    expect(allowed).toEqual([[principal, ['tool']]])
+    expect(allowed).toEqual([[principal, 'native.run', ['tool']]])
   })
 
   it.each([
@@ -315,5 +315,39 @@ describe('a built-in survives every way a person has to remove an integration', 
     const service = open(true)
     expect(service.uninstall('builtin:a').ok).toBe(false)
     expect(service.entries().some((row) => row.id === 'builtin:a')).toBe(true)
+  })
+})
+
+describe('the Allow of a camera an Account may no longer use', () => {
+  const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'here' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+  const signer: AccountIntegration = { type: 'account', id: 'signer', name: 'Signer', descriptors: [descriptor], capabilities: { media: { camera: true } } }
+  const id = `${ORIGIN}#signer`
+
+  function setUp (response: number) {
+    const service = open()
+    service.install(installed(signer, 'account'))
+    service.grants.put(grantFor(signer, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] }))
+    const allowed: unknown[] = []
+    const asked: QuestionSpec[] = []
+    const domain = integrationsDomain({
+      service,
+      modules: [],
+      detail: facts({ heldKind: () => false, allowKind: async (...given) => { allowed.push(given) } }),
+      ask: async (_caller, spec) => { asked.push(spec); return { response, clicked: true, checkboxChecked: false } }
+    })
+    return { run: async (): Promise<unknown> => await domain.handle({ type: 'setGrant', id, grant: 'capability:media.camera', on: true }, caller), asked, allowed }
+  }
+
+  it('asks over the row the install drew and gives the camera back', async () => {
+    const { run, asked, allowed } = setUp(1)
+    expect(await run()).toEqual({ ok: true })
+    expect(asked[0]).toMatchObject({ title: 'Let Signer use the camera in its panel?', buttons: ['Cancel', 'Allow'], choices: [{ icon: 'media.camera', message: 'Use the camera in its panel', fixed: true }] })
+    expect(allowed).toEqual([[integrationPrincipal(ORIGIN, 'signer'), 'media.camera', []]])
+  })
+
+  it('gives nothing when the person pressed Cancel', async () => {
+    const { run, allowed } = setUp(0)
+    expect(await run()).toMatchObject({ ok: false, reason: 'declined', detail: 'Signer still may not use the camera: you did not allow it.' })
+    expect(allowed).toEqual([])
   })
 })

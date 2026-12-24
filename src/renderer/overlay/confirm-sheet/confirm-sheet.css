@@ -164,15 +164,15 @@ body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-does { line-hei
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-items { line-height: 18px; }
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-items-more, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-more, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-note { line-height: 17px; }
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-tag { line-height: 15px; }
-body[data-overlay='confirm-sheet'] .cs-shownby { margin: 0; padding: 12px 18px 0; box-sizing: border-box; display: flex; gap: 0.4em; overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-shownby { margin: 0; padding: 8px 18px 0; box-sizing: border-box; display: flex; gap: 0.4em; overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-shownby-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 body[data-overlay='confirm-sheet'] .cs-shownby-origin { flex: none; }
 /* Never cut by a long name: it sits against the name, over the gap the parts keep, in the sheet's full-strength text where the rest of the line is dim. */
 body[data-overlay='confirm-sheet'] .cs-shownby-camera { flex: none; margin-left: -0.4em; color: var(--wink); }
-body[data-overlay='confirm-sheet'] .cs-body-panel { margin: 0 18px; padding-bottom: 8px; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-body-panel { margin: 0 18px; padding-bottom: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
 body[data-overlay='confirm-sheet'] .cs-body-panel .cs-body-slot { box-sizing: border-box; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
 body[data-overlay='confirm-sheet'] .cs-body-wait { margin: 0; font-size: 12.5px; text-align: center; color: var(--wink-dim); }
-body[data-overlay='confirm-sheet'] .cs[data-panel] .cs-foot { box-sizing: border-box; height: var(--cs-foot); overflow-y: auto; }
+body[data-overlay='confirm-sheet'] .cs[data-panel] .cs-foot { box-sizing: border-box; height: var(--cs-foot); padding: 10px 18px 12px; overflow-y: auto; }
 
 /* An Account's setup: a title over the panel, and one Close in the foot. */
 body[data-overlay='confirm-sheet'] .cs-setup-head { align-items: center; }
