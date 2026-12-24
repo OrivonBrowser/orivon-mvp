@@ -100,7 +100,10 @@ export class EarlyLoad {
   constructor (private readonly from: EarlyStart) {
     const { choice, partition } = from
     const own = choice.from !== undefined || choice.only !== undefined || choice.holdUnchecked !== undefined || choice.crossCheck
-    this.proved = own || from.fixed || partition === undefined ? undefined : from.proved
+    // Only a top-level-domain name is remembered: main takes no other host.
+    const served = from.registry.addresses.servedName(from.host)
+    const named = served !== undefined && served.namespace.startsWith('.') && served.name === from.host
+    this.proved = own || from.fixed || !named || partition === undefined ? undefined : from.proved
     this.generation = from.generation()
     this.epoch = this.proved?.epoch ?? 0
     this.entry = this.proved?.get(from.host)
