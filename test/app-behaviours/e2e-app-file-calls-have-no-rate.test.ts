@@ -58,6 +58,17 @@ it('[app:file-calls-have-no-rate] thousands of file calls, hundreds in flight, a
     expect(outcome.refused).toEqual([])
     expect(outcome.answered).toBe(8000)
 
+    // The browser takes a synchronous call only from who waited for the answer before it: a document made anew, or come
+    // back to, has not, and is served all the same.
+    const readNow = async (): Promise<number> => await pageCall(server, view, async () =>
+      (window as unknown as { orivon: { fs: { readFileSync: (path: string) => Uint8Array } } }).orivon.fs.readFileSync('d/a').length)
+    await view.reload()
+    expect(await readNow(), 'after a reload').toBe(1)
+    await view.goto(`${server.origin}/?elsewhere`)
+    expect(await readNow(), 'on another page of the site').toBe(1)
+    await view.goBack()
+    expect(await readNow(), 'on the page come back to').toBe(1)
+
     // A page that leaves while its opens wait in line: its files are closed once, as it goes, so none may be opened after that.
     await pageCall(server, view, async () => {
       const fs = (window as unknown as { orivon: { fs: { open: (path: string, flags: string) => Promise<unknown> } } }).orivon.fs

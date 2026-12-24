@@ -47,6 +47,21 @@ describe('the synchronous channel takes one call of a page at a time', () => {
     expect(answers.filter((turn) => turn.answer !== undefined).length).toBe(1)
   })
 
+  it.each([
+    ['a new document, after a reload or a crash, which has no ticket', () => undefined],
+    ['a document that comes back with the ticket it had', (first: string) => first]
+  ] as const)('tells %s the right one, and runs the call it makes again', (_name, shown) => {
+    const { send, runs, page } = channel()
+    const from = page()
+    const first = send(from).ticket
+    send(from, first)
+    const told = send(from, shown(first))
+    expect(told.answer).toBeUndefined()
+    expect(runs()).toBe(1)
+    expect(send(from, told.ticket).answer).toMatchObject({ ok: true })
+    expect(runs()).toBe(2)
+  })
+
   it('gives each page a ticket of its own', () => {
     const { send, runs, page } = channel()
     const [one, other] = [page(), page()]
