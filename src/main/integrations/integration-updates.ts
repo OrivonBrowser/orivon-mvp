@@ -41,8 +41,8 @@ export interface UpdateExtras {
   readonly addressesHeld?: ApplyDeps['addressesHeld']
   readonly publisher: PublisherReader
   readonly kept: UpdateKept
-  /** Whether looking at `origin` must wait: it is routed through a tunnel, or it supplies the tunnel the browser needs. */
-  readonly paused: (origin: string, suppliesTunnel: boolean) => boolean
+  /** Whether `origin` is never looked at: a folder loaded as an integration, which no site publishes. */
+  readonly paused: (origin: string) => boolean
   /** The tab a question about `origin` is drawn in, when one is open. */
   readonly callerFor?: (origin: string) => DialogCaller | undefined
   /** What the update takes as agreed to, given what its question answered: for a caller that answers with nobody there. Absent, the answer as it is. */
@@ -386,7 +386,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     if (checking.has(origin)) return { outcome: 'none' }
     const held = heldAt(origin)
     if (held.length === 0) return { outcome: 'none' }
-    if (deps.paused(origin, held.some((row) => row.declaration.type === 'tunnel'))) return { outcome: 'paused' }
+    if (deps.paused(origin)) return { outcome: 'paused' }
     checking.add(origin)
     try {
       const looked = await checkPublisher(origin, held, signal)

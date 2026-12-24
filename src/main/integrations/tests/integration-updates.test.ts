@@ -129,7 +129,7 @@ describe('a new version of what a site offered', () => {
     expect(rowOf(made, 'trade')?.declaration).toMatchObject({ code: TRADE })
   })
 
-  it('does not look when the site is routed through a tunnel', async () => {
+  it('does not look at an origin that is never looked at', async () => {
     const { made, up } = await installedThenServing({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] }, { extras: { paused: () => true } })
     const reads = up.publisher.mock.calls.length
     const manifest = vi.spyOn(made.deps.loader, 'readManifest')
@@ -137,23 +137,6 @@ describe('a new version of what a site offered', () => {
     expect(up.publisher).toHaveBeenCalledTimes(reads)
     expect(manifest).not.toHaveBeenCalled()
     expect(made.asked).toHaveLength(0)
-  })
-
-  it('tells the pause whether the site supplies a tunnel, and does not look when the whole browser is on one', async () => {
-    const paused = vi.fn((_origin: string, suppliesTunnel: boolean) => suppliesTunnel)
-    const plain = start({ site: { integrations: [searchDeclaration()] } })
-    const plainUp = updatesRig(plain, { extras: { paused } })
-    expect(await plainUp.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
-    expect(await plainUp.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
-    expect(paused).toHaveBeenLastCalledWith(ORIGIN, false)
-
-    const tunnel = start({ site: { integrations: [{ type: 'tunnel', id: 'probe', name: 'Probe tunnel', kinds: ['tcp'], entry: 'index.html' }] } })
-    const tunnelUp = updatesRig(tunnel, { extras: { paused }, skipRunnableGate: true })
-    expect(await tunnelUp.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
-    const reads = tunnelUp.publisher.mock.calls.length
-    expect(await tunnelUp.updates.check(ORIGIN)).toEqual({ outcome: 'paused' })
-    expect(paused).toHaveBeenLastCalledWith(ORIGIN, true)
-    expect(tunnelUp.publisher).toHaveBeenCalledTimes(reads)
   })
 
   it('looks at each origin an integration was installed from', async () => {

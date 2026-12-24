@@ -200,15 +200,13 @@ export const integrationInstallSubsystem: Subsystem = {
     const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
     // Shared with the first-start pre-install, so it never overlaps an install or a removal.
     const turns = createTurns()
-    // A site the person routed through a tunnel is never asked about from this machine; a folder is no site, so none is asked of the network for it.
-    const watchPaused = integrationWatchPaused((origin) => ctx.routes?.hub.isRouted(origin) === true)
     const updateExtras: UpdateExtras = {
       hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
       relaunch: async () => { await ctx.integrationHost?.launch() },
       addressesHeld: async (row) => await (seatedCryptoReplace()?.addressesHeld(row) ?? { addresses: [], unchecked: [EVERY_SITE] }),
       publisher,
       kept: createUpdateKept({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') }),
-      paused: (origin) => watchPaused(origin),
+      paused: integrationWatchPaused,
       callerFor: (origin) => {
         const tab = ctx.openTabs?.on(origin)[0]
         return tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never))
@@ -336,7 +334,7 @@ export const integrationInstallSubsystem: Subsystem = {
         openOrigins: updates.origins,
         check: async (origin) => { await updates.check(origin) },
         intervalMs: updateWatchMs() ?? INTEGRATION_CHECK_MS,
-        paused: watchPaused,
+        paused: integrationWatchPaused,
         initialDelayMs: firstLookDelayMs(FIRST_LOOK_MS),
         what: 'the integrations of a site',
         failed: sayFailed
