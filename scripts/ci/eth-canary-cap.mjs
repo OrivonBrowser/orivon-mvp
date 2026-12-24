@@ -18,9 +18,8 @@ const HOSTING = Object.keys(RANGES.networks)
 const FIRST_BEACON = 'ethereum-beacon-api.publicnode.com'
 const LOOKUPS = 'delegated-ipfs.dev'
 
-const CUT_CONTENT = 'the site\'s blocks come from gateways in the ranges that freeze, and a block over 16 kB never ends'
 const CUT_CHAIN = 'the light client\'s first answers are over 16 kB each, and no beacon server gives them in parts'
-const BLOCKED = 'with the first beacon server refused the second one\'s block is often too old, and with every DNS-over-HTTPS server dropped the IPFS node\'s name lookups outlast the time its searches have'
+const BLOCKED = 'with the first beacon server refused the second one\'s block is often too old for the light client'
 
 /**
  * `cap` names the networks whose connections freeze, or `all` for every connection there is. `strict-` rows are the kinds
@@ -30,8 +29,8 @@ const BLOCKED = 'with the first beacon server refused the second one\'s block is
 export const capRows = (doh) => {
   const strict = { known: BLOCKED, filtered: FILTERED, block: { ...doh, reject: [FIRST_BEACON, LOOKUPS] } }
   return [
-    { id: 'cap-16k-cloudflare', cap: ['cloudflare'], known: CUT_CONTENT },
-    { id: 'cap-16k-hosting', cap: HOSTING, known: CUT_CONTENT },
+    { id: 'cap-16k-cloudflare', cap: ['cloudflare'] },
+    { id: 'cap-16k-hosting', cap: HOSTING },
     { id: 'cap-16k-all', cap: 'all', known: CUT_CHAIN },
     { id: 'strict-dns-first', ...strict },
     { id: 'strict-all', ...strict, cap: HOSTING }
