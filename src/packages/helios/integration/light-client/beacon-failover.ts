@@ -12,7 +12,8 @@ import type { WebFetch } from '../../../../protocols/verifier-host/egress.js'
 import { correctedNow } from './clock.js'
 import { FINALITY_FRESH_MS, MAX_HEAD_AGE_MS, finalityTimes } from './older-head.js'
 import { failover } from './rpc-failover.js'
-import type { Answered, CoolingNote, FailoverOptions } from './rpc-failover.js'
+import type { CoolingNote, FailoverOptions } from './rpc-failover.js'
+import type { Answered } from './server-kind.js'
 import { BEACON_HEDGE_MS } from './pace.js'
 
 /** How long the second pass waits out a silence, in times the first: a line slow enough to fail every server once gets longer. */

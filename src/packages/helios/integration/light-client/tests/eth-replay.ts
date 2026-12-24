@@ -1,7 +1,8 @@
 // A recorded mainnet session, answered again: a beacon server, an execution server and an IPFS gateway on loopback, and a
 // beacon server that says nothing. What the light client proves is signed, so a recording stays true; only its age moves,
 // which a run sets with `clockOffsetMs` (and lends the package's page the same, `../../test-seam.ts`). `ORIVON_ETH_RECORD=1`
-// asks the real servers instead for what the recording does not hold yet, and writes it.
+// asks the real servers instead for what the recording does not hold yet, and writes it; the servers prove only recent blocks, so a
+// recording is made from nothing: delete the file, then run `older-head-replay.test.ts` and `e2e-eth-older-head.test.ts` within ten minutes.
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -13,6 +14,8 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 export const RECORDING_PATH = fileURLToPath(new URL('../../../../../../test/fixtures/eth-older-head/mainnet.json.gz', import.meta.url))
 export const RECORDING = process.env['ORIVON_ETH_RECORD'] === '1'
 const GENESIS_MS = 1_606_824_023_000
+/** The selector of `resolveWithGateways`. */
+const RESOLVE_WITH_GATEWAYS = '0xa1472844'
 
 /** The process's own fetch, held before a light client replaces the global one with its own. */
 const realFetch = globalThis.fetch
@@ -32,6 +35,23 @@ export interface Recording {
   answers: Record<string, Recorded>
   /** The finality updates, oldest first: one for each time finality advanced while recording. */
   updates: Recorded[]
+  /** Whether the name's whole site opened while it was recorded, so that every answer the browser needs for it is held. */
+  site?: true
+}
+
+/** The call that reads the content hash of the recorded name through ENS's Universal Resolver. */
+export function recordedCall (recording: Recording): { readonly to: string, readonly data: string } {
+  const asked = 'rpc eth_createAccessList '
+  const key = Object.keys(recording.answers).find((each) => each.startsWith(`${asked}[{"data":"${RESOLVE_WITH_GATEWAYS}`))
+  if (key === undefined) throw new Error('the recording holds no read of a name')
+  return (JSON.parse(key.slice(asked.length)) as [{ to: string, data: string }])[0]
+}
+
+/** The CID of the site that name points at, as the recording's gateway served it. */
+export function recordedSite (recording: Recording): string {
+  const cid = Object.keys(recording.answers).map((key) => /^gateway \/ipfs\/(\w+)/.exec(key)?.[1]).find((each) => each !== undefined)
+  if (cid === undefined) throw new Error('the recording holds no site')
+  return cid
 }
 
 export async function loadRecording (): Promise<Recording> {
@@ -71,6 +91,8 @@ export interface Replay {
   step: number
   /** What was asked and not held. */
   readonly missing: string[]
+  /** The name's site opened. */
+  opened: () => void
 }
 
 export function replay (recording: Recording): Replay {
@@ -86,6 +108,7 @@ export function replay (recording: Recording): Replay {
   const session: Replay = {
     step: 0,
     missing,
+    opened: () => { if (RECORDING) recording.site = true },
     answer: async (role, path, body, accept) => {
       if (role === 'beacon' && path.endsWith('/finality_update')) {
         const held = recording.updates[session.step]

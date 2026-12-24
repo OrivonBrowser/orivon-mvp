@@ -6,7 +6,7 @@
 
 import { CHAIN_PARAMS } from '../chain-params.js'
 import type { LightClientNetwork } from '../chain-params.js'
-import { correctedNow, heliosClockWanted, holdHeliosClock, leaveHeliosClock } from './clock.js'
+import { correctedNow, heliosClockHeld, heliosClockWanted, holdHeliosClock, leaveHeliosClock } from './clock.js'
 
 /** How old a finality update may be before it counts as old: a few slots, inside the 60 s past which Helios refuses its own head. */
 export const FINALITY_FRESH_MS = 48_000
@@ -118,4 +118,41 @@ export class OlderHead {
     if (gap <= 0 || gap > FINALITY_FRESH_MS || times.signedAt > correctedNow() + AHEAD_SLACK_MS) return
     if (this.newest === undefined || times.signedAt > this.newest.signedAt) this.newest = times
   }
+}
+
+/** A light client's part in the clock Ethereum's build of Helios reads, which every client of that build in the page shares. */
+export interface ClockPart {
+  /** Hears a finality update before Helios does; absent for a client that never holds the clock. */
+  readonly finality: ((text: string, firstAnswered: boolean) => Promise<void>) | undefined
+  /** An attempt to start begins: what the last one held is let go. */
+  readonly begins: () => void
+  /** A Helios is about to be made, and reads the clock until `failed` or `stop`. */
+  readonly runs: () => void
+  readonly failed: () => void
+  readonly stop: () => void
+  readonly refusedMinutes: () => number | undefined
+  /** What a synced state says of the block made at `at` (ms): how old it is while this client holds the clock. */
+  readonly older: (at: number) => { readonly olderHeadMinutes?: number }
+}
+
+/**
+ * The part of a client of `network`. Mainnet's follows an older block where its list has a fallback (`fallbacks`): a person's own beacon server has none. Any other
+ * client of the build, a test network's, needs the true time for as long as it runs. Gnosis Chain's build has a clock of its own.
+ */
+export function clockPart (network: LightClientNetwork, fallbacks: boolean, knowTheTime: () => Promise<boolean>): ClockPart {
+  if (network === 'mainnet' && fallbacks) {
+    const head = new OlderHead(knowTheTime)
+    return {
+      finality: async (text, firstAnswered) => { await head.served(text, firstAnswered) },
+      begins: () => { head.release() },
+      runs: () => {},
+      failed: () => {},
+      stop: () => { head.stop() },
+      refusedMinutes: () => head.refusedMinutes,
+      older: (at) => heliosClockHeld(head) ? { olderHeadMinutes: Math.max(1, Math.round((correctedNow() - at) / 60_000)) } : {}
+    }
+  }
+  const self = {}
+  const leave = (): void => { leaveHeliosClock(self) }
+  return { finality: undefined, begins: () => {}, runs: () => { if (network !== 'gnosis') heliosClockWanted(self, Number.POSITIVE_INFINITY) }, failed: leave, stop: leave, refusedMinutes: () => undefined, older: () => ({}) }
 }
