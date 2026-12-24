@@ -57,10 +57,14 @@ const NO_IPV4: ReadonlySet<string> = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL'])
  * take 127.0.0.1 with it asks about that, since a program reaching them by the
  * name `localhost` tries `::1` first; on macOS and Windows, which let a bind of
  * 127.0.0.1 sit beside one of 0.0.0.0, that does not see a holder of every
- * interface. A bind of a chosen address other than `127.0.0.1` and `::1` asks
- * about every interface, outside Linux: on macOS and Windows it would otherwise
- * take the connections meant for a server listening on all of them. Linux
- * refuses that bind itself.
+ * interface. A bind of a chosen network address asks about every interface,
+ * outside Linux: on macOS and Windows it would otherwise take the connections
+ * meant for a server listening on all of them. Linux refuses that bind itself.
+ *
+ * A `'local'` bind never asks that: the probe listens where it asks, so it would
+ * open the network for an app allowed this computer only, and Windows may ask
+ * the person about it. What is given up (ADR-0139): on Windows a site can take
+ * 127.0.0.2 on a port another program holds on every interface.
  */
 async function assertUnshared<S> (address: string, port: number, { open, close, ownsIpv4, anyKeepsLoopback }: FamilyBind<S>): Promise<void> {
   let probe: S
@@ -78,11 +82,11 @@ async function assertUnshared<S> (address: string, port: number, { open, close, 
 }
 
 /** The addresses `assertUnshared` asks about before this bind of `addresses`. */
-function probesFor<S> ({ family, address, platform = process.platform }: FamilyBind<S>, addresses: readonly string[]): readonly string[] {
+function probesFor<S> ({ family, scope, address, platform = process.platform }: FamilyBind<S>, addresses: readonly string[]): readonly string[] {
   const probes: string[] = []
   const localhost = address === undefined || address === LOOPBACK_ADDRESS_6
   if (family !== 'ipv4' && localhost && !addresses.includes(LOOPBACK_ADDRESS)) probes.push(LOOPBACK_ADDRESS)
-  if (address !== undefined && address !== LOOPBACK_ADDRESS && address !== LOOPBACK_ADDRESS_6 && platform !== 'linux') probes.push(address.includes(':') ? ANY_ADDRESS_6 : ANY_ADDRESS)
+  if (address !== undefined && scope === 'network' && platform !== 'linux') probes.push(address.includes(':') ? ANY_ADDRESS_6 : ANY_ADDRESS)
   return probes
 }
 

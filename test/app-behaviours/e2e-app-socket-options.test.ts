@@ -64,20 +64,22 @@ async function reaches (host: string, port: number): Promise<string> {
   })
 }
 
-// macOS has only 127.0.0.1 of 127.0.0.0/8 unless the person added more.
-it.skipIf(process.platform !== 'linux')('[app:listen-opens-one-chosen-address] a listener opened with an address is reached there and not on 127.0.0.1, and an address the scope does not allow is unreachable', async () => {
-  const result = await pageCall(server, view, async () => {
+/** An address of this computer other than 127.0.0.1. macOS has no other in 127.0.0.0/8 unless the person added one. */
+const CHOSEN = process.platform === 'darwin' ? '::1' : '127.0.0.2'
+
+it('[app:listen-opens-one-chosen-address] a listener opened with an address is reached there and not on 127.0.0.1, and an address the scope does not allow is unreachable', async () => {
+  const result = await pageCall(server, view, async (address: string) => {
     const orivon = (window as unknown as { orivon: Orivon }).orivon
-    const listener = await orivon.net.listen({ port: 0, address: '127.0.0.2' })
+    const listener = await orivon.net.listen({ port: 0, address })
     void listener.connections.getReader().read()
     let refused: unknown
     try { await orivon.net.listen({ port: 0, address: '192.0.2.1' }) } catch (error) { refused = { code: (error as { code: string }).code, platformCode: (error as { platformCode: string }).platformCode } }
     return { address: listener.localAddress, port: listener.localPort, refused }
-  })
+  }, CHOSEN)
 
-  expect(result.address).toBe('127.0.0.2')
+  expect(result.address).toBe(CHOSEN)
   expect(result.refused).toEqual({ code: 'unreachable', platformCode: 'EADDRNOTAVAIL' })
-  expect(await reaches('127.0.0.2', result.port)).toBe('connected')
+  expect(await reaches(CHOSEN, result.port)).toBe('connected')
   expect(await reaches('127.0.0.1', result.port)).toBe('ECONNREFUSED')
 }, QA_TEST_TIMEOUT_MS)
 
