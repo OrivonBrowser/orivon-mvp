@@ -144,7 +144,7 @@ function installedHandlers (target: FakeSession): {
       requestHandler(fakeTab(), permission, (result: boolean) => { granted = result }, details)
       return granted === true
     },
-    check: (permission, details = {}) => checkHandler({}, permission, 'https://example.com', details) === true,
+    check: (permission, details = {}) => checkHandler(fakeTab(), permission, 'https://example.com', details) === true,
     device: () => deviceHandler({}) === true,
     ask: async (contents, permission, details) => await new Promise<boolean>((resolve) => {
       requestHandler(contents, permission, resolve, details)
@@ -343,6 +343,15 @@ describe('permissionGateSubsystem', () => {
     expect(await asked(['https://shop.example', 'https://ads.example'], '')).toEqual({ ...own, frame: 'either' })
   })
 
+  it('never lends a site\'s stored notification answer to a page an app shows in a webview', async () => {
+    const handlers = defaultSessionHandlers()
+    const details = { requestingUrl: `${REMEMBERED_SITE}/`, isMainFrame: true }
+    expect(await handlers.ask(fakeTab(`${REMEMBERED_SITE}/`, 'webview'), 'notifications', details)).toBe(false)
+    const checkHandler = fakeDefaultSession.setPermissionCheckHandler.mock.calls.at(-1)?.[0] as (...args: unknown[]) => boolean
+    expect(checkHandler(fakeTab(`${REMEMBERED_SITE}/`, 'webview'), 'notifications', REMEMBERED_SITE, {})).toBe(false)
+    expect(checkHandler(fakeTab(`${REMEMBERED_SITE}/`), 'notifications', REMEMBERED_SITE, {})).toBe(true)
+  })
+
   // The check handler is synchronous and cannot ask, so it never allows.
   it('never allows an external link from the check handler', () => {
     expect(defaultSessionHandlers().checkFrom('openExternal', 'https://shop.example/')).toBe(false)
@@ -417,7 +426,7 @@ describe('permissionGateSubsystem', () => {
         expect(await handlers.ask(contents, 'geolocation', { requestingUrl: 'https://a.example/' })).toBe(true)
         expect(request).toHaveBeenCalledWith(contents, 'geolocation', { requestingUrl: 'https://a.example/' })
         expect(handlers.check('geolocation')).toBe(true)
-        expect(check).toHaveBeenCalledWith({}, 'geolocation', 'https://example.com', {})
+        expect(check).toHaveBeenCalledWith(expect.anything(), 'geolocation', 'https://example.com', {})
       } finally {
         request.mockRestore()
         check.mockRestore()

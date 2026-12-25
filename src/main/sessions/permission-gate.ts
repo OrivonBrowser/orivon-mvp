@@ -124,7 +124,8 @@ function denyByDefault (target: Session): void {
     // A page an app shows in a <webview> reaches another program only if the
     // app decides to, through its own grants (ADR-0047): never through a prompt here.
     if (permission === 'openExternal') return contents.getType() === 'webview' ? callback(false) : answerWhenAsked(externalLinks(contents, details), callback)
-    if (permission === 'notifications') return answerWhenAsked(siteNotifications.request(contents, details), callback)
+    // A shown page never borrows the answer the person gave a site in a tab.
+    if (permission === 'notifications') return contents.getType() === 'webview' ? callback(false) : answerWhenAsked(siteNotifications.request(contents, details), callback)
     if (permission === 'media') return callback(allowTabCaptureMediaRequest(contents, details))
     const allowed = isAllowed(permission, details)
     if (allowed) noteForNotice(contents, permission)
@@ -135,7 +136,7 @@ function denyByDefault (target: Session): void {
   target.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
     const sited = siteAsks.check(contents, permission, requestingOrigin, details)
     if (sited !== undefined) return sited
-    if (permission === 'notifications') return siteNotifications.check(requestingOrigin, details.embeddingOrigin)
+    if (permission === 'notifications') return contents?.getType() !== 'webview' && siteNotifications.check(requestingOrigin, details.embeddingOrigin)
     // The extension-media asker, consulted above, answers for an extension's own page, and with true only for a
     // device the person stored as allowed. Every other 'media' check is always false, never a shape check --
     // allowTabCaptureMediaRequest's own doc says why: this handler fires
