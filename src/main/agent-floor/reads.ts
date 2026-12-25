@@ -4,9 +4,9 @@
 // the addresses in the person's own words. It lives in memory and ends with the run. In Auto the person has chosen not to be asked about it. No Electron: the question is handed in.
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
-import { keysIn, MAX_ANSWER_CHARS, type Named } from './address-keys.js'
+import { keysIn, MAX_ANSWER_CHARS, readKey, referenceKeys, type Named } from './address-keys.js'
 import { composedReadAsks, DEFAULT_AGENT_MODE, type AgentMode } from './modes.js'
-import { addressReadOf, PAGE, type ReadKind, type ReadShapes } from './read-calls.js'
+import { addressReadOf, PAGE, readSource, type ReadKind, type ReadShapes } from './read-calls.js'
 import { createSeenRecord } from './seen-record.js'
 
 export type { ReadKind }
@@ -54,7 +54,7 @@ export interface AgentReads {
   /** A call the agent sent: the request to its model names the conversation, and a new one ends what the last one was shown. It carries the person's words too, kept for an agent the browser believes about them. */
   asked (agent: Principal, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }): void
   /** An answer the browser gave the agent: what it names is shown to it from now on. Returns `value` as it was. */
-  heard<T> (agent: Principal, call: { readonly code: string, readonly fn: string }, value: T): T
+  heard<T> (agent: Principal, call: { readonly code: string, readonly fn: string, readonly args?: readonly unknown[] }, value: T): T
   /** Resolves `true` when the read may go on, asking the person when the agent was never shown the address; `false` when they refused. Throws `closed` when the call ended or the agent was stopped. */
   admit (read: ComposedRead): Promise<boolean>
   /**
@@ -73,6 +73,9 @@ const MODEL_CODE = 'LLM_0_1'
 
 /** The most questions of one agent waiting for the person at once; the rest are refused as a no. */
 export const MAX_WAITING_READS = 4
+
+/** The longest answer text kept whole as something the agent stored (a name, an id). */
+const MAX_AUTHORED_CHARS = 128
 
 const WALK_NODES = 2000
 const WALK_DEPTH = 6
@@ -116,6 +119,16 @@ function personsWords (request: unknown): { readonly conversation: string, reado
 }
 
 const everyKey = (named: Named): string[] => [...named.addresses, ...named.references]
+
+/** Whether the call stores what its caller hands it: it takes arguments, changes something and reads no address out, so what its answer names is the caller's own. */
+function stores (view: ReadShapes, code: string, fn: string): boolean {
+  const module = view.lookup(code)
+  const spec = module !== null && Object.hasOwn(module.functions, fn) ? module.functions[fn] : undefined
+  return spec !== undefined && spec.sends === undefined && spec.args.length > 0 && (spec.effect === 'local' || spec.effect === 'network')
+}
+
+/** The keys a read of `source` could be compared by: a reference in every spelling, and the name as it stands. */
+const sourceKeys = (source: string): string[] => [...referenceKeys(source.trim()), readKey(source)]
 
 export function createAgentReads (deps: AgentReadsDeps): AgentReads {
   const record = createSeenRecord(deps.now)
@@ -186,7 +199,12 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
     },
     heard (agent, call, value) {
       if (call.code === MODEL_CODE) return value
-      const keys = textsOf(value).flatMap((text) => everyKey(keysIn(text)))
+      const source = call.args === undefined ? undefined : readSource(deps.view, call.code, call.fn, call.args)
+      // What the agent stored says nothing the browser can vouch for: the addresses in it are the agent's own words.
+      if (source !== undefined && sourceKeys(source).some((key) => record.wrote(agent, key))) return value
+      const texts = textsOf(value)
+      const keys = texts.flatMap((text) => everyKey(keysIn(text)))
+      if (stores(deps.view, call.code, call.fn)) record.author(agent, [...keys, ...texts.filter((text) => text.length <= MAX_AUTHORED_CHARS).map((text) => readKey(text))])
       if (keys.length > 0) record.show(agent, keys)
       return value
     },

@@ -76,6 +76,8 @@ const thinkingOf = (message: AssistantMessage): string => message.content.flatMa
 /** A thinking block with no text: the model thought and did not share its words (`model-stream.ts`). */
 const isUnsharedThought = (block: AssistantMessage['content'][number]): boolean => block.type === 'thinking' && block.thinking === ''
 const isModel = (step: StoredStep): step is ModelStep => step.kind === 'model'
+/** A step the model did not finish and that asked for nothing, so no next step follows it (a call it could not carry is dropped before it arrives). */
+const isCutOff = (message: AssistantMessage | undefined): boolean => message?.rawStopReason === 'length' && message.stopReason !== 'error' && !message.content.some((block) => block.type === 'toolCall')
 
 export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   const startedAt = deps.now()
@@ -182,6 +184,7 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   const ending = (): { state: TaskState, error?: FailureEnd } => {
     if (stopRequested) return { state: 'stopped' }
     if (last?.stopReason === 'aborted') return { state: 'stopped' }
+    if (isCutOff(last)) return { state: 'token-limit' }
     if (last?.stopReason === 'error') {
       const code = isFailureEnd(last.errorMessage) ? last.errorMessage : 'unavailable'
       // The browser ending the agent's calls (its Stop, or the switch for AI agents) is a stop, not a fault.
@@ -194,6 +197,7 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     if (last === undefined) return null
     const text = textOf(last)
     const broken = last.stopReason === 'error' || last.stopReason === 'aborted'
+    if (ended === 'token-limit') return text === '' ? null : { text, cut: true }
     if (ended === 'done') return text === '' ? null : { text, cut: last.rawStopReason === 'length' || last.rawStopReason === 'refused' }
     return broken && text !== '' ? { text, cut: true } : null
   }
@@ -203,8 +207,8 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     const { state: ended, error } = ending()
     state = ended
     paused = false
-    const stopReason = ended === 'done' ? (last?.rawStopReason ?? 'end') : ended === 'stopped' ? 'cancelled' : 'failed'
-    const result: TaskResult = { task: { ...record(), ...(error === undefined ? {} : { error }) }, answer: answerOf(ended), stopReason, unread: [...unread], ...(error === undefined ? {} : { error }) }
+    const stopReason = ended === 'token-limit' ? 'length' : ended === 'done' ? (last?.rawStopReason ?? 'end') : ended === 'stopped' ? 'cancelled' : 'failed'
+    const result: TaskResult = { task: { ...record(), ...(ended === 'token-limit' ? { cut: true as const } : {}), ...(error === undefined ? {} : { error }) }, answer: answerOf(ended), stopReason, unread: [...unread], ...(error === undefined ? {} : { error }) }
     deps.changed(result.task)
     return result
   })

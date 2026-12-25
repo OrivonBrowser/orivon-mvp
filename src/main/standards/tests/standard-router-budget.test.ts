@@ -506,6 +506,21 @@ const read = async (built: ReturnType<typeof withInput>, request: unknown, items
   return stream
 }
 
+describe('calls under way of a metered group', () => {
+  const running = () => withInput([provider('p', { respond: streaming([{ text: 'a' }], { stopReason: 'end', usage: used(5) }, gate().opened) })], 1000)
+
+  it('leave no room for a further one once what they may use reaches the budget, and give the room back when they end', async () => {
+    const built = running()
+    const big = asking({ maxOutputTokens: 600 })
+    const first = await read(built, big, 1, false)
+    const second = await read(built, big, 1, false)
+    expect(await codeOf(built.router.forBroker.stream(call('respond', [big]), never).then(async (stream) => await stream.next()))).toBe('limit')
+    first.cancel()
+    second.cancel()
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(1200)
+  })
+})
+
 describe('a call that ends with no report: what it counts besides its output bound', () => {
   const idle = (final: unknown = { stopReason: 'end' }) => provider('p', { respond: streaming([{ text: 'a' }, { text: 'b' }], final, gate().opened) })
 

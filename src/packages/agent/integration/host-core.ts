@@ -3,7 +3,7 @@
 // outside the page is handed in, so the tests drive it with a store and a model of their own.
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import type { AgentMode } from '../../../contracts/index.js'
-import { NO_MODEL_WORDS, describeFailure, hasNoModel, instructionsFor, readsPictures } from './answer.js'
+import { NO_MODEL_WORDS, NO_TOOLS_WORDS, describeFailure, hasNoModel, hasNoToolModel, instructionsFor, readsPictures } from './answer.js'
 import type { ModelHandle } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_OUTPUT_TOKENS, MAX_STORED_BYTES, hasRoom, makeRoom, titleOf, withTask } from './bounds.js'
 import type { StoredConversation, StoredTask } from './bounds.js'
@@ -59,6 +59,9 @@ interface Running {
 }
 
 const MIB = 1024 * 1024
+
+/** Marks a conversation as the answer to the panel that asked for it. */
+const answerTo = (panel: string | undefined): { readonly for?: string } => panel === undefined ? {} : { for: panel }
 
 export const droppedNotice = (dropped: number): string =>
   `${String(dropped)} of the oldest conversations ${dropped === 1 ? 'was' : 'were'} deleted: the agent keeps at most ${String(MAX_CONVERSATIONS)} conversations or ${String(MAX_STORED_BYTES / MIB)} MiB.`
@@ -120,7 +123,7 @@ export function createAgentHost (deps: HostDeps): AgentHost {
   }
 
   /** Takes the one place there is for a task, at once and before anything is awaited, so two sends cannot both start. */
-  async function send (given: string | null, text: string): Promise<void> {
+  async function send (given: string | null, text: string, panel: string | undefined): Promise<void> {
     if (running !== undefined) { failed(running.id, 'busy', 'The agent is still working.'); return }
     const turn: Running = { id: given ?? deps.newId(), conversation: undefined, task: undefined, stopWanted: false, removed: false, saving: Promise.resolve() }
     running = turn
@@ -136,11 +139,12 @@ export function createAgentHost (deps: HostDeps): AgentHost {
       await keep(conversation)
       const removed = (stored?.tasks?.length ?? 0) - (held?.tasks?.length ?? 0)
       if (removed > 0) post({ type: 'notice', text: tasksDroppedNotice(removed) })
-      post({ type: 'conversation', conversation, streaming: '' })
+      post({ type: 'conversation', conversation, streaming: '', ...answerTo(panel) })
       await postList()
       const model = await deps.model().catch(() => null)
       if (model === null) { failed(conversation.id, 'no-model', describeFailure('denied')); return }
       if (await hasNoModel(model)) { failed(conversation.id, 'no-model', NO_MODEL_WORDS); return }
+      if (await hasNoToolModel(model)) { failed(conversation.id, 'no-model', NO_TOOLS_WORDS); return }
       await work(turn, conversation, model)
     } finally {
       running = undefined
@@ -237,11 +241,11 @@ export function createAgentHost (deps: HostDeps): AgentHost {
         case 'open': {
           const conversation = running?.id === message.id && running.conversation !== undefined ? running.conversation : await store.get(message.id)
           if (conversation === undefined) failed(message.id, 'unavailable', 'That conversation is gone.')
-          else post({ type: 'conversation', conversation, streaming: running?.id === message.id ? running.task?.live() ?? '' : '' })
+          else post({ type: 'conversation', conversation, streaming: running?.id === message.id ? running.task?.live() ?? '' : '', ...answerTo(message.panel) })
           return
         }
         case 'send':
-          await send(message.id, message.text)
+          await send(message.id, message.text, message.panel)
           return
         case 'stop':
           if (running !== undefined) { running.stopWanted = true; running.task?.stop() }

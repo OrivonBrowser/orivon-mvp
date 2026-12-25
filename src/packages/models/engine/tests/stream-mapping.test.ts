@@ -105,10 +105,18 @@ describe('the items of a stream', () => {
     expect(items[0]).toMatchObject({ id: 'i'.repeat(64), name: 'n'.repeat(64) })
   })
 
-  it('ends the answer as length, without the call, when the arguments are more than an item may carry', async () => {
-    const { items, final } = await drain(of({ type: 'toolcall_end', toolCall: { id: 'c', name: 'n', arguments: { text: 'x'.repeat(70000) } } }))
-    expect(items).toEqual([])
-    expect(final.stopReason).toBe('length')
+  it('ends the answer as length, without the call, when the arguments are more than an item may carry, counted as the service reports it', async () => {
+    const { items, final } = await drain(of(
+      { type: 'toolcall_end', toolCall: { id: 'c', name: 'n', arguments: { text: 'x'.repeat(70000) } } },
+      { type: 'text_delta', delta: 'and more' },
+      { type: 'done', reason: 'toolUse', message: message('toolUse', { usage: { input: 900, output: 17000, cacheRead: 0, cacheWrite: 0 } }) }
+    ))
+    expect(items).toEqual([{ type: 'usage', usage: { inputTokens: 900, outputTokens: 17000 } }])
+    expect(final).toEqual({ stopReason: 'length', usage: { inputTokens: 900, outputTokens: 17000 } })
+  })
+
+  it('is a failure, never a count of nothing, when the stream ends without a stop after a call too long to carry', async () => {
+    await expect(drain(of({ type: 'toolcall_end', toolCall: { id: 'c', name: 'n', arguments: { text: 'x'.repeat(70000) } } }))).rejects.toBeInstanceOf(PiStreamFailure)
   })
 })
 

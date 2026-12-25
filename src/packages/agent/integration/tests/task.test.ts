@@ -64,6 +64,22 @@ describe('a task that answers in one step', () => {
   })
 })
 
+describe('a last step the model stopped at its output limit', () => {
+  it.each([['only thought', { thought: 'Long thought.' }], ['words', { text: ['Half'] }]])('is a task cut off, never one that is done (%s)', async (_name, script) => {
+    const result = await begin([{ ...script, cut: true }]).task.done
+    expect(result.task).toMatchObject({ state: 'token-limit', cut: true })
+    expect(result.stopReason).toBe('length')
+    expect(result.answer).toEqual('text' in script ? { text: 'Half', cut: true } : null)
+  })
+
+  it('goes on when the cut step asked for a tool, and is done when the last step is whole', async () => {
+    const run = begin([{ calls: [{ id: 'c1', name: 'noop' }], cut: true }, { text: ['Done.'] }], { tools: [fakeTool('noop', 'ok').tool] })
+    const result = await run.task.done
+    expect(result.task.state).toBe('done')
+    expect(result.task.cut).toBeUndefined()
+  })
+})
+
 describe('a step that thought and whose connection did not share the words', () => {
   it('is recorded with the mark and no reasoning, and a step with words of its reasoning keeps those and no mark', async () => {
     const run = begin([{ thought: '', calls: [{ id: 'c1', name: 'noop' }], usage: { input: 10, output: 5 } }, { thought: 'Weighing it.', text: ['Done.'] }], { tools: [fakeTool('noop', 'ok').tool] })

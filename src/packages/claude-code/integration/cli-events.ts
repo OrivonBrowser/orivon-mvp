@@ -86,6 +86,15 @@ export function streamedBytes (event: CliEvent): number {
   return typeof written === 'string' ? utf8Length(written) : 0
 }
 
+/** The tokens of thinking a `stream_event` says went by with no words: `estimated_tokens` of an empty `thinking_delta`, a count since the one before it; 0 for any other. */
+export function withheldTokens (event: CliEvent): number {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'content_block_delta' || !isRecord(inner['delta'])) return 0
+  const delta = inner['delta']
+  const estimated = delta['estimated_tokens']
+  return delta['type'] === 'thinking_delta' && delta['thinking'] === '' && typeof estimated === 'number' && Number.isFinite(estimated) && estimated > 0 ? estimated : 0
+}
+
 /**
  * Whether a `stream_event` shows the model at work on something that is no item yet: a piece of thinking with no words in it (the program does not print the
  * thinking and says how long it has gone on in `estimated_tokens`), or a piece of a tool call's input, which is an item only once the call is whole.

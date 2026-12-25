@@ -52,10 +52,11 @@ or learns which provider answered.
 - **Fallback happens only before the first item.** A stream that fails part-way fails, and is never resumed elsewhere.
   A provider that cannot answer now, because it is not connected, is out of plan usage or does not serve the model
   asked for, answers `unavailable`, which is what makes the router ask the next one. A request that breaks the rules
-  of the code, or asks a model for what it cannot do, is refused by the provider before it connects anywhere, with
-  `invalid`; the browser tells the router `unavailable` for it, as for every failure of an integration, so
-  the router asks the next provider (one whose model can do more may take it), and an asker that no provider can take
-  reads `unavailable`. `invalid` reaches an asker only from the browser's own checks.
+  of the code is refused by the provider before it connects anywhere, with `invalid`; the browser tells the router
+  `unavailable` for it, as for every failure of an integration. A model that cannot do what is asked is passed over for
+  the next one, and a provider left with none answers `unavailable`, so the router asks the next provider (one whose
+  model can do more may take it) and an asker that no provider can take reads `unavailable`. `invalid` reaches an asker
+  only from the browser's own checks.
 - **No silent change of who pays.** A connection billed per request answers after a plan's limit only when the person
   turned that on. With it off, a plan out of usage ends the call with `limit` before any item, so the router asks no
   other. One case is outside the rule: when the plan cannot be asked at all (the Claude Code integration has crashed or

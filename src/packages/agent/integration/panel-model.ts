@@ -49,7 +49,8 @@ export interface PanelState {
 }
 
 export type PanelEvent =
-  | { readonly kind: 'host', readonly message: HostMessage }
+  /** `mine`: the message answers what this panel asked. */
+  | { readonly kind: 'host', readonly message: HostMessage, readonly mine?: boolean }
   | { readonly kind: 'sent' }
   | { readonly kind: 'steered' }
   | { readonly kind: 'new' }
@@ -66,7 +67,7 @@ export const INITIAL: PanelState = {
   workspace: null, restoring: null, unfolded: [], exporting: false, exported: null, notice: null, error: null, mode: 'manual'
 }
 
-function fromHost (state: PanelState, message: HostMessage): PanelState {
+function fromHost (state: PanelState, message: HostMessage, mine: boolean): PanelState {
   switch (message.type) {
     case 'up': return state
     case 'ready': return { ...state, connected: true, busy: message.busy !== null }
@@ -75,14 +76,18 @@ function fromHost (state: PanelState, message: HostMessage): PanelState {
       const current = state.current !== null && message.conversations.some((each) => each.id === state.current?.id) ? state.current : null
       return { ...state, connected: true, conversations: message.conversations, usage: message.usage, current, streaming: current === null ? null : state.streaming }
     }
-    case 'conversation':
+    case 'conversation': {
+      // Only what this panel asked for moves it: a change to a task under way updates the conversation on show and leaves the person where they are.
+      const same = state.current?.id === message.conversation.id
+      if (!mine && !same) return state
       return {
         ...state,
-        // The record of a task is read while it runs, so an update to the conversation it belongs to leaves it on show.
-        view: state.view === 'record' && state.current?.id === message.conversation.id ? 'record' : 'chat',
+        // The record of a task is read while it runs, so opening the conversation it belongs to leaves it on show.
+        view: !mine ? state.view : state.view === 'record' && same ? 'record' : 'chat',
         current: message.conversation,
         streaming: message.streaming === '' ? null : { id: message.conversation.id, text: message.streaming }
       }
+    }
     case 'delta':
       if (state.current?.id !== message.id) return state
       return { ...state, streaming: { id: message.id, text: `${state.streaming?.id === message.id ? state.streaming.text : ''}${message.text}` } }
@@ -101,7 +106,7 @@ function fromHost (state: PanelState, message: HostMessage): PanelState {
 
 export function reduce (state: PanelState, event: PanelEvent): PanelState {
   switch (event.kind) {
-    case 'host': return fromHost(state, event.message)
+    case 'host': return fromHost(state, event.message, event.mine === true)
     case 'sent': return { ...state, busy: true, steered: 0, error: null }
     case 'steered': return { ...state, steered: state.steered + 1 }
     case 'new': return { ...state, view: 'chat', current: null, streaming: null, error: null }
@@ -169,7 +174,7 @@ export interface ShownTask {
   readonly id: string
   readonly state: TaskState
   readonly heading: string
-  /** Why a failed task could not go on, in the words of `describeFailure` and read from the stored task, so it is there when the panel is opened again; null for any other task. */
+  /** Why a failed or cut off task could not go on, read from the stored task, so it is there when the panel is opened again; null for any other task. */
   readonly failure: string | null
   readonly tokens: string
   readonly steps: readonly ShownStep[]
@@ -178,6 +183,9 @@ export interface ShownTask {
   /** Words the person added that no step has read yet. */
   readonly unread: number
 }
+
+/** Why a task whose last step ran into the model's output limit ended. */
+export const CUT_WORDS = 'The model reached its output limit, so its last step was cut off. Ask it to go on, and to write a long file in parts.'
 
 /** What the card of a task says when the words of its first `steps` steps are no longer kept. */
 export const compactedWords = (steps: number): string => `The words of ${steps === 1 ? 'the first step' : `the first ${String(steps)} steps`} are not kept, only the calls they made.`
@@ -241,7 +249,8 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
     return { kind: 'model', label: `Step ${String(number)}`, text: answered ? '' : step.text, thinking: step.thinking ?? '', ...(step.thoughtUnshared === true && (step.thinking ?? '') === '' ? { thoughtUnshared: true as const } : {}), calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
-  return { id: task.id, state: task.state, heading: taskHeading(task), failure: task.state === 'failed' ? describeFailure(task.error ?? '') : null, tokens: `${task.tokens.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
+  const why = task.state === 'failed' ? describeFailure(task.error ?? '') : task.cut === true ? CUT_WORDS : null
+  return { id: task.id, state: task.state, heading: taskHeading(task), failure: why, tokens: `${task.tokens.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
 }
 
 export type ShownItem =

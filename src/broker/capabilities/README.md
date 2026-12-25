@@ -7,10 +7,11 @@ file per capability (`net`, `fs`, `user-selected`, `id`, `secrets`, `web`, `embe
 withdrawn), plus the helpers they share.
 [`use.ts`](use.ts) is `orivon.use`'s broker half: the plan, the grants and the call checks of standard codes, over
 `CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)). It offers the `read` group of `WEB_FETCH_0_1` to a site or an integration and holds it back from every other holder (`SITE_OR_INTEGRATION_GROUPS`): an extension's plan reads the code as unknown and its answer grants nothing, because the page reader names, keeps and routes only those two. The broker keys an ordinary website by its origin as it does a Web3site and does not tell them apart; the question the person is asked does (`../../main/consent/website-warning.ts`). It serves no group of a standard the person switched off (`CreateBrokerOptions.standardSwitch`, read at the one place groups are chosen: [`../README.md`](../README.md) design notes).
+[`use-held.ts`](use-held.ts) holds what metered calls under way may use.
 [`listener-registry.ts`](listener-registry.ts) is one of them: which ports each origin holds a
 listener on, written by `net-listen.ts`'s `listen` and `listenSecure` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it
-once and hands the same object to both; it also lists each TLS listener with a reader of its facts, which
+once for both; it also lists each TLS listener with a reader of its facts, which
 `Broker.app.tlsListenersSync` returns for `orivon://report`. Each is recorded with the way to end it, so a loopback listener of Orivon's on a port, when the integration registry next changes
 (`CreateBrokerOptions.heldPortsChanged`), ends other principals' listeners there; a declaration ends none.
 [`declined-consent.ts`](declined-consent.ts) is not an `orivon.*` capability: it is the advisory

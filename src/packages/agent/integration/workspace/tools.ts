@@ -2,6 +2,7 @@
 // called, no file of the person is opened, no network is reached. Every result is text the loop hands the model through `wrapUntrusted`, because a
 // file may hold words the agent read from outside. A refusal says in words what to change, and a refused call changes nothing.
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core'
+import { MAX_CALL_ARGUMENT_CHARS } from './bounds.js'
 import { replaceOnce } from './edit.js'
 import { checkPath } from './paths.js'
 import { listFiles, readRange } from './read.js'
@@ -84,7 +85,7 @@ export function createWorkspaceTools (store: WorkspaceStore, scope: ToolScope): 
     {
       name: 'write_file',
       label: 'Write a file',
-      description: 'Create a file in your workspace, or replace one with the whole text given. To change part of a file, use edit_file. A person can restore the workspace to before this step.',
+      description: `Create a file in your workspace, or replace one with the whole text given. One call carries at most ${String(MAX_CALL_ARGUMENT_CHARS)} characters of arguments, so write a longer file in parts: the first part here, ending in a line of your own to mark the place, then each next part with edit_file over that line. To change part of a file, use edit_file. A person can restore the workspace to before this step.`,
       parameters: {
         type: 'object',
         properties: {

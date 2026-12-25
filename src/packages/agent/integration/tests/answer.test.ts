@@ -4,7 +4,7 @@ import { AGENT_NAME } from '../declaration.js'
 import * as answer from '../answer.js'
 import type { ModelHandle } from '../answer.js'
 
-const { INSTRUCTIONS, MAX_CONTEXT_MESSAGES, MODEL_CODE, PLAN_INSTRUCTIONS, describeFailure, instructionsFor, readsPictures } = answer
+const { INSTRUCTIONS, MAX_CONTEXT_MESSAGES, MODEL_CODE, PLAN_INSTRUCTIONS, describeFailure, hasNoToolModel, instructionsFor, readsPictures } = answer
 
 describe('what the built-in agent tells the model and the person', () => {
   it('asks for the model code and nothing else', () => {
@@ -133,5 +133,16 @@ describe('whether the model reads pictures', () => {
     expect(await readsPictures(handle(async () => [null]))).toBe(false)
     expect(await readsPictures(handle(async () => [entry('yes')]))).toBe(false)
     expect(await readsPictures(handle(async () => { throw Object.assign(new Error('x'), { code: 'denied' }) }))).toBe(false)
+  })
+})
+
+describe('whether any model the browser lists can call tools', () => {
+  const handle = (models: unknown): ModelHandle => ({ respond: () => { throw new Error('unused') }, models: async () => models })
+
+  it('is no only when every listed model says it cannot', async () => {
+    expect(await hasNoToolModel(handle([{ tools: false }, { tools: false }]))).toBe(true)
+    expect(await hasNoToolModel(handle([{ tools: false }, { tools: true }]))).toBe(false)
+    expect(await hasNoToolModel(handle([{}]))).toBe(false)
+    expect(await hasNoToolModel(handle([]))).toBe(false)
   })
 })

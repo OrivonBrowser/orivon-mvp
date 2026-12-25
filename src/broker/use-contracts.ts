@@ -219,8 +219,12 @@ export interface UseAuthorization {
   release (): void
 }
 
-/** A call the router started under a daily budget: it says what the call used when the call is over. */
+/** A call the router started under a daily budget: it says what the call may use while it runs, and what it used when the call is over. */
 export interface BudgetTicket {
+  /** The most this call may use, held against the budget until it is counted or released: a further call is refused once the day and the held amounts reach it. */
+  hold (amount: number): void
+  /** Lets go of what is held: the call used nothing, or is over. */
+  release (): void
   /** Adds what the call used to today's total, once: a second call does nothing. A call that is never counted used nothing. */
   count (amount: number): void
 }

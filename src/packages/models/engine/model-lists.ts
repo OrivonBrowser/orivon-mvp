@@ -99,7 +99,10 @@ function openaiList (body: unknown, request: ListRequest): ModelEntry[] | undefi
     const id = row.id as string
     // A server that states its own window says it as `max_model_len` (vLLM) or `context_length`.
     const stated = tokens(row.max_model_len) ?? tokens(row.context_length)
-    const entry = entryOf(id, undefined, stated === undefined ? {} : { contextTokens: stated }, request.catalogue.get(id))
+    // A server of the person's states nothing of what a model can call: unknown is not no, so tools are sent and the server answers for itself.
+    const known = request.catalogue.get(id)
+    const unstated = request.kind === 'openai-compatible' && known === undefined
+    const entry = entryOf(id, undefined, { ...(stated === undefined ? {} : { contextTokens: stated }), ...(unstated ? { tools: true } : {}) }, known)
     return entry === undefined ? [] : [entry]
   })
 }

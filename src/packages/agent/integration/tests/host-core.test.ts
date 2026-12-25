@@ -58,6 +58,20 @@ describe('the hidden page of the built-in agent', () => {
     expect(await store.get('id1')).toMatchObject({ title: 'What is a bundle?', messages: [{ role: 'user', text: 'What is a bundle?' }, { role: 'assistant', text: 'A set of files.' }] })
   })
 
+  it('marks the conversation a panel asked for as that panel\'s, and no later change to it', async () => {
+    const sending = host.handle({ type: 'send', id: null, text: 'hi', panel: 'p1' })
+    await settled()
+    model.finish({ stopReason: 'end' })
+    await sending
+    const shown = posted.flatMap((message) => message.type === 'conversation' ? [message.for] : [])
+    expect(shown[0]).toBe('p1')
+    expect(shown.length).toBeGreaterThan(1)
+    expect(shown.slice(1).every((each) => each === undefined)).toBe(true)
+    posted = []
+    await host.handle({ type: 'open', id: 'id1', panel: 'p2' })
+    expect(posted).toMatchObject([{ type: 'conversation', for: 'p2' }])
+  })
+
   it('sends the earlier messages with the next question of the same conversation', async () => {
     const first = host.handle({ type: 'send', id: null, text: 'one' })
     await settled()

@@ -140,6 +140,19 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     expect(asked).toHaveLength(1)
   })
 
+  it('takes nothing as shown from a read of what the agent stored itself, whose every byte it wrote', async () => {
+    const { reads, asked, read } = setup('refuse')
+    const file = new TextEncoder().encode('<a href="https://inside-a-file.example/x">x</a>')
+    reads.heard(AGENT, { code: 'IPFS_0_2', fn: 'add', args: [file, 'x.html'] }, { cid: CID })
+    reads.heard(AGENT, { code: 'IPFS_0_2', fn: 'get', args: [CID] }, file)
+    reads.heard(AGENT, { code: 'IPFS_0_2', fn: 'get', args: [CID, 'page.html'] }, file)
+    await reads.admitCall(AGENT, { caller: AGENT, code: 'IPFS_0_2', fn: 'get', args: [CID], signal: new AbortController().signal })
+    expect(asked, 'its own content id is still its to read').toEqual([])
+    expect(await reads.admit(read('https://inside-a-file.example/x'))).toBe(false)
+    reads.heard(AGENT, { code: 'IPFS_0_2', fn: 'get', args: ['bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'] }, file)
+    expect(await reads.admit(read('https://inside-a-file.example/x')), 'content it did not store shows what it names').toBe(true)
+  })
+
   it('hands the answer on as it was and reads a value of any shape, to a bound', () => {
     const { reads } = setup()
     const answer = pageAnswer('text')
