@@ -21,6 +21,7 @@ import { windowOpenHandler } from './popups.js'
 import { appWindowFor } from './page-window/for-tab.js'
 import { watchFileNavigation } from './local-file-navigation.js'
 import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition.js'
+import { holdsRoute, routeForOpened } from './held-route.js'
 import { askBeforeLeavingRoute, chooseLeave, leaveForOpen } from './leaving-route.js'
 import { keepsOpenerSession, openerCutNeeded, popupTargetIsApp } from './popup-opener.js'
 import { DASHBOARD_BACKGROUND, DEFAULT_BACKGROUND, resolveThemeColor } from './theme-colors.js'
@@ -258,7 +259,7 @@ export function wireView (id: string, record: TabRecord): void {
       resetViewBackground(view)
     }
     if (!record.isDashboardTab) {
-      const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice)
+      const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice, holdsRoute(record))
       const cutOpener = openerCutNeeded(wc, navigatedUrl, record.host.broker)
       if (swap !== undefined && (cutOpener || !keepsOpenerSession(wc, swap, record.partition, navigatedUrl))) {
         repartitionView(id, record, navigatedUrl, swap.to)
@@ -266,7 +267,7 @@ export function wireView (id: string, record: TabRecord): void {
       }
       // The partition can stay `undefined` on both sides while the opener still must be cut (README.md's Design notes, `openerCutNeeded`).
       if (swap === undefined && cutOpener) {
-        repartitionView(id, record, navigatedUrl, partitionForTab(navigatedUrl, record.tunnelChoice))
+        repartitionView(id, record, navigatedUrl, partitionForTab(navigatedUrl, record.tunnelChoice) ?? (holdsRoute(record) ? record.partition : undefined))
         return
       }
       // No partition swap does not mean no rebuild is needed: the app-tab
@@ -415,9 +416,9 @@ export function wireView (id: string, record: TabRecord): void {
     openTab: (url, active, loadOptions) => record.host.openTab(url, active, loadOptions, record.tunnelChoice),
     adoptPopup: (view, partition, url, active) => {
       watchAppTab(view, appTabArgsFor(url, record.host.broker), url)
-      record.host.adoptPopup(view, partition, active, record.tunnelChoice)
+      record.host.adoptPopup(view, partition, active, record.tunnelChoice, routeForOpened(record, wc.getURL()))
     },
-    openBlobTab: (url, partition, active, loadOptions) => record.host.openBlobTab(url, partition, active, loadOptions, record.tunnelChoice),
+    openBlobTab: (url, partition, active, loadOptions) => record.host.openBlobTab(url, partition, active, loadOptions, record.tunnelChoice, routeForOpened(record, wc.getURL())),
     openLocalFile: (url, active) => record.host.openLocalFile(url, active),
     openWindow: (url, loadOptions) => record.host.openWindow(url, loadOptions, record.tunnelChoice),
     ...(record.host.adoptWindow === undefined
@@ -425,7 +426,7 @@ export function wireView (id: string, record: TabRecord): void {
       : {
           adoptWindow: (view: WebContentsView, partition: string | undefined, url: string) => {
             watchAppTab(view, appTabArgsFor(url, record.host.broker), url)
-            record.host.adoptWindow?.(view, partition, record.tunnelChoice)
+            record.host.adoptWindow?.(view, partition, record.tunnelChoice, routeForOpened(record, wc.getURL()))
           }
         }),
     appWindow: appWindowFor(wc, record, (view, url) => { watchAppTab(view, appTabArgsFor(url, record.host.broker), url) }),
@@ -437,7 +438,11 @@ export function wireView (id: string, record: TabRecord): void {
     openExternal: (url) => { void askExternalLink(wc, url).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)
-  }, () => { const url = wc.getURL(); return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)) } }))
+  }, () => {
+    const url = wc.getURL()
+    const route = routeForOpened(record, url)
+    return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)), ...(route === undefined ? {} : { route }) }
+  }))
   wireTabSignals(id, record)
 }
 

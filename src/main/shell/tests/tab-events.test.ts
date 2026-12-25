@@ -208,7 +208,7 @@ describe('wireView -- window.open', () => {
 
     expect(returned).toBe(guest)
     expect(adoptedViews[0]?.options).toEqual({ webContents: guest, webPreferences })
-    expect(host.adoptPopup).toHaveBeenCalledWith(adoptedViews[0], undefined, true, undefined)
+    expect(host.adoptPopup).toHaveBeenCalledWith(adoptedViews[0], undefined, true, undefined, undefined)
     expect(host.openTab).not.toHaveBeenCalled()
   })
 
@@ -251,7 +251,7 @@ describe('wireView -- window.open', () => {
     const response = openHandler(wc)({ url: 'https://accounts.example/auth', disposition: 'new-window', features: 'width=500' })
     response.createWindow?.({ webContents: fakeContents(), webPreferences: {} } as never)
 
-    expect(host.adoptPopup).toHaveBeenCalledWith(expect.anything(), 'persist:app', true, undefined)
+    expect(host.adoptPopup).toHaveBeenCalledWith(expect.anything(), 'persist:app', true, undefined, undefined)
     expect(host.openWindow).not.toHaveBeenCalled()
   })
 
@@ -285,7 +285,7 @@ describe('wireView -- window.open', () => {
     const response = openHandler(wc)({ url: 'blob:https://other.example/1b4e28ba-2fa1', disposition: 'background-tab' })
     const returned = response.createWindow?.({ webPreferences: {} } as never)
 
-    expect(openBlobTab).toHaveBeenCalledWith('blob:https://other.example/1b4e28ba-2fa1', 'persist:other', false, undefined, undefined)
+    expect(openBlobTab).toHaveBeenCalledWith('blob:https://other.example/1b4e28ba-2fa1', 'persist:other', false, undefined, undefined, undefined)
     expect(returned).toBe(opened)
     expect(host.openTab).not.toHaveBeenCalled()
     expect(adoptedViews).toHaveLength(0)

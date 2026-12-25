@@ -7,10 +7,12 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { isRoutedPage, leaveFor, openTemporaryRoute, routeAppToo } from '../route/leaving-routes.js'
 import type { Leave } from '../route/leave-decision.js'
 import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
+import { heldBy } from './held-route.js'
 import { loadInTab } from './load-in-tab.js'
 import { askToLeaveRoute } from './leaving-route-prompt.js'
 import { holdNavigation, isNavigationHeld } from './navigation-hold.js'
 import { repartitionView } from './tab-parking.js'
+import { partitionForTab } from './tab-partition.js'
 import type { TabRecord } from './tab-types.js'
 
 /** What the person chose, with the partition a "through my tunnel" website opens in. */
@@ -64,10 +66,16 @@ function loadedAt (record: TabRecord, url: string): string {
  * fetch it and a proxy has no say in that.
  */
 export function leaveForOpen (record: TabRecord, from: string, url: string, partition: string | undefined): Leave | undefined {
-  // Most pages are no routed app's: that is settled before any address is mapped.
-  if (!isRoutedPage(from, partition)) return undefined
+  // Most pages are no routed app's and held in none's session: that is settled before any address is mapped.
+  const holder = heldBy(record)
+  if (!isRoutedPage(from, partition) && holder === undefined) return undefined
   const target = loadedAt(record, url)
-  return leaveFor(from, target, partition)
+  if (holder === undefined) return leaveFor(from, target, partition)
+  const stays = (address: string): boolean => {
+    const next = partitionForTab(address, record.tunnelChoice)
+    return next === undefined || next === partition
+  }
+  return leaveFor(from, target, partition, { origin: holder, stays })
 }
 
 interface NavigationEvent {

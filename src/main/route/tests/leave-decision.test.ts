@@ -116,3 +116,23 @@ describe('a page of a website with its tunnel on opening an address', () => {
     expect(leavesRoute(`${APP}/`, 'https://news.example/', world())).toEqual({ kind: 'website', origin: 'https://news.example', app: APP })
   })
 })
+
+describe('a page held in a routed session it was opened into', () => {
+  const held = { origin: APP, stays: (url: string): boolean => !url.startsWith(OTHER_APP) }
+  const from = 'https://news.example/popup'
+
+  it('opens another website in that session, with no question', () => {
+    expect(leavesRoute(from, 'https://elsewhere.example/', world(), 'persist:tunnel-profile', held)).toBeUndefined()
+    expect(leavesRoute('about:blank', 'https://elsewhere.example/', world(), 'persist:tunnel-profile', held)).toBeUndefined()
+  })
+
+  it('is asked about an address Orivon serves, and about one that loads in another session', () => {
+    expect(leavesRoute(from, 'ipfs://bafyexample/page', world(), 'persist:tunnel-profile', held)).toEqual({ kind: 'served', origin: 'ipfs://bafyexample', app: APP })
+    expect(leavesRoute(from, `${OTHER_APP}/x`, world(), 'persist:tunnel-profile', held)).toEqual({ kind: 'app', origin: OTHER_APP, app: APP })
+  })
+
+  it('is not asked about its own origin, or one that goes through a tunnel', () => {
+    expect(leavesRoute(from, 'https://news.example/next', world(), 'persist:tunnel-profile', held)).toBeUndefined()
+    expect(leavesRoute(from, `${APP}/back`, world(), 'persist:tunnel-profile', held)).toBeUndefined()
+  })
+})

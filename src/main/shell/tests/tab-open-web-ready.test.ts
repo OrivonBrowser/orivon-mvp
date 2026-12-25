@@ -69,7 +69,7 @@ describe('TabOpener before web pages may load', () => {
     expect(factory.blob).not.toHaveBeenCalled()
     gate.openWebContent()
     await vi.waitFor(() => { expect(add).toHaveBeenCalledOnce() })
-    expect(factory.blob).toHaveBeenCalledWith('blob:https://a.example/1', 'persist:p', undefined)
+    expect(factory.blob).toHaveBeenCalledWith('blob:https://a.example/1', 'persist:p', undefined, undefined)
   })
 
   it('opens a trusted caller\'s target only once the gate opens, answering undefined as at the limit', async () => {

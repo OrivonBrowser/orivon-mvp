@@ -204,9 +204,9 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
       if (contents === undefined) throw new Error('openWindow: the new window made no tab')
       return contents
     },
-    adoptWindow: (view, partition, tunnelChoice) => {
+    adoptWindow: (view, partition, tunnelChoice, held) => {
       try {
-        createShellWindow(ctx, services, { first: (newTabs) => { newTabs.adoptPopup(view, partition, undefined, tunnelChoice) } })
+        createShellWindow(ctx, services, { first: (newTabs) => { newTabs.adoptPopup(view, partition, undefined, tunnelChoice, held) } })
       } catch (error) {
         if (!view.webContents.isDestroyed()) view.webContents.close()
         throw error

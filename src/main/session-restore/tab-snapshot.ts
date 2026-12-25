@@ -8,6 +8,8 @@ import type { InternalPageId } from '../pages/internal-pages.js'
 import type { TabRecord } from '../shell/tab-types.js'
 import { isTabTunnelChoice } from '../route/tab-tunnel.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
+import { holdsRoute } from '../shell/held-route.js'
+import { partitionForTab } from '../shell/tab-partition.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 
 export const MAX_TITLE_LENGTH = 300
@@ -133,8 +135,8 @@ export function snapshotOf (record: TabRecord, wc: WebContents): TabSnapshot | n
     return sanitizeSnapshot({ url, title, pinned, tunnelChoice: record.tunnelChoice, ...boundHistory(entries.map((entry) => ({ url: entry.url, title: entry.title })), index) })
   }
   if (record.isDashboardTab || wc.isDestroyed()) return null
-  // A website open through an app's tunnel has no session to come back to, and any other would open it directly: the app page it left is what comes back.
-  if (isTemporaryRoutePartition(record.partition)) {
+  // A website held in a routed session (an app's tunnel, a popup) would open outside it from a written address: the page it left is what comes back.
+  if (holdsRoute(record) && (isTemporaryRoutePartition(record.partition) || partitionForTab(wc.getURL(), record.tunnelChoice) === undefined)) {
     const left = record.outer?.back.at(-1)
     return left === undefined ? null : sanitizeSnapshot({ url: left.url, title: left.title, pinned, tunnelChoice: record.tunnelChoice })
   }

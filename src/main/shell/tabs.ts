@@ -26,6 +26,7 @@ import { KeyboardWaiters, watchFreshTab } from './new-tab-focus.js'
 import { TabPanes } from './tab-panes.js'
 import { setTabTunnelChoice } from './tab-tunnel-choice.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
+import type { HeldRoute } from './held-route.js'
 import { deferUntilWebReady } from '../startup/web-ready.js'
 
 export type { TabState, TabsSnapshot, ShellState, Bounds } from './tab-types.js'
@@ -109,14 +110,14 @@ export class TabManager {
       },
       forgetTab: (id) => { this.forgetTab(id, false) },
       openTab: (url, active, loadOptions, choice) => this.liveWebContents(this.openedByPage(() => this.createTab(url, active, loadOptions, choice))),
-      adoptPopup: (view, partition, active, choice) => {
+      adoptPopup: (view, partition, active, choice, held) => {
         const before = this.order.length
         const opener = this.activeId
-        this.adoptPopup(view, partition, active, choice)
+        this.adoptPopup(view, partition, active, choice, held)
         const id = this.order.at(-1)
         if (id !== undefined && this.order.length > before) this.afterOpen?.(id, opener)
       },
-      openBlobTab: (url, partition, active, loadOptions, choice) => this.liveWebContents(this.openedByPage(() => this.openBlobTab(url, partition, active, loadOptions, choice))),
+      openBlobTab: (url, partition, active, loadOptions, choice, held) => this.liveWebContents(this.openedByPage(() => this.openBlobTab(url, partition, active, loadOptions, choice, held))),
       openLocalFile: async (url, active) => {
         const opener = this.activeId
         const id = await this.openLocalFile(url, active)
@@ -125,7 +126,7 @@ export class TabManager {
         return this.liveWebContents(id)
       },
       openWindow: (url, loadOptions, choice) => shell?.openWindow?.(url, loadOptions, choice),
-      ...(shell?.adoptWindow === undefined ? {} : { adoptWindow: (view: WebContentsView, partition: string | undefined, choice?: TabTunnelChoice) => { shell.adoptWindow?.(view, partition, choice) } }),
+      ...(shell?.adoptWindow === undefined ? {} : { adoptWindow: (view: WebContentsView, partition: string | undefined, choice?: TabTunnelChoice, held?: HeldRoute) => { shell.adoptWindow?.(view, partition, choice, held) } }),
       atCapacity: () => this.atCapacity(),
       htmlFullscreenChanged: (id, entered) => { shell?.htmlFullscreenChanged(id, entered) },
       isClosing: () => this.disposed,
@@ -233,13 +234,13 @@ export class TabManager {
   openLocalFileNow (url: string, active = true): string | undefined { return this.opener.openLocalFileNow(url, active) }
 
   /** A same-origin blob: URL a no-guest popup open wants, in the opener's `partition`. */
-  openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string { return this.opener.openBlobTab(url, partition, active, loadOptions, tunnelChoice) }
+  openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): string { return this.opener.openBlobTab(url, partition, active, loadOptions, tunnelChoice, held) }
 
   /** createTab() for a trusted caller (the extension host), which has checked `target` itself. */
   openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice): [string, Electron.WebContents] | undefined { return this.opener.openTrusted(target, partition, tunnelChoice) }
 
   /** A popup Chromium already built, as a tab of this window: the first tab of a window a shift-click opened. */
-  adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice): void { this.opener.adoptPopup(view, partition, active, tunnelChoice) }
+  adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): void { this.opener.adoptPopup(view, partition, active, tunnelChoice, held) }
 
   /** Shows one of the shell's own pages, in the tab that has it or a new one. */
   openInternal (page: InternalPageId, path = '/'): void { this.opener.openInternal(page, path) }

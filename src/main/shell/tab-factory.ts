@@ -19,6 +19,7 @@ import type { TabRecord, TabViewHost } from './tab-types.js'
 import { appTabArgsFor, makeDashboardView, makeTabView, partitionForTab, partitionForTarget, wireView } from './tab-view.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
+import type { HeldRoute } from './held-route.js'
 import { paintBacking } from './tab-backing.js'
 import { watchPopupOpener } from './popup-with-opener.js'
 import { INTERNAL_PAGE_BACKGROUND, onThemeUpdated, resolveThemeColor } from './theme-colors.js'
@@ -43,6 +44,10 @@ function makeTabId (): string {
 function choiceOf (tunnelChoice: TabTunnelChoice | undefined): Pick<TabRecord, 'tunnelChoice'> {
   const allowed = allowedTabChoice(tunnelChoice)
   return allowed === undefined ? {} : { tunnelChoice: allowed }
+}
+
+function heldOf (held: HeldRoute | undefined): Pick<TabRecord, 'heldRoute'> {
+  return held === undefined ? {} : { heldRoute: held }
 }
 
 export interface BuiltTab {
@@ -175,9 +180,9 @@ export class TabFactory {
 
   /** A popup Chromium already created, with its opener, in the opener's
    * session (./popups.ts). It navigates itself; nothing is loaded. */
-  popup (view: WebContentsView, partition: string | undefined, tunnelChoice?: TabTunnelChoice): BuiltTab {
+  popup (view: WebContentsView, partition: string | undefined, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): BuiltTab {
     const id = makeTabId()
-    const record = this.recordFor(view, partition, choiceOf(tunnelChoice))
+    const record = this.recordFor(view, partition, { ...choiceOf(tunnelChoice), ...heldOf(held) })
     watchPopupOpener(view, record, () => { this.host.emitState() })
     wireView(id, record)
     this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
@@ -188,10 +193,10 @@ export class TabFactory {
    * the opener's own, where the blob was minted. Neither `partitionForTarget` nor
    * `sanitizeDirectUrl` (content()'s own gates) apply to a blob: URL: it has no derivable origin
    * of its own to compute a partition from, and nobody could ever type one into the address bar. */
-  blob (url: string, partition: string | undefined, tunnelChoice?: TabTunnelChoice): BuiltTab & { readonly target: string } {
+  blob (url: string, partition: string | undefined, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): BuiltTab & { readonly target: string } {
     const view = makeTabView(this.appPreload, partition, appTabArgsFor(url, this.broker()))
     const id = makeTabId()
-    const record = this.recordFor(view, partition, choiceOf(tunnelChoice))
+    const record = this.recordFor(view, partition, { ...choiceOf(tunnelChoice), ...heldOf(held) })
     wireView(id, record)
     this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
     return { id, record, target: url }

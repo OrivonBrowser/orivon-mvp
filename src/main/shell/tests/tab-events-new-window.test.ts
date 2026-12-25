@@ -121,7 +121,7 @@ describe('wireView -- a shift-click opens a window', () => {
 
     expect(returned).toBe(guest)
     expect(adoptedViews[0]?.options).toEqual({ webContents: guest, webPreferences: {} })
-    expect(adoptWindow).toHaveBeenCalledWith(adoptedViews[0], undefined, undefined)
+    expect(adoptWindow).toHaveBeenCalledWith(adoptedViews[0], undefined, undefined, undefined)
     expect(host.adoptPopup).not.toHaveBeenCalled()
   })
 
