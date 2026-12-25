@@ -158,3 +158,31 @@ describe('setting, clearing and setting again', () => {
     }
   })
 })
+
+describe('the calls under way', () => {
+  const open = (built: Built, root?: string) => built.use.budgets.open(AGENT, CODE, 'spend', root)
+
+  it('are held against the day\'s budget until they are counted, so no further call starts that the day has no room for', () => {
+    const built = build()
+    grantAgent(built, { spend: 1000 })
+    const first = open(built)
+    first.hold(600)
+    const second = open(built)
+    second.hold(600)
+    expect(refusal(() => open(built))).toMatchObject({ code: 'limit', platformCode: BUDGET_REASON })
+    second.release()
+    expect(() => open(built)).not.toThrow()
+    first.count(10)
+    second.count(10)
+    expect(built.meter.used(AGENT, CODE, 'spend')).toBe(20)
+    expect(() => open(built)).not.toThrow()
+  })
+
+  it('count against the figure of the site they serve as well', () => {
+    const built = build()
+    grantAgent(built, { spend: NO_DAILY_LIMIT })
+    open(built, ROOT).hold(DEFAULT_DAILY_BUDGET)
+    expect(refusal(() => open(built, ROOT))).toMatchObject({ code: 'limit' })
+    expect(() => open(built)).not.toThrow()
+  })
+})

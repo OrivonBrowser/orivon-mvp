@@ -46,6 +46,8 @@ export const isMeteredRefusal = (error: unknown): boolean => typeof error === 'o
 export interface MeteredCall {
   /** A provider is about to be asked: from here a failure of the call counts at its bound. `overhead` is what that provider adds to every call (`CodeProvider.meterOverhead`). */
   begin (overhead?: number): void
+  /** The call is over for its asker with nothing left to count it: what it held of the budget is let go. */
+  release (): void
   /** The provider spent nothing: it answered `unavailable`, or refused the call or reached a limit before its first item. */
   unspent (): void
   /** The call ended with this value (a stream's final value): it counts as the provider reported, else at its bound. */
@@ -105,8 +107,13 @@ export function startMetering (options: MeteringOptions): MeteredCall | null {
     begin (added = 0) {
       pending = true
       overhead = added
+      ticket.hold(atMost())
     },
-    unspent () { pending = false },
+    unspent () {
+      pending = false
+      ticket.release()
+    },
+    release () { ticket.release() },
     value (final) { settle(reported(final)) },
     failed () { if (pending) settle(atMost()) },
     stream (inner, head) {

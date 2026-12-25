@@ -350,7 +350,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         }
         outcomes?.()?.answered(provider.id)
         handedOver = true
-        const endTicket = (): void => { ticket?.end(); tracked.release() }
+        const endTicket = (): void => { ticket?.end(); tracked.release(); metered?.release() }
         session.ended.then(endTicket, endTicket)
         const stream = replayFirst(session.stream, head)
         return metered === null ? stream : metered.stream(stream, head)

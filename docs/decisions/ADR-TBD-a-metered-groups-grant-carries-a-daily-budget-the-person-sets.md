@@ -108,9 +108,10 @@ Where the build proved a bound of the draft wrong or too thin:
   optional), so the meter also states `boundDefault`, which a call with no such field counts at.
 - **A function can be unmetered.** A group may list what it offers without spending (the names of the models), so a
   function says `unmetered` and the group needs at least one that counts.
-- **Past the budget a call under way finishes.** The router counts when a call settles and never ahead of it, so the
-  most a budget can be overshot by is the calls in flight at the time, at most `USE_LIMITS.inFlightPerCode` for each
-  code of a holder.
+- **Past the budget a call under way finishes.** The router counts when a call settles. While it runs, the most it may
+  use (its bound and what the provider adds) is held against the budget in memory, and a further call is refused once the
+  day's total and the held amounts reach it, so calls made side by side cannot overshoot a budget by more than the last
+  one admitted.
 - **The budget is held by integrations and extensions too** (the first paragraph of the decision).
 - **The count is of the module's code.** A profile of a module, or a lower minor of its code, is the same spend, so asking
   under another name cannot multiply a budget.

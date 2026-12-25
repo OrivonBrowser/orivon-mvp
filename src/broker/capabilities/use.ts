@@ -283,6 +283,15 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     return usedThrough >= figure ? { kind: 'through', site: served, code: counted, group, budget: figure, used: usedThrough } : undefined
   }
 
+  /** What the calls under way may still use, by holder and group and, for a site's call through an integration, by the site: in memory, since a call that ends with the browser is not counted either. */
+  const held = new Map<string, number>()
+  const heldFor = (key: string): number => held.get(key) ?? 0
+  const hold = (key: string, amount: number): void => {
+    const left = heldFor(key) + amount
+    if (left > 0) held.set(key, left)
+    else held.delete(key)
+  }
+
   const budgets: UseBudgets = {
     open (caller, code, group, root): BudgetTicket {
       const kind = parsePrincipal(caller)?.kind
@@ -294,14 +303,25 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       // A call that serves another origin's chain is held to that origin's figure as well, or one site could spend the day every other site and the person share.
       const served = root === caller ? undefined : root
       // A holder with no limit is never refused for its total, and its calls are counted all the same; a site that reaches it is still held to its figure.
-      if (reachedBudget(meter.used(caller, counted, group), budget) || (served !== undefined && meter.usedForRoot(caller, counted, group, served) >= siteCapOf(served, counted, group, budget))) {
+      const total = JSON.stringify([caller, counted, group])
+      const rooted = served === undefined ? undefined : JSON.stringify([caller, counted, group, served])
+      if (reachedBudget(meter.used(caller, counted, group) + heldFor(total), budget) || (served !== undefined && meter.usedForRoot(caller, counted, group, served) + heldFor(rooted as string) >= siteCapOf(served, counted, group, budget))) {
         meter.refuse(caller, counted, group)
         throw fail('limit', 'the daily budget for this is spent', undefined, BUDGET_REASON)
       }
       let told = false
+      let holding = 0
+      const holdIt = (amount: number): void => {
+        hold(total, amount - holding)
+        if (rooted !== undefined) hold(rooted, amount - holding)
+        holding = amount
+      }
       return {
+        hold (amount) { if (!told) holdIt(amount) },
+        release () { holdIt(0) },
         count (amount) {
           if (told) return
+          holdIt(0)
           told = true
           meter.add(caller, counted, group, amount, served)
         }
