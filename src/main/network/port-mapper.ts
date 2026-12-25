@@ -16,6 +16,7 @@ import { defaultGateway } from './default-gateway.js'
 import { addressBeside, isLanAddress, isPublicInternetAddress } from './lan.js'
 import { createPmpRouter } from './pmp-router.js'
 import { searchGateways } from './router-search.js'
+import { WAN_IP_CONNECTION_2, guardUpnpUnmap } from './upnp-unmap.js'
 
 /** The lease asked of the router, in milliseconds as the library counts it; it is asked again before it ends. */
 export const LEASE_MS = 3_600_000
@@ -24,8 +25,6 @@ export const FIND_MS = 12_000
 export const PMP_MS = 3000
 /** How long removing the mapping may take before it is let go: the lease ends by itself. */
 export const CLOSE_MS = 4000
-/** The service the library reads the control URL of. */
-const WAN_IP_CONNECTION_2 = 'urn:schemas-upnp-org:service:WANIPConnection:2'
 
 /** A router found, and how: UPnP's description names a control URL, which is checked; NAT-PMP is asked at one address. */
 export interface FoundRouter {
@@ -122,7 +121,7 @@ export function createPortMapper (deps: PortMapperDeps): PortMapper {
   async function attempt (found: FoundRouter, port: number, signal: AbortSignal): Promise<{ readonly mapped: boolean, readonly privateAddress: boolean }> {
     const { gateway } = found
     const none = { mapped: false, privateAddress: false }
-    if (!isLan(gateway.host) || (found.kind === 'upnp' && !controlStaysOnGateway(gateway))) return none
+    if (!isLan(gateway.host) || (found.kind === 'upnp' && !(controlStaysOnGateway(gateway) && guardUpnpUnmap(gateway)))) return none
     const own = localAddress(gateway.host)
     if (own === undefined) return none
     const external = await gateway.externalIp({ signal })
