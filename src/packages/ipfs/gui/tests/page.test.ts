@@ -3,7 +3,7 @@ import { GUI_IDS, PINNING_IDS } from '../ids.js'
 import { IPFS_GUI_PAGE } from '../page.js'
 import { IPFS_GUI, IPFS_GUI_SCRIPT_PATH } from '../paths.js'
 import { GATEWAYS, NAME_SERVICES } from '../../integration/declaration.js'
-import { ANNOUNCE_HELP, ANNOUNCE_LABEL, LOOKUP_HELP, LOOKUP_LABEL, PINNING_HELP, RELAY_HELP } from '../words.js'
+import { ANNOUNCE_HELP, ANNOUNCE_LABEL, LOOKUP_HELP, LOOKUP_LABEL, PINNING_FORGET_HELP, PINNING_HELP, PINNING_INTRO, RELAY_HELP } from '../words.js'
 
 const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'
 
@@ -66,9 +66,16 @@ describe('the package\'s own page', () => {
   })
 
   it('tells the person, in the pinning section, where the token goes and what must stay on', () => {
-    expect(PINNING_HELP).toMatch(/token, which goes only to the service's own address/)
+    expect(PINNING_HELP).toMatch(/token goes only to the service's own address/)
     expect(PINNING_HELP).toMatch(/This computer must stay on/)
     expect(IPFS_GUI_PAGE).toContain(PINNING_HELP.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'))
+  })
+
+  it('promises no copy the browser does not ask for: a publish sends the service nothing, and a Delete releases nothing there', () => {
+    expect(PINNING_HELP).toMatch(/Publishing a site sends the service nothing/)
+    expect(PINNING_HELP).toMatch(/add its content id at the service yourself/)
+    expect(PINNING_INTRO).not.toMatch(/keeps a copy of a site you published/)
+    expect(PINNING_FORGET_HELP).toMatch(/neither does deleting a site/)
   })
 
   it('draws every word it shows as text: a label or help with a tag in it would be shown, not run', () => {

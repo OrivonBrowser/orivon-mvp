@@ -25,8 +25,8 @@ export const NODE_SILENT = "The node is not running, so its settings cannot be r
 export const NOT_TAKEN = 'The node did not take it.'
 
 export const PINNING_TITLE = 'Pinning service'
-export const PINNING_INTRO = 'A pinning service keeps a copy of a site you published, so it stays reachable while this computer is off. You choose it, and you pay it. Orivon asks it nothing until you connect one.'
-export const PINNING_HELP = "After you say yes to publishing a folder and it is announced, Orivon asks this service to fetch it from this computer and keep it. The service then holds a copy of everything in that folder, for as long as you pay it and do not delete the site. Orivon sends it the folder's content id, the address to fetch from and the token, which goes only to the service's own address. This computer must stay on, and the relay you set must not limit the connection, until the site shows as kept."
+export const PINNING_INTRO = 'A pinning service keeps content on its own computers, so a site you keep there stays reachable while this computer is off. You choose it, and you pay it. Orivon asks it nothing until you connect one.'
+export const PINNING_HELP = "Connecting stores the service here and asks it whether it takes the token. Publishing a site sends the service nothing: to keep a site there, add its content id at the service yourself. The token goes only to the service's own address. This computer must stay on, and the relay you set must not limit the connection, until the service shows the site as kept."
 export const PINNING_EXAMPLES = 'Any service that speaks the IPFS Pinning Service API works: the address is the one its documentation names, and the token is one you make in its dashboard. Pinata (https://api.pinata.cloud/psa) and Filebase (https://api.filebase.io/v1/ipfs) are two that do, and you can run your own. Orivon does not choose one for you or recommend one.'
 export const PINNING_URL_LABEL = 'Service address'
 export const PINNING_URL_PLACEHOLDER = 'https://api.example.com/psa'
@@ -38,7 +38,7 @@ export const PINNING_CONNECT = 'Connect'
 export const PINNING_FORGET = 'Forget this service'
 export const PINNING_CHECKING_BUTTON = 'Checking…'
 export const PINNING_ASKING = 'Asking the service whether it takes the token…'
-export const PINNING_FORGET_HELP = 'Forgetting the service does not remove what it holds. Delete a site first if you want its copy released.'
+export const PINNING_FORGET_HELP = 'Forgetting the service does not remove what it holds, and neither does deleting a site. Remove a pin at the service itself.'
 export const PINNING_KEPT_SEALED = "The token is kept in this computer's system keyring."
 export const PINNING_KEPT_UNTIL_QUIT = 'The token is kept until Orivon is closed, since this computer has no system keyring to keep it in.'
 export const connectedTo = (host: string): string => `Connected to ${host}`
