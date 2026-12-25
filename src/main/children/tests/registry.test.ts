@@ -241,3 +241,16 @@ describe('createChildHostRegistry.connect', () => {
     expect(frame.postMessage).toHaveBeenCalledWith(CHILD_HOST_PORT_CHANNEL, null)
   })
 })
+
+describe('the way a page is counted under', () => {
+  it('is set to the way its children leave before their end is watched', async () => {
+    const order: string[] = []
+    const tracker = fakeTracker()
+    tracker.onceEmpty.mockImplementation((key: string) => { order.push(`watch ${key}`); return () => {} })
+    const registry = createChildHostRegistry(() => fakeBroker(new Set([APP_ORIGIN])), fakePool({ origin: APP_ORIGIN, postPagePort: vi.fn() }), tracker, () => undefined, () => 'nym', (_sender, origin, way) => { order.push(`count ${origin} ${way}`) })
+
+    await registry.connect(event(fakeFrame(APP_ORIGIN)))
+
+    expect(order).toEqual([`count ${APP_ORIGIN} nym`, `watch nym ${APP_ORIGIN}`])
+  })
+})

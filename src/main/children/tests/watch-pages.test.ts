@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import type { App } from 'electron'
 import { createPageTracker } from '../page-tracker.js'
-import { watchPages } from '../watch-pages.js'
+import { pagesKey, watchPages } from '../watch-pages.js'
 
 const APP_ORIGIN = 'https://app.example'
 const OTHER_ORIGIN = 'https://other.example'
@@ -180,5 +180,38 @@ describe('watchPages', () => {
     expect([tracker.countAt(APP_ORIGIN), tracker.countAt(`nym ${APP_ORIGIN}`)]).toEqual([1, 1])
     tunnelled.emit('destroyed')
     expect([tracker.countAt(APP_ORIGIN), tracker.countAt(`nym ${APP_ORIGIN}`)]).toEqual([1, 0])
+  })
+})
+
+describe('a page whose work leaves another way than the one it was counted under', () => {
+  it('is counted under the way it connects by, so what is watched is what counts it, and it ends with the page', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    const countAs = watchPages(asApp(app), tracker)
+    const page = fakeWindowContents()
+    app.emit('web-contents-created', {}, page)
+    page.emit('did-navigate', {}, `${APP_ORIGIN}/a`)
+
+    countAs(page as never, APP_ORIGIN, 'nym')
+    const key = pagesKey(APP_ORIGIN, 'nym')
+    expect([tracker.countAt(APP_ORIGIN), tracker.countAt(key)]).toEqual([0, 1])
+    const onEmpty = vi.fn()
+    tracker.onceEmpty(key, onEmpty)
+    countAs(page as never, APP_ORIGIN, 'nym')
+    expect(onEmpty).not.toHaveBeenCalled()
+    page.emit('destroyed')
+    expect(onEmpty).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a page of another origin, and one that is not counted, as they are', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    const countAs = watchPages(asApp(app), tracker)
+    const page = fakeWindowContents()
+    app.emit('web-contents-created', {}, page)
+    countAs(page as never, APP_ORIGIN, 'nym')
+    page.emit('did-navigate', {}, `${OTHER_ORIGIN}/a`)
+    countAs(page as never, APP_ORIGIN, 'nym')
+    expect([tracker.countAt(OTHER_ORIGIN), tracker.countAt(pagesKey(APP_ORIGIN, 'nym'))]).toEqual([1, 0])
   })
 })
