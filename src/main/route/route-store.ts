@@ -360,25 +360,30 @@ export class RouteStore {
     }
   }
 
-  /** A loopback or plain-http origin is not written (T13c): its setting holds until the next start. */
+  /**
+   * A loopback or plain-http origin is not written (T13c), but for one thing: the tunnel chosen for a plain-http website, which
+   * grants nothing and, forgotten, would send the site directly after a restart. A loopback address is never written.
+   */
   #save (routes: ParsedRoutes): void {
     if (this.#path === null) return
     const written = (origins: Iterable<string>): string[] => [...origins].filter(isPersistableOrigin)
     const entries = [...routes.entries]
+    const keptEntry = (origin: string, entry: TunnelEntry): boolean => isPersistableOrigin(entry === 'off' ? origin : origin.replace(/^http:/, 'https:'))
+    const listed = (off: boolean): string[] => entries.filter(([origin, entry]) => (entry === 'off') === off && keptEntry(origin, entry)).map(([origin]) => origin)
     const via: Record<string, TunnelKind> = {}
-    for (const [origin, entry] of entries) if (entry === 'socks5' && isPersistableOrigin(origin)) via[origin] = entry
+    for (const [origin, entry] of entries) if (entry === 'socks5' && keptEntry(origin, entry)) via[origin] = entry
     // A file still waiting for its migration would read every origin as the legacy choice, so it says outright which tunnel each picked.
     const pendingVia: Record<string, TunnelKind> = {}
-    if (!routes.kinds) for (const [origin, entry] of entries) if (entry !== 'off' && isPersistableOrigin(origin)) pendingVia[origin] = entry
+    if (!routes.kinds) for (const [origin, entry] of entries) if (entry !== 'off' && keptEntry(origin, entry)) pendingVia[origin] = entry
     try {
       writeFileAtomic(this.#path, JSON.stringify({
         version: FILE_VERSION,
         profiles: routes.profiles ? PROFILES_VERSION : undefined,
         kinds: routes.kinds ? KINDS_VERSION : undefined,
-        origins: written(entries.filter(([, entry]) => entry !== 'off').map(([origin]) => origin)),
+        origins: listed(false),
         via,
         pendingVia: routes.kinds ? undefined : pendingVia,
-        off: written(entries.filter(([, entry]) => entry === 'off').map(([origin]) => origin)),
+        off: listed(true),
         apart: written(routes.apart.nym),
         apartProxy: written(routes.apart.socks5),
         apartDirect: written(routes.apart.direct),
