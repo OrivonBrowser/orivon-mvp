@@ -15,6 +15,15 @@ body[data-overlay='extension-permission'] .sheet-title {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+/* Only the name is cut: the request below it is shown whole. */
+body[data-overlay='extension-permission'] .sheet-title.perm-device { display: block; -webkit-line-clamp: none; }
+body[data-overlay='extension-permission'] .perm-device .perm-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+body[data-overlay='extension-permission'] .perm-device .perm-wants { display: block; }
 /* Who is asking is shown in full: the whole id, wrapping rather than cut. */
 body[data-overlay='extension-permission'] .perm-id {
   margin: 2px 0 0;
