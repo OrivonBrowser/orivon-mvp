@@ -8,6 +8,7 @@
 // and only when no shell window exists to draw in, and never for a page's own
 // dialog: that is answered as a cancel.
 import { dialog, type MessageBoxOptions } from 'electron'
+import { childHostOrigin } from '../../children/built-hosts.js'
 import { crossingAnchor, promptAnchor } from '../actions/prompt-anchor.js'
 import { requestSlot } from '../../overlays/tab-slots.js'
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
@@ -15,7 +16,7 @@ import { isHeldPage } from '../page-window/held-pages.js'
 import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion } from './question-overlay.js'
 import { isPageKind, needsToolbar, normaliseSpec, type QuestionResult, type QuestionSpec } from './question-spec.js'
 
-/** Where a question goes. A tab's contents resolves to its tab; a tab's own window and id say so directly; neither means the tab in front in the window the person is using. */
+/** Where a question goes. A tab's contents resolves to its tab, and a child host's to a tab of its site; a tab's own window and id say so directly; neither means the tab in front in the window the person is using. */
 export interface QuestionTarget {
   readonly contents?: object | undefined
   readonly window?: ShellWindow | undefined
@@ -38,7 +39,7 @@ const TOOLBAR_WAIT_MS = 5000
 const TOOLBAR_POLL_MS = 50
 
 export interface AskQuestionDeps {
-  windows: Pick<WindowRegistry, 'findTab' | 'focused'>
+  windows: Pick<WindowRegistry, 'findTab' | 'focused' | 'liveTabsOn'>
   /** A kiosk has no toolbar for a question to hang from: it is drawn in the centre instead. */
   kiosk: boolean
   /** Answers when no shell window exists. */
@@ -81,6 +82,12 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
       if (isDestroyed(target.contents) || isHeldPage(target.contents)) return 'gone'
       const found = deps.windows.findTab(target.contents as never)
       if (found !== null) return found
+      // An app's child host is in no tab: its question is its site's, so it is never drawn over another one.
+      const origin = childHostOrigin(target.contents)
+      if (origin !== undefined) {
+        const tab = deps.windows.liveTabsOn(origin)[0]
+        return (tab === undefined ? null : deps.windows.findTab(tab)) ?? 'gone'
+      }
     }
     const focused = deps.windows.focused()
     const tabId = focused?.tabs.getState().activeTabId
