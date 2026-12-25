@@ -18,6 +18,8 @@ export interface RowTransportDeps {
   readonly noProxy: () => Promise<boolean>
   /** Whether this computer's own requests leave through the whole-browser tunnel now, whose far end resolves names. */
   readonly ownTunnelled: () => boolean
+  /** Whether this computer's own requests leave by a front that decides a name on the integration path now. Left out: they do not. */
+  readonly namesCarried?: () => boolean
 }
 
 const NEVER_DIRECT: DirectFetch = async () => { throw new Error('a tunnel carries this request, so it is never dialled from this computer') }
@@ -28,6 +30,6 @@ export function rowTransportOf (deps: RowTransportDeps): (route: TunnelRoute | u
   return async (route) => {
     if (route !== undefined) return { fetch: deps.fetchOn(route), directFetch: NEVER_DIRECT, resolveHost: NEVER_RESOLVED, direct: false, farEnd: true }
     const tunnelled = deps.ownTunnelled()
-    return { fetch: deps.fetchOn(undefined), directFetch: deps.directFetch, resolveHost: deps.resolveHost, direct: !tunnelled && await deps.noProxy(), farEnd: tunnelled }
+    return { fetch: deps.fetchOn(undefined), directFetch: deps.directFetch, resolveHost: deps.resolveHost, direct: !tunnelled && await deps.noProxy(), farEnd: tunnelled, ...(deps.namesCarried !== undefined && { frontCarries: deps.namesCarried }) }
   }
 }

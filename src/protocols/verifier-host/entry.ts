@@ -73,6 +73,7 @@ function main (): void {
         // A name on the integration path leaves only while main says a front decides it: `net` has no session, so nothing in main sees the request, and the setting that carries it decides the name.
         fetch: guardHostFetch(paths, road, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' })),
         resolveHost,
+        namesCarried: road.carried,
         // The check of a CCIP-Read gateway judges a name by the name relay's lookup while the relay runs, main's to give.
         resolveForCheck: relayed.resolve,
         // Whether the word of the reader behind a row counts as the check of what it serves is main's to say: ratings live there.

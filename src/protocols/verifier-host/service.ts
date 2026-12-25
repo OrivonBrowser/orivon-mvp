@@ -80,6 +80,8 @@ export interface HostDeps {
    * for (`relayed-addresses.ts`), and `resolveHost` while it does not. Left out, the check uses `resolveHost`.
    */
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
+  /** Whether `fetch` leaves by a front that decides a name on the integration path now. Left out: it does not. */
+  readonly namesCarried?: () => boolean
   /** Whether the word of the installed reader behind row `row` counts as the check of its bytes, which only main knows (`readerWordCounts`); asked for the files of a page, from the answer kept a few seconds (`reader-word-asker.ts`). Left out, none counts. */
   readonly readerCounts?: (row: string) => Promise<boolean>
   /** The same question asked afresh, for what outlives the read it answers (a document's word, a frame's, a service worker's script) and each time a principal's code is read through a row (`byRows`: when it chooses the row, and at every read of the mount it made); left out, `readerCounts` is used. */

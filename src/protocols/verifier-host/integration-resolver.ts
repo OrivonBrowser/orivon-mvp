@@ -89,7 +89,7 @@ async function fenced (pointer: ContentPointer, allowLoopback: boolean): Promise
   if (pointer.kind !== 'url') return true
   if (pointer.scheme !== 'https' && pointer.scheme !== 'http') return false
   const policy = { scheme: pointer.scheme, ports: [pointer.scheme === 'https' ? '443' : '80'], ...(allowLoopback && { allowLoopback: true }) } as const
-  return (await checkUrl(pointer.url, { resolveHost: async () => [], farEnd: true }, policy)).ok
+  return (await checkUrl(pointer.url, { resolveHost: async () => [], farEnd: true, frontCarries: () => true }, policy)).ok
 }
 
 /**

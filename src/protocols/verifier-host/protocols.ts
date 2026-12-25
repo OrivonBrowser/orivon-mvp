@@ -64,7 +64,12 @@ export function dnsRecordsReader (config: HostConfig, fetch: HostDeps['fetch'], 
 
 /** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
 export function endpointTransport (config: HostConfig, deps: HostDeps): EndpointTransport {
-  return { directFetch: deps.directFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
+  return { directFetch: deps.directFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined, ...carriedBy(deps) }
+}
+
+/** How the fence of a request made on this route is told whether a front carries it. */
+function carriedBy (deps: HostDeps): { frontCarries?: () => boolean } {
+  return deps.namesCarried === undefined ? {} : { frontCarries: deps.namesCarried }
 }
 
 /** The lookup the check of an address the host reaches by itself judges a name by: the name relay's while it runs, which main answers for (`relayed-addresses.ts`), the host's own otherwise. */
@@ -83,7 +88,7 @@ export function nodeRouteOf (config: HostConfig, route: RoutePace): RoutePace {
  * the one the fence saw.
  */
 export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
-  return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
+  return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined, ...carriedBy(deps) }
 }
 
 /** `protocol` with the rows of the sources installed integrations brought that run as pages: the protocol of the rows every name loads from serves them, as it does the rows of a website's own server. */
@@ -93,7 +98,7 @@ export function withGatherSources (protocol: Protocol, rows: readonly LoadSource
 
 /** How a website's own server named by a record is reached: the way a CCIP-Read request is, with the check's lookup. */
 export function recordTransport (config: HostConfig, deps: HostDeps) {
-  return { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
+  return { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined, ...carriedBy(deps) }
 }
 
 /** The protocol of the rows every name loads from, with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
