@@ -108,7 +108,8 @@ export async function grantLocalFile (deps: LocalFileGrantDeps, key: string, hin
     const capabilities = Object.keys(declared) as CapabilityKind[]
     const held = await broker.app.grants(key)
     const heldKinds = held.map((grant) => grant.capability)
-    const asks = capabilities.length > 0 && (capabilities.some((capability) => !heldKinds.includes(capability)) || widensHeldGrants(patternSetFromGrants(held), declared))
+    const granted = patternSetFromGrants(held)
+    const asks = capabilities.length > 0 && (capabilities.some((capability) => !heldKinds.includes(capability)) || widensHeldGrants(granted, declared))
     // Recorded files only: this tab, and any other tab on the same file, must end in the file's own session, and a
     // file registered for the first time this run is reloaded once so its page starts with its grants held.
     const settled = (): { readonly outcome: 'granted-without-install', readonly canonicalOrigin: string, readonly newlyRegistered: boolean } =>
@@ -117,7 +118,9 @@ export async function grantLocalFile (deps: LocalFileGrantDeps, key: string, hin
 
     const refusal = `${key}\n${JSON.stringify(declared)}`
     if (deps.refused.has(refusal)) return settled()
-    const accepted = await deps.consent(key, manifest, capabilities, heldKinds.filter((kind) => capabilities.includes(kind)), caller)
+    // Only what is held as far as the file now declares reads as already allowed: a wider one is part of the question.
+    const heldInFull = capabilities.filter((kind) => heldKinds.includes(kind) && !widensHeldGrants(granted, { [kind]: declared[kind] ?? [] }))
+    const accepted = await deps.consent(key, manifest, capabilities, heldInFull, caller)
     if (caller !== undefined && !caller.stillOn(key)) return settled()
     if (!accepted) {
       deps.refused.add(refusal)

@@ -195,6 +195,13 @@ describe('grantLocalFile', () => {
     expect(r.grants.find((grant) => grant.capability === 'https.connect')?.patterns).toEqual(['*:*'])
   })
 
+  it('does not tell the question a widened capability is already allowed, and does for one held as it is', async () => {
+    await writeManifest({ net: { https: { connect: ['*:*'] } }, fs: {} })
+    const r = rig({ recorded: true, held: [{ capability: 'https.connect', patterns: ['api.example.com:443'] }, { capability: 'fs', patterns: [] }] })
+    await grantLocalFile(r.deps, key, hint)
+    expect(r.consent.mock.calls[0]?.[3]).toEqual(['fs'])
+  })
+
   it('refuses a manifest the folder rule or the parser refuses, before anything is registered or asked', async () => {
     const r = rig()
     expect(await grantLocalFile(r.deps, key, hint)).toMatchObject({ outcome: 'rejected' })
