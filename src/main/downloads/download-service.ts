@@ -125,8 +125,8 @@ export class DownloadService {
     return () => { this.startListeners.delete(listener) }
   }
 
-  /** Called from `will-download`, synchronously: the save path is decided before this returns. */
-  track (item: DownloadItem, contents: WebContents | undefined, event: { preventDefault: () => void }): void {
+  /** Called from `will-download`, synchronously: the save path is decided before this returns. `from` raised it, page or not. */
+  track (item: DownloadItem, contents: WebContents | undefined, event: { preventDefault: () => void }, from?: DownloadSession): void {
     const contentsId = contents?.id
     const url = storedAddress(item.getURLChain()[0] ?? item.getURL())
     const referrer = storedAddress(pageAddress(contents))
@@ -134,9 +134,9 @@ export class DownloadService {
     const mime = boundedText(item.getMimeType())
     // A download the person started from a menu counts as their gesture: Electron gives it none.
     const gesture = item.hasUserGesture() || wasAsked(contents, item.getURLChain()[0] ?? item.getURL())
-    // A retry names no page: it keeps the session of the download it replaces.
     const replaced = this.retrying.get(url)
-    const own = contents === undefined ? this.sessions.get(replaced ?? '')?.deref() : this.ownSessionOf(contents)
+    // With neither a session nor a page named, a retry keeps the session of the download it replaces.
+    const own = from !== undefined || contents !== undefined ? this.ownSessionOf(from, contents) : this.sessions.get(replaced ?? '')?.deref()
     if ((contentsId !== undefined && this.runningIn(contentsId) >= this.maxRunning) || this.tooManyAutomatic(contentsId ?? NO_TAB, gesture, url)) {
       this.refuse(event, { url, referrer, fileName: suggested, mime, contentsId: contentsId ?? NO_TAB }, own)
       return
@@ -300,8 +300,8 @@ export class DownloadService {
     return entry !== undefined && isActive(entry)
   }
 
-  private ownSessionOf (contents: WebContents): DownloadSession | undefined {
-    try { return this.deps.isOwnSession(contents.session) ? contents.session : undefined } catch { return undefined }
+  private ownSessionOf (from: DownloadSession | undefined, contents: WebContents | undefined): DownloadSession | undefined {
+    try { const session = from ?? contents?.session; return session !== undefined && this.deps.isOwnSession(session) ? session : undefined } catch { return undefined }
   }
 
   private runningIn (contentsId: number): number {
