@@ -1,7 +1,8 @@
 // When the buttons of a confirmation may answer. Pure over a clock: no `electron`, so the rules a stray click, a
 // habitual double-click or a held key must not get past are unit-tested without a window.
 //
-// Confirm answers only after the sheet has been drawn for GUARD_MS and the keyboard has been quiet for as long. A
+// Confirm answers only after the sheet has been drawn for GUARD_MS and the keyboard has been quiet for as long; a press
+// inside that time starts it over, so a run of clicks meant for the page never reaches an answer. A
 // high or severe confirmation needs two presses: a second one counts only after MIN_SECOND_PRESS_MS from the first
 // and inside DOUBLE_PRESS_MS, a press that comes sooner starts the pair over, and a held key's repeats never count.
 import { createKeyQuiet } from '../../overlays/key-quiet.js'
@@ -51,7 +52,11 @@ export function createConfirmGate (options: { now: () => number, doublePress: bo
       return keys.onKey(key)
     },
     confirm: () => {
-      if (!guarded() || keys.quietFor() < GUARD_MS) return 'ignored'
+      if (!guarded()) {
+        if (armedAt !== null) armedAt = now()
+        return 'ignored'
+      }
+      if (keys.quietFor() < GUARD_MS) return 'ignored'
       if (!options.doublePress) return 'answer'
       const at = now()
       if (first === null || at - first > DOUBLE_PRESS_MS || at - first < MIN_SECOND_PRESS_MS) {

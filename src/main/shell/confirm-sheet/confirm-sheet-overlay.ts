@@ -301,6 +301,8 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
         }
         const outcome = gate.confirm()
         if (outcome === 'first') send({ type: 'again', ms: DOUBLE_PRESS_MS })
+        // An ignored press starts the guard over (confirm-gate.ts): the buttons look asleep for as long as they are.
+        if (outcome === 'ignored') send({ type: 'arm' })
         if (outcome !== 'answer') return undefined
         // The sheet stays up and says it waits for the Account; whoever asked closes it when the Account has answered.
         strips.end()

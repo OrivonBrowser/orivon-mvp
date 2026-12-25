@@ -66,7 +66,11 @@ describe('the strip above a panel', () => {
     wait(GUARD_MS - 50)
     strips.request({ type: 'strip-pick', id: 'sheet-1', button: 'connect', choice: '0' })
     expect(strips.isOpen()).toBe(true)
+    // The press inside the guard started it over.
     wait(100)
+    strips.request({ type: 'strip-pick', id: 'sheet-1', button: 'connect', choice: '0' })
+    expect(strips.isOpen()).toBe(true)
+    wait(GUARD_MS)
     strips.request({ type: 'strip-pick', id: 'sheet-1', button: 'connect', choice: '0' })
     expect(await answer).toBe('0')
     expect(strips.isOpen()).toBe(false)

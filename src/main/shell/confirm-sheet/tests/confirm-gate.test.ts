@@ -15,9 +15,17 @@ describe('a single-press confirmation', () => {
   it('ignores Confirm until the sheet has been drawn for the guard, and answers after it', () => {
     const { gate, advance } = setup(false)
     expect(gate.confirm()).toBe('ignored')
-    advance(GUARD_MS - 1)
-    expect(gate.confirm()).toBe('ignored')
-    advance(1)
+    advance(GUARD_MS)
+    expect(gate.confirm()).toBe('answer')
+  })
+
+  it('never answers a run of clicks that began before the sheet could answer, however long it goes on, and answers the next one after a pause', () => {
+    const { gate, advance } = setup(false)
+    for (let i = 0; i < 20; i++) {
+      advance(GUARD_MS - 1)
+      expect(gate.confirm()).toBe('ignored')
+    }
+    advance(GUARD_MS)
     expect(gate.confirm()).toBe('answer')
   })
 
