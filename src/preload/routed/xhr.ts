@@ -16,6 +16,7 @@ export function installXhrRoute (
   isAppTab: boolean,
   target: FetchRouteTarget = typeof window === 'undefined' ? {} : window as unknown as FetchRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const slot = (target as Record<symbol, RoutedSlot | undefined>)[Symbol.for('orivon.routed-network')]
   const NativeXhrOrNot = target.XMLHttpRequest as (new () => XMLHttpRequest) | undefined

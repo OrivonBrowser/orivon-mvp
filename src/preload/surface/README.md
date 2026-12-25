@@ -118,7 +118,8 @@ Measured on Electron 44 at about 5 microseconds a call:
 `docs/planning/spike-results/extension-stack-probe.json`'s `mainWorld` entries. This is a
 filter, not a sandbox -- what it does not catch is stated in the security model.
 
-A route the filter does not close, page code evaluating a string an extension supplies: [`DESIGN.md`](DESIGN.md).
+A route the filter does not close, page code evaluating a string an extension supplies, and why each installer is strict in
+the page: [`DESIGN.md`](DESIGN.md).
 
 **The child host's `orivon` is unfiltered.** `../child-host.ts` calls `installOrivon` with
 `attributeCallers` false and a `target` of its own that never leaves the preload's isolated world:

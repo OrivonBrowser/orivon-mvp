@@ -29,6 +29,7 @@ export type ShareResult = { readonly ok: true, readonly share: string, readonly 
  * page's `CaptureController` binds to it (see src/main/display-capture/DESIGN.md).
  */
 export function wrapInMainWorld (shareInOtherWorld: (options: ShareOptions, callNow: CallNow) => Promise<ShareResult>, keepInOtherWorld: (holder: unknown, share: string) => boolean): void {
+  'strict in the page'
   // `MediaDevices` is exposed to secure contexts only: an error page and a blank page have none, and nothing to wrap.
   if (typeof MediaDevices === 'undefined') return
   const devices = MediaDevices.prototype

@@ -14,6 +14,7 @@ export function installRoutedCore (
   isAppTab: boolean,
   target: FetchRouteTarget = typeof window === 'undefined' ? {} : window as unknown as FetchRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const slot = (target as Record<symbol, RoutedSlot | undefined>)[Symbol.for('orivon.routed-network')]
   if (slot?.wire === undefined || slot.dial === undefined) return

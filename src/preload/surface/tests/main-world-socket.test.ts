@@ -584,9 +584,7 @@ describe('installOrivon', () => {
   })
 
   it('P-F6: the SHIPPED bundle\'s installers have no free identifier, not just the per-module transform\'s copy', () => {
-    const builtPath = resolve(process.cwd(), 'out/preload/app.js')
-    if (isStale(builtPath)) execSync('npm run build', { stdio: 'ignore' })
-    const bundled = readFileSync(builtPath, 'utf8')
+    const bundled = builtAppPreload()
 
     const names = ['installSurfaceErrors', 'installSurfaceSockets', 'installSurfaceFiles', 'installSurfaceAttribution', 'installOrivon']
     const source = names.map((name) => extractFunctionSource(bundled, name)).join('\n')
@@ -605,7 +603,7 @@ describe('installOrivon', () => {
     // same way it would in the page.
     const [errors, sockets, files, attribution, last] = names.map((name) => new Function(
       'ReadableStream', 'WritableStream', 'ByteLengthQueuingStrategy',
-      `"use strict";\n${extractFunctionSource(bundled, name)}\nreturn ${name};`
+      `${extractFunctionSource(bundled, name)}\nreturn ${name};`
     )(ReadableStream, WritableStream, ByteLengthQueuingStrategy) as (...args: unknown[]) => void)
     expect(source).not.toMatch(/\brequire\s*\(/)
 
@@ -621,6 +619,38 @@ describe('installOrivon', () => {
       expect(socket.readable).toBeInstanceOf(ReadableStream)
       expect(socket.writable).toBeInstanceOf(WritableStream)
     })
+  }, INLINE_BUILD_TIMEOUT_MS)
+
+  it('every installer the preload serialises is strict in the shipped bundle', () => {
+    const bundled = builtAppPreload()
+    for (const name of [
+      'installSurfaceErrors', 'installSurfaceSockets', 'installSurfaceFiles', 'installSurfaceAttribution', 'installOrivon',
+      'installRoutedWire', 'installRoutedDial', 'installRoutedCore', 'installRoutedEvents', 'installFetchRoute', 'installXhrResponse',
+      'installXhrRoute', 'installEventSourceRoute', 'installWebSocketFrames', 'installWebSocketRoute', 'installChildrenBridge',
+      'installAppBadge', 'wrapInMainWorld', 'wrapNotificationFocus', 'wrapPrompt', 'installInMainWorld', 'wrapQuery', 'wrapRequestAdapter'
+    ]) {
+      const source = extractFunctionSource(bundled, name)
+      const body = source.indexOf('{', findMatching(source, source.indexOf('('), '(', ')'))
+      expect(source.slice(body + 1).trimStart(), name).toMatch(/^["']use strict["']/)
+    }
+  }, INLINE_BUILD_TIMEOUT_MS)
+
+  it('a function window.orivon calls cannot see which function called it', () => {
+    const bundled = builtAppPreload()
+    const installers = ['installSurfaceErrors', 'installSurfaceSockets', 'installSurfaceFiles', 'installSurfaceAttribution', 'installOrivon']
+    // As executeInMainWorld runs it: each from its text alone, with no outer 'use strict'.
+    const built = installers.map((name) => new Function(`${extractFunctionSource(bundled, name)}\nreturn ${name};`)() as (...args: unknown[]) => void) // eslint-disable-line no-new-func
+    const seen: unknown[] = []
+    // A sloppy function, so reading `.caller` answers: null when the caller is strict.
+    const appManifest = new Function('seen', 'return function appManifest () { seen.push(appManifest.caller); return new Promise(function () {}) }')(seen) as () => Promise<unknown> // eslint-disable-line no-new-func
+    const target: Record<string, unknown> = {}
+    for (const install of built.slice(0, -1)) install(LIMITS, target)
+    built.at(-1)?.({ ...fakeBridge(fakeSocketBridgeResult()), appManifest }, LIMITS, target)
+
+    const orivon = asPage(target.orivon) as { app: { manifest: () => Promise<unknown> } }
+    void orivon.app.manifest()
+
+    expect(seen).toEqual([null])
   }, INLINE_BUILD_TIMEOUT_MS)
 })
 
@@ -649,6 +679,12 @@ function isStale (builtPath: string): boolean {
       .filter((name) => name.endsWith('.ts') && !name.includes('tests/'))
       .some((name) => statSync(join(full, name)).mtimeMs > builtAt)
   })
+}
+
+function builtAppPreload (): string {
+  const builtPath = resolve(process.cwd(), 'out/preload/app.js')
+  if (isStale(builtPath)) execSync('npm run build', { stdio: 'ignore' })
+  return readFileSync(builtPath, 'utf8')
 }
 
 /** Finds `functionName`'s full declaration text in `source` by brace/paren balancing -- a regex alone cannot find the body's opening brace past a default-parameter expression that itself contains `{}` (installOrivon's own `target = ... ? {} : window`). */

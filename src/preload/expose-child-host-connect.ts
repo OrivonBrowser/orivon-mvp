@@ -200,6 +200,7 @@ export function installChildrenBridge (
   bridge: ChildrenPageBridge,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   // ADR-0045's page-caller check, read from the slot `installOrivon` shares (an extension's
   // main-world script must not start, message or kill an app's children). Fail closed: no slot,
   // or no check in it, refuses every entry. Everything here stays inside this function's body.

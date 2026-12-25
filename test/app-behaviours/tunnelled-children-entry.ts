@@ -4,7 +4,7 @@
 import { fork } from 'child_process'
 
 /** `site` is the website's own origin: a child has no address of its own to read it from. */
-export interface ChildAsk { readonly site: string, readonly host: string, readonly port: number, readonly third: string }
+export interface ChildAsk { readonly site: string, readonly host: string, readonly port: number, readonly third: string, readonly ungranted: string }
 export type ChildTold = Record<string, string>
 
 async function run (ask: ChildAsk): Promise<ChildTold> {
