@@ -108,7 +108,7 @@ export function rig (options: RigOptions = {}): Rig {
       return answer(fn, args, context)
     }
   }
-  router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now(), confirmEach: () => async () => 'go' })
+  router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
   const sent: ToIntegration[] = []
   const strikes: string[] = []
   const logged: string[] = []

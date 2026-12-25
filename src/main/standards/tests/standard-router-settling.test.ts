@@ -30,7 +30,7 @@ function deciding () {
 }
 
 function build (table: ProviderTable, module: Record<string, unknown> = moduleJson(), say?: (line: string) => void) {
-  return createStandardRouter({ registry: createStandardRegistry([module as unknown as StandardModule]).asView(), providers: table, now: Date.now, say, confirmEach: () => async () => 'go' })
+  return createStandardRouter({ registry: createStandardRegistry([module as unknown as StandardModule]).asView(), providers: table, now: Date.now, say })
 }
 
 const height = (deadlineMs = 10_000, depth = 1) => ({ ...topLevel(SITE, Date.now(), deadlineMs), depth, code: NET, fn: 'getBlockHeight', args: [] as unknown[] })

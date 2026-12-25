@@ -5,7 +5,6 @@
 // it is held, so nothing here re-checks what the validator guarantees.
 
 import { satisfiesCode, parseStandardCode } from '../broker/policy/standard-code.js'
-import { needsOwnQuestion } from './own-sheet.js'
 import { effectiveRisk, requiresCallConfirmation, type Section } from './floors.js'
 import type { FunctionSpec, GroupSpec, KeyKind, MeterSpec, StandardModule } from './module-format.js'
 import { checkArgs, checkResult, type ShapeCheck } from './call-shape.js'
@@ -215,11 +214,8 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
       if (found === null) return null
       const group = found.module.groups[found.fn.group] as GroupSpec
       const mark = group.confirmEachCall
-      const marked = mark !== undefined && mark.functions.includes(name)
-      // The floor: what pays or reaches an Account is confirmed whatever the module says, on a sheet of the browser's or here.
-      const floor = !marked && requiresCallConfirmation(group.section, found.fn.effect) && needsOwnQuestion(found.module, found.fn.group)
-      if (!marked && !floor) return null
-      const index = mark?.address === undefined ? -1 : found.fn.args.findIndex((arg) => arg.name === mark.address)
+      if (mark === undefined || !mark.functions.includes(name)) return null
+      const index = mark.address === undefined ? -1 : found.fn.args.findIndex((arg) => arg.name === mark.address)
       const given = index === -1 ? undefined : args[index]
       const address = typeof given === 'string' ? given : undefined
       return {
@@ -230,8 +226,7 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
         learns: group.learns,
         privacy: group.privacy,
         risk: effectiveRisk(group.risk, group.section),
-        address: floor ? undefined : address,
-        ...(floor ? { floor: true as const } : {}),
+        address,
         ...refusalIn(found.fn.result)
       }
     },
@@ -275,7 +270,7 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
 }
 
 /** The refusal form of a result that is an object with a `verdict` choice, as a member to spread into a `ConfirmedCall`; nothing for any other result. */
-function refusalIn (result: FunctionSpec['result']): { readonly refusal: RefusalForm } | Record<string, never> {
+export function refusalIn (result: FunctionSpec['result']): { readonly refusal: RefusalForm } | Record<string, never> {
   if (result.kind !== 'object') return {}
   const verdict = result.fields['verdict'] as TypeSpec | undefined
   if (verdict?.kind !== 'enum') return {}

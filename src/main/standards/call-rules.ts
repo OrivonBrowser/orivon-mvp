@@ -92,7 +92,7 @@ const MODULES_WITH_AN_ALONE_FUNCTION: ReadonlySet<string> = new Set([...RULES].f
 /** Whether some function of the module is answered by one provider alone, so a row that cannot answer keeps its place in the order of the module's providers. */
 export const hasAloneFunction = (moduleCode: string): boolean => MODULES_WITH_AN_ALONE_FUNCTION.has(moduleCode)
 
-/** The arguments a provider is handed: for a call in a chain that follows no offchain lookup, those that tell a node to follow none (the `call` of Ethereum and its test networks), whichever node answers; any other call as it was made. */
+/** The arguments a provider is handed: for a call in a chain that follows no offchain lookup, those that tell a node to follow none (a chain's `call`), whichever node answers; any other call as it was made. */
 export const handedArguments = (moduleCode: string, fn: string, args: readonly unknown[], followsNoOffchain: boolean): readonly unknown[] => followsNoOffchain ? withoutCcipRead(moduleCode, fn, args) : args
 
 /** The answer to `fn` as the router passes it on, or undefined when it breaks a rule of its function. */
