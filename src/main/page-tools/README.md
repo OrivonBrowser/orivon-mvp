@@ -52,7 +52,7 @@ text) saved as HTML would be a wrapper around nothing, so `save-page.ts` downloa
 the tab's session into the chosen path. It listens for that one download, recognised by the address
 it was asked for in the item's chain (a download the page starts itself is left alone), and sets its
 path synchronously, which a download needs: an item given a path later never completes. One that
-makes no progress for a minute is cancelled.
+makes no progress for a minute is cancelled, unless the person paused it.
 
 **What is read from a page is read in an isolated world.** The content type (Save Page As) and
 the selection (the find bar) come from `executeJavaScriptInIsolatedWorld`, where a page that

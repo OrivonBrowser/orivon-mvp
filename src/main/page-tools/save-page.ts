@@ -16,6 +16,7 @@ interface DownloadItemLike {
   /** The address the download was asked for first, then each redirect: the one this save asked for is among them. */
   getURLChain: () => string[]
   cancel: () => void
+  isPaused: () => boolean
   once: (event: 'done', listener: (event: unknown, state: string) => void) => unknown
   on: (event: 'updated', listener: () => void) => unknown
 }
@@ -77,7 +78,12 @@ async function downloadTo (wc: SaveContents, url: string, path: string): Promise
       let stall: ReturnType<typeof setTimeout> | undefined
       const watch = (): void => {
         clearTimeout(stall)
-        stall = setTimeout(() => { item.cancel(); resolve(false) }, DOWNLOAD_STALL_MS)
+        stall = setTimeout(() => {
+          // A download the person paused makes no progress by their choice: the minute starts again.
+          if (item.isPaused()) { watch(); return }
+          item.cancel()
+          resolve(false)
+        }, DOWNLOAD_STALL_MS)
       }
       watch()
       item.on('updated', watch)

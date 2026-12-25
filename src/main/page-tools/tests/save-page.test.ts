@@ -107,7 +107,7 @@ describe('savePage, a file the tab shows', () => {
   /** `chain`: the addresses the download came through; by default it is the one asked for. */
   const download = (wc: ReturnType<typeof contents>, state: string, sourceId = 4, chain?: string[]): void => {
     wc.downloadURL.mockImplementation((asked: string) => {
-      const item = Object.assign(new EventEmitter(), { setSavePath: vi.fn(), cancel: vi.fn(), getURLChain: () => chain ?? [asked] })
+      const item = Object.assign(new EventEmitter(), { setSavePath: vi.fn(), cancel: vi.fn(), isPaused: () => false, getURLChain: () => chain ?? [asked] })
       wc.session.emit('will-download', {}, item, { id: sourceId })
       queueMicrotask(() => { item.emit('done', {}, state) })
       ;(wc as unknown as { item: unknown }).item = item
@@ -161,7 +161,7 @@ describe('savePage, a file the tab shows', () => {
       const wc = contents('application/pdf')
       let item: (EventEmitter & { cancel: ReturnType<typeof vi.fn> }) | undefined
       wc.downloadURL.mockImplementation((asked: string) => {
-        item = Object.assign(new EventEmitter(), { setSavePath: vi.fn(), cancel: vi.fn(), getURLChain: () => [asked] })
+        item = Object.assign(new EventEmitter(), { setSavePath: vi.fn(), cancel: vi.fn(), isPaused: () => false, getURLChain: () => [asked] })
         wc.session.emit('will-download', {}, item, { id: 4 })
       })
       const done = savePage(window, page(wc, 'https://a.example/doc.pdf'), fakeDeps('/out/doc.pdf'))
@@ -178,11 +178,35 @@ describe('savePage, a file the tab shows', () => {
     }
   })
 
+  it('waits for a paused download however long the pause lasts, and gives up only once it is running and silent', async () => {
+    const { window, toasts } = fakeWindow()
+    vi.useFakeTimers()
+    try {
+      const wc = contents('application/pdf')
+      let paused = true
+      let item: (EventEmitter & { cancel: ReturnType<typeof vi.fn> }) | undefined
+      wc.downloadURL.mockImplementation((asked: string) => {
+        item = Object.assign(new EventEmitter(), { setSavePath: vi.fn(), cancel: vi.fn(), isPaused: () => paused, getURLChain: () => [asked] })
+        wc.session.emit('will-download', {}, item, { id: 4 })
+      })
+      const done = savePage(window, page(wc, 'https://a.example/doc.pdf'), fakeDeps('/out/doc.pdf'))
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(item?.cancel).not.toHaveBeenCalled()
+      paused = false
+      await vi.advanceTimersByTimeAsync(61_000)
+      await done
+      expect(item?.cancel).toHaveBeenCalledTimes(1)
+      expect(toasts()).toEqual(['saveFailed'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('leaves a download that no page started alone, and still takes its own', async () => {
     const { window, toasts } = fakeWindow()
     const wc = contents('application/pdf')
     wc.downloadURL.mockImplementation((asked: string) => {
-      const item = Object.assign(new EventEmitter(), { setSavePath: vi.fn(), cancel: vi.fn(), getURLChain: () => [asked] })
+      const item = Object.assign(new EventEmitter(), { setSavePath: vi.fn(), cancel: vi.fn(), isPaused: () => false, getURLChain: () => [asked] })
       wc.session.emit('will-download', {}, item, null)
       expect(item.setSavePath).not.toHaveBeenCalled()
       wc.session.emit('will-download', {}, item, { id: 4 })
