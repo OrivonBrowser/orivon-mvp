@@ -1,7 +1,8 @@
 // The bar at the top of a window while one of its pages is sharing: who is sharing what, with Stop sharing and Hide.
 // It belongs to the window, not to a tab, so it stays through tab switches and navigations and goes away when the
-// window has no share left. Hide keeps it away until a new share starts or the sharing chip is clicked.
+// window has no share left (a tab moved to another window takes its bar there). Hide keeps it away until a new share starts or the sharing chip is clicked.
 import type { OverlayDef, OverlayHandler } from '../../overlays/overlay-types.js'
+import type { TabLifecycle } from '../../shell/tab-lifecycle.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { shareRegistry } from '../bindings.js'
 import type { ActiveShare, ShareRegistry } from '../types.js'
@@ -27,6 +28,11 @@ export class SharingBars {
   use (windows: () => readonly ShellWindow[], registry: () => ShareRegistry = shareRegistry): void {
     this.windows = windows
     this.registry = registry
+  }
+
+  /** A moved tab is the same page with its share still running, so the bar follows it: a tab arriving in a window is when to look again. */
+  followTabs (lifecycle: TabLifecycle): void {
+    lifecycle.subscribe({ tabCreated: () => { this.sync() } })
   }
 
   /** The running shares whose page is in `window`. */

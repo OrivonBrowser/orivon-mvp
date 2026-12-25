@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { OverlayWindow } from '../../../overlays/overlay-types.js'
 import type { ShellWindow } from '../../../shell/window-registry.js'
 import type { ActiveShare, ShareRegistry } from '../../types.js'
+import { TabLifecycle } from '../../../shell/tab-lifecycle.js'
 import { SharingBars, sharingBarOverlayFor, SHARING_BAR_OVERLAY } from '../sharing-bar.js'
 
 const tab = (id: string): { id: string } => ({ id })
@@ -92,6 +93,37 @@ describe('SharingBars', () => {
     r.setShares([share('a', r.mine), share('b', r.mine, 'tab', 2), share('c', r.theirs)])
     r.bars.stopAll(r.window)
     expect(r.stop.mock.calls.map(([id]) => id)).toEqual(['a', 'b'])
+  })
+})
+
+describe('a sharing tab that moves to another window', () => {
+  it('takes its bar with it, and Stop there ends the share', () => {
+    const page = tab('meet')
+    const windows = [new Set([page]), new Set<object>()].map((held) => {
+      const open = new Set<string>()
+      return {
+        held,
+        open,
+        window: { isDestroyed: () => false },
+        tabs: { findTabIdByWebContents: (contents: object) => held.has(contents as never) ? 't' : null },
+        overlays: { isOpen: (name: string) => open.has(name), show: (name: string) => { open.add(name) }, close: (name: string) => { open.delete(name) }, send: () => {} }
+      }
+    })
+    const [from, to] = windows as [(typeof windows)[number], (typeof windows)[number]]
+    let shares = [share('a', page)]
+    const registry: ShareRegistry = { list: () => shares, forRequester: () => [], forCaptured: () => [], capturePending: () => false, onChange: () => () => {}, stop: (id) => { shares = shares.filter((s) => s.id !== id) } }
+    const lifecycle = new TabLifecycle()
+    const bars = new SharingBars()
+    bars.use(() => windows as unknown as ShellWindow[], () => registry)
+    bars.followTabs(lifecycle)
+    bars.sync()
+    expect([from.open.size, to.open.size]).toEqual([1, 0])
+    from.held.delete(page)
+    to.held.add(page)
+    lifecycle.tabCreated(page as never, undefined)
+    expect([from.open.size, to.open.size]).toEqual([0, 1])
+    bars.stopAll(to as unknown as ShellWindow)
+    expect(shares).toEqual([])
   })
 })
 

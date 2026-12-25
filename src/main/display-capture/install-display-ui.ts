@@ -14,6 +14,7 @@ export const installDisplayUi: ShellInstaller = {
   install: (_app, services) => {
     bindDisplayChooser(createDisplayChooser({ store: pickerStore, findTab: (contents) => services.windows.findTab(contents) }))
     sharingBars.use(() => services.windows.all())
+    sharingBars.followTabs(services.tabLifecycle)
     onShareChange(() => { sharingBars.sync() })
     watchShares()
   }
