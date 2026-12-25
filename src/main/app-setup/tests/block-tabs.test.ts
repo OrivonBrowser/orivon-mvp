@@ -110,6 +110,22 @@ describe('blockOpenTabs', () => {
     expect(setup).toHaveBeenCalledWith(failed, `${ORIGIN}/`)
   })
 
+  it('leaves the tab the visit let in alone once the person has taken it to another site', async () => {
+    const calls: string[] = []
+    const elsewhere = tab(calls, 'https://other.example/form')
+    await blockOpenTabs({ tabsOn: none, pagesOf: none, setup: () => () => screensFake(calls) })(ORIGIN, SHEET, refTo(elsewhere)).dismissed
+    expect(calls).toEqual([])
+    expect(elsewhere.vetoes.size).toBe(0)
+  })
+
+  it('covers the named tab while it is still empty, or shows a page of the app', async () => {
+    for (const url of ['', 'about:blank', `${ORIGIN}/other`]) {
+      const calls: string[] = []
+      await blockOpenTabs({ tabsOn: none, pagesOf: none, setup: () => () => screensFake(calls) })(ORIGIN, SHEET, refTo(tab(calls, url))).dismissed
+      expect(calls, url).toContain('sheet:blocked')
+    }
+  })
+
   it('covers a tab once when it is both named and found', async () => {
     const calls: string[] = []
     const one = tab(calls)

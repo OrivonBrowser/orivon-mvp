@@ -278,8 +278,10 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
     if (keeper.stopped()) return left()
   }
   if (entry.gone()) host.end()
-  else host.enter()
-  keeper.enteredTab(host.tab?.())
+  else {
+    host.enter()
+    keeper.enteredTab(host.tab?.())
+  }
   console.log(`[orivon] ${origin} is let in as an app`)
   return { outcome: 'entered', background: keeper.start() }
 }
