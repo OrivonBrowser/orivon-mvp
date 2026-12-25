@@ -70,6 +70,8 @@ export const extensionPermissionPage: OverlayPage = {
           h('div', { className: 'btn-row' }, deny, allow))
         deny.focus()
         arm()
+        // Main counts from this report, so the look is held back again from its reply.
+        void overlay.request({ drawn: true }).then(arm, arm)
         requestAnimationFrame(() => { if (list.scrollHeight > list.clientHeight) list.tabIndex = 0 })
       }
     }

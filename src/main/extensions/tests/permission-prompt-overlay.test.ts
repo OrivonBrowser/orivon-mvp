@@ -12,17 +12,19 @@ interface Fake {
   handler: OverlayHandler
   views: Array<PermissionPromptView | undefined>
   closes: number
+  /** Whether the page reports the sheet drawn as soon as it is shown. */
+  draws: boolean
   sent: unknown[]
 }
 
 /** A window whose overlay host shows through the real handler, as the host does. */
 function fakeWindow (): Fake {
-  const fake = { views: [] as Fake['views'], closes: 0, sent: [] as unknown[] } as Fake
+  const fake = { views: [] as Fake['views'], closes: 0, draws: true, sent: [] as unknown[] } as Fake
   let handler: OverlayHandler | undefined
   const window = {
     tabs: { getState: () => ({ activeTabId: 'a' }) },
     overlays: {
-      show: (_name: string, _anchor: unknown, payload: unknown) => { fake.views.push(handler?.show?.(payload) as PermissionPromptView | undefined) },
+      show: (_name: string, _anchor: unknown, payload: unknown) => { fake.views.push(handler?.show?.(payload) as PermissionPromptView | undefined); if (fake.draws) handler?.request({ drawn: true }) },
       close: () => {}
     }
   } as unknown as ShellWindow
@@ -75,6 +77,23 @@ describe('askPermission', () => {
     fake.handler.request({ allow: true })
     expect(fake.closes).toBe(0)
     vi.advanceTimersByTime(ALLOW_GUARD_MS)
+    fake.handler.request({ allow: true })
+    expect(await answer).toBe(true)
+  })
+
+  it('counts the guard from the sheet being drawn, not from the show', async () => {
+    const fake = fakeWindow()
+    fake.draws = false
+    const answer = askPermission(fake.window, 'a', ask())
+    vi.advanceTimersByTime(ALLOW_GUARD_MS * 3)
+    fake.handler.request({ allow: true })
+    fake.handler.request({ drawn: true })
+    vi.advanceTimersByTime(ALLOW_GUARD_MS - 1)
+    fake.handler.moved?.()
+    expect(fake.sent).toEqual([{ type: 'arm' }, { type: 'arm' }])
+    vi.advanceTimersByTime(ALLOW_GUARD_MS - 1)
+    expect(fake.closes).toBe(0)
+    vi.advanceTimersByTime(1)
     fake.handler.request({ allow: true })
     expect(await answer).toBe(true)
   })
