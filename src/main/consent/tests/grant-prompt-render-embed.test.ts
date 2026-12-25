@@ -38,6 +38,17 @@ describe('describeCapabilityGrant -- web.embed (ADR-0039)', () => {
     expect(row.message).toMatch(/and 40 more/)
   })
 
+  // An exact origin is loaded with no look at where it leads, so one on this computer or a home network is always named.
+  it('names every origin on this computer or the local network, whatever public ones are declared before it', () => {
+    const publicOrigins = Array.from({ length: 60 }, (_, i) => `https://site-${String(i)}.example.com`)
+    const local = ['http://192.168.1.1', 'http://[::1]:8080', 'http://localhost:9000', 'http://nas.local', 'http://router']
+    const row = describeCapabilityGrant('web.embed', [...publicOrigins, ...local])
+    expect(row.message).toContain('pages from 192.168.1.1, [::1]:8080, localhost:9000, nas.local, router on this computer or your local network')
+    expect(row.message).toContain('site-0.example.com')
+    expect(row.message).toMatch(/and 40 more/)
+    expect(row.message).toContain('read and change what they show')
+  })
+
   it('describeGrantRequest renders web.embed the same way, through the same function', () => {
     const manifest = manifestWith({ web: { embed: { origins: ['*'] } } })
     const content = describeGrantRequest(ORIGIN, manifest, 'web.embed', ['*'])
@@ -81,13 +92,13 @@ describe('describeCapabilityGrant -- web.embed with a local pattern (ADR-0047)',
   it('names the exact hosts too for "*" beside an exact origin, rather than saying only "any website"', () => {
     const row = describeCapabilityGrant('web.embed', ['*', 'http://192.168.1.5:8080'])
     expect(row.message).toContain('any website')
-    expect(row.message).toContain('pages from 192.168.1.5:8080')
+    expect(row.message).toContain('pages from 192.168.1.5:8080 on this computer or your local network')
   })
 
   it('says all three for a list holding every kind', () => {
     const row = describeCapabilityGrant('web.embed', ['*', 'http://192.168.1.5:8080', 'http://*.localhost:8123'])
     expect(row.message).toContain('any website')
-    expect(row.message).toContain('pages from 192.168.1.5:8080')
+    expect(row.message).toContain('pages from 192.168.1.5:8080 on this computer or your local network')
     expect(row.message).toContain('pages it serves itself from this computer (port 8123)')
   })
 
