@@ -252,6 +252,16 @@ describe('updateFromSite: a new version arrives only under a new pinned hash, an
     })
   })
 
+  it('does not ask again over a permission it removed from the copy it keeps', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const watching = { ...MANIFEST, permissions: ['webRequest'] }
+      const { ctx } = await installed(root, dev, watching)
+      const outcome = await updateFromSite({ ...ctx, prompt: ALWAYS_DENY }, declared(carriedCrx({ ...watching, version: '1.1.0' }, dev)))
+      expect(outcome).toMatchObject({ kind: 'updated', asked: false })
+    })
+  })
+
   it('asks again when the new version widens access, and installs it on a yes', async () => {
     await withTempDir(async (root) => {
       const dev = makeRsaKeyPair()

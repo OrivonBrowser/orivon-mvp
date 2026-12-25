@@ -26,6 +26,11 @@ export function describeWhatIsNew (previous: ExtensionManifestFacts, next: Exten
   return added.length > 0 ? added.join('; ') : 'more access'
 }
 
+/** `facts` of the manifest kept of an installed copy, with the required permissions removed from that copy (`InstalledExtension.stripped`). */
+export function withRemoved (facts: ExtensionManifestFacts, removed: readonly string[]): ExtensionManifestFacts {
+  return { ...facts, apiPermissions: [...new Set([...facts.apiPermissions, ...removed])] }
+}
+
 export interface InstallFromStoreOptions {
   /** Skip this function's own install prompt -- see PendingInstall's own doc
    * on `preApproved` for who may set this and why. */
@@ -89,8 +94,11 @@ export async function installFromStoreCrx (
     const approved = readExtensionManifest(JSON.parse(readBaseManifestText(join(ctx.userDataPath, 'extensions', expectedId)) ?? approvedManifest))
     const next = readExtensionManifest(rawManifest)
     if (!approved.ok || !next.ok) return { installed: false, reason: 'the approved or downloaded manifest could not be read' }
-    if (updateRequiresConsent(approved.facts, next.facts)) {
-      const reason = `needs your approval: ${describeWhatIsNew(approved.facts, next.facts, ctx)}`
+    // The kept manifest lacks the permissions removed from the loaded copy, which the person approved too.
+    const held = readRegistry(ctx.userDataPath).find((entry) => entry.id === expectedId)?.stripped.permissions ?? []
+    const before = withRemoved(approved.facts, held)
+    if (updateRequiresConsent(before, next.facts)) {
+      const reason = `needs your approval: ${describeWhatIsNew(before, next.facts, ctx)}`
       await patchStoreUpdater(ctx.userDataPath, expectedId, {
         lastCheckedAt: Date.now(),
         lastResult: reason,
