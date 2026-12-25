@@ -41,6 +41,7 @@ import { onTelemetryChanged } from '../../telemetry/runner.js'
 import { profilesDomain } from '../launch/profiles-domain.js'
 import { historyDomain } from '../history/history-domain.js'
 import { bookmarksDomain } from '../browsing/bookmarks-domain.js'
+import { clearFaviconCache } from '../browsing/favicon-fetch.js'
 import { commandById } from '../shortcuts/commands.js'
 import { exportBookmarksToFile } from '../browsing/bookmarks-export-runner.js'
 import { openAll, openBookmark } from '../shell/bookmarks-bar/open-bookmark.js'
@@ -232,6 +233,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
       forgetNameLookups,
+      forgetIcons: clearFaviconCache,
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       forgetMirroredSites,
