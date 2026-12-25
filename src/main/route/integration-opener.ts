@@ -51,6 +51,8 @@ export interface IntegrationShared {
   readonly refused?: (host: string, port: number, reason: RefusalReason) => void
   /** A stream to the verifier's listener on this computer, paused. */
   readonly dialVerifier?: (port: number, signal: AbortSignal) => Promise<Socket>
+  /** What the verifier's listener wants ahead of a connection's bytes (`serve/route-listeners.ts`); left out, nothing is sent. */
+  readonly verifierKey?: string
   /** Whether an address may be dialled; `front-addresses.ts`'s check, with the test seam, when left out. */
   readonly mayDial?: (address: string) => boolean
   /** The port an address is dialled on for a name asked on `port`; `front-addresses.ts`'s, which is the asked port outside a test build, when left out. */
@@ -133,7 +135,11 @@ async function untilAnswered (ask: (signal: AbortSignal) => Promise<NameOutcome>
 export function createIntegrationOpener (shared: IntegrationShared): IntegrationOpen {
   const mayDial = shared.mayDial ?? ((address: string) => dialledAddresses([address]).length > 0)
   const portOf = shared.portOf ?? ((address: string, port: number) => portDialledAt(address, port))
-  const dialVerifier = shared.dialVerifier ?? (async (port: number, signal: AbortSignal) => await connectDirect('127.0.0.1', port, signal))
+  const dialVerifier = shared.dialVerifier ?? (async (port: number, signal: AbortSignal) => {
+    const socket = await connectDirect('127.0.0.1', port, signal)
+    if (shared.verifierKey !== undefined) socket.write(shared.verifierKey)
+    return socket
+  })
   const connections = shared.connections ?? createHostConnections()
 
   return async (target, route) => {

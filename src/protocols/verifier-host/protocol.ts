@@ -141,6 +141,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
    * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
    */
   readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
+  /** The run's key, which a connection to any of those listeners starts with (`serve/route-listeners.ts`). Absent: every connection is taken, as a test's host does. */
+  readonly listenerKey?: string
   /** What the person calls each tunnel, for the lines that say which one a load waits on. A key with no name is a tunnel that is gone. */
   readonly tunnelNames?: Readonly<Partial<Record<TunnelRoute, string>>>
   /** The person's order of sources and what each does. Absent: the order a new profile starts with (`DEFAULT_LOAD_ORDER`). */

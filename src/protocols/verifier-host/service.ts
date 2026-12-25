@@ -45,7 +45,7 @@ import { codeOrderOf } from './code-order.js'
 import { byRows } from './code-rows.js'
 import { failingClosed } from './reader-counts.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
-import { listenOnRoutes } from './serve/route-listeners.js'
+import { listenOnRoutes, requireKey } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
 import { ListenerRoutes } from './serve/route-of.js'
 import { nameRecords } from './name-records.js'
@@ -300,6 +300,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   let proxyAsks = config.proxyAsks === true
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners, proxyAsks: () => proxyAsks }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
   server.once('close', () => { shell.dispose() })
+  requireKey(server, config.listenerKey)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {

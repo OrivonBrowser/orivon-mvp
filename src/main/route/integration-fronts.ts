@@ -7,7 +7,7 @@ import type { RouteProvider } from '../../broker/route/provider.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import { askNameOutcome } from '../verifier/name-outcome-asker.js'
-import { verifierPortFor } from '../verifier/loopback-port.js'
+import { LISTENER_KEY, verifierPortFor } from '../verifier/loopback-port.js'
 import { startNameFront } from '../verifier/name-front.js'
 import type { NameFront } from '../verifier/name-front.js'
 import { createAskLimit, createKeyedAskLimit } from './ask-limit.js'
@@ -104,7 +104,8 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     refused: nameRefusals.note,
     connections: createHostConnections(),
     askOutcome: watchOutcomes(deps.askOutcome ?? askNameOutcome),
-    verifierPort: (port, tunnel) => port === 443 ? verifierPort(tunnel) : undefined
+    verifierPort: (port, tunnel) => port === 443 ? verifierPort(tunnel) : undefined,
+    verifierKey: LISTENER_KEY
   }
   const tunnelCounts = registerFrontCounts(createFrontCounts('tunnel'))
   const relayCounts = registerFrontCounts(createFrontCounts('relay'))

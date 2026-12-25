@@ -1,8 +1,12 @@
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import { knownTunnels } from '../route/tunnel-keys.js'
 import type { TunnelKind } from '../route/route-state.js'
 
 let chosen: number | undefined
+
+/** The key this run's fronts start a connection to the verifier's listeners with, and the host takes no other connection without (`serve/route-listeners.ts`). */
+export const LISTENER_KEY = randomBytes(32).toString('hex')
 
 /** A range of ports an installed or built-in row's declaration says its page listens on (`DeclaredListen`, `page-node.ts`). */
 type DeclaredRange = { readonly lo: number, readonly hi: number }
