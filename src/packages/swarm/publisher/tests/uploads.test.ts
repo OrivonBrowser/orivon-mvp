@@ -178,3 +178,20 @@ describe('an upload through the node the person named', () => {
     expect(JSON.stringify(jobs.view())).not.toMatch(/[0-9a-f]{32}/)
   })
 })
+
+describe('what keeps the built-in node running', () => {
+  it('counts an upload through it while it runs, and none through a node the person named', async () => {
+    const jobs = new UploadJobs({ now: clock().now })
+    const theirs = pending()
+    const own = jobs.start('own', { ...META, node: 'own' }, theirs.run)
+    expect(jobs.sendingThroughBuiltIn()).toBe(false)
+    const mine = pending()
+    const builtin = jobs.start('built-in', { ...META, node: 'builtin' }, mine.run)
+    expect(jobs.sendingThroughBuiltIn()).toBe(true)
+    mine.end({ ok: true, reference: REFERENCE })
+    await builtin.done
+    expect(jobs.sendingThroughBuiltIn()).toBe(false)
+    theirs.end({ ok: true, reference: REFERENCE })
+    await own.done
+  })
+})
