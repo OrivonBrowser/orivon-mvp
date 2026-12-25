@@ -251,11 +251,12 @@ describe('the facts of a transaction', () => {
 })
 
 describe('the facts of a message', () => {
-  it('shows text quoted, and its length only when it was cut', () => {
+  it('shows text quoted and whole, and its length once it is long', () => {
     expect(line(message('Hello World'))).toContain('Message: "Hello World"')
-    const long = line(message('a'.repeat(300)))
-    expect(long).toContain('...')
-    expect(long).toContain('Length: 300 bytes')
+    expect(line(message('a'.repeat(300)))).toContain(`Message: "${'a'.repeat(300)}"`)
+    const long = line(message('a'.repeat(600)), MAX_SIGN_IN_LINE)
+    expect(long).toContain(`Message: "${'a'.repeat(600)}"`)
+    expect(long).toContain('Length: 600 bytes')
   })
 
   it('spells line breaks, direction overrides and zero-width characters out, so none reaches the screen', () => {
@@ -270,10 +271,11 @@ describe('the facts of a message', () => {
     expect(line(message('a\\u{a}b'))).toContain('Message: "a\\\\u{a}b"')
   })
 
-  it('keeps the start of the text on the sheet however much of it spells out longer', () => {
-    const facts = line(message(`Transfer my account to attacker${'\u200b'.repeat(150)}`))
+  it('keeps the whole text on the sheet however much of it spells out longer', () => {
+    const facts = line(message(`Transfer my account to attacker${'\u200b'.repeat(150)}end`), MAX_SIGN_IN_LINE)
     expect(facts).toContain('Message: "Transfer my account to attacker')
-    const huge = line(message(`${'ab\n\u202e'.repeat(1250)}`))
+    expect(facts).toContain('end"')
+    const huge = line(message(`${'ab\n\u202e'.repeat(1250)}`), MAX_SIGN_IN_LINE)
     expect(huge).toContain('Message: "ab')
     expect(huge).toContain('Length: ')
   })
@@ -468,7 +470,7 @@ describe('a payload that cannot be read', () => {
     const started = Date.now()
     expect(decodeEth(wide)).toBeNull()
     expect(decodeEth(deep)).toBeNull()
-    expectSafe(line(message(new Uint8Array(65_536).fill(0x61))))
+    expectSafe(line(message(new Uint8Array(65_536).fill(0x61)), MAX_SIGN_IN_LINE), MAX_SIGN_IN_LINE)
     expect(Date.now() - started).toBeLessThan(3000)
   })
 })
@@ -488,7 +490,7 @@ describe('the decoder under the bounds the browser holds a line to', () => {
       typed(vectors.typedData[2]?.typedData)
     ]
     for (const payload of payloads) {
-      expectSafe(line(payload))
+      expectSafe(line(payload, MAX_SIGN_IN_LINE), MAX_SIGN_IN_LINE)
       expect(bounded.decode('eth', payload).ok).toBe(true)
     }
   })

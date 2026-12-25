@@ -1,7 +1,7 @@
 // Reads a Sign-In with Ethereum message (EIP-4361). A text that follows the message grammar line for line is a
 // sign-in; any other text is an ordinary message, never a half-read sign-in.
 import { chainName } from './eth-known.js'
-import { clip, MAX_DRAWN, quoted } from './eth-facts.js'
+import { clip, drawnLength, LONG_TEXT, MAX_DRAWN, quoted } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 
 export interface SignIn {
@@ -27,10 +27,9 @@ export const MAX_RESOURCES = 64
 /** The most of each part of a sign-in the sheet draws, each `MAX_DRAWN`: past it a part is cut with the cut shown and the request is rated at the top. */
 export const SIGN_IN_BOUNDS = { site: MAX_DRAWN, statement: MAX_DRAWN, uri: MAX_DRAWN, requestId: MAX_DRAWN, resource: MAX_DRAWN } as const
 
-/** A statement longer than this many drawn characters is more than a person reads at a glance: the sheet says how long it is and the request is rated High. */
-export const LONG_STATEMENT = 500
+export const LONG_STATEMENT = LONG_TEXT
 
-const WARN_TOO_LONG = 'Part of it is too long to show in full'
+export const WARN_TOO_LONG = 'Part of it is too long to show in full'
 const WARN_OTHER_SITE = 'The address it is for is not on the site it names'
 const WARN_PERMISSIONS = 'It also gives the site permissions to act for you'
 const WARN_LONG_STATEMENT = (drawn: number): string => `The statement is ${drawn.toString()} characters: read it to the end`
@@ -112,7 +111,7 @@ export function signInReading (signIn: SignIn): EthReading {
   if (signIn.statement !== null) {
     const value = whole(signIn.statement, SIGN_IN_BOUNDS.statement)
     rows.push({ label: 'Statement', value })
-    drawn = [...value.slice(1, -1).replace(/(\p{M}{3})\p{M}+/gu, '$1').replace(/\s+/gu, ' ').trim()].length
+    drawn = drawnLength(value.slice(1, -1))
   }
   signIn.resources.forEach((resource, at) => {
     rows.push({ label: signIn.resources.length === 1 ? 'Resource' : `Resource ${(at + 1).toString()}`, value: whole(resource, SIGN_IN_BOUNDS.resource) })
@@ -126,7 +125,7 @@ export function signInReading (signIn: SignIn): EthReading {
   return {
     kind: 'sign-in', headline: `Sign in to ${quoted(where, 60)}`, rows, warnings, signInDomain: signIn.domain,
     ...(shown.cut ? { severe: true as const } : {}),
-    ...(long ? { longStatement: true as const } : {}),
+    ...(long ? { longText: true as const } : {}),
     ...(signIn.chainId <= BigInt(Number.MAX_SAFE_INTEGER) ? { chainId: Number(signIn.chainId) } : {})
   }
 }

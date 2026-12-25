@@ -127,10 +127,10 @@ export function screenEth (payloadType: string, payload: Uint8Array, origin: str
     // The reading is the one that cannot name it in full, so it is rated at the top; an address off the asking site is rated as a message written for another site is.
     if (reading.severe === true) return { risk: 'severe', warnings, ...named }
     // A statement too long to read at a glance is rated High as well: the length is a way to push the clause that matters out of sight.
-    return { risk: forSite && address === 'on-site' && reading.longStatement !== true ? 'medium' : 'high', warnings, ...named }
+    return { risk: forSite && address === 'on-site' && reading.longText !== true ? 'medium' : 'high', warnings, ...named }
   }
   if (reading.unlimited === true || reading.severe === true) return { risk: 'severe', warnings: [], ...named }
-  return { risk: KIND_RISK[reading.kind], warnings: [], ...named }
+  return { risk: reading.longText === true ? 'high' : KIND_RISK[reading.kind], warnings: [], ...named }
 }
 
 const idOf = (subject: ChainAddress): string => `caip10:eip155:${String(subject.chainId)}:${subject.address.toLowerCase()}`

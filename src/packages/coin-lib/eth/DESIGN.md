@@ -56,10 +56,11 @@ the amount is in the smallest unit or, if it is an NFT collection, the number of
 
 **Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a character that draws as
 nothing or as a blank (the default-ignorable ones, among them the variation selectors and the Hangul fillers, the Braille blank, and private-use
-and unassigned code points; the one list is `../../../standards/decoders/hidden-characters.ts`, which the Nostr and Bitcoin decoders and the confirmation sheet's cleaning read too), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value is cut to a
-length, so a message cannot fake a row, a warning or the browser's own line, or pad itself out of sight. White space is not spelled: the sheet
+and unassigned code points; the one list is `../../../standards/decoders/hidden-characters.ts`, which the Nostr and Bitcoin decoders and the confirmation sheet's cleaning read too), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value of a call or a permit is
+cut to a length, so none can fake a row, a warning or the browser's own line, or pad another out of sight. A message is the other way round: it is what is signed, so it is drawn whole, spelled out and scrolling, and past
+`LONG_TEXT` (500) drawn characters the sheet names its length and the request is rated High. White space is not spelled: the sheet
 draws a run of it as one space. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
-to both, except for a sign-in.
+to both, except for a sign-in and a long message.
 
 **A sign-in shows every part of what it signs, whole.** `eth-siwe.ts` writes a row for the site, the account, the network, the URI the
 signature is for, the expiry, the time it becomes valid, the request id, the statement and each resource (one to a row, numbered when there are several), and the

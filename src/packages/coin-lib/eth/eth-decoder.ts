@@ -12,10 +12,10 @@ import { NAME_CALL_CODE_CHANGED, nameCallCodeChanged, readNameCall } from './dec
 import type { NameCallContext } from './decoders/name-calls.js'
 import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { readUniversalRouterCall } from './decoders/universal-router.js'
-import { clip, factsLine, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
+import { clip, drawnLength, factsLine, LONG_TEXT, MAX_DRAWN, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, nativeAmount, nativeFee } from './eth-known.js'
-import { parseSignIn, signInReading } from './eth-siwe.js'
+import { parseSignIn, signInReading, WARN_TOO_LONG } from './eth-siwe.js'
 import { typedDataReading } from './eth-typed-facts.js'
 
 /** What only the wallet knows about the request in hand. Each part is used only when the payload proves it fits. */
@@ -23,7 +23,6 @@ export interface EthDecoderContext {
   readonly nameCall?: NameCallContext
 }
 
-const MAX_TEXT_SHOWN = 200
 const MAX_BYTES_SHOWN = 32
 /** A network fee at or above this many wei (0.1 of the coin) is called out. */
 const HIGH_FEE = 10n ** 17n
@@ -77,6 +76,21 @@ function transactionReading (tx: EthTransaction, context: EthDecoderContext): Et
   }
 }
 
+/** A message of text, drawn whole: what is signed is what is shown. */
+function textReading (text: string, bytes: number): EthReading {
+  const clipped = clip(text, MAX_DRAWN, true)
+  const rows: FactRow[] = [{ label: 'Message', value: `"${clipped.text}"` }]
+  const drawn = drawnLength(clipped.text)
+  const long = drawn > LONG_TEXT
+  if (long) rows.push({ label: 'Length', value: `${bytes.toString()} bytes` })
+  const warnings = clipped.cut ? [WARN_TOO_LONG] : long ? [`The message is ${drawn.toString()} characters: read it to the end`] : []
+  return {
+    kind: 'message', headline: 'Sign a message', rows, warnings,
+    ...(clipped.cut ? { severe: true as const } : {}),
+    ...(long ? { longText: true as const, maxLine: MAX_SIGN_IN_LINE } : {})
+  }
+}
+
 function messageReading (message: Uint8Array): EthReading | null {
   if (message.length > MAX_MESSAGE_BYTES) return null
   let text: string | null = null
@@ -88,10 +102,7 @@ function messageReading (message: Uint8Array): EthReading | null {
   if (text !== null && !UNREADABLE_CONTROL.test(text.replaceAll('\n', '').replaceAll('\r', '').replaceAll('\t', ''))) {
     const signIn = parseSignIn(text)
     if (signIn !== null) return signInReading(signIn)
-    const clipped = clip(text, MAX_TEXT_SHOWN, true)
-    const rows: FactRow[] = [{ label: 'Message', value: `"${clipped.text}"` }]
-    if (clipped.cut) rows.push({ label: 'Length', value: `${message.length.toString()} bytes` })
-    return { kind: 'message', headline: 'Sign a message', rows, warnings: [] }
+    return textReading(text, message.length)
   }
   const shown = Array.from(message.subarray(0, MAX_BYTES_SHOWN), (byte) => byte.toString(16).padStart(2, '0')).join('')
   return {

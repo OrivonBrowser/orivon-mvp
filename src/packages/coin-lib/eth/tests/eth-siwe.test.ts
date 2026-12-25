@@ -101,30 +101,30 @@ describe('a statement longer than a person reads at a glance', () => {
   it('is left alone up to the limit and named, with its length and the rating that asks for two presses, past it', () => {
     const at = readingOf({ statement: 'a'.repeat(LONG_STATEMENT) })
     expect(at.warnings).toEqual([])
-    expect(at.longStatement).toBeUndefined()
+    expect(at.longText).toBeUndefined()
     const past = readingOf({ statement: 'a'.repeat(LONG_STATEMENT + 1) })
     expect(past.warnings).toEqual([lengthWarning(LONG_STATEMENT + 1)])
-    expect(past.longStatement).toBe(true)
+    expect(past.longText).toBe(true)
     expect(past.severe).toBeUndefined()
   })
 
   it('counts the characters that are drawn: a character spelled out takes the characters of its spelling', () => {
     const tabs = Math.floor(LONG_STATEMENT / 5)
-    expect(readingOf({ statement: '\t'.repeat(tabs) }).longStatement).toBeUndefined()
+    expect(readingOf({ statement: '\t'.repeat(tabs) }).longText).toBeUndefined()
     const reading = readingOf({ statement: '\t'.repeat(tabs + 1) })
-    expect(reading.longStatement).toBe(true)
+    expect(reading.longText).toBe(true)
     expect(reading.warnings).toEqual([lengthWarning(5 * (tabs + 1))])
   })
 
   it('counts a run of white space as the one space the sheet draws', () => {
     const reading = readingOf({ statement: `I accept.${' '.repeat(2000)}Thanks.` })
-    expect(reading.longStatement).toBeUndefined()
+    expect(reading.longText).toBeUndefined()
     expect(reading.warnings).toEqual([])
   })
 
   it('counts a run of combining marks as the three the sheet draws', () => {
     const reading = readingOf({ statement: `Sign in to the shop.${'\u0301'.repeat(600)}` })
-    expect(reading.longStatement).toBeUndefined()
+    expect(reading.longText).toBeUndefined()
     expect(reading.warnings).toEqual([])
   })
 
@@ -137,7 +137,7 @@ describe('a statement longer than a person reads at a glance', () => {
       expect(value).not.toContain(blank)
       expect(value.endsWith('full control of this account."')).toBe(true)
       const reading = readingOf({ statement })
-      expect(reading.longStatement, `U+${(blank.codePointAt(0) ?? 0).toString(16)}`).toBe(true)
+      expect(reading.longText, `U+${(blank.codePointAt(0) ?? 0).toString(16)}`).toBe(true)
       expect(reading.warnings[0]).toMatch(/^The statement is \d+ characters: read it to the end$/)
     }
   })

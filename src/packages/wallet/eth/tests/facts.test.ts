@@ -84,3 +84,21 @@ describe('a permit for several tokens', () => {
     expect(screenEth('eth-typed-data', payload, undefined)?.risk).toBe('severe')
   })
 })
+
+describe('a long message', () => {
+  const long = `${'I accept the terms. '.repeat(40)}And I give the site my funds.`
+  const sent = ethPayload('eth-personal-message', new TextEncoder().encode(long))
+
+  it('is shown whole, with a caution to read it to the end, and is rated High', () => {
+    const facts = ethFacts(sent)
+    expect(facts?.rows.find((row) => row.label === 'Message')?.value).toBe(`"${long}"`)
+    expect(facts?.chips.map((chip) => chip.text)).toContain(`The message is ${long.length.toString()} characters: read it to the end`)
+    expect(screenEth('eth-personal-message', sent, undefined)?.risk).toBe('high')
+  })
+
+  it('leaves a short message as it was: Medium, with no caution', () => {
+    const short = ethPayload('eth-personal-message', new TextEncoder().encode('Hello'))
+    expect(ethFacts(short)?.chips).toEqual([])
+    expect(screenEth('eth-personal-message', short, undefined)?.risk).toBe('medium')
+  })
+})

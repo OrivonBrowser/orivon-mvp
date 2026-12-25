@@ -32,8 +32,8 @@ export interface EthReading extends Facts {
   readonly unlimited?: true
   /** True when the request does something the browser cannot name in full or hands out power it did not mean to: rated at the top whatever its kind. */
   readonly severe?: true
-  /** True when a sign-in's statement is longer than a person reads at a glance (`LONG_STATEMENT` drawn characters): rated High, with a chip that names its length. */
-  readonly longStatement?: true
+  /** True when a sign-in's statement or a message is longer than a person reads at a glance (`LONG_TEXT` drawn characters): rated High, with a chip that names its length. */
+  readonly longText?: true
   /** Set on a call to a contract none of Orivon's own readers claimed, with the data it carries and the coin it sends: the one kind of reading a Web3 Score provider's explanation of a function may be applied to. */
   readonly unclaimed?: { readonly data: Uint8Array, readonly value: bigint }
   /** The domain a sign-in message names, as the message writes it. */
@@ -66,6 +66,12 @@ export const MAX_DRAWN = MAX_MESSAGE_BYTES * 5
 export const MAX_SIGN_IN_LINE = MAX_DRAWN + 10_000
 
 const SEPARATOR = ' | '
+
+/** A statement or message longer than this many drawn characters is more than a person reads at a glance: the sheet says how long it is and the request is rated High. */
+export const LONG_TEXT = 500
+
+/** How many characters the sheet draws of `text`: a run of white space is one space, and a stack of marks past three is three. */
+export const drawnLength = (text: string): number => [...text.replace(/(\p{M}{3})\p{M}+/gu, '$1').replace(/\s+/gu, ' ').trim()].length
 
 /** `text` with every character that draws as nothing or as a blank spelled out as \u{...}, so it shows as what it is. */
 export const visible = spellHidden
