@@ -115,7 +115,11 @@ export function createDatagramRelay (options: DatagramRelayOptions): DatagramRel
     cleanup()
   }
 
-  port.onClose(() => { stop() })
+  // The handle too: it holds the socket slot and the bound port.
+  port.onClose(() => {
+    stop()
+    socket.close().catch((error: unknown) => { console.error('[broker] releasing a udp socket whose port closed failed', error) })
+  })
 
   // UNCONDITIONAL, unlike ./socket.ts's, and that asymmetry is the point
   // rather than an oversight: the TCP relay must not act at unlink on a

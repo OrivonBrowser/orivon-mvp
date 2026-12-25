@@ -181,12 +181,15 @@ export function createSocketRelay (options: SocketRelayOptions): SocketRelay {
   }
 
   // A renderer navigating away or explicitly closing its side of the port
-  // triggers this without ever calling net.close. socket.closed settling is
-  // otherwise the only release trigger, and it never happens on its own for
-  // an idle, healthy, established socket -- without this, an abandoned
-  // renderer's registry slot, pump reader and sink heartbeat timer would
-  // all live for the process's lifetime (T11b).
-  port.onClose(() => { stop() })
+  // triggers this without ever calling net.close. socket.closed never settles
+  // on its own for an idle, healthy, established socket, so the handle is
+  // released here, with its socket slot (T11b). Releasing is a graceful close:
+  // the reader is cancelled only once that settles, since cancelling destroys
+  // the socket with whatever is still queued to be written.
+  port.onClose(() => {
+    cleanup()
+    socket.close().catch((error: unknown) => { console.error('[broker] releasing a socket whose port closed failed', error) })
+  })
 
   // Teardown ahead of `socket.closed`, but ONLY for a reason that destroys the
   // socket anyway. HandleTable unlinks a handle synchronously and only then
