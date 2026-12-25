@@ -225,6 +225,8 @@ export interface TabShell {
   coveredByIntro?: () => boolean
   /** Says a local file was not opened (`TabOpener.openLocalFile`). Absent in tests. */
   localFilesRefused?: () => void
+  /** Tells the person a posted form stayed behind when its tab moved to another session. Absent in tests. */
+  formNotSent?: () => void
 }
 
 /** The view behind two panes: the divider, and the place a dragged tab would go. */
@@ -243,6 +245,8 @@ export interface SplitBackdrop {
  * `openTab` and `adoptPopup` the two ways a page opens a tab -- all
  * deliberately narrower than the methods behind them. */
 export interface TabViewHost {
+  /** Says a posted form was not carried to the tab's new session. Absent without a window around the tabs. */
+  readonly formNotSent?: () => void
   readonly preloadPath: string
   readonly broker: Broker | undefined
   /** Tells "still showing the dashboard" from "navigated away", in `wireView`'s did-navigate. Never enough to decide that a tab IS the dashboard: `TabRecord.isDashboardTab` owns that, and only a view made for the dashboard can hold it. */

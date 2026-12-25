@@ -131,7 +131,8 @@ export class TabManager {
       isClosing: () => this.disposed,
       devtools: shell?.devtools,
       services: shell?.services,
-      runCommand: (id) => { shell?.runCommand?.(id) }
+      runCommand: (id) => { shell?.runCommand?.(id) },
+      formNotSent: () => { shell?.formNotSent?.() }
     }
     this.opener = new TabOpener({
       add: (id, record) => { this.add(id, record) },

@@ -216,6 +216,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     runCommand: (id) => { services.commands.run(id, entry) },
     coveredByIntro: () => introCovers(win),
     localFilesRefused: () => { showToast(entry, 'localFilesUnsafe') },
+    formNotSent: () => { showToast(entry, 'formNotSent') },
     focusChrome: () => { if (!chrome.webContents.isDestroyed() && !chrome.webContents.isFocused()) chrome.webContents.focus() }
   })
   if (tabs instanceof PageWindowTabs) {

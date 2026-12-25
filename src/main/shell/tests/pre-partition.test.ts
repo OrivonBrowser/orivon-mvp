@@ -17,8 +17,7 @@ const referrerOfInitiator = vi.fn((..._args: unknown[]): { url: string, policy: 
 const startedWithoutBody = vi.fn((..._args: unknown[]) => false)
 const submitsForm = vi.fn((..._args: unknown[]) => false)
 vi.mock('../initiator-referrer.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../initiator-referrer.js')>(), referrerOfInitiator, startedWithoutBody, submitsForm }))
-const showToast = vi.fn()
-vi.mock('../../page-tools/toast.js', () => ({ showToast }))
+const formNotSent = vi.fn()
 const runsAsWebsite = vi.fn((_origin: string) => true)
 vi.mock('../app-session.js', () => ({ runsAsWebsite }))
 
@@ -39,7 +38,7 @@ function rig (record: Record<string, unknown> = {}) {
   return { fire, tab, hide: () => { on = false } }
 }
 
-beforeEach(() => { showToast.mockReset(); submitsForm.mockReset().mockReturnValue(false); setSiteRoutes(undefined); referrerOfInitiator.mockReset().mockReturnValue(undefined); repartitionView.mockReset(); partitionChanged.mockReset(); partitionAfterFileBlock.mockReset(); appTabFlagGained.mockReset().mockReturnValue(false); startedWithoutBody.mockReset().mockReturnValue(false); runsAsWebsite.mockReset().mockReturnValue(true); isNavigationHeld.mockReset().mockReturnValue(false) })
+beforeEach(() => { formNotSent.mockReset(); submitsForm.mockReset().mockReturnValue(false); setSiteRoutes(undefined); referrerOfInitiator.mockReset().mockReturnValue(undefined); repartitionView.mockReset(); partitionChanged.mockReset(); partitionAfterFileBlock.mockReset(); appTabFlagGained.mockReset().mockReturnValue(false); startedWithoutBody.mockReset().mockReturnValue(false); runsAsWebsite.mockReset().mockReturnValue(true); isNavigationHeld.mockReset().mockReturnValue(false) })
 
 describe('repartitionBeforeCommit', () => {
   it.each(['will-navigate', 'will-redirect'] as const)('stops a main-frame %s into a cache-served partition and loads it there', async (name) => {
@@ -308,13 +307,12 @@ describe('repartitionOnFileBlock', () => {
 })
 
 describe('a posted form that cannot go with the tab to its new session', () => {
-  const window = {}
-  const posted = (): ReturnType<typeof rig> => { submitsForm.mockReturnValue(true); return rig({ host: { broker: undefined, window } }) }
+  const posted = (): ReturnType<typeof rig> => { submitsForm.mockReturnValue(true); return rig({ host: { broker: undefined, formNotSent } }) }
 
   it.each([['into another session', 'persist:app-1'], ['back to the shared one', undefined]])('is said to the person, on a move %s', (_name, to) => {
     partitionChanged.mockReturnValue({ to })
     posted().fire('will-navigate')
-    expect(showToast).toHaveBeenCalledExactlyOnceWith(window, 'formNotSent')
+    expect(formNotSent).toHaveBeenCalledOnce()
   })
 
   it('is not said of a form that stays in its session, a plain link, or a redirect', () => {
@@ -323,7 +321,7 @@ describe('a posted form that cannot go with the tab to its new session', () => {
     partitionChanged.mockReturnValue({ to: 'persist:app-1' })
     posted().fire('will-redirect')
     submitsForm.mockReturnValue(false)
-    rig({ host: { broker: undefined, window } }).fire('will-navigate')
-    expect(showToast).not.toHaveBeenCalled()
+    rig({ host: { broker: undefined, formNotSent } }).fire('will-navigate')
+    expect(formNotSent).not.toHaveBeenCalled()
   })
 })

@@ -10,8 +10,8 @@ type Details = Parameters<ReturnType<typeof windowOpenHandler>>[0]
 const SITE = { url: 'https://news.example/story', partition: undefined }
 const APP_PARTITION = 'persist:app'
 
-function details (url: string, more: Partial<Details> = {}): Details {
-  return { url, frameName: '', features: '', disposition: 'foreground-tab', referrer: { url: '', policy: 'default' }, ...more }
+function details (url: string, more: { [K in keyof Details]?: Details[K] | undefined } = {}): Details {
+  return { url, frameName: '', features: '', disposition: 'foreground-tab', referrer: { url: '', policy: 'default' }, ...more } as Details
 }
 
 const body = (...types: Array<'rawData' | 'file'>): Details['postBody'] => ({
