@@ -34,7 +34,7 @@ import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD, askServersForFeeHistory, askSe
 import { SEND_METHOD, createSingleSend } from './single-send.js'
 import { serverReads } from './server-reads.js'
 import { checkpointReporter } from './checkpoint-report.js'
-import { hasStoppedFollowing } from './stopped-following.js'
+import { hasOutlivedItsRoot, hasStoppedFollowing } from './stopped-following.js'
 import { outcomeOf, ServerTally } from './server-tally.js'
 import type { ServerOutcome, ServerRole } from './server-tally.js'
 import { BLOCK_ROOT_PATTERN } from './protocol.js'
@@ -237,6 +237,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
    * silently downgrading on every blip. */
   const refreshHead = async (client: Helios): Promise<void> => {
     const head = await client.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }) as { number?: unknown, timestamp?: unknown } | null
+    if (client !== helios) throw new Error('the light client was replaced')
     if (typeof head?.number !== 'string' || typeof head.timestamp !== 'string') throw new Error('the light client has no verified block')
     lastHeadReadAt = Date.now()
     headReadTick = performance.now()
@@ -253,29 +254,20 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
    * is soon (REFRESH_RETRY_MS) after a FAILED attempt, not stuck on the
    * ordinary REFRESH_MS cadence, so a transient blip clears well within
    * HEAD_GRACE_MS instead of waiting out the full minute. `delayMs` is
-   * passed explicitly by whichever branch below just ran, rather than
-   * re-derived from `state` -- `state` deliberately stays `synced` for a
-   * failure still inside its grace window (below), so reading it back here
-   * would wrongly schedule the NEXT retry a full minute out too, defeating
-   * the fast-retry this function exists to give. */
+   * passed, never re-derived from `state`, which deliberately stays
+   * `synced` for a failure still inside its grace window (below). */
   const scheduleRefresh = (client: Helios, delayMs: number): void => {
     if (stopped) return
     const timer = setTimeout(() => {
-      if (stopped) return
+      if (stopped || replacedAsOutlived()) return
       recheckClock().then(async () => { await refreshHead(client) }).then(
         () => { scheduleRefresh(client, REFRESH_MS) },
         (error: unknown) => {
+          if (client !== helios) return
           console.error('[verifier] light client refresh failed:', clean(message(error)))
           consecutiveFailures++
-          // Still synced, without touching `state`, while the last proven
-          // head is within its grace window AND this is the first failure
-          // since the last success -- one bad RPC call must not fail every
-          // `.eth` mount for up to a minute when the head this process
-          // already proved is still fresh enough to answer with, but two in
-          // a row (still well inside the grace window) reads as something
-          // more than a single blip, and downgrades early rather than
-          // waiting out the rest of the window on a client that may have
-          // genuinely stopped syncing.
+          // Still synced while the last proven head is within its grace window AND this is the first failure since the last success: one bad RPC call must not
+          // fail every `.eth` mount for up to a minute, but two in a row read as more than a blip, on a client that may have genuinely stopped syncing.
           const insideGrace = lastHeadReadAt !== undefined && Date.now() - lastHeadReadAt <= HEAD_GRACE_MS
           if (!(insideGrace && consecutiveFailures < 2) && state.state === 'synced') {
             // A stall while a lead is lent may be the lead's fault, and a head that looks too old may be a clock that has drifted ahead.
@@ -290,12 +282,8 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     // The client runs in a page too (the Helios package), where a timer is a number with no unref: it is asked for only where the timer has one.
     timer.unref?.()
     refreshTimer = timer
-    // A checkpoint is asked for on the ordinary REFRESH_MS cadence only,
-    // never on a fast retry: it is a bonus the shell persists for next
-    // launch, not something worth re-asking for every REFRESH_RETRY_MS
-    // during an outage, which would otherwise hit the endpoint up to 12x
-    // more often than intended for as long as the outage lasts. Its own
-    // failure is logged and never delays or cancels the next head refresh.
+    // A checkpoint is asked for on the ordinary REFRESH_MS cadence only, never on a fast retry: it is a bonus kept for the next launch, not worth asking for every
+    // REFRESH_RETRY_MS of an outage. Its own failure is logged and never delays or cancels the next head refresh.
     if (delayMs === REFRESH_MS) reportCheckpoint(client).catch((error: unknown) => { console.error('[verifier] light client checkpoint read failed:', clean(message(error))) })
   }
 
@@ -348,11 +336,20 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const replace = (client: Helios): void => {
     if (stopped) return
     console.error(`[verifier] the light client of ${chain.name} has not followed the chain for a while; it is started again`)
+    clearTimeout(refreshTimer)
     helios = undefined
+    lastHeadReadAt = undefined
     consecutiveFailures = 0
     pinned.forget()
     void client.destroy().catch(() => {})
     void run(0)
+  }
+
+  /** Replaces the client after a gap its root does not outlive, whichever comes first after it: a refresh or a read. */
+  const replacedAsOutlived = (): boolean => {
+    if (helios === undefined || !hasOutlivedItsRoot(lastHeadReadAt, chain)) return false
+    replace(helios)
+    return true
   }
 
   const run = async (attempt: number): Promise<void> => {
@@ -467,6 +464,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
         if (stopped) throw new ResolutionError('unavailable', 'the light client has stopped')
         begin()
         retryNow()
+        replacedAsOutlived()
         if ((state.state === 'starting' || state.state === 'syncing') && !reach.allCut()) {
           args.report?.(syncWords(state.state))
           let wake: () => void = () => {}
