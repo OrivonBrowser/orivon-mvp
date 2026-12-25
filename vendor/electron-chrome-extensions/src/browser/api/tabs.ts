@@ -278,7 +278,13 @@ export class TabsAPI {
 
   private async create(event: ExtensionEvent, details: chrome.tabs.CreateProperties = {}) {
     const url = details.url ? validateExtensionUrl(details.url, event.extension) : undefined
-    const tab = await this.ctx.store.createTab({ ...details, url })
+    // Orivon patch (UPSTREAM.md patch 91): the constant for "current" is no window the host knows.
+    let { windowId } = details
+    if (windowId === TabsAPI.WINDOW_ID_CURRENT) {
+      const own = this.currentWindowId(event)
+      windowId = own !== undefined && this.ctx.store.getWindowById(own) ? own : undefined
+    }
+    const tab = await this.ctx.store.createTab({ ...details, windowId, url })
     const tabDetails = this.getTabDetails(tab)
     if (details.active) {
       queueMicrotask(() => this.onActivated(tab.id))
@@ -409,7 +415,11 @@ export class TabsAPI {
       const { navigateTab } = this.ctx.store.impl
       try {
         if (typeof navigateTab === 'function') await navigateTab(tab, url)
-        else await tab.loadURL(url)
+        else {
+          tab.loadURL(url).catch((error: unknown) => {
+            console.error('[extensions] tabs.update could not load the page:', (error as { code?: string }).code)
+          })
+        }
       } catch (error) {
         // Orivon patch: Chrome answers tabs.update whatever becomes of the load, and Electron's error text quotes the
         // address that failed or took its place, which this caller may have no right to see.

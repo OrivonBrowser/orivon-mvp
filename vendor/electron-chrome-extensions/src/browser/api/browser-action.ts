@@ -171,6 +171,9 @@ export class BrowserActionAPI {
 
   private observers: Set<Electron.WebContents> = new Set()
   private queuedUpdate: boolean = false
+  // Orivon patch (UPSTREAM.md patch 93): the tab values whose badge text the host set, and the tabs already watched.
+  private hostTexts = new WeakSet<ExtensionAction>()
+  private watchedTabs = new WeakSet<Electron.WebContents>()
 
   constructor(private ctx: ExtensionContext) {
     const handle = this.ctx.router.apiHandler()
@@ -217,6 +220,7 @@ export class BrowserActionAPI {
       if (tabId) {
         const tabAction = action.tabs[tabId] || (action.tabs[tabId] = {})
         Object.assign(tabAction, valueObj)
+        if (propName === 'text') this.hostTexts.delete(tabAction)
       } else {
         Object.assign(action, valueObj)
       }
@@ -286,6 +290,13 @@ export class BrowserActionAPI {
 
     this.ctx.store.on('active-tab-changed', () => {
       this.onUpdate()
+    })
+
+    // Orivon patch (UPSTREAM.md patch 93): what was set for one tab was about the document it held.
+    this.ctx.store.on('tab-added', (tab: Electron.WebContents) => {
+      if (this.watchedTabs.has(tab)) return
+      this.watchedTabs.add(tab)
+      tab.on('did-navigate', () => { this.clearTabValues(tab.id) })
     })
 
     // Clear out tab details when removed
@@ -409,6 +420,23 @@ export class BrowserActionAPI {
     const action = this.getAction(extensionId)
     const tabAction = action.tabs[tabId] || (action.tabs[tabId] = {})
     tabAction.text = text
+    this.hostTexts.add(tabAction)
+    this.onUpdate()
+  }
+
+  // Orivon patch (UPSTREAM.md patch 93): the host's own badge text stays: it follows the new document's requests,
+  // which start before the document commits.
+  private clearTabValues(tabId: number): void {
+    for (const [, action] of this.actionMap) {
+      const held = action.tabs[tabId]
+      if (!held) continue
+      delete action.tabs[tabId]
+      if (this.hostTexts.has(held) && held.text !== undefined) {
+        const kept: ExtensionAction = { text: held.text }
+        this.hostTexts.add(kept)
+        action.tabs[tabId] = kept
+      }
+    }
     this.onUpdate()
   }
 

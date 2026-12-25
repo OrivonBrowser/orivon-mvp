@@ -152,6 +152,12 @@
 15. **The icon is read from the store's own hosts only.** `src/browser/api.ts`: an `iconUrl` that is
     not `data:`, or https on the store or Google's picture hosts, is refused, and the read follows no
     redirect. Reason: the page names the address and it is read before the person is asked.
+16. **A removal that did not happen is not announced.** `src/browser/types.ts`, `installer.ts` and `api.ts`:
+    the host's `uninstall` answers whether it removed anything, and only then is `onUninstalled` sent and
+    success answered. Reason: the person can cancel Orivon's question.
+17. **A failed update check is reported as failed.** `src/browser/updater.ts`: an HTTP error, an answer that is
+    not the expected one, and an `error-` status for one extension reach `onUpdateCheck` as `error`. Reason: they
+    were recorded as up to date.
 
 Nothing else changed; upstream code is not reformatted.
 

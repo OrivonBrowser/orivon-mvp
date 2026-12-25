@@ -9,6 +9,7 @@ import AdmZip from 'adm-zip'
 import { cpSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep as pathSep } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { parseManifestJson } from './manifest-json.js'
 
 /** Generous for any real extension, bounded so a zip bomb's entry count or
  * uncompressed size is refused before a single byte of it is written. */
@@ -185,8 +186,7 @@ export function peekManifest (archive: Buffer): Record<string, unknown> {
   if (size > 0 && (compressedSize <= 0 || size / compressedSize > MAX_ENTRY_RATIO)) {
     throw new Error("archive's manifest.json declares a compression ratio no archive can reach")
   }
-  const parsed: unknown = JSON.parse(entry.getData().toString('utf8'))
-  return readManifestObject(parsed, 'archive')
+  return readManifestObject(parseManifestJson(entry.getData().toString('utf8'), "archive's manifest.json"), 'archive')
 }
 
 const LOCALE_MESSAGES = /^_locales\/[^/]+\/messages\.json$/
@@ -198,7 +198,7 @@ export function peekLocaleCatalogs (archive: Buffer): ReadonlyArray<ReadonlyMap<
     const { size, compressedSize } = entry.header
     if (!LOCALE_MESSAGES.test(entry.entryName) || size > MAX_MANIFEST_BYTES || size / Math.max(compressedSize, 1) > MAX_ENTRY_RATIO) continue
     try {
-      const parsed = readManifestObject(JSON.parse(entry.getData().toString('utf8')), entry.entryName)
+      const parsed = readManifestObject(parseManifestJson(entry.getData().toString('utf8'), entry.entryName), entry.entryName)
       catalogs.push(new Map(Object.entries(parsed).flatMap(([key, value]) => {
         const message = (value as { message?: unknown } | null)?.message
         return typeof message === 'string' ? [[key.toLowerCase(), message] as const] : []

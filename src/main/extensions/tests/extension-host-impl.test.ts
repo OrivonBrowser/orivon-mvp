@@ -68,6 +68,16 @@ describe('buildHostImpl: pages the extension opens count as its own', () => {
   })
 })
 
+describe('buildHostImpl: tabs.update', () => {
+  it('answers once the load has started, whether it then finishes, hangs or fails', async () => {
+    const host = buildHostImpl(() => undefined)
+    for (const loadURL of [vi.fn(async () => await new Promise<void>(() => {})), vi.fn(async () => { throw new Error('ERR_ABORTED') })]) {
+      await host.navigateTab?.({ on: vi.fn(), loadURL } as unknown as WebContents, 'https://example.com/')
+      expect(loadURL).toHaveBeenCalledWith('https://example.com/')
+    }
+  })
+})
+
 describe('buildHostImpl: windowOf', () => {
   it('names the window whose chrome view is the page asked about', () => {
     const chromeA = {}

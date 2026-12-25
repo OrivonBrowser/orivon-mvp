@@ -9,6 +9,7 @@ import type { ExtensionManifestFacts } from '../../broker/policy/extension-manif
 import { iconMimeType, pickIconPath, resolveLocaleMessage } from './extensions-view.js'
 import type { ExtensionFacts } from './extensions-view.js'
 import type { InstalledExtension } from './registry.js'
+import { parseManifestJson } from './manifest-json.js'
 
 const MAX_ICON_SIZE = 48
 // Every listing reads these into the main process and sends them on, so a package's oversized file is not shown.
@@ -37,7 +38,7 @@ export async function readLocaleCatalog (root: string, defaultLocale: string | u
   if (bytes === null) return undefined
   let parsed: unknown
   try {
-    parsed = JSON.parse(bytes.toString('utf8'))
+    parsed = parseManifestJson(bytes.toString('utf8'), 'messages.json')
   } catch {
     return undefined
   }

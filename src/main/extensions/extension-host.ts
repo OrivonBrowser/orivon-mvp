@@ -386,8 +386,9 @@ export function attachExtensionShell (ctx: SubsystemContext, services: ShellServ
       openedInProfile(wc)
       // The library takes a tab it is handed to be the one in front when its instance has none in the window. A tab opened behind
       // one of another session (or behind a page the library does not track) must not be that: the instance has no tab in front.
-      const front = bridge?.services.windows.findTab(wc)?.window.tabs.activeWebContents()
-      if (front !== undefined && front !== wc && hostForSession(front.session) !== host) host.clearActiveTab(win)
+      // Asked of the window, not of the tab: a tab is announced before it is among its window's tabs.
+      const front = bridge?.services.windows.all().find((candidate) => candidate.window === win)?.tabs.activeWebContents()
+      if (front !== undefined && front !== wc && (!trackedTabs.has(front) || hostForSession(front.session) !== host)) host.clearActiveTab(win)
     },
     tabActivated: (wc) => {
       const found = bridge?.services.windows.findTab(wc)

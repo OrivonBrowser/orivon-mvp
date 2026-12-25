@@ -60,3 +60,38 @@ describe('chrome.action details', () => {
     expect(() => api().call(name, details)).toThrow(/type/)
   })
 })
+
+describe('a tab that goes to another document', () => {
+  function watched () {
+    const handlers = new Map<string, (event: unknown, details: unknown) => unknown>()
+    const added: Array<(tab: unknown) => void> = []
+    const made = new BrowserActionAPI({
+      router: { apiHandler: () => (name: string, handler: (event: unknown, details: unknown) => unknown) => { handlers.set(name, handler) } },
+      session: { extensions: { on: vi.fn(), getExtension: () => undefined } },
+      store: { on: (name: string, fn: (tab: unknown) => void) => { if (name === 'tab-added') added.push(fn) } }
+    } as never)
+    let navigate = (): void => {}
+    for (const fn of added) fn({ id: 7, on: (name: string, listener: () => void) => { if (name === 'did-navigate') navigate = listener } })
+    const call = (name: string, details: unknown): unknown => handlers.get(`browserAction.${name}`)!({ extension: EXTENSION }, details)
+    return { made, call, navigate: () => { navigate() } }
+  }
+
+  it('drops what the extension set for that tab, and keeps what it set for every tab', () => {
+    const action = watched()
+    action.call('setTitle', { title: 'every tab' })
+    action.call('setTitle', { tabId: 7, title: 'this page' })
+    action.call('setBadgeText', { tabId: 7, text: '3' })
+    action.call('setTitle', { tabId: 8, title: 'another tab' })
+    action.navigate()
+    expect(action.call('getTitle', { tabId: 7 })).toBe('every tab')
+    expect(action.call('getBadgeText', { tabId: 7 })).toBeUndefined()
+    expect(action.call('getTitle', { tabId: 8 })).toBe('another tab')
+  })
+
+  it('keeps a badge the browser set, which counts the new page\'s own requests', () => {
+    const action = watched()
+    action.made.setBadgeTextFromMain(EXTENSION.id, 7, '1')
+    action.navigate()
+    expect(action.call('getBadgeText', { tabId: 7 })).toBe('1')
+  })
+})

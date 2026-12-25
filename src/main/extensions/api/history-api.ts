@@ -2,6 +2,7 @@
 // event, and an extension may add or delete any, whatever permissions the page's site holds.
 // When "Remember history" is off, `addUrl` does nothing (the service refuses a visit) and resolves.
 import { sanitizeDirectUrl } from '../../browsing/omnibox.js'
+import { historyAddress } from '../../history/attach-history.js'
 import type { HistoryEntry } from '../../history/history-store.js'
 import type { ShellServices } from '../../shell/shell-services.js'
 import type { ExtensionApiContext, ExtensionApiModule } from './api-types.js'
@@ -49,8 +50,12 @@ function* pagesIn (history: HistoryLike, text: string, from: number, to: number)
   }
 }
 
+/** The page kept for a checked address: under the form the person sees, which is what a visit is recorded as, or as given. */
 function findByUrl (history: HistoryLike, url: string): HistoryEntry | undefined {
-  return history.list({ search: url, limit: PAGE }).find((entry) => entry.url === url)
+  for (const address of new Set([historyAddress(url) ?? url, url])) {
+    for (const entry of pagesIn(history, address, 0, Number.MAX_SAFE_INTEGER)) if (entry.url === address) return entry
+  }
+  return undefined
 }
 
 function search (history: HistoryLike, query: unknown, now: number): HistoryItem[] {
@@ -109,7 +114,7 @@ export function installHistory (ctx: ExtensionApiContext, now: () => number = Da
   ctx.handle('history.addUrl', (_event, details) => {
     const url = addressArg(details)
     const title = (details as { title?: unknown }).title
-    historyOf(ctx).visit(url, typeof title === 'string' ? title.slice(0, 512) : '')
+    historyOf(ctx).visit(historyAddress(url) ?? url, typeof title === 'string' ? title.slice(0, 512) : '')
   })
   ctx.handle('history.deleteUrl', (_event, details) => {
     const history = historyOf(ctx)

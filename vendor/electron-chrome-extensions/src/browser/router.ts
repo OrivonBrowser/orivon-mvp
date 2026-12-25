@@ -155,11 +155,13 @@ export function isSandboxPageUrl (
   } catch {
     return false
   }
-  const pathname = decodedPathname.replace(/^[/\\]+/, '')
+  // Orivon patch (UPSTREAM.md patch 92): a file system reads a run of separators as one, anywhere in the path.
+  const oneSeparator = (path: string): string => path.replace(/[/\\]+/g, '/').replace(/^\//, '')
+  const pathname = oneSeparator(decodedPathname)
   const caseInsensitive = platform === 'win32' || platform === 'darwin'
   const matchPathname = caseInsensitive ? pathname.toLowerCase() : pathname
   return pages.some((page) => {
-    const pattern = page.replace(/^[/\\]+/, '')
+    const pattern = oneSeparator(page)
     const matchPattern = caseInsensitive ? pattern.toLowerCase() : pattern
     return matchesGlob(matchPattern, matchPathname)
   })

@@ -25,7 +25,8 @@ export async function deleteExtensionData (ctx: InstallContext, id: string, inst
       if (loaded) await ctx.clearExtensionStorage?.(id, target)
       else emptied = await clearThroughStandIn(ctx, target, id, installedPath)
     } catch {
-      // No chrome.storage to empty: the extension holds no `storage` permission, or its page would not open.
+      // No chrome.storage to empty (no `storage` permission), or its page would not open or finish: the files go below.
+      emptied = false
     }
     try {
       await target.clearStorageData({ origin })

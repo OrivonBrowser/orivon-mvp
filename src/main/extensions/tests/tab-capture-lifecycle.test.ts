@@ -209,6 +209,26 @@ describe('TabCaptureAPI: consumption/release tracked per (extension, target tab)
   })
 })
 
+describe('TabCaptureAPI: an ended capture takes its release timer with it', () => {
+  it('leaves a new capture of the same tab its own ten seconds', async () => {
+    setTabCaptureConsumedCheck(() => false)
+    const { session } = fakeSession()
+    const tab = new FakeWebContents(1, HTTP_URL, session)
+    const consumer = new FakeWebContents(2, 'chrome-extension://ext-a/offscreen.html', session)
+    const api = new TabCaptureAPI(fakeCtx(session, new Map([[1, tab]])), fakeOffscreen(consumer))
+    const capture = async (): Promise<unknown> => await (api as any).getMediaStreamId({ extension: { id: EXT_A } }, { targetTabId: 1 })
+
+    await capture()
+    ;(api as any).endCapture(EXT_A, tab, 1)
+    await vi.advanceTimersByTimeAsync(5_000)
+    await capture()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(tab.audioMuted).toBe(true)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(tab.audioMuted).toBe(false)
+  })
+})
+
 describe('TabCaptureAPI: re-checked on the captured tab\'s own navigation', () => {
   it('goes on capturing a tab that navigates to the page of a site that holds Orivon permissions, as to any other website', async () => {
     const { session } = fakeSession()

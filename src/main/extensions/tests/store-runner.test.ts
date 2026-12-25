@@ -139,7 +139,7 @@ describe('buildWebStoreHost().uninstall', () => {
   it('asks for confirmation before removing a store entry, and skips the removal when declined', async () => {
     readRegistry.mockReturnValueOnce([STORE_ENTRY])
     const host = buildWebStoreHost(ctxWith(async () => false))
-    await host.uninstall(STORE_ENTRY.id)
+    expect(await host.uninstall(STORE_ENTRY.id)).toBe(false)
     expect(uninstallMock).not.toHaveBeenCalled()
   })
 
@@ -148,7 +148,7 @@ describe('buildWebStoreHost().uninstall', () => {
     let seenMessage: string | undefined
     let seenAccept: string | undefined
     const host = buildWebStoreHost(ctxWith(async (description) => { seenMessage = description.message; seenAccept = description.accept; return true }))
-    await host.uninstall(STORE_ENTRY.id)
+    expect(await host.uninstall(STORE_ENTRY.id)).toBe(true)
     expect(seenMessage).toBe(`Remove ${STORE_ENTRY.name}?`)
     expect(seenAccept).toBe('Remove')
     expect(uninstallMock).toHaveBeenCalledWith(expect.anything(), STORE_ENTRY.id)

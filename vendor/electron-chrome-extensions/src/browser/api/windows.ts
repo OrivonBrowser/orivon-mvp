@@ -272,6 +272,8 @@ export class WindowsAPI {
   }
 
   onFocusChanged(windowId: number) {
+    const focused = this.ctx.store.getWindowById(windowId)
+    if (focused) this.ctx.store.noteFocus(focused)
     if (this.ctx.store.lastFocusedWindowId === windowId) return
 
     this.ctx.store.lastFocusedWindowId = windowId

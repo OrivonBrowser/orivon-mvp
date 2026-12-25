@@ -48,7 +48,8 @@ asked once through `runtime.takeInstalled`).
 **`side-panel.ts`** defines `chrome.sidePanel` only when the manifest declares the permission, with strict
 calls (a rejection carries main's own message) and the `onOpened` and `onClosed` events. It sends no claim of user
 activation: this entry runs in the extension's own world, where such a claim can be forged, so main decides from the
-input the browser itself saw (`src/main/extensions/side-panel-gesture.ts`).
+input the browser itself saw (`src/main/extensions/side-panel-gesture.ts`). `permissions.ts` does send the claim,
+and main requires that same input besides it before it raises the sheet.
 
 **What an entry may use.** `globalThis.__crx` (`crx.d.ts`): `declares(permission)`, `call(name)`
 for a main-side handler, `event(name)` for an event main routes, and `define(ns, build)`. Whether

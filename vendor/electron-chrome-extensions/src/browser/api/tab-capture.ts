@@ -127,6 +127,7 @@ export class TabCaptureAPI {
   private capturedTabs = new Map<Electron.WebContents, CapturedTabRecord>()
   private extensionCaptures = new Map<string, Set<Electron.WebContents>>()
   private captureRecords = new Map<string, CaptureRecord>()
+  private releaseTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** Consumers whose teardown (`'destroyed'`/`'render-process-gone'`) is
    * already being watched -- idempotent the same way `api/tabs.ts`'s
    * `observeTab` is (UPSTREAM.md patch 29's own doc): a consumer that hosts
@@ -237,9 +238,12 @@ export class TabCaptureAPI {
    * already be destroyed (closed before its own grant was ever redeemed),
    * and reading `.id` from it then would throw. */
   private scheduleUnconsumedRelease (extensionId: string, targetTab: Electron.WebContents, targetTabId: number): void {
-    setTimeout(() => {
+    // Orivon patch (UPSTREAM.md patch 94): the timer is this capture's own, so ending the capture ends it.
+    const key = captureKey(extensionId, targetTabId)
+    clearTimeout(this.releaseTimers.get(key))
+    this.releaseTimers.set(key, setTimeout(() => {
       if (gConsumedCheck?.(extensionId, targetTabId) !== true) this.endCapture(extensionId, targetTab, targetTabId)
-    }, TAB_CAPTURE_SAFETY_NET_MS)
+    }, TAB_CAPTURE_SAFETY_NET_MS))
   }
 
   private async getCapturedTabs (event: ExtensionEvent): Promise<chrome.tabCapture.CaptureInfo[]> {
@@ -384,6 +388,8 @@ export class TabCaptureAPI {
    * would silently drop this exact notification for the one case an
    * extension most needs it: its captured tab closing out from under it. */
   private endCapture (extensionId: string, tab: Electron.WebContents, tabId: number): void {
+    clearTimeout(this.releaseTimers.get(captureKey(extensionId, tabId)))
+    this.releaseTimers.delete(captureKey(extensionId, tabId))
     this.captureRecords.delete(captureKey(extensionId, tabId))
     this.releaseCapture(extensionId, tab)
     this.ctx.router.sendEvent(extensionId, 'tabCapture.onStatusChanged', { tabId, status: 'stopped', fullscreen: false })

@@ -94,7 +94,7 @@ export function buildWebStoreHost (ctx: InstallContext): WebStoreHost {
     },
     uninstall: async (id) => {
       const entry = readRegistry(ctx.userDataPath).find((candidate) => candidate.id === id)
-      if (entry === undefined || entry.source.kind !== 'store') return
+      if (entry === undefined || entry.source.kind !== 'store') return false
       const description: ExtensionInstallDescription = {
         title: 'Remove extension',
         message: `Remove ${entry.name}?`,
@@ -103,8 +103,9 @@ export function buildWebStoreHost (ctx: InstallContext): WebStoreHost {
         accept: 'Remove'
       }
       const confirmed = await ctx.prompt(description)
-      if (!confirmed) return
+      if (!confirmed) return false
       await uninstall(ctx, id)
+      return true
     }
   }
 }

@@ -993,7 +993,8 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     entry is already the one a step back is going to, while the title, the icon and the document a sheet goes into are
     still the page before.
 88. **`tabs.update` answers whatever becomes of the load.** `src/browser/api/tabs.ts`: a load that fails is logged
-    and the tab's details are returned, as Chrome does. Reason: Electron's error text quotes the address that failed
+    and the tab's details are returned, as Chrome does. The load is started and not waited for, so `active` and
+    `muted` apply at once. Reason: Electron's error text quotes the address that failed
     or that took its place, and `tabs.update` needs no permission.
 89. **A listener message whose names are not strings is dropped.** `src/browser/router.ts`: `onAddListener` and
     `onRemoveListener` return before anything reads `extensionId` or `eventName` unless both are strings. Reason:
@@ -1001,6 +1002,18 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     the browser.
 90. **A capture is judged by the document the tab holds.** `src/browser/api/tab-capture.ts`: `getMediaStreamId`
     and the re-check after a navigation read `mainFrame.url`, since `getURL()` can name a page still loading.
+91. **A tab asked for without a window goes to an ordinary one.** `src/browser/store.ts`, `api/windows.ts`,
+    `api/tabs.ts`: `tabs.create` with no `windowId` names the last focused window that is no popup, and none once
+    that window is gone, so the host decides; `WINDOW_ID_CURRENT` is resolved to the caller's window. Reason: the
+    last focused window can be an extension's small popup window or a closed one.
+92. **A doubled separator inside a path names the same sandbox page.** `src/browser/router.ts`:
+    `isSandboxPageUrl` reads every run of `/` and `\` as one, in the address and in the manifest entry. Reason:
+    the file served is the same one.
+93. **A tab's action values end with its document.** `src/browser/api/browser-action.ts`: when a tab commits a
+    new document (not a same-document change), the title, icon, popup, colour and badge an extension set for that
+    tab are dropped, as Chrome drops them. A badge the host itself set (`setBadgeText` from main) stays.
+94. **An ended tab capture takes its timer with it.** `src/browser/api/tab-capture.ts`: the ten-second release of
+    an unused stream id is cancelled when that capture ends. Reason: it ended a newer capture of the same tab.
 
 Nothing else changed; upstream code is not reformatted.
 
