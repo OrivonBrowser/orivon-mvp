@@ -49,9 +49,9 @@ A Permit2 allowance also has its own end date (`expiration`), shown apart from t
 **The sheet is built from the reading, row by row.** `packages/wallet/eth/facts.ts` takes the headline, rows and cautions of the reading itself, never the one-line form, so no row is dropped to fit a length. A list a request can make long is shown whole up to a bound the sheet's 80 rows hold (30 tokens of a permit), and past it the sheet says how many are not shown and the request is rated Severe.
 
 **Unknown is said, not guessed, and what a contract would run is not called unknown.** A call is named when its data holds the selector and one 32-byte word per
-argument of a function in the table. A contract ignores bytes past the arguments, and older token contracts ignore stray bits in an address or a flag, so those
-calls read as what the contract would do, with a caution that says what else is there (a stray bit, which no encoder writes, is rated Severe). Data too short, and
-any other function, reads as "Contract call (unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning. ERC-20 and
+argument of a function in the table. A contract ignores bytes past the arguments, and older token contracts ignore stray bits in an address or a flag and read words
+that are left out as zeros, so those calls read as what the contract would do, with a caution that says what else is there (a stray bit or a word left out, which no
+encoder writes, is rated Severe). Permit2 refuses both, so such a call to it is unknown. A selector alone, and any other function, reads as "Contract call (unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning. ERC-20 and
 ERC-721 share the selectors of `transferFrom` and `approve`, so at a contract the table does not know the one warning says
 the amount is in the smallest unit or, if it is an NFT collection, the number of the token the call moves or hands over (the number is not repeated, so the security rows stay on the line); a `transferFrom` there is rated severe. An approval of a pinned token is rated by its spender alone, as typed data is.
 
