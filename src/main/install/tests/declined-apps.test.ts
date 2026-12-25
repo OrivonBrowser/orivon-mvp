@@ -23,6 +23,16 @@ describe('DeclinedApps', () => {
     expect(first.remove(A)).toBe(false)
   })
 
+  it('forgets every origin at once, across a restart', () => {
+    const path = file()
+    const apps = new DeclinedApps(path)
+    apps.add(A)
+    apps.add(B)
+    expect(apps.clear()).toBe(true)
+    expect(apps.list()).toEqual([])
+    expect(new DeclinedApps(path).list()).toEqual([])
+  })
+
   it('lists origins in order, and keeps none for a private session on disk', () => {
     const priv = new DeclinedApps()
     priv.add(B)

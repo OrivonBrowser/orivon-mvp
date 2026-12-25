@@ -62,7 +62,7 @@ are covered (`../app-setup/block-tabs.ts`) and the storage is kept. While the pi
 `installFromHint` keeps the update, re-consent and rollback paths of an app Orivon already holds. A first visit that began from a page's hint
 (`hint-host.ts`, the `https` apps) runs after the page has loaded, the same way: the page keeps running as the website it is, and Grant all loads the address
 again as the app. A verifier-served origin's visit starts from its first request, in [`../app-setup/`](../app-setup/README.md). A refused origin (`visitKind` `declined`, the record in
-`declined-apps.ts`, written by a Close with every switch off only) is ignored by the hint listener. Nothing is granted before the answer is yes
+`declined-apps.ts`, written by a Close with every switch off only, and forgotten by Ask again, by resetting all site settings and by clearing all history) is ignored by the hint listener. Nothing is granted before the answer is yes
 (`../consent/install-consent-ask.ts`); `revoke-all-grants.ts` takes back what an earlier version left to a blocked origin.
 
 **[`app-install-subsystem.ts`](app-install-subsystem.ts) is the one wiring of

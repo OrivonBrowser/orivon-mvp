@@ -314,6 +314,17 @@ describe('clearing browsing data', () => {
     expect(websites.clearData).not.toHaveBeenCalled()
   })
 
+  it('forgets the closed first-visit questions with all history, and says so when that failed', async () => {
+    const { deps } = setup()
+    const forgetDeclinedApps = vi.fn()
+    await clearBrowsingData({ ...NOTHING, history: 'day' }, { ...deps, forgetDeclinedApps })
+    expect(forgetDeclinedApps).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, { ...deps, forgetDeclinedApps })
+    expect(forgetDeclinedApps).toHaveBeenCalledTimes(1)
+    forgetDeclinedApps.mockImplementation(() => { throw new Error('disk') })
+    expect(await clearBrowsingData({ ...NOTHING, history: 'all' }, { ...deps, forgetDeclinedApps })).toEqual({ ok: false, failed: ['declinedApps'] })
+  })
+
   it('says siteSettings failed when forgetting threw, and still clears the rest', async () => {
     const { deps, siteSettings, zoom } = setup()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
