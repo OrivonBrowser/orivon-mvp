@@ -9,6 +9,7 @@
 import type { Session } from 'electron'
 import type { HistoryService } from '../history/history-service.js'
 import type { ZoomStore } from '../zoom/zoom-store.js'
+import { DATA_WITHOUT_COOKIES, hostsOf, removeCookiesWhere } from './origin-data.js'
 
 export const HISTORY_RANGES = ['none', 'hour', 'day', 'week', 'all'] as const
 export type HistoryRange = (typeof HISTORY_RANGES)[number]
@@ -37,11 +38,11 @@ export interface ClearDeps {
   /** The answers given per site: what a site may use, and what it may show. */
   readonly siteSettings: { readonly resetAll: () => void }
   /** The session ordinary websites run in. */
-  readonly websites: Pick<Session, 'clearData' | 'clearStorageData'>
+  readonly websites: Pick<Session, 'clearData' | 'clearStorageData' | 'cookies'>
   /** The sessions local files run in, the shared one and each recorded file's: their storage and cache go with every website's. */
   readonly localFiles?: () => ReadonlyArray<Pick<Session, 'clearData' | 'clearStorageData'>>
   /** The session of its own each website with a tunnel setting has had: its storage and cache go with every website's. */
-  readonly siteSessions?: () => ReadonlyArray<Pick<Session, 'clearData' | 'clearStorageData'>>
+  readonly siteSessions?: () => ReadonlyArray<Pick<Session, 'clearData' | 'clearStorageData' | 'cookies'>>
   /** The session of each app that holds permissions. */
   readonly appSessions: () => Promise<ReadonlyArray<Pick<Session, 'clearData'>>>
   /** The origins of the allowed apps that run where websites run: their storage sits in the websites' sessions, and is the app's data, never the websites'. */
@@ -91,7 +92,13 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
       // An allowed app's own origin is spared: that is App data's to clear. The Cache API cannot be told by origin, so it goes for the whole session.
       const apps = [...(deps.appOrigins?.() ?? [])]
       const spared = apps.length === 0 ? {} : { excludeOrigins: apps }
+      // `excludeOrigins` spares a whole registrable domain's cookies, so those of every host but an app's own go by name.
+      const kept = hostsOf(apps)
+      const sweep = async (where: Pick<Session, 'cookies'>): Promise<void> => {
+        if (apps.length > 0) await removeCookiesWhere(where.cookies, (host) => !kept.has(host))
+      }
       await deps.websites.clearData({ dataTypes: [...SITE_DATA], ...spared })
+      await sweep(deps.websites)
       // What a site keeps through the Cache API: `clearData` files it under the HTTP cache, which is a choice of its own.
       await deps.websites.clearStorageData({ storages: ['cachestorage'] })
       for (const other of deps.localFiles?.() ?? []) {
@@ -100,6 +107,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
       }
       for (const other of deps.siteSessions?.() ?? []) {
         await other.clearData({ dataTypes: [...SITE_DATA], ...spared })
+        await sweep(other)
         await other.clearStorageData({ storages: ['cachestorage'] })
       }
     })
@@ -125,7 +133,9 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
       const apps = [...(deps.appOrigins?.() ?? [])]
       if (apps.length === 0) return
       for (const where of [deps.websites, ...(deps.siteSessions?.() ?? [])]) {
-        await where.clearData({ origins: apps })
+        await where.clearData({ origins: apps, dataTypes: [...DATA_WITHOUT_COOKIES] })
+        const hosts = hostsOf(apps)
+        await removeCookiesWhere(where.cookies, (host) => hosts.has(host))
         for (const origin of apps) await where.clearStorageData({ origin, storages: ['cachestorage'] })
       }
     })
