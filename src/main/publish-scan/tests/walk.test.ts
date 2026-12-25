@@ -184,6 +184,16 @@ describe('the bounds', () => {
     expect(report.omitted).toBe(30)
   })
 
+  it('keeps a finding that blocks when warnings already fill the report', async () => {
+    const files: Record<string, string> = {}
+    for (let i = 0; i < MAX_FINDINGS; i += 1) files[`p${String(i).padStart(3, '0')}.html`] = '<script src="https://cdn.example.org/x.js"></script>'
+    files['z-notes.txt'] = `token ${FAKE_SECRETS['npm'] ?? ''}`
+    const report = await scanContent(memorySource(files))
+    expect(report.findings.filter((finding) => finding.severity === 'block').map((finding) => finding.path)).toEqual(['z-notes.txt'])
+    expect(report.findings).toHaveLength(MAX_FINDINGS)
+    expect(report.omitted).toBe(1)
+  })
+
   it('throws when the caller leaves, since a scan nobody waits for has no report', async () => {
     const controller = new AbortController()
     const source = memorySource({ 'a.txt': 'x' }, { delay: async () => { controller.abort() } })
