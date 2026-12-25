@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE, MAX_LOG_RANGE, answerRpc, requestedMethod } from '../chain-mapper.js'
 import type { ChainCall } from '../chain-mapper.js'
 import type { ChainResult } from '../../../../protocols/local-node/protocol.js'
@@ -31,6 +31,21 @@ describe('the chain code the node is answered from', () => {
   it('is the code of the chain, and every function the node asks has one of the same name', () => {
     expect(GNOSIS_NET_CODE).toBe('GNOSIS_NET_0_1')
     expect([...CHAIN_FUNCTIONS].sort()).toEqual(['blockNumber', 'call', 'chainId', 'getBalance', 'getCode', 'getLogs', 'getTransactionCount', 'getTransactionReceipt', 'sendRawTransaction'])
+  })
+})
+
+describe('the mapper in a page, which has no Buffer', () => {
+  it('reads and writes hexadecimal data with no Buffer', async () => {
+    const { calls, call } = rig({ ok: true, value: { data: Uint8Array.of(0, 0xab), revert: null } })
+    vi.stubGlobal('Buffer', undefined)
+    let answered: string
+    try {
+      answered = await answerRpc(request('eth_call', [{ to: ADDRESS, data: '0x0001ff' }, 'latest']), call)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect((calls[0]?.args[0] as { data: Uint8Array }).data).toEqual(Uint8Array.of(0, 1, 0xff))
+    expect(JSON.parse(answered)).toMatchObject({ result: '0x00ab' })
   })
 })
 

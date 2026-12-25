@@ -7,6 +7,7 @@
 // Values convert as the standard's provider does, in reverse: a quantity of a request that the standard types as an integer (gas, nonce)
 // becomes a number and data becomes bytes, and an answer's integers and bytes become quantities and hexadecimal.
 
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { MAX_CHAIN_BODY_CHARS, MAX_CHAIN_DATA_BYTES, MAX_CHAIN_FILTER_ADDRESSES, MAX_CHAIN_FILTER_TOPICS } from './chain-limits.js'
 import { CHAIN_FAILURES } from '../../../protocols/local-node/protocol.js'
 import type { ChainFailure, ChainResult } from '../../../protocols/local-node/protocol.js'
@@ -103,7 +104,7 @@ function integerOf (value: unknown, what: string): number {
 function bytesOf (value: unknown, what: string): Uint8Array {
   if (typeof value !== 'string' || !HEX.test(value)) return bad(`${what} must be hexadecimal data`)
   if (value.length > 2 + 2 * MAX_CHAIN_DATA_BYTES) return bad(`${what} must be at most ${String(MAX_CHAIN_DATA_BYTES)} bytes`)
-  return Uint8Array.from(Buffer.from(value.slice(2), 'hex'))
+  return hexToBytes(value.slice(2))
 }
 
 /** A transaction of `eth_call`, in the standard's spelling: gas and the nonce as integers, the data as bytes. A field the standard has no place for is refused. */
@@ -155,7 +156,7 @@ function tooWide (filter: Record<string, unknown>): boolean {
 
 const asQuantity = (value: unknown): Answer => ({ result: typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? quantity(value) : wrong() })
 const asText = (value: unknown): Answer => ({ result: typeof value === 'string' ? value : wrong() })
-const asHex = (value: unknown): string => value instanceof Uint8Array ? `0x${Buffer.from(value).toString('hex')}` : wrong()
+const asHex = (value: unknown): string => value instanceof Uint8Array ? `0x${bytesToHex(value)}` : wrong()
 
 function logOf (value: unknown): Record<string, unknown> {
   if (!isRecord(value) || !Array.isArray(value['topics'])) return wrong()
@@ -181,7 +182,7 @@ function revertReason (data: string): string | undefined {
   const length = word(0) === 0x20 ? word(1) : 0
   const body = data.slice(start, start + length * 2)
   if (length === 0 || body.length !== length * 2) return undefined
-  return Buffer.from(body, 'hex').toString('utf8').replace(/[^\x20-\x7e]/g, '?').slice(0, 200)
+  return new TextDecoder().decode(hexToBytes(body)).replace(/[^\x20-\x7e]/g, '?').slice(0, 200)
 }
 
 function answerOfCall (value: unknown): Answer {

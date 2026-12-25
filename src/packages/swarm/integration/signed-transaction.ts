@@ -3,6 +3,7 @@
 // the wallet's own strict reader from the bytes that were signed, which this rebuilds, so the signer recovered is the signer of what was read.
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { keccak_256 } from '@noble/hashes/sha3.js'
+import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils.js'
 import { parseUnsignedTransaction, rlpDecode } from '../../coin-lib/sign-payloads/eth-transaction.js'
 import type { EthTransaction, RlpItem } from '../../coin-lib/sign-payloads/eth-transaction.js'
 
@@ -26,12 +27,12 @@ const EIP1559_TYPE = 0x02
 const EMPTY = new Uint8Array(0)
 const SECP256K1_ORDER = secp256k1.CURVE.n
 
-const concat = (parts: readonly Uint8Array[]): Uint8Array => Uint8Array.from(Buffer.concat(parts))
+const concat = (parts: readonly Uint8Array[]): Uint8Array => concatBytes(...parts)
 
 function minimal (value: bigint): Uint8Array {
   if (value === 0n) return EMPTY
   const text = value.toString(16)
-  return Uint8Array.from(Buffer.from(text.length % 2 === 0 ? text : `0${text}`, 'hex'))
+  return hexToBytes(text.length % 2 === 0 ? text : `0${text}`)
 }
 
 function lengthHeader (base: number, length: number): Uint8Array {
@@ -49,11 +50,11 @@ function encode (item: RlpItem): Uint8Array {
 /** An integer with no leading zero byte, at most 32 bytes: the only spelling the chain accepts. */
 function integer (item: RlpItem | undefined): bigint | null {
   if (!(item instanceof Uint8Array) || item.length > 32 || (item.length > 0 && item[0] === 0)) return null
-  return item.length === 0 ? 0n : BigInt(`0x${Buffer.from(item).toString('hex')}`)
+  return item.length === 0 ? 0n : BigInt(`0x${bytesToHex(item)}`)
 }
 
 function addressOf (publicKey: Uint8Array): string {
-  return `0x${Buffer.from(keccak_256(publicKey.subarray(1))).subarray(12).toString('hex')}`
+  return `0x${bytesToHex(keccak_256(publicKey.subarray(1)).subarray(12))}`
 }
 
 /** The address that signed `digest`, or null for a signature that is out of range, has a high `s` (a second spelling of the same signature) or recovers nothing. A signature with `r` out of range is refused by the curve library's own check, which the reader's tests pin. */
@@ -72,7 +73,7 @@ function finish (raw: Uint8Array, signed: Uint8Array, parsed: EthTransaction | n
   if (parsed === null) return unreadable('malformed')
   const from = signerOf(keccak_256(signed), r, s, recovery)
   if (from === null) return unreadable('malformed')
-  return { ok: true, tx: { ...parsed, to: parsed.to === null ? null : `0x${Buffer.from(parsed.to).toString('hex')}`, hash: `0x${Buffer.from(keccak_256(raw)).toString('hex')}`, from } }
+  return { ok: true, tx: { ...parsed, to: parsed.to === null ? null : `0x${bytesToHex(parsed.to)}`, hash: `0x${bytesToHex(keccak_256(raw))}`, from } }
 }
 
 function readLegacy (raw: Uint8Array): ReadTransaction {
