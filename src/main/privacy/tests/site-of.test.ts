@@ -59,3 +59,17 @@ describe('sameSite', () => {
     expect(sameSite('https://shop.example/', 'nonsense')).toBe(false)
   })
 })
+
+describe('the addresses Orivon serves content at', () => {
+  it.each(['ipfs', 'ipns', 'bzz'])('are each their own site: the domain above them is a namespace shared by every %s site', (scheme) => {
+    const one = `https://bafyone.${scheme}.orivon/`
+    const two = `https://bafytwo.${scheme}.orivon/`
+    expect(siteOf(one)).toBe(`bafyone.${scheme}.orivon`)
+    expect(sameSite(one, two)).toBe(false)
+  })
+
+  it('keeps the parent\'s own cookies as a site of their own, and a name\'s subdomains one site', () => {
+    expect(siteOf('http://ipfs.orivon/')).toBe('ipfs.orivon')
+    expect(sameSite('https://app.example.eth/', 'https://example.eth/')).toBe(true)
+  })
+})
