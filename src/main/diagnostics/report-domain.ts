@@ -80,6 +80,8 @@ interface Pending {
 /** How many report pages are remembered at once. */
 const OPEN_FORMS = 4
 
+const STALE_TEXT = 'This report changed while the page was open. Check the preview again, then send.'
+
 const TESTS: readonly string[] = ['renderer', 'main-error', 'main-native']
 
 function asChoices (value: unknown, crashes: CrashSource): ReportChoices {
@@ -112,13 +114,18 @@ function crashRow (record: CrashRecord, dump: DumpFile | undefined): Record<stri
 
 export function reportDomain (deps: ReportDeps): InternalDomain {
   const pending = new Map<number, Pending>()
+  /** Pages whose reading was let go: what they show is not what would be read now, until they ask for it again. */
+  const dropped = new Set<number>()
   const pendingFor = (contentsId: number): Pending => {
     const entry = pending.get(contentsId) ?? { snapshot: undefined, adapter: undefined, fresh: undefined, failed: undefined }
     // Moved to the newest end on every use: a page being used is never the one dropped for a newer one.
     pending.delete(contentsId)
     pending.set(contentsId, entry)
     // Each holds up to a few megabytes of log; a page that was closed does not tell this, so only the latest few are kept.
-    for (const [id] of [...pending].slice(0, Math.max(0, pending.size - OPEN_FORMS))) pending.delete(id)
+    for (const [id] of [...pending].slice(0, Math.max(0, pending.size - OPEN_FORMS))) {
+      pending.delete(id)
+      dropped.add(id)
+    }
     return entry
   }
 
@@ -166,6 +173,7 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
       const entry = pendingFor(contentsId)
       switch (request['type']) {
         case 'state': {
+          dropped.delete(contentsId)
           entry.snapshot = undefined
           entry.adapter = adapterReading(request['adapter'])
           await snapshotOf(entry)
@@ -177,11 +185,13 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
           }
         }
         case 'preview': {
+          dropped.delete(contentsId)
           const { payload, bytes } = await build(entry, asChoices(request['choices'], deps.crashes), false)
           const eth = payload.diagnostics === null ? [] : ethNamesWords(payload.diagnostics.ethNames)
           return { text: previewText(payload), sendable: isSendable(payload), bytes, eth }
         }
         case 'send': {
+          if (dropped.has(contentsId)) return { ok: false, why: 'stale', text: STALE_TEXT }
           const choices = asChoices(request['choices'], deps.crashes)
           const { payload, fingerprint } = await build(entry, choices, true)
           if (!isSendable(payload)) return { ok: false, why: 'empty', text: 'Say what happened before you send.' }
@@ -208,6 +218,7 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
           return { ok: true, sent: deps.sent.all() }
         }
         case 'copy': {
+          if (dropped.has(contentsId)) return { ok: false, why: 'stale' }
           const { payload } = await build(entry, asChoices(request['choices'], deps.crashes), false)
           if (!isSendable(payload)) return { ok: false }
           deps.copy(reportMarkdown(payload))
