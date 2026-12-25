@@ -47,6 +47,19 @@ describe('the principals recorded as keepers', () => {
   })
 })
 
+describe('a record whose write failed', () => {
+  it.each([['noteKept', 'hasKept'], ['noteRead', 'hasRead']] as const)('%s writes it at the next note instead of taking it as written', (note, has) => {
+    const { dir, parts } = fresh()
+    const tmp = join(dir, `code-partitions.json.${String(process.pid)}.tmp`)
+    mkdirSync(tmp, { recursive: true })
+    expect(() => { parts[note](SITE) }).toThrow()
+    expect(() => { parts[note](SITE) }).toThrow()
+    rmSync(tmp, { recursive: true })
+    parts[note](SITE)
+    expect(new CodePartitions(dir, () => 'a'.repeat(64))[has](SITE)).toBe(true)
+  })
+})
+
 describe('the generation of a principal\'s partition', () => {
   it('is 0 until the principal is retired, then rises by one each time, for that principal alone', () => {
     const { parts } = fresh()
