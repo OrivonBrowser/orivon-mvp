@@ -21,11 +21,11 @@ pinned asset a path answers to (the root, a subdirectory entry, the history fall
 navigation) are documented on `../cache/storage.ts`'s `readAsset`, `serve.ts` and `path.ts`.
 
 **A served asset streams from disk; a request costs the bytes it sends.** [`asset.ts`](asset.ts)
-streams the requested range in 64 KiB chunks, opening the file only when first read, so neither
-a 64 MiB asset nor a Range request into one is held whole, and a HEAD holds no file open. One
-open handle serves the whole body, so a file replaced mid-response keeps serving the bytes it
-started with; a file whose identity changed after the headers were built, or that is cut short,
-fails the body rather than send bytes the headers do not describe.
+streams the requested range in 64 KiB chunks, so neither a 64 MiB asset nor a Range request into
+one is held whole. The file is opened for each chunk and closed again: a page decides how many
+responses it leaves unread, and none of them, a HEAD included, holds a descriptor of the browser.
+A file whose identity changed after the headers were built, or that is cut short, fails the body
+rather than send bytes the headers do not describe.
 
 **A file held whole waits in a line, and the oldest has one file of slack** ([`byte-reserve.ts`](byte-reserve.ts)). An app on an
 ordinary host has each file held whole until it is hashed, taken from a shared reserve as its bytes arrive. Files read together
