@@ -16,11 +16,12 @@ export const NEARLY_EXPIRED_SECONDS = 3 * SECONDS_PER_DAY
 
 /** The chance that none of the 65,536 buckets passes `capacity` chunks when `lambda` chunks land in each on average (Poisson). */
 function noOverflow (lambda: number, capacity: number): number {
-  let term = Math.exp(-lambda)
-  let within = term
+  // Each term is summed from its logarithm: the first is too small for a number once lambda passes about 745, and a product started from it stays zero.
+  let logTerm = -lambda
+  let within = Math.exp(logTerm)
   for (let k = 1; k <= capacity; k += 1) {
-    term *= lambda / k
-    within += term
+    logTerm += Math.log(lambda / k)
+    within += Math.exp(logTerm)
   }
   return Math.exp(BUCKETS * Math.log1p(-Math.max(0, 1 - within)))
 }
