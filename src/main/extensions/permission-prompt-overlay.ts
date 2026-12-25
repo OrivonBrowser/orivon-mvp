@@ -15,7 +15,7 @@ export const PERMISSION_OVERLAY = 'extension-permission'
 /** Allow ignores clicks for this long after the sheet appears and after the last key pressed in it, so a click or key meant for the page cannot land on it. */
 export const ALLOW_GUARD_MS = 500
 
-const MAX_NAME_LENGTH = 120
+const MAX_NAME_LENGTH = 75
 
 /** Control and format characters (bidi overrides, zero-width marks) could reorder or hide words of the question, so they never reach the sheet. */
 export function clipName (raw: string): string {

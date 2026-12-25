@@ -7,7 +7,8 @@ import {
   describeExtensionInstall, readExtensionManifest, updateRequiresConsent, type ExtensionManifestFacts
 } from '../../broker/policy/extension-manifest.js'
 import { verifyCrx3 } from './crx.js'
-import { peekManifest, unpackZip, writeManifestOver } from './unpack-runner.js'
+import { peekLocaleCatalogs, peekManifest, unpackZip, writeManifestOver } from './unpack-runner.js'
+import { resolveLocaleMessage } from './extensions-view.js'
 import { patchStoreUpdater, readRegistry } from './registry-runner.js'
 import { readBaseManifestText } from './effective-manifest-runner.js'
 import { finishInstall, type InstallContext, type InstallOutcome } from './install-runner.js'
@@ -25,6 +26,11 @@ function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionMan
   const before = new Set(describeExtensionInstall(previous, 'store').detail.split('\n'))
   const added = describeExtensionInstall(next, 'store').detail.split('\n').filter((line) => line !== '' && !before.has(line))
   return added.length > 0 ? added.join('; ') : 'more access'
+}
+
+/** Whether the download calls itself by the name the question showed: the same text, or a message one of its languages spells that way. */
+function isNamedAs (archive: Buffer, name: string, shown: string): boolean {
+  return name === shown || peekLocaleCatalogs(archive).some((catalog) => resolveLocaleMessage(name, catalog) === shown)
 }
 
 export interface InstallFromStoreOptions {
@@ -87,9 +93,14 @@ export async function installFromStoreCrx (
   }
   if (approvedManifest !== undefined) {
     // What the person approved is the installed manifest, not the loaded copy their own choices (granted optional permissions, site access) changed.
-    const approved = readExtensionManifest(JSON.parse(readBaseManifestText(join(ctx.userDataPath, 'extensions', expectedId)) ?? approvedManifest))
+    const installed = readBaseManifestText(join(ctx.userDataPath, 'extensions', expectedId))
+    const approved = readExtensionManifest(JSON.parse(installed ?? approvedManifest))
     const next = readExtensionManifest(rawManifest)
     if (!approved.ok || !next.ok) return { installed: false, reason: 'the approved or downloaded manifest could not be read' }
+    // A first install was asked about from the store page's own copy of the manifest: the download must be what it named.
+    if (installed === undefined && !isNamedAs(crx.archive, next.facts.name, approved.facts.name)) {
+      return { installed: false, reason: 'the downloaded extension is not the one you were asked about' }
+    }
     if (updateRequiresConsent(approved.facts, next.facts)) {
       const reason = `needs your approval: ${describeWhatIsNew(approved.facts, next.facts)}`
       await patchStoreUpdater(ctx.userDataPath, expectedId, {

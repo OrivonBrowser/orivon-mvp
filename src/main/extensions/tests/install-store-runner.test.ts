@@ -17,9 +17,10 @@ interface StoreCrx { readonly bytes: Buffer, readonly id: string, readonly publi
  * versions of the same real store extension would. `publisherKeyHash` is
  * install-runner.ts's own injectable seam (crx.test.ts's own doc on why one
  * exists): a test has no way to sign with the real Chrome Web Store's key. */
-function buildStoreCrx (manifest: Record<string, unknown>, dev: KeyPair = makeRsaKeyPair()): StoreCrx {
+function buildStoreCrx (manifest: Record<string, unknown>, dev: KeyPair = makeRsaKeyPair(), files: Record<string, unknown> = {}): StoreCrx {
   const archiveZip = new AdmZip()
   archiveZip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest)))
+  for (const [path, content] of Object.entries(files)) archiveZip.addFile(path, Buffer.from(JSON.stringify(content)))
   const archive = archiveZip.toBuffer()
 
   const publisher = makeRsaKeyPair()
@@ -129,6 +130,45 @@ describe('installFromStoreCrx', () => {
         undefined,
         { skipPrompt: true }
       )).rejects.toThrow(/publisher/)
+    })
+  })
+
+  it('refuses a first install whose download is not named as the manifest the person was shown', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const crx = buildStoreCrx({ ...STORE_MANIFEST, name: 'Something Else' })
+      const outcome = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, crx.bytes, crx.id, JSON.stringify(STORE_MANIFEST), { skipPrompt: true, publisherKeyHash: crx.publisherKeyHash })
+      expect(outcome).toEqual({ installed: false, reason: 'the downloaded extension is not the one you were asked about' })
+      expect(readRegistry(userDataPath)).toEqual([])
+    })
+  })
+
+  it('accepts a download whose name is a message one of its own languages spells as the name shown', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const manifest = { ...STORE_MANIFEST, name: '__MSG_appName__', default_locale: 'en' }
+      const crx = buildStoreCrx(manifest, makeRsaKeyPair(), {
+        '_locales/en/messages.json': { appName: { message: 'Store Fixture' } },
+        '_locales/it/messages.json': { appName: { message: 'Esempio' } }
+      })
+      for (const [index, shown] of ['Store Fixture', 'Esempio', '__MSG_appName__'].entries()) {
+        const outcome = await installFromStoreCrx({ userDataPath: join(root, String(index)), session, prompt: ALWAYS_DENY }, crx.bytes, crx.id, JSON.stringify({ ...manifest, name: shown }), { skipPrompt: true, publisherKeyHash: crx.publisherKeyHash })
+        expect(outcome.installed, shown).toBe(true)
+      }
+    })
+  })
+
+  it('lets an update of an installed extension change its name', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const dev = makeRsaKeyPair()
+      const first = buildStoreCrx(STORE_MANIFEST, dev)
+      await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, first.bytes, first.id, JSON.stringify(STORE_MANIFEST), { skipPrompt: true, publisherKeyHash: first.publisherKeyHash })
+      const next = buildStoreCrx({ ...STORE_MANIFEST, name: 'Renamed', version: '1.1.0' }, dev)
+      const update = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, next.bytes, first.id, JSON.stringify(STORE_MANIFEST), { skipPrompt: true, publisherKeyHash: next.publisherKeyHash })
+      expect(update.installed).toBe(true)
     })
   })
 
