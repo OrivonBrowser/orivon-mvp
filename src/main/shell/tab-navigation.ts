@@ -99,14 +99,23 @@ function committedUrl (wc: WebContents): string | undefined {
 }
 
 /** Reload, or while a navigation has started and not committed, a restart of that navigation: `wc.reload()` would
- * drop it and reload the page before it. Only a web address restarts, through the address bar's own path, so a
- * scheme the page itself was refused never loads as if browser-initiated. */
+ * drop it and reload the page before it. Only a web address restarts. One the browser started, whose address the
+ * tab already shows, goes through the address bar's own path. One the page started is started from the page again:
+ * loaded by the browser it would be shown as the tab's address over the page that is still on screen, and would
+ * reach the site as a load the person asked for. */
 export function reloadTab (env: NavigationEnv, id: string): void {
   const wc = env.liveWebContents(id)
   if (wc === undefined) return
-  const pending = env.record(id)?.inflightUrl
-  if (pending !== undefined && wc.isLoadingMainFrame() && /^https?:\/\//i.test(pending) && pending !== committedUrl(wc)) {
-    navigateTab(env, id, pending)
+  const record = env.record(id)
+  const pending = record?.inflightUrl
+  const committed = committedUrl(wc)
+  if (pending !== undefined && wc.isLoadingMainFrame() && /^https?:\/\//i.test(pending) && pending !== committed) {
+    const shown = wc.getURL()
+    if (shown !== committed && (shown === pending || shown === record?.inflightTarget)) navigateTab(env, id, pending)
+    else {
+      // The frame's own call, which runs while the page is loading (the contents' one waits for it to stop). A page cannot replace `location.assign`.
+      startNavigation(wc, () => { void wc.mainFrame.executeJavaScript(`location.assign(${JSON.stringify(pending)})`).catch(() => {}) })
+    }
     return
   }
   startNavigation(wc, () => { wc.reload() })

@@ -79,7 +79,7 @@ interface TabForms {
 }
 
 /** Who reads the keys while the chooser under a box is open: it never has the keyboard, so main offers each key first. */
-export interface KeyHandler { readonly tabId: string, handle: (key: string) => boolean }
+export interface KeyHandler { readonly tabId: string, handle: (key: string, repeat?: boolean) => boolean }
 
 export interface WindowForms {
   config: (tabId: string, origin: string) => FormConfig
@@ -92,7 +92,7 @@ export interface WindowForms {
   chooserPressed: () => void
   setKeys: (handler: KeyHandler | null) => void
   /** Whether the chooser under a box took this key of this tab; the key then never reaches the page. */
-  keyFor: (tabId: string, key: string) => boolean
+  keyFor: (tabId: string, key: string, repeat?: boolean) => boolean
   submit: (sender: FormSender, message: Extract<FormMessage, { type: 'submit' }>) => void
   navigated: (tabId: string, navigation: Omit<Navigation, 'at'>) => void
   tabGone: (tabId: string) => void
@@ -319,7 +319,7 @@ export function createWindowForms (window: ShellWindow, deps: FormsDeps): Window
 
     setKeys: (handler) => { keys = handler },
 
-    keyFor: (tabId, key) => keys !== null && keys.tabId === tabId && keys.handle(key),
+    keyFor: (tabId, key, repeat) => keys !== null && keys.tabId === tabId && keys.handle(key, repeat),
 
     submit (sender, message) {
       const config = configFor(sender.tabId, sender.origin)

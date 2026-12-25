@@ -114,6 +114,8 @@ export function createPermissionPrompt ({ window, close }: OverlayWindow, now: (
       close()
       return undefined
     },
+    // The sheet moved, or its window came back, under the person's pointer: the guard starts over.
+    moved: () => { shownAt = now() },
     closed: (reason) => {
       shownToken = null
       slotClosed(window, PERMISSION_OVERLAY, reason)

@@ -51,7 +51,6 @@ export const sitePromptPage: OverlayPage = {
 
     function drawAsk (view: AskView): void {
       const answer = (value: 'allow' | 'block'): void => {
-        if (root.classList.contains('arming')) return
         void overlay.request({ type: 'answer', id: view.id, answer: value })
       }
       const block = h('button', { type: 'button', className: 'btn', onclick: () => { answer('block') } }, 'Block')
@@ -81,7 +80,6 @@ export const sitePromptPage: OverlayPage = {
     function drawRestart (view: RestartView): void {
       const later = h('button', { type: 'button', className: 'btn', onclick: () => { overlay.close() } }, 'Later')
       const restart = h('button', { type: 'button', className: 'btn primary', onclick: () => {
-        if (root.classList.contains('arming')) return
         void overlay.request({ type: 'restart', id: view.id })
       } }, 'Restart Orivon')
       root.classList.remove('review')

@@ -1,0 +1,71 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({ WebContentsView: vi.fn() }))
+
+const { windowOpenHandler, processWindowBudget } = await import('../popups.js')
+
+type Host = Parameters<typeof windowOpenHandler>[0]
+type Details = Parameters<ReturnType<typeof windowOpenHandler>>[0]
+
+const SITE = { url: 'https://news.example/story', partition: undefined }
+const APP_PARTITION = 'persist:app'
+
+function details (url: string, more: { [K in keyof Details]?: Details[K] | undefined } = {}): Details {
+  return { url, frameName: '', features: '', disposition: 'foreground-tab', referrer: { url: '', policy: 'default' }, ...more } as Details
+}
+
+const body = (...types: Array<'rawData' | 'file'>): Details['postBody'] => ({
+  contentType: 'multipart/form-data', boundary: 'x',
+  data: types.map((type) => type === 'file' ? { type, filePath: '/home/p/report.pdf', offset: 0, length: -1, modificationTime: 0 } : { type, bytes: Buffer.from('a=1') })
+}) as Details['postBody']
+
+function setup (partitionFor: Host['partitionFor'] = () => undefined) {
+  processWindowBudget.reset()
+  const openTab = vi.fn<Host['openTab']>(() => ({}) as never)
+  const host: Host = {
+    atCapacity: () => false, openTab, adoptPopup: vi.fn(), adoptWindow: vi.fn(), openBlobTab: vi.fn(() => undefined),
+    openWindow: vi.fn(() => undefined), partitionFor, webPreferencesFor: () => ({}), isApp: () => false
+  }
+  return { host, openTab }
+}
+
+describe('an open with noopener that stays in the opener\'s session', () => {
+  it.each(['noopener', 'noreferrer', 'width=300,noopener'])('is left for Chromium to load, as the page\'s own navigation: %s', (features) => {
+    const { host, openTab } = setup()
+    const answer = windowOpenHandler(host, () => SITE)(details('https://other.example/', { features }))
+    expect(answer.action).toBe('allow')
+    expect(openTab).not.toHaveBeenCalled()
+  })
+
+  it('gets a window of its own when it asked for one', () => {
+    const { host } = setup()
+    const answer = windowOpenHandler(host, () => SITE)(details('https://other.example/', { features: 'noopener,width=300', disposition: 'new-window' }))
+    if (answer.action !== 'allow') throw new Error('not adopted')
+    answer.createWindow?.({ webContents: {} } as never)
+    expect(host.adoptWindow).toHaveBeenCalledOnce()
+    expect(host.adoptPopup).not.toHaveBeenCalled()
+  })
+})
+
+describe('a form body the browser sends again itself', () => {
+  const elsewhere = setup
+
+  it('carries what the page sent', () => {
+    const { host, openTab } = elsewhere(() => APP_PARTITION)
+    windowOpenHandler(host, () => SITE)(details('https://app.example/x', { postBody: body('rawData') }))
+    expect(openTab.mock.calls[0]?.[2]?.postData).toHaveLength(1)
+  })
+
+  it.each([[body('file')], [body('rawData', 'file', 'rawData')]])('is left out whole when an entry names a file on this computer', (postBody) => {
+    const { host, openTab } = elsewhere(() => APP_PARTITION)
+    windowOpenHandler(host, () => SITE)(details('https://app.example/x', { postBody }))
+    expect(openTab).toHaveBeenCalledWith('https://app.example/x', true, undefined)
+  })
+
+  it('is left to Chromium, files and all, when the open stays in the opener\'s session', () => {
+    const { host, openTab } = setup()
+    const answer = windowOpenHandler(host, () => SITE)(details('https://news.example/upload', { postBody: body('rawData', 'file') }))
+    expect(answer.action).toBe('allow')
+    expect(openTab).not.toHaveBeenCalled()
+  })
+})

@@ -14,3 +14,14 @@ straight into a granted app's own window with `window.opener` intact. `isApp` (`
 arg, `popupTargetIsApp` in `tab-view.ts`) checks the thing the partition check cannot: a held
 grant or cache-served status, regardless of what partition either side happens to be on. It only
 fires across a real origin change -- an app opening a popup to itself is unaffected.
+
+**[`pre-partition.ts`](pre-partition.ts): a posted form does not cross sessions.** When a site sends a form to an address
+that opens in another session (an app with a session of its own, a website with its own tunnel setting), only the address
+is loaded there, and the person is told the form was not sent. Its fields cannot be carried over, and sending them first
+in the old session would reach the site by the wrong route.
+
+**[`popups.ts`](popups.ts): a load a page starts stays Chromium's own where it can.** A `noopener` or `noreferrer` open
+that stays in the opener's session is adopted like any popup (Chromium has already cut the link), so the address receives it
+as the page's request and not as one the person typed: `SameSite` cookies and Fetch Metadata work. An open that must go to
+another session is loaded by the browser instead, and then a form body that names a file is left out: this process would
+read the file, and only Chromium can check that the page may.

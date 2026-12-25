@@ -15,7 +15,9 @@ const isNavigationHeld = vi.fn(() => false)
 vi.mock('../navigation-hold.js', () => ({ isNavigationHeld }))
 const referrerOfInitiator = vi.fn((..._args: unknown[]): { url: string, policy: string } | undefined => undefined)
 const startedWithoutBody = vi.fn((..._args: unknown[]) => false)
-vi.mock('../initiator-referrer.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../initiator-referrer.js')>(), referrerOfInitiator, startedWithoutBody }))
+const submitsForm = vi.fn((..._args: unknown[]) => false)
+vi.mock('../initiator-referrer.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../initiator-referrer.js')>(), referrerOfInitiator, startedWithoutBody, submitsForm }))
+const formNotSent = vi.fn()
 const runsAsWebsite = vi.fn((_origin: string) => true)
 vi.mock('../app-session.js', () => ({ runsAsWebsite }))
 
@@ -36,7 +38,7 @@ function rig (record: Record<string, unknown> = {}) {
   return { fire, tab, hide: () => { on = false } }
 }
 
-beforeEach(() => { setSiteRoutes(undefined); referrerOfInitiator.mockReset().mockReturnValue(undefined); repartitionView.mockReset(); partitionChanged.mockReset(); partitionAfterFileBlock.mockReset(); appTabFlagGained.mockReset().mockReturnValue(false); startedWithoutBody.mockReset().mockReturnValue(false); runsAsWebsite.mockReset().mockReturnValue(true); isNavigationHeld.mockReset().mockReturnValue(false) })
+beforeEach(() => { formNotSent.mockReset(); submitsForm.mockReset().mockReturnValue(false); setSiteRoutes(undefined); referrerOfInitiator.mockReset().mockReturnValue(undefined); repartitionView.mockReset(); partitionChanged.mockReset(); partitionAfterFileBlock.mockReset(); appTabFlagGained.mockReset().mockReturnValue(false); startedWithoutBody.mockReset().mockReturnValue(false); runsAsWebsite.mockReset().mockReturnValue(true); isNavigationHeld.mockReset().mockReturnValue(false) })
 
 describe('repartitionBeforeCommit', () => {
   it.each(['will-navigate', 'will-redirect'] as const)('stops a main-frame %s into a cache-served partition and loads it there', async (name) => {
@@ -301,5 +303,34 @@ describe('repartitionOnFileBlock', () => {
     r.tab.view = {}
     await new Promise((resolve) => setImmediate(resolve))
     expect(repartitionView).not.toHaveBeenCalled()
+  })
+})
+
+describe('a posted form that cannot go with the tab to its new session', () => {
+  const posted = (): ReturnType<typeof rig> => { submitsForm.mockReturnValue(true); return rig({ host: { broker: undefined, formNotSent } }) }
+
+  it.each([['into another session', 'persist:app-1'], ['back to the shared one', undefined]])('is said to the person, on a move %s', (_name, to) => {
+    partitionChanged.mockReturnValue({ to })
+    posted().fire('will-navigate')
+    expect(formNotSent).toHaveBeenCalledOnce()
+  })
+
+  it('is not said of a form that stays in its session, a plain link, or a redirect', () => {
+    partitionChanged.mockReturnValue(undefined)
+    posted().fire('will-navigate')
+    partitionChanged.mockReturnValue({ to: 'persist:app-1' })
+    posted().fire('will-redirect')
+    submitsForm.mockReturnValue(false)
+    rig({ host: { broker: undefined, formNotSent } }).fire('will-navigate')
+    expect(formNotSent).not.toHaveBeenCalled()
+  })
+
+  it('is not said of a tab held in its session, whose form goes to a shared address from where it is', () => {
+    partitionChanged.mockReturnValue({ to: undefined })
+    submitsForm.mockReturnValue(true)
+    const partition = 'persist:app-routed'
+    const held = rig({ partition, heldRoute: { origin: 'https://app.example', partition }, host: { broker: undefined, formNotSent } })
+    held.fire('will-navigate')
+    expect(formNotSent).not.toHaveBeenCalled()
   })
 })

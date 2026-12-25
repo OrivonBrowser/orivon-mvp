@@ -6,7 +6,7 @@ import { appTabFlagGained, partitionAfterFileBlock, partitionChanged } from './t
 import { repartitionView } from './tab-parking.js'
 import { sessionRoutesLike } from '../route/site-routes.js'
 import { holdsRoute } from './held-route.js'
-import { referrerOfInitiator, startedWithoutBody, topInitiatorUrl } from './initiator-referrer.js'
+import { referrerOfInitiator, startedWithoutBody, submitsForm, topInitiatorUrl } from './initiator-referrer.js'
 import { runsAsWebsite } from './app-session.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { InitiatorFrame } from './initiator-referrer.js'
@@ -57,8 +57,11 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
     const origin = originFromUrl(url)
     const flagOnly = swap === undefined && origin !== null && runsAsWebsite(origin) && appTabFlagGained(url, record.view, record.host.broker) && startedWithoutBody(wc, initiatorUrl, event.url)
     if (swap === undefined && !flagOnly) return
+    // Only the address is loaded again in the other session, never a form's fields: sending them in this one first would reach the site by the wrong route, and twice would submit twice.
+    const staysHeld = swap !== undefined && swap.to === undefined && holdsRoute(record)
+    if (swap !== undefined && !staysHeld && !redirect && submitsForm(wc, initiatorUrl, event.url)) record.host.formNotSent?.()
     // A move to the shared session waits for `did-navigate` when the tab's session sends the address as the shared one would (a popup then keeps its opener); when it would send it differently, as a direct profile or an app set to off does for an address on the tunnel, the first request must not commit there, so the tab moves now and a popup's opener is cut.
-    if (swap !== undefined && swap.to === undefined && (holdsRoute(record) || sessionRoutesLike(record.partition, url))) return
+    if (staysHeld || (swap !== undefined && swap.to === undefined && sessionRoutesLike(record.partition, url))) return
     const nextPartition = swap === undefined ? record.partition : swap.to
     event.preventDefault()
     const target = event.url

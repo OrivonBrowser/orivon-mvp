@@ -46,6 +46,8 @@ export type OverlayHostHandle = OverlayHost & {
   tabSwitched: () => void
   navigated: () => void
   relayout: () => void
+  /** The window came back in front: every open overlay is told, as when it moved, since the pointer may be anywhere. */
+  uncovered: () => void
   restack: () => void
   dispose: () => void
 }
@@ -422,6 +424,11 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
         }
       }
       for (const panel of adopted) panel.close()
+    },
+    uncovered () {
+      for (const slot of openSlots()) {
+        try { slot.handler?.moved?.() } catch (error) { console.error('[overlay] moved hook failed', error) }
+      }
     },
     restack,
     reshow () {

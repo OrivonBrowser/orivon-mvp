@@ -216,6 +216,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     runCommand: (id) => { services.commands.run(id, entry) },
     coveredByIntro: () => introCovers(win),
     localFilesRefused: () => { showToast(entry, 'localFilesUnsafe') },
+    formNotSent: () => { showToast(entry, 'formNotSent') },
     focusChrome: () => { if (!chrome.webContents.isDestroyed() && !chrome.webContents.isFocused()) chrome.webContents.focus() }
   })
   if (tabs instanceof PageWindowTabs) {
@@ -226,6 +227,8 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     win, contentView: win.contentView, dirname: import.meta.dirname, defs: OVERLAYS,
     context: () => context, area: tabBounds, paneArea: () => tabs.activePaneBounds(), activeContents: () => tabs.activeWebContents()
   })
+  // An answer guard starts over when the window comes back in front: the run of clicks may have been aimed at what covered it.
+  for (const event of ['focus', 'restore', 'show', 'leave-full-screen'] as const) win.on(event as 'focus', () => { overlays.uncovered() })
   wireSidePanel(win, { adopt: overlays.adopt, area: tabBounds })
   const entry: ShellWindow = {
     window: win, chrome, tabs, overlays, chromeHeight, shortcutsSuspended: () => fullscreen.tabId !== null, relayout: layoutAll,

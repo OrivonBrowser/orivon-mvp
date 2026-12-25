@@ -33,6 +33,7 @@ describe('the page script', () => {
   it('reads one boolean and never the text of a field', () => {
     expect(UNSAVED_SCRIPT).not.toMatch(/return\s+el\.value/)
     expect(UNSAVED_SCRIPT).toContain('defaultValue')
+    expect(UNSAVED_SCRIPT).toContain(':user-valid, :user-invalid')
     expect(UNSAVED_SCRIPT).toContain('isContentEditable')
   })
 })
