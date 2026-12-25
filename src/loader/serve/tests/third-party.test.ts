@@ -158,3 +158,15 @@ describe('reloadAfterChain', () => {
     expect(reloadAfterChain(navigation(), redirects)).toBeUndefined()
   })
 })
+
+describe('fetchThirdParty -- a dial that fails', () => {
+  it('tells the app the kind of failure and nothing Node wrote about it', async () => {
+    const failing = async (): Promise<Response> => { throw Object.assign(new Error('connect ECONNREFUSED 10.1.2.3:443 via proxy.internal'), { code: 'ECONNREFUSED' }) }
+    const response = await fetchThirdParty(new Request('https://granted.example/x'), async () => ({ allowed: true, host: 'granted.example' }), failing)
+    const text = await response.text()
+    expect(response.status).toBe(404)
+    expect(text).toContain('reaching the granted host failed')
+    expect(text).toContain('ECONNREFUSED')
+    expect(text).not.toMatch(/10\.1\.2\.3|proxy\.internal/)
+  })
+})
