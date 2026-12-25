@@ -103,3 +103,9 @@ describe('a port in a host pattern', () => {
     expect(friendlyHost('https://a.example:*/*')).toBe('a.example')
   })
 })
+
+describe('an update that adds capture or network rules', () => {
+  it.each(['tabCapture', 'declarativeNetRequest'])('asks again for %s', (name) => {
+    expect(updateRequiresConsent(facts(['storage']), facts(['storage', name]))).toBe(true)
+  })
+})

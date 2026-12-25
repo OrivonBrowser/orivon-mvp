@@ -25,6 +25,8 @@ export const PERMISSION_WORDS: Readonly<Record<string, string>> = {
   pageCapture: 'Save pages you visit',
   identity: 'Ask you to sign in to other websites',
   webRequest: 'See the requests websites make',
+  tabCapture: 'Record what your tabs show and play',
+  declarativeNetRequest: 'Block content on any page',
   privacy: 'Read your privacy settings'
 }
 

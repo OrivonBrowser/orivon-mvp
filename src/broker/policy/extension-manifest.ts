@@ -330,7 +330,7 @@ export function describeHostAccess (facts: ExtensionManifestFacts): string | und
  * since a person deciding whether to install should see them; the wording
  * for those two is Orivon's own, not transcribed from Chrome. */
 const API_PERMISSION_LINES: ReadonlyArray<{ names: readonly string[], line: string }> = [
-  { names: ['tabs', 'webNavigation'], line: 'Read your browsing history' },
+  { names: ['tabs', 'webNavigation', 'declarativeNetRequestFeedback'], line: 'Read your browsing history' },
   { names: ['cookies'], line: 'Read and change your cookies' },
   { names: ['clipboardRead'], line: 'Read data you copy and paste' },
   { names: ['clipboardWrite'], line: 'Modify data you copy and paste' },
