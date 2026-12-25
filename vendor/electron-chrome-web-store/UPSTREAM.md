@@ -142,8 +142,16 @@
     Reason: Orivon makes these requests as it makes its own, through the tunnel while the whole
     browser is on one.
 
+13. **A session may take no install.** `src/browser/index.ts`, `types.ts` and `api.ts`: `installRefusal`, the
+    words every install from that session's store page is answered with, before the icon is read or the person
+    asked. Reason: the store page has its API in every session, and an install goes to one of them.
+
 14. **A version has four parts.** `src/browser/utils.ts`: `compareVersions` compares all four. Reason: an
     update that moved only the fourth was never offered.
+
+15. **The icon is read from the store's own hosts only.** `src/browser/api.ts`: an `iconUrl` that is
+    not `data:`, or https on the store or Google's picture hosts, is refused, and the read follows no
+    redirect. Reason: the page names the address and it is read before the person is asked.
 
 Nothing else changed; upstream code is not reformatted.
 

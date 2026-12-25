@@ -18,7 +18,7 @@ const leaveFor = vi.fn()
 const isRoutedPage = vi.fn((_url: string) => true)
 const openTemporaryRoute = vi.fn(async () => 'orivon-route-tab-1')
 const routeAppToo = vi.fn(async (_origin?: string) => true)
-vi.mock('../../route/leaving-routes.js', () => ({ isRoutedPage: (url: string) => isRoutedPage(url), leaveFor: (...args: unknown[]) => leaveFor(...args), openTemporaryRoute: () => openTemporaryRoute(), routeAppToo: (origin: string) => routeAppToo(origin) }))
+vi.mock('../../route/leaving-routes.js', () => ({ temporaryOpenerOf: () => 'https://routed.example', routedOriginOfPage: () => undefined, isRoutedPage: (url: string) => isRoutedPage(url), leaveFor: (...args: unknown[]) => leaveFor(...args), openTemporaryRoute: () => openTemporaryRoute(), routeAppToo: (origin: string) => routeAppToo(origin) }))
 
 const { askBeforeLeavingRoute, chooseLeave, leaveForOpen } = await import('../leaving-route.js')
 
@@ -225,5 +225,14 @@ describe('leaveForOpen', () => {
   it('still asks when a protocol address is an installed app whose route is off', () => {
     leaveFor.mockReturnValue({ kind: 'app', origin: 'https://other.example', app: 'https://routed.example' })
     expect(leaveForOpen(record, APP_URL, 'ipfs://other.example/', 'persist:app-1')).toEqual({ kind: 'app', origin: 'https://other.example', app: 'https://routed.example' })
+  })
+})
+
+describe('leaveForOpen on a website opened through an app\'s tunnel', () => {
+  it('asks about an address Orivon loads itself, though the page is no routed app\'s', () => {
+    isRoutedPage.mockReturnValue(false)
+    const record = { partition: 'orivon-route-tab-1', host: { services: undefined } } as never
+    leaveForOpen(record, 'https://news.example/', 'ipfs://some-name.eth/', 'orivon-route-tab-1')
+    expect(leaveFor).toHaveBeenCalledWith('https://news.example/', 'https://some-name.eth/', 'orivon-route-tab-1', { origin: 'https://routed.example', stays: expect.any(Function) })
   })
 })

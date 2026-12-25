@@ -35,6 +35,15 @@ export function isWebStoreFrame(frame: Electron.WebFrameMain | null | undefined)
   return frame.origin === WEBSTORE_URL && frame.top === frame
 }
 
+// Orivon patch 15: the page names the icon and it is read before the person is asked, so only the
+// store's own picture hosts (or the picture itself, as data:) are ever asked.
+const ICON_HOSTS = ['.googleusercontent.com', '.gstatic.com']
+function isStoreIconUrl(url: URL): boolean {
+  if (url.protocol === 'data:') return true
+  if (url.protocol !== 'https:') return false
+  return url.origin === WEBSTORE_URL || ICON_HOSTS.some((host) => url.hostname.endsWith(host))
+}
+
 function getExtensionInfo(ext: Electron.Extension) {
   const manifest: chrome.runtime.Manifest = ext.manifest
   return {
@@ -143,10 +152,11 @@ async function beginInstall(
     } catch {
       return { result: Result.INVALID_ICON_URL }
     }
+    if (!isStoreIconUrl(iconUrl)) return { result: Result.INVALID_ICON_URL }
 
     let icon: NativeImage
     try {
-      const response = await fetch(iconUrl.href)
+      const response = await fetch(iconUrl.href, { redirect: 'error' })
       const imageBuffer = Buffer.from(await response.arrayBuffer())
       icon = nativeImage.createFromBuffer(imageBuffer)
     } catch {

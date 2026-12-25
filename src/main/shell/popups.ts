@@ -13,6 +13,7 @@ import type { Leave } from '../route/leave-decision.js'
 import { sessionRoutesLike } from '../route/site-routes.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import type { LeaveChoice } from './leaving-route.js'
+import type { HeldRoute } from './held-route.js'
 import type { GateRequest } from './page-window/gate.js'
 
 export type PopupRoute = 'adopt' | 'new-tab'
@@ -22,6 +23,8 @@ export interface PopupOpener {
   readonly partition: string | undefined
   /** True when the opener's page is a website's that was open when its origin became an app that runs where websites run: its view was built without the app-tab flag. */
   readonly websitePageOfApp?: boolean
+  /** Set when what this page opens into its own session is held there (`./held-route.ts`): the page is a routed one's, or is held itself. */
+  readonly route?: HeldRoute
 }
 
 /** Whether the open names window features: a page's own popup does, a link opened into a window (a shift-click) never does. */
@@ -50,7 +53,7 @@ export function blobMintedByOpener (url: string, opener: PopupOpener): boolean {
 /** `targetPartition` is the session a tab opened at `details.url` would get
  * on its own. A popup Chromium creates always shares its opener's. `isApp`
  * answers whether `details.url`'s origin holds a grant or is cache-served
- * (ADR-0044/ADR-0045's own gap) -- README.md's Design notes. */
+ * (ADR-0044/ADR-0045's own gap) -- DESIGN.md. */
 export function routePopup (
   details: Pick<HandlerDetails, 'url' | 'features' | 'disposition'>,
   opener: PopupOpener,
@@ -221,12 +224,12 @@ function staysInOpenerSession (details: HandlerDetails, from: PopupOpener, host:
   return hasWindowFeatures(details) && host.gatewayTarget?.(details.url) === undefined && routePopup(details, from, host.partitionFor(details.url), host.isApp) === 'adopt'
 }
 
-/** An ordinary website opened from a page that is itself in a temporary routed session loads in that session, never in the shared one. */
-function opensInTemporarySession (url: string, from: PopupOpener, host: PopupHost): boolean {
-  return isTemporaryRoutePartition(from.partition) && host.gatewayTarget?.(url) === undefined && host.partitionFor(url) === undefined && originFromUrl(url) !== null
+/** An ordinary website opened from a page that is in a temporary routed session, or held in a routed one, loads in that session, never in the shared one. */
+function opensInHeldSession (url: string, from: PopupOpener, host: PopupHost): boolean {
+  return (from.route !== undefined || isTemporaryRoutePartition(from.partition)) && host.gatewayTarget?.(url) === undefined && host.partitionFor(url) === undefined && originFromUrl(url) !== null
 }
 
-/** A web address opened in a temporary routed session: normalised as a typed one is, and nothing but an http(s) address, which is all a proxy can carry. */
+/** A web address opened in a routed session: normalised as a typed one is, and nothing but an http(s) address, which is all a proxy can carry. */
 function openInTemporary (host: PopupHost, url: string, partition: string | undefined, active: boolean, loadOptions: LoadURLOptions | undefined): WebContents | undefined {
   const target = sanitizeDirectUrl(url)
   return target === null || originFromUrl(target) === null ? undefined : host.openBlobTab(target, partition, active, loadOptions)
@@ -291,7 +294,7 @@ export function windowOpenHandler (
       // Electron 44: a plain click or window.open() with no sizing features never produces it,
       // only a real sized popup or a genuine shift-click do), so it still deserves a window, not a
       // tab, through the same rate-limited path.
-      if (opensInTemporarySession(details.url, from, host)) openInTemporary(host, details.url, from.partition, active, loadOptions)
+      if (opensInHeldSession(details.url, from, host)) openInTemporary(host, details.url, from.partition, active, loadOptions)
       else openOutside()
       return { action: 'deny' }
     }
@@ -321,7 +324,7 @@ export function windowOpenHandler (
           if (blobMintedByOpener(details.url, from)) {
             const opened = host.openBlobTab(details.url, from.partition, active, loadOptions)
             if (opened !== undefined) return opened
-          } else if (opensInTemporarySession(details.url, from, host)) {
+          } else if (opensInHeldSession(details.url, from, host)) {
             const opened = openInTemporary(host, details.url, from.partition, active, loadOptions)
             if (opened !== undefined) return opened
           } else if (details.disposition === 'new-window' && processWindowBudget.allow() && limiter.allow()) {

@@ -11,3 +11,6 @@ name's Helios RPC and CCIP-Read calls) for a website in the tunnel profile go th
 "Cookies and site data" drops it (`forgetClearedStorage`) after it cleared every profile session, keeping what was
 spared, what a tab still shows and where the site's own setting places it. Clearing history alone keeps it: it is how a
 later clear reaches what the site stored.
+
+**A routed app with no proxy is refused, not routed direct.** The hub gives it a route whose connect fails, and a front
+that answers `503`. Clearing the proxy therefore stops the app instead of exposing it.

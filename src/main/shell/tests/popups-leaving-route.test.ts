@@ -146,3 +146,16 @@ describe('a page in a temporary routed session opening a window', () => {
     expect(openTab).toHaveBeenCalledOnce()
   })
 })
+
+describe('a popup held in a routed session opening a window', () => {
+  const HELD = { url: SITE, partition: 'persist:tunnel-profile', route: { origin: 'https://routed.example', partition: 'persist:tunnel-profile' } }
+
+  it('opens a link to another website in the same session, never in the shared one', () => {
+    processWindowBudget.reset()
+    const { host, openTab, openBlobTab } = setup({ kind: 'cancel' })
+    const plain: Host = { ...host, leaveFor: () => undefined }
+    windowOpenHandler(plain, () => HELD)(details('https://other.example/', 'noopener'))
+    expect(openBlobTab).toHaveBeenCalledWith('https://other.example/', 'persist:tunnel-profile', true, undefined)
+    expect(openTab).not.toHaveBeenCalled()
+  })
+})

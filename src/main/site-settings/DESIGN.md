@@ -30,3 +30,8 @@ one, so a registration at a blocked site is taken off as it completes, and a ses
 sites' workers taken off then. Both spellings of a host name, with and without the trailing dot, are cleared.
 Images are cancelled at the request. Both settings are the top-level site's and take effect on the
 next load, in the default, tunnel and app sessions.
+
+**The script and image handlers are on the owner only while a rule can block that kind.** `install-content-settings.ts`
+registers the response-header handler while the `sites.javascript` default is `block` or any site is stored as blocked
+for JavaScript (`SiteSettingsStore.hasBlock`), and the image handler likewise, and re-evaluates on every settings and
+site-settings change. With no such rule an image or document request makes no round trip through the main process for them.

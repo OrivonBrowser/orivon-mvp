@@ -22,6 +22,12 @@ export type Leave =
   /** A page Orivon loads itself: the person can only open it directly, because the proxy cannot carry what the nodes fetch. */
   | { readonly kind: 'served', readonly origin: string, readonly app: string, readonly site?: true }
 
+/** A page held in a routed session it was opened into (`../shell/held-route.ts`): `origin` is the routed one it came from, and `stays` says an address is loaded in that same session. */
+export interface HeldPage {
+  readonly origin: string
+  readonly stays: (url: string) => boolean
+}
+
 /**
  * The routed app the page at `url` in `partition` is: by its address (a `blob:` URL by the origin that made it), and
  * for a document with no web address by the app session it runs in. Undefined for any other page.
@@ -38,9 +44,9 @@ export function routedPageOrigin (url: string, partition: string | undefined, wo
  * session the page runs in), or is another origin whose tunnel is on (it opens in a session of its own, behind its own front).
  * A loopback address is asked about too: it loads in the shared session, where whatever it then opens is direct.
  */
-export function leavesRoute (fromUrl: string, toUrl: string, world: LeaveWorld, fromPartition?: string): Leave | undefined {
+export function leavesRoute (fromUrl: string, toUrl: string, world: LeaveWorld, fromPartition?: string, held?: HeldPage): Leave | undefined {
   const from = routedPageOrigin(fromUrl, fromPartition, world)
-  if (from === undefined) return undefined
+  if (from === undefined) return held === undefined ? undefined : leavesHeld(fromUrl, toUrl, world, held)
   const to = originFromUrl(toUrl)
   if (to === from) return undefined
   const site = world.isInstalledApp(from) ? {} : { site: true } as const
@@ -50,4 +56,14 @@ export function leavesRoute (fromUrl: string, toUrl: string, world: LeaveWorld, 
   if (served !== undefined) return { kind: 'served', origin: served, app: from, ...site }
   if (to === null) return undefined
   return { kind: 'website', origin: to, app: from, ...site }
+}
+
+/** What a held page is asked about: an address Orivon serves, and one that loads in a session other than the page's that is not routed. */
+function leavesHeld (fromUrl: string, toUrl: string, world: LeaveWorld, held: HeldPage): Leave | undefined {
+  const to = originFromUrl(toUrl)
+  if (to !== null && (to === originFromUrl(fromUrl) || world.isRouted(to))) return undefined
+  const served = world.servedOrigin(toUrl)
+  if (served !== undefined) return { kind: 'served', origin: served, app: held.origin }
+  if (to === null || held.stays(toUrl)) return undefined
+  return { kind: world.isInstalledApp(to) ? 'app' : 'website', origin: to, app: held.origin }
 }

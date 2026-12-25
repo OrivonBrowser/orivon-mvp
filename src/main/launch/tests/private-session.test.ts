@@ -67,7 +67,7 @@ describe('a private session\'s directory', () => {
     const dir = createPrivateDir(home, home, tmp, 'nym')
     const written = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')) as { version: number, values: Record<string, unknown> }
     expect(written.version).toBe(2)
-    expect(written.values).toEqual({ 'appearance.theme': 'dark', 'network.route.proxy': '', 'network.route.kind': 'nym', 'network.tunnel.everywhere': true, 'network.nym.enabled': true, 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '' })
+    expect(written.values).toEqual({ 'appearance.theme': 'dark', 'network.route.proxy': '', 'network.route.kind': 'nym', 'network.tunnel.everywhere': true, 'network.nym.enabled': true, 'network.tunnel.nodes': true, 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '' })
     // Orivon's Ethereum servers are asked in this window, and the person's own, with the key they may hold, are not even copied.
     expect(JSON.stringify(written)).not.toContain('FAKE-KEY')
     expect(readSettingBeforeReady(join(dir, 'settings.json'), 'web3.ethServers')).toBe('orivon')

@@ -12,7 +12,7 @@ import { isWebsitePageOfApp } from './app-session.js'
 import { appTabContents } from './tab-partition.js'
 import type { PartitionSwap } from './tab-view.js'
 
-/** `./popups.ts`'s `routePopup`'s own `isApp`: unlike `partitionForTarget` (tab-view.ts), a held grant DOES count here -- popups.ts's README.md Design notes. */
+/** `./popups.ts`'s `routePopup`'s own `isApp`: unlike `partitionForTarget` (tab-view.ts), a held grant DOES count here -- popups.ts's DESIGN.md note. */
 export function popupTargetIsApp (target: string, broker: Broker | undefined): boolean {
   const origin = originFromUrl(target)
   return origin !== null && (isOriginServedFromCacheSync(origin) || broker?.app.hasGrantsSync(origin) === true)

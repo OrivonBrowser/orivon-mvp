@@ -162,6 +162,11 @@ export function signingInToProxies (ordinary: OwnFetch): OwnFetch {
   }
 }
 
+/** Whether the website at `origin` has a tunnel entry of its own, so what is asked about it must go through it. */
+export function hasSiteTunnel (origin: string): boolean {
+  return source?.siteTunnelled?.(origin) === true
+}
+
 /**
  * `ordinary`, unless the whole browser is on the tunnel, when the request goes through it. `origin` is the website or app
  * the request is about, if any: one the person set to off is asked for directly, and a website with a tunnel of its own is asked

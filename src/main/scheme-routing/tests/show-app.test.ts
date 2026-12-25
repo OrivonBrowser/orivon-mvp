@@ -2,13 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { showApp, type AppWindows } from '../show-app.js'
 
+vi.mock('../../shell/tab-partition.js', () => ({ partitionForTab: (_url: string, choice: string | undefined) => choice === undefined ? undefined : 'persist:proxy-profile' }))
+
 const APP = 'https://torrent.example'
 
 function shellWindow (): { entry: ShellWindow, activateTab: ReturnType<typeof vi.fn>, createTab: ReturnType<typeof vi.fn>, window: Record<string, ReturnType<typeof vi.fn>> } {
   const activateTab = vi.fn()
   const createTab = vi.fn()
+  const record = vi.fn(() => undefined)
   const window = { isMinimized: vi.fn(() => true), restore: vi.fn(), show: vi.fn(), focus: vi.fn() }
-  return { entry: { window, tabs: { activateTab, createTab } } as unknown as ShellWindow, activateTab, createTab, window }
+  return { entry: { window, tabs: { activateTab, createTab, record } } as unknown as ShellWindow, activateTab, createTab, window }
 }
 
 describe('showApp', () => {
@@ -31,15 +34,48 @@ describe('showApp', () => {
     const from = {}
     const windows: AppWindows = { liveTabsOn: () => [], findTab: (contents) => contents === (from as never) ? { window: origin.entry, tabId: 't9' } : null, focused: () => other.entry }
     showApp(windows, APP, from)
-    expect(origin.createTab).toHaveBeenCalledWith(`${APP}/`, true)
+    expect(origin.createTab).toHaveBeenCalledWith(`${APP}/`, true, undefined, undefined)
     expect(origin.window['focus']).toHaveBeenCalled()
     expect(other.createTab).not.toHaveBeenCalled()
+  })
+
+  describe('a link from a tab set to a tunnel', () => {
+    function rig (shown: Array<{ partition: string | undefined }>) {
+      const origin = shellWindow()
+      const from = {}
+      const tabs = shown.map(() => ({}))
+      const records = new Map<string, object>([['from', { tunnelChoice: 'socks5', partition: 'persist:proxy-profile' }], ...shown.map((record, index): [string, object] => [`shown-${index}`, record])])
+      Object.assign(origin.entry.tabs, { record: (id: string) => records.get(id) })
+      const windows: AppWindows = {
+        liveTabsOn: () => tabs,
+        findTab: (contents) => contents === (from as never) ? { window: origin.entry, tabId: 'from' } : tabs.indexOf(contents as never) < 0 ? null : { window: origin.entry, tabId: `shown-${tabs.indexOf(contents as never)}` },
+        focused: () => origin.entry
+      }
+      showApp(windows, APP, from)
+      return origin
+    }
+
+    it('opens the app in that tunnel', () => {
+      expect(rig([]).createTab).toHaveBeenCalledWith(`${APP}/`, true, undefined, 'socks5')
+    })
+
+    it('does not hand the link to a tab showing the app outside that tunnel', () => {
+      const origin = rig([{ partition: undefined }])
+      expect(origin.activateTab).not.toHaveBeenCalled()
+      expect(origin.createTab).toHaveBeenCalledWith(`${APP}/`, true, undefined, 'socks5')
+    })
+
+    it('shows the tab that already has the app in that tunnel', () => {
+      const origin = rig([{ partition: undefined }, { partition: 'persist:proxy-profile' }])
+      expect(origin.activateTab).toHaveBeenCalledWith('shown-1')
+      expect(origin.createTab).not.toHaveBeenCalled()
+    })
   })
 
   it('falls back to the window in use, and does nothing when there is none', () => {
     const focused = shellWindow()
     showApp({ liveTabsOn: () => [], findTab: () => null, focused: () => focused.entry }, APP, undefined)
-    expect(focused.createTab).toHaveBeenCalledWith(`${APP}/`, true)
+    expect(focused.createTab).toHaveBeenCalledWith(`${APP}/`, true, undefined, undefined)
     expect(() => { showApp({ liveTabsOn: () => [], findTab: () => null, focused: () => undefined }, APP, undefined) }).not.toThrow()
   })
 })

@@ -21,6 +21,8 @@ import { windowOpenHandler } from './popups.js'
 import { appWindowFor } from './page-window/for-tab.js'
 import { watchFileNavigation } from './local-file-navigation.js'
 import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition.js'
+import { heldBy, holdsRoute, keptRoute, routeForOpened } from './held-route.js'
+import { tunnelOfOrigin } from '../route/leaving-routes.js'
 import { askBeforeLeavingRoute, chooseLeave, leaveForOpen } from './leaving-route.js'
 import { keepsOpenerSession, openerCutNeeded, popupTargetIsApp } from './popup-opener.js'
 import { DASHBOARD_BACKGROUND, DEFAULT_BACKGROUND, resolveThemeColor } from './theme-colors.js'
@@ -258,7 +260,7 @@ export function wireView (id: string, record: TabRecord): void {
       resetViewBackground(view)
     }
     if (!record.isDashboardTab) {
-      const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice)
+      const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice, holdsRoute(record))
       const cutOpener = openerCutNeeded(wc, navigatedUrl, record.host.broker)
       if (swap !== undefined && (cutOpener || !keepsOpenerSession(wc, swap, record.partition, navigatedUrl))) {
         repartitionView(id, record, navigatedUrl, swap.to)
@@ -266,7 +268,7 @@ export function wireView (id: string, record: TabRecord): void {
       }
       // The partition can stay `undefined` on both sides while the opener still must be cut (README.md's Design notes, `openerCutNeeded`).
       if (swap === undefined && cutOpener) {
-        repartitionView(id, record, navigatedUrl, partitionForTab(navigatedUrl, record.tunnelChoice))
+        repartitionView(id, record, navigatedUrl, partitionForTab(navigatedUrl, record.tunnelChoice) ?? (holdsRoute(record) ? record.partition : undefined))
         return
       }
       // No partition swap does not mean no rebuild is needed: the app-tab
@@ -376,18 +378,31 @@ export function wireView (id: string, record: TabRecord): void {
     const { window } = record.host
     if (window === undefined) return
     const { devtools, services, runCommand } = record.host
+    // A link of the menu keeps the tab's tunnel choice and, for a tab held in a routed session, that session (./held-route.ts).
+    const openLink = (url: string, active: boolean | undefined): void => {
+      const kept = keptRoute(record, url)
+      if (kept === undefined) record.host.openTab(url, active, undefined, record.tunnelChoice)
+      else record.host.openBlobTab(kept.url, kept.route.partition, active, undefined, record.tunnelChoice, kept.route)
+    }
+    // The tunnel a private window would have to hold: the tab's choice, else the tunnel of the session that holds it.
+    const heldOrigin = heldBy(record)
+    const via = record.tunnelChoice ?? (heldOrigin === undefined ? undefined : tunnelOfOrigin(heldOrigin))
     showContextMenu(wc, params, {
       window,
       ...(services?.kiosk === true ? { kiosk: true } : {}),
       // Beside the page being read, as a middle click opens a link.
-      openInNewTab: (url) => { record.host.openTab(url, false, undefined, record.tunnelChoice) },
+      openInNewTab: (url) => { openLink(url, false) },
       ...(localFileKey(wc.getURL()) !== null ? { openLocalFile: (url: string) => { void record.host.openLocalFile(url, false).catch((error: unknown) => { console.error('[shell] open local file failed:', error) }) } } : {}),
-      openInFront: (url) => { record.host.openTab(url, undefined, undefined, record.tunnelChoice) },
+      openInFront: (url) => { openLink(url, undefined) },
       openInSplit: (url) => { record.host.openInSplit(id, url) },
-      openInWindow: (url) => { record.host.openWindow(url, undefined, record.tunnelChoice) },
+      openInWindow: (url) => {
+        const kept = keptRoute(record, url)
+        if (kept === undefined) record.host.openWindow(url, undefined, record.tunnelChoice)
+        else record.host.openWindow(kept.url, undefined, record.tunnelChoice, kept.route)
+      },
       // A private window has no way back to the profile: it offers no second private session.
-      // A private session can be held to Nym or to no tunnel, so a link from a tab set to Nym opens in one held to Nym, and a tab set to the proxy offers none.
-      ...(services === undefined || services.isPrivate || record.tunnelChoice === 'socks5' ? {} : { openInPrivate: (url: string) => { if (record.tunnelChoice === 'nym') services.profiles.openPrivateNym(url); else services.profiles.openPrivate(url) } }),
+      // A private session can be held to Nym or to no tunnel, so a link from a tab that goes through Nym opens in one held to Nym, and a tab that goes through the proxy offers none.
+      ...(services === undefined || services.isPrivate || via === 'socks5' ? {} : { openInPrivate: (url: string) => { if (via === 'nym') services.profiles.openPrivateNym(url); else services.profiles.openPrivate(url) } }),
       page: {
         bare: () => record.internalPage !== null || record.isDashboardTab,
         viewSource: () => canViewSource(record, wc.getURL()),
@@ -416,9 +431,9 @@ export function wireView (id: string, record: TabRecord): void {
     openTab: (url, active, loadOptions) => record.host.openTab(url, active, loadOptions, record.tunnelChoice),
     adoptPopup: (view, partition, url, active) => {
       watchAppTab(view, appTabArgsFor(url, record.host.broker), url)
-      record.host.adoptPopup(view, partition, active, record.tunnelChoice)
+      record.host.adoptPopup(view, partition, active, record.tunnelChoice, routeForOpened(record, wc.getURL()))
     },
-    openBlobTab: (url, partition, active, loadOptions) => record.host.openBlobTab(url, partition, active, loadOptions, record.tunnelChoice),
+    openBlobTab: (url, partition, active, loadOptions) => record.host.openBlobTab(url, partition, active, loadOptions, record.tunnelChoice, routeForOpened(record, wc.getURL())),
     openLocalFile: (url, active) => record.host.openLocalFile(url, active),
     openWindow: (url, loadOptions) => record.host.openWindow(url, loadOptions, record.tunnelChoice),
     ...(record.host.adoptWindow === undefined
@@ -426,7 +441,7 @@ export function wireView (id: string, record: TabRecord): void {
       : {
           adoptWindow: (view: WebContentsView, partition: string | undefined, url: string) => {
             watchAppTab(view, appTabArgsFor(url, record.host.broker), url)
-            record.host.adoptWindow?.(view, partition, record.tunnelChoice)
+            record.host.adoptWindow?.(view, partition, record.tunnelChoice, routeForOpened(record, wc.getURL()))
           }
         }),
     appWindow: appWindowFor(wc, record, (view, url) => { watchAppTab(view, appTabArgsFor(url, record.host.broker), url) }),
@@ -438,7 +453,11 @@ export function wireView (id: string, record: TabRecord): void {
     openExternal: (url) => { void askExternalLink(wc, url).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)
-  }, () => { const url = wc.getURL(); return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)) } }))
+  }, () => {
+    const url = wc.getURL()
+    const route = routeForOpened(record, url)
+    return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)), ...(route === undefined ? {} : { route }) }
+  }))
   wireTabSignals(id, record)
 }
 

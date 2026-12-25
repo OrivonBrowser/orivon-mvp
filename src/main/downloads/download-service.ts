@@ -134,8 +134,11 @@ export class DownloadService {
     const mime = boundedText(item.getMimeType())
     // A download the person started from a menu counts as their gesture: Electron gives it none.
     const gesture = item.hasUserGesture() || wasAsked(contents, item.getURLChain()[0] ?? item.getURL())
+    // A retry names no page: it keeps the session of the download it replaces.
+    const replaced = this.retrying.get(url)
+    const own = contents === undefined ? this.sessions.get(replaced ?? '')?.deref() : this.ownSessionOf(contents)
     if ((contentsId !== undefined && this.runningIn(contentsId) >= this.maxRunning) || this.tooManyAutomatic(contentsId ?? NO_TAB, gesture, url)) {
-      this.refuse(event, { url, referrer, fileName: suggested, mime, contentsId: contentsId ?? NO_TAB })
+      this.refuse(event, { url, referrer, fileName: suggested, mime, contentsId: contentsId ?? NO_TAB }, own)
       return
     }
     const folder = this.usableFolder()
@@ -149,9 +152,6 @@ export class DownloadService {
       item.setSavePath(savePath)
     }
     const fileName = savePath === '' || held ? suggested : basename(savePath)
-    // A retry names no page: it keeps the session of the download it replaces.
-    const replaced = this.retrying.get(url)
-    const own = contents === undefined ? this.sessions.get(replaced ?? '')?.deref() : this.ownSessionOf(contents)
     if (own !== undefined) this.sessions.set(id, new WeakRef(own))
     const entry: DownloadEntry = {
       id, url, referrer, fileName, savePath, mime,
@@ -354,14 +354,17 @@ export class DownloadService {
     this.drive(() => { live.item.cancel() })
   }
 
-  private refuse (event: { preventDefault: () => void }, refused: { url: string, referrer: string, fileName: string, mime: string, contentsId: number }): void {
+  private refuse (event: { preventDefault: () => void }, refused: { url: string, referrer: string, fileName: string, mime: string, contentsId: number }, own: DownloadSession | undefined): void {
     event.preventDefault()
     if (this.flooded.has(refused.contentsId)) return
     this.flooded.add(refused.contentsId)
     const { contentsId: _tab, ...facts } = refused
     const now = this.deps.now()
+    const id = this.deps.newId()
+    // Retry asks again where the page asked: its route and its cookies.
+    if (own !== undefined) this.sessions.set(id, new WeakRef(own))
     this.register({
-      id: this.deps.newId(), ...facts, savePath: '', total: 0, received: 0, state: 'interrupted', reason: 'flood',
+      id, ...facts, ...(own === undefined ? {} : { ownSession: true as const }), savePath: '', total: 0, received: 0, state: 'interrupted', reason: 'flood',
       startedAt: now, endedAt: now, danger: isDangerousFile(facts.fileName, facts.mime)
     }, undefined)
   }

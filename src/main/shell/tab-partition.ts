@@ -96,14 +96,15 @@ export function partitionChanged (
   return next === currentPartition ? undefined : { to: next }
 }
 
-/** `partitionChanged` for a navigation the page started: a page in a temporary routed session stays in it on the open web, where any other tab's view would go back to the shared session. */
+/** `partitionChanged` for a navigation the page started: a page in a temporary routed session, or one `held` in a routed session (`./held-route.ts`), stays in it on the open web, where any other tab's view would go back to the shared session. */
 export function partitionChangedByPage (
   target: string,
   currentPartition: string | undefined,
-  choice: TabTunnelChoice | undefined
+  choice: TabTunnelChoice | undefined,
+  held = false
 ): PartitionSwap | undefined {
   const swap = partitionChanged(target, currentPartition, choice)
-  return swap !== undefined && swap.to === undefined && isTemporaryRoutePartition(currentPartition) ? undefined : swap
+  return swap !== undefined && swap.to === undefined && (held || isTemporaryRoutePartition(currentPartition)) ? undefined : swap
 }
 
 /** Where a tab moves when the fence cancelled its main-frame `file:` load (`../local-files/partition.ts`'s `partitionAfterFileBlock`), as a swap. */

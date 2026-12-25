@@ -92,6 +92,8 @@ export const NYM_HELD_SETTINGS: ReadonlyMap<SettingKey, SettingValue> = new Map<
   ['network.route.kind', 'nym'],
   ['network.nym.enabled', true],
   ['network.route.proxy', ''],
+  // The nodes and the Ethereum light client would otherwise connect directly, past the tunnel the window is held to.
+  ['network.tunnel.nodes', true],
   ['web3.ethServers', 'orivon'],
   ['web3.ethRpcs', ''],
   ['web3.ethBeacon', '']

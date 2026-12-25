@@ -13,6 +13,7 @@ import { deferUntilWebReady, isWebContentReady, webContentReady } from '../start
 import type { BuiltTab, TabFactory } from './tab-factory.js'
 import type { TabRecord } from './tab-types.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
+import type { HeldRoute } from './held-route.js'
 
 export interface TabOpenerHost {
   add: (id: string, record: TabRecord) => void
@@ -62,10 +63,10 @@ export class TabOpener {
   /** A same-origin blob: URL a no-guest popup open wants (popups.ts's own doc), directly in
    * `partition` -- the opener's own; skips `createTab`'s partitionForTarget/sanitizeDirectUrl,
    * neither of which fits a URL with no origin of its own that nobody could ever type. */
-  openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string {
+  openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): string {
     if (this.host.atCapacity()) return this.host.activeId() ?? ''
-    if (deferUntilWebReady(() => { this.openBlobTab(url, partition, active, loadOptions, tunnelChoice) })) return this.host.activeId() ?? ''
-    return this.addAndShow(this.factory.blob(url, partition, tunnelChoice), active, loadOptions)
+    if (deferUntilWebReady(() => { this.openBlobTab(url, partition, active, loadOptions, tunnelChoice, held) })) return this.host.activeId() ?? ''
+    return this.addAndShow(this.factory.blob(url, partition, tunnelChoice, held), active, loadOptions)
   }
 
   /** A local file in a new tab of its local-files session, whole (query and fragment kept). Undefined for a URL `localFileKey` refuses, at MAX_TABS, and unless the binary's
@@ -133,8 +134,8 @@ export class TabOpener {
   }
 
   /** A popup Chromium already created (./popups.ts); it navigates itself. `active` -- `addAndShow`'s doc. */
-  adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice): void {
-    const { id, record } = this.factory.popup(view, partition, tunnelChoice)
+  adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): void {
+    const { id, record } = this.factory.popup(view, partition, tunnelChoice, held)
     this.host.add(id, record)
     if (active) this.host.activate(id)
     else this.host.changed()

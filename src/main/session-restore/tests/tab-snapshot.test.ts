@@ -50,6 +50,16 @@ describe('snapshotOf', () => {
     expect(snapshotOf(record, wcOf({ url: '', title: '' }))).toBeNull()
   })
 
+  it('does not write down a website open through an app\'s tunnel, whose address would reopen outside it', () => {
+    const record = recordOf({ partition: 'orivon-route-tab-1' })
+    expect(snapshotOf(record, wcOf({ url: 'https://news.example/story' }))).toBeNull()
+  })
+
+  it('writes down the app a tab left for such a website', () => {
+    const record = recordOf({ partition: 'orivon-route-tab-1', outer: { back: [{ url: 'https://app.example/', title: 'App' }], forward: [] } })
+    expect(snapshotOf(record, wcOf({ url: 'https://news.example/story' }))).toEqual({ url: 'https://app.example/', title: 'App', pinned: false })
+  })
+
   it('records an internal page by its id and path', () => {
     const snapshot = snapshotOf(recordOf({ internalPage: 'settings' }), wcOf({ url: 'orivon://settings/search?q=zoom', title: 'Settings' }))
     expect(snapshot).toEqual({ url: 'orivon://settings/search?q=zoom', title: 'Settings', pinned: false, internal: { page: 'settings', path: '/search?q=zoom' } })

@@ -76,10 +76,10 @@ describe('the omnibox chrome actions', () => {
     it('asks for suggestions through the tunnel choice of the tab in front, and with none for a tab that has none', () => {
       const { run, here, anchor } = setup()
       run('omnibox.query', { text: 'exa', typing: true, anchor })
-      expect(suggestFetchFor).toHaveBeenLastCalledWith(undefined)
+      expect(suggestFetchFor).toHaveBeenLastCalledWith(undefined, expect.stringMatching(/^https:/))
       here.manager.activeTunnelChoice = () => 'nym'
       run('omnibox.query', { text: 'exam', typing: true, anchor })
-      expect(suggestFetchFor).toHaveBeenLastCalledWith('nym')
+      expect(suggestFetchFor).toHaveBeenLastCalledWith('nym', expect.stringMatching(/^https:/))
     })
 
     it('starts the verifier host as soon as the text names a .eth host, and for no other text', () => {

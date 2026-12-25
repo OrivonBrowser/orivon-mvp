@@ -14,6 +14,7 @@ import { OmniboxService } from './omnibox-service.js'
 import type { OmniboxDeps } from './omnibox-service.js'
 import type { SuggestTab } from './suggest-sources.js'
 import { verbatimRow } from './verbatim-row.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
 import { suggestFetchFor } from './suggest-net.js'
 import { testSuggestEndpoint } from './suggest-test-seam.js'
 
@@ -62,7 +63,7 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
           endpoint: testSuggestEndpoint() ?? SEARCH_ENGINES.find((candidate) => candidate.id === engine.id)?.suggestUrl ?? null,
           isPlainSearch,
           searchUrl: (query) => fillTemplate(engine.template, query),
-          fetch: suggestFetchFor(window.tabs.activeTunnelChoice())
+          fetch: suggestFetchFor(window.tabs.activeTunnelChoice(), originFromUrl(fillTemplate(engine.template, 'x')) ?? undefined)
         }
       }
     },

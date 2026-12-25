@@ -2,6 +2,7 @@
 // the menu acts on the tab that was right-clicked, a command on the one in front.
 import { applyMuted } from './signals/audio.js'
 import { gatewayEntries } from '../eth-gateway/eth-gateway-rule.js'
+import { openFromTab } from './open-from-browser.js'
 import { carryHistory, restoreHistory } from './tab-history.js'
 import { setPinned } from './tab-pin.js'
 import type { TabMenuModel } from './tab-menu.js'
@@ -82,8 +83,8 @@ export function openBeside (tabs: TabManager, id: string, url?: string): string 
   if (!tabs.hasRoom()) return undefined
   if (url !== undefined && deferUntilWebReady(() => { openBeside(tabs, id, url) })) return undefined
   const at = endOf(tabs.getState(), id) + 1
-  // An address opened beside (a copy of the tab) keeps the tab's tunnel choice; the new-tab page has none.
-  const created = tabs.createTab(url, true, undefined, url === undefined ? undefined : tabs.record(id)?.tunnelChoice)
+  // An address opened beside (a copy of the tab) keeps the tab's tunnel choice and routed session; the new-tab page has neither.
+  const created = url === undefined ? tabs.createTab(url, true, undefined, undefined) : openFromTab(tabs, tabs.record(id), url)
   // Beside a tab of a group, it is in that group too.
   const fresh = tabs.record(created)
   if (fresh !== undefined && created !== id) fresh.groupId = tabs.record(id)?.groupId ?? null
