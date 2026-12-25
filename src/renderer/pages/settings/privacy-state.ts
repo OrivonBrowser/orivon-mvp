@@ -11,7 +11,7 @@
 // worked" message a moment after showing it. Reading it back from state on
 // every redraw is what survives that.
 import type { HistoryStatus } from '../../../main/history/history-service.js'
-import type { ClearRequest, ClearResult } from '../../../main/privacy/clear-data.js'
+import type { ClearRequest, ClearResult, ClearStep } from '../../../main/privacy/clear-data.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import { coalesce } from '../shared/coalesce.js'
 
@@ -28,7 +28,7 @@ export type ClearOutcome =
   /** Main refused the request as malformed -- should not happen from this page's own UI, but the transport is not trusted either way. */
   | { readonly kind: 'refused' }
   | { readonly kind: 'ok' }
-  | { readonly kind: 'failed', readonly names: readonly string[] }
+  | { readonly kind: 'failed', readonly names: readonly ClearStep[] }
 
 export class PrivacyState {
   status: PrivacyStatus | null = null
