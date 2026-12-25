@@ -4,6 +4,7 @@ import { PopupView } from '../popup'
 export { setPopupHost } from '../popup'
 export type { PopupHost, PopupPlacement } from '../popup'
 import type { ExtensionEvent } from '../router'
+import { tabAsInvoked } from './tabs'
 import {
   getExtensionUrl,
   getExtensionManifest,
@@ -153,6 +154,14 @@ const VALUE_TYPES: Partial<Record<ExtensionActionKey, (value: unknown) => boolea
   popup: (value) => typeof value === 'string',
 }
 
+// Orivon patch (UPSTREAM.md patch 96): the handlers of the embedder's own toolbar arrive over crx-msg-remote,
+// which names no extension; a call that resolves one came from an extension, and is refused.
+function refuseExtension(event: ExtensionEvent, name: string): void {
+  if (event.extension !== undefined) {
+    throw new Error(`browserAction.${name} refused: it is the browser toolbar's, not '${event.extension.id}'s.`)
+  }
+}
+
 interface ExtensionActionStore extends Partial<ExtensionAction> {
   tabs: { [key: string]: ExtensionAction }
 }
@@ -184,19 +193,9 @@ export class BrowserActionAPI {
         const tabId = tabIdOf(details)
         const action = this.getAction(extension.id)
 
-        let result
-
-        if (tabId) {
-          if (action.tabs[tabId]) {
-            result = action.tabs[tabId][propName]
-          } else {
-            result = action[propName]
-          }
-        } else {
-          result = action[propName]
-        }
-
-        return result
+        // Orivon patch (UPSTREAM.md patch 95): a property the tab has no value of its own for is the general one.
+        const own = tabId ? action.tabs[tabId]?.[propName] : undefined
+        return own ?? action[propName]
       }
 
     const setDetails = (
@@ -269,6 +268,7 @@ export class BrowserActionAPI {
     handle(
       'browserAction.addObserver',
       (event) => {
+        refuseExtension(event, 'addObserver')
         if (event.type != 'frame') return
         const observer = event.sender
         this.observers.add(observer)
@@ -281,6 +281,7 @@ export class BrowserActionAPI {
     handle(
       'browserAction.removeObserver',
       (event) => {
+        refuseExtension(event, 'removeObserver')
         if (event.type != 'frame') return
         const { sender: observer } = event
         this.observers.delete(observer)
@@ -575,6 +576,8 @@ export class BrowserActionAPI {
   }
 
   private getState(event?: ExtensionEvent) {
+    // Orivon patch (UPSTREAM.md patch 96): every extension's toolbar state, for a toolbar alone.
+    if (event !== undefined) refuseExtension(event, 'getState')
     // Get state without icon data.
     const actions = this.visibleActions().map(([id, details]) => {
       const { icon, tabs, ...rest } = details
@@ -730,7 +733,9 @@ export class BrowserActionAPI {
       d(`dispatching onClicked for ${extensionId}`)
 
       const tabDetails = this.ctx.store.tabDetailsCache.get(tab.id)
-      this.ctx.router.sendEvent(extensionId, 'browserAction.onClicked', tabDetails)
+      const extensions = this.ctx.session.extensions || this.ctx.session
+      const visible = tabDetails && tabAsInvoked(extensions.getExtension(extensionId), tabDetails)
+      this.ctx.router.sendEvent(extensionId, 'browserAction.onClicked', visible)
     } else {
       // Orivon patch (UPSTREAM.md patch 76): onClicked carries the tab clicked on; there is none.
       d(`no popup and no tab: not dispatching onClicked for ${extensionId}`)

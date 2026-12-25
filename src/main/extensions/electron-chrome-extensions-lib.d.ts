@@ -64,6 +64,8 @@ declare module 'orivon:crx-extensions' {
     /** UPSTREAM.md patch 65: a tracked tab now shows in `window`, and stays the same tab. */
     moveTab (tab: Electron.WebContents, window: Electron.BaseWindow): void
     removeTab (tab: Electron.WebContents): void
+    /** UPSTREAM.md patch 96: `webNavigation.onCreatedNavigationTarget` for a tab a page opened. */
+    navigationTargetCreated (source: Electron.WebContents, target: Electron.WebContents, url: string): void
     /** The items `chrome.contextMenus` gives a right-click in `webContents`. */
     getContextMenuItems (webContents: Electron.WebContents, params: Electron.ContextMenuParams): Electron.MenuItem[]
     selectTab (tab: Electron.WebContents): void

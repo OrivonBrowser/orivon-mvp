@@ -65,6 +65,28 @@ export function filterTabDetails(
   return filtered
 }
 
+/** Orivon patch (UPSTREAM.md patch 97): the tab the person just invoked `extension` on (its button, its
+ * menu entry), as it may see it: `filterTabDetails`, and with `activeTab` also the address, title and icon
+ * of the web page the tab holds. An address still loading is another document, so it is not given. */
+export function tabAsInvoked(
+  extension: Electron.Extension | null | undefined,
+  details: Partial<chrome.tabs.Tab>,
+): Partial<chrome.tabs.Tab> | undefined {
+  const manifest = (extension?.manifest ?? {}) as chrome.runtime.Manifest
+  const visible = filterTabDetails(
+    { type: 'frame', sender: undefined, extension: { id: extension?.id ?? '', manifest } } as any,
+    details,
+  )
+  const { url, title, favIconUrl } = details
+  if (!manifest.permissions?.includes('activeTab') || !/^(https?):/.test(url ?? '')) return visible
+  return {
+    ...visible,
+    ...(url === undefined ? {} : { url }),
+    ...(title === undefined ? {} : { title }),
+    ...(favIconUrl === undefined ? {} : { favIconUrl }),
+  }
+}
+
 /**
  * Orivon patch: a second, stricter predicate for chrome.tabs.insertCSS --
  * Chrome only allows a CSS injection into a tab the extension has HOST

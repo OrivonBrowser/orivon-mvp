@@ -63,11 +63,11 @@ export class WebNavigationAPI {
   private observeTab(tab: Electron.WebContents) {
     if (this.observedTabs.has(tab)) return
     this.observedTabs.add(tab)
-    tab.once('will-navigate', this.onCreatedNavigationTarget.bind(this, tab))
     tab.on('did-start-navigation', this.onBeforeNavigate.bind(this, tab))
     tab.on('did-frame-finish-load', this.onFinishLoad.bind(this, tab))
     tab.on('did-frame-navigate', this.onCommitted.bind(this, tab))
     tab.on('did-navigate-in-page', this.onHistoryStateUpdated.bind(this, tab))
+    tab.on('did-fail-provisional-load', this.onFailedLoad.bind(this, tab))
 
     tab.on('frame-created', (_e, { frame }) => {
       if (!frame || frame.top === frame) return
@@ -119,21 +119,47 @@ export class WebNavigationAPI {
     this.ctx.router.broadcastEvent(`webNavigation.${eventName}`, details)
   }
 
-  private onCreatedNavigationTarget = (
-    tab: Electron.WebContents,
-    { url, frame }: Electron.Event<Electron.WebContentsWillNavigateEventParams>,
-  ) => {
-    if (!frame) return
-
+  /** Orivon patch (UPSTREAM.md patch 100): a page in `source` opened the tab `target` at `url`. Which of the
+   * page's frames asked is not known here, so its main one is named. */
+  createdNavigationTarget(source: Electron.WebContents, target: Electron.WebContents, url: string) {
     const details: chrome.webNavigation.WebNavigationSourceCallbackDetails = {
-      sourceTabId: tab.id,
-      sourceProcessId: frame ? frame.processId : -1,
-      sourceFrameId: getFrameId(frame),
+      sourceTabId: source.id,
+      sourceProcessId: source.mainFrame?.processId ?? -1,
+      sourceFrameId: 0,
       url,
-      tabId: tab.id,
+      tabId: target.id,
       timeStamp: Date.now(),
     }
     this.sendNavigationEvent('onCreatedNavigationTarget', details)
+  }
+
+  private onFailedLoad = (
+    tab: Electron.WebContents,
+    _event: Electron.Event,
+    errorCode: number,
+    errorDescription: string,
+    url: string,
+    isMainFrame: boolean,
+    frameProcessId: number,
+    frameRoutingId: number,
+  ) => {
+    if (!errorCode) return
+    const frame = getFrame(frameProcessId, frameRoutingId)
+    // A frame that committed nothing may be gone already; only the main one can still be named.
+    if (!frame && !isMainFrame) return
+
+    const details = {
+      frameId: isMainFrame || !frame ? 0 : getFrameId(frame),
+      parentFrameId: isMainFrame || !frame ? -1 : getParentFrameId(frame),
+      frameType: isMainFrame ? 'outermost_frame' : 'sub_frame',
+      documentLifecycle: 'active' as const,
+      processId: frameProcessId,
+      tabId: tab.id,
+      timeStamp: Date.now(),
+      url,
+      error: `net::${errorDescription}`,
+    }
+    this.sendNavigationEvent('onErrorOccurred', details)
   }
 
   private onBeforeNavigate = (
@@ -232,10 +258,6 @@ export class WebNavigationAPI {
       url: frame.url,
     }
     this.sendNavigationEvent('onDOMContentLoaded', details)
-
-    if (!tab.isLoadingMainFrame()) {
-      this.sendNavigationEvent('onCompleted', details)
-    }
   }
 
   private onFinishLoad = (
@@ -248,7 +270,8 @@ export class WebNavigationAPI {
     const frame = getFrame(frameProcessId, frameRoutingId)
     if (!frame) return
 
-    const url = tab.getURL()
+    // Orivon patch (UPSTREAM.md patch 100): the address of the frame that loaded, not of the tab.
+    const url = frame.url
     const details: chrome.webNavigation.WebNavigationParentedCallbackDetails = {
       frameId: getFrameId(frame),
       parentFrameId: getParentFrameId(frame),

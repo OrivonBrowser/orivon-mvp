@@ -1014,6 +1014,29 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     tab are dropped, as Chrome drops them. A badge the host itself set (`setBadgeText` from main) stays.
 94. **An ended tab capture takes its timer with it.** `src/browser/api/tab-capture.ts`: the ten-second release of
     an unused stream id is cancelled when that capture ends. Reason: it ended a newer capture of the same tab.
+95. **A tab's own action values win.** `src/browser-action.ts` lays a tab's set values over the general ones, not
+    under them, and `src/browser/api/browser-action.ts`'s getters answer the general value for a property the tab has
+    none of. Reason: Chrome's rule; an extension that cleared the general badge lost every tab's count.
+96. **The toolbar's state is the toolbar's.** `src/browser/api/browser-action.ts`: `getState`, `addObserver` and
+    `removeObserver` refuse a call that names an extension, as `activate` does. Reason: `getState` answers every
+    extension's titles, popups and badges, and an extension reaches the same handler table over `crx-msg`.
+97. **A click gives the tab as the extension may see it.** `src/browser/api/tabs.ts`: `tabAsInvoked`, used by
+    `browserAction.onClicked` and `contextMenus.onClicked`: `filterTabDetails`, and with `activeTab` the address,
+    title and icon of the web page too. Reason: both sent the cached details whole, whatever the extension had
+    been granted.
+98. **`chrome.contextMenus` needs its permission.** `src/browser/api/context-menus.ts`: `create`, `remove` and
+    `removeAll` are registered with `permission: 'contextMenus'`, as Chrome requires.
+99. **A closed page does not stop an event.** `src/browser/router.ts`: `sendEvent` passes over a destroyed
+    host instead of returning. Reason: a tab's `destroyed` handler sends `tabs.onRemoved` while the page that
+    closed is still listed, so every listener after it heard nothing.
+100. **`chrome.webNavigation` reports what happened.** `src/browser/api/web-navigation.ts`: `onCompleted` carries the
+    loaded frame's own address and is sent once, from `did-frame-finish-load`; `onCreatedNavigationTarget` is sent
+    for a tab a page opened (`navigationTargetCreated` in `src/browser/index.ts`, called by the host), not for the
+    first link a tab follows; `onErrorOccurred` is sent for a failed navigation.
+101. **A menu entry is its extension's.** `src/browser/api/context-menus.ts`: each extension's entries are built
+    on their own, and `create` keeps no entry with a type, title or `enabled` the menu cannot take. Reason: one
+    map keyed by the bare id let a later extension's entry replace an earlier one's, and one entry that threw
+    removed every extension's.
 
 Nothing else changed; upstream code is not reformatted.
 

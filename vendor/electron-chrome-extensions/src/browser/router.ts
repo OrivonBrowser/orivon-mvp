@@ -848,7 +848,8 @@ export class ExtensionRouter {
       } else {
         if (listener.host.isDestroyed()) {
           console.error(`Unable to send '${eventName}' to extension host for ${extensionId}`)
-          return
+          // Orivon patch (UPSTREAM.md patch 99): one page gone, the listeners after it still hear.
+          continue
         }
         if (!showsExtension(listener.host, extensionId)) continue
         listener.host.send(ipcName, ...deliverArgs)

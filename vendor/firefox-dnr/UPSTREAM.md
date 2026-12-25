@@ -493,6 +493,10 @@ patch.
     makes the rule invalid like any other invalid rule. `regexFilterProblem()` gives `declarativeNetRequest.isRegexSupported`
     (`src/main/extensions/dnr-api.ts`) the same answer. `src/main/extensions/dnr/tests/regex-filter.test.ts`
     is the regression test.
+19. **A `regexFilter` is matched against the first 16 KiB of a URL.** `src/extension-dnr.mjs`: `RequestDetails`
+    keeps `regexInput`, which `#matchesRuleCondition` reads. Reason: the cost of a match is the URL's length times
+    the number of regex rules, a page chooses the length, and the match runs on the main thread. `urlFilter`, the
+    domain conditions and `regexSubstitution` read the whole URL.
 
 Nothing else changed: class/function bodies, the top-of-file design comment,
 and every doc comment not touched by a patch above are upstream's own words,
