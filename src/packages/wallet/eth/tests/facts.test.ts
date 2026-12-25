@@ -1,4 +1,5 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
+import { bytesToHex, serializeTransaction } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
 import { ETH_SCHEME } from '../../../coin-lib/sign-payloads/eth.js'
@@ -100,5 +101,18 @@ describe('a long message', () => {
     const short = ethPayload('eth-personal-message', new TextEncoder().encode('Hello'))
     expect(ethFacts(short)?.chips).toEqual([])
     expect(screenEth('eth-personal-message', short, undefined)?.risk).toBe('medium')
+  })
+})
+
+describe('a call that also sends coin', () => {
+  it('says how much, however long the rest of the sheet is', () => {
+    const amount = word(((1n << 128n) - 1n).toString(16))
+    const data = hexToBytes(`095ea7b3${word('3333333333333333333333333333333333333333')}${amount}`)
+    const value = 9_999_999_999_999_999_999n
+    const sent = serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 0, gas: 1_000_000n, maxFeePerGas: 500_000_000_000n, maxPriorityFeePerGas: 1n, to: TOKEN, value, data: bytesToHex(data) })
+    const facts = ethFacts(ethPayload('eth-transaction', hexToBytes(sent.slice(2))))
+    expect(facts?.rows).toContainEqual({ label: 'Also sends', value: '9.999999999999999999 ETH' })
+    expect(facts?.rows.map((row) => row.label)).toContain('Fee')
+    expect(facts?.chips.map((chip) => chip.text)).not.toContainEqual(expect.stringContaining('not shown'))
   })
 })
