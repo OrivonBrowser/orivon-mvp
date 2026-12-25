@@ -41,6 +41,7 @@ const mounted: Record<string, SiteRecord> = {
   'reader-lacking.eth': record(lacking({ servedFrom: { source: READER, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })),
   'checked-lacking.eth': record(lacking({ servedFrom: { source: 'ipfs-node', checks: 'verified' } })),
   'secure-lacking.eth': record(lacking({ servedFrom: { source: 'https', checks: 'unchecked' } })),
+  'unproven.eth': record(mount({ servedFrom: { source: 'ipfs-node', checks: 'verified' }, pointers: [{ step: 'contenthash', name: 'unproven.eth', pointer: ipfsContent(ROOT), provenance: { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'n1', provider: 'Some node', proven: false } } }] })),
   'plain.eth': record(mount({ root: undefined, servedFrom: { source: 'http', checks: 'unprotected' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })),
   'secure.eth': record(mount({ root: undefined, servedFrom: { source: 'https', checks: 'unchecked' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) }))
 }
@@ -208,6 +209,12 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(worker.status).toBe(403)
     const file = await get('reader.eth', { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script', ...read }, '/app.js')
     expect(file.headers[LOADED_UNDER_HEADER]).toBe('checked')
+  })
+
+  it('installs a service worker only for a load that was checked: not one a node that proves nothing pointed at', async () => {
+    const worker = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'serviceworker', [SERVICE_WORKER_HEADER]: 'script' }
+    expect((await get('unproven.eth', worker, '/sw.js')).status).toBe(403)
+    expect((await get('checked.eth', worker, '/sw.js')).status).toBe(200)
   })
 
   it('takes the reader from the load and never from the request', async () => {

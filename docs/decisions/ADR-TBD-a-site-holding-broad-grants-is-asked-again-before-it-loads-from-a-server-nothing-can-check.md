@@ -73,7 +73,8 @@ else, and the grants stay exactly as they were.
 - A new broad grant given later (another kind, or other patterns) holds the site again.
 - A service worker the site registered earlier answers a navigation or a file from its own cache without the request
   reaching the verifier, so the hold cannot stop what the worker already stores. That cache holds only bytes that were
-  checked, because the verifier refuses a worker's script from a mount that is unchecked or unprotected, and takes a
+  checked, because the verifier refuses a worker's script from a load it did not check (an unchecked or unprotected
+  mount, or a name a node or resolver did not prove), and takes a
   site's workers and their caches off whenever the person's choice of where it loads from changes. What the worker does
   not have goes through the verifier and is held, so the first file it lacks shows the holding page and asks.
 - An installed app is served through the verifier until its own files are saved, and the loader passes the host's

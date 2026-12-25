@@ -352,7 +352,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     if (reheld !== undefined) throw reheld
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord, ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
     // A worker outlives the load that registered it and answers later loads: only bytes a check covered may become one (`workerRefusal`).
-    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(site.servedFrom?.checks, wordCounts, integration !== undefined, expectedLeaf) : undefined
+    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(loadedUnderWord === 'checked', integration !== undefined, expectedLeaf) : undefined
     if (refusal !== undefined) {
       res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(refusal)
       return

@@ -7,7 +7,6 @@ import { BUNDLE_HASH_PATTERN } from '../../../broker/policy/pin.js'
 import { canonicalAssetPath } from '../../../broker/policy/canonical-path.js'
 import { EXPECT_LEAF_HEADER } from '../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../loader/leaf-hash.js'
-import type { SourceChecks } from '../../resolution/records.js'
 
 /** `undefined` when the request names no leaf; `'invalid'` when it names something that is none. */
 export function expectedLeafOf (headers: IncomingHttpHeaders): string | undefined | 'invalid' {
@@ -18,11 +17,11 @@ export function expectedLeafOf (headers: IncomingHttpHeaders): string | undefine
 
 /**
  * Why a request for a service worker's script is refused, or `undefined` when it may go on to be checked: a worker outlives the load that registered it, so only bytes a check covered may become one.
- * A mount no check covers, or a reader whose word does not count, refuses it. Under a claimed scheme the integration's word is never the check, so the request must also name the leaf the app's declared tree
- * gives the script (`expectedLeaf`), which the server then hashes the file to before it sends a byte.
+ * A load that was not `checked` (`loadedUnderOf`: no check of the mount, a reader whose word does not count, or a first pointer a node or name resolver did not prove) refuses it. Under a claimed scheme the integration's word is
+ * never the check, so the request must also name the leaf the app's declared tree gives the script (`expectedLeaf`), which the server then hashes the file to before it sends a byte.
  */
-export function workerRefusal (checks: SourceChecks | undefined, readerCounts: boolean, claimed: boolean, expectedLeaf: string | undefined): string | undefined {
-  if (!readerCounts || checks === 'unchecked' || checks === 'unprotected') return claimed ? 'a page an integration serves cannot install a service worker' : 'a page Orivon could not check cannot install a service worker'
+export function workerRefusal (checked: boolean, claimed: boolean, expectedLeaf: string | undefined): string | undefined {
+  if (!checked) return claimed ? 'a page an integration serves cannot install a service worker' : 'a page Orivon could not check cannot install a service worker'
   return claimed && expectedLeaf === undefined ? 'a page an integration serves cannot install a service worker unless its declared tree names the script' : undefined
 }
 
