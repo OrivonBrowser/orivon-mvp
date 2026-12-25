@@ -3,6 +3,9 @@
 // site opened is then cold for every other site, so no page can time a
 // `.eth` request to learn where the person has been (A256).
 
+import { browserProof } from '../../loader/fetch/browser-proof.js'
+import { BROWSER_PROOF_HEADER, PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
+import { ownReadToken } from '../../loader/fetch/own-read.js'
 import type { TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 
 /** A request as the shell sees it: its URL, its kind, and the URL of the top-level page it came from, if any. */
@@ -60,4 +63,13 @@ export function withRoute (headers: Readonly<Record<string, string>>, header: st
   const out = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== header))
   if (tunnel !== undefined) out[header] = tunnel
   return out
+}
+
+/**
+ * The headers a session sends the verifier with a request: the partition of its top-level page, the tunnel its session is
+ * the profile of, and the proof that the browser made it. What a page put in any of them itself is replaced.
+ */
+export function stampForVerifier (headers: Readonly<Record<string, string>>, url: string, partition: string | undefined, tunnel: TunnelRoute | undefined): Record<string, string> {
+  const marked = withRoute(withPartition(headers, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel)
+  return withPartition(marked, BROWSER_PROOF_HEADER, browserProof(ownReadToken(), new URL(url).hostname))
 }

@@ -358,7 +358,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     return
   }
   if (url.pathname === CONSENT_PATH) {
-    answerConsent(consent, req.headers, url, consentKey(partitionOf(req, host), routeOf(req)), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
+    answerConsent(consent, req.headers, url, consentKey(partitionOf(req, host), routeOf(req)), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`, shell?.fromBrowser(host, req.headers))
     return
   }
   const expectedLeaf = expectedLeafOf(req.headers)

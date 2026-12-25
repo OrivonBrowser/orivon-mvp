@@ -27,9 +27,10 @@ export function isDocumentLoad (req: IncomingMessage): boolean {
  * The person followed the error page's button: the site this request is for is loaded through public gateways, this once, and the
  * page is sent back to where it was. Only the token the error page was given says yes, and only a navigation the person started (a click or
  * a key on the link: the browser marks it `Sec-Fetch-User`) can follow it, so a script on any page cannot follow it for them.
+ * `fromBrowser` false (another program on this computer wrote those headers) refuses it too.
  */
-export function answerConsent (consent: GatewayConsent, headers: IncomingHttpHeaders, url: URL, partition: string | undefined, res: ServerResponse, csp: string): void {
-  if (headers['sec-fetch-mode'] !== 'navigate' || headers['sec-fetch-user'] !== '?1' || !consent.grant(partition, url.searchParams.get('token'))) {
+export function answerConsent (consent: GatewayConsent, headers: IncomingHttpHeaders, url: URL, partition: string | undefined, res: ServerResponse, csp: string, fromBrowser = true): void {
+  if (!fromBrowser || headers['sec-fetch-mode'] !== 'navigate' || headers['sec-fetch-user'] !== '?1' || !consent.grant(partition, url.searchParams.get('token'))) {
     res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('this is not the page that asks')
     return
   }
