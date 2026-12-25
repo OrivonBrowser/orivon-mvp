@@ -144,7 +144,6 @@ export const questionPage: OverlayPage = {
       let text: HTMLInputElement | undefined
       let tick: HTMLInputElement | undefined
       const answer = (button: number): void => {
-        if (view.guarded.includes(button) && root.classList.contains('arming')) return
         void overlay.request({
           id: view.id,
           button,
@@ -168,7 +167,8 @@ export const questionPage: OverlayPage = {
         const button = h('button', {
           type: 'button',
           className: `btn${index === primaryIndex(view.buttons, view.cancelId) ? ' primary' : ''}${view.guarded.includes(index) ? ' guarded' : ''}`,
-          onclick: () => { answer(index) }
+          // The second click of a double-click is one gesture with the first, never a second press.
+          onclick: (event: MouseEvent) => { if (!view.guarded.includes(index) || event.detail <= 1) answer(index) }
         }, view.buttons[index] ?? '')
         button.dataset['button'] = String(index)
         if (view.doublePress.includes(index)) watchArrival(view.id, index, button)

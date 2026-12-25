@@ -171,7 +171,17 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         if (answer === undefined || entry === undefined) return undefined
         const { spec } = entry
         if (answer.button < 0 || answer.button >= spec.buttons.length) return undefined
-        if (spec.guarded?.includes(answer.button) === true && (shownAt === null || now() - shownAt < GUARD_MS || keys.quietFor() < GUARD_MS)) return undefined
+        if (spec.guarded?.includes(answer.button) === true) {
+          if (shownAt === null) return undefined
+          // A press inside the guard starts it over, so a run of clicks that began before the panel never ends in an answer.
+          if (now() - shownAt < GUARD_MS) {
+            shownAt = now()
+            disarm()
+            send({ type: 'arm' })
+            return undefined
+          }
+          if (keys.quietFor() < GUARD_MS) return undefined
+        }
         if (spec.doublePress?.includes(answer.button) === true) {
           if (armed !== answer.button) {
             send({ type: 'hint', button: answer.button })
@@ -197,7 +207,7 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         return undefined
       },
 
-      // A resize or a layout change moves the panel under the person's pointer: the guard starts over.
+      // A resize or a layout change moves the panel under the person's pointer, and a window that comes back may be under it: the guard starts over.
       moved: () => {
         if (shownId === null || shownAt === null) return
         shownAt = now()

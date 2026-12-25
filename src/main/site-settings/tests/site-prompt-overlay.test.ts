@@ -99,7 +99,8 @@ describe('the site-prompt overlay', () => {
       r.clock.now += ANSWER_GUARD_MS - 1
       r.handler.request({ type: 'answer', id: view['id'], answer: 'allow' })
       expect(r.close).not.toHaveBeenCalled()
-      r.clock.now += 1
+      // The early press started the guard over.
+      r.clock.now += ANSWER_GUARD_MS
       r.handler.request({ type: 'answer', id: view['id'], answer: 'allow' })
       expect(await answer).toBe('allow')
     })
@@ -137,7 +138,7 @@ describe('the site-prompt overlay', () => {
       r.clock.now += ANSWER_GUARD_MS - 1
       r.handler.request({ type: 'answer', id: view['id'], answer: 'allow' })
       expect(r.close).not.toHaveBeenCalled()
-      r.clock.now += 1
+      r.clock.now += ANSWER_GUARD_MS
       r.handler.request({ type: 'answer', id: view['id'], answer: 'allow' })
       expect(r.close).toHaveBeenCalledTimes(1)
       void answer
@@ -490,5 +491,23 @@ describe('the site-prompt overlay', () => {
       expect(r.handler.request({ type: 'answer', id: 'x', answer: 'allow' })).toBeUndefined()
       expect(() => { r.handler.closed?.('blur') }).not.toThrow()
     })
+  })
+})
+
+describe('the site prompt and a run of clicks', () => {
+  it('takes no answer from clicks that keep coming, and takes one after a pause', async () => {
+    const r = rig()
+    const asked = r.ask(['camera'], r.contents)
+    const view = r.handler.show?.(r.shows[0]?.payload) as Record<string, unknown>
+    r.handler.request({ type: 'drawn', id: view['id'] })
+    for (let i = 0; i < 6; i++) {
+      r.clock.now += ANSWER_GUARD_MS - 100
+      r.handler.request({ type: 'answer', id: view['id'], answer: 'allow' })
+    }
+    expect(r.close).not.toHaveBeenCalled()
+    r.clock.now += ANSWER_GUARD_MS
+    r.handler.request({ type: 'answer', id: view['id'], answer: 'allow' })
+    expect(r.close).toHaveBeenCalledOnce()
+    await asked
   })
 })

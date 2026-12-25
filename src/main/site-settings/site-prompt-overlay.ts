@@ -93,6 +93,15 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
     })
   }
 
+  /** Whether a press counts: one that comes inside the guard starts it over, so a run of clicks never ends in an answer. */
+  function ready (): boolean {
+    if (shownAt === null) return false
+    if (now() - shownAt >= ANSWER_GUARD_MS) return keys.quietFor() >= ANSWER_GUARD_MS
+    shownAt = now()
+    send({ type: 'arm' })
+    return false
+  }
+
   return {
     key: keys.onKey,
     show: (payload): AskView | RestartView | ReviewView | undefined => {
@@ -137,7 +146,7 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
       if (asked.type === 'restart') {
         if (current.mode !== 'restart' || current.id !== asked.id) return undefined
         const offer = pendingRestart(asked.id)
-        if (offer === undefined || shownAt === null || now() - shownAt < ANSWER_GUARD_MS || keys.quietFor() < ANSWER_GUARD_MS) return undefined
+        if (offer === undefined || !ready()) return undefined
         // Closed first, so the offer is gone by the time the browser starts to end.
         close()
         offer.run()
@@ -146,7 +155,7 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
       if (asked.type === 'answer') {
         if (current.mode !== 'ask' || current.id !== asked.id) return undefined
         const ask = pendingAsk(asked.id)
-        if (ask === undefined || shownAt === null || now() - shownAt < ANSWER_GUARD_MS || keys.quietFor() < ANSWER_GUARD_MS) return undefined
+        if (ask === undefined || !ready()) return undefined
         // The answer first, then the close: closing alone would settle the ask as "not now".
         ask.settle(asked.answer)
         close()
@@ -181,7 +190,7 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
     // restart offer is up must not end it, as "not now" or as Later.
     holdsOnToggle: () => current.mode === 'ask' || current.mode === 'restart',
 
-    // A resize moves the question under the person's pointer: the guard starts over.
+    // A resize moves the question under the person's pointer, and a window that comes back may be under it: the guard starts over.
     moved: () => {
       if ((current.mode !== 'ask' && current.mode !== 'restart') || shownAt === null) return
       shownAt = now()
