@@ -186,6 +186,36 @@ describe('rank', () => {
       expect(out.rows[1]).toMatchObject({ title: 'Deep' })
     })
 
+    const guessing = (text: string): string => `${/^[^/]+:\d+/.test(text) ? 'http' : 'https'}://${text}`
+
+    it.each([
+      ['nas', 'https://nas.example:5001/'],
+      ['rou', 'http://router.example/'],
+      ['nas', 'https://nas.example:5001/files'],
+      ['rou', 'http://router.example/admin']
+    ])('opens what %s is finished to with the scheme of the remembered page %s', (text, url) => {
+      const out = rank({ text, verbatim: verbatim(text), autocomplete: true, resolve: guessing, rows: [page(url)] })
+      expect(out.rows[0]?.url).toBe(new URL('/', url).toString())
+    })
+
+    it('opens the remembered page itself when the whole address was finished from it', () => {
+      const out = rank({ text: 'router.example/', verbatim: verbatim('x'), autocomplete: true, resolve: guessing, rows: [page('http://www.router.example/admin?a=1')] })
+      expect(out.rows[0]?.url).toBe('http://www.router.example/admin?a=1')
+    })
+
+    it('finishes to https when the host is remembered both ways', () => {
+      const out = rank({
+        text: 'exa', verbatim: verbatim('exa'), autocomplete: true, resolve: guessing,
+        rows: [page('http://example.com/old', { score: 90 }), page('https://example.com/new', { score: 10 })]
+      })
+      expect(out.rows[0]?.url).toBe('https://example.com/')
+    })
+
+    it('keeps a remembered page whose scheme differs from what the typed address opens', () => {
+      const out = rank({ text: 'router.example', verbatim: verbatim('router.example'), autocomplete: true, resolve: guessing, rows: [page('http://router.example/')] })
+      expect(out.rows.map((r) => r.url)).toEqual(['https://router.example/', 'http://router.example/'])
+    })
+
     it('keeps a bookmark a bookmark when the whole address was finished from it', () => {
       const out = rank({
         text: 'example.com/', verbatim: verbatim('x'), autocomplete: true, resolve: (text) => `https://${text}`,

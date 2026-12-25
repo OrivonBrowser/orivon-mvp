@@ -42,7 +42,9 @@ address loads exactly as it is. The setting `addressBar.autocomplete` turns the 
 
 **The row the text finishes to stands for the address the field then holds.** A host finished from a deeper page
 is listed as the host, and the deeper page stays a row of its own; the row is a bookmark or a history page only
-when the whole address was finished from it.
+when the whole address was finished from it. It opens with the scheme that page was remembered with (an onion name over
+http, as when typed), so Enter on a finished row chooses the row rather than submitting the text, and a remembered page of
+the other scheme stays in the list.
 
 **An address typed in full is counted once its page is recorded.** `omnibox.close` with what was submitted counts it
 (`pages.typed_count`), behind the visit it belongs to, since the visit is recorded after the page commits.
