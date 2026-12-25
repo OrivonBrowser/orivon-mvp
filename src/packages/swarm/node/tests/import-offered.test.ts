@@ -225,6 +225,17 @@ describe('importing what the browser offers', () => {
     expect(await store.get(IMPORTING_MARK)).toBeUndefined()
   })
 
+  it('redoes the copy again when a quit cuts the clearing of an interrupted one short', async () => {
+    const { store, deps } = page()
+    await store.put(IMPORTING_MARK, new Uint8Array(0))
+    await store.put('postage/b.bin', text('half'))
+    await store.put('keys/swarm.key', text('half'))
+    let deletes = 0
+    const cut: PageStore = { ...store, delete: async (path) => { if (++deletes > 1) throw new Error('quit'); await store.delete(path) } }
+    expect(await importOffered(deps(await lentWithKey(), { store: cut }))).toBe('failed')
+    expect(await importOffered(deps(await lentWithKey()))).toBe('imported')
+  })
+
   describe('beside the node the person named', () => {
     const OWN = JSON.stringify({ version: 1, chosen: 'own', url: 'http://127.0.0.1:1633' })
     const SEALED_TOKEN = Buffer.from(xor(text('tok-9f2c7a1e5b3d'))).toString('base64')

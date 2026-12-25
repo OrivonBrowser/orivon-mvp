@@ -197,7 +197,8 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     if (owesStorage) {
       const interrupted = await deps.fs.stat(IMPORTING_MARK).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error })
       if (interrupted) {
-        for (const name of await deps.fs.readdir('.')) await remove(deps.fs, name)
+        // The mark stays through the clearing: a quit in the middle of it is one more interrupted copy.
+        for (const name of await deps.fs.readdir('.')) if (name !== IMPORTING_MARK) await remove(deps.fs, name)
       } else if ((await deps.fs.readdir('.')).length > 0) {
         await say(deps, { ok: false })
         return failed('storage-not-empty')

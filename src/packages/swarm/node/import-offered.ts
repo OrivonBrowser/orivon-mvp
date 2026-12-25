@@ -194,7 +194,8 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
       // The vault shares the store: what the page keeps in it (a token, the feeds) is no file of a node, and a redone copy never takes it.
       const held = (await deps.store.keys()).filter((path) => !path.startsWith(VAULT_PATH_PREFIX))
       if (held.includes(IMPORTING_MARK)) {
-        for (const path of held) await deps.store.delete(path)
+        // The mark stays through the clearing: a quit in the middle of it is one more interrupted copy.
+        for (const path of held) if (path !== IMPORTING_MARK) await deps.store.delete(path)
       } else if (held.length > 0) {
         await say(deps, { ok: false })
         return failed('storage-not-empty')
