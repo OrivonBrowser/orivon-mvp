@@ -468,10 +468,10 @@ is dropped and its ports are closed. The types and their validators are in
 - **Every reply is checked before the router sees it.** A value that is not plain data within the size a result may have, breaks the
   shape the module defines or sets other than exactly one field of the answer of `ETH_NET_0_1.call` or `GNOSIS_NET_0_1.call` becomes `'unavailable'` and a
   strike, so a provider that answers wrongly cannot end the router's walk.
-- **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
+- **A call to the `call` of `ETH_NET_0_1`, `SEPOLIA_NET_0_1` or `HOODI_NET_0_1` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
   integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
   nothing but the chain. The router also hands `ccipRead: false` to every node that
-  answers an `ETH_NET_0_1.call` made in a chain whose root is an AI agent or a protocol integration, the Helios package's node and an installed one alike.
+  answers such a `call` made in a chain whose root is an AI agent or a protocol integration, the Helios package's node and an installed one alike.
 - **A stream is read one item at a time, by the side that wants it.** An async iterable a provided function returns is held by the document
   and read by the browser's `pull`, one at a time; the router's iterator giving it back, the asker leaving or the host going is a `cancel`,
   which fires the function's `signal` and gives the iterable back. A stream the integration asks for is opened by the browser through its own

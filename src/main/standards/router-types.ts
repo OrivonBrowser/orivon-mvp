@@ -271,7 +271,7 @@ export interface StandardRouterOptions {
   readonly confirmEach?: (() => AskConfirmEachCall | undefined) | undefined
   /**
    * Says whether a party's chain follows no offchain (EIP-3668) lookup: an AI agent, whose lookups are the model's choice, or a protocol integration, whose lookups are what an address
-   * wrote. A read of a node (`ETH_NET_0_1.call`) in a chain whose caller or party it says so of is handed `ccipRead: false`, whichever node answers it. Read at each call, because the
+   * wrote. A read of a node (the `call` of Ethereum or a test network) in a chain whose caller or party it says so of is handed `ccipRead: false`, whichever node answers it. Read at each call, because the
    * registry that knows what a principal is starts after the router; absent, no chain is one.
    */
   readonly followsNoOffchain?: (() => ((party: string) => boolean) | undefined) | undefined
