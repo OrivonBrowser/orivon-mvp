@@ -12,7 +12,9 @@ import { directLookupSession, lookupSessionFor } from '../route/lookup-session.j
 import { mainRoutePace } from '../route/main-pace.js'
 import type { ReadWay } from '../route/read-way.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import { asOwnRead } from '../../loader/fetch/own-read.js'
+import { asOwnRead, getByHop } from '../../loader/fetch/own-read.js'
+import { createRequestFetch } from '../../loader/electron/request-fetch.js'
+import { answerRouteChallenge } from '../route/lookup-session.js'
 import { ownFetch, ownRequestsTunnelled, signingInToProxies } from '../route/own-requests.js'
 import { fetchThroughRoute } from '../route/routed-fetch.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../route/verifier-name-guard.js'
@@ -224,7 +226,8 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
 
 // net.fetch, not Node's fetch: only Chromium's stack honours the resolver rules that send `.eth`
 // and `*.orivon` to the verifier. Imported dynamically, as favicon-fetch.ts's header explains. Redirects
-// are followed because an `ipfs://` address is first served at a path that redirects to its own origin.
+// are followed because an `ipfs://` address is first served at a path that redirects to its own origin;
+// `getByHop` says who follows them.
 // `way` is how the page that asks leaves (`orivon.trust`), which the lookup then takes too.
 export async function netFetchJson (url: string, origin?: string, way?: ReadWay): Promise<FetchedJson> {
   const { net } = await import('electron')
@@ -242,7 +245,7 @@ export async function netFetchJson (url: string, origin?: string, way?: ReadWay)
   const clock = new StallClock({ firstByteMs: pace.firstWait(firstByte), stallMs: pace.stallMs(), capMs: pace.firstWait(firstByte) + pace.transferMs(MAX_SCORE_FILE_BYTES) })
   const began = Date.now()
   try {
-    const init = { credentials: 'omit', redirect: 'follow', cache: 'no-store', signal: clock.signal } as const
+    const init = { credentials: 'omit', cache: 'no-store', signal: clock.signal } as const
     // With no route and the whole browser on the tunnel, the default session is the tunnel's: a site set to off is asked about on the system's proxy.
     // A lookup about no origin (an install, an update check) follows the default, as Orivon's own requests do: through the tunnel while it is on.
     const direct = routed === undefined && origin !== undefined ? directLookupSession() : undefined
@@ -251,9 +254,14 @@ export async function netFetchJson (url: string, origin?: string, way?: ReadWay)
       if (namesVerifierHost(target)) await refuseWhenProxySees(direct ?? (await import('electron')).session.defaultSession, target)
       // Read from the verifier, as the provider's name is, never answered by the handler of an app that happens to be served at that name.
       const sent = { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options?.headers))) }
+      // `net.fetch` cannot answer with the redirect itself, so a hop followed here is a `net.request`.
+      if (sent.redirect === 'manual') return await createRequestFetch({ net, session: direct ?? (await import('electron')).session.defaultSession, answer: answerRouteChallenge })(target, sent)
       return direct !== undefined ? await direct.fetch(target, sent) : await net.fetch(target, sent)
     }
-    const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, init) : await (direct === undefined ? signingInToProxies(ordinary) : ordinary)(url, init)
+    const leave = origin === undefined ? ownFetch(ordinary) : direct === undefined ? signingInToProxies(ordinary) : ordinary
+    const response = routed !== undefined
+      ? await fetchThroughRoute(net, routed, url, init.signal)
+      : await getByHop(url, async (target, redirect) => await leave(target, { ...init, redirect }))
     clock.progress()
     if (response.status === 404) return { kind: 'missing' }
     if (!response.ok) {
