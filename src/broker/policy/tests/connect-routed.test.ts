@@ -3,7 +3,7 @@
 // address-class rule checkConnect applies to it.
 
 import { describe, expect, it } from 'vitest'
-import { checkRoutedConnect } from '../connect-routed.js'
+import { checkRoutedConnect, routedStillAuthorised } from '../connect-routed.js'
 
 describe('checkRoutedConnect', () => {
   it('allows a name a pattern names, handing back the canonical name', async () => {
@@ -49,5 +49,20 @@ describe('checkRoutedConnect', () => {
   it('keeps the reserved-port rule: a wildcard does not reach port 25', async () => {
     expect((await checkRoutedConnect(['*:*'], 'mail.example', 25)).allowed).toBe(false)
     expect((await checkRoutedConnect(['mail.example:25'], 'mail.example', 25)).allowed).toBe(true)
+  })
+})
+
+describe('a routed name that only a network of the proxy could answer', () => {
+  it.each(['router', 'printer.local', 'db.internal', 'nas.home.arpa', 'files.lan', 'ROUTER.'])('%s is not reached by a wildcard', async (name) => {
+    await expect(checkRoutedConnect(['*:*'], name, 80)).resolves.toMatchObject({ allowed: false })
+    expect(routedStillAuthorised(['*:*'], name.toLowerCase().replace(/\.$/, ''), 80)).toBe(false)
+  })
+
+  it('is reached by a pattern that writes it out, and an ordinary or onion name stays open to a wildcard', async () => {
+    await expect(checkRoutedConnect(['printer.local:80'], 'printer.local', 80)).resolves.toMatchObject({ allowed: true })
+    await expect(checkRoutedConnect(['*:*', 'router:80'], 'router', 80)).resolves.toMatchObject({ allowed: true })
+    for (const name of ['a.example.com', 'expyuzz4wqqyqhjn.onion', 'home.example.net']) {
+      await expect(checkRoutedConnect(['*:*'], name, 80)).resolves.toMatchObject({ allowed: true })
+    }
   })
 })

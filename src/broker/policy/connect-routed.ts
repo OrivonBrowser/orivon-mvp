@@ -6,14 +6,15 @@
 //   address it would resolve to is chosen by the proxy, not by this machine.
 //
 // An address literal still goes through checkConnect, which needs no resolver
-// for one, so the address-class rules (T12) hold for every literal. What a name
-// that points into the local network reaches is the proxy's decision
+// for one, so the address-class rules (T12) hold for every literal. A name only a
+// private network answers for needs a pattern that writes it out. What any other
+// name that points into the local network reaches is the proxy's decision
 // (../route/README.md).
 
 import type { OrivonErrorCode, Pattern } from '../../contracts/index.js'
 import { classifyAddress } from './address.js'
-import { normalizeHost } from './canonical-host.js'
-import { LOCALHOST } from './connect-patterns.js'
+import { isPrivateNetworkName, normalizeHost } from './canonical-host.js'
+import { LOCALHOST, parsePattern } from './connect-patterns.js'
 import { checkConnect, connectStillAuthorised } from './connect.js'
 import type { ConnectDenialReason } from './connect.js'
 import { checkConnectSecure } from './connect-secure.js'
@@ -41,6 +42,14 @@ export const NO_RESOLVER = async (): Promise<readonly string[]> => {
   throw new Error('a routed connection resolves no name on this machine')
 }
 
+/** A name a route is handed unresolved: checkConnectSecure's rule, and under a wildcard alone no name of a private network. */
+function checkRoutedName (patterns: readonly Pattern[], hostArg: string, port: number): ReturnType<typeof checkConnectSecure> {
+  const decision = checkConnectSecure(patterns, hostArg, port)
+  if (!decision.allowed || !isPrivateNetworkName(decision.host)) return decision
+  const written = checkConnectSecure(patterns.filter((pattern) => parsePattern(pattern)?.host !== '*'), hostArg, port)
+  return written.allowed ? decision : { allowed: false, code: 'denied', reason: 'non-public-address' }
+}
+
 /** This machine, by a name or a literal that needs no resolver: `localhost`, or a loopback address. The `.localhost` subtree is not included, because only the exact name is answered without DNS (./connect.ts). */
 export function isLoopbackTarget (host: string): boolean {
   const normalized = normalizeHost(host)
@@ -59,7 +68,7 @@ export async function checkRoutedConnect (patterns: readonly Pattern[], hostArg:
       : { allowed: true, host: address }
   }
 
-  const decision = checkConnectSecure(patterns, hostArg, port)
+  const decision = checkRoutedName(patterns, hostArg, port)
   return decision.allowed ? { allowed: true, host: decision.host } : { allowed: false, code: 'denied', reason: decision.reason }
 }
 
@@ -70,6 +79,6 @@ export async function checkRoutedConnect (patterns: readonly Pattern[], hostArg:
  */
 export function routedStillAuthorised (patterns: readonly Pattern[], host: string, port: number, near?: NearAddress): boolean {
   return classifyAddress(host) === 'unparseable'
-    ? checkConnectSecure(patterns, host, port).allowed
+    ? checkRoutedName(patterns, host, port).allowed
     : connectStillAuthorised(patterns, host, host, port, near)
 }

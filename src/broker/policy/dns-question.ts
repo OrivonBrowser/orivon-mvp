@@ -4,7 +4,7 @@
 
 import type { DnsRecordType, Pattern } from '../../contracts/index.js'
 import { isPublicUnicast } from './address.js'
-import { isAsciiHost, normalizeHost } from './canonical-host.js'
+import { PRIVATE_SUFFIXES, isAsciiHost, normalizeHost } from './canonical-host.js'
 import { parsePattern, hostSpecKind } from './connect-patterns.js'
 import { checkLookup } from './lookup.js'
 
@@ -15,8 +15,8 @@ const TYPE_NUMBERS: ReadonlyMap<string, number> = new Map([
 const PTR = 12
 /** OPT, TKEY, TSIG, IXFR, AXFR, MAILB, MAILA and ANY: none asks for one record set. */
 const NOT_A_RECORD_SET: ReadonlySet<number> = new Set([41, 249, 250, 251, 252, 253, 254, 255])
-/** RFC 6762, 6761, 8375 and the suffixes home routers and intranets hand out. */
-const LOCAL_SUFFIXES = ['local', 'localhost', 'internal', 'home.arpa', 'lan', 'home', 'corp', 'test', 'invalid', 'example']
+/** A private network's endings, and the ones RFC 6761 reserves for no one. */
+const LOCAL_SUFFIXES = [...PRIVATE_SUFFIXES, 'test', 'invalid', 'example']
 const MAX_NAME_CHARS = 253
 const MAX_LABEL_CHARS = 63
 
