@@ -248,7 +248,7 @@ describe('the question of a third-party Crypto', () => {
     id: 'https://crypto.example#test-nostr',
     name: 'Test Nostr',
     type: 'crypto',
-    grants: [{ id: 'crypto', risk: 8, words: 'Answers NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true }],
+    grants: [{ id: 'crypto', risk: 8, words: 'Answers NOSTR_0_1 for every site: builds what your account signs, and writes what you read about it', optional: false, own: true }],
     uses: [],
     titles: {},
     conformance: undefined
@@ -256,7 +256,7 @@ describe('the question of a third-party Crypto', () => {
 
   it('says what the Crypto answers for every site as a sentence of its own, at a high level, with no type before it', () => {
     const { question } = describeInstall(model([crypto]))
-    expect(question.choices?.[0]).toMatchObject({ message: 'Answers NOSTR_0_1 for every site: builds what your account signs', risk: 'high', fixed: true })
+    expect(question.choices?.[0]).toMatchObject({ message: 'Answers NOSTR_0_1 for every site: builds what your account signs, and writes what you read about it', risk: 'high', fixed: true })
   })
 
   it('keeps the type before the words of a grant that is not a sentence of its own', () => {
