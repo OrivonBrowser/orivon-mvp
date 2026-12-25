@@ -41,7 +41,8 @@ handed back to Chromium on waking, and never parsed, logged or written to a file
 **Every caller goes through `sleepTabWhy`.** The command, the idle sweep and an extension's discard all hit one set of rules, and the
 rules are checked again after the page's answer about unsaved input, because that round trip is the one place the tab can change.
 
-**Unsaved input is the guard, not `beforeunload`.** A page's listeners are not visible from an isolated world, and the view that
+**Unsaved input is the guard, not `beforeunload`.** A field counts when its value differs from its default, or when Chromium
+says the person edited it (`:user-valid` or `:user-invalid`), since some UI libraries write the typed value into the default. A page's listeners are not visible from an isolated world, and the view that
 closes is already swapped out, where the shell answers any leave prompt without asking. A page that keeps unsaved work somewhere other
 than a text field, text area or editable region is not seen.
 
