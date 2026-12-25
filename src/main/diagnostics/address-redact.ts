@@ -4,8 +4,12 @@ import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
 import { SHELL_SCHEME } from '../shell/shell-session.js'
 import { MASK } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
 
-/** `scheme://` and what follows it up to a space or a quote. The scheme is at most 32 characters, so a long run of letters and dots cannot make the search quadratic. */
-const ADDRESS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):\/\/([^\s'"<>`]+)/g
+/**
+ * `scheme://` and what follows it up to a space or a quote. An apostrophe is legal in a path, so it ends the address only when
+ * nothing but punctuation follows it, as a closing quote's does. The scheme is at most 32 characters, so a long run of letters
+ * and dots cannot make the search quadratic.
+ */
+const ADDRESS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):\/\/((?:[^\s'"<>`]|'(?!(?:[,;:.!)\]}]{0,8}(?:[\s"<>`]|$)|,')))+)/g
 
 const CLOSER_OF: Readonly<Record<string, string>> = { ')': '(', ']': '[', '}': '{' }
 
