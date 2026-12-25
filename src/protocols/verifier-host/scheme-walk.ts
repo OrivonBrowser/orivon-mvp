@@ -165,8 +165,14 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
           const hop = addressHop(claim, name)
           return { ...site, ...(hop === undefined ? {} : { pointers: [hop] }), servedFrom: hop === undefined ? checked : { ...checked, record: claim.identity as RecordType } }
         } catch (error) {
+          // The load's time ran out while this row worked: the person is given the way on a name's walk gives, the row set to Ask or what each row did.
+          if (signal?.aborted === true && !(error instanceof NoIntegrationNow || error instanceof OpensOnlyFrom)) {
+            attempts.push({ row: step.row, error: new ResolutionError('unavailable', 'the time for this load ran out') })
+            const last = plan.steps.at(-1)
+            throw last?.kind === 'ask' ? offeredAt(last.row) : exhausted()
+          }
           // The integration is off for the scheme, or the scheme opens only from another place: what the claim says, not what a row did, so no other row is asked and the page is the claim's own.
-          if (signal?.aborted === true || error instanceof NoIntegrationNow || error instanceof OpensOnlyFrom) throw error
+          if (error instanceof NoIntegrationNow || error instanceof OpensOnlyFrom) throw error
           // A bug is not an answer: it never looks like one, nor like a proven absence.
           const failed = error instanceof ResolutionError ? error : new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
           const late = timed.timeout.aborted && !failed.sourceFault
