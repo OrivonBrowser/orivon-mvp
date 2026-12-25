@@ -34,13 +34,29 @@ export function expandHome (folder: string, home: string, platform: NodeJS.Platf
   return (platform === 'win32' ? win32 : posix).join(home, folder.slice(2))
 }
 
-/** The places a declared `file` is looked for, best first: the declaration's own folders, then every folder of the search path. */
+/** A Windows folder on a named drive. */
+const ON_A_DRIVE = /^[A-Za-z]:[\\/]/
+/** A Windows network share; the person's own search path may name one. */
+const A_SHARE = /^[\\/]{2}[^\\/?.]/
+
+/** Whether a link on this computer leads to a file on another one. */
+export function leadsToShare (link: string, real: string): boolean {
+  return real.startsWith('\\\\') && !link.startsWith('\\\\')
+}
+
+/**
+ * The places a declared `file` is looked for, best first: the declaration's own folders, then every folder of the search path. On Windows a
+ * declared folder is under the person's home or on a named drive: a Unix folder would be read on the root of the current drive, where any
+ * account can make it, and a share would run another computer's file. A search-path entry with no drive is dropped for the first reason.
+ */
 export function placesOf (file: string, places: readonly string[], deps: Pick<FinderDeps, 'platform' | 'env' | 'home'>): string[] {
   const windows = deps.platform === 'win32'
   const path = windows ? win32 : posix
   const name = windows && !file.toLowerCase().endsWith('.exe') ? `${file}.exe` : file
   const searched = (windows ? deps.env['Path'] ?? deps.env['PATH'] : deps.env['PATH']) ?? ''
-  const folders = [...places.map((folder) => expandHome(folder, deps.home, deps.platform)), ...searched.split(windows ? ';' : ':')]
+  const declared = windows ? places.filter((folder) => folder.startsWith('~/') || ON_A_DRIVE.test(folder)) : places
+  const fromPath = searched.split(windows ? ';' : ':')
+  const folders = [...declared.map((folder) => expandHome(folder, deps.home, deps.platform)), ...(windows ? fromPath.filter((folder) => ON_A_DRIVE.test(folder) || A_SHARE.test(folder)) : fromPath)]
   return folders.filter((folder) => folder !== '' && path.isAbsolute(folder)).map((folder) => path.join(folder, name))
 }
 
@@ -117,6 +133,7 @@ function inspect (path: string, platform: NodeJS.Platform, owners: readonly numb
   } catch {
     return { ok: false, code: 'not-found' }
   }
+  if (platform === 'win32' && leadsToShare(path, real)) return { ok: false, code: 'not-runnable' }
   if (isInside(real, webFolders, platform)) return { ok: false, code: 'web-folder' }
   const head = headOf(real)
   if (head === undefined) return { ok: false, code: 'not-runnable' }
