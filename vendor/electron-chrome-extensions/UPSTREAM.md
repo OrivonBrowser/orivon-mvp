@@ -965,6 +965,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `blob:` address is not fetched and the notification is shown without an icon.
 81. **`tabs.getCurrent` is the caller's tab.** `src/browser/api/tabs.ts`: the sender's own tab, and undefined
     for a popup, a side panel or a worker. Reason: a page that closes `getCurrent()`'s answer must close itself.
+82. **A window is described as it is now.** `src/browser/api/windows.ts`: the details are read on each call and
+    the cache in `src/browser/store.ts` is gone; a destroyed window is left out; `onBoundsChanged` follows
+    `resize` and `move`. Reason: a cached window kept the empty tab list it was first seen with.
 
 Nothing else changed; upstream code is not reformatted.
 

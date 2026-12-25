@@ -267,7 +267,6 @@ describe('chrome.windows.*: tabs gated the same way as a direct tabs.get, popula
       tabToWindow,
       liveWindowOf: (tab: any) => tabToWindow.get(tab),
       tabDetailsCache: new Map(),
-      windowDetailsCache: new Map(),
       lastFocusedWindowId: win.id,
       getActiveTabFromWebContents: () => undefined,
       getTabById: (id: number) => tabs.find((tab) => tab.id === id),
