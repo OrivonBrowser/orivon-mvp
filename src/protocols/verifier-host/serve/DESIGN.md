@@ -64,3 +64,7 @@ The host keeps, for each top-level-domain name, the records its last proved load
 **A relayed request the shell has no answer for ends on a page when it opens one** ([`shell-relay.ts`](shell-relay.ts)). A connection cut before the head reads as a server that sent nothing, which tells a person
 neither why nor what to do, so a navigation is answered with the error page of a site that could not be loaded, with Try again. A file of a page has nobody to read one, and an answer already begun cannot become
 another: both are cut, and the page sees a failed load.
+
+## Which loads may install a service worker
+
+A worker outlives the load that registered it, and the source that served it. `workerRefusal` ([`leaf-check.ts`](leaf-check.ts)) refuses the script (`403`) for any load that is not `checked`: checks `unchecked` or `unprotected`, a reader whose word does not count, or a name pointed at by a node or resolver that did not prove its answer. A source that declares no identity it hashes (an Arweave or torrent source) only says which content it sent, so it installs none unless the request names a leaf of the app's declared tree and the file hashes to it, as under a claimed scheme.

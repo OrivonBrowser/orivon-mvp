@@ -194,7 +194,6 @@
     "src/protocols/address.ts": 18,
     "src/protocols/iso-3166-codes.ts": 3,
     "src/protocols/protocol.ts": 1,
-    "src/protocols/registry.ts": 3,
     "src/protocols/resolution/contract-identity.ts": 3,
     "src/protocols/resolution/eth-call.ts": 1,
     "src/protocols/resolution/eth-net-selection.ts": 1,

@@ -31,7 +31,7 @@ import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
-import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
+import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders, taggedRootOf } from './answer-headers.js'
 import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
@@ -352,9 +352,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     if (reheld !== undefined) throw reheld
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord, ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
     // A worker outlives the load that registered it and answers later loads: only bytes a check covered may become one (`workerRefusal`).
-    // A source that declares no identity it hashes only says which content it sent: its word installs no worker without a declared leaf.
-    const echoed = reader !== undefined && registry.installedRows()[reader]?.checksIdentity !== true
-    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(loadedUnderWord === 'checked', integration !== undefined || echoed, expectedLeaf) : undefined
+    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(loadedUnderWord === 'checked', integration !== undefined || (reader !== undefined && registry.installedRows()[reader]?.checksIdentity !== true), expectedLeaf) : undefined
     if (refusal !== undefined) {
       res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(refusal)
       return
@@ -367,11 +365,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
     if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
     const servedBy = via?.id ?? claim?.by.row
-    // A name's page whose bytes rest on an installed source's word names that source too: what another one serves is never answered 304 from a copy of this one.
-    const served = site.servedFrom
-    const onItsWord = servedBy === undefined && served !== undefined && (served.checkedBy !== undefined || served.checks === 'unchecked')
-    const installed = onItsWord && Object.hasOwn(registry.installedRows(), served.source) ? served.source : undefined
-    const etag = root === undefined ? undefined : entityTagOf(installed === undefined ? root : `${installed}/${root}`, servedBy, site)
+    const etag = root === undefined ? undefined : entityTagOf(taggedRootOf(root, servedBy, site, registry.installedRows()), servedBy, site)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return

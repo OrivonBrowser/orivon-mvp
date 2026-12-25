@@ -48,8 +48,8 @@ its name, and nothing of the request can reach a source that fetches from a web 
 `cache-control: no-store`, and answers a request pinned to a root with `409`, since a pinned request to
 a site with no root means the name moved. A file the server opened for its size and then did not read is
 let go of at once ([`server.ts`](server.ts)'s `release`), so a source holding a connection per open does
-not hold a second one for a ranged read. A request for a service worker's script (`Service-Worker: script`) to a load that was not
-checked (checks `unchecked` or `unprotected`, a reader whose word does not count, or a name a node or resolver did not prove) is answered `403`, as is one whose only check is the word of a source that declares no identity it hashes (an Arweave or torrent source), unless the request names a declared leaf: a worker outlives the load that registered it and answers later
+not hold a second one for a ranged read. A request for a service worker's script (`Service-Worker: script`) to a load nothing
+checked is answered `403` ([`DESIGN.md`](DESIGN.md)): a worker outlives the load that registered it and answers later
 loads, so only bytes a check covered may become one. The shell's handler for an app served live reads this server in place of the browser,
 so it passes the header on (`../../../loader/serve/live-serve.ts`), and a worker's script it relays is held to the same rule.
 

@@ -138,7 +138,7 @@ function heldForWord (held: SourceHeld, shown: string, checkedBy: string): Sourc
  */
 export function reheldOnWord (addresses: Pick<ProtocolAddresses, 'integrationHost'>, host: string, site: MountedSite, holdUnchecked: readonly HeldTransport[] | undefined): SourceHeld | undefined {
   const served = site.servedFrom
-  if (served?.checks !== 'verified' || served.checkedBy === undefined) return undefined
+  if (served?.source === undefined || served.checks !== 'verified' || served.checkedBy === undefined) return undefined
   const at = schemeHostOf(addresses, host)
   if (at !== undefined && served.via === undefined) {
     // A page of another row than the scheme's is refused by the server itself.
