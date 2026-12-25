@@ -84,6 +84,43 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     await expect(client.provider.request({ method: 'eth_chainId' })).resolves.toBeDefined()
   })
 
+  it('a client whose head reads have failed for minutes is replaced by a new one, from the checkpoint it last proved', async () => {
+    const stalled = fakeHelios()
+    const fresh = fakeHelios()
+    vi.setSystemTime(0x658c1234 * 1000)
+    vi.mocked(createHeliosProvider).mockResolvedValueOnce(stalled as never).mockResolvedValue(fresh as never)
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {})
+    await synced(client)
+    await vi.advanceTimersByTimeAsync(1_000) // the checkpoint is read after the first sync
+
+    stalled.behavior.head = () => { throw new Error('too far behind') }
+    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    expect(createHeliosProvider).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    await synced(client)
+
+    expect(createHeliosProvider).toHaveBeenCalledTimes(2)
+    expect(stalled.behavior.destroyed).toBe(true)
+    expect(vi.mocked(createHeliosProvider).mock.calls[1]?.[0]).toMatchObject({ checkpoint: `0x${'cd'.repeat(32)}` })
+    await expect(client.provider.request({ method: 'eth_chainId' })).resolves.toBeDefined()
+  })
+
+  it('a client whose checkpoint is past the age a start accepts is not replaced on it', async () => {
+    const stalled = fakeHelios()
+    vi.setSystemTime(0x658c1234 * 1000)
+    vi.mocked(createHeliosProvider).mockResolvedValue(stalled as never)
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {})
+    await synced(client)
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    stalled.behavior.head = () => { throw new Error('too far behind') }
+    vi.setSystemTime(0x658c1234 * 1000 + 15 * 24 * 60 * 60_000)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+
+    expect(createHeliosProvider).toHaveBeenCalledTimes(1)
+    expect(stalled.behavior.destroyed).toBe(false)
+  })
+
   // The documented second trigger (ADR-0030, this directory's README): two
   // failures in a row downgrade even well within the grace window, since
   // that reads as more than a single blip.
