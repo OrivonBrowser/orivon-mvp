@@ -49,4 +49,17 @@ describe('readFileRange', () => {
     const read = async (): Promise<void> => { for await (const chunk of readFileRange(link, get, 0, 9, { maxDagDepth: 8 })) void chunk }
     await expect(read()).rejects.toMatchObject({ failure: 'unsupported' })
   })
+
+  it('does not read a child of no bytes, however many times a file lists it', async () => {
+    const none = await put(0x55, new Uint8Array(0))
+    const leaf = await put(0x55, new Uint8Array(100).fill(0xbb))
+    const root = dagPb.decode(await fileNode(new Uint8Array(), [{ cid: leaf, size: 50 + 50 }, ...Array.from({ length: 20 }, () => ({ cid: none, size: 0 })), { cid: leaf, size: 100 }]))
+
+    const asked: string[] = []
+    const chunks: Uint8Array[] = []
+    for await (const chunk of readFileRange(root, async (cid) => { asked.push(cid.toString()); return await get(cid) }, 0, 199, { maxDagDepth: 8 })) chunks.push(chunk)
+
+    expect(Buffer.concat(chunks)).toEqual(Buffer.alloc(200, 0xbb))
+    expect(asked).toEqual([leaf.toString(), leaf.toString()])
+  })
 })
