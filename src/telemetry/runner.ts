@@ -25,7 +25,7 @@ import type { ConsentSource } from './consent.js'
 import type { ErasePayload, SentPayload } from './disclosure.js'
 import type { MachineIdReaders } from './install-id.js'
 import {
-  IS_TEST_BUILD, endpointUrl, ingestBaseUrl, modeInputsFromEnv, telemetryHome, telemetryOffReason, testOverrides,
+  IS_TEST_BUILD, endpointUrl, ingestBaseUrl, ingestPost, modeInputsFromEnv, telemetryHome, telemetryOffReason, testOverrides,
   type Endpoint, type OffReason
 } from './mode.js'
 import flavourList from '../../resources/flavours.json'
@@ -45,12 +45,7 @@ async function post (endpoint: Endpoint, body: SentPayload | ErasePayload): Prom
   const base = ingestBaseUrl(IS_TEST_BUILD, testOverrides().url, modeInputsFromEnv(process.env, devModeEnabled(), false).development)
   try {
     // Through the tunnel while the whole browser is on it, or not at all.
-    const response = await ownFetch(async (url, init) => await net.fetch(url, init))(endpointUrl(base, endpoint), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    })
+    const response = await ownFetch(async (url, init) => await net.fetch(url, init))(endpointUrl(base, endpoint), ingestPost(JSON.stringify(body), FETCH_TIMEOUT_MS))
     // The server answers every success with an empty 204; the status is all that is read.
     return response.ok
   } catch {
