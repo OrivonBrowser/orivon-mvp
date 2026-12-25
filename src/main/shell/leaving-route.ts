@@ -8,6 +8,8 @@ import { isRoutedPage, leaveFor, openTemporaryRoute, routeAppToo } from '../rout
 import type { Leave } from '../route/leave-decision.js'
 import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
 import { heldBy } from './held-route.js'
+import { submitsForm, topInitiatorUrl } from './initiator-referrer.js'
+import type { InitiatorFrame } from './initiator-referrer.js'
 import { loadInTab } from './load-in-tab.js'
 import { askToLeaveRoute } from './leaving-route-prompt.js'
 import { holdNavigation, isNavigationHeld } from './navigation-hold.js'
@@ -82,6 +84,8 @@ interface NavigationEvent {
   readonly url: string
   readonly isMainFrame: boolean
   readonly defaultPrevented: boolean
+  /** The frame that started the navigation: absent on a redirect. */
+  readonly initiator?: InitiatorFrame | null | undefined
   preventDefault: () => void
 }
 
@@ -100,10 +104,13 @@ export function askBeforeLeavingRoute (wc: WebContents, id: string, record: TabR
     const leave = leaveForOpen(record, from, event.url, record.partition)
     if (leave === undefined) return
     const url = loadedAt(record, event.url)
+    const posts = submitsForm(wc, topInitiatorUrl(event.initiator), event.url)
     event.preventDefault()
     void chooseLeave(wc, leave).then((choice) => {
       // The tab moved, closed or went to another page while the question was open: the answer was about a page that is gone.
       if (choice.kind === 'cancel' || record.view !== view || wc.isDestroyed() || !shown()) return
+      // Only the address is loaded in the other session, never a form's fields.
+      if (posts) record.host.formNotSent?.()
       if (choice.kind === 'website') {
         record.routedAway = choice.partition
         repartitionView(id, record, url, choice.partition)

@@ -24,8 +24,8 @@ vi.mock('../app-session.js', () => ({ runsAsWebsite }))
 const { repartitionBeforeCommit, repartitionOnFileBlock } = await import('../pre-partition.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 
-function rig (record: Record<string, unknown> = {}) {
-  const wc = Object.assign(new EventEmitter(), { isDestroyed: () => false }) as unknown as WebContents & EventEmitter
+function rig (record: Record<string, unknown> = {}, contents: Record<string, unknown> = {}) {
+  const wc = Object.assign(new EventEmitter(), { isDestroyed: () => false, ...contents }) as unknown as WebContents & EventEmitter
   const view = {}
   const tab = { view, partition: undefined, isDashboardTab: false, internalPage: null, host: { broker: undefined }, ...record }
   let on = true
@@ -331,6 +331,14 @@ describe('a posted form that cannot go with the tab to its new session', () => {
     const partition = 'persist:app-routed'
     const held = rig({ partition, heldRoute: { origin: 'https://app.example', partition }, host: { broker: undefined, formNotSent } })
     held.fire('will-navigate')
+    expect(formNotSent).not.toHaveBeenCalled()
+  })
+
+  it('is not said of a popup that keeps its opener, which goes to a shared address in the session it is in', () => {
+    partitionChanged.mockReturnValue({ to: undefined })
+    submitsForm.mockReturnValue(true)
+    const popup = rig({ partition: 'persist:app-1', host: { broker: undefined, formNotSent } }, { opener: { url: 'https://app.example/' } })
+    popup.fire('will-navigate')
     expect(formNotSent).not.toHaveBeenCalled()
   })
 })
