@@ -116,7 +116,7 @@ export interface OrivonIntegrations {
    * dismissed three times (it is then refused until the browser restarts).
    * `'updated'` is the answer when the same page had added the package
    * before and the person pressed Update; the version the sheet replaces goes,
-   * with what the person set for it.
+   * with what it stored, and the new one keeps what the person set for it.
    */
   install(request: InstallRequest): Promise<InstallOutcome>
 }
