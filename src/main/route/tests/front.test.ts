@@ -499,3 +499,31 @@ describe('a front given `open`', () => {
     expect((await connectThrough(started, 'any.test:443', basic(started))).status).toBe('HTTP/1.1 503 Service Unavailable')
   })
 })
+
+describe('an answer whose status line Node will not write back', () => {
+  async function answering (statusLine: string): Promise<RouteFront> {
+    const server = createTcpServer((socket) => {
+      socket.on('error', () => {})
+      socket.once('data', () => { socket.end(`${statusLine}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok`, 'latin1') })
+    })
+    const port = await listening(server)
+    return await front(providerFor({ 'odd.example:80': port }))
+  }
+
+  it('is carried without a reason phrase that holds a control character', async () => {
+    const started = await answering('HTTP/1.1 200 O\x01K')
+
+    const answer = await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })
+
+    expect(answer).toMatchObject({ status: 200, body: 'ok' })
+  })
+
+  it('becomes a 502 when its status is outside what an answer may have, and the front goes on', async () => {
+    const started = await answering('HTTP/1.1 099 Odd')
+
+    const answer = await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })
+
+    expect(answer.status).toBe(502)
+    expect((await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })).status).toBe(502)
+  })
+})
