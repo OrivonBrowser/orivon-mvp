@@ -183,7 +183,8 @@ describe('importing what the browser offers', () => {
     const second = page()
     expect(await importOffered(second.deps({ offered, files, words: [], answers: 500 }))).toBe('failed')
     expect(await importOffered(second.deps({ offered: 404, files, words: [] }))).toBe('none')
-    expect((await second.fs.readdir('.'))).toContain('blocks.db')
+    expect([...(await second.fs.readdir('.'))].sort(), 'the copy is the node now, with no mark of a copy under way').toEqual(['blocks.db', 'sub'])
+    expect(await importOffered(second.deps({ offered, files, words: [] })), 'and no later offer is written over it').toBe('failed')
     expect(second.kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
   })
 

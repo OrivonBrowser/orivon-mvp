@@ -2,7 +2,7 @@
 // for this page's principal (`orivonIntegration.secrets` opens it, nothing else does), under the paths of `host-offer-wire.ts`; the page copies the files into the
 // storage the node runs on, keeps the sealed secret where `secret.ts` reads it, and says what it holds, and only then does the browser let go of the earlier files.
 // A copy that does not finish leaves nothing behind (not even the folders it made), and the earlier files are still where they were. Once the browser has been told what is held,
-// the copy stays whatever it answers, since it may have let go of some of it; the mark stays with it, so a start that is offered it again copies it afresh. An earlier node the browser cannot lend
+// the copy stays whatever it answers, since it may have let go of some of it; the mark stays with it until a start is offered no node, so one that is offered it again copies it afresh. An earlier node the browser cannot lend
 // yet is `waiting`, never `none`: `import-when-ready.ts` asks again, so the node is never started on empty storage beside an earlier node that is coming; and a carry that
 // `failed` leaves the node down in the same way, so that the next start asks again over empty storage and the identity and the pins are never orphaned by a fresh node.
 
@@ -152,6 +152,11 @@ async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
   await remove(deps.fs, IMPORTING_MARK).catch(() => undefined)
 }
 
+/** The browser lends no node, so a copy whose word it did not answer is the node from now on: without its mark, no later offer takes it for an interrupted copy and writes over it. */
+async function settleCopy (deps: ImportDeps): Promise<void> {
+  await remove(deps.fs, IMPORTING_MARK).catch(() => undefined)
+}
+
 /**
  * Reads what the browser offers, if it offers anything, and copies it in. Storage that already holds the node's own files and has no mark of an interrupted copy is
  * never written to: the answer is `failed`, the browser keeps the earlier files, and the node is not started over them. An attempt that fails before the browser is told leaves
@@ -165,7 +170,10 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   const response = await deps.fetch(OFFER_INDEX).catch(() => undefined)
   // 404 is the door's only "none": a door that did not answer may be lending an earlier node, so the node is not started over it.
   if (response === undefined) return failed('offer-unreadable')
-  if (response.status === 404) return 'none'
+  if (response.status === 404) {
+    await settleCopy(deps)
+    return 'none'
+  }
   if (response.status === OFFER_NOT_READY_STATUS && notReadyOf(await response.json().catch((): undefined => undefined))) return 'waiting'
   // The browser kept the earlier node and said why: nothing is written, nothing is said back, and the node stays down.
   if (response.status === OFFER_FAILED_STATUS) {
@@ -193,6 +201,7 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   const owesStorage = sealed.files.length > 0 || Object.keys(sealed.values).length > 0
   let wrote = false
   try {
+    if (!owesStorage) await settleCopy(deps)
     const held: OfferedFile[] = []
     if (owesStorage) {
       const interrupted = await deps.fs.stat(IMPORTING_MARK).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error })

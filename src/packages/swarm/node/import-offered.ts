@@ -3,7 +3,7 @@
 // else does), under the paths of `host-offer-wire.ts`. The page copies the files into the store the node runs on, keeps the sealed password where `secret.ts` reads it, opens the
 // keystore with that password, and only then tells the browser what it holds; the browser lets go of the earlier files after that word and not before. A copy that does not
 // finish leaves nothing behind. Once the browser has been told what is held, everything stays whatever it answers, since it may have let go of some of it; the mark stays with the
-// copy, so a start that is offered it again copies it afresh. While the browser cannot make its offer yet (it answers "not ready", never "none") the node does not start: it would make a wallet of its own on
+// copy until a start is offered no node, so a start that is offered it again copies it afresh. While the browser cannot make its offer yet (it answers "not ready", never "none") the node does not start: it would make a wallet of its own on
 // the empty storage, and the earlier one could then never be moved in; the page asks again through `askUntilAnswered`, as every page that carries an earlier node does. A carry that
 // failed leaves the node down for the same reason: only an earlier node carried in, or none, lets it start (`nodeMayStart`), and the next start asks the browser again, which still
 // lends the earlier files. The node the person named is carried beside it but never decides it: when it cannot be kept, the earlier node is carried all the same, only the earlier files are
@@ -152,6 +152,11 @@ async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
   await deps.store.delete(IMPORTING_MARK).catch(() => undefined)
 }
 
+/** The browser lends no node, so a copy whose word it did not answer is the node from now on: without its mark, no later offer takes it for an interrupted copy and writes over it. */
+async function settleCopy (deps: ImportDeps): Promise<void> {
+  await deps.store.delete(IMPORTING_MARK).catch(() => undefined)
+}
+
 /**
  * Reads what the browser offers, if it offers anything, and copies it in. A store that already holds the node's own files and has no mark of an interrupted copy is never
  * written to: the answer is `failed`, the browser keeps the earlier files, and the node is not started over them. An attempt that fails before the browser is told leaves the
@@ -166,7 +171,10 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   // 404 is the door's only "none": a door that did not answer may be lending an earlier node, so the node is not started over it.
   if (response === undefined) return failed('offer-unreadable')
   const door = await doorSays(response)
-  if (door.says === 'none') return 'none'
+  if (door.says === 'none') {
+    await settleCopy(deps)
+    return 'none'
+  }
   if (door.says === 'not-ready') return 'waiting'
   // The browser kept the earlier node and said why: nothing is written, nothing is said back, and the node stays down.
   if (door.says === 'refused') return failed(refusedBy(door.why))
@@ -190,6 +198,7 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   let feedsWrote = false
   let feedsConfirmed = false
   try {
+    if (!hasEarlier) await settleCopy(deps)
     if (hasEarlier) {
       // The vault shares the store: what the page keeps in it (a token, the feeds) is no file of a node, and a redone copy never takes it.
       const held = (await deps.store.keys()).filter((path) => !path.startsWith(VAULT_PATH_PREFIX))
