@@ -142,3 +142,18 @@ describe('a headline longer than the standard carries', () => {
     expect(checked).toBeGreaterThan(0)
   })
 })
+
+describe('a signed field too long for its row', () => {
+  it('says how long it is, so a cut value is never read as the whole of it', () => {
+    const note = `${'a'.repeat(60)}b`
+    const facts = ethFacts(ethPayload('eth-typed-data', new TextEncoder().encode(JSON.stringify({
+      types: { EIP712Domain: [{ name: 'name', type: 'string' }], Note: [{ name: 'text', type: 'string' }, { name: 'brief', type: 'string' }] },
+      primaryType: 'Note',
+      domain: { name: 'Example' },
+      message: { text: note, brief: 'hello' }
+    }))))
+    const values = facts?.rows.map((row) => row.value) ?? []
+    expect(values.find((value) => value.startsWith('"aaa'))).toContain(`(${note.length.toString()} characters in all)`)
+    expect(values).toContain('"hello"')
+  })
+})

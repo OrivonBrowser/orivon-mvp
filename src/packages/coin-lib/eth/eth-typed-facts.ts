@@ -5,7 +5,7 @@ import { parseAddress, toChecksumAddress } from '../sign-payloads/eth-address.js
 import { integerValue } from '../sign-payloads/eth-typed-data.js'
 import type { JsonObject, JsonValue, TypedData, TypedField } from '../sign-payloads/eth-typed-data.js'
 import { UNLIMITED_AMOUNT, UNLIMITED_PERMIT2_AMOUNT } from './eth-calldata.js'
-import { formatUnits, quoted, shortAddress, shortened, utcTime } from './eth-facts.js'
+import { clip, formatUnits, quoted, shortAddress, utcTime } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, knownToken, PERMIT2 } from './eth-known.js'
 
@@ -35,11 +35,18 @@ function addressOf (value: JsonValue | undefined): string | null {
   return bytes === null ? null : toChecksumAddress(bytes)
 }
 
+/** `value` as a row draws it: cut where it is long, and then saying how long it is. */
+function cutText (value: string, inQuotes: boolean): string {
+  const { text, cut } = clip(value, MAX_VALUE_SHOWN, inQuotes)
+  const drawn = inQuotes ? `"${text}"` : text
+  return cut ? `${drawn} (${[...value].length.toString()} characters in all)` : drawn
+}
+
 function atomText (type: string, value: JsonValue | undefined): string {
   if (type === 'address') return addressOf(value) ?? 'invalid'
-  if (type === 'string') return typeof value === 'string' ? quoted(value, MAX_VALUE_SHOWN) : 'invalid'
+  if (type === 'string') return typeof value === 'string' ? cutText(value, true) : 'invalid'
   if (type === 'bool') return value === true ? 'yes' : 'no'
-  if (type.startsWith('bytes')) return typeof value === 'string' ? shortened(value, MAX_VALUE_SHOWN) : 'invalid'
+  if (type.startsWith('bytes')) return typeof value === 'string' ? cutText(value, false) : 'invalid'
   return integerValue(type, value)?.toString() ?? 'invalid'
 }
 
