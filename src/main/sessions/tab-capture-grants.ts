@@ -61,7 +61,7 @@ export function mintTabCaptureGrant (extensionId: string, targetTabId: number, n
 
 export function hasLiveTabCaptureGrant (extensionId: string, targetTabId: number, now: number): boolean {
   const grant = grants.get(key(extensionId, targetTabId))
-  return grant !== undefined && now < grant.expiresAt
+  return grant !== undefined && !grant.consumed && now < grant.expiresAt
 }
 
 /** `permission-gate.ts` calls this whenever it actually ALLOWS a 'media'
