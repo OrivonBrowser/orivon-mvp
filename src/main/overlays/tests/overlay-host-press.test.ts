@@ -155,3 +155,24 @@ describe('createOverlayHost: a toggle that names its press', () => {
   })
 })
 
+
+describe('createOverlayHost: a window that is uncovered', () => {
+  it('tells an open overlay it moved, and a closed one nothing', () => {
+    const moved = vi.fn()
+    const win = { getContentBounds: () => ({ x: 0, y: 0, width: 1200, height: 800 }), isFocused: () => true }
+    const host = createOverlayHost({
+      win: win as never,
+      contentView: {} as never,
+      dirname: '/app',
+      defs: [{ ...DEF, attach: () => ({ request: () => undefined, moved }) }],
+      context: () => ({ window: { chrome: { webContents: { id: 5 } } }, services: { windows: { all: () => [{ window: win }] } } }) as never,
+      area: () => ({ x: 0, y: 76, width: 1200, height: 724 }),
+      activeContents: () => undefined
+    })
+    host.uncovered()
+    expect(moved).not.toHaveBeenCalled()
+    host.show('a', ANCHOR)
+    host.uncovered()
+    expect(moved).toHaveBeenCalledOnce()
+  })
+})

@@ -296,18 +296,6 @@ describe('createOverlayHost: layers', () => {
   })
 })
 
-describe('createOverlayHost: a window that is uncovered', () => {
-  it('tells an open overlay its guard starts over, and a closed one nothing', () => {
-    const moved = vi.fn()
-    const { host } = setup([def('ask', {}, { moved })])
-    host.uncovered()
-    expect(moved).not.toHaveBeenCalled()
-    host.show('ask', ANCHOR)
-    host.uncovered()
-    expect(moved).toHaveBeenCalledOnce()
-  })
-})
-
 describe('createOverlayHost: restack order', () => {
   it('attaches every open bar before any popup, whatever the show order', () => {
     const attached: number[] = []
