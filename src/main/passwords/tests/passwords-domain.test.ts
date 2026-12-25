@@ -88,7 +88,7 @@ describe('the Passwords domain', () => {
     const reply = await ask({ type: 'copy', id: login?.id })
     expect(reply).toEqual({ ok: true })
     expect(copied).toEqual(['the-password'])
-    expect(await ask({ type: 'copy', id: 'unknown-id' })).toEqual({ ok: false })
+    expect(await ask({ type: 'copy', id: 'unknown-id' })).toEqual({ ok: false, reason: 'unreadable' })
     expect(copied).toHaveLength(1)
   })
 
@@ -165,6 +165,20 @@ describe('the Passwords domain', () => {
       picks.save = '/tmp/out.csv'
       expect(await ask({ type: 'export', confirm: true })).toEqual({ kind: 'exported', count: 2 })
       expect(written).toEqual([{ path: '/tmp/out.csv', text: 'name,url,username,password,note\r\nb.example,https://b.example,grace,p2,\r\nshop.example,https://shop.example,ada,"p,1",\r\n' }])
+    })
+
+    it('counts the logins it could not read, and says a copy of one failed for that reason', async () => {
+      const vault = new EncryptedVault({ path: join(dir, 'passwords.json'), storage: createFakeKeyring() })
+      await vault.ready()
+      await vault.save({ origin: SITE, username: 'ada', password: 'p1' })
+      const lost = await vault.save({ origin: SITE, username: 'grace', password: 'p2' })
+      const reveal = vault.reveal.bind(vault)
+      vault.reveal = async (id) => id === lost?.id ? undefined : await reveal(id)
+      const { ask, picks, written } = await setup(vault)
+      picks.save = '/tmp/out.csv'
+      expect(await ask({ type: 'export', confirm: true })).toEqual({ kind: 'exported', count: 1, unreadable: 1 })
+      expect(written[0]?.text).not.toContain('grace')
+      expect(await ask({ type: 'copy', id: lost?.id })).toEqual({ ok: false, reason: 'unreadable' })
     })
 
     it('writes nothing when the person cancels the dialog', async () => {

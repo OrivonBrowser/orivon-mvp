@@ -44,7 +44,7 @@ export type TransferOutcome =
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'failed', readonly reason: 'unavailable' | 'too-large' | 'unreadable' | 'not-passwords' | 'not-written' }
   | ({ readonly kind: 'imported' } & ImportCounts)
-  | { readonly kind: 'exported', readonly count: number }
+  | { readonly kind: 'exported', readonly count: number, readonly unreadable?: number }
 
 interface Request {
   readonly type?: unknown
@@ -76,8 +76,9 @@ export function passwordsDomain (host: PasswordsHost): InternalDomain {
     if (vault.state() !== 'ready') return { kind: 'failed', reason: 'unavailable' }
     const path = await host.pickExport(caller, EXPORT_NAME)
     if (path === undefined) return { kind: 'cancelled' }
-    const rows = await exportLogins(vault)
-    return await host.writeFile(path, printPasswordsCsv(rows)) ? { kind: 'exported', count: rows.length } : { kind: 'failed', reason: 'not-written' }
+    const { rows, unreadable } = await exportLogins(vault)
+    if (!await host.writeFile(path, printPasswordsCsv(rows))) return { kind: 'failed', reason: 'not-written' }
+    return { kind: 'exported', count: rows.length, ...(unreadable > 0 ? { unreadable } : {}) }
   }
 
   return {
@@ -98,7 +99,7 @@ export function passwordsDomain (host: PasswordsHost): InternalDomain {
         case 'copy': {
           if (!validId(request.id)) return undefined
           const password = await vault.reveal(request.id)
-          if (password === undefined) return { ok: false }
+          if (password === undefined) return { ok: false, reason: 'unreadable' }
           return { ok: await host.clipboard.copy(password) }
         }
         case 'remove':
