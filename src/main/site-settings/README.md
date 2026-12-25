@@ -19,7 +19,7 @@
 | `site-settings-runner.ts` | builds the controller over the services; one per process |
 | `install-site-permissions.ts`, `install-content-settings.ts` | the installers `../shell/shell-installers.ts` runs at start: the permission asker, and the content settings below |
 | `popup-policy.ts`, `tab-interaction.ts`, `popup-blocks.ts`, `popup-blocker.ts`, `site-popups.ts` | the pop-up blocker: the rule (pure), when the person last clicked or pressed a key in each tab, what each page tried to open, the join of the three, and the process-wide instance `shell/tab-view.ts` asks from the window-open handler |
-| `popups-overlay.ts`, `popups-view.ts` | the `popups-blocked` overlay under the address bar's pop-up chip: the list of refused addresses, opening one on purpose, always allowing the site |
+| `popups-overlay.ts`, `popups-view.ts` | the `popups-blocked` overlay under the address bar's pop-up chip: the list of refused addresses, opening one on purpose (asked about first where the page's own open would be), always allowing the site |
 | `content-rules.ts` | pure: which sites have JavaScript, images or sound switched off, and the response header that switches scripts off |
 | `effective-page.ts` | pure: the web address whose rules a document follows: a blank or `blob:` page takes the site of the page that opened it, and one whose site cannot be told gets the kind's default |
 | `site-content-blocks.ts` | `siteContentBlocks`, the rule and the change signal behind the mark on the address bar's key (`shell/state/content-blocked.ts`) |
