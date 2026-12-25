@@ -5,7 +5,7 @@ import { USE_LIMITS } from '../contracts/index.js'
 import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { MAX_CONDITION_ID_CHARS, conditionWordsOf } from '../integrations/condition-report.js'
-import { CALLS_AT_ONCE_RULE, MAX_FAILURE_DETAIL, failureDetailOf, isCallsAtOnce, isProofAsk, isProvenBlock, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
+import { CALLS_AT_ONCE_RULE, MAX_FAILURE_DETAIL, failureDetailOf, isCallsAtOnce, isProofAsk, isProvenBlock, isStandardCode, parseFromIntegration, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ProofAsk, RowAsk, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
 import { statementOf } from '../integrations/report-facts.js'
@@ -147,6 +147,11 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
   let nextId = 1
 
   const post = (message: FromIntegration): void => {
+    // Said here to the page that asked: the browser counts a request it cannot read against the integration.
+    if (message.type === 'use' || message.type === 'call-code') {
+      const read = parseFromIntegration(message)
+      if (!read.ok) throw refusal('invalid', read.reason)
+    }
     if (held === undefined) {
       if (queued.length >= MAX_QUEUED) throw refusal('limit', 'too many requests while the browser connects this integration')
       queued.push(message)

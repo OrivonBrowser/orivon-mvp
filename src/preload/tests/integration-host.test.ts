@@ -4,6 +4,7 @@ import { componentLaunchArgument } from '../../main/integration-host/component-l
 import { installHostNet } from '../integration-host-net-world.js'
 import { installHostSecrets } from '../integration-host-secrets-world.js'
 import { installHostApi } from '../integration-host-world.js'
+import { createHostRuntime } from '../integration-host-surface.js'
 import { installSurfaceCodeStream } from '../surface/main-world-code-stream.js'
 import { installSurfaceErrors } from '../surface/main-world-errors.js'
 import { installSurfaceSockets } from '../surface/main-world-sockets.js'
@@ -258,5 +259,19 @@ describe('the host of a tunnel integration', () => {
     await load({ href: 'https://offer.example/other.html', mainFrame: true, argument: declared, net: true, tunnel: true })
 
     expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(false)
+  })
+})
+
+describe('a request the browser could not read', () => {
+  it('is refused to the page that asked and never sent', async () => {
+    const posted: unknown[] = []
+    const runtime = createHostRuntime()
+    runtime.accept({ start: vi.fn(), close: vi.fn(), postMessage: (message: unknown) => { posted.push(message) }, onmessage: null })
+    await expect(runtime.bridge.use(['not a code'], undefined)).rejects.toMatchObject({ code: 'invalid' })
+    await expect(runtime.bridge.use([], undefined)).rejects.toMatchObject({ code: 'invalid' })
+    await expect(runtime.bridge.callCode('ETH_NET_0_1', 'call', new Array(17).fill(1), undefined)).rejects.toMatchObject({ code: 'invalid' })
+    expect(posted).toEqual([])
+    void runtime.bridge.use(['ETH_NET_0_1'], undefined)
+    expect(posted).toHaveLength(1)
   })
 })

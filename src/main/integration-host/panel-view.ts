@@ -1,6 +1,7 @@
 // The one place an integration's own page is drawn inside the browser's window: an attached view in the session of the
 // integration's sealed host, loading a page of the integration's pinned bundle. The node-runner sheet uses it, and so does
 // the confirmation sheet's panel; each adds only where the panel goes, and the confirmation's adds a preload of its own. See README.md's Design notes.
+import { createHostConsoleLimit } from './host-console.js'
 import { WebContentsView } from 'electron'
 import type { BaseWindow, Session, WebContents } from 'electron'
 import { integrationSessionPrincipal } from '../sessions/integration-hid.js'
@@ -95,7 +96,9 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
   try {
     webContents.setAudioMuted(true)
     webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
-    lockNavigation(webContents)
+    // A panel's page can try again and again, and its address may be a private session's: a few lines, naming none.
+    const note = createHostConsoleLimit((text) => { console.warn(`[orivon][integration-host panel] ${text}`) })
+    lockNavigation(webContents, undefined, () => { note('refused a navigation') })
     spec.preload?.beforeLoad(webContents)
     await assertHostConfined(session, spec.tunnelOf)
     await loadWithin(async () => { await webContents.loadURL(url) })
