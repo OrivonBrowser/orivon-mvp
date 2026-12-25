@@ -82,7 +82,8 @@ export function attachProof (tx: Transaction, index: number, raw: Uint8Array): b
     const previous = RawTx.decode(raw)
     const proven = previousOutput(tx.getInput(index), previous)
     if (proven === null || proven === 'contradiction') return false
-    tx.updateInput(index, { nonWitnessUtxo: raw }, true)
+    // The id leaves witnesses out, so they prove nothing, and only make a request too large to carry.
+    tx.updateInput(index, { nonWitnessUtxo: RawTx.encode({ ...previous, segwitFlag: false, witnesses: undefined }) }, true)
     return true
   } catch {
     return false
