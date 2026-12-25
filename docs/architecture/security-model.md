@@ -167,7 +167,8 @@ Three precision requirements, since the general statement permits a wrong implem
   meant for its own listener. A computer with a global IPv6 address is reachable from the internet on a
   `'network'` IPv6 socket unless its router or firewall refuses, as a forwarded IPv4 port is.
   `net.localAddresses` tells a site with a network grant this computer's addresses, which can
-  identify it (a global IPv6 address does); it answers nothing behind a proxy or a tunnel (T20). `tcp.connect`
+  identify it (a global IPv6 address does); it answers nothing behind a proxy or a tunnel (T20). The `localAddress` of
+  a connection is that address, so a site without such a grant reads it as empty, loopback apart. `tcp.connect`
   and `udp.send` to every address, or to a name, reach no address a network card of this computer holds, and none
   inside the global IPv6 network a card is on; only a pattern that writes such an address out does. The router's
   own public IPv4 address is on no card, so a router that answers it from inside is still reached.

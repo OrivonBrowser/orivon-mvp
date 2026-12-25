@@ -16,6 +16,7 @@ import { fail } from '../errors.js'
 import { mapTlsError } from '../io-errors.js'
 import { assertSocketRoom } from './socket-room.js'
 import { dialFromPort, requestedLocalPort } from './chosen-endpoint.js'
+import { localAddressTold } from './net-local-addresses.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
@@ -192,7 +193,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
       // No address was checked when the name binds the peer by itself (and no
       // route is in force), or when a route carries a name the proxy resolves.
       const addressUnchecked = (bound && route === undefined) || (viaRoute && (bound || !isLiteral(host)))
-      const { destroy, authorized, authorizationError, alpnProtocol, peerCertificate, ...socketFields } = dialed
+      const { destroy, authorized, authorizationError, alpnProtocol, peerCertificate, ...dialedFields } = dialed
+      const socketFields = { ...dialedFields, localAddress: localAddressTold(ledger, deps, key, dialedFields.localAddress) }
       const entry = handleTable.acquire({
         origin: key,
         kind: 'tcpSocket',

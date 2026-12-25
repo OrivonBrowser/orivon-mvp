@@ -73,7 +73,8 @@ from a loopback listener, but not an IPv6-only listener: what loads from it load
 `127.0.0.1`, which such a listener does not hold.
 
 `net-local-addresses.ts` answers `localAddresses` for an origin holding a `.network` bind grant,
-and with nothing where such a bind would be refused (a route, a system proxy).
+and with nothing where such a bind would be refused (a route, a system proxy). A connection `connect` or `connectSecure`
+made reports that address as its `localAddress` to the same sites only, and empty to any other (loopback is told to all).
 
 `net-udp-discovery.ts` is what `udp.discovery` adds to a UDP socket: group memberships, the sends that need no
 `udp.send` pattern, their pace per origin, and which origin holds which port, so a shared one is never another's.

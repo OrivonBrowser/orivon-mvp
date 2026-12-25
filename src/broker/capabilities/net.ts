@@ -19,7 +19,7 @@ import { dialThroughRoute } from '../route/routed-socket.js'
 import { checkLookup } from '../policy/lookup.js'
 import { createConnectSecure } from './net-connect-secure.js'
 import { createResolve } from './net-resolve.js'
-import { createLocalAddresses } from './net-local-addresses.js'
+import { createLocalAddresses, localAddressTold } from './net-local-addresses.js'
 import { createListen } from './net-listen.js'
 import { dialFromPort, requestedLocalPort } from './chosen-endpoint.js'
 import { createNearAddresses } from './net-near.js'
@@ -196,7 +196,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         throw fail('revoked', 'the way this origin reaches the network changed while connecting')
       }
 
-      const { destroy, ...socketFields } = dialed
+      const { destroy, ...dialedFields } = dialed
+      const socketFields = { ...dialedFields, localAddress: localAddressTold(ledger, deps, key, dialedFields.localAddress) }
       const entry = handleTable.acquire({
         origin: key,
         kind: 'tcpSocket',
