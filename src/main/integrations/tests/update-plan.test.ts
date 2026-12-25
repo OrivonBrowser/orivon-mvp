@@ -342,3 +342,17 @@ describe('a Crypto whose next version adds a coin', () => {
     expect(update.items[0]?.grants[0]?.risk).toBeGreaterThanOrEqual(6)
   })
 })
+
+describe('a resolver that newly says which account a name is paid to', () => {
+  it('asks in the resolver\'s own row, in the words the install uses', () => {
+    const resolver = (codes?: string[]): Integration => ({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'], entry: 'resolver.html', ...(codes === undefined ? {} : { codes }) } as Integration)
+    const id = `${ORIGIN}#sol`
+    const held = [{ id, principal: `integration:${id}` as never, declaration: resolver(), declarationHash: declarationHashOf(resolver()) }]
+    const next = resolver(['NAMES_0_1', 'NAMES_PAY_0_1'])
+    const row = { id: 'name-resolution', risk: 6, words: 'Says which account a name is paid to', optional: false }
+    const offered = { origin: ORIGIN, root: undefined, items: [{ id, declaration: next, declarationHash: declarationHashOf(next), grants: [row], uses: [], entries: [{ key: '.sol' }], files: [], refusals: [] }] }
+    const update = planUpdate({ integrations: { roomForRows: () => 9, holdsUnreadableId: () => false } as never }, held, offered as never)
+    expect(update.items[0]?.grants).toEqual([row])
+    expect(update.asks).toBe(true)
+  })
+})

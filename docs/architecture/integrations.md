@@ -317,7 +317,9 @@ over the patterns the declaration names, as it holds a site's under its origin. 
 with the one the person accepted by the subset rule of an app update (security model T19): a kind it did not list, a pattern no accepted
 pattern covers, and a quota, socket count or list of curves that grew each ask again, one row for each kind, and nothing is granted before the
 answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind the declaration drops is revoked;
-a change of type forgets the old kinds and grants what the answer accepts. The update of an Account or a Crypto, the two types that hold keys,
+a change of type forgets the old kinds and grants what the answer accepts. An update also asks when a name resolver newly
+answers a code (a list left out reads as `NAMES_0_1`) or lists a contract it may read, when a link scheme newly opens payments, and when a protocol or data gatherer gains
+say in how sites load: a row of the load order, a content identity, others' servers, or names that opened in the browser before. The update of an Account or a Crypto, the two types that hold keys,
 asks first in one plain row ("Replaces the code that holds your keys") even when its capabilities are the ones accepted, and first among the rows when it asks for more too.
 
 An install is refused when the codes the integration provides and uses close a cycle with those of

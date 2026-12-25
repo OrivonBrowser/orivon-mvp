@@ -8,13 +8,14 @@ import { contentCid } from '../../broker/policy/pin.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom } from '../../loader/update-route.js'
-import type { IntegrationWidening } from '../../loader/load-result.js'
+import type { IntegrationWidening, LoadingChange } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
-import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID } from '../../standards/risk-table.js'
+import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, nameResolutionRow } from '../../standards/risk-table.js'
 import { browserCallsGrew } from './browser-calls.js'
 import { GATEWAYS_GRANT_ID } from './gateway-words.js'
 import type { UnreadHold } from './entry-codec.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
+import { NAME_CALLS_GRANT_ID } from './name-call-words.js'
 import { addedDoorLines } from './door-words.js'
 import { keyUpdateRow } from './planned-grants.js'
 import { programChanges } from './program-words.js'
@@ -103,6 +104,13 @@ export function protocolRowsAddedBy (items: readonly UpdateItem[]): readonly Pla
   })
 }
 
+const LOADING_WORDS: Readonly<Record<LoadingChange, string>> = {
+  rows: 'It now adds a source to "Load sites from"',
+  identity: 'The pages it serves are now judged under a content identity it reports',
+  endpoints: 'It now reads servers that other integrations bring',
+  names: 'It is now asked for names that opened in the browser before'
+}
+
 function factsOf (installed: Integration, next: Integration, widening: IntegrationWidening | undefined, kind: UpdateKind): readonly string[] {
   if (kind === 'type-changed') return [`Its type changes from ${typeWords(installed.type)} to ${typeWords(next.type)}`]
   if (widening === undefined) return []
@@ -112,6 +120,8 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.reach === true ? ['It now reaches an address it did not reach before'] : []),
+    ...(widening.calls === true ? ['It now reads a contract it did not read before'] : []),
+    ...(widening.loading ?? []).map((change) => LOADING_WORDS[change]),
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.capabilities?.includes('devices.hid') === true ? ['It now lists a device filter it did not list before'] : []),
     ...(widening.capabilities?.includes('media.camera') === true ? ['It now asks for the camera'] : []),
@@ -135,9 +145,15 @@ export function installedOf (rows: readonly { readonly id: string, readonly prin
 /** Whether the integration is of a type that holds the person's keys: its update asks the person first, whatever it changes. */
 export const holdsKeys = (declaration: Integration): boolean => (NETWORK_FREE_TYPES as readonly string[]).includes(declaration.type)
 
-/** Whether a row of the offered declaration asks about something the update widened: a capability kind, or the hosts a name resolver newly lists. */
-function widenedRow (grant: PlannedGrant, widening: IntegrationWidening): boolean {
-  return (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
+/** Whether the offered declaration's own row now says more than the accepted one's did: a resolver's codes add to its words, and a link scheme that opens payments is another row. */
+function ownRowGrew (installed: Integration, next: Integration): boolean {
+  if (installed.type === 'name-resolution' && next.type === 'name-resolution') return nameResolutionRow(installed.codes).words !== nameResolutionRow(next.codes).words
+  return installed.type === 'link-scheme' && next.type === 'link-scheme' && next.opens === 'payment' && installed.opens !== 'payment'
+}
+
+/** Whether a row of the offered declaration asks about something the update widened: a capability kind, the hosts a name resolver newly lists or the contracts it newly reads, or what its own row now says. */
+function widenedRow (grant: PlannedGrant, widening: IntegrationWidening, installed: Integration, next: Integration): boolean {
+  return (grant.id === next.type && ownRowGrew(installed, next)) || (grant.id === NAME_CALLS_GRANT_ID && widening.calls === true) || (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
 }
 
 function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles | undefined): UpdateItem {
@@ -160,7 +176,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles |
     ...base,
     kind: 'widened',
     widening,
-    grants: [...replaced, ...next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || widenedRow(grant, widening))],
+    grants: [...replaced, ...next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || widenedRow(grant, widening, held.declaration, next.declaration))],
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: [...factsOf(held.declaration, next.declaration, widening, 'widened'), ...addedDoorLines(held.declaration, next.declaration)]
   }

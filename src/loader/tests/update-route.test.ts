@@ -375,3 +375,34 @@ describe('an integration that moves between a page and a Worker', () => {
     expect(integrationWideningFrom(page, { ...worker, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads names.' }] })).toMatchObject({ id: 'names', uses: ['ETH_NET_0_1_READONLY'] })
   })
 })
+
+describe('integrationWideningFrom: every part of a declaration that lets it do more', () => {
+  const resolver: Integration = { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] }
+  const links: Integration = { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['magnet'] }
+  const pages: Integration = { type: 'protocol', id: 'web', name: 'Web', schemes: ['web3'], followsNames: true }
+  const row = { record: 'ipfs', note: 'Reads it.' }
+  const widened = (before: Integration, after: object) => integrationWideningFrom(before, { ...before, ...after } as Integration)
+
+  it('counts a names code a resolver newly answers, reading a list left out as NAMES_0_1', () => {
+    expect(widened(resolver, { codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual({ id: 'sol', provides: ['NAMES_PAY_0_1'] })
+    expect(widened(resolver, { codes: ['NAMES_0_1'] })).toBeNull()
+  })
+
+  it('counts a link scheme that newly opens payments', () => {
+    expect(widened(links, { opens: 'payment' })).toEqual({ id: 'links', provides: ['LINK_PAYMENT_0_1'] })
+  })
+
+  it('counts a contract a resolver newly reads calls to, not one it drops', () => {
+    const call = { chainId: 1, namespace: '.sol', address: '0x1', method: 'x' }
+    expect(widened(resolver, { contracts: [call] })).toEqual({ id: 'sol', calls: true })
+    expect(widened({ ...resolver, contracts: [call] } as unknown as Integration, { contracts: [] })).toBeNull()
+  })
+
+  it('counts what gives a protocol a new say in how sites load', () => {
+    expect(widened(pages, { loadRows: [row] })).toEqual({ id: 'web', loading: ['rows'] })
+    expect(widened(pages, { identity: 'ipfs' })).toEqual({ id: 'web', loading: ['identity'] })
+    expect(widened(pages, { readsEndpoints: ['ipfs'] })).toEqual({ id: 'web', loading: ['endpoints'] })
+    expect(widened(pages, { followsNames: undefined })).toEqual({ id: 'web', loading: ['names'] })
+    expect(widened({ ...pages, loadRows: [row] } as unknown as Integration, { loadRows: [{ ...row, note: 'Reads it anew.' }] })).toBeNull()
+  })
+})

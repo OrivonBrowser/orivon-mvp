@@ -2,6 +2,8 @@
 // for, and which of the outcomes in ./load-result.ts follows. `index.ts` calls it from `load()`,
 // `reconsider` and a moved name's `applyUpdate`, so a fetched bundle is never decided twice by two copies of it.
 
+import { isDeepStrictEqual } from 'node:util'
+import { providesOf } from '../integrations/dependency-graph.js'
 import type { AccountDescriptor, Integration, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
@@ -15,7 +17,7 @@ import type { StagedAsset } from './fetch/bundle.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import type { CreateLoaderOptions, LoadContext } from './index.js'
 import { leafOf } from './leaf-hash.js'
-import type { IntegrationsChanged, IntegrationWidening, LoadResult } from './load-result.js'
+import type { IntegrationsChanged, IntegrationWidening, LoadResult, LoadingChange } from './load-result.js'
 import { declarationHashOf, effectiveHosting } from './manifest/integrations.js'
 import { parseManifest } from './manifest/manifest.js'
 
@@ -173,12 +175,13 @@ function withFacts<R extends LoadResult> (result: R, facts: IntegrationsChanged 
 /** Stands for a score provider that omits `outputs`, which the format reads as every kind it defines. */
 const EVERY = 'every'
 
-/** What a declaration lists that it supplies: its codes, namespaces, schemes, tunnel kinds, payment legs, record types or score outputs, and the code a standard defines. */
+/** What a declaration lists that it supplies: its codes (read with their defaults, `providesOf`), namespaces, schemes, tunnel kinds, payment legs, record types or score outputs, and the code a standard defines. */
 function supplied (declaration: Integration): readonly string[] | typeof EVERY {
   switch (declaration.type) {
     case 'crypto': case 'address-list': case 'network-node': return declaration.codes
-    case 'name-resolution': return declaration.namespaces
-    case 'link-scheme': case 'protocol': return declaration.schemes
+    case 'name-resolution': return [...declaration.namespaces, ...providesOf(declaration)]
+    case 'link-scheme': return [...declaration.schemes, ...providesOf(declaration)]
+    case 'protocol': return declaration.schemes
     case 'tunnel': return declaration.kinds
     case 'payment': return declaration.legs
     case 'data-gathering': return declaration.records
@@ -186,6 +189,27 @@ function supplied (declaration: Integration): readonly string[] | typeof EVERY {
     case 'standard': return [declaration.code]
     default: return []
   }
+}
+
+/** Whether a resolver newly lists a contract it may read calls to. */
+function newCalls (installed: Integration, next: Integration): boolean {
+  if (next.type !== 'name-resolution') return false
+  const was = installed.type === 'name-resolution' ? installed.contracts ?? [] : []
+  return (next.contracts ?? []).some((call) => !was.some((prior) => isDeepStrictEqual(prior, call)))
+}
+
+/** What a declaration newly says that gives it more say in how sites load: a new row of the load order, another identity to judge its pages under, others' servers to read, names it left to the browser. */
+function newLoading (installed: Integration, next: Integration): readonly LoadingChange[] {
+  if (next.type !== 'protocol' && next.type !== 'data-gathering') return []
+  const was = installed.type === next.type ? installed : undefined
+  const changes: LoadingChange[] = []
+  if ((next.loadRows ?? []).some((row) => !(was?.loadRows ?? []).some((prior) => prior.record === row.record && prior.id === row.id))) changes.push('rows')
+  if (next.type !== 'protocol') return changes
+  const held = was?.type === 'protocol' ? was : undefined
+  if (next.identity !== undefined && next.identity !== held?.identity) changes.push('identity')
+  if ((next.readsEndpoints ?? []).some((type) => !(held?.readsEndpoints ?? []).includes(type))) changes.push('endpoints')
+  if (held?.followsNames === true && next.followsNames !== true) changes.push('names')
+  return changes
 }
 
 /** A standard whose module hash differs, whether or not its code moved: under the same code, a grant on one of its groups takes on whatever the new module puts there. */
@@ -244,7 +268,7 @@ function runsAnotherWay (installed: Integration, next: Integration): boolean {
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
  * run, another way of running, a code newly used or made mandatory, a capability kind or a pattern, quota, socket count or curve of one that the accepted
- * declaration did not cover, a web host a name resolver newly lists as a gateway, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
+ * declaration did not cover, a web host a name resolver newly lists as a gateway or a contract it newly lists, a new say in how sites load, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
  * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
  * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
@@ -267,6 +291,7 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const reachedBefore = new Set(reaches(installed))
   const kinds = widenedKinds(installed.capabilities, next.capabilities)
   const hosts = newGateways(installed, next)
+  const loading = newLoading(installed, next)
   const widening: IntegrationWidening = {
     id: next.id,
     ...(next.background === true && installed.background !== true && { background: true as const }),
@@ -274,6 +299,8 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(kinds.length > 0 && { capabilities: kinds }),
     ...(hosts.length > 0 && { gateways: hosts }),
+    ...(newCalls(installed, next) && { calls: true as const }),
+    ...(loading.length > 0 && { loading }),
     ...(provides.length > 0 && { provides }),
     ...(reaches(next).some((address) => !reachedBefore.has(address)) && { reach: true as const }),
     ...(newKeys(installed, next) && { keys: true as const }),
