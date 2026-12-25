@@ -51,6 +51,8 @@ export interface InboundStream {
 export function createInboundStream ({ id, send, release, strike }: InboundStreamOptions): InboundStream {
   let reading: { readonly resolve: (read: Read) => void, readonly reject: (error: unknown) => void } | undefined
   let over = false
+  /** The error that ended the stream while no read was waiting: the next read is told. */
+  let unreported: { readonly error: unknown } | undefined
 
   function end (): void {
     over = true
@@ -85,13 +87,17 @@ export function createInboundStream ({ id, send, release, strike }: InboundStrea
     const reader = reading
     reading = undefined
     end()
-    reader?.reject(error)
+    if (reader === undefined) unreported = { error }
+    else reader.reject(error)
   }
 
   const iterator: AsyncIterator<unknown, unknown, undefined> = {
     next: async () => await new Promise<Read>((resolve, reject) => {
       if (over) {
-        resolve({ done: true, value: undefined })
+        const told = unreported
+        unreported = undefined
+        if (told !== undefined) reject(told.error)
+        else resolve({ done: true, value: undefined })
         return
       }
       if (reading !== undefined) {
@@ -106,6 +112,7 @@ export function createInboundStream ({ id, send, release, strike }: InboundStrea
         send({ type: 'cancel', id })
         failWith(fail('closed', 'the stream was ended'))
       }
+      unreported = undefined
       return { done: true, value: undefined }
     }
   }
