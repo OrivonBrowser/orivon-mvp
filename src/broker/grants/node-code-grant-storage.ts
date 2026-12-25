@@ -77,8 +77,8 @@ export function privateCodeGrantStorage (userDataPath: string): CodeGrantStorage
     },
     write: (principal, grants) => { changed.set(principal, grants) },
     delete: (principal) => { changed.set(principal, null) },
-    listPrincipals: () => {
-      const copied = stored.listPrincipals().filter((principal) => isCopied(principal) && !changed.has(principal))
+    listPrincipals: (unread) => {
+      const copied = stored.listPrincipals(unread).filter((principal) => isCopied(principal) && !changed.has(principal))
       return [...copied, ...[...changed].filter(([, rows]) => rows !== null).map(([principal]) => principal)]
     }
   }
@@ -113,7 +113,7 @@ export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       }
     },
-    listPrincipals: () => {
+    listPrincipals: (unread) => {
       let entries: string[]
       try {
         entries = readdirSync(join(userDataPath, 'grants'))
@@ -126,7 +126,10 @@ export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {
         let parsed: unknown
         try {
           parsed = JSON.parse(readFileSync(join(userDataPath, 'grants', entry, 'codes.json'), 'utf8'))
-        } catch {
+        } catch (error) {
+          // No file is nothing to list, and one that is not JSON holds no row anyone could be given; one that does not read may.
+          const code = (error as NodeJS.ErrnoException).code
+          if (code !== undefined && code !== 'ENOENT' && code !== 'ENOTDIR') unread?.(error)
           continue
         }
         const principal = (parsed as { principal?: unknown } | null)?.principal

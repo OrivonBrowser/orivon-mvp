@@ -427,10 +427,12 @@ export class CodeGrantLedger {
     }
   }
 
-  /** The principals with a stored file, and the `internal` failure when the disk refuses to list them. */
+  /** The principals with a stored file, and the `internal` failure when the disk refuses to list them or to read one of their files. */
   #listing (): { readonly stored: readonly Principal[], readonly failure?: unknown } {
     try {
-      return { stored: this.#storage?.listPrincipals() ?? [] }
+      let unread: unknown
+      const stored = this.#storage?.listPrincipals((error) => { unread = error }) ?? []
+      return unread === undefined ? { stored } : { stored, failure: fail('internal', 'a stored code grants file could not be read', undefined, errnoOf(unread)) }
     } catch (error) {
       return { stored: [], failure: fail('internal', 'the stored code grants could not be listed', undefined, errnoOf(error)) }
     }
@@ -440,6 +442,11 @@ export class CodeGrantLedger {
   #forgetServedBy (principal: Principal, code: string): number {
     const state = this.#existing(principal)
     if (state === undefined) return 0
+    if (state.unreadable === true) {
+      // Read again at the next touch: a file another program held reads then.
+      if (state.rows.size === 0) this.#principals.delete(principal)
+      throw fail('internal', 'the code grants could not be read, so they could not be removed')
+    }
     const gone = [...state.rows].filter(([, row]) => isServedBy(code, row.code))
     if (gone.length === 0) return 0
     for (const [key] of gone) state.rows.delete(key)

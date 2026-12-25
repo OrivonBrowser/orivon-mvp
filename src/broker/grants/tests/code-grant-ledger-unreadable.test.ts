@@ -1,6 +1,6 @@
 // A stored file that is there and cannot be read holds rows nobody knows. The ledger holds none of them in the run, says that its rows are not known to the one caller that judges a record by them
 // (`grantedKnown`), and writes nothing over the file, so that what it holds is still there when it reads again.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -117,5 +117,52 @@ describe('a ledger over the files on disk', () => {
     expect(first.grantedKnown(INTEGRATION)).toEqual([])
     first.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered', askedAtInstall: true })
     expect(ledgerOver(nodeCodeGrantStorage(root), []).grantedKnown(INTEGRATION)).toMatchObject([{ code: SCORE, group: 'read' }])
+  })
+})
+
+describe('removing a standard while a stored file cannot be read', () => {
+  const files = (): string => mkdtempSync(join(tmpdir(), 'orivon-unreadable-'))
+  const pathOf = (root: string, principal: string): string => join(root, 'grants', originHash(principal), 'codes.json')
+  const stored = (): string => {
+    const root = files()
+    ledgerOver(nodeCodeGrantStorage(root), []).grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    return root
+  }
+  // A folder where the file should be: there, and reading it fails.
+  const hold = (root: string): (() => void) => {
+    const path = pathOf(root, INTEGRATION)
+    const text = readFileSync(path, 'utf8')
+    rmSync(path)
+    mkdirSync(path)
+    return () => { rmSync(path, { recursive: true }); writeFileSync(path, text) }
+  }
+
+  it('says it failed rather than that the code is gone, for a principal not touched in this run, and finishes once the file reads', () => {
+    const root = stored()
+    const release = hold(root)
+    const ledger = ledgerOver(nodeCodeGrantStorage(root), [])
+    expect(() => ledger.forgetCode(SCORE)).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => ledger.integrationPrincipals()).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => { ledger.forgetAllSites() }).toThrow(expect.objectContaining({ code: 'internal' }))
+    release()
+    expect(ledger.forgetCode(SCORE)).toEqual([INTEGRATION])
+    expect(ledgerOver(nodeCodeGrantStorage(root), []).granted(INTEGRATION)).toEqual([])
+  })
+
+  it('reads the file again on the next removal for a principal it had already tried', () => {
+    const root = stored()
+    const release = hold(root)
+    const ledger = ledgerOver(nodeCodeGrantStorage(root), [])
+    expect(ledger.granted(INTEGRATION)).toEqual([])
+    expect(() => ledger.forgetCode(SCORE)).toThrow(expect.objectContaining({ code: 'internal' }))
+    release()
+    expect(ledger.forgetCode(SCORE)).toEqual([INTEGRATION])
+  })
+
+  it('is not held up by a folder with no file of standard codes', () => {
+    const root = stored()
+    mkdirSync(join(root, 'grants', 'something-else'), { recursive: true })
+    writeFileSync(join(root, 'grants', 'a-stray-file'), '')
+    expect(ledgerOver(nodeCodeGrantStorage(root), []).forgetCode(SCORE)).toEqual([INTEGRATION])
   })
 })
