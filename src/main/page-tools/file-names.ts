@@ -1,5 +1,6 @@
 // File names for what the page tools write. Pure: a title comes from a page, so nothing in it may
 // reach a path as a separator, a control character or a name the platform reserves.
+import { safeFileName as writableName } from '../downloads/download-model.js'
 
 const MAX_STEM = 120
 /** Characters no common file system accepts in a name, plus every control character. */
@@ -12,7 +13,9 @@ export function safeFileName (title: string, ext: string): string {
   const cleaned = title.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim().replace(/^[.\s]+/, '').replace(/[. ]+$/, '')
   const cut = [...cleaned].slice(0, MAX_STEM).join('').trim()
   const stem = cut.length === 0 || RESERVED.test(cut) ? 'page' : cut
-  return `${stem}.${ext}`
+  // The rules a download's name is held to as well: cut to what a file system takes in bytes, and nothing that
+  // reorders or hides characters, which would make one extension read as another.
+  return writableName(`${stem}.${ext}`, `page.${ext}`)
 }
 
 const two = (n: number): string => String(n).padStart(2, '0')
