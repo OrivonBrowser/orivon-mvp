@@ -22,7 +22,7 @@ import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, reloadSeconds, renderCutShortPage, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
 import type { GatewayOffer } from './error-pages.js'
 import { CONSENT_PATH, GatewayConsent, consentKey } from '../gateway-consent.js'
-import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { answerConsent, gatewayOffer, offerHeaders, isDocumentLoad } from './gateway-offer.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { checkLeaf, expectedLeafOf, sliceChunks } from './leaf-check.js'
 import { ReloadSchedule } from './reload-schedule.js'
@@ -138,7 +138,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
     'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff'
+    'x-content-type-options': 'nosniff', ...offerHeaders(offer)
   }
   if (failure === 'not-synced') headers['retry-after'] = String(reloadAfter ?? 10)
   // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.

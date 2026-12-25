@@ -21,12 +21,14 @@ export class GatewayConsent {
   private readonly key = randomBytes(32)
   /** The sites (origins) with a yes not used yet, and when it was given. */
   private readonly given = new Map<string, number>()
+  /** How many yeses each site's loads have used, so that the token of a used one is no more the site's. */
+  private readonly used = new Map<string, number>()
 
   constructor (private readonly now: () => number = Date.now) {}
 
   /** The token the error page of `partition` carries; it proves the request that follows came from that page. */
   tokenFor (partition: string): string {
-    return createHmac('sha256', this.key).update(partition).digest('base64url')
+    return createHmac('sha256', this.key).update(`${partition}\n${String(this.used.get(partition) ?? 0)}`).digest('base64url')
   }
 
   /** Records the yes when `token` is the one `tokenFor(partition)` gave. */
@@ -51,6 +53,7 @@ export class GatewayConsent {
     const at = this.given.get(partition)
     if (at === undefined) return false
     this.given.delete(partition)
+    this.used.set(partition, (this.used.get(partition) ?? 0) + 1)
     return this.now() - at <= CONSENT_LIFE_MS
   }
 }

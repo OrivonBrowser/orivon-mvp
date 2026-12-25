@@ -37,6 +37,12 @@ export function answerConsent (consent: GatewayConsent, headers: IncomingHttpHea
 }
 
 /**
+ * The page with the offer carries the yes's token, so it is read by no other page: a window of the site's own that shows it
+ * is cut off from the one that opened it (`Cross-Origin-Opener-Policy`).
+ */
+export const offerHeaders = (offer: GatewayOffer | undefined): Record<string, string> => offer === undefined ? {} : { 'cross-origin-opener-policy': 'noopener-allow-popups' }
+
+/**
  * The error page's offer of gateways, for a failure that "could not get it" (the node could not serve the mount, or the site it served could not
  * be read), and only for a page the person is looking at: a script's fetch or a frame of the same origin could read the token.
  */

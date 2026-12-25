@@ -19,6 +19,18 @@ describe('the gateway consent', () => {
     expect(consent.take(SITE)).toBe(false)
   })
 
+  it('takes a token no more once its yes has been used by a load, and the next page carries another', () => {
+    const consent = new GatewayConsent()
+    const token = consent.tokenFor(SITE)
+    consent.grant(SITE, token)
+    // A second click before the load has taken the yes is the same yes.
+    expect(consent.grant(SITE, token)).toBe(true)
+    expect(consent.take(SITE)).toBe(true)
+    expect(consent.grant(SITE, token)).toBe(false)
+    expect(consent.tokenFor(SITE)).not.toBe(token)
+    expect(consent.grant(SITE, consent.tokenFor(SITE))).toBe(true)
+  })
+
   it('asks again for a second press, and forgets a yes no load used', () => {
     let now = 1_000
     const consent = new GatewayConsent(() => now)
