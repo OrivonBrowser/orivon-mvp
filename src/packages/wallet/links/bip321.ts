@@ -217,7 +217,10 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
           out.pay ??= value.toLowerCase()
           break
         }
-        default: (other[key] ??= []).push(value)
+        // `hasOwn`, never `??=`: a name such as `constructor` is already on every object.
+        default:
+          if (!Object.hasOwn(other, key)) other[key] = []
+          other[key]?.push(value)
       }
     }
   }
