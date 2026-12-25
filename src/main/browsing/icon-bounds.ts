@@ -8,8 +8,11 @@ import type { SniffedImageType } from './favicon-format.js'
 
 /** Far past any icon a site serves, and at 4 bytes a pixel still only 64 MiB decoded. */
 export const MAX_ICON_SIDE = 4096
-/** `<use>` draws its target again, so uses of uses multiply: this many in all can draw a few hundred thousand shapes at most. */
-export const MAX_SVG_USES = 32
+/**
+ * `<use>` draws its target again and a mask draws what it holds again for everything it is put on, so uses of uses and
+ * masks in masks multiply: this many in all can draw a few hundred thousand shapes at most.
+ */
+export const MAX_SVG_REPEATS = 32
 
 type Size = readonly [width: number, height: number]
 
@@ -118,14 +121,27 @@ const RASTER_SIZES: Record<Exclude<SniffedImageType, 'image/svg+xml'>, (bytes: U
   'image/avif': avifSizes
 }
 
+/** A `<style>` element to its end, past whatever its CDATA sections hold. */
+const SVG_SHEET = /<(?:[^\s<>/:]+:)?style\b(?:<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|(?!<!\[CDATA\[)[\s\S])*?(?:<\/(?:[^\s<>/:]+:)?style|$)/g
+
+/** How many times `text` may put a mask on something: once for each place it says so, or for every element when a stylesheet, which may name any of them, does. */
+function masked (text: string): number {
+  const sheets = (text.match(SVG_SHEET) ?? []).join('')
+  // A backslash can spell any word of a stylesheet another way.
+  return (/\bmask|\\/.test(sheets) ? text.match(/<[^\s<>/!?]/g) : text.match(/\bmask(?:-image)?\s*[=:]/g))?.length ?? 0
+}
+
 /**
- * True for an SVG with few enough `<use>` elements, no `<marker>` (drawn at every point of a path, and markers in
- * markers multiply), no reference written so that it cannot be read here, and no picture inside it that is past these
- * bounds itself. `nested` is an SVG inside an SVG, which may hold no third one.
+ * True for an SVG with few enough `<use>` elements and masks, no `<marker>` (drawn at every point of a path, and markers in
+ * markers multiply) or `<feImage>` (draws another element again), no reference or style written so that it cannot be read
+ * here (a stylesheet as an address among them), and no picture inside it that is past these bounds itself. `nested` is an SVG inside an SVG, which may hold no
+ * third one.
  */
-function svgIsBounded (text: string, decode: (url: string) => Uint8Array | null, typeOf: (bytes: Uint8Array) => SniffedImageType | null, nested: boolean): boolean {
-  if ((text.match(/<(?:[^\s<>/:]+:)?use[\s/>]/g)?.length ?? 0) > MAX_SVG_USES) return false
-  if (/<(?:[^\s<>/:]+:)?marker[\s/>]/.test(text) || /href\s*=\s*["'][^"']*&#/.test(text)) return false
+function svgIsBounded (written: string, decode: (url: string) => Uint8Array | null, typeOf: (bytes: Uint8Array) => SniffedImageType | null, nested: boolean): boolean {
+  // Drawing programs break a picture's base64 into lines this way; an address drops them.
+  const text = written.replace(/&#(?:0*(?:9|10|13)|x0*(?:9|a|d));/gi, '')
+  if ((text.match(/<(?:[^\s<>/:]+:)?use[\s/>]/g)?.length ?? 0) + masked(text) > MAX_SVG_REPEATS) return false
+  if (/<(?:[^\s<>/:]+:)?(?:marker|feImage)[\s/>]|data:text\/css/i.test(text) || /(?:href|style)\s*=\s*(?:"[^"]*&#|'[^']*&#)/.test(text)) return false
   for (const url of text.match(/data:image\/[^"'()<>]*/gi) ?? []) {
     const bytes = decode(url)
     const type = bytes === null ? null : typeOf(bytes)
