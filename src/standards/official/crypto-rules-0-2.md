@@ -19,6 +19,8 @@ For whoever writes a Crypto. The functions and their arguments are [`crypto-rule
 - `prepare`: says what a call is: `sign` (the request the Account signs), `answer` (a value that uses no key), `keys` (call again with these public keys, at most
   twice more), `cipher`, `many` (several operations, one confirmation) or `record` (a series the browser keeps). Refuse with a fixed `reason` and, if you like,
   `words` in your own name. A path must be under the coin file's key lists, and a payload type one of its short list.
+  A site's request is signed with the key its address was made from: at the path of `from`, under the scheme of `from` or, for an address whose key signs another way
+  (Schnorr for a Taproot one), under that scheme, which the browser takes when the Account gives the same key under it. Only a call that is `about.internal` may name another path.
   A call that uses no key is first asked with an empty address: refuse it if it needs one.
 - `read`: the facts, the risk (1 to 10, left out reads as 8, which is High), at most four `subjects` to rate and the warnings. Everything you say is drawn
   under your name, and a request you cannot read is drawn as unreadable and asked at Severe, or not asked at all when it is a payment of the browser's own

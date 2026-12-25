@@ -26,7 +26,7 @@ import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
 import type { Failed, RequestReading, SignFlowDeps } from './sign-flow.js'
 import { addressInTheWay } from './places.js'
 import type { TakenPlace } from './places.js'
-import { mustBeWanted } from './wallet-session.js'
+import { keyUnder, mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
 /** The group of a function whose transactions the person reads one by one; the transactions of any other are read together. */
@@ -184,7 +184,7 @@ async function prepareStep (job: ManyJob, operation: Member['operation'], keys: 
   const about = { ...job.about, place }
   const source = session.source
   for (let round = 0; round <= MAX_KEY_ROUNDS; round += 1) {
-    const asked = await crypto.prepare(operation, source, keys.size === 0 ? null : [...keys.values()], about)
+    const asked = await crypto.prepare(operation, source, keys.size === 0 ? null : [...keys.values()], about, keyUnder(session))
     mustBeWanted(context)
     if (!asked.ok) return asked.reason === 'bad-arguments' || asked.reason === 'unsupported-operation' || asked.reason === 'sighash' ? refused() : unavailable()
     if (asked.kind !== 'sign' && asked.kind !== 'keys') return broke(job, 'answered a step of a series with something that is not a request to sign')
