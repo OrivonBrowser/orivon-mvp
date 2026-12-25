@@ -43,7 +43,7 @@ export interface CookieMirror {
   readonly stop: () => Promise<void>
   /** With the switch on at launch: finishes a clear an earlier run owed. */
   readonly settle: () => Promise<void>
-  /** Forgets every site opened so far: the profiles' copies of their cookies are cleared and the list is emptied, and the mirror goes on from there. */
+  /** Forgets every site opened so far: the profiles' copies of their cookies are cleared and the list is emptied, and the mirror goes on from there. Rejects when a clear is still owed. */
   readonly forget: () => Promise<void>
   /** Resolves when everything asked for so far, and what it set off, has been done. */
   readonly idle: () => Promise<void>
@@ -481,7 +481,10 @@ export function createCookieMirror (deps: CookieMirrorDeps): CookieMirror {
       return step(end)
     },
     settle: () => step(async () => { if (!asked) await clearRecorded() }),
-    forget: () => step(forgetSites),
+    forget: async () => {
+      await step(forgetSites)
+      if (owed) throw new Error('a tunnel profile session still holds copied cookies; the clear stays owed')
+    },
     idle: async () => {
       for (;;) {
         await Promise.resolve()
