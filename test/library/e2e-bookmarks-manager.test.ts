@@ -249,10 +249,16 @@ it('makes a folder, files a page in it by the Move sheet, reorders by Alt+Up and
     await page.mouse.move(bravo.x + 90, bravo.y - 2, { steps: 6 })
     expect(await page.locator('.drop-line:not([hidden])').count()).toBe(1)
     await shoot(page, 'drag-line', false)
+    // A change made elsewhere during the drag waits for it, and shows when it ends without a drop.
+    await page.evaluate(async () => {
+      await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('bookmarks', { type: 'addFolder', parent: 'bar', title: 'Meanwhile' })
+    })
+    await delay(500)
+    expect(await titlesIn(page)).toEqual(['Archive', 'Bravo', 'Work'])
     await page.keyboard.press('Escape')
     await page.mouse.up()
     expect(await page.locator('.drop-line').count()).toBe(0)
-    expect(await titlesIn(page)).toEqual(['Archive', 'Bravo', 'Work'])
+    expect(await waitFor(async () => (await titlesIn(page)).join() === 'Archive,Bravo,Work,Meanwhile')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
