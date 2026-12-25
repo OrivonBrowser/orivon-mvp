@@ -18,4 +18,15 @@ describe('PageWindowTabs', () => {
     expect(tabs.createTab('https://a.example/')).toBe('tab-own')
     vi.restoreAllMocks()
   })
+
+  it('finds the page of a tab it opened in the other window, so the limit on a page\'s tabs counts it', () => {
+    vi.spyOn(TabManager.prototype, 'tabCount', 'get').mockReturnValue(1)
+    vi.spyOn(TabManager.prototype, 'liveWebContents').mockReturnValue(undefined)
+    const contents = {}
+    const other = { createTab: () => 'tab-other', liveWebContents: (id: string) => id === 'tab-other' ? contents : undefined }
+    const tabs = Object.create(PageWindowTabs.prototype) as PageWindowTabs
+    tabs.elsewhere = () => other as unknown as TabManager
+    expect(tabs.liveWebContents(tabs.createTab('https://a.example/'))).toBe(contents)
+    vi.restoreAllMocks()
+  })
 })

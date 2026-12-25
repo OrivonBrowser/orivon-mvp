@@ -9,8 +9,18 @@ export class PageWindowTabs extends TabManager {
   /** Set by the window once it exists: the tabs of an ordinary window, made if there is none. */
   elsewhere?: () => TabManager
 
+  /** The window the last open went to. */
+  private sentTo: TabManager | undefined
+
   private other (): TabManager | undefined {
-    return this.tabCount === 0 ? undefined : this.elsewhere?.()
+    const other = this.tabCount === 0 ? undefined : this.elsewhere?.()
+    if (other !== undefined) this.sentTo = other
+    return other
+  }
+
+  /** A tab opened from here is in another window: whoever counts and scopes it still finds its page. */
+  override liveWebContents (id: string): WebContents | undefined {
+    return super.liveWebContents(id) ?? this.sentTo?.liveWebContents(id)
   }
 
   override createTab (url?: string, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string {
