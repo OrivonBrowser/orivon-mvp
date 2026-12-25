@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,7 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createFakeKeyring } from '../../passwords/dev-password-storage.js'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
 import { createCredentialVault } from '../../keyring/credential-vault.js'
-import { CARRY_AREA, HELD_WORDS, WAITING_WORDS } from '../carry-offer.js'
+import { CARRY_AREA, HELD_WORDS, WAITING_WORDS, carryOffer } from '../carry-offer.js'
 import { clearHostOffers, hostOfferOf } from '../host-offer-hook.js'
 import { lendCarries } from '../install-carries.js'
 import type { RetiredSettingsPort } from '../install-carries.js'
@@ -323,5 +323,41 @@ describe('lending the settings a packet says its page takes over', () => {
     await offer.imported({ ok: true, files: offer.offered.files })
     expect(existsSync(join(dir, 'earlier-data'))).toBe(false)
     expect(settings.dropped).toEqual(['earlier.switch', 'earlier.text'])
+  })
+})
+
+describe('a word the browser cannot write down', () => {
+  const deps = (dir: string, files: readonly string[], keys: readonly string[], forgotten: string[]): Parameters<typeof carryOffer>[0] => ({
+    folder: dir,
+    files,
+    secrets: [],
+    settings: { keys, read: () => true, forget: (key) => { forgotten.push(key) }, ready: () => true },
+    // A state file in a folder that is not there: it reads as not yet written, and every write of it fails.
+    state: 'absent/state.json',
+    vault: () => { throw new Error('no vault is opened') },
+    seal: async (plain) => plain,
+    open: async (sealed) => sealed,
+    note: () => undefined,
+    say: () => undefined,
+    refuse: () => undefined,
+    held: () => undefined,
+    waiting: () => undefined
+  })
+  const offerOf = async (made: Parameters<typeof carryOffer>[0]): Promise<Exclude<Awaited<ReturnType<ReturnType<typeof carryOffer>>>, undefined>> => (await carryOffer(made)())!
+
+  it('is refused when files were lent, which stay where they are', async () => {
+    const dir = profile()
+    const offer = await offerOf(deps(dir, ['earlier-data'], [], []))
+    if (typeof offer === 'string' || 'failed' in offer) throw new Error('no offer')
+    await expect(offer.imported({ ok: true, files: offer.offered.files })).rejects.toThrow()
+    expect(existsSync(join(dir, 'earlier-data', 'blocks.db'))).toBe(true)
+  })
+
+  it('is taken when only settings were lent, which are offered again', async () => {
+    const forgotten: string[] = []
+    const offer = await offerOf(deps(profile(), [], ['a.switch'], forgotten))
+    if (typeof offer === 'string' || 'failed' in offer) throw new Error('no offer')
+    await offer.imported({ ok: true, files: [] })
+    expect(forgotten).toEqual([])
   })
 })

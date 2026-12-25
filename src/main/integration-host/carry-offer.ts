@@ -337,6 +337,8 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
           record({ state: 'imported' })
         } catch (error) {
           deps.say("[orivon][carry] the move's confirmation could not be written; the earlier files stay")
+          // Settings alone are read again at the next start and nothing is lost by it, so the word is not refused: offers lent beside this one share it.
+          if (listed.length === 0 && sealed === 0) return
           throw error
         }
         await finish(moved)

@@ -166,14 +166,25 @@ describe('importing what the browser offers', () => {
     expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('mine')
   })
 
-  it('leaves nothing behind when the browser does not accept the word', async () => {
-    const { backend, kept, deps } = page()
-    const words: Imported[] = []
+  it('keeps its copy when the browser answers the word with an error, since the browser may already have let go of some of it', async () => {
+    const { fs, kept, deps } = page()
     const why: CarryFailure[] = []
-    expect(await importOffered({ ...deps({ offered, files, words, answers: 500 }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
-    expect([...backend.files.keys()]).toEqual([])
-    expect(kept.size).toBe(0)
+    expect(await importOffered({ ...deps({ offered, files, words: [], answers: 500 }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect([...(await fs.readdir('.'))].sort()).toEqual([IMPORTING_MARK, 'blocks.db', 'sub'].sort())
+    expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
     expect(why).toEqual(['browser-not-told'])
+  })
+
+  it('takes the browser\'s copy again at the next start when it is still offered, and runs on its own when it is not', async () => {
+    const first = page()
+    expect(await importOffered(first.deps({ offered, files, words: [], answers: 500 }))).toBe('failed')
+    expect(await importOffered(first.deps({ offered, files, words: [] }))).toBe('imported')
+    expect([...(await first.fs.readdir('.'))].sort()).toEqual(['blocks.db', 'sub'])
+    const second = page()
+    expect(await importOffered(second.deps({ offered, files, words: [], answers: 500 }))).toBe('failed')
+    expect(await importOffered(second.deps({ offered: 404, files, words: [] }))).toBe('none')
+    expect((await second.fs.readdir('.'))).toContain('blocks.db')
+    expect(second.kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
   })
 
   it('never writes over the node\'s own files, and says it did not import', async () => {
