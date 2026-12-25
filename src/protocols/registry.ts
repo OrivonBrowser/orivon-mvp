@@ -465,6 +465,7 @@ export class ProtocolRegistry {
       request.loading?.(step.row)
       const listed = openStep(request.progress, { stage: 'content', by: rowNameOf(step.row, this.installed), label: LOADING_LABEL, limitMs: budget })
       const timed = time.row(signal, budget)
+      let unchecked: SourceHeld | undefined
       try {
         const hints = { fallback, ...(request.party !== undefined && { party: request.party }), ...(listed !== undefined && { report: listed.report }) }
         const mounted = await unlessAborted(timed.run(async () => await gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints)), timed.timeout)
@@ -472,6 +473,12 @@ export class ProtocolRegistry {
         const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         if (request.checkedOnly === true && readersWord(mounted.root, checks, step.row, this.installed) && !(await (request.readerCounts?.(step.row, signal) ?? false))) throw new ResolutionError('unavailable', 'the reader it was read through checked the content on its word alone, and the providers in use rate that word too low for a page to be told the content was checked')
+        // The plan cannot tell of every step whether its mount will be checked (a source that reports no identity, a record that names a key): the hold is applied to what came back.
+        if (checks !== 'verified' && checks !== 'ddoc' && isHeldStep({ ...step, checked: false }, request.holdUnchecked)) {
+          unchecked = heldAt(name, step, this.installed, request.nameRow)
+          listed?.asking(heldWords(step))
+          throw unchecked
+        }
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
         const { checkedBy: _theirs, keyedBy: _theirKey, ...gathered } = mounted.servedFrom ?? {}
         const servedFrom: ServedFrom = { ...gathered, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), ...(readersWord(mounted.root, checks, step.row, this.installed) && { checkedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), ...(keyedReader(mounted.root, report, step.row, this.installed) && { keyedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), failed }
@@ -479,6 +486,8 @@ export class ProtocolRegistry {
         const next = plan.steps.slice(index + 1).find((later) => later.kind === 'ask' && later.records.some((offered) => pointerKey(offered.pointer) === key))
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates, ...(next !== undefined && { askAfter: next.row }) }
       } catch (error) {
+        // A hold is no failure of the row: the walk stops there, and no later row is tried.
+        if (error === unchecked) throw error
         const thrown = attemptOf(step.row, error)
         const attempt: Attempt = timed.timeout.aborted && !signal.aborted && !thrown.sourceFault
           ? { provider: step.row, failure: 'unavailable', message: `did not answer within ${String(Math.round(timed.tookMs() / 100) / 10)} s`, sourceFault: false }

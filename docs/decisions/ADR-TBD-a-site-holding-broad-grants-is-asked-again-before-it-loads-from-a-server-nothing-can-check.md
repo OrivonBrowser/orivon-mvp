@@ -85,7 +85,9 @@ else, and the grants stay exactly as they were.
 - A `content.http` record gives bytes anyone on the path can change a secure origin that holds the name's grants. This
   hold and the red Unprotected mark are what stand against that; the hold runs the same for both rows.
 - The hold is a property of the load, not of the page: it holds the first step of the walk that cannot be checked, so a
-  source added later that cannot be checked is held without a change here.
+  source added later that cannot be checked is held without a change here. Whether a step can be checked is not always
+  known before it is mounted (a source that reports no identity, a record that names a key): such a mount is held when it
+  comes back unchecked, after its source was asked and before a file of it is served.
 
 ## Reversibility
 
