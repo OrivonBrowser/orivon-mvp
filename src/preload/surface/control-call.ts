@@ -9,7 +9,7 @@ import { CONTROL_CHANNEL } from '../../main/channels.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
-import { FILE_CALL_METHODS, createFileTurns } from '../../shared/file-turns.js'
+import { FILE_CALL_METHODS, LARGE_AT_ONCE, createFileTurns } from '../../shared/file-turns.js'
 
 /** Every call through `call()` below carries an explicit timeout (../../contracts/ipc.ts's rule 2) -- this is where each capability's own budget is picked. */
 export const TIMEOUT_MS = {
@@ -143,12 +143,54 @@ let nextRequestId = 0
 export type OnAbandon = (listener: () => void) => void
 
 // A page sends only so many file calls at once; the rest wait here, in order, in the page's own process, and a call's
-// time limit starts when it is sent. So a burst of any size is neither refused nor timed out for being many.
+// time limit starts when it is sent. So a burst of any size is neither refused nor timed out for being many. A
+// whole-file write is the one that is sent past its turn (`sendWrite`).
 const fileTurns = createFileTurns()
+
+/** Whole-file writes unanswered at once, past their turns: what bounds the messages the browser receives from one page. */
+export const EAGER_WRITES = 128
+/** As `EAGER_WRITES`, for the bytes they carry: half of what the browser keeps waiting for one origin. */
+export const EAGER_WRITE_BYTES = 256 * 1024 * 1024
+let unansweredWrites = 0
+let unansweredBytes = 0
+
+/** What `data` makes the browser hold: the whole buffer a view keeps alive is what is sent. */
+function bytesOf (payload: unknown): number | undefined {
+  const data = (payload as { data?: unknown } | null | undefined)?.data
+  return ArrayBuffer.isView(data) ? data.buffer.byteLength : undefined
+}
+
+/**
+ * A whole-file write is sent in the turn it was asked, turn or no turn: a page may wait for the file to appear without
+ * returning to its event loop, where no answer arrives to hand a turn on. Its time limit covers the writes sent ahead.
+ */
+async function sendWrite<TResult> (payload: unknown, timeoutMs: number): Promise<TResult> {
+  const bytes = bytesOf(payload)
+  let leave = fileTurns.tryEnter('fs.writeFile')
+  let budget = timeoutMs
+  if (leave === null && bytes !== undefined && unansweredWrites < EAGER_WRITES && unansweredBytes + bytes <= EAGER_WRITE_BYTES) {
+    const now = fileTurns.enterNow('fs.writeFile')
+    if (now !== null) {
+      leave = now.leave
+      budget = timeoutMs * (1 + Math.floor(now.ahead / LARGE_AT_ONCE))
+    }
+  }
+  leave ??= await fileTurns.enter('fs.writeFile')
+  unansweredWrites += 1
+  unansweredBytes += bytes ?? 0
+  try {
+    return await send<TResult>('fs.writeFile', payload, budget)
+  } finally {
+    unansweredWrites -= 1
+    unansweredBytes -= bytes ?? 0
+    leave()
+  }
+}
 
 /** One CONTROL_CHANNEL round trip: builds the envelope, races it against `timeoutMs`, and throws the real `OrivonError` on any failure shape. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
 export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
   if (!FILE_CALL_METHODS.has(method)) return await send<TResult>(method, payload, timeoutMs, onAbandon)
+  if (method === 'fs.writeFile') return await sendWrite<TResult>(payload, timeoutMs)
   // A call with a free turn is sent in the same tick it was made.
   const leave = fileTurns.tryEnter(method) ?? await fileTurns.enter(method)
   try {
