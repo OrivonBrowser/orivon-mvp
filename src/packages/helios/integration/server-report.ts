@@ -143,7 +143,7 @@ export interface ServerReporterDeps {
   /** The chain whose client's servers this reporter tells of. */
   readonly chain: ServerChain
   /** The page's own `fetch`. */
-  readonly ownFetch: (url: string, init: RequestInit) => Promise<{ readonly ok?: boolean }>
+  readonly ownFetch: (url: string, init: RequestInit) => Promise<{ readonly ok?: boolean, readonly status?: number }>
   /** Runs `then` after `ms`; the page's timer unless a test stands one in. */
   readonly after?: (then: () => void, ms: number) => void
 }
@@ -157,6 +157,8 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
   let last: ServerProblem | undefined
   let waiting = false
   let sending = false
+  /** A page on a tunnel's route is lent no report door, which answers 404: nothing there is ever taken. */
+  let doorless = false
 
   async function say (): Promise<void> {
     waiting = false
@@ -176,6 +178,7 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
     try {
       const reply = await deps.ownFetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: serversReport(deps.chain, { ...(sent.chosen === undefined ? {} : { chosen: sent.chosen }), tried: sent.tried, failed: sent.failed, ...(sent.last === undefined ? {} : { last: sent.last }) }) }), signal: AbortSignal.timeout(REPORT_WAIT_MS) })
       taken = reply.ok !== false
+      doorless = reply.status === 404
     } catch {
       // The counts are for the report: a call is never failed for a report that was not delivered.
     }
@@ -188,7 +191,7 @@ export function createServerReporter (deps: ServerReporterDeps): ServerNotes {
     soon()
   }
   const soon = (): void => {
-    if (waiting) return
+    if (waiting || doorless) return
     waiting = true
     after(() => {
       // orivon:floating-ok -- `say` catches the failure of its own report, and nothing after the catch can throw

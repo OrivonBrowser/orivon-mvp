@@ -7,10 +7,10 @@ import type { ServerCounts } from '../light-client/server-tally.js'
 const ORIVON = { execution: false, consensus: false }
 const counts = (place: number, answered: number): ServerCounts => ({ role: 'execution', place, answered, cut: 0, refused: 0, silent: 0, nameNotFound: 0, unreachable: 0 })
 
-function page (): { notes: ChainFactsNotes, said: () => Promise<ChainFacts>, answers: { ok: boolean }, clock: { now: number }, reading: { value: CheckpointReading } } {
+function page (): { notes: ChainFactsNotes, said: () => Promise<ChainFacts>, answers: { ok: boolean, status?: number }, clock: { now: number }, reading: { value: CheckpointReading } } {
   const waiting: Array<() => void> = []
   const sent: ChainFacts[] = []
-  const answers = { ok: true }
+  const answers: { ok: boolean, status?: number } = { ok: true }
   const clock = { now: 1000 }
   const reading: { value: CheckpointReading } = { value: { ok: true, source: 'fetched', ageSeconds: 7200, asked: [] } }
   const notes = createFactsReporter({
@@ -106,5 +106,25 @@ describe('the counts of a server in a report', () => {
   it('are left out when they are not one for each way a request can end', () => {
     const report = { factsChain: 'ethereum', factsRun: 1, factsState: 'synced', factsFailed: 0, factsOwn: 0, factsExecution1: '1,0,0,0,0', factsExecution2: '1,2,0,0,0,0' }
     expect(factsOfReport(report)?.servers).toEqual([{ ...counts(2, 1), cut: 2 }])
+  })
+})
+
+describe('a page that is lent no report door', () => {
+  it('stops saying its facts once the door answers 404, and keeps trying after any other failure', async () => {
+    for (const [status, tries] of [[404, 1], [500, 4]] as const) {
+      const waiting: Array<() => void> = []
+      let posts = 0
+      const notes = createFactsReporter({
+        chain: 'ethereum', run: 1, now: () => 0, reading: () => ({ ok: true, source: 'fetched', ageSeconds: 0, asked: [] }),
+        after: (then) => { waiting.push(then) },
+        ownFetch: async () => { posts++; return { ok: false, status } }
+      })
+      for (let turn = 0; turn < 4; turn++) {
+        if (turn < 2) notes.state({ state: 'synced', block: turn, at: 0 })
+        waiting.splice(0).forEach((then) => { then() })
+        await new Promise((resolve) => { setTimeout(resolve, 0) })
+      }
+      expect(posts, String(status)).toBe(tries)
+    }
   })
 })
