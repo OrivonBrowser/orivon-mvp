@@ -46,6 +46,21 @@ const canonical = (over: Partial<Message> = {}): Message => ({ ...mount(over), i
 
 const failure = (code: string): Error => Object.assign(new Error(code), { code })
 
+/** An answerer whose row runs as a host: each call says which start of it answers, and `read` is what a read answers. */
+function hosted (read: () => unknown) {
+  const running: { host: object } = { host: {} }
+  const answerer = createProtocolAnswerer({
+    call: async (_principal, _code, fn, _args, options) => {
+      await options.hostAsked?.(undefined, running.host)
+      const answer = fn === 'mount' ? { mountId: 'm1' } : read()
+      if (answer instanceof Error) throw answer
+      return answer
+    },
+    providerOf: () => PRINCIPAL
+  })
+  return { answerer, running }
+}
+
 describe('answering the verifier host about the row of an address scheme', () => {
   it('asks the row\'s own provider, as the verifier, under PROTOCOL_0_1, on behalf of the load, with the arguments of each function', async () => {
     const { answerer, seen } = harness()
@@ -499,17 +514,44 @@ describe('the spaces a mount hands a provider', () => {
     expect(reached).toBe(false)
   })
 
-  it('are told to no host when the provider asked none, and a call that hands no space is given no way to say one', async () => {
+  it('records nothing for a call that hands no space, whichever host it says it asked', async () => {
     const handed: string[] = []
-    const seen: Array<boolean> = []
     const answerer = createProtocolAnswerer({
-      call: async (_principal, _code, _fn, _args, options) => { seen.push(options.hostAsked !== undefined); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
+      call: async (_principal, _code, fn, _args, options) => { if (fn === 'read') await options.hostAsked?.('nym', {}); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
       handed: (_provider, space) => { handed.push(space) }
     })
     await answerer.answer(mount({ route: 'nym' }), 1)
     await answerer.answer(read({ route: 'nym' }), 1)
     expect(handed).toEqual([])
-    expect(seen).toEqual([true, false])
+  })
+})
+
+describe('a read of a mount whose host was started afresh', () => {
+  it('is refused as a mount nobody holds, so the verifier host mounts it again', async () => {
+    let held = true
+    const { answerer, running } = hosted(() => held ? { bytes: 1 } : failure('unavailable'))
+    await answerer.answer(mount(), 1)
+    expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
+    running.host = {}
+    held = false
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    await answerer.answer(mount(), 1)
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'unavailable' })
+  })
+
+  it('is told as it failed while the host that answered the mount still runs', async () => {
+    let held = true
+    const { answerer } = hosted(() => held ? { bytes: 1 } : failure('timeout'))
+    await answerer.answer(mount(), 1)
+    held = false
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'timeout' })
+  })
+
+  it('is read all the same when the new start holds the mount', async () => {
+    const { answerer, running } = hosted(() => ({ bytes: 1 }))
+    await answerer.answer(mount(), 1)
+    running.host = {}
+    expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
   })
 })

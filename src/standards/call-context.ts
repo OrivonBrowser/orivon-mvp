@@ -126,10 +126,11 @@ export interface CallContext {
    */
   readonly row?: CallRow
   /**
-   * Set by main on the one call of a chain that must know the host which answers it (a mount that hands a stamp), and on no call made inside it: a provider that answers in a host of its own says which
+   * Set by main on the one call of a chain that must know the host which answers it (a mount of an address scheme's row or of a source, and a read of such a mount), and on no call made inside it: a provider that answers in a host of its own says which
    * host it asked once that host is started and before the call is sent, as the tunnel of the instance or none for the integration's own host, and waits for the answer: a throw or a rejection means the call is not sent.
+   * `host` stands for that host's one start: another object once it was started afresh.
    */
-  readonly hostAsked?: (route: CallTunnel | undefined) => void | Promise<void>
+  readonly hostAsked?: (route: CallTunnel | undefined, host?: object) => void | Promise<void>
   /**
    * The names the chain's calls to an integration were made with (the `name` of a names function), lower case and at most `MAX_CHAIN_NAMES`, the latest last,
    * carried by each call made inside it. Only a hint of which name a transaction the chain asks to sign may be for: the wallet shows a name from it only when

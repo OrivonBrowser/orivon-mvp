@@ -283,7 +283,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         // before anything yields, and a refusal of either has sent nothing.
         await recorded(async () => {
           await Promise.all([
-            (async () => { await context.hostAsked?.(route) })(),
+            (async () => { await context.hostAsked?.(route, channel) })(),
             (async () => { if (partition !== undefined) await handedSpace(options, principal, parties, partition, space, route) })()
           ])
         })
