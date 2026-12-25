@@ -182,13 +182,14 @@ export function createIntegrationHostSubsystem (): Subsystem {
           if (spec.kind !== 'install-check') netAtFork.set(hostIdOf(spec.principal, spec.route), { principal: spec.principal, egress: spec.egress })
           if (spec.route === undefined) backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
-            open: async () => {
+            open: async (signal) => {
               const packageName = ctx.integrationInstall?.packageNames.of(spec.origin)?.name
               if (spec.worker !== undefined) return await workerHosts.open(workerMemberOf(spec, spec.worker, packageName, (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)))
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
                 kind: spec.kind,
+                signal,
                 runs: () => runsNow(spec.principal),
                 ...(spec.route === undefined ? {} : { route: spec.route }),
                 source: spec.source,

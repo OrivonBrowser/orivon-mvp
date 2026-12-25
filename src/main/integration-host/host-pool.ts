@@ -34,6 +34,8 @@ interface Entry {
   adapter: HostProcessAdapter | undefined
   lastUsed: number
   stopping: boolean
+  /** Its host was forked and has not yet said whether it opened. */
+  opening: boolean
   /** The pool told the host to leave (sleep) and it has not exited yet. */
   leaving: boolean
   /** The code the last host of this entry exited with, read by the supervisor's own exit line, which comes after it. */
@@ -117,6 +119,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       adapter: undefined,
       lastUsed: now(),
       stopping: false,
+      opening: false,
       leaving: false,
       exitCode: undefined,
       openFailure: undefined,
@@ -135,6 +138,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           entry.leaving = false
           const adapter = deps.fork(fresh)
           entry.adapter = adapter
+          entry.opening = true
           // Registered before the supervisor's own, so the supervisor restarting a host finds this entry already without its old process.
           adapter.on('exit', (code: number) => {
             entry.exitCode = code
@@ -145,6 +149,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           })
           // A start that fails is told here, for the acquire that awaited it and for the restart nobody awaited: the supervisor's backoff would otherwise write a line for each.
           adapter.opened.then((opened) => {
+            if (entry.adapter === adapter) entry.opening = false
             if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' }, entry.spec.route)
             // Only a host that failed to open is told: one the pool stopped while it opened is the pool's own act, and would use up the line a later real failure of the same host is owed.
             else if (adapter.openFailure !== undefined) tellNotStarted(entry.spec.principal, 'failed', `its host did not open: ${adapter.openFailure}`)
@@ -174,7 +179,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
    * again would hold every start back for nothing). A host in the middle of answering a call is not told apart.
    */
   const sleepOne = async (memory: MemoryReading): Promise<Principal | undefined> => {
-    const candidates = [...entries.values()].filter((entry) => holdsView(entry) && wantsToRun(entry) && !entry.stopping && !entry.spec.background && deps.busy?.(entry.spec.principal, entry.spec.route) !== true)
+    const candidates = [...entries.values()].filter((entry) => holdsView(entry) && wantsToRun(entry) && !entry.opening && !entry.stopping && !entry.spec.background && deps.busy?.(entry.spec.principal, entry.spec.route) !== true)
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return undefined
     lastSlept = { kind: hostKindOf(victim.spec), freeMb: memory.freeMb, lineMb: memory.lineMb }
@@ -196,7 +201,10 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     return await inTurn(async () => await sleepOne(memory))
   }
 
-  const acquireNow = async (principal: Principal, resolve: () => HostSpec | null, route: TunnelKind | undefined, whyNone: (() => string | undefined) | undefined): Promise<AcquireResult> => {
+  /** What an acquire decided in its turn: its answer already, or the host whose document is to be waited for. */
+  type Decided = AcquireResult | { readonly entry: Entry, readonly adapter: HostProcessAdapter }
+
+  const acquireNow = async (principal: Principal, resolve: () => HostSpec | null, route: TunnelKind | undefined, whyNone: (() => string | undefined) | undefined): Promise<Decided> => {
     if (closed) return refuse(principal, 'closed', 'the pool of hosts is shut: the browser is quitting')
     await endings.get(principal)
     const spec = resolve()
@@ -235,10 +243,17 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     }
     const adapter = entry.adapter
     if (adapter === undefined) return refuse(principal, 'restarting', 'its host process is gone and the supervisor is starting it again')
+    return { entry, adapter }
+  }
+
+  /** Waits, outside the pool's turn, for the document of the host decided on: one that loads slowly holds up no other integration. */
+  const opening = async (decided: Decided): Promise<AcquireResult> => {
+    if (!('entry' in decided)) return decided
+    const { entry, adapter } = decided
     const opened = await adapter.opened
     if (opened.ok) return { ok: true, adapter }
-    // A host that could not open is not restarted on its backoff unless someone asks for it again.
-    entry.supervisor.idle()
+    // A host that could not open is not restarted on its backoff unless someone asks for it again; a successor already up is left alone.
+    if (entry.adapter === undefined || entry.adapter === adapter) entry.supervisor.idle()
     return { ok: false, reason: 'failed', detail: opened.reason }
   }
 
@@ -294,7 +309,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
 
   return {
     // A hold is waited for outside the pool's turn, so a held start keeps no sleep, end or memory check waiting.
-    acquire: async (principal, resolve, route, whyNone) => await startHold.after(async () => await inTurn(async () => await acquireNow(principal, resolve, route, whyNone)), (why) => refuse(principal, 'unknown', why)),
+    acquire: async (principal, resolve, route, whyNone) => await startHold.after(async () => await opening(await inTurn(async () => await acquireNow(principal, resolve, route, whyNone))), (why) => refuse(principal, 'unknown', why)),
     holdStarts: startHold.hold,
     touch: (principal, route) => {
       const entry = entries.get(hostIdOf(principal, route))
