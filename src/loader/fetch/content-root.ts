@@ -4,9 +4,17 @@
 // bundle downloads would pin files from two releases under one hash.
 
 import type { Fetch } from './budget.js'
+import { contentCid } from '../../broker/policy/pin.js'
+import type { ContentAddress } from '../../broker/policy/pin.js'
 
 /** The request header the verifier's loopback server checks against the root it is serving. */
 export const CONTENT_ROOT_HEADER = 'x-orivon-content-root'
+
+/**
+ * Sent beside `CONTENT_ROOT_HEADER` for content its reader follows to a version of its own (a feed, whose root stays the same while the content moves): the server answers 409 unless the mount it
+ * serves stands at that version, so that every file of one download is from the one update that was judged.
+ */
+export const CONTENT_VERSION_HEADER = 'x-orivon-content-version'
 
 /** Set by the verifier on an answer that proves the content is not what its name or address names (`unverifiable`), and on no other: a gateway's outage reads as `unavailable`. */
 export const FAILURE_HEADER = 'x-orivon-failure'
@@ -140,7 +148,13 @@ export const CROSS_CHECK_HEADER = 'x-orivon-cross-check'
 export const PRIORITY_HEADER = 'x-orivon-priority'
 export const PRIORITY_BACKGROUND = 'background'
 
-export function pinnedToRoot (fetch: Fetch, cid: string | undefined): Fetch {
+export function pinnedToRoot (fetch: Fetch, cid: string | undefined, version?: string): Fetch {
   if (cid === undefined) return fetch
-  return async (url, pinnedAddresses, signal, headers) => await fetch(url, pinnedAddresses, signal, { ...headers, [CONTENT_ROOT_HEADER]: cid })
+  const pinned = { [CONTENT_ROOT_HEADER]: cid, ...(version === undefined ? {} : { [CONTENT_VERSION_HEADER]: version }) }
+  return async (url, pinnedAddresses, signal, headers) => await fetch(url, pinnedAddresses, signal, { ...headers, ...pinned })
+}
+
+/** `pinnedToRoot` for the content a name leads to: its root, and its version where it is followed to one. */
+export function pinnedToContent (fetch: Fetch, content: ContentAddress | undefined): Fetch {
+  return pinnedToRoot(fetch, contentCid(content), content?.followed === true ? content.version : undefined)
 }

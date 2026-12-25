@@ -73,7 +73,7 @@ the bundle hash is equal and is an offer otherwise), and `applyUpdate`, which fe
 refused when the name has moved again, and asserts the content it got is that root. A check is repeated at
 most every 30 seconds per origin on a visit, whatever the hourly record says, and one the name did not answer
 does not count. An open offer costs only that proof: what a root holds never changes, so its manifest is read once. An address whose content moves under one identity (a feed, which the pin marks `followed`) is
-compared by the version its reader named when the pin was written (`ContentAddress.version`) and the one it names now, never by the identity: a moved feed is an offer named by that version, and a followed pin that holds none is read once. It asks the name itself: the record the verifier keeps for a page's requests
+compared by the version its reader named when the pin was written (`ContentAddress.version`) and the one it names now, never by the identity: a moved feed is an offer named by that version, and a followed pin that holds none is read once. Every request of a download of such content names the version beside the root (`pinnedToContent`), and the verifier refuses one whose mount stands at another. It asks the name itself: the record the verifier keeps for a page's requests
 (`SITE_TTL_MS`) cannot say whether the name moved, and a stale answer would read as "nothing changed".
 
 **Every fetch of an origin stages into an area of its own (`staging/<area>/<file>`), and so does every atomic write.**

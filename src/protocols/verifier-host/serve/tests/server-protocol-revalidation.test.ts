@@ -222,3 +222,18 @@ describe('a revalidated page of a name that an integration read for a row a prot
     expect(worker.status).toBe(403)
   })
 })
+
+describe('a request pinned to a version of followed content', () => {
+  const pinned = async (asked: string): Promise<number> => (await get({ 'x-orivon-content-root': 'fixproto:hello', 'x-orivon-content-version': asked })).status
+
+  it('is served while the mount stands at that version, and refused once it stands at another', async () => {
+    expect(await pinned('v1')).toBe(200)
+    expect(await pinned('v2')).toBe(409)
+  })
+
+  it('is refused when the mount names no version at all', async () => {
+    version = undefined
+    mounts.clear()
+    expect(await pinned('v1')).toBe(409)
+  })
+})

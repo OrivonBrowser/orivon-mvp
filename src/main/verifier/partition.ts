@@ -3,7 +3,7 @@
 // site opened is then cold for every other site, so no page can time a
 // `.eth` request to learn where the person has been (A256).
 
-import { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, LOAD_FROM_HEADER, NAVIGATION_HEADER, OWN_READ_HEADER, PARTITION_HEADER } from '../../loader/fetch/content-root.js'
+import { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, LOAD_FROM_HEADER, NAVIGATION_HEADER, OWN_READ_HEADER, PARTITION_HEADER } from '../../loader/fetch/content-root.js'
 import { HOLD_UNCHECKED_HEADER, PROTOCOL_SCOPE_HEADER, SITE_DATA_HEADER } from '../../protocols/verifier-host/protocol.js'
 import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 
@@ -93,7 +93,7 @@ export function withLoadChoice (headers: Readonly<Record<string, string>>, choic
 }
 
 /** Every request header the shell reads or sets for the verifier: a request to any other server carries none. */
-const VERIFIER_MARKS: readonly string[] = [PARTITION_HEADER, FETCH_PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, PROTOCOL_SCOPE_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, APP_PAGE_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER, FETCH_READ_HEADER]
+const VERIFIER_MARKS: readonly string[] = [PARTITION_HEADER, FETCH_PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, PROTOCOL_SCOPE_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, APP_PAGE_READ_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, EXPECT_LEAF_HEADER, FETCH_READ_HEADER]
 
 /**
  * `headers` for a request to a server that is not the verifier's (a host the front answered with an address, or for the engine): none of the verifier's marks, the ones the
