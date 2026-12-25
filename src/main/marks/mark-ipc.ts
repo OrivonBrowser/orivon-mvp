@@ -2,7 +2,7 @@
 // an http(s) address, and its origin is read from that frame here, never from the message. What the shell does with a message
 // is ./install-marks.ts's; what reaches the page goes through `sendToFrame`, which checks the page is still where it was.
 import type { IpcMainEvent, WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import type { MarkFeedMessage, MarkSubject } from '../../trust/mark-draw.js'
 import { readWatchMessage } from '../../trust/mark-draw.js'
 import { MARK_FEED_CHANNEL, MARK_WATCH_CHANNEL } from '../channels.js'
@@ -57,7 +57,8 @@ export function installMarkWatchIpc (
     // A subframe has no watcher; a message from one is not from this shell's preload.
     if (frame === null || frame !== event.sender.mainFrame) return
     if (!/^https?:/.test(frame.url)) return
-    const origin = originFromUrl(frame.url)
+    // Both the address and the origin Chromium computes, so a sandboxed document at a site's address is not that site.
+    const origin = originFromSenderFrame(frame)
     if (origin === null) return
     const tab = windows.findTab(event.sender)
     if (tab === null) return
@@ -79,7 +80,7 @@ export function sendToFrame (contents: WebContents, origin: string, message: Mar
   try {
     if (contents.isDestroyed()) return false
     const frame = contents.mainFrame
-    if (originFromUrl(frame.url) !== origin) return false
+    if (originFromSenderFrame(frame) !== origin) return false
     frame.send(MARK_FEED_CHANNEL, message)
     return true
   } catch {

@@ -2,7 +2,7 @@
 // changes that draw them again, and the card a person's press opens. Registered in `../shell/shell-installers.ts`.
 import { ipcMain } from 'electron'
 import type { WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { WEB3_SCORE_CODE } from '../../integrations/dependency-graph.js'
 import { neutralMark } from '../browsing/page-mark.js'
 import type { PageMark } from '../browsing/page-mark.js'
@@ -34,14 +34,14 @@ export const installMarks: ShellInstaller = {
     async function openCard (sender: MarkSender, pressed: PressedMark): Promise<void> {
       const { window, contents } = sender
       const unprotected = await window.servedUnprotected?.(contents.mainFrame.url, contents.id).catch(() => false) ?? false
-      if (contents.isDestroyed() || originFromUrl(contents.mainFrame.url) !== sender.origin || window.tabs.getState().activeTabId !== sender.tabId) return
+      if (contents.isDestroyed() || originFromSenderFrame(contents.mainFrame) !== sender.origin || window.tabs.getState().activeTabId !== sender.tabId) return
       window.overlays.show(MARK_CARD_OVERLAY, crossingAnchor(window), cardOf(pressed.subject, pressed.origin, pressed.granted, pressed.outcome, unprotected))
     }
 
     installMarkWatchIpc(ipcMain, services.windows, {
       hello: (sender) => {
         const { contents, origin } = sender
-        const doc = docs.open(contents, { origin, way: () => wayOfPage(contents, origin), send: (message) => sendToFrame(contents, origin, message), current: () => !contents.isDestroyed() && originFromUrl(contents.mainFrame.url) === origin })
+        const doc = docs.open(contents, { origin, way: () => wayOfPage(contents, origin), send: (message) => sendToFrame(contents, origin, message), current: () => !contents.isDestroyed() && originFromSenderFrame(contents.mainFrame) === origin })
         if (!watched.has(contents)) {
           watched.add(contents)
           contents.once('destroyed', () => { docs.close(contents) })
