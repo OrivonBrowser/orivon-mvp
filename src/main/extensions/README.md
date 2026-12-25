@@ -502,9 +502,10 @@ for an update, `updateRequiresConsent` (`extension-manifest.ts`'s T19 subset rul
 rather than installed silently if it widens what the person already granted -- `registry.ts`'s
 `ExtensionUpdater.pendingUpdate` records what a held-back update would need, for the page's
 "Update" button to re-fetch and prompt on. A fresh store install shows one prompt, from the store
-page's own manifest, through the library's `beforeInstall` hook, before any byte downloads; a
-background update prompts nobody, and holds back rather than widening silently; the "Update"
-button's own installs go through the same ordinary prompt a fresh install would. The store page
+page's own manifest and naming the id, before any byte downloads (`beforeInstall`); the download is
+then held to what was shown (on a first install, its name too); a
+background update prompts nobody; the "Update"
+button prompts as a fresh install does. The store page
 reaches only store installs: it cannot overwrite an extension installed from a file or a folder
 with the same id, and it removes an extension only after the person confirms, and only one the
 store installed (`store-runner.ts`).

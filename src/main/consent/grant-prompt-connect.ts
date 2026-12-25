@@ -16,7 +16,7 @@
 import type { Pattern } from '../../contracts/index.js'
 import { MAX_PORT, normalizeHost } from '../../broker/policy/canonical-host.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect.js'
-import { hostSpecKind, parsePattern as parseConnectPattern, parsePortSpec } from '../../broker/policy/connect-patterns.js'
+import { hostSpecKind, LOCALHOST, parsePattern as parseConnectPattern, parsePortSpec } from '../../broker/policy/connect-patterns.js'
 import { RESERVED_PORTS, patternNamesPortExactly } from '../../broker/policy/reserved-ports.js'
 import { covers as patternCovers } from '../../broker/policy/update.js'
 import { classifyAddress, isPublicUnicast, type AddressClass } from '../../broker/policy/address.js'
@@ -122,13 +122,15 @@ interface ConnectPatternInfo {
   readonly nonPublicAddressClass: AddressClass | null
 }
 
-/** `hostSpecKind(host) === 'address-literal'` and `isPublicUnicast` says no
- * -- the one shape `hostMatches` will actually honour for a private
- * address (an app-controlled hostname never resolves onto one, by
+/** `localhost`, or `hostSpecKind(host) === 'address-literal'` and
+ * `isPublicUnicast` says no -- the shapes `hostMatches` will actually honour
+ * for a private address (an app-controlled hostname never resolves onto one, by
  * design). `isPublicUnicast` is the gate, reused rather than
  * reimplemented (code-guidelines.md Rule 3); `classifyAddress`, the same
  * file, supplies which class it is in for the wording below. */
 function nonPublicAddressClassOf (host: string): AddressClass | null {
+  // The one name the broker answers as this computer without resolving it.
+  if (normalizeHost(host) === LOCALHOST) return 'loopback'
   if (hostSpecKind(host) !== 'address-literal') return null
   const address = normalizeHost(host)
   return isPublicUnicast(address) ? null : classifyAddress(address)
@@ -162,7 +164,8 @@ function describeAddressClass (cls: Exclude<AddressClass, 'public' | 'unparseabl
     case 'loopback': return 'your own device'
     case 'private': return 'a computer on your local network'
     case 'link-local': return 'a device on your local network'
-    case 'unspecified': return 'an unspecified address'
+    // A connection to it lands on this computer (broker/policy/own-loopback.ts).
+    case 'unspecified': return 'your own device'
     case 'multicast': return 'a group of devices on your network'
     case 'broadcast': return 'every device on your network'
     case 'reserved': return 'a reserved address, not part of the ordinary internet'
@@ -204,12 +207,6 @@ const RESERVED_PORT_PURPOSE: Readonly<Record<number, string>> = {
 function joinAnd (items: readonly string[]): string {
   if (items.length <= 1) return items.join('')
   return `${items.slice(0, -1).join(', ')} and ${String(items[items.length - 1])}`
-}
-
-/** `joinAnd` with the list capped at `MAX_LISTED_ROWS` and the rest counted. */
-function joinAndCapped (items: readonly string[]): string {
-  const { shown, more } = cappedRows(items)
-  return more === 0 ? joinAnd(shown) : `${shown.join(', ')} and ${String(more)} more`
 }
 
 /** The reserved ports (`reserved-ports.ts`) a set of wildcard-host patterns
@@ -351,13 +348,9 @@ function namedHostsSummaryWithSensitiveAddresses (verb: string, singular: string
     ? ''
     : ` and ${ordinaryHosts.length} other ${ordinaryHosts.length === 1 ? singular : plural}`
 
-  // Every SHOWN sensitive host still gets its own sentence (A197: never
-  // folded into a bare count) -- only the ROW COUNT is capped (decision 10),
-  // and the ones left out are still named as a number, in `moreClause`
-  // below, never silently dropped the way `otherSitesClause` drops ordinary
-  // hosts.
-  const { shown: shownSensitiveHosts, more: moreSensitiveHosts } = cappedRows(sensitiveHosts)
-  const sentences = shownSensitiveHosts.map((host) => {
+  // Every sensitive host gets its own sentence, however many there are
+  // (A197: never folded into a count). Only the headline is capped.
+  const sentences = sensitiveHosts.map((host) => {
     const cls = classByHost.get(host)
     // Every entry in sensitiveHosts came from `sensitive`, so `cls` is
     // always defined here -- the `as` below is not a type escape hatch,
@@ -365,12 +358,11 @@ function namedHostsSummaryWithSensitiveAddresses (verb: string, singular: string
     return `${host} is ${describeAddressClass(cls as Exclude<AddressClass, 'public' | 'unparseable'>)}.`
   })
   const closingSentence = sensitiveHosts.length === 1 ? 'This is not part of the public internet.' : 'These are not part of the public internet.'
-  const moreClause = moreSensitiveHosts === 0 ? '' : ` It also names ${String(moreSensitiveHosts)} more address${moreSensitiveHosts === 1 ? '' : 'es'} like this.`
 
   return {
     warning: true,
     message: `${WARNING_MARK}${verb} ${joinCapped(sensitiveHosts)}${otherSitesClause}`,
-    explanation: `${sentences.join(' ')} ${closingSentence}${moreClause}`
+    explanation: `${sentences.join(' ')} ${closingSentence}`
   }
 }
 
@@ -386,14 +378,19 @@ function extraReachSentence (wildcard: readonly ConnectPatternInfo[], named: rea
   const extras = named.filter((info) => !wildcard.some((w) => patternCovers(w.raw, info.raw)))
   if (extras.length === 0) return ''
 
-  const hosts = Array.from(new Set(extras.map((info) => info.host)))
-  const items = hosts.map((host) => {
+  const describe = (host: string): string => {
     const own = extras.filter((info) => info.host === host)
     const cls = own[0]?.nonPublicAddressClass ?? null
     const classClause = cls === null ? '' : ` (${describeAddressClass(cls as Exclude<AddressClass, 'public' | 'unparseable'>)})`
     return `${host} on ${portsListPhrase(own.map((info) => info.port), true)}${classClause}`
-  })
-  return `It can also reach ${joinAndCapped(items)}.`
+  }
+  const isLocal = (info: ConnectPatternInfo): boolean => info.nonPublicAddressClass !== null
+  const local = Array.from(new Set(extras.filter(isLocal).map((info) => info.host)))
+  const open = Array.from(new Set(extras.filter((info) => !isLocal(info)).map((info) => info.host)))
+  // Local addresses come first and are never folded into a count, so public hosts declared before them cannot hide one.
+  const { shown, more } = cappedRows(open)
+  const items = [...local, ...shown].map(describe)
+  return `It can also reach ${more === 0 ? joinAnd(items) : `${items.join(', ')} and ${String(more)} more`}.`
 }
 
 /**

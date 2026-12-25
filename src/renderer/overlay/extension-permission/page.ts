@@ -57,10 +57,11 @@ export const extensionPermissionPage: OverlayPage = {
           h('div', { className: 'perm-head' },
             icon,
             h('div', { className: 'perm-who' },
-              h('h1', { className: 'sheet-title', id: 'perm-title' },
+              // A device question has no list under it, so what is asked is on a line of its own that no name can cut.
+              h('h1', { className: device ? 'sheet-title perm-device' : 'sheet-title', id: 'perm-title' },
                 ...(payload.wants === undefined
                   ? ['Allow the extension "', h('bdi', { className: 'perm-name', title: payload.name, textContent: payload.name }), '" to do more?']
-                  : [h('bdi', { className: 'perm-name', title: payload.name, textContent: payload.name }), ` ${payload.wants}`])),
+                  : [h('bdi', { className: 'perm-name', title: payload.name, textContent: payload.name }), h('span', { className: 'perm-wants', textContent: ` ${payload.wants}` })])),
               h('p', { className: 'origin perm-id', textContent: `Extension ID ${payload.id}` }))),
           h('div', { className: 'sheet-body' },
             ...(device

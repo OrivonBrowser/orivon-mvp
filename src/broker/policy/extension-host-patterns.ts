@@ -12,16 +12,26 @@
 interface ParsedPattern {
   readonly scheme: string
   readonly host: string
+  /** `*`, or the number the URL's port (the scheme's default when it writes none) must equal. */
+  readonly port: string
   readonly path: string
 }
 
 const PATTERN_SHAPE = /^(\*|[a-zA-Z][a-zA-Z0-9+.-]*):\/\/([^/]*)(\/.*)$/
 
+/** A pattern's authority split into its host and its port; a port that is not written is `*`, as Chrome reads it. */
+export function splitAuthority (authority: string): { readonly host: string, readonly port: string } {
+  const match = /^(\[[^\]]*\]|[^:]*):(\*|\d+)$/.exec(authority)
+  return match === null ? { host: authority, port: '*' } : { host: match[1] ?? '', port: match[2] ?? '*' }
+}
+
+const DEFAULT_PORTS: Readonly<Record<string, string>> = { http: '80', https: '443', ws: '80', wss: '443', ftp: '21' }
+
 function parsePattern (pattern: string): ParsedPattern | undefined {
-  if (pattern === '<all_urls>') return { scheme: '*', host: '*', path: '/*' }
+  if (pattern === '<all_urls>') return { scheme: '*', host: '*', port: '*', path: '/*' }
   const match = PATTERN_SHAPE.exec(pattern)
   if (match === null) return undefined
-  return { scheme: match[1] ?? '', host: match[2] ?? '', path: match[3] ?? '' }
+  return { scheme: match[1] ?? '', ...splitAuthority(match[2] ?? ''), path: match[3] ?? '' }
 }
 
 /** Schemes Chrome's own `<all_urls>` covers -- `file` is deliberately left
@@ -100,6 +110,7 @@ export function matchesHostPattern (pattern: string, urlString: string): boolean
   const urlScheme = url.protocol.slice(0, -1)
   if (!schemeMatches(parsed.scheme, urlScheme, pattern === '<all_urls>')) return false
   if (!hostMatches(parsed.host, url.hostname)) return false
+  if (parsed.port !== '*' && parsed.port !== (url.port || (DEFAULT_PORTS[urlScheme] ?? ''))) return false
   if (!pathMatches(parsed.path, `${url.pathname}${url.search}`)) return false
   return true
 }

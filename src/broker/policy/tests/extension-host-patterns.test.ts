@@ -102,3 +102,19 @@ describe('matchesAnyHostPattern', () => {
     expect(matchesAnyHostPattern(['https://b.example/*'], 'https://a.example/x')).toBe(false)
   })
 })
+
+describe('matchesHostPattern -- a port in the pattern', () => {
+  it('reads a bare wildcard host with any port as every host', () => {
+    expect(matchesHostPattern('https://*:443/*', 'https://a.example/x')).toBe(true)
+    expect(matchesHostPattern('*://*:*/*', 'http://a.example:8080/')).toBe(true)
+  })
+
+  it('matches the named port, counting the scheme default, and no other', () => {
+    expect(matchesHostPattern('http://localhost:3000/*', 'http://localhost:3000/app')).toBe(true)
+    expect(matchesHostPattern('http://localhost:3000/*', 'http://localhost:3001/app')).toBe(false)
+    expect(matchesHostPattern('https://*:443/*', 'https://a.example:8443/')).toBe(false)
+    expect(matchesHostPattern('https://a.example:443/*', 'https://a.example/')).toBe(true)
+    expect(matchesHostPattern('http://[::1]:8080/*', 'http://[::1]:8080/')).toBe(true)
+    expect(matchesHostPattern('http://a.example/*', 'http://a.example:8080/')).toBe(true)
+  })
+})

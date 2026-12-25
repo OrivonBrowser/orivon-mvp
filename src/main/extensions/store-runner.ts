@@ -141,12 +141,15 @@ export async function startWebStore (ctx: InstallContext, preloadPath: string): 
     ...(ctx.privateSession ? { allowlist: [] } : {}),
     preloadPath,
     verifyCrx,
-    beforeInstall: async ({ manifest, frame }) => {
+    beforeInstall: async ({ id, manifest, frame }) => {
       if (ctx.privateSession) return { action: 'deny' }
       const parsed = readExtensionManifest(manifest)
       if (!parsed.ok) return { action: 'deny' }
       // The store page's own tab shows the question; a frame that is already gone leaves the tab in front.
-      const allowed = await ctx.prompt(describeExtensionInstall(parsed.facts, 'store'), { contents: webContents.fromFrame(frame) })
+      // The name and words come from the page, so the question also gives the id the download is checked against.
+      const words = describeExtensionInstall(parsed.facts, 'store')
+      const detail = [words.detail, `Extension ID ${id}`].filter((part) => part !== '').join('\n\n')
+      const allowed = await ctx.prompt({ ...words, detail }, { contents: webContents.fromFrame(frame) })
       return { action: allowed ? 'allow' : 'deny' }
     },
     onUpdateCheck,

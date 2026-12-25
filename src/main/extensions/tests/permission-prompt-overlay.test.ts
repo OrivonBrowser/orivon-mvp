@@ -3,7 +3,7 @@ import type { OverlayHandler } from '../../overlays/overlay-types.js'
 import { MAX_WAITING, tabSlotEvents } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import {
-  ALLOW_GUARD_MS, askPermission, askPermissionChoice, createPermissionPrompt, PERMISSION_OVERLAY, permissionOverlay,
+  ALLOW_GUARD_MS, askPermission, clipName, askPermissionChoice, createPermissionPrompt, PERMISSION_OVERLAY, permissionOverlay,
   type PermissionAsk, type PermissionPromptView
 } from '../permission-prompt-overlay.js'
 
@@ -207,5 +207,12 @@ describe('askPermissionChoice', () => {
     const crowded = fakeWindow()
     for (let i = 0; i <= MAX_WAITING; i++) void askPermissionChoice(crowded.window, 'a', ask(String(i).repeat(32)))
     expect(await askPermissionChoice(crowded.window, 'a', ask('z'.repeat(32)))).toBe('dismiss')
+  })
+})
+
+describe('clipName', () => {
+  it('keeps a name as long as Chrome allows and cuts a longer one', () => {
+    expect(clipName('n'.repeat(75))).toBe('n'.repeat(75))
+    expect(clipName('n'.repeat(76))).toBe(`${'n'.repeat(74)}…`)
   })
 })
