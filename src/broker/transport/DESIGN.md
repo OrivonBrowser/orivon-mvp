@@ -7,6 +7,13 @@ at once (eight, ADR-0132 has the measurements), far under the in-flight cap, so 
 broker's own queue refuse one. The page holds the line first ([`control-call.ts`](../../preload/surface/control-call.ts),
 [`file-turns.ts`](../../shared/file-turns.ts)): a call that waits there has sent no message and its time has not
 started. The broker's line is the defence against a page that gets past its preload.
+A whole-file write (`fs.writeFile`) is the exception: it is sent in the turn it was asked, because a page may wait for
+the file to appear without returning to its event loop (a synchronous write past the blocking channel's size), where no
+answer arrives to hand a turn on. It still takes the page's large turn, past the bound, so later reads and listings
+wait in the page as before; it waits behind any call already waiting; and one page has at most 128 writes and 256 MiB
+of them unanswered this way, past which a write waits its turn like any call. Its time limit is as many times longer
+as the large calls sent ahead of it would have taken.
+
 A listing and a whole-file read or write can each cost the main thread a tenth of a second, so only two run at once
 for one origin and the others wait their turn, while small calls go past them.
 

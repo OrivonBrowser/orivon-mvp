@@ -11,7 +11,10 @@ calls) has no rate. It is never refused `limit` for being too many or too soon.
 
 A page sends at most eight of its file calls on its own files and open handles at once, and eight on picked folders;
 of each, two listings and whole-file reads or writes. The rest wait in the page, in the order they were made, and a
-call's time limit starts when it is sent. The browser counts the same calls the same way, for a page that gets past
+call's time limit starts when it is sent. A whole-file write of its own files is sent in the turn it was asked, since
+a page may wait for it without returning to its event loop: up to 128 writes and 256 MiB unanswered per page, past
+which it waits like the rest, never ahead of a call already waiting, and with a time limit that covers the writes sent
+ahead of it. The browser counts the same calls the same way, for a page that gets past
 its preload: what waits there is bounded by the bytes it holds in the browser's process (512 MiB per origin, a waiting
 call counting a few kilobytes beside its data), not by its number. A synchronous call takes no turn, since the page
 stands still until it is answered; every answer carries a ticket nobody can guess and the next call shows it, so a page
