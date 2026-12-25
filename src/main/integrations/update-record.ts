@@ -36,7 +36,7 @@ export function withoutDroppedBrowserCalls (grants: readonly IntegrationGrantIte
 }
 
 /** The record of what the person accepted, after the update: what they said yes to now added to what they had, or, for another type, replacing it. */
-export function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined, pins: Readonly<Record<string, string>> | undefined, version: string): IntegrationGrant {
+export function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined, pins: Readonly<Record<string, string>> | undefined, version: string, lost: ReadonlySet<string>): IntegrationGrant {
   const withBundle = bundleHash === undefined ? held : { ...held, bundleHash }
   const next = item.next
   if (next === undefined) return withBundle
@@ -52,7 +52,7 @@ export function recordAfter (held: IntegrationGrant, item: UpdateItem, given: It
     // What the ledger holds for a kind, and the row that asks again for a declaration that holds keys, are not the record's.
     grants: typeChanged ? keptInRecord(given?.grants ?? []) : withoutDroppedGateways(withoutDroppedBrowserCalls(mergedGrants(held.grants, keptInRecord(given?.grants ?? [])), next.grants), next.declaration),
     // A use the new declaration leaves off or no longer lists is not held, whatever the record held of it before.
-    uses: (typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? [])).filter((use) => !next.leftOff.some((left) => left.code === use.code) && (next.declaration.uses ?? []).some((listed) => listed.code === use.code)),
+    uses: (typeChanged ? given?.uses ?? [] : mergedUses(held.uses.filter((use) => !lost.has(use.code)), given?.uses ?? [])).filter((use) => !next.leftOff.some((left) => left.code === use.code) && (next.declaration.uses ?? []).some((listed) => listed.code === use.code)),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),
     ...(pins === undefined ? {} : { listPins: pins })

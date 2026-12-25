@@ -1,4 +1,3 @@
-import { readAnsweredAt } from '../revocation-store.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { REVOCATION_FORMAT } from '../../../integrations/revocations.js'
 import type { RevocationList } from '../../../integrations/revocations.js'

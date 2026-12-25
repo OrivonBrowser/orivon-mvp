@@ -15,6 +15,7 @@ import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID } from '../../standards/ris
 import { browserCallsGrew } from './browser-calls.js'
 import { GATEWAYS_GRANT_ID } from './gateway-words.js'
 import type { UnreadHold } from './entry-codec.js'
+import type { IntegrationsService } from './integrations-service.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
 import { addedDoorLines } from './door-words.js'
 import { keyUpdateRow } from './planned-grants.js'
@@ -165,6 +166,28 @@ function widenedRow (grant: PlannedGrant, widening: IntegrationWidening): boolea
   return (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
 }
 
+/** What an update is planned against: the registry, with the records, when they are held, that say what each integration was allowed. */
+export interface UpdatePlanDeps { readonly integrations: InstallPlanDeps['integrations'] & Partial<Pick<IntegrationsService, 'grants'>> }
+
+/** The uses of `next` whose held groups no longer mean what they did, so the person is asked about them again. */
+function usesAnew (deps: UpdatePlanDeps, held: InstalledRow, next: PlanItem, redefined: ReadonlySet<string>): readonly PlannedUse[] {
+  if (redefined.size === 0) return []
+  const has = deps.integrations.grants?.get(held.principal)?.uses ?? []
+  return next.uses.filter((use) => redefined.has(use.code) && has.some((granted) => granted.code === use.code))
+}
+
+/** A line for the standard that changes a code other sites' integrations were allowed to use: they lose it. */
+function lossFacts (deps: UpdatePlanDeps, held: readonly InstalledRow[], codes: ReadonlySet<string>): readonly string[] {
+  const ours = new Set(held.map((row) => row.principal))
+  return [...codes].flatMap((code) => {
+    const names = [...new Set(deps.integrations.entries().flatMap((entry) => {
+      const uses = entry.principal === undefined || ours.has(entry.principal) ? undefined : deps.integrations.grants?.get(entry.principal)?.uses
+      return uses?.some((use) => use.code === code) === true ? [entry.declaration?.name ?? entry.id] : []
+    }))]
+    return names.length === 0 ? [] : [clipped(`${names.slice(0, MOST_LISTED).join(', ')}${names.length > MOST_LISTED ? ' and more' : ''} will no longer be allowed to use ${code}`)]
+  })
+}
+
 function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles | undefined): UpdateItem {
   const next = offered.items.find((candidate) => candidate.id === held.id)
   const base = { id: held.id, principal: held.principal, installed: held.declaration, installedHash: held.declarationHash, next }
@@ -228,8 +251,21 @@ export function filesNeededBy (items: readonly UpdateItem[]): readonly string[] 
  * build cannot read runs from the site's files, and it says how (`kept-bundle.ts`), so an update that moves them is refused before anything is asked. `files`: what
  * `keyFilesOf` read of the offered files, for the integrations that hold keys.
  */
-export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, held: readonly InstalledRow[], offered: InstallPlan, keptFiles?: KeptBundleKind, files?: OfferedFiles): UpdatePlan {
-  const items = held.map((row) => itemOf(row, offered, files))
+export function planUpdate (deps: UpdatePlanDeps & Pick<InstallPlanDeps, 'skipRunnableGate'>, held: readonly InstalledRow[], offered: InstallPlan, keptFiles?: KeptBundleKind, files?: OfferedFiles, redefined: ReadonlySet<string> = new Set()): UpdatePlan {
+  // A code a standard of the site stops defining is lost as one it redefines is.
+  const lost = new Set(redefined)
+  for (const row of held) {
+    const next = offered.items.find((candidate) => candidate.id === row.id)?.declaration
+    if (row.declaration.type === 'standard' && next !== undefined && (next.type !== 'standard' || next.code !== row.declaration.code)) lost.add(row.declaration.code)
+  }
+  const losses = lossFacts(deps, held, lost)
+  const items = held.map((row): UpdateItem => {
+    const made = itemOf(row, offered, files)
+    if (made.next === undefined) return made
+    const anew = usesAnew(deps, row, made.next, redefined).filter((use) => !made.uses.some((each) => each.code === use.code))
+    const facts = made.installed.type === 'standard' ? [...made.facts, ...losses] : made.facts
+    return anew.length === 0 ? { ...made, facts } : { ...made, facts, kind: made.kind === 'type-changed' ? made.kind : 'widened', uses: [...made.uses, ...anew] }
+  })
   return {
     origin: offered.origin,
     offeredKey: offeredKeyOf(offered, files),

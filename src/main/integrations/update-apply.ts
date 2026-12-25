@@ -205,7 +205,7 @@ function heldStandards (deps: ApplyDeps, codes: readonly string[]): ReadonlyMap<
 interface Touched {
   /** Set once the write of the new records is made: a write that threw changed nothing, so there is nothing to put back, and nothing to stop if the put-back cannot be written either. */
   before: readonly IntegrationGrant[] | undefined
-  readonly written: UpdateItem[]
+  readonly written: Array<Pick<UpdateItem, 'principal' | 'installed'>>
   /** The daily limits the ledger held, read before anything was changed (a standard put in its place changes what is metered): a put-back gives each metered group the figure its row held. */
   limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>
   /** Why the registry could not keep the rows as they were, when it could not. */
@@ -213,7 +213,7 @@ interface Touched {
 }
 
 /** What the ledger and the record of one item's principal come to when `listed` is what the record lists: judged as the install of the declaration being put back would be now. Undefined when the ledger cannot be read. */
-function planBack (deps: ApplyDeps, item: UpdateItem, listed: readonly GrantedUse[], limits: readonly BudgetHolding[] | undefined): Reconciled | undefined {
+function planBack (deps: ApplyDeps, item: Pick<UpdateItem, 'principal' | 'installed'>, listed: readonly GrantedUse[], limits: readonly BudgetHolding[] | undefined): Reconciled | undefined {
   try {
     return reconcile(listed, deps.use.grantedPrincipal(item.principal), limits, deps.standards, refusedCodesNow(item.installed, deps.standards))
   } catch (error) {
@@ -227,7 +227,7 @@ function planBack (deps: ApplyDeps, item: UpdateItem, listed: readonly GrantedUs
  * it carries stay. A group the record does not list is taken away, as the off switch does; a group it lists that the ledger lacks is given again with the figure its row held (`limits`, read before the update), except a metered one whose figure is not known: it
  * stays off and the log names it, since a group given back with none would read as no limit. A use the rules refuse now is neither held nor listed. Answers the groups it could not give back.
  */
-function putCodeGrantsBack (deps: ApplyDeps, written: readonly UpdateItem[], limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>, said: Set<string>): { readonly left: readonly string[] } {
+function putCodeGrantsBack (deps: ApplyDeps, written: Touched['written'], limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>, said: Set<string>): { readonly left: readonly string[] } {
   const left: string[] = []
   for (const item of written) {
     const { principal } = item
@@ -328,7 +328,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   const { origin, items } = update
   const installer = { official: false, host: origin }
   // The daily limits the ledger holds, read before anything is changed (a standard put in its place changes what is metered): a put-back gives each metered group the figure its row held.
-  touched.limits = new Map(items.map((item) => [item.principal, readHeldBudgets(deps.use, item.principal)] as const))
+  touched.limits = new Map([...items, ...deps.integrations.grants.list()].map(({ principal }) => [principal, readHeldBudgets(deps.use, principal)] as const))
   // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
   const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => {
     const declaration = item.next?.declaration
@@ -359,7 +359,16 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     const held = deps.integrations.grants.get(item.principal)
     if (held === undefined) continue
     before.push(held)
-    after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version))
+    after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version, forgotten))
+  }
+  // Another site's integration that used a code which is lost gets its record moved in the same write, so it and the broker agree.
+  const others: Touched['written'] = []
+  for (const record of deps.integrations.grants.list()) {
+    if (items.some((item) => item.principal === record.principal) || !record.uses.some((use) => forgotten.has(use.code))) continue
+    const installed = deps.integrations.entries().find((entry) => entry.principal === record.principal)?.declaration
+    before.push(record)
+    after.push({ ...record, uses: record.uses.map((use) => forgotten.has(use.code) ? { ...use, groups: [] } : use) })
+    if (installed !== undefined) others.push({ principal: record.principal, installed })
   }
   // Kept only once the write is made: a write that threw changed nothing, so there is nothing to put back, and nothing to stop if the put-back cannot be written either.
   deps.integrations.grants.putAll(after)
@@ -392,6 +401,10 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   const written = touched.written
   const putBack: Array<() => Promise<void>> = []
   try {
+    // Everyone who holds a code that is lost is noted first, so an undone update gives it back.
+    written.push(...items.filter((item) => before.some((record) => record.principal === item.principal && record.uses.some((use) => forgotten.has(use.code)))), ...others)
+    // A lost code's grants go before the answers are written, so a yes in this question holds.
+    for (const code of forgotten) deps.use.forgetCodeEverywhere(code)
     for (const item of items) {
       const given = answers.get(item.id)
       const record = after.find((candidate) => candidate.principal === item.principal)
@@ -400,7 +413,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       // Every item that moves is judged, one nobody was asked about as well: its declaration is written to the record and the rows, and its groups stay live, whatever the person said.
       const refusal = item.next !== undefined ? refusedNow(item.next.declaration, deps.standards, item.next.leftOff)[0] : undefined
       if (refusal !== undefined) throw new RefusedAtWrite(refusal)
-      written.push(item)
+      if (!written.includes(item)) written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
       const earlierRecord = before.find((candidate) => candidate.principal === item.principal)
       revokeLeftOff(deps.use, item.principal, earlierRecord, [...(item.next?.leftOff ?? []), ...droppedUses(earlierRecord, item)])
@@ -419,7 +432,6 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         }))
       }
     }
-    for (const code of forgotten) deps.use.forgetCodeEverywhere(code)
   } catch (error) {
     const refused = error instanceof RefusedAtWrite ? error : undefined
     console.warn(`[integrations] the grants of ${origin} were not written, so the update is undone: ${String(error)}`)
@@ -437,7 +449,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     }
     return refused === undefined ? failed('Orivon could not save the change, so the integrations were not updated.') : { ok: false, refusal: refused.refusal }
   }
-  for (const item of written) if (item.next !== undefined) reportLeftOff(item.principal, item.next.declaration.type, item.next.leftOff)
+  for (const item of items) if (item.next !== undefined && written.includes(item)) reportLeftOff(item.principal, item.next.declaration.type, item.next.leftOff)
   // No record names the files that were replaced now.
   await deps.bundles.prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
   deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })

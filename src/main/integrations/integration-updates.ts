@@ -155,8 +155,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   async function planWith (origin: string, held: readonly InstalledRow[], offered: InstallPlan, signal: AbortSignal | undefined): Promise<{ readonly plan: UpdatePlan } | { readonly refusal: RunRefusal }> {
     const files = await keyFiles.read(held, offered, signal)
     if (!files.ok) return { refusal: files.refusal }
-    const beside = await offeredBesideStandards(deps, offered, signal)
-    return { plan: { ...planUpdate(deps, held, beside.plan, await keptBundleOf(deps, origin), files.files), standards: beside.standards } }
+    const beside = await offeredBesideStandards(deps, held, offered, signal)
+    return { plan: { ...planUpdate(deps, held, beside.plan, await keptBundleOf(deps, origin), files.files, beside.redefined), standards: beside.standards } }
   }
   const callerOf = (origin: string, given: DialogCaller | undefined): DialogCaller | undefined => given ?? deps.callerFor?.(origin)
 

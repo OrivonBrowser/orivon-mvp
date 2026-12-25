@@ -91,3 +91,43 @@ describe('an update that brings a new code of the site\'s own standard', () => {
     expect(held[0]?.groups.length).toBeGreaterThan(0)
   })
 })
+
+describe('an update that rewords a group of the site\'s own standard', () => {
+  /** The module with its words for every group changed, or not. */
+  const worded = (words?: string): { declaration: Integration, file: string } => {
+    const module = moduleJson()
+    module.code = TRADE
+    module.behaviour.vectors = []
+    if (words !== undefined) for (const group of Object.values(module.groups) as Array<{ words: string }>) group.words = words
+    const file = JSON.stringify(module)
+    return { declaration: standardDeclaration(file), file }
+  }
+  const helper = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s', uses: [{ code: TRADE, why: 'To trade.' }] } as unknown as Integration
+  const principal = integrationPrincipal(ORIGIN, 'search') ?? ''
+
+  it('asks the integration that uses it again, and what the person says yes to is held by the record and the broker', async () => {
+    const before = worded()
+    const made = createRig({ site: { integrations: [before.declaration, node, helper], files: { ...files, 'trade.json': before.file } } })
+    rigs.push(made)
+    const up = updatesRig(made, { nodes: hosts })
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    const groups = made.integrations.grants.get(principal)?.uses.find((use) => use.code === TRADE)?.groups ?? []
+    expect(groups.length).toBeGreaterThan(0)
+    const elsewhere = integrationPrincipal('https://other.example', 'search') ?? ''
+    const record = made.integrations.grants.get(principal)
+    if (record === undefined) throw new Error('no record')
+    made.integrations.grants.put({ ...record, principal: elsewhere, origin: 'https://other.example' })
+    made.asked.length = 0
+    const after = worded('Do something else with it')
+    made.serve({ version: '2.0.0', integrations: [after.declaration, node, helper], files: { ...files, 'trade.json': after.file } })
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+
+    expect(JSON.stringify(made.asked)).toContain('Do something else with it')
+    const held = made.integrations.grants.get(principal)?.uses.find((use) => use.code === TRADE)?.groups ?? []
+    expect(held).toEqual(groups)
+    expect(made.use.grantedPrincipal(principal).find((grant) => grant.code === TRADE)).toBeDefined()
+    // Another site's integration that used the code loses it from its record too, as it does from the broker.
+    expect(made.integrations.grants.get(elsewhere)?.uses).toEqual([{ code: TRADE, groups: [] }])
+  })
+})
