@@ -369,7 +369,8 @@ export function registerWebStoreApi(webStoreState: WebStoreState) {
       }
 
       try {
-        await uninstallExtension(id, webStoreState)
+        // Orivon patch 16: the page is told an extension is gone only when it is.
+        if (!(await uninstallExtension(id, webStoreState))) return Result.UNKNOWN_ERROR
         // Orivon patch 10: the store tab can be gone by the time this runs, and a throw here
         // is uncaught, which exits the main process.
         queueMicrotask(() => {

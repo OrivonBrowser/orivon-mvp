@@ -45,7 +45,8 @@ export interface UpdateCheckResult {
 // consent gate, not this library's concern).
 export interface WebStoreHost {
   installCrx: (crx: Buffer, expectedId: string, approvedManifest?: string, downloadUrl?: string) => Promise<void>
-  uninstall: (id: string) => Promise<void>
+  /** Whether it removed the extension: the person may say no, and an extension not from the store is left. */
+  uninstall: (id: string) => Promise<boolean>
   /** Where to download `id`'s CRX from instead of the store's own URL; `undefined` keeps it. */
   crxUrl?: ((id: string) => string | undefined) | undefined
 }

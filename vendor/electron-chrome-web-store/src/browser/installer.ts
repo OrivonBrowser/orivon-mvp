@@ -314,10 +314,7 @@ export async function uninstallExtension(
 ) {
   d('uninstalling %s', extensionId)
 
-  if (opts.host) {
-    await opts.host.uninstall(extensionId)
-    return
-  }
+  if (opts.host) return await opts.host.uninstall(extensionId)
 
   const session = opts.session || electronSession.defaultSession
   const sessionExtensions = session.extensions || session
@@ -340,4 +337,5 @@ export async function uninstallExtension(
       throw error
     }
   }
+  return true
 }

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // microtask. A store tab closed in between made that send throw outside any handler, and the main
 // process exits on an uncaught exception (UPSTREAM.md, web-store patch 10).
 const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>()
-const uninstallExtension = vi.fn(async () => {})
+const uninstallExtension = vi.fn(async () => true)
 
 vi.mock('electron', () => ({
   app: {},
@@ -44,6 +44,14 @@ describe('chrome.management.uninstall', () => {
     await handlers.get('chrome.management.uninstall')!(eventFrom({ isDestroyed: () => false, send }), 'abc', {})
     await settle()
     expect(send).toHaveBeenCalledWith('chrome.management.onUninstalled', 'abc')
+  })
+
+  it('says nothing was removed when the person kept it', async () => {
+    uninstallExtension.mockResolvedValueOnce(false)
+    const send = vi.fn()
+    await handlers.get('chrome.management.uninstall')!(eventFrom({ isDestroyed: () => false, send }), 'abc', {})
+    await settle()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('does not throw when the store tab was destroyed before the notice went out', async () => {

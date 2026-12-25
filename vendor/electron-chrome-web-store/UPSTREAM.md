@@ -152,6 +152,9 @@
 15. **The icon is read from the store's own hosts only.** `src/browser/api.ts`: an `iconUrl` that is
     not `data:`, or https on the store or Google's picture hosts, is refused, and the read follows no
     redirect. Reason: the page names the address and it is read before the person is asked.
+16. **A removal that did not happen is not announced.** `src/browser/types.ts`, `installer.ts` and `api.ts`:
+    the host's `uninstall` answers whether it removed anything, and only then is `onUninstalled` sent and
+    success answered. Reason: the person can cancel Orivon's question.
 
 Nothing else changed; upstream code is not reformatted.
 
