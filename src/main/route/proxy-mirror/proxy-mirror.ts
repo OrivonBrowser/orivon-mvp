@@ -474,6 +474,11 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       for (const timer of timers) timer.unref()
     },
     refresh,
+    look: async () => {
+      if (deps.read === undefined || deps.held !== true) return undefined
+      const settings = await deps.read()
+      return { source: deps.source, mode: settings.kind, state: 'system', reason: 'held' }
+    },
     nextFinding,
     onTold: waits.onTold,
     stop: () => {

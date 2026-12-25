@@ -26,7 +26,7 @@ import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow
 import { noteHostRoad } from './host-road.js'
 import { HOST_LOGIN, setHostLoginCredentials } from '../verifier/host-login-fork.js'
 import { hostFrontCredentials } from './host-front-credentials.js'
-import { noteSystemPass, setSystemRefresh } from './system-ways.js'
+import { noteSystemPass, setSystemLook, setSystemRefresh } from './system-ways.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -355,7 +355,7 @@ export const routeSubsystem: Subsystem = {
     await integrationFronts.start().catch((error: unknown) => { console.error('[route]', error instanceof Error ? error.message : 'a front did not start') })
     installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
     mirror.onPass((pass) => { relay.onPass(pass); noteSystemPass(pass) })
-    setSystemRefresh(mirror.refresh)
+    setSystemRefresh(mirror.refresh); setSystemLook(mirror.look)
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
     const onIntegrationPath = (url: string): boolean => {
