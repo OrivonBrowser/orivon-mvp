@@ -29,7 +29,8 @@ function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capab
   const records = new Set<string>(over.recorded === true ? [key] : [])
   const grants = (over.held ?? []).map((entry, index) => ({ id: `g${String(index)}`, ...entry }))
   const revokePersisted = vi.fn(async (_origin: string, capability: string) => { const at = grants.findIndex((grant) => grant.capability === capability); if (at >= 0) grants.splice(at, 1); return true })
-  const registerApp = vi.fn(async () => {})
+  let registered: { capabilities: object } | undefined
+  const registerApp = vi.fn(async (_origin: string, manifest: { capabilities: object }) => { registered = manifest })
   const broker = {
     registerApp,
     grant: vi.fn(async (_origin: string, capability: string, patterns: readonly string[]) => {
@@ -43,7 +44,8 @@ function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capab
     revokePersisted,
     revokeUserSelectedPath: vi.fn(async () => true),
     app: {
-      isRegisteredSync: () => over.registered === true,
+      isRegisteredSync: () => over.registered === true || registered !== undefined,
+      manifest: async () => { if (registered === undefined) throw new Error('not registered'); return registered },
       grants: async () => grants,
       persistedAppsSync: () => over.persisted === undefined ? [] : [{ origin: key, appName: 'Notes', grants: over.persisted, pickedPaths: {} }]
     }
@@ -249,5 +251,45 @@ describe('grantLocalFile', () => {
     expect(await grantLocalFile(r.deps, key, hint, caller)).toMatchObject({ outcome: 'granted-without-install' })
     expect(r.records.has(key)).toBe(false)
     expect(r.grants).toEqual([])
+  })
+
+  describe('a limit no pattern shows, raised while the browser runs', () => {
+    const tight = { fs: { quotaBytes: 1000 }, id: { curves: ['secp256k1'] } }
+    const roomy = { fs: { quotaBytes: 9000 }, id: { curves: ['secp256k1'] } }
+    const quota = (r: Rig): number | undefined => (r.registerApp.mock.calls.at(-1)?.[1] as unknown as { capabilities: { fs?: { quotaBytes?: number } } }).capabilities.fs?.quotaBytes
+
+    async function raised (answer: boolean): Promise<Rig> {
+      await writeManifest(tight)
+      const r = rig({ answer: true })
+      await grantLocalFile(r.deps, key, hint)
+      r.consent.mockImplementation(async () => answer)
+      await writeManifest(roomy)
+      await grantLocalFile(r.deps, key, hint)
+      return r
+    }
+
+    it('is asked about, and holds after a yes', async () => {
+      const r = await raised(true)
+      expect(r.consent).toHaveBeenCalledTimes(2)
+      expect(quota(r)).toBe(9000)
+    })
+
+    it('does not hold after a no, nor on the next load, which asks nothing again', async () => {
+      const r = await raised(false)
+      expect(quota(r)).toBe(1000)
+      await grantLocalFile(r.deps, key, hint)
+      expect(r.consent).toHaveBeenCalledTimes(2)
+      expect(quota(r)).toBe(1000)
+    })
+
+    it('is not asked about when it only shrinks', async () => {
+      await writeManifest(roomy)
+      const r = rig()
+      await grantLocalFile(r.deps, key, hint)
+      await writeManifest(tight)
+      await grantLocalFile(r.deps, key, hint)
+      expect(r.consent).toHaveBeenCalledOnce()
+      expect(quota(r)).toBe(1000)
+    })
   })
 })
