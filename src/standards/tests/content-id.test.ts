@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import { canonicalContentId } from '../content-id.js'
@@ -22,6 +22,13 @@ describe('canonicalContentId', () => {
     const base36Form = CID.parse(V1).toString(base36)
     expect(base36Form.startsWith('k')).toBe(true)
     expect(canonicalContentId(base36Form)).toBe(V1)
+  })
+
+  it('refuses a text longer than any content id, without reading it', () => {
+    const parse = vi.spyOn(CID, 'parse')
+    expect(canonicalContentId(`k${'a'.repeat(100_000)}`)).toBeUndefined()
+    expect(parse).not.toHaveBeenCalled()
+    parse.mockRestore()
   })
 
   it('refuses an upper case base32 CID: the multibase prefix is its own letter', () => {
