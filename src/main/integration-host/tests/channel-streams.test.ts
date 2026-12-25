@@ -120,7 +120,7 @@ describe('a call the document answers with a stream', () => {
     const { id, iterator } = await opened(r, { signal: asker.signal })
     asker.abort()
     expect(r.sent.at(-1)).toEqual({ type: 'cancel', id })
-    await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
+    await expect(iterator.next()).rejects.toMatchObject({ code: 'closed' })
   })
 
   it('fails the read when the host goes', async () => {
