@@ -230,7 +230,14 @@ export class TelemetryService {
       ...(immediate ? { immediate } : {})
     }, this.deps.send, this.deps.clock)
     // A withdrawal or an erase happened while this ran: what it found out is stale, and writing it back would undo them.
-    if (generation !== this.generation) return
+    // What did go is still listed; an erase clears the list after this.
+    if (generation !== this.generation) {
+      if (result.sent.length > 0) {
+        this.cycle = { ...this.cycle, history: result.state.history }
+        this.deps.store.setHistoryState(result.state.history)
+      }
+      return
+    }
     this.cycle = result.state
     this.deps.store.setHistoryState(result.state.history)
     this.deps.store.setSchedule('usage', result.state.usage.schedule)

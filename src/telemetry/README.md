@@ -14,7 +14,7 @@ buttons, "Accept" and "Deny", neither preselected; it is shown only while the ch
 and the country decides nothing in it. An acceptance given under an
 older `NOTICE_VERSION` brings the question back at the next start, with the lines of
 `NOTICE_CHANGES` saying what changed since; a refusal is not asked again for six months. Settings has the switch,
-the literal text of both messages, the history of what was sent, the install ID, **Delete my
+the literal text of both messages, what was sent (the newest message of each report and month), the install ID, **Delete my
 data**, and the notice.
 
 **What runs, and when.** Telemetry starts outside a private window and with `ORIVON_TELEMETRY`

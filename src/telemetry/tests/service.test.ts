@@ -300,9 +300,10 @@ describe('TelemetryService', () => {
     expect(store.getAccountingState().perSite).toEqual({})
   })
 
-  it('turning it off mid-send discards the finishing send and never writes its history back', async () => {
+  it('turning it off mid-send still lists the message that went, and queues nothing more', async () => {
     await acceptAndSettle()
-    const settled = historyLength()
+    const messages = (): number => store.getHistoryState().entries.reduce((sum, entry) => sum + (entry.times ?? 1), 0)
+    const settled = messages()
     await browse(60, 'web3:vitalik.eth')
     let open: () => void = () => {}
     gate = new Promise<void>((resolve) => { open = resolve })
@@ -314,7 +315,7 @@ describe('TelemetryService', () => {
     gate = undefined
     await Promise.all([tick, turningOff])
     expect(order.filter((entry) => entry === 'send-start')).toHaveLength(1)
-    expect(historyLength()).toBe(settled)
+    expect(messages()).toBe(settled + 1)
   })
 
   it('withdrawal stops a send chained behind one in flight', async () => {
