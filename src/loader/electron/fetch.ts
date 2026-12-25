@@ -142,6 +142,10 @@ function toFetchResponse (url: string, response: IncomingMessage): FetchResponse
  * reaching fetch/bundle.ts always came from the requested origin. CHANGING
  * THIS SILENTLY REOPENS THAT (`Fetch`'s own doc, fetch/budget.ts).
  *
+ * cache: 'no-cache' -- the site is asked again for every file, so a copy the
+ * session's HTTP cache still calls fresh never stands in for the current one:
+ * the files of one bundle must all come from the same publication.
+ *
  * credentials: 'omit' -- no cookie is read or written on the app's behalf
  * before it has any session relationship. No `session` option: Electron's
  * default session (AI recommendation, not an owner decision).
@@ -158,7 +162,7 @@ export async function netFetch (url: string, signal: AbortSignal, headers?: Requ
   // A request for a name the verifier serves is refused when the session it is made in would send it to a proxy: that session is asked first.
   if (namesVerifierHost(url)) await refuseWhenProxySees((used ?? (await import('electron')).session.defaultSession) as Session, url)
   return await new Promise<FetchResponse>((resolve, reject) => {
-    const request = net.request({ url, method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', ...(used === undefined ? {} : { session: used as Session }) })
+    const request = net.request({ url, method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', cache: 'no-cache', ...(used === undefined ? {} : { session: used as Session }) })
     const asked = { url }
     request.on('login', (info, callback) => { answerRouteChallenge(info, callback, asked) })
     for (const [name, value] of Object.entries(asOwnRead(url, headers))) request.setHeader(name, value)

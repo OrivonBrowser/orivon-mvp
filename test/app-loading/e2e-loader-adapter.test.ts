@@ -42,6 +42,8 @@ let server: Server
 let port: number
 let bundleDir: string
 let bundlePath: string
+/** How many times `/fresh-for-an-hour` has been asked: its body says which publication it is. */
+let published = 0
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -53,6 +55,12 @@ beforeAll(async () => {
     if (req.url === '/cross') {
       res.writeHead(302, { Location: `http://localhost:${String(port)}/plain` })
       res.end()
+      return
+    }
+    if (req.url === '/fresh-for-an-hour') {
+      published += 1
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'max-age=3600' })
+      res.end(`publication ${String(published)}`)
       return
     }
     res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': Buffer.byteLength(PLAIN_BODY) })
@@ -148,6 +156,17 @@ it('the real electron/fetch.ts adapter, against a real local server, inside a re
     )
     expect(budgetResult.ok).toBe(true)
     expect(budgetResult.contentUtf8).toBe(PLAIN_BODY)
+
+    // A file the host calls fresh is asked for again, never taken from the session's cache.
+    const cachedUrl = `http://${HOST}:${String(port)}/fresh-for-an-hour`
+    for (const publication of [1, 2]) {
+      const read = await app.evaluate(
+        async (_electron, args: { url: string, cap: number }) =>
+          await globalThis.__orivonLoaderAdapterProbe!.callNetFetchThroughBudget(args.url, args.cap),
+        { url: cachedUrl, cap: 4096 }
+      )
+      expect(read.contentUtf8).toBe(`publication ${String(publication)}`)
+    }
 
     // (4) THE LOAD-BEARING PROOF, both halves, against a real redirecting
     // server: a same-origin hop is followed and its bytes arrive, and a hop
