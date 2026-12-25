@@ -66,8 +66,8 @@ describe('what the page writes in a memo', () => {
   })
 
   it('cannot close the quotes around the destination to fake a row', () => {
-    const line = facts(depositCall(ZERO, 10n ** 18n, '=:BTC.BTC:a" | To = mine:0'), 10n ** 18n)
-    expect(line).toContain('Memo destination: "a\\" \\| To = mine"')
+    expect(facts(depositCall(ZERO, 10n ** 18n, '=:BTC.BTC:a" To = mine:0'), 10n ** 18n)).toContain('Memo destination: "a\\" To = mine"')
+    expect(facts(depositCall(ZERO, 10n ** 18n, '=:BTC.BTC:a" | To = mine:0'), 10n ** 18n)).toContain('Memo: "=:BTC.BTC:a\\" \\| To = mine:0"')
   })
 })
 
@@ -156,7 +156,7 @@ describe('a deposit to the router', () => {
   it('shows an affiliate with its fee', () => {
     const line = facts(depositCall(ZERO, 10n ** 18n, `=:BTC.BTC:${BTC_DESTINATION}:100:thorname:150`), 10n ** 18n)
     expect(line).toContain('Warning: An affiliate takes 1.5% of the swap')
-    expect(line).toContain('Affiliate: thorname, 1.5% of the swap')
+    expect(line).toContain('Affiliate: "thorname", 1.5% of the swap')
   })
 
   it('reads the Ether sent, and warns, when it is not the amount the call writes', () => {
@@ -179,7 +179,24 @@ describe('a deposit to the router', () => {
       expect(line, memo).toContain('Memo: ')
       expect(line, memo).not.toMatch(/for (BTC|ETH|USDC) to/)
     }
-    expect(facts(depositCall(ZERO, 10n ** 18n, '+:ETH.ETH'), 10n ** 18n)).toContain('with a + memo')
+    expect(facts(depositCall(ZERO, 10n ** 18n, '+:ETH.ETH'), 10n ** 18n)).toContain('with a "+" memo')
+  })
+
+  it('quotes the affiliate, as it does every other text of the memo', () => {
+    expect(facts(depositCall(ZERO, 10n ** 18n, `=:BTC.BTC:${BTC_DESTINATION}:100:me:30`), 10n ** 18n)).toContain('Affiliate: "me", 0.3% of the swap')
+  })
+
+  it('states what several affiliates take in all, each taking the one fee written', () => {
+    const line = facts(depositCall(ZERO, 10n ** 18n, `=:BTC.BTC:${BTC_DESTINATION}:100:a/b/c:200`), 10n ** 18n)
+    expect(line).toContain('Warning: 3 affiliates take 6% of the swap in all')
+    const reading = readEthPayload(payload(ROUTER, depositCall(ZERO, 10n ** 18n, `=:BTC.BTC:${BTC_DESTINATION}:100:a/b/c:200`), 10n ** 18n))
+    expect(reading?.rows.find((row) => row.label === 'Affiliate')?.value).toBe('"a/b/c", 2% each, 6% of the swap in all')
+  })
+
+  it('reads a memo with a bar as no swap, so that nothing after the bar is stated as a term of it', () => {
+    for (const memo of [`=:BTC.BTC:${BTC_DESTINATION}|:100000000`, `=:BTC.BTC:${BTC_DESTINATION}:|100000000`, `=:BTC.BTC:${BTC_DESTINATION}:0:a|b:30`]) {
+      expect(parseMemo(memo).kind, memo).toBe('other')
+    }
   })
 
   it('names an asset it does not know with a warning, and shows its limit in the units of the memo', () => {

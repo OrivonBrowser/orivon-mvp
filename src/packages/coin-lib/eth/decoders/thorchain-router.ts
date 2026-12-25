@@ -6,7 +6,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { toChecksumAddress } from '../../sign-payloads/eth-address.js'
 import { chainName, knownToken, nativeAmount } from '../eth-known.js'
-import { clip, formatUnits, quoted, shortAddress, utcTime, visible } from '../eth-facts.js'
+import { formatUnits, quoted, shortAddress, utcTime, visible } from '../eth-facts.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
 import { pinnedTokensOf } from '../tokens.js'
 
@@ -89,7 +89,8 @@ export function parseMemo (text: string): MemoReading {
   const fields = text.split(':')
   const action = fields[0] ?? ''
   const other: OtherMemo = { kind: 'other', action, text }
-  if (!SWAP_ACTIONS.has(action.toLowerCase()) || fields.length < 3 || fields.length > 6) return other
+  // THORChain reads a memo only up to a bar, so what stands after one is not said to hold.
+  if (text.includes('|') || !SWAP_ACTIONS.has(action.toLowerCase()) || fields.length < 3 || fields.length > 6) return other
   const asset = normalAsset(fields[1] ?? '')
   const limit = limitOf(fields[3])
   const bps = fields[5]
@@ -136,7 +137,7 @@ function readDeposit (data: Uint8Array, heads: number, withExpiry: boolean): Rou
   if (body.length !== headBytes + WORD + padded || body.subarray(headBytes + WORD + size).some((byte) => byte !== 0)) return null
   let memo: string
   try {
-    memo = new TextDecoder('utf-8', { fatal: true }).decode(body.subarray(headBytes + WORD, headBytes + WORD + size))
+    memo = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body.subarray(headBytes + WORD, headBytes + WORD + size))
   } catch {
     return null
   }
@@ -180,9 +181,13 @@ function swapRows (memo: SwapMemo, chainId: number, name: { symbol: string, deci
   }
   if (memo.streaming) rows.push({ label: 'Swap', value: 'split into smaller swaps over time' })
   if (memo.affiliate !== '' || (memo.affiliateBps !== null && memo.affiliateBps > 0n)) {
-    const fee = memo.affiliateBps === null ? 'with no fee written' : `${formatUnits(memo.affiliateBps, 2)}% of the swap`
-    rows.push({ label: 'Affiliate', value: `${memo.affiliate === '' ? 'none named' : clip(memo.affiliate, MAX_SHOWN).text}, ${fee}` })
-    if (memo.affiliateBps !== null && memo.affiliateBps > 0n) warnings.push(`An affiliate takes ${formatUnits(memo.affiliateBps, 2)}% of the swap`)
+    // Several affiliates may be listed with one fee, which each of them takes.
+    const count = memo.affiliate.split('/').length
+    const bps = memo.affiliateBps ?? 0n
+    const all = `${formatUnits(bps * BigInt(count), 2)}% of the swap`
+    const fee = memo.affiliateBps === null ? 'with no fee written' : count > 1 ? `${formatUnits(bps, 2)}% each, ${all} in all` : all
+    rows.push({ label: 'Affiliate', value: `${memo.affiliate === '' ? 'none named' : quoted(memo.affiliate, MAX_SHOWN)}, ${fee}` })
+    if (bps > 0n) warnings.push(count > 1 ? `${count.toString()} affiliates take ${all} in all` : `An affiliate takes ${all}`)
   }
   if (name === null) warnings.push(`The browser does not know ${visible(memo.asset)} on ${chainName(chainId)}`)
   return { rows, warnings }
@@ -227,7 +232,7 @@ export function readThorchainRouterCall (contract: string, chainId: bigint, data
   }
   return {
     kind: 'contract-call', contract, chainId: id, spender: deposit.vault,
-    headline: `Deposit ${amount} to THORChain with a ${clip(memo.action, 16).text} memo`,
+    headline: `Deposit ${amount} to THORChain with a ${quoted(memo.action, 16)} memo`,
     rows: [...rows, { label: 'Memo', value: quoted(memo.text, MAX_SHOWN) }, ...expiry],
     warnings: [...warnings, 'The browser cannot say what this memo does with the deposit']
   }
