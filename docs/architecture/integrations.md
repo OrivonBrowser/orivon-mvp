@@ -265,8 +265,9 @@ the person accepted it, never from the site's current manifest.
 
 An address list keeps one default per crypto code and search keeps one: the list a site gets unless
 the person picks another. Replacing the active row of an exclusive key leaves the old one installed
-and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in active again, or
-leaves a key with none asking each time, and puts an ordered key's built-ins back on above every
+and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in, or else its row of a package the build carries,
+active again, or leaves a key with none asking each time (a link scheme goes back to asking, never to a package's row). Removing
+the active row, or Orivon turning it off, hands the key back the same way. It also and puts an ordered key's built-ins back on above every
 installed row.
 
 A widget a site offers is a row of the `dashboard` type keyed `widget:<id>`, with the id `<origin>#widget:<id>` and the widget as the
@@ -316,8 +317,11 @@ over the patterns the declaration names, as it holds a site's under its origin. 
 with the one the person accepted by the subset rule of an app update (security model T19): a kind it did not list, a pattern no accepted
 pattern covers, and a quota, socket count or list of curves that grew each ask again, one row for each kind, and nothing is granted before the
 answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind the declaration drops is revoked;
-a change of type forgets the old kinds and grants what the answer accepts. The update of an Account or a Crypto, the two types that hold keys,
-asks first in one plain row ("Replaces the code that holds your keys") even when its capabilities are the ones accepted.
+a change of type forgets the old kinds and grants what the answer accepts. An update also asks when a name resolver newly
+answers a code (a list left out reads as `NAMES_0_1`), when a link scheme newly opens payments, and when a protocol or data gatherer gains
+say in how sites load: a row of the load order, a content identity, others' servers, or names that opened in the browser before. A contract a resolver newly reads calls to is listed in the question when the
+update asks anyway; contracts alone move nothing. The update of an Account or a Crypto, the two types that hold keys,
+asks first in one plain row ("Replaces the code that holds your keys") even when its capabilities are the ones accepted, and first among the rows when it asks for more too.
 
 An install is refused when the codes the integration provides and uses close a cycle with those of
 the integrations already there, built-ins included. A node and a crypto integration provide the
@@ -1105,7 +1109,8 @@ site's **scope**, held by main (`src/integrations/protocol-scopes.ts`, pure; the
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
 It is one file, `orivon-revocations/1`, of at most 4096 entries: a `hash` (a declaration's hash, or the hash of the module a
-standard points at), an `origin` (a site, and so all it offers) or a `code` (a standard code), each with a reason of at most
+standard points at), an `origin` (a site, and so all it offers, a widget included: it is turned off and is
+not added again) or a `code` (a standard code), each with a reason of at most
 100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
 Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list with the newer
 `issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
@@ -1114,7 +1119,7 @@ What a list does, with no question to the person:
 
 - **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
   Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
-  group hands its place to the built-in beside it. A built-in is never named.
+  group hands its place to the built-in, or the shipped package's row, beside it. A built-in is never named.
 - **An extension a Web3site carries is named by the file or the site it was added with.** A `hash` entry for the file its
   declaration pinned, or an `origin` entry for the site, turns the extension off at start and when a newer list arrives, and
   it is not loaded at the next start; turning it on is refused as for any revoked row, and removing it is allowed. An extension

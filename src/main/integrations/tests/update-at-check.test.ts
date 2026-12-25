@@ -6,6 +6,7 @@ import { integrationPrincipal, testPrincipal } from '../../../broker/policy/prin
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { PublisherRead } from '../../../integrations/publisher.js'
+import type { ContentAddress } from '../../../broker/policy/pin.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
@@ -193,5 +194,36 @@ describe('a version whose files fail their tests at the standing look', () => {
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(startNode).toHaveBeenCalled()
     expect(await made.bundles.pinnedHash(ORIGIN)).not.toBe(first)
+  })
+})
+
+describe('files that a name nobody proved points at', () => {
+  const at = (identity: string, pointersVerified: boolean): ContentAddress => ({ identity: `cid:${identity}`, type: 'ipfs', via: 'dnslink', pointersVerified })
+  const first = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+  const second = 'bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'
+
+  async function moved (publisher: PublisherRead, pointersVerified: boolean) {
+    const content = { ...at(first, pointersVerified) }
+    const made = start({ content, site: { integrations: [resolver], files: page('resolver.html', 'one') } })
+    const up = updatesRig(made, { nodes: recordedHosting((request, code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke), skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) })
+    up.publishes(publisher)
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    const pinned = await made.bundles.pinnedHash(ORIGIN)
+    Object.assign(content, at(second, pointersVerified))
+    made.serve({ version: '1.0.1', files: page('resolver.html', 'two') })
+    const outcome = await up.updates.check(ORIGIN)
+    return { outcome, unchanged: await made.bundles.pinnedHash(ORIGIN) === pinned }
+  }
+
+  it.each<[string, PublisherRead]>([
+    ['a publisher nobody can read', { ok: true, publisher: { kind: 'unobservable' } }],
+    ['a key that DNS names', { ok: true, publisher: { kind: 'dnslink', key: 'k51abc' } }]
+  ])('are left for a version that asks, for %s', async (_name, publisher) => {
+    expect(await moved(publisher, false)).toEqual({ outcome: { outcome: 'none' }, unchanged: true })
+  })
+
+  it('move when every pointer was verified, and for an address that is its own content', async () => {
+    expect(await moved({ ok: true, publisher: { kind: 'unobservable' } }, true)).toMatchObject({ outcome: { outcome: 'updated' }, unchanged: false })
+    expect(await moved({ ok: true, publisher: { kind: 'fixed' } }, false)).toMatchObject({ outcome: { outcome: 'updated' }, unchanged: false })
   })
 })

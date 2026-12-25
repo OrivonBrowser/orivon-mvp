@@ -14,9 +14,10 @@ export const ADD_GUARD_MS = 500
 const MAX_NAME = 120
 const MAX_FACT = 200
 
-/** One line of "It can:". `type` rows say what the package is made of; `grant` rows say what each of them is let do, with the words and the chip the popup's rows use. */
+/** One line of "It can:". `type` rows say what the package is made of; `change` rows say what a held integration of an update does differently; `grant` rows say what each of them is let do, with the words and the chip the popup's rows use. */
 export type SheetRow =
   | { readonly kind: 'type', readonly type: IntegrationType, readonly names: readonly string[] }
+  | { readonly kind: 'change', readonly words: string }
   | { readonly kind: 'grant', readonly icon: CapabilityKind | 'code-network', readonly words: string, readonly detail: string | undefined, readonly risk: RiskLevel }
 
 export interface SheetView {
@@ -72,7 +73,6 @@ const names = (list: readonly string[]): string => list.map((name) => drawnLine(
 /** An update is another origin to the browser: what the version held stored goes with it, and the sheet says so, the keys of an Account first. */
 function lossLines (update: NonNullable<PageSheetAsk['update']>): string[] {
   return [
-    ...update.replacesCode.map((words) => `${words}.`),
     ...(update.losesKeys.length === 0 ? [] : [`Updating deletes the recovery phrases of ${names(update.losesKeys)}. Back them up first, or the keys and what they hold are lost.`]),
     ...(update.dropped.length === 0 ? [] : [`Not in this version, so removed: ${names(update.dropped)}.`]),
     'What the version you have has stored is deleted.'
@@ -96,9 +96,13 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
   })
   const types = [...new Set(content.items.flatMap((item, position) => update === undefined || update.newItems.has(position) ? [item.type] : []))]
   const kinds = types.map((type): SheetRow => ({ kind: 'type', type, names: content.items.filter((item, position) => item.type === type && (update === undefined || update.newItems.has(position))).map((item) => drawnLine(item.name, MAX_NAME, '…')) }))
-  const rows = [...kinds, ...grants]
+  const changes = (update?.changes ?? []).map((change): SheetRow => {
+    const words = drawnLine(change.words, MAX_FACT, '…')
+    return change.risk === undefined ? { kind: 'change', words } : { kind: 'grant', icon: 'code-network', words, detail: change.detail, risk: change.risk }
+  })
+  const rows = [...changes, ...kinds, ...grants]
   const verified = isVerifiedName(id, facts.askedBy)
-  const highRow = grants.some((row) => row.kind === 'grant' && (row.risk === 'high' || row.risk === 'severe'))
+  const highRow = [...changes, ...grants].some((row) => row.kind === 'grant' && (row.risk === 'high' || row.risk === 'severe'))
   const warned = (plan.score.warnings ?? []).length > 0
   const button = update === undefined ? 'Add' : 'Update'
   const losses = update === undefined ? [] : lossLines(update)
@@ -116,7 +120,7 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
     badge: plan.score.badge,
     packageLine: `Package ${id} · version ${version} · ${countWords(plan.items.length)}`,
     change: update === undefined || from === undefined ? undefined : `${from} -> ${version}`,
-    heading: update === undefined ? 'It can:' : 'It can now also:',
+    heading: update === undefined ? 'It can:' : changes.length === 0 ? 'It can now also:' : 'What this update changes:',
     rows,
     nothingNew: update !== undefined && rows.length === 0,
     losses,

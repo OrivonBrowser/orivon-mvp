@@ -17,8 +17,11 @@ import type { FetchedBundle } from './integration-bundles.js'
 import { pageChanged, pageHashDiffers, pagePackageDiffers, pageVersionLower } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { holdsKeys, installedOf, planUpdate } from './update-plan.js'
-import { keyUpdateRow } from './planned-grants.js'
 import { keepsKeysHere } from './kept-keys.js'
+import type { UpdateItem } from './update-plan.js'
+import { UPDATE_KEYS_GRANT_ID } from './planned-grants.js'
+import { riskLevelOf } from '../consent/risk-scale.js'
+import type { RiskLevel } from '../consent/risk-scale.js'
 import { registryIdOf } from './cycle-check.js'
 
 /** What the sheet is told of the version a page's install replaces. */
@@ -33,10 +36,17 @@ export interface PageUpdate {
   readonly kept: ReadonlyMap<string, KeptChoice>
   /** The Accounts of the version held that keep their keys in its own storage: it goes with the version, and the new one starts empty. */
   readonly losesKeys: readonly string[]
-  /** What a version of an integration that holds keys replaces, in the words an update's question says it in. */
-  readonly replacesCode: readonly string[]
   /** The integrations of the version held that the version offered does not have: they are removed with it. */
   readonly dropped: readonly string[]
+  /** What changes in a held integration that no row of the install question says: the code that holds keys is replaced, or it now supplies, reaches or does more. */
+  readonly changes: readonly PageChange[]
+}
+
+/** One such change in words; a `risk` draws it as a row of that risk. */
+export interface PageChange {
+  readonly words: string
+  readonly detail?: string
+  readonly risk?: RiskLevel
 }
 
 /** One row of the version held as the person has it now: whether it is on, and the figure of a metered one (`null`: no limit). */
@@ -103,12 +113,14 @@ export function keptChoice (row: PromptRow, record: IntegrationGrant | undefined
 }
 
 /** The integrations of the version `replaces` holds, set against the version offered, and what the person made of each row both have. */
-export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integrations' | 'packageNames' | 'use'>, plan: InstallPlan, content: PromptContent): PageUpdate | undefined {
+export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integrations' | 'packageNames' | 'use'>, plan: InstallPlan, content: PromptContent, root: string): PageUpdate | undefined {
   const from = plan.package?.replaces
   if (from === undefined) return undefined
   // The held rows are keyed by their old origin; the version offered keys the same declaration by its own.
   const held = installedOf(deps.integrations.entries(), from).map((row) => ({ ...row, id: registryIdOf(plan.origin, row.declaration) }))
-  const { items } = planUpdate(deps, held, plan)
+  // The version offered is other content, so code that holds keys is other code unless a record says it runs from these very files.
+  const moved = new Set(held.filter((row) => holdsKeys(row.declaration) && deps.integrations.grants.get(row.principal)?.bundleHash !== root).map((row) => row.id))
+  const { items } = planUpdate(deps, held, plan, undefined, { root, moved })
   const newItems = new Set<number>()
   const newRows = new Set<number>()
   const kept = new Map<string, KeptChoice>()
@@ -130,8 +142,18 @@ export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integration
   const losesKeys = held.filter((row) => keepsKeysHere(row.declaration)).map((row) => row.declaration.name)
   const offered = new Set(plan.items.map((item) => item.id))
   const dropped = held.filter((row) => !offered.has(row.id)).map((row) => row.declaration.name)
-  const replacesCode = plan.items.flatMap((item) => holdsKeys(item.declaration) && held.some((row) => row.id === item.id) ? [keyUpdateRow(item.declaration).words] : [])
-  return { from: deps.packageNames.of(from)?.version, newItems, newRows, kept, replacesCode: [...new Set(replacesCode)], losesKeys: [...new Set(losesKeys)], dropped: [...new Set(dropped)] }
+  return { from: deps.packageNames.of(from)?.version, newItems, newRows, kept, changes: changesOf(items), losesKeys: [...new Set(losesKeys)], dropped: [...new Set(dropped)] }
+}
+
+/** The key-code row and the facts of each held integration the update changes, named when more than one is. */
+function changesOf (items: readonly UpdateItem[]): readonly PageChange[] {
+  const asked = items.filter((item) => item.kind === 'widened' || item.kind === 'type-changed')
+  return asked.flatMap((item) => {
+    const name = items.length > 1 && item.next !== undefined ? `${item.next.declaration.name}: ` : ''
+    const key = item.grants.find((grant) => grant.id === UPDATE_KEYS_GRANT_ID)
+    const replaced = key === undefined ? [] : [{ words: `${name}${key.words}`, ...(key.detail === undefined ? {} : { detail: key.detail }), risk: riskLevelOf(key.risk) }]
+    return [...replaced, ...item.facts.map((fact) => ({ words: `${name}${fact}` }))]
+  })
 }
 
 /**
@@ -166,7 +188,7 @@ export async function sheetAskOf (deps: PageDeps, plan: InstallPlan, shown: read
   const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown })
   // An update turns nothing on that the person turned off.
   const turnsAgentsOn = plan.package?.replaces === undefined && deps.agentSwitch?.isOn() === false && shown.some((item) => item.type === 'ai-agent')
-  return { plan, content, bundleHash: bundle.tree.root, picture, update: updateOf(deps, plan, content), turnsAgentsOn }
+  return { plan, content, bundleHash: bundle.tree.root, picture, update: updateOf(deps, plan, content, bundle.tree.root), turnsAgentsOn }
 }
 
 /**
@@ -178,7 +200,7 @@ function shownOf (ask: PageSheetAsk, fresh: readonly string[]): string {
   return JSON.stringify([
     plan.package?.name, plan.package?.replaces, fresh, ask.turnsAgentsOn, content.question,
     plan.items.map((item) => [item.id, item.declarationHash, item.refusals.map((refusal) => refusal.code)]),
-    update === undefined ? null : [update.from, [...update.newItems], [...update.newRows], [...update.kept], update.losesKeys, update.dropped, update.replacesCode]
+    update === undefined ? null : [update.from, [...update.newItems], [...update.newRows], [...update.kept], update.changes, update.losesKeys, update.dropped]
   ])
 }
 

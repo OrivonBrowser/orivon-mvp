@@ -144,7 +144,7 @@ describe('a long text', () => {
 })
 
 describe('the sheet of an update', () => {
-  const update = { from: '0.9.0', newItems: new Set<number>(), newRows: new Set<number>(), kept: new Map(), losesKeys: [] as string[], dropped: [] as string[], replacesCode: [] as string[] }
+  const update = { from: '0.9.0', newItems: new Set<number>(), newRows: new Set<number>(), kept: new Map(), losesKeys: [] as string[], dropped: [] as string[], changes: [] }
 
   it('takes two presses and says what is lost when the version held keeps keys of its own', async () => {
     const { ask } = await capturedAsk()
@@ -177,5 +177,28 @@ describe('the lines under a row of the sheet', () => {
     expect(rows[0]).toMatchObject({ icon: 'native.run', detail })
     expect(detail).toContain('tool --serve')
     expect(rows[1]).toMatchObject({ detail: 'Who answers\nUp to 5 a day' })
+  })
+})
+
+describe('the sheet of an update that changes more than it asks for', () => {
+  it('names what changes, and is never drawn as having nothing new', async () => {
+    const { ask } = await capturedAsk({ held: [scoreDeclaration(), searchDeclaration()], version: '1.1.0' })
+    if (ask.update === undefined) throw new Error('no update')
+    const view = buildSheetView({ ...ask, update: { ...ask.update, changes: [{ words: 'It now reaches an address it did not reach before' }] } }, FACTS)
+    expect(view).toMatchObject({ nothingNew: false, risky: false })
+    expect(view.rows).toEqual([{ kind: 'change', words: 'It now reaches an address it did not reach before' }])
+  })
+
+  it('takes a second press when the code that holds the keys is replaced', async () => {
+    const { ask } = await capturedAsk({ held: [scoreDeclaration(), searchDeclaration()], version: '1.1.0' })
+    if (ask.update === undefined) throw new Error('no update')
+    const view = buildSheetView({ ...ask, update: { ...ask.update, changes: [{ words: 'Replaces the code that holds your keys', risk: 'severe' }] } }, FACTS)
+    expect(view).toMatchObject({ nothingNew: false, risky: true, twice: 'Press Update twice: a high-risk row is on.' })
+    expect(view.rows).toEqual([{ kind: 'grant', icon: 'code-network', words: 'Replaces the code that holds your keys', detail: undefined, risk: 'severe' }])
+  })
+
+  it('carries what a held integration now reaches', async () => {
+    const { ask } = await capturedAsk({ held: [scoreDeclaration(), { ...searchDeclaration(), url: 'https://other.example/?q=%s' } as never], version: '1.1.0' })
+    expect(ask.update?.changes.map((change) => change.words)).toEqual(['Site search: It now reaches an address it did not reach before'])
   })
 })

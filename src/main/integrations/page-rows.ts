@@ -6,6 +6,8 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { claimedSchemes, listedName } from '../../integrations/claimed-schemes.js'
 import { loadFactsOf } from '../../integrations/load-rows.js'
+import { isBuiltIn, shippedRow } from '../../integrations/claim-order.js'
+import type { IsOwn } from '../../integrations/claim-order.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { isEngineFirstNamespace } from '../../integrations/reserved.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
@@ -377,13 +379,15 @@ function linkChoiceView (entries: readonly IntegrationEntry[], scheme: string, r
   }
 }
 
-function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[], revoked: (entry: IntegrationEntry) => boolean, claimed: ReadonlySet<string>): PageGroup {
+function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[], revoked: (entry: IntegrationEntry) => boolean, claimed: ReadonlySet<string>, own: IsOwn): PageGroup {
   const rows = entriesOf(entries, type, key)
-  const firstBuiltIn = rows.find((row) => row.builtIn)
+  // A link scheme goes back to asking, never to a package's handler.
+  const shipped = type === 'link-scheme' ? isBuiltIn : own
+  const firstBuiltIn = shippedRow(rows, shipped)
   // One row can serve several codes while standing under one key: it is listed under each of them, and its own key lists it as its own.
-  const own = new Set(rows.map((row) => row.id))
-  const servedBy = onePerIntegration(servingRows(entries.filter((row) => row.type === type), key, { revoked })).filter((row) => !own.has(row.id))
-  const back = backToBuiltIn(entries, type, key)
+  const here = new Set(rows.map((row) => row.id))
+  const servedBy = onePerIntegration(servingRows(entries.filter((row) => row.type === type), key, { revoked })).filter((row) => !here.has(row.id))
+  const back = backToBuiltIn(entries, type, key, shipped)
   const changes = back.ok && JSON.stringify(entriesOf(back.entries, type, key)) !== JSON.stringify(rows)
   // A link scheme goes back to asking each time unless a built-in app of the browser's own comes before that row; any
   // other group with no built-in has nothing to go back to.
@@ -417,7 +421,8 @@ export function pageList (
   modules: readonly ModuleFacts[],
   healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
   turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined,
-  usesSource: UsesSource = { grantOf: () => undefined }
+  usesSource: UsesSource = { grantOf: () => undefined },
+  own: IsOwn = isBuiltIn
 ): PageList {
   const entries = all.filter((entry) => entry.placeholder !== true)
   const seen = new Map<string, { type: IntegrationType, key: string }>()
@@ -428,7 +433,7 @@ export function pageList (
   const revoked = (entry: IntegrationEntry): boolean => turnedOffOf(entry) !== undefined
   const claimed = new Set(claimedSchemes(entries, turnedOffOf).map((claim) => claim.scheme))
   const servesScheme = servedBy(claimed)
-  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
+  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed, own))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)

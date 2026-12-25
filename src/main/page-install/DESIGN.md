@@ -33,7 +33,7 @@ address again does not take the record over (`PackageNames.keep` keeps the held 
 that sorts before the held one is refused. The old version is taken away after the person's yes and just before the new one is written. A
 failure between the two cannot put the old version back; the install is refused and says so. What the person made of each row the old version
 had (a switch left off, a lowered budget) is carried to the new one, so an update never turns on what they turned off, and the sheet's
-"Nothing new to allow." stays true; only a row that is new takes its default. The same holds for each row itself: whether it is on, its place in
+"Nothing new to allow." stays true (an update also draws what changes in a held integration, the replaced key code first, and then does not say it); only a row that is new takes its default. The same holds for each row itself: whether it is on, its place in
 their order, whether it is the default, its private window answer and the providers chosen for its integration (`registry-replace.ts`). The new
 version is checked as if the old one were gone, so what only the old one holds refuses nothing, but a Crypto may not move an address a connected
 site holds, as in an ordinary update. An extension the old version carried moves to the new one once the person has said yes, keeping its data,

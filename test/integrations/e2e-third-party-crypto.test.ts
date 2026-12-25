@@ -214,7 +214,7 @@ it('asks before it replaces the Crypto in use, changes nothing on Keep, and on R
     await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, 'Test Nostr').locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, own.name).locator('.row-idle').textContent()).toBe('Idle')
-    expect(await group(page, NOSTR).locator('.back-to').count(), 'the group offers no built-in Crypto of its own to go back to').toBe(0)
+    expect(await group(page, NOSTR).locator('.back-to').count(), 'the group offers the way back to the Crypto that shipped').toBe(1)
   })
   // Before it asked, the browser re-derived the address of the sites connected to the coin and found them unchanged.
   const replaced = (await cryptoState(app, NOSTR_PRINCIPAL)).calls

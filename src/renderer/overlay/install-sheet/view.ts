@@ -10,6 +10,7 @@ const RISKS = new Set(['low', 'medium', 'high', 'severe'])
 function isRow (value: unknown): value is SheetRow {
   if (!isRecord(value)) return false
   if (value['kind'] === 'type') return typeof value['type'] === 'string' && Object.hasOwn(TYPE_ICONS, value['type']) && Array.isArray(value['names']) && value['names'].every((name) => typeof name === 'string')
+  if (value['kind'] === 'change') return typeof value['words'] === 'string'
   return value['kind'] === 'grant' && typeof value['icon'] === 'string' && isGrantIconKind(value['icon']) && typeof value['words'] === 'string' &&
     (value['detail'] === undefined || typeof value['detail'] === 'string') && typeof value['risk'] === 'string' && RISKS.has(value['risk'])
 }

@@ -131,11 +131,13 @@ describe('what the next version of a site would do to what is installed', () => 
   it('lists the USB grant as new when an update adds a device filter, and only then', async () => {
     const widened = await updateOf(account([{ vendorId: 0x2c97 }]), account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]))
     expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['devices.hid'] } })
-    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['capability:devices.hid'])
+    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys', 'capability:devices.hid'])
     expect(widened.items[0]?.facts).toEqual(['It now lists a device filter it did not list before'])
     const keys = await updateOf(account(undefined), account(undefined, [descriptor, { ...descriptor, key: { ...descriptor.key, keyList: ['m/44\'/60\'/0\'/1/{0-*}'] } }]))
     expect(keys.items[0]).toMatchObject({ kind: 'widened', widening: { keys: true } })
     expect(keys.items[0]?.facts).toEqual(['It now holds keys it did not hold before'])
+    // The code that holds the keys is replaced whatever else the version asks for, so the row saying so comes first.
+    expect(keys.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
     const narrowed = await updateOf(account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]), account([{ vendorId: 0x2c97 }]))
     // An Account's update asks in the one row of a declaration that holds keys, and never again for a device filter the person already accepted.
     expect(narrowed.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
@@ -155,10 +157,10 @@ describe('what the next version of a site would do to what is installed', () => 
   it('lists the camera grant as new when an update starts declaring the camera, and drops its row when it stops', async () => {
     const widened = await updateOf(account(undefined, [descriptor]), account(undefined, [descriptor], true))
     expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['media.camera'] } })
-    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['capability:media.camera'])
+    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys', 'capability:media.camera'])
     expect(widened.items[0]?.facts).toEqual(['It now asks for the camera'])
     const both = await updateOf(account(undefined, [descriptor], true), account([{ vendorId: 0x2c97 }], [descriptor], true))
-    expect(both.items[0]?.grants.map((grant) => grant.id)).toEqual(['capability:devices.hid'])
+    expect(both.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys', 'capability:devices.hid'])
     const dropped = await updateOf(account(undefined, [descriptor], true), account(undefined, [descriptor]))
     expect(dropped.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
   })
@@ -324,5 +326,33 @@ describe('an Address list that moves from a page to data, as a version already i
     expect(update.items.map((item) => [item.id, item.kind])).toEqual([[`${ORIGIN}#mine`, 'moved']])
     expect(update.asks).toBe(false)
     expect(update.refusals).toEqual([])
+  })
+})
+
+describe('a Crypto whose next version adds a coin', () => {
+  it('says first that the code building what the account signs is replaced', () => {
+    const crypto = (...codes: string[]): Integration => ({ type: 'crypto', id: 'coin', name: 'Coin', codes, entry: 'crypto.html' } as Integration)
+    const id = `${ORIGIN}#coin`
+    const held = [{ id, principal: `integration:${id}` as never, declaration: crypto('NOSTR_0_1'), declarationHash: declarationHashOf(crypto('NOSTR_0_1')) }]
+    const next = crypto('NOSTR_0_1', 'ETH_0_1')
+    const offered = { origin: ORIGIN, root: undefined, items: [{ id, declaration: next, declarationHash: declarationHashOf(next), grants: [], uses: [], entries: [], files: [], refusals: [] }] }
+    const update = planUpdate({ integrations: { roomForRows: () => 9, holdsUnreadableId: () => false } as never }, held, offered as never)
+    expect(update.items[0]?.kind).toBe('widened')
+    expect(update.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
+    expect(update.items[0]?.grants[0]?.risk).toBeGreaterThanOrEqual(6)
+  })
+})
+
+describe('a resolver that newly says which account a name is paid to', () => {
+  it('asks in the resolver\'s own row, in the words the install uses', () => {
+    const resolver = (codes?: string[]): Integration => ({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'], entry: 'resolver.html', ...(codes === undefined ? {} : { codes }) } as Integration)
+    const id = `${ORIGIN}#sol`
+    const held = [{ id, principal: `integration:${id}` as never, declaration: resolver(), declarationHash: declarationHashOf(resolver()) }]
+    const next = resolver(['NAMES_0_1', 'NAMES_PAY_0_1'])
+    const row = { id: 'name-resolution', risk: 6, words: 'Says which account a name is paid to', optional: false }
+    const offered = { origin: ORIGIN, root: undefined, items: [{ id, declaration: next, declarationHash: declarationHashOf(next), grants: [row], uses: [], entries: [{ key: '.sol' }], files: [], refusals: [] }] }
+    const update = planUpdate({ integrations: { roomForRows: () => 9, holdsUnreadableId: () => false } as never }, held, offered as never)
+    expect(update.items[0]?.grants).toEqual([row])
+    expect(update.asks).toBe(true)
   })
 })
