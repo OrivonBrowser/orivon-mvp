@@ -16,7 +16,11 @@ import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle } from './integration-bundles.js'
 import { pageChanged, pageHashDiffers, pagePackageDiffers, pageVersionLower } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
-import { installedOf, planUpdate } from './update-plan.js'
+import { holdsKeys, installedOf, planUpdate } from './update-plan.js'
+import type { UpdateItem } from './update-plan.js'
+import { UPDATE_KEYS_GRANT_ID } from './planned-grants.js'
+import { riskLevelOf } from '../consent/risk-scale.js'
+import type { RiskLevel } from '../consent/risk-scale.js'
 import { registryIdOf } from './cycle-check.js'
 
 /** What the sheet is told of the version a page's install replaces. */
@@ -29,6 +33,15 @@ export interface PageUpdate {
   readonly newRows: ReadonlySet<number>
   /** What the person made of each other row of the held version, by the row's choice id (`r<n>`): the answer to Add keeps it, and only a new row takes its default. */
   readonly kept: ReadonlyMap<string, KeptChoice>
+  /** What changes in a held integration that no row of the install question says: the code that holds keys is replaced, or it now supplies, reaches or does more. */
+  readonly changes: readonly PageChange[]
+}
+
+/** One such change in words; a `risk` draws it as a row of that risk. */
+export interface PageChange {
+  readonly words: string
+  readonly detail?: string
+  readonly risk?: RiskLevel
 }
 
 /** One row of the version held as the person has it now: whether it is on, and the figure of a metered one (`null`: no limit). */
@@ -95,12 +108,14 @@ export function keptChoice (row: PromptRow, record: IntegrationGrant | undefined
 }
 
 /** The integrations of the version `replaces` holds, set against the version offered, and what the person made of each row both have. */
-export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integrations' | 'packageNames' | 'use'>, plan: InstallPlan, content: PromptContent): PageUpdate | undefined {
+export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integrations' | 'packageNames' | 'use'>, plan: InstallPlan, content: PromptContent, root: string): PageUpdate | undefined {
   const from = plan.package?.replaces
   if (from === undefined) return undefined
   // The held rows are keyed by their old origin; the version offered keys the same declaration by its own.
   const held = installedOf(deps.integrations.entries(), from).map((row) => ({ ...row, id: registryIdOf(plan.origin, row.declaration) }))
-  const { items } = planUpdate(deps, held, plan)
+  // The version offered is other content, so code that holds keys is other code unless a record says it runs from these very files.
+  const moved = new Set(held.filter((row) => holdsKeys(row.declaration) && deps.integrations.grants.get(row.principal)?.bundleHash !== root).map((row) => row.id))
+  const { items } = planUpdate(deps, held, plan, undefined, { root, moved })
   const newItems = new Set<number>()
   const newRows = new Set<number>()
   const kept = new Map<string, KeptChoice>()
@@ -119,7 +134,18 @@ export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integration
       }
     })
   })
-  return { from: deps.packageNames.of(from)?.version, newItems, newRows, kept }
+  return { from: deps.packageNames.of(from)?.version, newItems, newRows, kept, changes: changesOf(items) }
+}
+
+/** The key-code row and the facts of each held integration the update changes, named when more than one is. */
+function changesOf (items: readonly UpdateItem[]): readonly PageChange[] {
+  const asked = items.filter((item) => item.kind === 'widened' || item.kind === 'type-changed')
+  return asked.flatMap((item) => {
+    const name = items.length > 1 && item.next !== undefined ? `${item.next.declaration.name}: ` : ''
+    const key = item.grants.find((grant) => grant.id === UPDATE_KEYS_GRANT_ID)
+    const replaced = key === undefined ? [] : [{ words: `${name}${key.words}`, ...(key.detail === undefined ? {} : { detail: key.detail }), risk: riskLevelOf(key.risk) }]
+    return [...replaced, ...item.facts.map((fact) => ({ words: `${name}${fact}` }))]
+  })
 }
 
 /**
@@ -153,7 +179,7 @@ export interface PageDeps extends Pick<InstallPlanDeps, 'skipRunnableGate' | 'pa
 export async function sheetAskOf (deps: PageDeps, plan: InstallPlan, shown: readonly PromptItem[], bundle: FetchedBundle, picture: string | undefined): Promise<PageSheetAsk> {
   const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown })
   const turnsAgentsOn = deps.agentSwitch?.isOn() === false && shown.some((item) => item.type === 'ai-agent')
-  return { plan, content, bundleHash: bundle.tree.root, picture, update: updateOf(deps, plan, content), turnsAgentsOn }
+  return { plan, content, bundleHash: bundle.tree.root, picture, update: updateOf(deps, plan, content, bundle.tree.root), turnsAgentsOn }
 }
 
 /**
@@ -165,7 +191,7 @@ function shownOf (ask: PageSheetAsk, fresh: readonly string[]): string {
   return JSON.stringify([
     plan.package?.name, plan.package?.replaces, fresh, ask.turnsAgentsOn, content.question,
     plan.items.map((item) => [item.id, item.declarationHash, item.refusals.map((refusal) => refusal.code)]),
-    update === undefined ? null : [update.from, [...update.newItems], [...update.newRows], [...update.kept]]
+    update === undefined ? null : [update.from, [...update.newItems], [...update.newRows], [...update.kept], update.changes]
   ])
 }
 
