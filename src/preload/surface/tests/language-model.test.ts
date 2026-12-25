@@ -207,6 +207,46 @@ describe('a session', () => {
     expect(w.streams[0]?.cancelled).toBe(true)
   })
 
+  it.each(['prompt', 'promptStreaming'] as const)('sends nothing for a %s() withdrawn in the same tick, and the next one is answered', { timeout: 3_000 }, async (how) => {
+    const { session, w } = await open()
+    const controller = new AbortController()
+    const asked = how === 'prompt'
+      ? session.prompt('hi', { signal: controller.signal })
+      : drain(session.promptStreaming('hi', { signal: controller.signal }))
+    controller.abort(new Error('changed my mind'))
+    await expect(asked).rejects.toThrow('changed my mind')
+    expect(w.streams).toEqual([])
+    expect(await session.prompt('after')).toBe('Hello, world')
+    await session.append('and more')
+  })
+
+  it('sends nothing for a stream cancelled while its input was still being read, and the next prompt is answered', { timeout: 3_000 }, async () => {
+    const { session, w } = await open({ expectedInputs: [{ type: 'image' }] })
+    let read = (): void => {}
+    const reading = new Promise<void>((resolve) => { read = resolve })
+    class SlowBlob extends Blob {
+      override async arrayBuffer (): Promise<ArrayBuffer> { await reading; return await super.arrayBuffer() }
+    }
+    const reader = session.promptStreaming([{ type: 'image', value: new SlowBlob([PNG], { type: 'image/png' }) }]).getReader()
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    await reader.cancel()
+    read()
+    // Long enough for the abandoned input to have been read, were anything still waiting for it.
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    expect(w.streams).toEqual([])
+    expect(await session.prompt('after')).toBe('Hello, world')
+    expect(w.streams).toHaveLength(1)
+  })
+
+  it('adds nothing for an append() withdrawn while its input was being read', async () => {
+    const { session } = await open()
+    const controller = new AbortController()
+    const added = session.append('do not keep', { signal: controller.signal })
+    controller.abort(new Error('no'))
+    await expect(added).rejects.toThrow('no')
+    expect(session.inputUsage).toBe(0)
+  })
+
   it('counts usage as the conversation grows, against the quota, and measureInputUsage counts an input without sending it', async () => {
     const { session, w } = await open()
     expect(session.inputUsage).toBe(0)
