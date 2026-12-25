@@ -107,7 +107,7 @@ export function installEventSourceRoute (
       if (field === 'event') type = value
       else if (field === 'data') data += `${value}\n`
       else if (field === 'id') { if (!value.includes('\0')) id = value }
-      else if (field === 'retry') { if (/^\d+$/.test(value)) s.retryMs = Number(value) }
+      else if (field === 'retry') { if (/^\d+$/.test(value)) s.retryMs = Math.min(Number(value), 2147483647) } // the longest a timer waits
     }
 
     return (text) => {

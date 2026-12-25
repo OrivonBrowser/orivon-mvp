@@ -98,6 +98,19 @@ describe('routed EventSource -- reconnection', () => {
     expect(sockets[1]!.sent).toContain('Accept: text/event-stream')
   })
 
+  it('waits, as long as a timer can, for a `retry:` longer than that', async () => {
+    vi.useFakeTimers()
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    let dials = 0
+    const target = esTarget(async () => { dials++; return fakeSocket([bytes(`${STREAM_HEAD}retry: 4294967296\n\n`)]) })
+    const source = new target.EventSource('https://stream.example/feed')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(timers.mock.calls.map(([, ms]) => ms)).toContain(2147483647)
+    expect(dials).toBe(1)
+    source.close()
+    timers.mockRestore()
+  })
+
   it('close() stops the stream and any reconnection', async () => {
     let socket: FakeSocket | undefined
     const target = esTarget(async () => { socket = fakeSocket([bytes(STREAM_HEAD)], true); return socket })
