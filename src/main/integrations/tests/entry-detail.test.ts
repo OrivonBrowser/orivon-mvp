@@ -505,6 +505,13 @@ describe('its grants', () => {
     expect(detailOf(seeded(installed(bare, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)[1]).toBe('name-calls')
   })
 
+  it('words the grant of a resolver\'s gateways by the hosts whose links open as names', () => {
+    const gateways = resolverOf(undefined, { gateways: [{ host: 'eth.limo', namespace: '.eth' }] } as never)
+    const held = grantFor(gateways, ORIGIN, { grants: [{ id: 'name-gateways', risk: 5, optional: false, on: true }] })
+    const words = detailOf(seeded(installed(gateways, '.demo')), `${ORIGIN}#demo`, held).grants[0]?.words
+    expect(words).toContain('Opens links to eth.limo as .eth names')
+  })
+
   it('has none for a built-in, and none for an integration whose record is gone', () => {
     const all = seeded(helios, installed(NODE, READ))
     expect(detailOf(all, 'builtin:helios').grants).toEqual([])

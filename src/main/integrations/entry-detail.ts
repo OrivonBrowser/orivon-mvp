@@ -24,6 +24,7 @@ import { typeWords } from './install-refusals.js'
 import { grantIconOf } from './grant-icons.js'
 import type { IntegrationGrantIcon } from './grant-icons.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
+import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { capabilityRowsOf } from './planned-grants.js'
 import type { RowActionLookup } from './row-actions.js'
@@ -328,6 +329,12 @@ function nameCallsWordsOf (entry: IntegrationEntry): string {
   return declaration?.type === 'name-resolution' && declaration.contracts !== undefined && declaration.contracts.length > 0 ? nameCallsRow(declaration.contracts).words : NAME_CALLS_GRANT_ID
 }
 
+/** The words of the grant of a resolver's gateways, naming its hosts; the id itself when the row no longer lists any. */
+function gatewayWordsOf (entry: IntegrationEntry): string {
+  const declaration = entry.declaration
+  return declaration?.type === 'name-resolution' && declaration.gateways !== undefined && declaration.gateways.length > 0 ? gatewaysRow(declaration.gateways).words : GATEWAYS_GRANT_ID
+}
+
 /** A stored item that is a server of an earlier shape or a kind row: the ledger holds the kinds, and the page lists them from it. */
 const LEDGER_OR_EARLIER = /^(net|capability):/
 
@@ -359,7 +366,7 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
     const detail = item.id === BROWSER_CALLS_GRANT_ID && first.declaration !== undefined ? facts.browserCallsDetail?.(first.declaration) : undefined
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id === GATEWAYS_GRANT_ID ? gatewayWordsOf(first) : item.id,
       ...(detail === undefined ? {} : { detail }),
       icon: grantIconOf(item.id, first.type),
       risk: item.risk,
