@@ -4,6 +4,7 @@
 import type { FileHandle, FileStat } from '../../../contracts/index.js'
 import { fail } from '../../../broker/errors.js'
 import type { WasiFs } from 'orivon-shim/wasi/context.js'
+import { VAULT_PATH_PREFIX } from '../publisher/page-vault.js'
 import type { PageStore } from './page-store.js'
 
 /** The files the node holds open at once. */
@@ -28,6 +29,10 @@ export interface PageFsOptions {
   readonly now?: () => number
 }
 
+/** The page's vault shares the store and is no part of the node's directory: it is neither listed nor read, and nothing of the node's is written there. */
+const VAULT_FOLDER = VAULT_PATH_PREFIX.slice(0, -1)
+const inVault = (path: string): boolean => path === VAULT_FOLDER || path.startsWith(VAULT_PATH_PREFIX)
+
 /** The path as its segments, or a refusal: absolute paths, `..`, NUL and an empty segment's neighbours are not the node's. */
 function segmentsOf (path: string): string[] {
   if (typeof path !== 'string' || path.includes('\0') || path.startsWith('/')) throw fail('denied', `${String(path)} is outside the node's directory`)
@@ -45,6 +50,7 @@ export async function createPageFiles (store: PageStore, options: PageFsOptions 
   const files = new Map<string, Held>()
   const folders = new Set<string>()
   for (const path of await store.keys()) {
+    if (inVault(path)) continue
     const bytes = await store.get(path)
     if (bytes !== undefined) files.set(path, { bytes, mtimeMs: 0, dirty: false })
   }
@@ -62,6 +68,7 @@ export async function createPageFiles (store: PageStore, options: PageFsOptions 
     file.dirty = false
   }
   const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+  const notVault = (path: string): void => { if (inVault(path)) throw fail('denied', `${path} is not the node's`) }
   const needParent = (path: string): void => {
     const parent = parentOf(path)
     if (parent !== '' && !isFolder(parent)) throw fail('notFound', `${parent} does not exist`)
@@ -126,6 +133,7 @@ export async function createPageFiles (store: PageStore, options: PageFsOptions 
       const path = segmentsOf(given).join('/')
       if (isFolder(path)) throw fail('invalid', `${path === '' ? '.' : path} is a directory`)
       if (open >= MAX_OPEN_FILES) throw fail('limit', 'too many open files')
+      if (flags !== 'r' && flags !== 'r+') notVault(path)
       let held = files.get(path)
       if (flags === 'r' || flags === 'r+') {
         if (held === undefined) throw fail('notFound', `${path} does not exist`)
@@ -157,6 +165,7 @@ export async function createPageFiles (store: PageStore, options: PageFsOptions 
     mkdir: async (given, mkdirOptions) => {
       const segments = segmentsOf(given)
       const path = segments.join('/')
+      notVault(path)
       if (files.has(path)) throw fail('exists', `${path} is a file`)
       if (mkdirOptions?.recursive !== true) {
         if (isFolder(path)) throw fail('exists', `${path} exists`)
@@ -173,6 +182,7 @@ export async function createPageFiles (store: PageStore, options: PageFsOptions 
     rm: async (given, rmOptions) => {
       const path = segmentsOf(given).join('/')
       if (path === '') throw fail('denied', 'the node\'s directory is not removed')
+      notVault(path)
       statOf(path)
       if (!files.has(path) && rmOptions?.recursive !== true && [...files.keys(), ...folders].some((entry) => entry.startsWith(`${path}/`))) throw fail('invalid', `${path} is not empty`)
       for (const entry of [...files.keys()]) {
@@ -183,6 +193,7 @@ export async function createPageFiles (store: PageStore, options: PageFsOptions 
     rename: async (from, to) => {
       const source = segmentsOf(from).join('/')
       const target = segmentsOf(to).join('/')
+      notVault(target)
       const file = files.get(source)
       if (file === undefined) throw fail('notFound', `${source} does not exist`)
       if (isFolder(target)) throw fail('invalid', `${target} is a directory`)
