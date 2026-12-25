@@ -21,8 +21,15 @@ export async function watchFolder (id: string, opts?: { path?: string, recursive
   })
   let over = false
   const ended = (code?: OrivonErrorCode): void => { over = true; settle(code) }
-  const ask = async (end: boolean): Promise<{ changes: readonly FolderChange[], done: boolean, code?: OrivonErrorCode }> =>
-    await call('fs.watchNext', end ? { id: made.id, end } : { id: made.id }, WATCH_WAIT_MS)
+  // 'timeout' is this side's own limit passing, as after a sleep: the watch is still there. The late answer's changes are lost, so a read says 'missed'.
+  const ask = async (end: boolean): Promise<{ changes: readonly FolderChange[], done: boolean, code?: OrivonErrorCode }> => {
+    try {
+      return await call('fs.watchNext', end ? { id: made.id, end } : { id: made.id }, WATCH_WAIT_MS)
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code !== 'timeout') throw error
+      return { changes: end ? [] : [{ kind: 'missed', path: '.' }], done: false }
+    }
+  }
   const awaitEnd = async (): Promise<void> => {
     while (!over) {
       const news = await ask(true)
