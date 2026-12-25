@@ -44,7 +44,7 @@ describe('askableScheme', () => {
   // Chrome's own list of handlers that must never be launched from a page,
   // plus the two Windows handlers that turned a click into code execution.
   it('never offers a scheme whose OS handler is known to run code', () => {
-    for (const scheme of ['vbscript', 'shell', 'hcp', 'ms-help', 'mk', 'res', 'mhtml', 'ms-msdt', 'search-ms', 'afp', 'disk', 'disks', 'ie.http', 'livescript', 'msdaipp', 'vnd.ms.radio']) {
+    for (const scheme of ['vbscript', 'shell', 'hcp', 'ms-help', 'mk', 'res', 'mhtml', 'ms-msdt', 'search', 'search-ms', 'afp', 'disk', 'disks', 'ie.http', 'livescript', 'msdaipp', 'vnd.ms.radio']) {
       expect(askableScheme(`${scheme}:x`), scheme).toBeNull()
     }
   })

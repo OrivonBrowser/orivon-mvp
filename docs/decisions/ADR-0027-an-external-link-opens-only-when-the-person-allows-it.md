@@ -53,7 +53,7 @@ a line break or a bidi override cannot rewrite the lines around it, and cut at 2
 Some schemes are never offered at all, whatever the person would answer: the browser's own
 (`http(s)`, `ws(s)`, `file`, `data`, `blob`, `filesystem`, `javascript`, `about`, `chrome*`,
 `devtools`, `view-source`), any scheme starting `orivon`, Chrome's list of OS handlers a page must
-never launch, and `ms-msdt` and `search-ms`.
+never launch, and `ms-msdt`, `search-ms` and `search`, which opens the same handler.
 
 A page could otherwise loop the question. So one question per tab is ever open, a tab not on
 screen is never asked for, and after asking the shell waits for a click or a key press in the

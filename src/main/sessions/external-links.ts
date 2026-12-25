@@ -25,7 +25,7 @@ export interface ExternalLinkQuestion {
  * Schemes never handed to the OS, whatever the person would answer. The
  * browser's own schemes, the ones that reach local files or run script, and
  * Chrome's list of OS handlers that must never be launched from a page,
- * plus `ms-msdt` and `search-ms`, the Windows handlers that turned one click
+ * plus `ms-msdt`, `search-ms` and `search` (its other name), the Windows handlers that turned one click
  * into code execution. Most cannot reach `openExternal` at all; this does
  * not rely on that.
  */
@@ -34,7 +34,7 @@ const NEVER_EXTERNAL: ReadonlySet<string> = new Set([
   'devtools', 'file', 'filesystem', 'http', 'https', 'javascript', 'view-source', 'ws', 'wss',
   'afp', 'disk', 'disks', 'hcp', 'ie.http', 'livescript', 'mhtml', 'mk', 'ms-help', 'msdaipp',
   'res', 'shell', 'vbscript', 'vnd.ms.radio',
-  'ms-msdt', 'search-ms'
+  'ms-msdt', 'search', 'search-ms'
 ])
 
 /** Every scheme this browser might ever serve itself starts with this. */
