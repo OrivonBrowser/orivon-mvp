@@ -315,7 +315,7 @@ The capability kinds a declaration lists are not in that record: the broker's gr
 over the patterns the declaration names, as it holds a site's under its origin. An update compares the new declaration's `capabilities`
 with the one the person accepted by the subset rule of an app update (security model T19): a kind it did not list, a pattern no accepted
 pattern covers, and a quota, socket count or list of curves that grew each ask again, one row for each kind, and nothing is granted before the
-answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind or a use the declaration drops is revoked. A declaration that changes something else and asks for nothing more (a name, the entry file, a list of codes) is asked about, with what changed;
+answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind or a use the declaration drops is revoked. Another icon moves with it. A declaration that changes something else and asks for nothing more (a name, the entry file, a list of codes) is asked about, with what changed;
 a change of type forgets the old kinds and grants what the answer accepts. The update of an Account or a Crypto, the two types that hold keys,
 asks first in one plain row ("Replaces the code that holds your keys") even when its capabilities are the ones accepted.
 

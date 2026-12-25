@@ -20,6 +20,7 @@ import { addedDoorLines } from './door-words.js'
 import { keyUpdateRow } from './planned-grants.js'
 import { programChanges } from './program-words.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
+import type { StandardsRead } from './planned-uses.js'
 import { droppedIntegration, heldUpdateRefusal, keptBundle, typeWords, updateTooManyRows } from './install-refusals.js'
 import type { KeptBundleKind } from './kept-words.js'
 
@@ -66,6 +67,8 @@ export interface UpdatePlan {
   /** Stands for the version offered: the content root, or, for a site not served from content, a digest of what it declares and of the files read for the integrations that hold keys. */
   readonly offeredKey: string
   readonly offered: InstallPlan
+  /** The standards the offered uses were read against, when the version defines a code the browser does not hold yet; the browser's own otherwise. */
+  readonly standards?: StandardsRead
   /** Every integration of the site that is installed. */
   readonly items: readonly UpdateItem[]
   /** The offered files, read only when an integration that holds keys runs from files; undefined otherwise. */
@@ -106,17 +109,20 @@ export function protocolRowsAddedBy (items: readonly UpdateItem[]): readonly Pla
   })
 }
 
-/** Whether `next` differs from the accepted declaration only by permissions it no longer lists: capabilities (never wider here), uses and the background run. */
-export function onlyTakesAway (installed: Integration, next: Integration): boolean {
-  const rest = ({ capabilities: _capabilities, uses: _uses, background: _background, ...others }: Integration & { readonly background?: boolean }): object => others
+/**
+ * Whether `next` differs from the accepted declaration only by permissions it no longer lists (capabilities, never wider here, uses and the
+ * background run) and by its icon, which is judged whenever it is drawn.
+ */
+export function movesUnasked (installed: Integration, next: Integration): boolean {
+  const rest = ({ capabilities: _capabilities, uses: _uses, background: _background, icon: _icon, ...others }: Integration & { readonly background?: boolean, readonly icon?: string }): object => others
   return isDeepStrictEqual(rest(installed), rest(next)) && (next.uses ?? []).every((use) => installed.uses?.some((was) => was.code === use.code && was.why === use.why) === true)
 }
 
 /** The lines for a declaration that changed and asks for nothing more. */
 function changeFacts (installed: Integration, next: Integration): readonly string[] {
-  if (onlyTakesAway(installed, next)) return []
+  if (movesUnasked(installed, next)) return []
   const renamed = installed.name !== next.name
-  const others = !onlyTakesAway({ ...installed, name: next.name }, next)
+  const others = !movesUnasked({ ...installed, name: next.name }, next)
   return [...(renamed ? [`Its name changes from ${installed.name} to ${next.name}`] : []), ...(others ? ['What it declares about itself changes'] : [])].map(clipped)
 }
 
@@ -229,7 +235,7 @@ export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'in
     items,
     files,
     asks: items.some((item) => item.kind === 'widened' || item.kind === 'type-changed'),
-    changes: items.some((item) => item.kind === 'moved' && item.next !== undefined && !onlyTakesAway(item.installed, item.next.declaration)),
+    changes: items.some((item) => item.kind === 'moved' && item.next !== undefined && !movesUnasked(item.installed, item.next.declaration)),
     refusals: [...refusalsOf(deps, items), ...(keptFiles !== undefined && filesNeededBy(items).length > 0 ? [keptBundle(offered.origin, keptFiles)] : [])]
   }
 }
