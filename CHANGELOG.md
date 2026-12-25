@@ -22,6 +22,8 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`orivon-shim`** 0.10.0: the Node shim's package on npm is named `orivon-shim`; `@orivon/shim` ends at 0.9.0. An app that bundles it installs `orivon-shim` and writes that name in its imports and its build. Recheck: every port that bundles the shim.
 - **`orivon-shim`** 0.10.0, programs: a program written for Linux and compiled to WebAssembly (WASIX) gets processes and signals, Linux's files, sockets and terminals, and what programs share. A build of a site that uses `child_process` writes `orivon-programs/` beside its output, and the site serves it. Recheck: ports that start programs.
 - **`node-net-local-socket-server-on-page`**: reworded, for the package's new name only. Apps change nothing. Recheck: none.
+- **`site-program-runs`**, **`site-program-changed`**, **`site-program-needs-isolation`**, **`site-program-writes-past-2-mb`**, `orivon-shim` 0.12.0: new. `child_process.spawn` with `inPage: { sha256, files }` runs a WebAssembly (WASIX) program the site serves in its page, under the site's own permissions. A site built with that shim runs in Orivon 0.1.2 too. Recheck: none.
+- **`node-page-atomics-wait-thread-writes-past-2-mb`**, `orivon-shim` 0.12.0: new. A thread of a page that waits with `Atomics.wait` writes one open file past 2 MiB, where it failed with `ERR_ORIVON_FS_SYNC_UNSUPPORTED`. Recheck: a port whose threads write large files.
 
 ### Fixed
 
