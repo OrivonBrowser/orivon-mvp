@@ -14,3 +14,8 @@ later clear reaches what the site stored.
 
 **A routed app with no proxy is refused, not routed direct.** The hub gives it a route whose connect fails, and a front
 that answers `503`. Clearing the proxy therefore stops the app instead of exposing it.
+
+**Of a plain-http website only the chosen tunnel is written to `routes.json`.** Forgotten, the site would be loaded
+directly after a restart, against what the person asked. The entry grants nothing, so T13c's reason does not reach it;
+its storage record stays in memory, and a loopback address is never written. A tab opened "through my tunnel" also drops
+its connections when the address of the proxy changes or goes, as every other routed page does.
