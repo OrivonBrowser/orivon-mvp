@@ -215,15 +215,20 @@ describe('a quote and a deposit\'s status', () => {
   const request = { from: 'BTC.BTC', to: 'ETH.ETH', amount: 100_000n }
   const STATUS = { planned_out_txs: [], out_txs: [], stages: { inbound_observed: { completed: true }, inbound_finalised: { completed: true }, swap_status: { pending: false }, swap_finalised: { completed: true }, outbound_signed: { completed: true } } }
 
-  it('come from the operator that answers when the other does not', async () => {
+  it('are no price when one operator alone answers, as one names no vault', async () => {
+    const { quorum } = rig({ first: { [QUOTE_PATH]: new Error('down') }, second: { [QUOTE_PATH]: reply(QUOTE) } })
+    await expect(quorum.quote(request)).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('that name a destination come from the operator that answers when the other does not', async () => {
     const { quorum, asked } = rig({ first: { [QUOTE_PATH]: new Error('down') }, second: { [QUOTE_PATH]: reply(QUOTE) } })
-    expect((await quorum.quote(request)).expectedAmountOut).toBe(5_214_000n)
+    expect((await quorum.quote({ ...request, destination: ETH })).expectedAmountOut).toBe(5_214_000n)
     expect(asked.map((url) => new URL(url).origin)).toEqual([FIRST, SECOND])
   })
 
   it('come from the other when one answers with a server error', async () => {
     const { quorum } = rig({ first: { [QUOTE_PATH]: reply({ message: 'busy' }, 503) }, second: { [QUOTE_PATH]: reply(QUOTE) } })
-    expect((await quorum.quote(request)).expectedAmountOut).toBe(5_214_000n)
+    expect((await quorum.quote({ ...request, destination: ETH })).expectedAmountOut).toBe(5_214_000n)
   })
 
   it('are asked of every operator, and the one that pays out most is taken when they are close', async () => {

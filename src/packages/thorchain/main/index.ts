@@ -12,8 +12,8 @@ export const THORCHAIN_PACKET: PacketListing = {
   ids: [THORNODE_DECLARATION_ID, SWAP_DECLARATION_ID],
   later: [SWAP_DECLARATION_ID],
   carries: [THORCHAIN_PAYMENT_CARRY],
-  // The vaults name where a swap's deposit is sent.
-  answeredAlone: ['THORNODE_NET_0_1.inboundAddresses'],
+  // The vaults name where a swap's deposit is sent, and the price how much it is.
+  answeredAlone: ['THORNODE_NET_0_1.inboundAddresses', 'THORNODE_NET_0_1.quote'],
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
 }
 
