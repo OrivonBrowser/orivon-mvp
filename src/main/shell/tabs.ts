@@ -141,6 +141,7 @@ export class TabManager {
       localFilesRefused: () => { shell?.localFilesRefused?.() },
       activeId: () => this.activeId,
       records: () => this.tabs,
+      kiosk: () => shell?.services?.kiosk === true,
       freshTabInFront: (id, contents) => { watchFreshTab(this.shell, this.keyboard, id, contents, { active: () => this.activeId === id, fresh: () => this.tabs.get(id)?.isDashboardTab === true }) }
     }, new TabFactory(this.viewHost, () => ctx.broker, dashboardUrl, shell?.internalPages))
     this.splits = new SplitController({

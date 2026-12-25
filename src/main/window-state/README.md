@@ -36,6 +36,7 @@ write. A window that is full screen, minimised or a kiosk leaves the last place 
 **Kiosk has no exit but quit.** `--orivon-kiosk` makes every window of the process a full-screen window
 with no tab strip, toolbar or bookmarks bar, showing the address it was started with (else the home page,
 else the new tab page). Only back, forward, reload, zoom, find, print and quit run; quit is the one way out
-(Ctrl+Shift+Q). A link that asks for a new tab still gets one and it comes to the front; with no strip the
+(Ctrl+Shift+Q). None of the browser's own pages opens
+(`TabOpener.openInternal`), and the card over a crashed page offers Reload only. A link that asks for a new tab still gets one and it comes to the front; with no strip the
 earlier tab is reached only by closing the new one, which the page must do itself. The switch is not passed
 on to a peer process, so a private window or another profile can never be started from a kiosk.

@@ -12,6 +12,8 @@ export interface SadTabView {
   readonly title: string
   readonly body: string
   readonly address: string
+  /** A kiosk has no exit but quit, so its card offers no way to another page: no Report, no Close tab. */
+  readonly kiosk: boolean
 }
 
 export type SadTabCommand = 'reload' | 'close-tab' | 'wait' | 'report'
@@ -29,7 +31,7 @@ function asTabId (payload: unknown): string | undefined {
   return typeof id === 'string' ? id : undefined
 }
 
-export function createSadTab ({ window, close }: OverlayWindow): OverlayHandler {
+export function createSadTab ({ window, services, close }: OverlayWindow): OverlayHandler {
   /** The tab the card is about. */
   let tabId: string | null = null
 
@@ -42,12 +44,13 @@ export function createSadTab ({ window, close }: OverlayWindow): OverlayHandler 
       tabId = id
       const text = trouble.kind === 'crashed' ? textFor(trouble.reason) : UNRESPONSIVE_TEXT
       const address = window.tabs.getState().tabs.find((tab) => tab.id === id)?.displayUrl ?? ''
-      return { kind: trouble.kind, ...text, address: address.slice(0, ADDRESS_LIMIT) }
+      return { kind: trouble.kind, ...text, address: address.slice(0, ADDRESS_LIMIT), kiosk: services.kiosk }
     },
     request: (command) => {
       const asked = asCommand(command)
       const id = tabId
       if (asked === undefined || id === null) return undefined
+      if (services.kiosk && (asked === 'report' || asked === 'close-tab')) return undefined
       const record = window.tabs.record(id)
       const wc = window.tabs.liveWebContents(id)
       if (record === undefined || wc === undefined) { close(); return undefined }
