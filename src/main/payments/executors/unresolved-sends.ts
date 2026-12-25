@@ -16,6 +16,9 @@ export const NOT_REPLACING_REFUSAL = 'this payment was not sent: it would have b
 /** Why a payment is refused when a node shows an earlier send whose coins are no longer listed: that payment is going on, and these coins are not free to pay again. */
 export const ARRIVED_REFUSAL = 'an earlier payment from this address has now been shown by the network, so this payment was not made: the earlier one is going on, and its coins are not free to pay again'
 
+/** Why a payment is not sent when another payment from the address was signed over one of its coins while its own signature was asked for. */
+export const TAKEN_REFUSAL = 'this payment was not sent: another payment from this address was signed with the same coins while this one waited for your signature, and only one of them could be mined. Try it again once the other shows'
+
 /** A send the ledger holds: the coins it spends, by the names the coin's Crypto gave them (none for a send nobody named them of), the address it was paid from, and its leg as it was when it was first held, which what became of it is read by. */
 export interface HeldSend {
   readonly txid: string
@@ -41,6 +44,13 @@ export interface UnresolvedSends {
   track: (state: LegState, tried: boolean, signal?: AbortSignal) => void
   /** Lets go of the send of a leg the person dismissed, or that was proved dead; `why` is logged when a held send was let go. */
   forget: (txid: string, why?: string) => void
+  /** A mark of the signatures made so far, taken when a payment reads the sends it is built against. */
+  mark: () => number
+  /**
+   * Notes the coins a signature spends, before the send is tried. False, noting nothing, when another payment from `from` signed over one of them and this one was not built
+   * against it: since `since`, or signed earlier and not yet noted by `track`. `known` are the sends this one was built against.
+   */
+  claim: (from: string, txid: string, spends: readonly string[], since: number, known: readonly HeldSend[]) => boolean
   /** The sends held, with the coins each spends. */
   sends: () => readonly HeldSend[]
   /** What this launch's own record says of `txid` as the spender of `coin`. */
@@ -69,6 +79,10 @@ export function createUnresolvedSends (log: (message: string) => void = (message
   const own = new Map<string, Signed>()
   /** The payment each send belongs to: the one whose step first noted it, kept for good, so that a line about a send names it even when another payment's step notes it again or lets it go. */
   const owners = new Map<string, string>()
+  /** The coins of each signature of this launch; `waiting` until `track` has noted its send. */
+  const claims = new Map<string, { readonly from: string, readonly spends: readonly string[], readonly at: number, waiting: boolean }>()
+  let signatures = 0
+  const noted = (txid: string): void => { const claimed = claims.get(txid); if (claimed !== undefined) claimed.waiting = false }
   const label = createLabels('send')
   const letGo = (txid: string, why: string): void => { log(paymentLine(owners.get(txid), `${label(txid)} no longer holds back the coins of a new payment: ${why}`)) }
   return {
@@ -78,6 +92,8 @@ export function createUnresolvedSends (log: (message: string) => void = (message
       if (payment !== undefined && !owners.has(state.txid)) owners.set(state.txid, payment)
       const outpoints = state.spends ?? []
       own.set(state.txid, { outpoints, shown: shownBy(state) })
+      // A saved signature nothing has sent yet still holds its coins.
+      if (state.phase !== 'signed' || tried) noted(state.txid)
       const open = ((state.phase === 'signed' || state.phase === 'broadcast') && tried) || isUnresolvedSend(state) || isLateArrival(state)
       if (!open) {
         if (held.delete(state.txid)) letGo(state.txid, letGoWords(state))
@@ -85,7 +101,16 @@ export function createUnresolvedSends (log: (message: string) => void = (message
       }
       if (!held.has(state.txid)) held.set(state.txid, { txid: state.txid, from: state.from, outpoints, leg: state })
     },
+    mark: () => signatures,
+    claim (from, txid, spends, since, known) {
+      const taken = [...claims].some(([other, claimed]) => other !== txid && claimed.from === from && (claimed.waiting || claimed.at > since) && !known.some((send) => send.txid === other) && claimed.spends.some((coin) => spends.includes(coin)))
+      if (taken) return false
+      signatures += 1
+      claims.set(txid, { from, spends, at: signatures, waiting: true })
+      return true
+    },
     forget (txid, why) {
+      noted(txid)
       const signed = own.get(txid)
       if (signed !== undefined) signed.shown = false
       if (held.delete(txid) && why !== undefined) letGo(txid, why)

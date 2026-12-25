@@ -10,7 +10,7 @@ import type { CryptoPort, MoneyFor } from './crypto-port.js'
 import type { Payer } from './executor.js'
 import { FeeNotCovered, FeeOutOfBounds, LegError, refuse, UnresolvedSendError } from './executor.js'
 import type { PlaceLedger } from './place-ledger.js'
-import { ARRIVED_REFUSAL, NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL } from './unresolved-sends.js'
+import { ARRIVED_REFUSAL, NOT_REPLACING_REFUSAL, TAKEN_REFUSAL, UNRESOLVED_REFUSAL } from './unresolved-sends.js'
 import type { HeldSend, UnresolvedSends } from './unresolved-sends.js'
 
 /** A transaction the Account signed: its bytes, and how the Crypto that finished it calls it and what it spends. */
@@ -141,6 +141,8 @@ export async function signOverCoins (deps: MoveSignerDeps, order: MoveOrder, sig
   }
   // A send whose coins nobody named (a record of a version that did not keep them) cannot be built over: it is looked at like one the Crypto cannot build over.
   const over = async (sends: readonly HeldSend[]): Promise<Built | undefined> => sends.some((send) => send.outpoints.length === 0) ? undefined : await build(sends)
+  // Read with the sends: a signature made after this and over the same coins is caught once ours is made.
+  const since = deps.unresolved.mark()
   let held = mayStill()
   let built = await over(held)
   if (built === undefined || (!built.ok && built.reason === 'held')) {
@@ -164,5 +166,6 @@ export async function signOverCoins (deps: MoveSignerDeps, order: MoveOrder, sig
   const signed = await deps.sign(code, operation, payer, signal)
   if (!replacesEvery(held, signed.spends ?? [])) throw new UnresolvedSendError(false, NOT_REPLACING_REFUSAL)
   order.inTime?.()
+  if (!deps.unresolved.claim(source.address, signed.txid, signed.spends ?? [], since, held)) throw new UnresolvedSendError(false, TAKEN_REFUSAL)
   return signed
 }
