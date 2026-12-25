@@ -102,8 +102,20 @@ export function withScriptBlock (headers: Readonly<Record<string, string[]>>): R
   return { ...headers, [existing]: [...(headers[existing] ?? []), SCRIPT_BLOCK_POLICY] }
 }
 
-/** A PDF is shown by the browser's own viewer, which a script block on the response would break. */
+/** The values of a header as the browser splits them: at commas, but not inside quotes. */
+const HEADER_VALUE = /(?:"(?:\\.|[^"\\])*"?|[^,"])+/g
+/** A type the browser would take, without its parameters. */
+const MIME_TYPE = /^[^\s/;]+\/[^\s/;]+$/
+
+/**
+ * A PDF is shown by the browser's own viewer, which a script block on the response would break. The browser takes the
+ * last type a response names, so a response counts only when every type it names is a PDF: otherwise it is blocked.
+ */
 export function isPdf (headers: Readonly<Record<string, string[]>>): boolean {
-  const name = Object.keys(headers).find((key) => key.toLowerCase() === 'content-type')
-  return name !== undefined && (headers[name] ?? []).some((value) => value.trim().toLowerCase().startsWith('application/pdf'))
+  const types = Object.keys(headers)
+    .filter((key) => key.toLowerCase() === 'content-type')
+    .flatMap((key) => (headers[key] ?? []).flatMap((value) => value.match(HEADER_VALUE) ?? []))
+    .map((value) => value.split(';', 1)[0]?.trim().toLowerCase() ?? '')
+    .filter((type) => type !== '*/*' && MIME_TYPE.test(type))
+  return types.length > 0 && types.every((type) => type === 'application/pdf')
 }

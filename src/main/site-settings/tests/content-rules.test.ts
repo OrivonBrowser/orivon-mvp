@@ -139,6 +139,17 @@ describe('isPdf', () => {
     expect(isPdf({ 'content-type': ['text/html'] })).toBe(false)
     expect(isPdf({})).toBe(false)
   })
+
+  it('reads the type the browser would render: every value given must name a PDF', () => {
+    expect(isPdf({ 'content-type': ['application/pdf', 'text/html'] })).toBe(false)
+    expect(isPdf({ 'content-type': ['application/pdf, text/html; charset=utf-8'] })).toBe(false)
+    expect(isPdf({ 'Content-Type': ['application/pdf'], 'content-type': ['text/html'] })).toBe(false)
+    expect(isPdf({ 'content-type': ['text/html', 'application/pdf'] })).toBe(false)
+    expect(isPdf({ 'content-type': ['application/pdf', 'application/pdf'] })).toBe(true)
+    expect(isPdf({ 'content-type': ['application/pdf; name="a, b.pdf"'] })).toBe(true)
+    expect(isPdf({ 'content-type': ['application/pdfx'] })).toBe(false)
+    expect(isPdf({ 'content-type': ['application/pdf', ''] })).toBe(true)
+  })
 })
 
 describe('requestPage', () => {
