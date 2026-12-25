@@ -230,6 +230,8 @@ export const dialTcp: Dial = async (addresses, port, signal, localPort) => await
   {
     signal,
     preferred: isPortRefusal,
+    // Windows holds a port for one socket at a time, so an address started beside another is refused it.
+    retryAfterOthers: isPortRefusal,
     deadlineMs: DIAL_TIMEOUT_MS,
     staggerMs: DIAL_STAGGER_MS,
     timeoutError: () => fail('timeout', `connecting to port ${String(port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),

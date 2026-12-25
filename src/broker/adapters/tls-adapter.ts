@@ -248,6 +248,7 @@ export function createDialTls (base: DialTlsOptions = {}): DialSecure {
         timeoutError: () => fail('timeout', `connecting to ${target.host}:${String(target.port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
         isFatal: (error) => !isConnectFailure(error) && !isPortRefusal(error),
         preferred: isPortRefusal,
+        retryAfterOthers: isPortRefusal,
         discard: async (dialed) => { await dialed.destroy('aborted') }
       }
     )
