@@ -7,6 +7,8 @@ import {
   matchesTitlePattern,
   validateExtensionUrl,
 } from './common'
+// Orivon patch (UPSTREAM.md patch 79).
+export { setUrlPatternMatcher } from './common'
 import type { TabContents } from './common'
 import { WindowsAPI } from './windows'
 import { popupParentOf } from '../popup'
@@ -255,7 +257,8 @@ export class TabsAPI {
   }
 
   private getCurrent(event: ExtensionEvent) {
-    const tab = this.ctx.store.getActiveTabOfCurrentWindow()
+    // Orivon patch (UPSTREAM.md patch 81): the tab the asking page is in; a popup, panel or worker is in none.
+    const tab = event.type === 'frame' && this.ctx.store.tabs.has(event.sender) ? event.sender : undefined
     return tab ? filterTabDetails(event, this.getTabDetails(tab)) : undefined
   }
 

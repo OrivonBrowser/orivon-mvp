@@ -130,7 +130,17 @@ export const getIconImage = (extension: Electron.Extension) => {
  * @see https://developer.chrome.com/extensions/match_patterns
  * Orivon patch (UPSTREAM.md patch 72): a linear-time glob, not a regex built from the extension's own pattern.
  */
-export const matchesPattern = (pattern: string, url: string) => pattern === '<all_urls>' || matchesGlob(pattern, url)
+// Orivon patch (UPSTREAM.md patch 79): the embedder reads a match pattern as Chrome does; the glob is left for a
+// text that is not one, and for tab titles.
+type UrlPatternMatcher = (pattern: string, url: string) => boolean | undefined
+let gUrlPatternMatcher: UrlPatternMatcher | undefined
+
+export function setUrlPatternMatcher (matcher: UrlPatternMatcher): void {
+  gUrlPatternMatcher = matcher
+}
+
+export const matchesPattern = (pattern: string, url: string) =>
+  pattern === '<all_urls>' || (gUrlPatternMatcher?.(pattern, url) ?? matchesGlob(pattern, url))
 
 export const matchesTitlePattern = (pattern: string, title: string) => matchesGlob(pattern, title)
 

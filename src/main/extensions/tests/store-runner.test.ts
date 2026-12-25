@@ -49,7 +49,7 @@ vi.mock('../../../../vendor/electron-chrome-web-store/src/browser/index.js', () 
   updateExtensions: vi.fn()
 }))
 
-const { buildWebStoreHost, recordUpdateCheck, startWebStore } = await import('../store-runner.js')
+const { buildWebStoreHost, fitStoreSession, recordUpdateCheck, startWebStore } = await import('../store-runner.js')
 const { patchStoreUpdater } = await import('../registry-runner.js')
 const { setOwnRequests } = await import('../../route/own-requests.js')
 
@@ -228,5 +228,19 @@ describe('recordUpdateCheck', () => {
     expect(unhandled).not.toHaveBeenCalled()
     expect(log).toHaveBeenCalled()
     log.mockRestore()
+  })
+})
+
+describe('fitStoreSession', () => {
+  it('gives the store page of another session the overrides, with every install refused in words', async () => {
+    installChromeWebStore.mockClear()
+    const other = {}
+    const ctx = ctxWith()
+    await fitStoreSession(ctx, other as never, '/preload/web-store.js')
+    const options = installChromeWebStore.mock.calls[0]?.[0] as Record<string, any>
+    expect(options).toMatchObject({ session: other, preloadPath: '/preload/web-store.js', loadExtensions: false, autoUpdate: false })
+    expect(options['installRefusal']).toContain('ordinary tab')
+    await expect(options['beforeInstall']({})).resolves.toEqual({ action: 'deny' })
+    await expect(options['host'].installCrx(Buffer.alloc(0), 'a'.repeat(32), undefined)).rejects.toThrow()
   })
 })

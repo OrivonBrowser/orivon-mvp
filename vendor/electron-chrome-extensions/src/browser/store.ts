@@ -40,7 +40,6 @@ export class ExtensionStore extends EventEmitter {
   private windowToActiveTab = new WeakMap<Electron.BaseWindow, Electron.WebContents>()
 
   tabDetailsCache = new Map<number, Partial<chrome.tabs.Tab>>()
-  windowDetailsCache = new Map<number, Partial<chrome.windows.Window>>()
 
   urlOverrides: Record<string, string> = {}
 

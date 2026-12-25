@@ -953,6 +953,25 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `getContexts` does too. Reason: a window the display server took away is destroyed with no `close`, stays in
     `tabToWindow`, and every read of it (its `id` included) throws "Object has been destroyed"; the next tab to
     end then threw from `onActivated` out of the embedder's tab activation.
+78. **`chrome.action` takes what Chrome documents.** `src/browser/api/browser-action.ts`: a `tabId` that is not
+    an integer is refused by every getter and setter, and a title, badge text, popup or colour of another type is
+    refused. Reason: the tab is a key of the per-tab state, which holds it under a tab's number only.
+79. **Address patterns are match patterns.** `src/browser/api/common.ts`: `setUrlPatternMatcher`, re-exported from
+    `api/tabs.ts`; `matchesPattern` asks it first and keeps the glob for a text that is not a match pattern, and for
+    tab titles. Reason: a glob over the whole address misses the bare domain of `*.example.com` and a site on a
+    port, and matches a domain written in another site's query.
+80. **A notification's icon.** `src/browser/api/notifications.ts`: `iconUrl` may be the extension's own
+    `chrome-extension:` address, as `runtime.getURL` gives it; another extension's is refused; an `http(s)` or
+    `blob:` address is not fetched and the notification is shown without an icon.
+81. **`tabs.getCurrent` is the caller's tab.** `src/browser/api/tabs.ts`: the sender's own tab, and undefined
+    for a popup, a side panel or a worker. Reason: a page that closes `getCurrent()`'s answer must close itself.
+82. **A window is described as it is now.** `src/browser/api/windows.ts`: the details are read on each call and
+    the cache in `src/browser/store.ts` is gone; a destroyed window is left out; `onBoundsChanged` follows
+    `resize` and `move`. Reason: a cached window kept the empty tab list it was first seen with.
+83. **`webNavigation` listeners keep their url filters.** `src/renderer/index.ts`: `addListener(callback, {
+    url })` on the eight events that take filters calls back only for an address one `UrlFilter` matches, in the
+    page; a filter it does not know (`cidrBlocks` among them) throws. Reason: the second argument was dropped, so
+    a listener meant for one site ran for every site.
 
 Nothing else changed; upstream code is not reformatted.
 

@@ -142,6 +142,9 @@
     Reason: Orivon makes these requests as it makes its own, through the tunnel while the whole
     browser is on one.
 
+14. **A version has four parts.** `src/browser/utils.ts`: `compareVersions` compares all four. Reason: an
+    update that moved only the fourth was never offered.
+
 Nothing else changed; upstream code is not reformatted.
 
 ## Native-code check

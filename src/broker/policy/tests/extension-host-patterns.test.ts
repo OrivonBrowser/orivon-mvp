@@ -102,3 +102,17 @@ describe('matchesAnyHostPattern', () => {
     expect(matchesAnyHostPattern(['https://b.example/*'], 'https://a.example/x')).toBe(false)
   })
 })
+
+describe('a port in a match pattern', () => {
+  it('covers that port alone', () => {
+    expect(matchesHostPattern('http://localhost:3000/*', 'http://localhost:3000/a')).toBe(true)
+    expect(matchesHostPattern('http://localhost:3000/*', 'http://localhost:4000/a')).toBe(false)
+    expect(matchesHostPattern('https://*.example.com:443/*', 'https://a.example.com/')).toBe(true)
+    expect(matchesHostPattern('http://[::1]:8080/*', 'http://[::1]:8080/')).toBe(true)
+  })
+
+  it('covers every port when it is * or left out', () => {
+    expect(matchesHostPattern('http://localhost:*/*', 'http://localhost:3000/')).toBe(true)
+    expect(matchesHostPattern('http://localhost/*', 'http://localhost:3000/')).toBe(true)
+  })
+})

@@ -61,7 +61,7 @@ vi.mock('orivon:crx-extensions-router', () => ({
   isSandboxPageUrl: vi.fn()
 }))
 vi.mock('orivon:crx-extensions-cookies', () => ({ setCookieHostAccessCheck: vi.fn() }))
-vi.mock('orivon:crx-extensions-tabs', () => ({ setTabUrlAccessCheck: vi.fn(), setTabHostAccessCheck: vi.fn() }))
+vi.mock('orivon:crx-extensions-tabs', () => ({ setUrlPatternMatcher: vi.fn(), setTabUrlAccessCheck: vi.fn(), setTabHostAccessCheck: vi.fn() }))
 vi.mock('orivon:crx-extensions-browser-action', () => ({ setTabCaptureInvocationRecorder: vi.fn(), setPopupHost: vi.fn(), setOpenPopupAnchor: vi.fn() }))
 vi.mock('orivon:crx-extensions-tab-capture', () => ({
   setTabCaptureInvocationCheck: vi.fn(),
