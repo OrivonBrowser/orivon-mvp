@@ -147,6 +147,15 @@ async function stop (child: ChildProcess): Promise<void> {
 }
 
 describe.skipIf(!onUnix)('scripts/release/install-linux.sh', () => {
+  it.skipIf(!hasTool('python3'))('reads the release list with no module from the folder it is run in', () => {
+    publish([withImage('v0.0.1')])
+    const here = join(root, 'here')
+    mkdirSync(here)
+    writeFileSync(join(here, 'json.py'), 'raise SystemExit("a json.py of this folder was loaded")\n')
+    const { status, out } = run(['--no-launch'], {}, here)
+    expect(status, out).toBe(0)
+  })
+
   it('installs the newest full release over any newer pre-release, by version', () => {
     publish([
       withImage('v0.2.0-rc.1'),

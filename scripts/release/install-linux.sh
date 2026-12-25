@@ -84,7 +84,8 @@ for release in releases if isinstance(releases, list) else []:
 if best:
     print("\n".join(best[1:]))
 PYTHON
-  printf '%s' "$1" | python3 -c "$code"
+  # -I: no module from the folder the person runs this in is loaded in place of one of Python's own.
+  printf '%s' "$1" | python3 -I -c "$code"
 }
 
 pick_with_jq () {
