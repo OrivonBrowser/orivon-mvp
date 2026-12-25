@@ -52,6 +52,31 @@ function hasHostAccess(event: ExtensionEvent, url: string): boolean {
   return !gCookieHostAccessCheck || gCookieHostAccessCheck(event.extension.manifest, url, event.extension.id)
 }
 
+// Orivon patch: the fields that say which cookie, and whose. Electron reads a value that is not a plain
+// string as absent, and a filter without a url covers every cookie of the session.
+const TEXT_FIELDS = ['url', 'name', 'value', 'domain', 'path'] as const
+
+function checkText(method: string, details: object): void {
+  for (const field of TEXT_FIELDS) {
+    const value: unknown = (details as Record<string, unknown>)[field]
+    if (value !== undefined && value !== null && typeof value !== 'string') {
+      throw new Error(`${method}: ${field} must be a string`)
+    }
+  }
+}
+
+/** The address a call is about, checked and then written out, so what is asked of the session is what was checked. */
+function checkedUrl(method: string, event: ExtensionEvent, details: { url?: unknown }): string {
+  const { url } = details
+  if (typeof url !== 'string') throw new Error(`${method}: url must be a string`)
+  if (!hasHostAccess(event, url)) throw new Error(`${method} requires host access to ${url}`)
+  try {
+    return new URL(url).href
+  } catch {
+    throw new Error(`${method}: url is not valid`)
+  }
+}
+
 export class CookiesAPI {
   private get cookies() {
     return this.ctx.session.cookies
@@ -78,13 +103,12 @@ export class CookiesAPI {
     event: ExtensionEvent,
     details: chrome.cookies.CookieDetails,
   ): Promise<chrome.cookies.Cookie | null> {
-    if (!hasHostAccess(event, details.url)) {
-      throw new Error(`cookies.get requires host access to ${details.url}`)
-    }
+    checkText('cookies.get', details)
+    const url = checkedUrl('cookies.get', event, details)
 
     // TODO: storeId
     const cookies = await this.cookies.get({
-      url: details.url,
+      url,
       name: details.name,
     })
 
@@ -99,6 +123,8 @@ export class CookiesAPI {
     event: ExtensionEvent,
     details: chrome.cookies.GetAllDetails,
   ): Promise<chrome.cookies.Cookie[]> {
+    checkText('cookies.getAll', details)
+
     // TODO: storeId
     // Built with only the keys actually present -- exactOptionalPropertyTypes
     // treats an explicit `url: undefined` as different from no `url` key at
@@ -124,15 +150,14 @@ export class CookiesAPI {
     event: ExtensionEvent,
     details: chrome.cookies.SetDetails,
   ): Promise<chrome.cookies.Cookie | null> {
-    if (!hasHostAccess(event, details.url)) {
-      throw new Error(`cookies.set requires host access to ${details.url}`)
-    }
+    checkText('cookies.set', details)
+    const checked = { ...details, url: checkedUrl('cookies.set', event, details) }
 
     // Chrome's own SetDetails leaves most fields optional; Electron's own
     // CookiesSetDetails/CookiesGetFilter types require a couple of them --
     // the cast is type-level only, the object forwarded is unchanged.
-    await this.cookies.set(details as Electron.CookiesSetDetails)
-    const cookies = await this.cookies.get(details as Electron.CookiesGetFilter)
+    await this.cookies.set(checked as Electron.CookiesSetDetails)
+    const cookies = await this.cookies.get(checked as Electron.CookiesGetFilter)
     const [first] = cookies
     return first !== undefined ? createCookieDetails(first) : null
   }
@@ -141,12 +166,11 @@ export class CookiesAPI {
     event: ExtensionEvent,
     details: chrome.cookies.CookieDetails,
   ): Promise<chrome.cookies.CookieDetails | null> {
-    if (!hasHostAccess(event, details.url)) {
-      throw new Error(`cookies.remove requires host access to ${details.url}`)
-    }
+    checkText('cookies.remove', details)
+    const url = checkedUrl('cookies.remove', event, details)
 
     try {
-      await this.cookies.remove(details.url, details.name)
+      await this.cookies.remove(url, details.name)
     } catch {
       return null
     }

@@ -32,7 +32,7 @@ export function hasApiPermission (manifest: unknown, name: string): boolean {
 
 /** `patterns` (an extension's explicit host permissions, already read out of its manifest) cover `url`. */
 function patternsCover (patterns: readonly string[], url: string | undefined): boolean {
-  if (url === undefined) return false
+  if (typeof url !== 'string') return false
   // No extension ever gets file access, so file: is never covered here --
   // README.md's "allowFileAccess is never true" entry has why.
   if (url.startsWith('file:')) return false

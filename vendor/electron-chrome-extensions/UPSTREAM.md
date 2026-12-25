@@ -953,6 +953,10 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `getContexts` does too. Reason: a window the display server took away is destroyed with no `close`, stays in
     `tabToWindow`, and every read of it (its `id` included) throws "Object has been destroyed"; the next tab to
     end then threw from `onActivated` out of the embedder's tab activation.
+78. **`chrome.cookies` names a cookie with plain strings only.** `src/browser/api/cookies.ts`: `url`, `name`,
+    `value`, `domain` and `path` are refused unless they are strings, and `get`, `set` and `remove` hand the
+    session the address they checked, written out by `new URL`. Reason: Electron reads a filter value that is not
+    a plain string as absent, and a filter with no `url` covers every cookie of the session.
 
 Nothing else changed; upstream code is not reformatted.
 
