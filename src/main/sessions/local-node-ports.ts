@@ -4,6 +4,7 @@
 // points here is judged by what it resolves to when the request is made; one that answers
 // differently when the connection is made is the residual security-model.md T12 names.
 
+import type { Session } from 'electron'
 import { canonicalAddress } from '../../broker/policy/address.js'
 
 /** `localhost` and every name under it, with or without the dots that end a name: the system answers all of them with loopback. */
@@ -62,4 +63,11 @@ export async function reachesLocalNodeByName (url: string, ports: ReadonlySet<nu
   } catch {
     return true
   }
+}
+
+/** What `target` would dial for `host`; undefined behind a proxy, which looks the name up, so it is not asked here, outside the proxy. */
+export async function addressesDialled (target: Pick<Session, 'resolveProxy' | 'resolveHost'>, host: string, url: string): Promise<readonly string[] | undefined> {
+  if (await target.resolveProxy(url) !== 'DIRECT') return undefined
+  const resolved = await target.resolveHost(host)
+  return resolved.endpoints.map((endpoint) => endpoint.address)
 }

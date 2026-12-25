@@ -74,7 +74,10 @@ worker and that the gate would not have let load closes its guest (`committedDoc
 
 **A name shown under `"*"` stays held to a public address.** Once a page is shown at a name, every request the session
 makes to that name is looked up as its document was, so an answer changed after the load reaches no private server.
-Requests to other names are the page's own business. The window between a lookup and its connection is the one of the
+A name a `data:` load took its base from counts as shown.
+Requests to other names are the page's own business, but for a port one of Orivon's own nodes holds: this session's own
+listener replaces the gate that keeps every page off those (`../sessions/local-node-port-gate.ts`), so it asks the same
+question itself. The window between a lookup and its connection is the one of the
 document load (A286).
 
 **The script's identity comes from the sender, never the request.** `EMBED_SCRIPT_CHANNEL` is

@@ -21,9 +21,22 @@ type GuestRoutes = import('../embed-host.js').GuestRoutes
 const { installRelayCallers } = await import('../../route/name-relay/pinned-endpoint.js')
 const { EMBED_EVENT_CHANNEL } = await import('../../channels.js')
 const { embedPartitionFor } = await import('../embed-guard.js')
+const { nodePort } = await import('../../verifier/loopback-port.js')
 const { NOTICES_PER_SECOND } = await import('../embed-events.js')
 const { fakeApp, fakeBroker, fakeEmbedder, fakeGuest, fakeSession, NO_ROUTE, ORIGIN_A, ORIGIN_B, sessionsByPartition } = await import('./embed-host.test-helpers.js')
 type FakeSession = import('./embed-host.test-helpers.js').FakeSession
+
+/** A guest of `session`, made and attached as Electron does, with the `loadURL` its element calls. */
+function shownBy (session: FakeSession, appOrigin = ORIGIN_A): (url: string, options?: object) => Promise<void> {
+  const guest = Object.assign(new EventEmitter(), {
+    ...fakeGuest(7, session), on: vi.fn(), once: vi.fn(), getType: () => 'webview', loadURL: vi.fn(async () => {}), paste: vi.fn(), pasteAndMatchStyle: vi.fn(), sendInputEvent: vi.fn()
+  })
+  const embedder = fakeEmbedder(`${appOrigin}/tab`)
+  fakeApp.emit('web-contents-created', {}, embedder)
+  fakeApp.emit('web-contents-created', {}, guest)
+  embedder.emit('did-attach-webview', {}, guest)
+  return guest.loadURL
+}
 
 describe('installEmbedHost -- a guest is paired with the app origin its OWN session belongs to', () => {
   // fakeApp is one EventEmitter shared by the whole file (vi.mock runs
@@ -116,6 +129,13 @@ describe('installEmbedHost -- a guest is paired with the app origin its OWN sess
       expect(headers()['x-orivon-route']).toBe('nym')
       expect(Object.keys(headers())).not.toContain('X-Orivon-Route')
       expect(guestsOf('own').headers()['x-orivon-route']).toBeUndefined()
+    })
+
+    it('looks no base address of a data: load up on this computer either', async () => {
+      const { session } = guestsOf('nym')
+      const load = shownBy(session)
+      await load('data:text/html,x', { baseURLForDataURL: 'https://named.example/' })
+      expect(session.resolveHost).not.toHaveBeenCalled()
     })
 
     it('loads nothing while the session cannot take the tunnel, and tries again with the next request', async () => {
@@ -236,6 +256,12 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
     return session
   }
 
+  /** What the session answers a subresource of a shown page. */
+  async function cancelled (session: FakeSession, url: string): Promise<boolean> {
+    const guard = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as (details: object, callback: (answer: { cancel: boolean }) => void) => void
+    return await new Promise((resolve) => { guard({ url, resourceType: 'xhr' }, ({ cancel }) => { resolve(cancel) }) })
+  }
+
   it('refuses a document whose host resolves (through THIS session) to a private address', async () => {
     const session = attachAndGetSession(ORIGIN_A)
     session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '192.168.1.1', family: 'ipv4' }] }))
@@ -274,6 +300,26 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
 
     expect(session.resolveHost).not.toHaveBeenCalled()
     expect(subresource).toHaveBeenCalledWith({ cancel: false })
+  })
+
+  it('holds the name a data: load took its base from to a public address afterwards, as one a page was loaded at', async () => {
+    const session = attachAndGetSession(ORIGIN_A)
+    session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] }))
+    await shownBy(session)('data:text/html,x', { baseURLForDataURL: 'https://named.example/' })
+    session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '192.168.1.1', family: 'ipv4' }] }))
+    expect(await cancelled(session, 'https://named.example/data.json')).toBe(true)
+    expect(await cancelled(session, 'https://cdn.example/lib.js')).toBe(false)
+  })
+
+  it('cancels every request to a port one of Orivon\'s own nodes holds, by address or by a name that leads here', async () => {
+    const port = String(nodePort('a-node-of-this-test'))
+    const session = attachAndGetSession(ORIGIN_A)
+    session.resolveHost.mockImplementation(async (host: string) => ({ endpoints: [{ address: host === 'here.example' ? '127.0.0.1' : '93.184.216.34', family: 'ipv4' }] }))
+    expect(await cancelled(session, `http://127.0.0.1:${port}/api`)).toBe(true)
+    expect(await cancelled(session, `http://localhost:${port}/api`)).toBe(true)
+    expect(await cancelled(session, `http://here.example:${port}/api`)).toBe(true)
+    expect(await cancelled(session, `http://elsewhere.example:${port}/api`)).toBe(false)
+    expect(await cancelled(session, 'http://127.0.0.1:3000/api')).toBe(false)
   })
 
   it('cancels rather than leaving the callback uncalled when resolveHost itself rejects', async () => {
