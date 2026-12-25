@@ -963,6 +963,8 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
 80. **A notification's icon.** `src/browser/api/notifications.ts`: `iconUrl` may be the extension's own
     `chrome-extension:` address, as `runtime.getURL` gives it; another extension's is refused; an `http(s)` or
     `blob:` address is not fetched and the notification is shown without an icon.
+81. **`tabs.getCurrent` is the caller's tab.** `src/browser/api/tabs.ts`: the sender's own tab, and undefined
+    for a popup, a side panel or a worker. Reason: a page that closes `getCurrent()`'s answer must close itself.
 
 Nothing else changed; upstream code is not reformatted.
 
