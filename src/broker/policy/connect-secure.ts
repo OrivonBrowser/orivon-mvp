@@ -23,12 +23,14 @@
 // same rules, same reasons, applied to a different comparison.
 
 import type { OrivonErrorCode, Pattern } from '../../contracts/index.js'
-import { isNonPublicAddressLiteral } from './address.js'
+import { isInternetHost } from '../../protocols/servers/server-address.js'
+import { classifyAddress, isNonPublicAddressLiteral } from './address.js'
 import { normalizeHost } from './canonical-host.js'
-import { portMatches } from './connect-patterns.js'
+import { parsePattern, portMatches } from './connect-patterns.js'
 import type { ParsedPattern } from './connect-patterns.js'
 import { preflightConnect } from './connect-preflight.js'
 import { isLocalhostName } from './origin.js'
+import { covers } from './update.js'
 
 export interface ConnectSecureAllowed {
   readonly allowed: true
@@ -187,9 +189,22 @@ export function checkConnectSecure (
 
 /**
  * Whether a pattern of `patterns` writes out `host` itself at `port`, as a name: a wildcard names nobody, and an address
- * literal is not a name. What a proxy may be given by name (../system-proxy/README.md), since the person was shown that very host.
+ * literal is not a name. What a proxy may be given by name (../system-proxy/README.md), since the grant the person accepted writes that very host.
  */
 export function namesHostItself (patterns: readonly Pattern[], host: string, port: number): boolean {
   const pre = preflightConnect(patterns, host, port)
   return pre.ok && !pre.isLiteral && pre.eligible.some((pattern) => pattern !== null && pattern.host !== '*' && hostMatchesSecure(pattern, pre.requested, port))
+}
+
+/** A name a proxy could be given (`namesHostItself`) that a `*` pattern of the same list also covers, so the question has to name it: the wildcard's row does not. */
+export interface NameBesideWildcard {
+  readonly pattern: Pattern
+  readonly host: string
+}
+
+export function namesBesideWildcard (patterns: readonly Pattern[]): readonly NameBesideWildcard[] {
+  const read = patterns.flatMap((pattern) => { const parsed = parsePattern(pattern); return parsed === null ? [] : [{ pattern, host: parsed.host }] })
+  const wildcards = read.filter(({ host }) => host === '*')
+  return read.filter(({ pattern, host }) => host !== '*' && classifyAddress(normalizeHost(host)) === 'unparseable' && isInternetHost(normalizeHost(host)) && wildcards.some((wildcard) => covers(wildcard.pattern, pattern)))
+    .map(({ pattern, host }) => ({ pattern, host: normalizeHost(host) }))
 }

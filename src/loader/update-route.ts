@@ -9,7 +9,8 @@ import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
 import { parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
-import { decideUpdate } from '../broker/policy/update.js'
+import { namesBesideWildcard } from '../broker/policy/connect-secure.js'
+import { covers, decideUpdate } from '../broker/policy/update.js'
 import { patternSetFromCapabilities, widenedKinds, widensAskedLimits, withoutSwitchedOffCapabilities } from '../broker/policy/manifest-patterns.js'
 import { installAndNotify } from './cache/install.js'
 import type { LoaderStorage } from './cache/storage.js'
@@ -251,6 +252,16 @@ function coveredBy (prior: AccountDescriptor, descriptor: AccountDescriptor): bo
     descriptor.context.network === prior.context.network
 }
 
+/**
+ * Whether `next` names a server beside a `*` that `installed` did not write out: a wildcard covers it, so it widens no pattern, but a system proxy
+ * is given a written-out name to look up itself (../broker/system-proxy/README.md), which it is not for a name only the wildcard covers.
+ */
+function namesNewProxyHost (installed: Integration, next: Integration): boolean {
+  const patternsOf = (declaration: Integration): readonly string[] => declaration.capabilities === undefined ? [] : patternSetFromCapabilities(declaration.capabilities)['https.connect'] ?? []
+  const written = patternsOf(installed).filter((pattern) => !pattern.startsWith('*:'))
+  return namesBesideWildcard(patternsOf(next)).some(({ pattern }) => !written.some((held) => covers(held, pattern)))
+}
+
 /** An account with a descriptor that no descriptor of the old declaration covers. */
 function newKeys (old: Integration, declaration: Integration): boolean {
   if (declaration.type !== 'account') return false
@@ -293,7 +304,8 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const was = new Set(suppliedBefore === EVERY ? [] : suppliedBefore)
   const provides = suppliedNow === EVERY ? (suppliedBefore === EVERY ? [] : ['every output']) : suppliedBefore === EVERY ? [] : suppliedNow.filter((item) => !was.has(item))
   const reachedBefore = new Set(reaches(installed))
-  const kinds = widenedKinds(installed.capabilities, next.capabilities)
+  const widened = widenedKinds(installed.capabilities, next.capabilities)
+  const kinds = widened.includes('https.connect') || !namesNewProxyHost(installed, next) ? widened : [...widened, 'https.connect' as const]
   const hosts = newGateways(installed, next)
   const loading = newLoading(installed, next)
   const widening: IntegrationWidening = {
