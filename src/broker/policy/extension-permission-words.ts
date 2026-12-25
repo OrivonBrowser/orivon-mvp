@@ -3,6 +3,8 @@
 // permission prompt at request time and the details page, so the three never
 // say different things about one permission. Pure: no electron, no I/O.
 
+import { splitAuthority } from './extension-host-patterns.js'
+
 /** One line per API permission Orivon serves that deserves a warning.
  * `sidePanel` and `activeTab` have none: neither reaches anything the person
  * has not just chosen to show it. `cookies`, `clipboardRead`, `notifications`
@@ -33,22 +35,24 @@ export const PERMISSION_WORDS: Readonly<Record<string, string>> = {
  * wildcard host followed by a slash is not spelled out here: it would close
  * this comment early.) */
 export function isAllSitesPattern (pattern: string): boolean {
-  return pattern === '<all_urls>' || friendlyHost(pattern) === '*'
+  return pattern === '<all_urls>' || splitAuthority(friendlyHost(pattern)).host === '*'
 }
 
 /** A pattern's host portion for display: everything between "://" and the
- * next "/". Falls back to the raw pattern when it does not parse in that
+ * next "/", without a port that limits nothing. Falls back to the raw pattern when it does not parse in that
  * scheme-host-path shape; display only, never used for a security decision. */
 export function friendlyHost (pattern: string): string {
   const match = /^[a-zA-Z*][a-zA-Z0-9+.-]*:\/\/([^/]+)/.exec(pattern)
-  return match?.[1] ?? pattern
+  const authority = match?.[1] ?? pattern
+  const { host, port } = splitAuthority(authority)
+  return port === '*' ? host : authority
 }
 
 /** One host pattern in words: "Read and change your data on example.com", or
  * "... on every website" for a pattern that covers any host. */
 export function hostWords (pattern: string): string {
   const host = friendlyHost(pattern)
-  if (isAllSitesPattern(pattern) || host === '*') return 'Read and change your data on every website'
+  if (isAllSitesPattern(pattern)) return 'Read and change your data on every website'
   if (host.startsWith('*.')) return `Read and change your data on ${host.slice(2)} and its subdomains`
   return `Read and change your data on ${host}`
 }

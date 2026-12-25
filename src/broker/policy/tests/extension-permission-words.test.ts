@@ -91,3 +91,15 @@ describe('updateRequiresConsent with the new words', () => {
     expect(updateRequiresConsent(facts(['history']), facts(['history']))).toBe(false)
   })
 })
+
+describe('a port in a host pattern', () => {
+  it.each(['https://*:443/*', '*://*:*/*', 'http://*:8080/*'])('words %s as every site', (pattern) => {
+    expect(isAllSitesPattern(pattern)).toBe(true)
+    expect(hostWords(pattern)).toBe('Read and change your data on every website')
+  })
+
+  it('keeps a named port beside the site it limits, and drops a wildcard one', () => {
+    expect(friendlyHost('http://localhost:3000/*')).toBe('localhost:3000')
+    expect(friendlyHost('https://a.example:*/*')).toBe('a.example')
+  })
+})
