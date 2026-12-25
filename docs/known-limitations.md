@@ -63,7 +63,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   name to Orivon's own listener and not to your proxy. What that costs: names only your proxy can find, such as a company's internal sites, do
   not open unless they are among your system's proxy exceptions; a proxy that asks you to sign in does not work; a proxy that is on a
   port an anonymity network uses is refused (do not use it with Tor); Chromium's own DNS is held at this computer's DNS while it
-  runs, so Secure DNS stops covering the hosts the system sends outside the proxy; calls and other peer-to-peer connections in sites go
+  runs, so Secure DNS (a Cloudflare-only or Quad9-only choice too) stops covering the hosts the system sends outside the proxy; it is not held while detection is all there is and it finds no proxy; calls and other peer-to-peer connections in sites go
   through the proxy and may not connect, and a page that is open when a proxy turns on is loaded again so that no call it began
   before keeps your address; sites the system sends outside the proxy, and a proxy script your system uses, are still
   looked up on this computer; for about two seconds after a proxy is turned on the sessions still follow the system.

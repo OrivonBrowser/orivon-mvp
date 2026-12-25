@@ -371,3 +371,36 @@ describe('dispose', () => {
     expect(r.events).toEqual(['callers off', 'release', 'close 4001'])
   })
 })
+
+describe('Chromium\'s resolver while detection finds no proxy', () => {
+  const DETECT: MirrorStatus = { source: 'windows', mode: 'detect', state: 'system', reason: 'no-proxy' }
+
+  it('keeps the Secure DNS choice, and is held as soon as an answer names a proxy', async () => {
+    const r = rig()
+    r.mirror = DETECT
+    r.relay.setEnabled(true)
+    r.relay.onPass(pass(DETECT))
+    await r.relay.settled()
+    expect(r.events).toContain('listen')
+    expect(r.events).not.toContain('hold')
+    expect(r.relay.status().resolver).toBe('setting')
+
+    r.relay.onPass(pass(DETECT, ['PROXY proxy.test:3128', 'DIRECT']))
+    await r.relay.settled()
+    expect(r.events.filter((event) => event === 'hold')).toHaveLength(1)
+    expect(r.relay.status().resolver).toBe('held')
+
+    r.relay.onPass(pass(DETECT))
+    await r.relay.settled()
+    expect(r.relay.status().resolver).toBe('setting')
+  })
+
+  it('is held when an answer did not come', async () => {
+    const r = rig()
+    r.mirror = DETECT
+    r.relay.setEnabled(true)
+    r.relay.onPass(pass(DETECT, ['DIRECT', 'unanswered']))
+    await r.relay.settled()
+    expect(r.events).toContain('hold')
+  })
+})
