@@ -1004,6 +1004,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
 91. **A doubled separator inside a path names the same sandbox page.** `src/browser/router.ts`:
     `isSandboxPageUrl` reads every run of `/` and `\` as one, in the address and in the manifest entry. Reason:
     the file served is the same one.
+92. **A tab's action values end with its document.** `src/browser/api/browser-action.ts`: when a tab commits a
+    new document (not a same-document change), the title, icon, popup, colour and badge an extension set for that
+    tab are dropped, as Chrome drops them. A badge the host itself set (`setBadgeText` from main) stays.
 
 Nothing else changed; upstream code is not reformatted.
 
