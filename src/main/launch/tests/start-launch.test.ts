@@ -206,3 +206,13 @@ describe('a run from source', () => {
     for (const call of [setName, setDesktopName, setPath]) expect(call).not.toHaveBeenCalled()
   })
 })
+
+describe('the AppImage variables of another program', () => {
+  it('are not taken for Orivon\'s own, nor handed to what it starts', () => {
+    const { app } = fakeApp(true)
+    const env: NodeJS.ProcessEnv = { APPIMAGE: '/home/ada/Editor.AppImage', APPDIR: '/tmp/.mount_Editor' }
+    const runtime = startLaunch(app, ['/opt/Orivon/orivon'], env, '/opt/Orivon/orivon', tmp)
+    expect(runtime?.source.appImage).toBeUndefined()
+    expect(env).toEqual({})
+  })
+})

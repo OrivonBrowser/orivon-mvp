@@ -16,6 +16,7 @@ import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.
 import { createPrivateDir, isPrivateDirName, markPrivate } from './private-session.js'
 import { canWrite } from './unwritable-profile.js'
 import { ProfileStore } from './profile-store.js'
+import { dropForeignAppImage } from './own-app-image.js'
 import type { PeerSource } from './peer-spawn.js'
 
 /** What this process is. */
@@ -59,6 +60,7 @@ export function takeSourceIdentity (app: Pick<LaunchApp, 'isPackaged' | 'setName
 /** Null when this process is not to go on: a launch that could not be understood, or a profile that is already open. */
 export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJS.ProcessEnv = process.env, execPath = process.execPath, tmp = tmpdir(), cannotWrite: (dir: string) => void = () => { app.exit(2) }): Runtime | null {
   takeSourceIdentity(app)
+  dropForeignAppImage(env, execPath)
   const home = app.getPath('userData')
   const fail = (problem: string): null => {
     console.error(`[orivon] cannot start: ${problem}`)
