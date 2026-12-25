@@ -87,9 +87,19 @@ function admitting (server: TcpServer, accepted: Budget): TcpServer {
 }
 
 /**
+ * `socket`, sending what the node writes at once, as a node built for this computer asks of every connection it opens. Left as the system makes it, a small write waits until the
+ * one before it is acknowledged, so each request a node sends its peer behind another costs one more round trip. WASI has no such option, and its C library drops the node's own
+ * request for it without a word, so it is asked for here. A connection that cannot be told works all the same.
+ */
+function sendingAtOnce (socket: TcpSocket): TcpSocket {
+  void socket.setNoDelay(true).catch(() => {}) // orivon:floating-ok -- the node may write before it is answered
+  return socket
+}
+
+/**
  * `net` held to `limits`: a connect or a datagram bind past the sockets limit, and a listen past the listeners limit, is refused `limit` before it reaches `net`; a connection
  * accepted past the accepted limit is closed at once; a lookup answers at most `limits.answers` addresses. A place is given back when its handle closes or ends, and when the
- * open that took it fails. Whatever `net` refuses it refuses as before: the grants are its own.
+ * open that took it fails. Whatever `net` refuses it refuses as before: the grants are its own. Each connection the node opens sends at once (`sendingAtOnce`).
  */
 export function limitNet (net: SocketNet, limits: NetLimits = NODE_NET_LIMITS): SocketNet {
   const sockets = new Budget(limits.sockets, 'sockets')
@@ -109,7 +119,7 @@ export function limitNet (net: SocketNet, limits: NetLimits = NODE_NET_LIMITS): 
   }
   return {
     ...(net.bindSource === undefined ? {} : { bindSource: net.bindSource }),
-    connect: async (options) => await counted(sockets, async () => await net.connect(options)),
+    connect: async (options) => sendingAtOnce(await counted(sockets, async () => await net.connect(options))),
     listen: async (options) => admitting(await counted(listeners, async () => await net.listen(options)), accepted),
     udpBind: async (options) => await counted(sockets, async () => await net.udpBind(options)),
     lookup: async (options) => (await net.lookup(options)).slice(0, limits.answers)

@@ -71,6 +71,15 @@ describe('limitNet', () => {
     await vi.waitFor(async () => { await expect(net.connect({ host: '8.8.8.8', port: 80 })).resolves.toBeDefined() })
   })
 
+  it('has each connection the node opens send at once, and gives the node one that cannot be told', async () => {
+    const asked: boolean[] = []
+    const { net } = rig({ connect: () => ({ ...socket(), setNoDelay: async (on: boolean) => { asked.push(on); if (asked.length > 1) throw new Error('closed') } }) })
+    await net.connect({ host: '8.8.8.8', port: 4001 })
+    expect(asked).toEqual([true])
+    await expect(net.connect({ host: '8.8.8.8', port: 4001 })).resolves.toBeDefined()
+    expect(asked).toEqual([true, true])
+  })
+
   it('gives the place back when the adapter refuses the open', async () => {
     let refuse = true
     const inner: SocketNet = {

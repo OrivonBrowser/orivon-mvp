@@ -64,6 +64,10 @@ package's declaration names, and the page adds the limits and the datagram rule 
 | limits | 300 sockets the node opens (TCP and UDP), 128 connections accepted on its listeners (counted apart, so Orivon's reads of the API never take a peer's place), 4 listeners, 64 answers per lookup | `limit`; a connection accepted past its limit is closed at once; a place comes back when its handle closes or ends | `limitNet` of [`node-net-policy.ts`](node-net-policy.ts); the grant's `concurrentSockets` is the broker's own count of the same 300 |
 | source port | One port, named as `localPort` under a held `tcp.router` pattern that covers it; the IPFS node's page dials from one while publishing ([`punch-port.ts`](../../packages/ipfs/node/punch-port.ts)) | `denied`: no such pattern; `unavailable`: a port in use, or a dial through a route | [`net.ts`](../../broker/capabilities/net.ts) `sourcePortFor`, [`net-connect-source-port.test.ts`](../../broker/tests/net-connect-source-port.test.ts) |
 
+**A node's connections send at once.** The system holds a small write back until the one before it is acknowledged, which costs a node a round trip on each request it sends a peer behind
+another, and on each word that makes room for more of a block. A node built for a computer turns that off in every socket; WASI has no such option and drops the request without a word, so `limitNet` asks
+the broker for it (`setNoDelay`) on each connection the node opens.
+
 Nothing in a node's own code decides which address it reaches: a hostile peer's address in a record, or a name that a hijacked resolver answers with an address inside the person's network, is refused where the grant is checked.
 
 **A name a node's route cannot resolve is resolved over DNS-over-HTTPS, and nothing asks this computer.** A route that has no name resolution of its own (`resolvingByRoute` in [`../../main/route/route-providers.ts`](../../main/route/route-providers.ts), for a network node on a SOCKS5 proxy, Nym or a
