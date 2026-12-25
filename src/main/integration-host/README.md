@@ -34,7 +34,9 @@ execution) and when it is let go (ten idle minutes).
 | `channel.ts` (the Account's door) | A host that is given `account` is answered a use of `ACCOUNT_0_1` and its calls by that door and by nothing else, with the chain served read from the call the host is answering; any other host meets the broker's refusal as before; while the Account's standard is off it gives no handle and refuses each call (`doors.standardOff`) |
 | `component-handler.ts`, `component-launch.ts` | A component's host: `createComponentHandler` holds the module and the files of its jco output once, checks each against the pin and the module against the declared hash, and answers only those bytes (those too of each library its glue links, held the same way), with the document of its own at `COMPONENT_DOCUMENT_PATH` (No Electron); `ComponentLaunch`, what main tells that document through a launch argument, the libraries of the site included |
 | `component-egress.ts` | `answerEgressAsks`: a component host's question whether its integration holds a network kind now, answered from the broker's grants at each start of the component's Worker and only to the host's main frame (No Electron) |
-| `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, from the registry and the accepted record, and whether it gets the network (`egress`: it declares a socket kind; a change ends the host); `checkedHostSpec`, the same for a page or component an install is testing: a page holds the network it declares, a component's Worker none. |
+| `net-change.ts` | `netChanged`, `startWithNewNet`: a live host whose declaration no longer says what it was given at its start sleeps, keeping its storage, and starts again. A row switched off or removed is not such a change. No Electron |
+| `load-within.ts` | `loadWithin`: the bounded, abandonable wait for a hidden document to load (a host's and a panel's). The pool waits for it outside its turn, so one that never loads holds up no other integration and can be switched off or removed. No Electron |
+| `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, from the registry and the accepted record, and whether it gets the network (`egress`: it declares a socket kind; a change starts the host again, `net-change.ts`); `checkedHostSpec`, the same for a page or component an install is testing: a page holds the network it declares, a component's Worker none. |
 | `node-hosting.ts` | `createNodeHosting`: the host an install starts to test a page or component node or name resolver, or a page data source, over the bundle it pinned, its channel expected before it forks, and the end that stops it and clears its storage. |
 | `panel-rect.ts`, `panel-view.ts` | Where an integration's page may be drawn in the window and the one view that draws it. `validPanelRect` (whole pixels, inside the window's content, at least 64 on a side; no Electron); `createPanelView`, an attached view in the session of the integration's host loading a page of its pinned bundle (its `view` is exposed for an owner that attaches it itself, as the AI agent's side panel does, with `placement: () => null`), with `restackPanelViews` for the overlay host |
 | `hid-panel-route.ts`, `hid-revoke.ts`, `panel-camera.ts` | What an Account's panel may ask of its session. `servePanel` registers a placed panel with its strip and camera callback; `placedPanelOf` and `placedPanelOfFrame` find it, and any other asker is cancelled; `cameraRequestAllowed` and `cameraCheckAllowed` answer `media`: video alone, top frame, grant held now. `createHidRevocation`: when the USB or camera grant ends, the open panel is destroyed and the host ended |
@@ -54,7 +56,7 @@ execution) and when it is let go (ten idle minutes).
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost` (`integration-host.ts` is its type), the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts and reads what the page wrote to its console, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `account-setup.ts`, `panel-channel.ts`, `panel-keys.ts`, `secrets-bridge.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `host-console.ts`, `removal-hold.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `share-group.ts`, `shared-host.ts`, `shared-host-handler.ts`, `shared-wire.ts`, `host-pool.ts`, `host-pool-types.ts`, `start-hold.ts`, `host-label.ts`, `host-refusal-log.ts`, `memory-pressure.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `node-starts.ts`, `answer-refusal-line.ts`, `install-check-net.ts`, `tunnel-bridge.ts`, `tunnel-conditions.ts`, `channel.ts`, `channel-types.ts`, `channel-provisions.ts`, `channel-failure-log.ts`, `channel-streams.ts`, `channel-hub.ts`, `carry-offer.ts`, `condition-reports.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `account-setup.ts`, `panel-channel.ts`, `panel-keys.ts`, `secrets-bridge.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `host-console.ts`, `removal-hold.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `share-group.ts`, `shared-host.ts`, `shared-host-handler.ts`, `shared-wire.ts`, `host-pool.ts`, `host-pool-types.ts`, `start-hold.ts`, `host-label.ts`, `host-refusal-log.ts`, `memory-pressure.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `node-starts.ts`, `answer-refusal-line.ts`, `install-check-net.ts`, `tunnel-bridge.ts`, `tunnel-conditions.ts`, `channel.ts`, `channel-types.ts`, `channel-provisions.ts`, `channel-failure-log.ts`, `channel-streams.ts`, `channel-hub.ts`, `carry-offer.ts`, `condition-reports.ts`, `integration-off.ts`, `net-change.ts`, `load-within.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -177,11 +179,6 @@ channel and the hosted provider report a reply that is not the standard's shape,
 record for an integration, so the card, the Health view and the router never disagree. A miss counts only when the call had at least a
 second, and also when the provider's own timer ended the call at the deadline before the router's did.
 
-**Background hosts start after the standards are installed.** A host's channel is made when the pool forks it, by an observer the
-standards register, so `launch()` is called from `src/main/index.ts` once `installStandards` has run, not from the subsystem's
-`afterReady`. It starts the hosts one after the other and never rejects: a host that does not start is logged and shown as needing setup
-when the cap refused it.
-
 **An integration that is off has its host put to sleep, not ended, and the doors refuse it meanwhile.** Ending a host clears the
 session, which removing an integration means; switching one off, or Orivon's list turning it off, keeps what the host stored, so
 `createOffSwitch` uses the pool's `sleepAtOnce` (`sleep`, unqueued). The idle state is not a crash and every start resolves the
@@ -190,12 +187,6 @@ spec again, null for a row that is off. The exit takes a moment, so the doors re
 rows are gone, host gone or not; its grants stay in the ledger and serve it again when the row
 is on. A host put to sleep for being off is started again, when it has Background execution, by `launch()` as the rows turn on; any
 other starts with its next call.
-
-**A component's background run is supervised in its document and counted here.** The launch argument carries `background`, true only
-when `installedHostSpec` found the Background execution switch on, so a page cannot ask for the second instance. The document starts
-it and starts it again on its own wait (`src/integrations/background-run.ts`); it tells the channel each time the run ends, and
-`createLifetimeManager` records that as the host having stopped, so a run that ends over and over makes the integration failing and
-puts its host to sleep, which ends the run for good until a call is let through.
 
 **A component's host serves the bytes it checked, not the bundle.** The loader's handler hashes the pinned tree when it is built and
 does not hash again per request, which is right for a page and leaves a window for a component: its glue is code the browser runs

@@ -1,6 +1,6 @@
 // An integration that is switched off, by the person or by Orivon's revocation list, loses its running host at once and keeps its
 // data; switched on again, its Background host starts without a restart of the browser. The seal probe's tunnel runs in the
-// background and stores a token in its session, so the spec can tell the host that left from the data that stayed. A second case
+// background, declares a connect so its host has `net`, and stores a token in its session, so the spec can tell the host that left from the data that stayed. A second case
 // switches off a node that holds a grant from its install: while it is off its host is gone and a start is refused, and switched on
 // again the grant the install made serves it as before, with nothing asked.
 //
@@ -65,7 +65,7 @@ it('a Background integration switched off by the person or turned off by Orivon 
     }
     const server = await serveList(listAt(Date.now()))
     cleanups.push(async () => { await server.close() })
-    const run = await launchSites({ nodeBackground: false, probe: true, env: { ORIVON_TEST_REVOCATIONS_URL: server.address } })
+    const run = await launchSites({ nodeBackground: false, probe: true, probeNet: true, env: { ORIVON_TEST_REVOCATIONS_URL: server.address } })
     try {
       await run.relaunch()
       const { app } = run

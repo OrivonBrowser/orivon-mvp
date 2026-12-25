@@ -138,7 +138,8 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     await releaseIfLast(removing, origin, known)
     return !deps.integrations.entries().some((entry) => entry.origin === origin)
   }
-  const runner = createInstallRunner(updates === undefined ? { ...deps, icons, replace } : { ...deps, icons, replace, updates }, turns)
+  const addresses = extras?.addressesHeld === undefined ? {} : { addressesHeld: extras.addressesHeld }
+  const runner = createInstallRunner(updates === undefined ? { ...deps, ...addresses, icons, replace } : { ...deps, ...addresses, icons, replace, updates }, turns)
   // Everything an install reads (the site's manifest and files, its score, a catalogue's feed, who publishes it) leaves as the page that asked for it does, whatever other tabs show the site.
   const install: InstallRunner['install'] = async (request) => {
     const way = deps.wayOf?.(request.caller)

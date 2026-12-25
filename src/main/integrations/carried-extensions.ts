@@ -31,6 +31,8 @@ export interface CarriedFile {
   readonly score?: { readonly level: 1 | 2 | 3 | 4, readonly by: string, readonly carrier: string }
   /** Who publishes the site, read when the extension is added. */
   readonly publisher?: Publisher
+  /** The origin whose version of this site's package this one takes the place of: the copy it carried moves here, keeping its data. */
+  readonly movesFrom?: string
   /** Set only by the first-start install of the packages the build carries: what `../extensions/install-site-runner.ts`'s `SiteCrx.preinstall` says. */
   readonly preinstall?: { readonly holds: (name: string, origin: string) => boolean }
 }
@@ -136,7 +138,8 @@ export async function installCarried (deps: CarriedInstallDeps, plan: InstallPla
     for (const item of fresh) {
       const read = await fileOf(deps, plan, item, staged)
       if ('refusal' in read) return ended({ outcome: 'refused', refusals: [read.refusal] })
-      const added = await extensions.install({ ...read.file, ...(publisher === undefined ? {} : { publisher }) }, request.caller)
+      const movesFrom = plan.package?.replaces
+      const added = await extensions.install({ ...read.file, ...(publisher === undefined ? {} : { publisher }), ...(movesFrom === undefined ? {} : { movesFrom }) }, request.caller)
       if (added.installed) ids.push(item.id)
       else return ended(added.declined ? { outcome: 'cancelled' } : { outcome: 'refused', refusals: [extensionNotAdded(added.reason)] })
     }

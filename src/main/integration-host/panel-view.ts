@@ -13,6 +13,7 @@ import { assertHostConfined } from './host-session.js'
 import type { TunnelOf } from './host-session.js'
 import { servePanel } from './hid-panel-route.js'
 import { markIntegrationHost } from './host-view.js'
+import { loadWithin } from './load-within.js'
 
 /** Why a panel ended: `closed` is `close()`, `parent-gone` the window closing, `gone` the page's own renderer going away. */
 export type PanelClosedReason = 'closed' | 'parent-gone' | 'gone'
@@ -97,7 +98,7 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
     lockNavigation(webContents)
     spec.preload?.beforeLoad(webContents)
     await assertHostConfined(session, spec.tunnelOf)
-    await webContents.loadURL(url)
+    await loadWithin(async () => { await webContents.loadURL(url) })
     if (webContents.getURL() !== new URL(url).href) throw new Error('the panel did not settle at the address it was asked for')
     if (parent.isDestroyed()) throw new Error('the window the panel was for is gone')
   } catch (error) {

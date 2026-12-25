@@ -15,7 +15,7 @@ import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook
 import { setIntegrationReportsReader } from '../diagnostics/integration-reports.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
-import { hasOneRoute, hostHasNet } from '../integrations/declared-sockets.js'
+import { hasOneRoute } from '../integrations/declared-sockets.js'
 import { holdsHid } from '../integrations/hid-grant.js'
 import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { publishIntegrationHost } from '../registry.js'
@@ -42,6 +42,7 @@ import { installedHostSpec, readInstalledHostSpec, sayHostsSplitOnce } from './i
 import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
+import { netChanged, startWithNewNet } from './net-change.js'
 import { createOffSwitch, hostMayOpen, integrationNotOff, integrationRuns } from './integration-off.js'
 import { endHostsOnMove } from './host-moves.js'
 import { TUNNEL_HOLDS } from './tunnel-holds.js'
@@ -145,13 +146,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // A socket that is open is not asked again. A grant that moves ends the sockets it carried through the broker; what the rows say moves them here: a row turned off or removed ends its sockets, and a host
       // whose declaration now declares a socket kind it had not (or no longer declares one) starts again, with `net` as the declaration now says.
       const endUnheld = (): void => {
-        const moved = new Set<string>()
-        const live = new Set<string>(pool?.live() ?? [])
-        for (const { principal, egress } of netAtFork.values()) {
-          if (live.has(principal) && egress !== hostHasNet(integrations, principal)) moved.add(principal)
-        }
-        ctx.broker?.revokeIntegrations((principal) => moved.has(principal) || !runsNow(principal)).catch((error: unknown) => { warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
-        for (const principal of moved) pool?.end(principal as Principal).catch((error: unknown) => { warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
+        const moved = netChanged(netAtFork.values(), new Set(pool?.live() ?? []), integrations)
+        ctx.broker?.revokeIntegrations((principal) => moved.has(principal as Principal) || !runsNow(principal)).catch((error: unknown) => { warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
+        for (const principal of moved) startWithNewNet(made, principal, async (each) => { await manager?.applyBackground(each) }).catch((error: unknown) => { warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
       }
       /**
        * Whether a row of the integration lets it run: a row turned off or removed has no host, and what its sockets still carry ends. The doors of its network and its secrets ask the same
@@ -185,13 +182,14 @@ export function createIntegrationHostSubsystem (): Subsystem {
           if (spec.kind !== 'install-check') netAtFork.set(hostIdOf(spec.principal, spec.route), { principal: spec.principal, egress: spec.egress })
           if (spec.route === undefined) backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
-            open: async () => {
+            open: async (signal) => {
               const packageName = ctx.integrationInstall?.packageNames.of(spec.origin)?.name
               if (spec.worker !== undefined) return await workerHosts.open(workerMemberOf(spec, spec.worker, packageName, (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)))
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
                 kind: spec.kind,
+                signal,
                 runs: () => runsNow(spec.principal),
                 ...(spec.route === undefined ? {} : { route: spec.route }),
                 source: spec.source,

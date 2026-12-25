@@ -43,7 +43,7 @@ body[data-overlay='install-sheet'] .is-rows { list-style: none; display: flex; f
 body[data-overlay='install-sheet'] .is-rows > .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; background: var(--wsurface); }
 body[data-overlay='install-sheet'] .is-rows .grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 body[data-overlay='install-sheet'] .is-rows .row-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-body[data-overlay='install-sheet'] .is-rows .row-detail { display: block; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
+body[data-overlay='install-sheet'] .is-rows .row-detail { display: block; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; white-space: pre-line; }
 body[data-overlay='install-sheet'] .risk-chip { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 body[data-overlay='install-sheet'] .risk-chip .icon { width: 10px; height: 10px; flex: none; }
 body[data-overlay='install-sheet'] .risk-chip[data-risk='high'] { background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
@@ -56,6 +56,7 @@ body[data-overlay='install-sheet'] .is-hash-value { white-space: nowrap; }
 body[data-overlay='install-sheet'] .btn-row { margin-top: 14px; }
 /* What the person does next, said above the buttons the moment a High risk row or a provider's warning makes Add take two presses. */
 body[data-overlay='install-sheet'] .is-twice { margin: 10px 0 0; font-size: 12.5px; font-weight: 600; color: var(--wrisk-high-fg); overflow-wrap: anywhere; }
+body[data-overlay='install-sheet'] .is-losses { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 body[data-overlay='install-sheet'] .is-twice + .btn-row { margin-top: 8px; }
 /* Why a press did nothing: the pointer has to arrive on Add after the guard. Empty until a press says so. */
 body[data-overlay='install-sheet'] .is-hint { margin: 8px 0 0; color: var(--wink-dim); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }

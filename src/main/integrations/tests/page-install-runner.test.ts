@@ -1,9 +1,13 @@
 // An install a page asked for, over a whole install: the files are held to the hash the page named, its sheet is the one question, and
 // the version of the package that page asked for before is the one a new version replaces.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import type { SiteExtensions } from '../carried-extensions.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
-import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from './install-rig.js'
+import { setState } from '../../../integrations/registry-edit.js'
+import { ORIGIN, createRig, scoreDeclaration, searchDeclaration, sha256 } from './install-rig.js'
+import { grantFor } from './support.js'
 import type { Rig } from './install-rig.js'
 import { NO_HASH, OTHER, PACKAGE, PAGE_CONTENT, STORE, askOf, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
 
@@ -14,6 +18,8 @@ afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
 const refusalCodes = (result: InstallRunResult): readonly string[] => result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.code) : []
 const rowsOf = (made: Rig): string[] => made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)
 const ask = askOf
+
+const CRX = new Uint8Array([0x43, 0x72, 0x32, 0x34, 1, 2, 3, 4])
 
 describe('an install a page asked for', () => {
   it('is put by the page\'s sheet and not by the panel, and adds every integration of the package', async () => {
@@ -145,5 +151,37 @@ describe('the name of a package a page asked for', () => {
     const stuck = createInstallRunner({ ...made.deps, replace: async () => false })
     expect((await stuck.install({ hintedUrl: ORIGIN, askedBy: STORE, page })).outcome).toBe('refused')
     expect(made.integrations.entries().some((entry) => entry.origin === ORIGIN)).toBe(false)
+  })
+})
+
+describe('a version that takes the place of the one held', () => {
+  it('keeps off what the person switched off, their private window answer and the providers they chose', async () => {
+    const made = rig(site())
+    heldVersion(made, [scoreDeclaration()])
+    const id = `${OTHER}#${scoreDeclaration().id}`
+    const [first] = made.integrations.entries().filter((entry) => entry.id === id)
+    if (first === undefined) throw new Error('no held row')
+    expect(made.integrations.change((rows) => setState(rows, { id, key: first.key }, 'off')).ok).toBe(true)
+    expect(made.integrations.setPrivateWindows(id, true).ok).toBe(true)
+    made.integrations.grants.put(grantFor(scoreDeclaration(), OTHER, { providerOverrides: { ETH_NET_0_1: 'builtin:helios' } }))
+    const page = pageOf(await rootOf(made))
+    expect(await replacing(made).install({ hintedUrl: ORIGIN, askedBy: STORE, page })).toMatchObject({ outcome: 'installed' })
+    const row = made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#${scoreDeclaration().id}`)
+    expect(row).toMatchObject({ state: 'off', privateWindows: true })
+    expect(made.integrations.grants.list().find((record) => record.origin === ORIGIN && record.declarationId === scoreDeclaration().id)?.providerOverrides).toEqual({ ETH_NET_0_1: 'builtin:helios' })
+  })
+
+  it('moves the extension the held version carried, once the person said yes', async () => {
+    const extension = { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: sha256(CRX) } as Integration
+    const made = rig({ site: { manifest: { id: PACKAGE, name: 'Example package' }, integrations: [searchDeclaration(), extension], files: { 'blocker.crx': CRX } }, content: site().content })
+    heldVersion(made, [searchDeclaration()])
+    const install = vi.fn<SiteExtensions['install']>(async () => ({ installed: true }))
+    const runner = createInstallRunner({ ...made.deps, replace: async (origin) => made.integrations.change((rows) => ({ ok: true, entries: rows.filter((row) => row.origin !== origin) })).ok, siteExtensions: { installed: () => [], install, update: async () => ({ kind: 'absent' }), checked: async () => {} } })
+    const page = pageOf(await rootOf(made))
+    const result = await runner.install({ hintedUrl: ORIGIN, askedBy: STORE, page })
+    expect(result).toEqual(expect.objectContaining({ outcome: 'installed' }))
+    expect(page.sheet).toHaveBeenCalledOnce()
+    expect(install.mock.calls[0]?.[0]).toMatchObject({ origin: ORIGIN, movesFrom: OTHER })
+    expect(made.packageNames.of(ORIGIN)?.name).toBe(PACKAGE)
   })
 })

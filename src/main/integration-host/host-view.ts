@@ -12,6 +12,7 @@ import { createHostConsoleLimit, relayedLevel } from './host-console.js'
 import { assertHostConfined, openHostSession } from './host-session.js'
 import type { HostSessionSpec } from './host-session.js'
 import type { OpenedHost } from './host-process.js'
+import { loadWithin } from './load-within.js'
 
 export interface HostViewSpec extends HostSessionSpec {
   /** The document to load: the declaration's own entry, so the first load never meets a redirect that the navigation lock refuses. */
@@ -39,6 +40,8 @@ export interface HostViewSpec extends HostSessionSpec {
   readonly beforeLoad?: (contents: WebContents) => void
   /** What a component's host document runs; the preload reads it from a launch argument. */
   readonly component?: ComponentLaunch
+  /** Calls off the load, for a host that is stopped while its document is still loading. */
+  readonly signal?: AbortSignal
   /** Written over every line the page's console is relayed as: a private session's host takes the site's addresses out of what a page quotes (a stack names its own script). */
   readonly hide?: (text: string) => string
 }
@@ -150,7 +153,7 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
     spec.beforeLoad?.(webContents)
     const whenReady = spec.preload === undefined ? undefined : watchReady(webContents)
     await assertHostConfined(hostSession, spec.tunnelOf)
-    await webContents.loadURL(spec.entryUrl)
+    await loadWithin(async () => { await webContents.loadURL(spec.entryUrl) }, spec.signal)
     if (originFromUrl(webContents.getURL()) !== spec.origin) throw new Error('the host document did not settle at the integration\'s origin')
     if (webContents.getURL() !== new URL(spec.entryUrl).href) throw new Error('the host document is not the declared entry')
     await whenReady?.()
