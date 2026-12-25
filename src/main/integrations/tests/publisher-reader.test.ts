@@ -50,6 +50,18 @@ describe('who publishes a site, as far as this build can tell', () => {
     expect(names.records).toHaveBeenCalledWith('https://bisq.eth', 'bisq.eth', expect.any(Number), undefined)
   })
 
+  it('reads who holds each name above a subname too, from the second level up', async () => {
+    const { read, names } = reader(owned(), recorded(null))
+    expect(await read('https://app.shop.bisq.eth')).toMatchObject({ ok: true, publisher: { kind: 'owner', owner: OWNER, above: [OWNER, OWNER] } })
+    expect(names.owner.mock.calls.map((call) => (call as unknown[])[1])).toEqual(['app.shop.bisq.eth', 'bisq.eth', 'shop.bisq.eth'])
+  })
+
+  it('takes no publisher when a name above was not proven', async () => {
+    const { read, names } = reader()
+    names.owner.mockResolvedValueOnce(owned()).mockResolvedValueOnce(owned({ provenance: unproven }))
+    expect(await read('https://app.bisq.eth')).toMatchObject({ ok: false, reason: expect.stringContaining('not proven') })
+  })
+
   it('reads a name of any namespace a resolver answers the owner of, with no branch on which', async () => {
     const { read, names } = reader(owned({ owner: 'abc123' }), recorded(ipnsRecord(KEY)), undefined, ['.sol'])
     expect(await read('https://shop.sol')).toEqual({ ok: true, publisher: { kind: 'owner', owner: 'abc123', key: KEY }, block: BLOCK })

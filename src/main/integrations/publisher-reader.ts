@@ -4,7 +4,7 @@
 // and both answers must be proven, else the read says so and is never taken for an answer. An address of a claimed scheme that is its own content (a name in the one fixed form of the claim's record type, or a key of it)
 // cannot change hands; a DNS name the claim reads through DNSLink is read for the key its DNSLink names, which DNS does not prove; every other address is not observable.
 import type { Publisher, PublisherRead } from '../../integrations/publisher.js'
-import { canonicalOwner, isPublisher, MAX_OWNER } from '../../integrations/publisher.js'
+import { canonicalOwner, isPublisher, MAX_ABOVE, MAX_OWNER } from '../../integrations/publisher.js'
 import { dnslinkTypeOf, readDefault, readText } from '../../standards/record-reading.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { dnsNameOf } from '../../protocols/resolution/record-address.js'
@@ -59,6 +59,14 @@ function hostOf (origin: string): string | undefined {
 
 /** The namespace of a name: its last label with the dot before it (`.eth` for `vitalik.eth`). */
 const namespaceOf = (name: string): string => name.slice(name.lastIndexOf('.'))
+
+/** The names over `name` down to the second level, that one first: `foo.eth` for `app.foo.eth`. */
+function namesAbove (name: string): readonly string[] {
+  const labels = name.split('.')
+  const above: string[] = []
+  for (let from = labels.length - 2; from > 0 && above.length < MAX_ABOVE; from--) above.push(labels.slice(from).join('.'))
+  return above
+}
 
 /** Where an origin served under a protocol's address leads, or undefined for any other origin. */
 function servedOf (origin: string): { readonly namespace: string, readonly name: string } | undefined {
@@ -136,14 +144,24 @@ export function createPublisherReader (deps: PublisherReaderDeps): PublisherRead
       heard.push(saidBy('owner', owner.provenance))
       if (!owner.provenance.proven) return ended({ ok: false, reason: `the owner of ${name} was not proven by ${owner.provenance.by}` }, 'the owner was not proven')
       if (owner.owner === null) return ended({ ok: false, reason: `${name} has no owner` }, 'the name has no owner')
+      // Whoever holds a name over this one decides what this one answers, so each is read and compared too.
+      const above: Array<string | null> = []
+      const aboveBlocks: Array<number | undefined> = []
+      for (const parent of namesAbove(name)) {
+        const held = await deps.names.owner(origin, parent, left(), signal)
+        heard.push(saidBy('owner above', held.provenance))
+        if (!held.provenance.proven) return ended({ ok: false, reason: `the owner of ${parent} was not proven by ${held.provenance.by}` }, 'an owner above was not proven')
+        above.push(held.owner === null ? null : canonicalOwner(held.owner))
+        aboveBlocks.push(held.provenance.block)
+      }
       const records = await deps.names.records(origin, name, left(), signal)
       heard.push(saidBy('records', records.provenance))
       if (!records.provenance.proven) return ended({ ok: false, reason: `the records of ${name} were not proven by ${records.provenance.by}` }, 'the records were not proven')
       const key = defaultKeyOf(records.ownerDefault)
       // The router has already held the answer to the standard's shape (an owner of at most 90 characters); what is left is that the record this read makes is one the store takes back.
-      const publisher: unknown = { kind: 'owner', owner: canonicalOwner(owner.owner), ...(key === undefined ? {} : { key }) }
+      const publisher: unknown = { kind: 'owner', owner: canonicalOwner(owner.owner), ...(key === undefined ? {} : { key }), ...(above.length === 0 ? {} : { above }) }
       if (!isPublisher(publisher)) return ended({ ok: false, reason: `the owner of ${name} cannot be recorded: an account is 1 to ${String(MAX_OWNER)} characters` }, 'the owner cannot be recorded')
-      const blocks = [owner.provenance.block, records.provenance.block].filter((block): block is number => block !== undefined)
+      const blocks = [owner.provenance.block, records.provenance.block, ...aboveBlocks].filter((block): block is number => block !== undefined)
       return ended(read(publisher, blocks.length === 0 ? undefined : Math.min(...blocks)))
     } catch (error) {
       return ended({ ok: false, reason: error instanceof Error ? error.message : String(error) }, 'a read failed')
