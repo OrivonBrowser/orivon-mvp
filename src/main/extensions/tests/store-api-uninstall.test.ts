@@ -10,6 +10,7 @@ vi.mock('electron', () => ({
   app: {},
   BrowserWindow: { fromWebContents: vi.fn() },
   nativeImage: { createFromBuffer: vi.fn() },
+  net: {},
   ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => Promise<unknown>) => { handlers.set(channel, handler) } }
 }))
 vi.mock('../../../../vendor/electron-chrome-web-store/src/browser/installer.js', () => ({
@@ -63,5 +64,26 @@ describe('chrome.webstorePrivate.beginInstall in a session that takes no install
     registerWebStoreApi({ session, installing: new Set(), minimumManifestVersion: 3, installRefusal: 'Open this page in an ordinary tab.' } as never)
     const answer = await handlers.get('chromeWebstore.beginInstall')!(eventFrom({ isDestroyed: () => false, send: vi.fn() }), { id: 'abc', manifest: '{}' })
     expect(answer).toEqual({ result: 'install_error', message: 'Open this page in an ordinary tab.' })
+  })
+})
+
+describe('chrome.webstorePrivate.beginInstall pressed again', () => {
+  it('asks once and refuses the presses that follow, until the first is answered', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const beforeInstall = vi.fn(async () => await new Promise((resolve) => { answer = resolve }))
+    Object.assign(session, { extensions: { getAllExtensions: () => [] } })
+    registerWebStoreApi({ session, installing: new Set(), minimumManifestVersion: 3, beforeInstall } as never)
+    const press = async (): Promise<unknown> => await handlers.get('chromeWebstore.beginInstall')!(
+      eventFrom({ isDestroyed: () => false, send: vi.fn() }), { id: 'abc', manifest: '{"manifest_version":3}', iconUrl: 'data:image/png;base64,AA==' })
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([0])))
+
+    const first = press()
+    await settle()
+    for (let i = 0; i < 2; i++) expect(await press()).toEqual({ result: 'install_in_progress' })
+    expect(beforeInstall).toHaveBeenCalledOnce()
+
+    answer({ action: 'deny' })
+    expect(await first).toEqual({ result: 'user_cancelled' })
+    vi.unstubAllGlobals()
   })
 })

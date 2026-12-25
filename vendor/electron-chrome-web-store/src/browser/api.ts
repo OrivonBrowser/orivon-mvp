@@ -122,11 +122,13 @@ async function beginInstall(
   // Orivon patch: a session that takes no install says so here, before the icon is fetched or the person asked.
   if (state.installRefusal !== undefined) return { result: Result.INSTALL_ERROR, message: state.installRefusal }
 
-  try {
-    if (state.installing.has(extensionId)) {
-      return { result: Result.INSTALL_IN_PROGRESS }
-    }
+  // Orivon patch 17: marked before the person is asked, and unmarked only by the call that marked it.
+  if (state.installing.has(extensionId)) {
+    return { result: Result.INSTALL_IN_PROGRESS }
+  }
+  state.installing.add(extensionId)
 
+  try {
     let manifest: chrome.runtime.Manifest
     try {
       manifest = JSON.parse(details.manifest)
@@ -188,7 +190,6 @@ async function beginInstall(
       }
     }
 
-    state.installing.add(extensionId)
     // Orivon patch 7: the manifest the person approved goes with the install,
     // so the host can refuse a download that asks for more.
     await installExtension(extensionId, { ...state, approvedManifest: details.manifest })

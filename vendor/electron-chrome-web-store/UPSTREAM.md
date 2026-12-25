@@ -157,6 +157,10 @@
     download address is taken, the bytes must have the announced `hash_sha256`, and `installCrx` is given the
     announced version. Reason: an older release signed by the same keys passes every signature check.
 
+17. **One install of an extension at a time.** `src/browser/api.ts`: `beginInstall` marks the id before it asks
+    and only the call that marked it unmarks it. Reason: a refused second call removed the first call's mark, and
+    two quick presses asked twice.
+
 Nothing else changed; upstream code is not reformatted.
 
 ## Native-code check
