@@ -12,6 +12,7 @@ import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageEdit, TriageState } from '../../wallet/address-groups.js'
 import { HARDENED } from '../../wallet/key-list.js'
 import { parseTriageState, salvagedState } from '../../wallet/triage-state.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 
 export const TRIAGE_FILE = 'triage.json'
 export const TRIAGE_ASIDE_PREFIX = `${TRIAGE_FILE}.unreadable-`
@@ -38,6 +39,8 @@ export type StoreEdit = TriageEdit | { readonly ok: false, readonly reason: 'unw
 
 export interface TriageStore {
   state: () => TriageState
+  /** Whether the file is there and could not be read: nothing is written over it, and each edit tries to read it again first. */
+  blocked: () => boolean
   /** Applies `change` and keeps what it answers. A refusal, or a file that cannot be written, leaves the state as it was: an index is never handed out that a restart would hand out again. */
   edit: (change: (state: TriageState) => TriageEdit) => StoreEdit
   /** Calls `listener` after each kept change. Returns the removal. */
@@ -54,14 +57,16 @@ export function isLocalPrincipal (principal: string): boolean {
 
 const persistable = (state: TriageState): TriageState => ({ ...state, choices: state.choices.filter((choice) => !isLocalPrincipal(choice.principal)) })
 
-function load (dir: string, now: () => number, log: (message: string) => void): TriageState {
+/** The state the file holds, or undefined when the file is there and could not be read or moved: it then stays as it is. */
+function load (dir: string, now: () => number, log: (message: string) => void): TriageState | undefined {
   const path = join(dir, TRIAGE_FILE)
   let text: string
   try {
     text = readFileSync(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[wallet] the address groups could not be read: ${(error as Error).message}`)
-    return emptyTriageState()
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return emptyTriageState()
+    log(`[wallet] the address groups could not be read: ${(error as Error).message}`)
+    return undefined
   }
   let json: unknown
   let parsed: ReturnType<typeof parseTriageState> | undefined
@@ -78,6 +83,7 @@ function load (dir: string, now: () => number, log: (message: string) => void): 
     log(`[wallet] the address groups file was not one this version wrote, and was kept as ${aside}`)
   } catch (error) {
     log(`[wallet] the address groups file could not be set aside: ${(error as Error).message}`)
+    return undefined
   }
   // What the file handed out stays handed out: starting from nothing would give the next site an address an earlier one holds.
   const salvaged = salvagedState(json)
@@ -93,11 +99,21 @@ function load (dir: string, now: () => number, log: (message: string) => void): 
 export function createTriageStore (options: TriageStoreOptions = {}): TriageStore {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const { dir } = options
-  let current = dir === undefined ? emptyTriageState(options.separateFrom) : load(dir, options.now ?? Date.now, log)
+  const read = dir === undefined ? emptyTriageState(options.separateFrom) : load(dir, options.now ?? Date.now, log)
+  let blocked = read === undefined
+  let current = read ?? emptyTriageState()
+  if (blocked) noteProblem({ area: 'wallet', summary: 'The file of the addresses your wallet gave out could not be read, so no new address is given until it can be. Restart Orivon; if this stays, check that the file can be opened.', code: 'wallet-addresses-unread', detail: TRIAGE_FILE })
   const listeners = new Set<() => void>()
   return {
     state: () => current,
+    blocked: () => blocked,
     edit (change) {
+      if (blocked && dir !== undefined) {
+        const again = load(dir, options.now ?? Date.now, log)
+        if (again === undefined) return { ok: false, reason: 'unwritable' }
+        blocked = false
+        current = again
+      }
       const edit = change(current)
       if (!edit.ok) return edit
       if (dir !== undefined) {

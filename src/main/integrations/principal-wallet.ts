@@ -72,6 +72,7 @@ export function walletOwing (userData: string, now: () => number = Date.now): Wa
     }
     noteProblem({ area: 'wallet', summary: WALLET_DOWN_OWED_WORDS, code: 'wallet-down-forget-owed', detail: 'connections-owed.json' })
     const triage = createTriageStore({ dir, log })
+    if (triage.blocked()) throw new Error('the address choices could not be read')
     if (triage.state().choices.some((choice) => choice.principal === principal)) {
       const edit = triage.edit((state) => ({ ok: true, state: forgetSite(state, principal) }))
       if (!edit.ok) throw new Error(`the address choices could not be forgotten: ${edit.reason}`)
