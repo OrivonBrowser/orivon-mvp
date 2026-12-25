@@ -90,6 +90,7 @@ describe('a question raised by an app\'s child host', () => {
     expect(r.shown).toHaveLength(0)
     r.activate('t1')
     tabSlotEvents.tabActivated(r.window, 't1')
+    await vi.advanceTimersByTimeAsync(0)
     expect(r.shown).toHaveLength(1)
   })
 
