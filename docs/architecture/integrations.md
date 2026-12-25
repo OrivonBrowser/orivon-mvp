@@ -318,7 +318,7 @@ with the one the person accepted by the subset rule of an app update (security m
 pattern covers, and a quota, socket count or list of curves that grew each ask again, one row for each kind, and nothing is granted before the
 answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind the declaration drops is revoked;
 a change of type forgets the old kinds and grants what the answer accepts. The update of an Account or a Crypto, the two types that hold keys,
-asks first in one plain row ("Replaces the code that holds your keys") even when its capabilities are the ones accepted.
+asks first in one plain row ("Replaces the code that holds your keys") even when its capabilities are the ones accepted, and first among the rows when it asks for more too.
 
 An install is refused when the codes the integration provides and uses close a cycle with those of
 the integrations already there, built-ins included. A node and a crypto integration provide the

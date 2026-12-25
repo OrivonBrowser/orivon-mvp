@@ -146,18 +146,21 @@ function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles |
   if (next === undefined) return { ...base, kind: 'removed', widening: undefined, grants: [], uses: [], facts: [] }
   const widening = integrationWideningFrom(held.declaration, next.declaration)
   if (widening === 'type-changed') return { ...base, kind: 'type-changed', widening: undefined, grants: next.grants, uses: next.uses, facts: factsOf(held.declaration, next.declaration, undefined, 'type-changed') }
+  const same = next.declarationHash === held.declarationHash
+  // Code that holds keys is replaced only once the person says so, whatever else the version asks for, and even when the declaration is the one accepted: a page declares no
+  // hash of its code, so the files themselves are what moved.
+  const replaced = holdsKeys(next.declaration) && (!same || files?.moved.has(held.id) === true)
+    ? [keyUpdateRow(next.declaration, next.grants.find((grant) => grant.id === next.declaration.type)?.risk)]
+    : []
   if (widening === null || widening === 'removed') {
-    const same = next.declarationHash === held.declarationHash
-    // Code that holds keys is replaced only once the person says so, even when it asks for nothing more than the declaration accepted, and even when the declaration is the one
-    // accepted: a page declares no hash of its code, so the files themselves are what moved.
-    if (holdsKeys(next.declaration) && (!same || files?.moved.has(held.id) === true)) return { ...base, kind: 'widened', widening: undefined, grants: [keyUpdateRow(next.declaration, next.grants.find((grant) => grant.id === next.declaration.type)?.risk)], uses: [], facts: [] }
+    if (replaced.length > 0) return { ...base, kind: 'widened', widening: undefined, grants: replaced, uses: [], facts: [] }
     return { ...base, kind: same ? 'same' : 'moved', widening: undefined, grants: [], uses: [], facts: [] }
   }
   return {
     ...base,
     kind: 'widened',
     widening,
-    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || widenedRow(grant, widening)),
+    grants: [...replaced, ...next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || widenedRow(grant, widening))],
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: [...factsOf(held.declaration, next.declaration, widening, 'widened'), ...addedDoorLines(held.declaration, next.declaration)]
   }
